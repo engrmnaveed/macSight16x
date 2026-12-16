@@ -9,11 +9,11 @@ import SightUI
 import SightVitals
 import Testing
 
-/// What the sampler is told while Glance is open, and demo mode with Glance (docs/engineering/views.md §6.4, §6.5):
-/// on the strip the fourth tile's source is watched only while Glance is open; a dropdown's sources and the process
-/// list only while it shows, released on going back, on closing and while the displays sleep; nothing is watched while
-/// the displays sleep; and demo mode makes no source and opens no store, whether Glance is opened or not. Glance claims
-/// on the attention board as the app wires it (views.md §11).
+/// What the sampler is told while Glance is open, and demo mode with Glance (docs/engineering/views.md §6.4, §6.7):
+/// on the strip the fourth tile's source is watched only while Glance is open; a dropdown's source and the process
+/// list only while it shows, with the fourth tile's source kept, released on going back and on closing; nothing is
+/// watched while the displays sleep; and demo mode makes no source and opens no store, whether Glance is opened or
+/// not. Glance claims on the attention board as the app wires it (views.md §11).
 @MainActor
 struct GlanceAttentionTests {
     static let meter: Set<MetricSourceID> = MeterSources.all

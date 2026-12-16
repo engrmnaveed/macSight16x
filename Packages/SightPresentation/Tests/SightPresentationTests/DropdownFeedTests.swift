@@ -7,7 +7,7 @@ import SightUI
 import SightVitals
 import Testing
 
-/// The CPU and memory dropdowns in Glance (docs/engineering/views.md §6.5): each route builds its first model before
+/// The CPU and memory dropdowns in Glance (docs/engineering/views.md §6.7): each route builds its first model before
 /// the swap, a route that was left publishes nothing, only the route shown is built, the chart's lines read the hour
 /// once and then only what is new, readings are judged by the board's times, nothing is dated after "now", and the
 /// top users come from the latest pass under the lists' age rule.

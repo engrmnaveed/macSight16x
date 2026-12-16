@@ -7,7 +7,8 @@ import SightVitals
 /// The one place the app tells the samplers what someone is looking at (docs/engineering/views.md §11).
 ///
 /// Each consumer that shows fresh values claims what it shows while it can be seen: the menu bar meter its three
-/// sources, Glance its fourth tile's, and the main window's System section its page's sources and the process list
+/// sources; Glance its fourth tile's on the strip, and while a dropdown shows that source, the dropdown's and the
+/// process list (`GlanceFeed`); and the main window's System section its page's sources and the process list
 /// (`SystemPresence.claim(for:)`). The board tells the vitals provider the union of the claims, and the per-process
 /// provider whether any claim asks for processes. While the displays sleep or the person's session is switched out,
 /// nobody can see any of them, so nothing is watched whatever is claimed (`MeterVisibility`).

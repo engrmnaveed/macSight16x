@@ -7,7 +7,7 @@ import SightUI
 import SightVitals
 import Testing
 
-/// The top users of a dropdown from one pass (docs/engineering/views.md §6.5): five rows, an app's four largest
+/// The top users of a dropdown from one pass (docs/engineering/views.md §6.7): five rows, an app's four largest
 /// processes and how many more, the counts of what could not be ranked or read, whose processes, and for CPU alone
 /// what no listed process accounts for; the lists' age rule.
 @MainActor
