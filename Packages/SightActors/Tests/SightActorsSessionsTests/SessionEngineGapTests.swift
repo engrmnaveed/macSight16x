@@ -9,16 +9,19 @@ import Testing
 /// What a gap in observation and a resync do to sessions (actors-and-agents §4, "Gaps and a resync"), one rule a test.
 @Suite("Session engine: gaps and resyncs")
 struct SessionEngineGapTests {
-    /// The subscriber falls behind from the world's latest moment to `seconds` later, and is given a resync of `records`
-    /// as they stand then, and the marker.
+    /// The subscriber falls behind from `given`, the last moment it was given, to the world's time, or from the world's
+    /// time to `seconds` later; and is given a resync of `records` as they stand then, and the marker.
     static func resync(
         _ engine: inout Engine,
         _ world: inout EngineWorld,
+        since given: Date? = nil,
         after seconds: TimeInterval = 5,
         restating records: [ProcessEvent]
     ) throws {
-        let from = world.time
-        world.tick(seconds)
+        let from = given ?? world.time
+        if given == nil {
+            world.tick(seconds)
+        }
         try engine.apply(.gap(#require(ObservationGap(from: from, to: world.time, reason: .subscriberFellBehind))))
         records.forEach { engine.apply($0) }
         engine.apply(.resynchronized)
@@ -180,7 +183,8 @@ struct SessionEngineGapTests {
         world.exit(leftOut)
         world.exit(reported)
         let exit = world.time
-        try Self.resync(&engine, &world, after: 3, restating: [.exited(#require(world.records[reported]))])
+        world.tick(3)
+        try Self.resync(&engine, &world, since: lastSeen, restating: [.exited(#require(world.records[reported]))])
 
         #expect(engine.session(leftOut)?.end == AgentSession.End(
             lastSeen: lastSeen, foundGone: world.time, isExact: false, isInsideGap: true
@@ -203,9 +207,11 @@ struct SessionEngineGapTests {
         #expect(engine.session(launcher)?.life == .running(heldOpenBy: .otherProcessesOfTheAgent))
         let sighted = try #require(world.records[child]?.lastSeen)
 
+        let given = world.time
         world.tick(2)
         world.exec(child, .shell)
-        try Self.resync(&engine, &world, after: 3, restating: [.appeared(#require(world.records[child]))])
+        world.tick(3)
+        try Self.resync(&engine, &world, since: given, restating: [.appeared(#require(world.records[child]))])
 
         let session = try #require(engine.session(launcher))
         #expect(session.life == .ended(stillRunning: 1))
@@ -221,9 +227,10 @@ struct SessionEngineGapTests {
         var applied = 0
         engine.run(world, from: &applied)
 
+        let given = world.time
         world.tick()
         world.exec(root, .otherAgent)
-        try Self.resync(&engine, &world, restating: [.appeared(#require(world.records[root]))])
+        try Self.resync(&engine, &world, since: given, restating: [.appeared(#require(world.records[root]))])
 
         let other = try #require(engine.session(root, EngineRegistry.otherAgent))
         #expect(other.chain == SessionChain(sessions: [engineRoot(root)], leftOut: 0, isComplete: false))
@@ -245,10 +252,11 @@ struct SessionEngineGapTests {
         var applied = 0
         engine.run(world, from: &applied)
 
+        let given = world.time
         world.tick()
         let again = world.start(702, .agent, parent: server)
         world.exit(root)
-        try Self.resync(&engine, &world, restating: [
+        try Self.resync(&engine, &world, since: given, restating: [
             .exited(#require(world.records[root])),
             .appeared(#require(world.records[server])),
             .appeared(#require(world.records[again])),
