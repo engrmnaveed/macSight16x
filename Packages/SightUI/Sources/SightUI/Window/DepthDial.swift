@@ -29,6 +29,11 @@ public struct DepthDial: View {
         self.notOffered = notOffered
     }
 
+    /// Whether a segment can be chosen: only a depth the section offers.
+    nonisolated static func isEnabled(_ depth: Depth, offered: [Depth]) -> Bool {
+        offered.contains(depth)
+    }
+
     /// A segment's help tag: artboard 00's line for a depth offered, the section's reason for one it does not offer.
     nonisolated static func help(_ depth: Depth, offered: [Depth], notOffered: String?) -> String {
         offered.contains(depth) ? depth.help : notOffered ?? depth.help
@@ -43,7 +48,7 @@ public struct DepthDial: View {
             selection: $depth,
             name: \.name,
             help: { Self.help($0, offered: offered, notOffered: notOffered) },
-            isEnabled: { offered.contains($0) },
+            isEnabled: { Self.isEnabled($0, offered: offered) },
             probe: "dial",
             segment: { depth, isSelected in
                 HStack(spacing: WindowLayout.segmentGlyphSpacing) {

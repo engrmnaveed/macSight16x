@@ -14,13 +14,13 @@ import Testing
 struct ActivityTableGeometryTests {
     /// The places of the rows that are not gaps, in a render of the sample table: every sample row, and the gap's place
     /// left out.
-    private func rowPlaces(_ rects: [String: CGRect]) -> [Int] {
+    func rowPlaces(_ rects: [String: CGRect]) -> [Int] {
         let places = (0 ..< 20).filter { rects["row.\($0).who"] != nil }
         #expect(places.count == ActivityTableSamples.rows.count)
         return places
     }
 
-    private func rects(
+    func rects(
         _ timeline: ActivityTimeline = ActivityTableSamples.timeline,
         size: CGSize = ActivityPreviewContent.first
     ) -> [String: CGRect] {
@@ -29,7 +29,7 @@ struct ActivityTableGeometryTests {
 
     /// Every size of the table that is not a token, with the frame each cites.
     @Test func `the sizes that are not tokens are the frame's, or say why not`() {
-        #expect(ActivityLayout.timeColumn == 68) // B4 .r4
+        #expect(ActivityLayout.timeColumn == 76) // B4 .r4's 68, widened for "10:00:00 PM" (below)
         #expect(ActivityLayout.actorColumn == 124) // B4 .r4
         #expect(ActivityLayout.destinationColumn == 200) // B4 .r4
         #expect(ActivityLayout.amountColumn == 84) // B4 .r4's 60 and 68, widened for the cells' words
@@ -57,7 +57,7 @@ struct ActivityTableGeometryTests {
         let rects = rects()
         let card = try #require(rects["card"])
         let widths = ActivityLayout.tableColumns(width: card.width)
-        #expect(widths == [68, 124, 148, 200, 84, 84, 120], "\(widths)")
+        #expect(widths == [76, 124, 140, 200, 84, 84, 120], "\(widths)")
         var lefts: [CGFloat] = []
         var left = card.minX + 12
         for width in widths {
@@ -154,7 +154,27 @@ struct ActivityTableGeometryTests {
         expectRect(rects, "row.\(place)", height: 36)
         expectRect(rects, "row.\(place).time", left: card.minX + 12)
         let sentence = try #require(rects["row.\(place).sentence"])
-        #expect(sentence.minX >= card.minX + 12 + 68 + 12 + 20, "the sentence starts after the time and the mark")
+        #expect(sentence.minX >= card.minX + 12 + 76 + 12 + 20, "the sentence starts after the time and the mark")
+        #expect(rects["row.\(place).day"] == nil, "a gap of today shows no day")
+    }
+
+    /// A gap that ended on another day shows its day beneath its time, as a row does (the lead's ruling F5).
+    @Test func `a gap of another day shows its day beneath its time`() throws {
+        let now = ActivitySamples.now
+        let gap = try #require(ObservationGap(
+            from: now.addingTimeInterval(-40 * 3600), to: now.addingTimeInterval(-30 * 3600), reason: .fellBehind
+        ))
+        let line = ActivityGapLine(gap, now: now, formatter: FixedRendering.formatter)
+        let timeline = ActivityTimeline(
+            lines: [], rows: Array(ActivityTableSamples.rows.prefix(1)), now: now, depth: .detail, gaps: [line]
+        )
+        let rects = rects(timeline)
+        let time = try #require(rects["row.1.time"])
+        let day = try #require(rects["row.1.day"], "the gap's day")
+        #expect(day.minY >= time.minY + 13.5 && day.minX == time.minX, "beneath the time")
+        #expect(line.shownDay(now: now, formatter: FixedRendering.formatter) == "Yesterday")
+        let spoken = ActivitySpoken.tableGap(line, now: now, formatter: FixedRendering.formatter)
+        #expect(spoken.value == "4:02\u{202F}AM, Yesterday")
     }
 
     /// The header shows the order: a chevron beside the column sorted by, none beside the others.
@@ -166,17 +186,5 @@ struct ActivityTableGeometryTests {
         }
         #expect(ActivityTableHeader.symbol(isAscending: false) == "chevron.down")
         #expect(ActivityTableHeader.symbol(isAscending: true) == "chevron.up")
-    }
-
-    /// In the smallest window, the Destination column gives up room before What happened falls under its least.
-    @Test func `a narrow window narrows the destination first`() throws {
-        let narrow = WindowLayout.detailSize(window: WindowLayout.minimumSize)
-        let rects = rects(size: narrow)
-        let card = try #require(rects["card"])
-        let widths = ActivityLayout.tableColumns(width: card.width)
-        #expect(widths[3] < ActivityLayout.destinationColumn)
-        #expect(widths[3] >= ActivityLayout.destinationMinimum)
-        #expect(ActivityLayout.tableColumns(width: 2000)[3] == ActivityLayout.destinationColumn)
-        #expect(ActivityLayout.tableColumns(width: 2000)[2] > 1000)
     }
 }

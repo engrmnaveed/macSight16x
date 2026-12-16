@@ -93,6 +93,11 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
     /// Whether the toolbar shows the depth dial: only where the section offers more than one depth. A control with one
     /// choice is not a control (the lead's ruling on M2-11's review).
     public var showsDepthDial: Bool {
+        Self.showsDepthDial(offering: depths)
+    }
+
+    /// Whether a section that offers `depths` shows the depth dial: only with more than one.
+    static func showsDepthDial(offering depths: [Depth]) -> Bool {
         depths.count > 1
     }
 

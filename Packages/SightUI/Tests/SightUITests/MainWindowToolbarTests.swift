@@ -38,6 +38,54 @@ struct MainWindowToolbarTests {
         #expect(Self.holds(Self.toolbar(in: .system), "DepthDial"))
     }
 
+    /// The first value of a type that a value holds, found as `holds` finds it.
+    static func first<Found>(_ type: Found.Type, in value: Any, depth: Int = 0) -> Found? {
+        if let found = value as? Found {
+            return found
+        }
+        guard depth < 40 else { return nil }
+        for child in Mirror(reflecting: value).children {
+            if let found = first(type, in: child.value, depth: depth + 1) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// How far, at 2×, a label's most inked pixel stands from the well behind it, summed over the color channels.
+    static func ink(_ pixels: Pixels, _ rect: CGRect, scheme: ColorScheme) -> Int {
+        let background = rgba(.surface2, scheme)
+        let inked = mostInked(pixels, in: rect, background: background)
+        let pixel = pixels[inked.column, inked.row] ?? background
+        return zip(pixel.prefix(3), background).map { abs($0 - $1) }.reduce(0, +)
+    }
+
+    /// The dial the toolbar holds in Activity draws its 16× segment disabled, at the faded segment's opacity, where
+    /// System's draws every segment whole (the review's U05: the dial's own enabled state, drawn).
+    @Test(arguments: [ColorScheme.light, .dark])
+    func `the dial in Activity draws 16× disabled, and System's does not`(scheme: ColorScheme) throws {
+        for (section, faded) in [(MainSection.activity, true), (.system, false)] {
+            let dial = try #require(Self.first(DepthDial.self, in: Self.toolbar(in: section)), "\(section)")
+            let pixels = try WindowCheck.pixels(of: dial, scheme: scheme)
+            let rects = WindowCheck.rects(of: dial, scheme: scheme)
+            // 4× and 16× are both unchosen (the section is at 1×), so both labels are `ink-2`, the one faded or not.
+            let detail = try #require(rects["dial.label.4"])
+            let inspect = try #require(rects["dial.label.16"])
+            let ratio = Double(Self.ink(pixels, inspect, scheme: scheme)) / Double(Self.ink(
+                pixels,
+                detail,
+                scheme: scheme
+            ))
+            if faded {
+                #expect(abs(ratio - WindowLayout.disabledSegmentOpacity) < 0.1, "\(section): \(ratio)")
+            } else {
+                #expect(abs(ratio - 1) < 0.1, "\(section): \(ratio)")
+            }
+        }
+        #expect(!DepthDial.isEnabled(.inspect, offered: MainSection.activity.depths))
+        #expect(DepthDial.isEnabled(.inspect, offered: MainSection.system.depths))
+    }
+
     /// Escape does nothing in Activity at 1× (ruling D14): the window leaves the key alone there.
     @Test func `the Escape key does nothing in Activity`() {
         let state = MainWindowState(section: .activity)

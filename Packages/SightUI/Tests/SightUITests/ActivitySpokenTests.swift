@@ -54,13 +54,13 @@ struct ActivitySpokenTests {
         let rows = ActivityTableSamples.rows
         let anthropic = try #require(rows.first)
         #expect(ActivitySpoken.tableRow(anthropic, now: now, formatter: formatter).label == [
-            "10:01\u{202F}AM", "Claude Code", "Talking to Anthropic", "Anthropic", "api.anthropic.com",
+            "10:01:12\u{202F}AM", "Claude Code", "Talking to Anthropic", "Anthropic", "api.anthropic.com",
             "Sent Not known yet", "Received Not known yet", "In scope",
         ].joined(separator: ", "))
         let stopped = try #require(rows.first { $0.verdict == .stoppedByYou })
         let spoken = ActivitySpoken.tableRow(stopped, now: now, formatter: formatter)
         #expect(spoken.label == [
-            "9:40\u{202F}AM", "Claude Code", "Tried to send 1.2 MB, kept stopped by you", "Not recognized",
+            "9:40:07\u{202F}AM", "Claude Code", "Tried to send 1.2 MB, kept stopped by you", "Not recognized",
             "files.drop.example", "Sent 0 bytes", "Received 0 bytes", "Stopped by you",
         ].joined(separator: ", "))
         #expect(spoken.value.isEmpty && spoken.hint == nil)
@@ -80,11 +80,48 @@ struct ActivitySpokenTests {
             verdict: .notDecided, verdictText: "Seen only"
         )
         #expect(ActivitySpoken.tableRow(row, now: now, formatter: formatter).label == [
-            "10:01\u{202F}AM", "Yesterday", quoted, "Talked to GitHub", "GitHub", "Sent At least 1.2 MB",
+            "10:01:00\u{202F}AM", "Yesterday", quoted, "Talked to GitHub", "GitHub", "Sent At least 1.2 MB",
             "Received Not known", "Seen only",
         ].joined(separator: ", "), "another day reads its day after the time")
         #expect(row.shownDay(now: now, formatter: formatter) == "Yesterday")
         #expect(ActivityTableSamples.rows.allSatisfy { $0.shownDay(now: now, formatter: formatter) == nil })
+    }
+
+    /// Every cell that can be cut carries its whole plain reading as its help tag, never the styled one (the lead's
+    /// ruling F4): a marked name of more than one word is quoted there, as VoiceOver hears it.
+    @Test func `a cut cell's help tag is its plain reading`() {
+        let marked = "A program named \u{201C}You Bob\u{201D}"
+        let row = ActivityTableRow(
+            id: .init(1), actor: .other, time: now, notice: nil,
+            who: ActivityCellText(text: "A program named You Bob", names: [16 ..< 23], spoken: marked),
+            what: ActivityCellText(
+                text: "Talked to api.github.com.evil.example", names: [10 ..< 37],
+                spoken: "Talked to api.github.com.evil.example"
+            ),
+            destination: ActivityCellText(text: "Not recognized", names: [], spoken: "Not recognized"),
+            destinationDetail: ActivityCellText(
+                text: "api.github.com.evil.example", names: [0 ..< 27], spoken: "api.github.com.evil.example",
+                style: .dataSmall
+            ),
+            sent: ActivityAmount(kind: .notKnown, text: "Not known", bytes: nil),
+            received: ActivityAmount(kind: .notKnown, text: "Not known", bytes: nil),
+            verdict: .heldAnswerNotKnown, verdictText: "Held, answer not known"
+        )
+        let help = ActivitySpoken.help(row)
+        #expect(help.who == marked && help.who != String(row.who.text.characters))
+        #expect(help == ActivityTableHelp(
+            who: marked, what: "Talked to api.github.com.evil.example", destination: "Not recognized",
+            host: "api.github.com.evil.example", verdict: "Held, answer not known"
+        ))
+        #expect(ActivitySpoken.help(ActivityTableSamples.rows[1]).host == "github.com")
+    }
+
+    /// While the amounts are out of a narrow table, a row's reading still holds both (the lead's ruling F2).
+    @Test func `a row's reading keeps the amounts in a narrow window`() {
+        let row = ActivityTableSamples.rows[1]
+        let label = ActivitySpoken.tableRow(row, now: now, formatter: formatter).label
+        #expect(!ActivityLayout.showsAmounts(width: 704))
+        #expect(label.hasSuffix("Sent 4.0 KB, Received 4.1 MB, In scope"))
     }
 
     /// A column's title is a button that says how the table is sorted by it.
@@ -99,7 +136,7 @@ struct ActivitySpokenTests {
     /// A gap's row reads its sentence, then the clock time it ended, as drawn.
     @Test func `a gap's row in the table reads its sentence and its time`() throws {
         let gap = try #require(ActivitySamples.gaps.first)
-        let spoken = ActivitySpoken.tableGap(gap, formatter: formatter)
+        let spoken = ActivitySpoken.tableGap(gap, now: now, formatter: formatter)
         #expect(spoken.label == "Sight wasn't running from 3:25\u{202F}AM to 7:41\u{202F}AM.")
         #expect(spoken.value == "7:41\u{202F}AM")
     }

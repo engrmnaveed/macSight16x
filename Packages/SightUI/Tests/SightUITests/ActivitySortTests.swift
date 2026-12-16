@@ -130,6 +130,48 @@ struct ActivitySortTests {
         #expect(order.choosing(.sent).choosing(.sent) == ActivitySort(column: .sent, isAscending: true))
     }
 
+    /// While Sent and Received are out of a narrow table, an order by one of them stands aside for the newest first,
+    /// and returns with the columns; the choice itself is kept (the lead's ruling F2).
+    @Test func `an order by a column not shown gives way to the newest first`() {
+        for column in [ActivitySort.Column.sent, .received] {
+            for isAscending in [false, true] {
+                let chosen = ActivitySort(column: column, isAscending: isAscending)
+                #expect(chosen.inForce(showsAmounts: false) == .newestFirst, "\(column)")
+                #expect(chosen.inForce(showsAmounts: true) == chosen, "\(column)")
+            }
+        }
+        for column in [ActivitySort.Column.time, .actor, .destination, .verdict] {
+            let chosen = ActivitySort(column: column, isAscending: true)
+            #expect(chosen.inForce(showsAmounts: false) == chosen, "\(column)")
+        }
+        let rows = Self.newestFirst([
+            Self.row(1, secondsAgo: 10, sent: 5), Self.row(2, secondsAgo: 20, sent: 50), Self.row(3, secondsAgo: 30),
+        ])
+        let bySent = ActivitySort(column: .sent, isAscending: false)
+        #expect(Self.ids(bySent.inForce(showsAmounts: false).sorted(rows)) == [1, 2, 3])
+        #expect(Self.ids(bySent.inForce(showsAmounts: true).sorted(rows)) == [2, 1, 3])
+    }
+
+    /// A header chosen again reverses the order the person sees (the review's U07): from the order drawn, so while an
+    /// order by Sent stands aside, choosing Time gives the oldest first.
+    @Test func `choosing the same header again reverses the order`() {
+        var order = ActivitySort.newestFirst
+        for column in ActivitySort.Column.allCases {
+            order = ActivityTableHeader.choosing(column, from: order, showsAmounts: true)
+            let again = ActivityTableHeader.choosing(column, from: order, showsAmounts: true)
+            #expect(again.column == column && again.isAscending == !order.isAscending, "\(column)")
+            // Rows that differ in time and in Sent alone: by those two columns the order reverses whole.
+            if column == .time || column == .sent {
+                let rows = Self.newestFirst((1 ... 4).map { Self.row($0, secondsAgo: Double($0) * 60, sent: $0 * 10) })
+                #expect(Self.ids(again.sorted(rows)) == Self.ids(order.sorted(rows)).reversed(), "\(column)")
+            }
+        }
+        let bySent = ActivitySort(column: .sent, isAscending: false)
+        #expect(ActivityTableHeader.choosing(.time, from: bySent, showsAmounts: false)
+            == ActivitySort(column: .time, isAscending: true))
+        #expect(ActivityTableHeader.choosing(.time, from: bySent, showsAmounts: true) == .newestFirst)
+    }
+
     /// A gap stands at its time while the table is sorted by time, a row of one time before it when the newest come
     /// first; under any other column the gaps come first; every chip shows them.
     @Test func `the gaps by time, or first under another column`() throws {
