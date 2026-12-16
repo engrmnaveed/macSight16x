@@ -92,6 +92,7 @@ struct FilterRandomInputTests {
                     let filter = try Filter(parsing: input, for: subject)
                     parsedCount += 1
                     expectRoundTrip(filter, "seed \(seed), \(subject)")
+                    expectNoRawHidden(input, "seed \(seed), \(subject)")
                 } catch {
                     refusedCount += 1
                     reasons.insert(String(describing: error.reason).prefix { $0 != "(" }.description)
@@ -135,6 +136,8 @@ struct FilterRandomInputTests {
                     let input = text(changed)
                     do throws(FilterError) {
                         try expectRoundTrip(Filter(parsing: input, for: .connections))
+                        // A hidden character put anywhere, inside quotes or out, is always refused.
+                        expectNoRawHidden(input)
                     } catch {
                         #expect(isWithin(error, scalarCount: changed.count))
                     }

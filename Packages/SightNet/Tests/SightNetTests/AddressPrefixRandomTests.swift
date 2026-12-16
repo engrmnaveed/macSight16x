@@ -88,6 +88,8 @@ struct AddressPrefixRandomTests {
                 }
                 continue
             }
+            // No bit past the length is set, whatever the text.
+            #expect(AddressPrefix(address: prefix.address, length: prefix.length) == prefix, "seed \(seed)")
             #expect(try AddressPrefix(text: prefix.text) == prefix, "seed \(seed)")
             #expect(try AddressPrefix(text: prefix.text).text == prefix.text, "seed \(seed)")
             if !text.contains("/") {

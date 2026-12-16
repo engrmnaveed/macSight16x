@@ -20,7 +20,8 @@ struct FilterParser {
     /// Parses filter text: the text limit first, then the tokens from the left, then the written form's length.
     static func parse(_ text: String, for subject: FilterSubject) throws(FilterError) -> Filter {
         if text.utf8.count > FilterLimits.textBytes {
-            throw FilterError(.tooLong, firstScalarPastLimit(text) ..< firstScalarPastLimit(text) + 1)
+            let offset = firstScalarPastLimit(text)
+            throw FilterError(.tooLong, offset ..< offset + 1)
         }
         let scalars = Array(text.unicodeScalars)
         var parser = FilterParser(lexer: FilterLexer(scalars, subject: subject), subject: subject)
