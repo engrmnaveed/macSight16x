@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: Apache-2.0
+
+@testable import S1Shared
+import Testing
+
+/// The data modes: their ten minutes on an injected clock, their scope, their plans, the fixed names they are set by,
+/// and the numbers of the verdict that passes a chunk.
+struct ModeStateTests {
+    /// A moment on the injected clock, well away from both ends of it.
+    static let start: UInt64 = 1_000_000_000_000
+    static let lifetime = ModeState.lifetimeNs
+
+    @Test func `a mode lasts ten minutes`() {
+        #expect(Self.lifetime == 600_000_000_000)
+    }
+
+    @Test(arguments: [
+        UInt64(0), 1, ModeStateTests.start, ModeStateTests.start + ModeStateTests.lifetime, UInt64.max,
+    ])
+    func `a new state, as after a restart, has no mode at any time`(now: UInt64) {
+        let state = ModeState()
+        #expect(state.current(now: now) == .off)
+        #expect(state.remaining(now: now) == 0)
+        #expect(state.accepted == 0)
+    }
+
+    @Test(arguments: DataMode.allCases.filter { $0 != .off })
+    func `a mode is in force from when it is set for ten minutes, and at no other time`(mode: DataMode) {
+        var state = ModeState()
+        let accepted = state.set(mode, scope: .allFlows, now: Self.start)
+        #expect(accepted)
+        let set = ModeInForce(mode: mode, scope: .allFlows)
+        let table: [(now: UInt64, inForce: Bool, left: UInt64)] = [
+            (0, false, 0),
+            (Self.start - 1, false, 0),
+            (Self.start, true, Self.lifetime),
+            (Self.start + 1, true, Self.lifetime - 1),
+            (Self.start + Self.lifetime / 2, true, Self.lifetime / 2),
+            (Self.start + Self.lifetime - 1, true, 1),
+            (Self.start + Self.lifetime, false, 0),
+            (Self.start + Self.lifetime + 1, false, 0),
+            (Self.start + 100 * Self.lifetime, false, 0),
+            (UInt64.max, false, 0),
+        ]
+        for row in table {
+            #expect(state.current(now: row.now) == (row.inForce ? set : .off), "at \(row.now)")
+            #expect(state.remaining(now: row.now) == row.left, "at \(row.now)")
+        }
+        #expect(state.accepted == 1)
+    }
+
+    @Test func `setting a mode again starts its ten minutes again, and off ends it at once`() {
+        var state = ModeState()
+        let first = state.set(.outbound256KiB, scope: .labPort, now: Self.start)
+        let again = state.set(.both256KiB, scope: .labPort, now: Self.start + 60)
+        #expect(first && again)
+        #expect(state.current(now: Self.start + Self.lifetime) == ModeInForce(mode: .both256KiB, scope: .labPort))
+        #expect(state.current(now: Self.start + 60 + Self.lifetime) == .off)
+        let ended = state.set(.off, scope: .allFlows, now: Self.start + 120)
+        #expect(ended)
+        for now in [Self.start + 119, Self.start + 120, Self.start + 121, Self.start + Self.lifetime] {
+            #expect(state.current(now: now) == .off, "at \(now)")
+        }
+        #expect(state.remaining(now: Self.start + 120) == 0)
+        #expect(state.accepted == 3)
+    }
+
+    @Test func `a mode whose ten minutes would pass the clock's end is refused, and changes nothing`() {
+        var state = ModeState()
+        let first = state.set(.outbound16KiB, scope: .labPort, now: Self.start)
+        let late = state.set(.both256KiB, scope: .allFlows, now: UInt64.max - Self.lifetime + 1)
+        let last = state.set(.both256KiB, scope: .allFlows, now: UInt64.max)
+        #expect(first)
+        #expect(!late)
+        #expect(!last)
+        #expect(state.current(now: Self.start + 1) == ModeInForce(mode: .outbound16KiB, scope: .labPort))
+        #expect(state.accepted == 1)
+        // The last moment from which ten minutes still fit is accepted.
+        let fits = state.set(.outbound1MiB, scope: .labPort, now: UInt64.max - Self.lifetime)
+        #expect(fits)
+        #expect(state.current(now: UInt64.max - 1) == ModeInForce(mode: .outbound1MiB, scope: .labPort))
+        #expect(state.current(now: UInt64.max) == .off)
+    }
+
+    @Test(arguments: PortClass.allCases)
+    func `the lab-port scope takes the lab's port alone, and all flows every port`(port: PortClass) {
+        #expect(DataScope.labPort.admits(port) == (port == .lab))
+        #expect(DataScope.allFlows.admits(port))
+    }
+
+    @Test func `each mode asks for what question 13's row says, and no plan asks for nothing`() {
+        let expected: [DataMode: PeekPlan?] = [
+            .off: nil,
+            .allowOutright: nil,
+            .outbound16KiB: .outbound(.kib16),
+            .outbound256KiB: .outbound(.kib256),
+            .outbound1MiB: .outbound(.mib1),
+            .both256KiB: .both(.kib256),
+        ]
+        #expect(Set(expected.keys) == Set(DataMode.allCases))
+        for mode in DataMode.allCases {
+            #expect(mode.plan == expected[mode] ?? nil, "\(mode)")
+            if let plan = mode.plan {
+                #expect(DataDirection.allCases.contains { plan.peek($0) != nil }, "\(mode)")
+            }
+        }
+        #expect(DataMode.both256KiB.plan?.peek(.inbound) == .kib256)
+        #expect(DataMode.outbound1MiB.plan?.peek(.inbound) == nil)
+    }
+
+    @Test func `the peek sizes are fixed, and none is more than 1 MiB`() {
+        #expect(PeekSize.allCases.map(\.bytes) == [16384, 262_144, 1_048_576])
+        #expect(PeekSize.largestBytes == 1_048_576)
+        #expect(PeekSize.allCases.allSatisfy { $0.bytes > 0 && $0.bytes <= PeekSize.largestBytes })
+    }
+
+    @Test func `a new flow is asked for the mode's plan only in the mode's scope`() {
+        for mode in DataMode.allCases {
+            for scope in DataScope.allCases {
+                for port in PortClass.allCases {
+                    let wanted = scope.admits(port) ? mode.plan : nil
+                    #expect(ModeInForce(mode: mode, scope: scope).plan(for: port) == wanted, "\(mode) \(scope) \(port)")
+                }
+            }
+        }
+    }
+
+    @Test func `a chunk is passed and the next asked for only while the mode watches its direction and port`() {
+        for mode in DataMode.allCases {
+            for scope in DataScope.allCases {
+                let inForce = ModeInForce(mode: mode, scope: scope)
+                for direction in DataDirection.allCases {
+                    // A flow the table did not keep is allowed with the rest of its data, whatever the mode.
+                    #expect(inForce.step(direction, port: nil) == .allowRest)
+                    for port in PortClass.allCases {
+                        let size = scope.admits(port) ? mode.plan?.peek(direction) : nil
+                        let wanted: DataStep = size.map { .passAll(peek: $0) } ?? .allowRest
+                        #expect(inForce.step(direction, port: port) == wanted, "\(mode) \(scope) \(direction) \(port)")
+                    }
+                }
+            }
+        }
+        #expect(ModeInForce.off.step(.outbound, port: .lab) == .allowRest)
+    }
+
+    @Test func `modes and scopes are set by their fixed names only`() {
+        for mode in DataMode.allCases {
+            #expect(DataMode.named(mode.rawValue) == mode)
+        }
+        for scope in DataScope.allCases {
+            #expect(DataScope.named(scope.rawValue) == scope)
+        }
+        for text in ["", "OFF", "off ", " off", "both256kib", "outbound", "allflows", "lab", "0", "1"] {
+            #expect(DataMode.named(text) == nil, "\(text)")
+            #expect(DataScope.named(text) == nil, "\(text)")
+        }
+    }
+
+    @Test(arguments: PeekSize.allCases)
+    func `a chunk of every size is passed in full, and the next asked for is the fixed peek`(peek: PeekSize) {
+        let sizes = [
+            0, 1, 2, 1023, 1024, 16383, 16384, 16385, 262_143, 262_144, 262_145, 1_048_575, 1_048_576, 1_048_577,
+            peek.bytes - 1, peek.bytes, peek.bytes + 1, 2 * peek.bytes, 4 << 20, Int(Int32.max),
+        ]
+        for count in sizes {
+            let answer = ChunkAnswer(shown: count, peek: peek)
+            #expect(answer.passing == count, "\(count) bytes shown")
+            #expect(answer.seeing == peek.bytes)
+            #expect(answer.seeing <= PeekSize.largestBytes)
+        }
+    }
+
+    @Test func `the continuous clock does not go back`() {
+        let first = continuousNanoseconds()
+        let second = continuousNanoseconds()
+        #expect(first > 0)
+        #expect(second >= first)
+    }
+}
