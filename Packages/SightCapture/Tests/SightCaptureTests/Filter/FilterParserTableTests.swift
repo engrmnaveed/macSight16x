@@ -29,6 +29,14 @@ struct FilterParserTableTests {
         ("actor:\"\\u{000041}\"", "actor:\"A\""),
         ("actor:\"*\"", "actor:\"*\""),
         ("actor:\"(a or b)\"", "actor:\"(a or b)\""),
+        // A combining mark after a character of its own value is written raw; with none before it, as an escape.
+        ("actor:\"e\u{301}\"", "actor:\"e\u{301}\""),
+        ("actor:e\u{301}", "actor:e\u{301}"),
+        ("e\u{301}", "e\u{301}"),
+        ("actor:\"a \u{301}\"", "actor:\"a \u{301}\""),
+        ("actor:\"\\u{301}a\"", "actor:\"\\u{301}a\""),
+        ("actor:\"\\u{200B}\\u{301}\"", "actor:\"\\u{200B}\\u{301}\""),
+        ("actor:\"\\u{FFFC}\\u{1D159}\\u{16FE4}\"", "actor:\"\\u{FFFC}\\u{1D159}\\u{16FE4}\""),
         // Numbers.
         ("pid:1", "pid:1"),
         ("pid:2147483647", "pid:2147483647"),

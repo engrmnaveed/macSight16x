@@ -103,6 +103,34 @@ struct FilterCopyTests {
         #expect(try Filter.copiedText(.rule, ObservedString("❤️")) == "rule:\"❤\\u{FE0F}\"")
         #expect(try Filter.copiedText(.actor, ObservedString("\u{10FFFF}")) == "actor:\"\\u{10FFFF}\"")
         #expect(try Filter.copiedText(.actor, ObservedString("🙂 \u{5D0}")) == "actor:\"🙂 \u{5D0}\"")
+        #expect(try Filter.copiedText(.actor, ObservedString("\u{301}x")) == "actor:\"\\u{301}x\"")
+        #expect(try Filter.copiedText(.actor, ObservedString("\u{200B}\u{301}")) == "actor:\"\\u{200B}\\u{301}\"")
+        #expect(try Filter.copiedText(.actor, ObservedString("\"\u{301}")) == "actor:\"\\\"\\u{301}\"")
+        #expect(try Filter.copiedText(.actor, ObservedString("x\u{FFFC}")) == "actor:\"x\\u{FFFC}\"")
+        let decomposed = try Filter.copiedText(.actor, ObservedString("e\u{301}"))
+        #expect(scalars(decomposed) == scalars("actor:\"e\u{301}\""))
+    }
+
+    /// Every Unicode scalar, alone and after a letter: copied, it reads back as exactly itself and the text holds no
+    /// hidden character raw; written raw in quotes, it is read when it is not hidden, not syntax inside quotes, and,
+    /// when it comes first, not a combining mark.
+    @Test func `every scalar copies exactly and is refused raw only when it must be`() throws {
+        var checked = 0
+        for value in UInt32(0) ... 0x10FFFF {
+            guard let scalar = Unicode.Scalar(value) else { continue }
+            checked += 1
+            for name in [[scalar], ["x", scalar]] {
+                let copied = try FilterCopy.text(.actor, name, isCut: false)
+                #expect(!copied.unicodeScalars.contains(where: FilterScalars.isHidden), "U+\(value)")
+                #expect(try parsed(copied).root == .term(.actor(.exact(name))), "U+\(value)")
+            }
+            let syntax = scalar == "\"" || scalar == "\\"
+            let allowedAfterLetter = !FilterScalars.isHidden(scalar) && !syntax
+            let allowedFirst = allowedAfterLetter && !FilterScalars.isCombiningMark(scalar)
+            #expect((parseError(text(["\"", "x", scalar, "\""])) == nil) == allowedAfterLetter, "U+\(value)")
+            #expect((parseError(text(["\"", scalar, "\""])) == nil) == allowedFirst, "U+\(value)")
+        }
+        #expect(checked == 0x110000 - 0x800)
     }
 
     @Test func `an empty name is refused`() {

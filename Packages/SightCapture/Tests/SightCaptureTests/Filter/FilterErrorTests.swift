@@ -71,6 +71,20 @@ struct FilterErrorTests {
         Row("\"\u{E0041}\"", .hiddenCharacter("\u{E0041}"), at: 1, 1),
         Row("\"\u{FFF9}\"", .hiddenCharacter("\u{FFF9}"), at: 1, 1),
         Row("\"a\u{FE0F}\"", .hiddenCharacter("\u{FE0F}"), at: 2, 1),
+        Row("\"\u{1D159}\"", .hiddenCharacter("\u{1D159}"), at: 1, 1),
+        Row("\"\u{16FE4}\"", .hiddenCharacter("\u{16FE4}"), at: 1, 1),
+        Row("a\u{FFFC}", .hiddenCharacter("\u{FFFC}"), at: 1, 1),
+        // A combining mark with no character of its own value before it draws on the space, quote, colon, star or
+        // escape before it, so it is refused raw.
+        Row("\"\u{301}a\"", .markWithoutBase("\u{301}"), at: 1, 1),
+        Row("\u{301}a", .markWithoutBase("\u{301}"), at: 0, 1),
+        Row("a \u{20DD}b", .markWithoutBase("\u{20DD}"), at: 2, 1),
+        Row("actor:\u{301}a", .markWithoutBase("\u{301}"), at: 6, 1),
+        Row("port:>\u{301}1", .markWithoutBase("\u{301}"), at: 6, 1),
+        Row("actor:a*\u{301}b", .markWithoutBase("\u{301}"), at: 8, 1),
+        Row("\"\\u{200B}\u{301}\"", .markWithoutBase("\u{301}"), at: 9, 1),
+        Row("\"\\\"\u{903}\"", .markWithoutBase("\u{903}"), at: 3, 1),
+        Row("(\u{301}a)", .markWithoutBase("\u{301}"), at: 1, 1),
         // Characters that are syntax elsewhere.
         Row("a & b", .reserved("&"), at: 2, 1),
         Row("a || b", .reserved("|"), at: 2, 1),

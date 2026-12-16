@@ -192,9 +192,11 @@ struct FilterGenerator {
         }
     }
 
+    /// Bare text, never starting with a combining mark: bare text starts a value or follows a star.
     mutating func bareScalars(allowingColon: Bool) -> [Unicode.Scalar] {
         let pieces = allowingColon ? Self.bare + [":"] : Self.bare
-        return scalars((0 ..< 1 + random.below(5)).map { _ in random.pick(pieces) }.joined())
+        let bare = scalars((0 ..< 1 + random.below(5)).map { _ in random.pick(pieces) }.joined())
+        return bare.first.map(FilterScalars.isCombiningMark) == true ? ["a"] + bare : bare
     }
 
     mutating func host() -> FilterHost {

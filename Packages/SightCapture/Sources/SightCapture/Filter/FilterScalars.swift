@@ -3,8 +3,11 @@
 /// The classes of scalar the filter language reads by (filter-language.md §2). The parser and the printer ask the same
 /// functions, so what one refuses raw the other always escapes.
 enum FilterScalars {
-    /// The blank Braille pattern: not white space and not default-ignorable, but it draws nothing.
-    static let blankBraille: UInt32 = 0x2800
+    /// Scalars that are not white space, not default-ignorable and not format characters, but that draw nothing or
+    /// nothing of their own: U+2800, the blank Braille pattern; U+1D159, the musical null notehead, which draws
+    /// nothing; U+16FE4, the Khitan small script filler, a filler as the Hangul fillers are; U+FFFC, the object
+    /// replacement character, which stands for an embedded object and is drawn as one or not at all.
+    static let drawsNothing: Set<UInt32> = [0x2800, 0x1D159, 0x16FE4, 0xFFFC]
 
     /// Space, tab, line feed and carriage return: what separates tokens outside quotes.
     static func isSeparator(_ scalar: Unicode.Scalar) -> Bool {
@@ -25,9 +28,9 @@ enum FilterScalars {
     /// Whether a scalar cannot be seen, or changes how the text around it is shown: control and format characters
     /// (direction marks, overrides and isolates among them), line and paragraph separators, every white space other
     /// than the space, every default-ignorable code point (zero-width characters, joiners, variation selectors, tag
-    /// characters, fillers), unassigned code points and noncharacters, and the blank Braille pattern. Such a scalar
-    /// is never raw in a filter: it is written `\u{…}` inside quotes. The answer comes from the running system's
-    /// Unicode tables, the same in the parser and in "Copy as filter".
+    /// characters, fillers), unassigned code points and noncharacters, and the four in `drawsNothing`. Such a scalar is
+    /// never raw in a filter: it is written `\u{…}` inside quotes. The answer comes from the running system's Unicode
+    /// tables, the same in the parser and in "Copy as filter".
     static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
         let properties = scalar.properties
         switch properties.generalCategory {
@@ -39,7 +42,17 @@ enum FilterScalars {
         if properties.isWhitespace, scalar != " " {
             return true
         }
-        return properties.isDefaultIgnorableCodePoint || properties.isBidiControl || scalar.value == blankBraille
+        return properties.isDefaultIgnorableCodePoint || properties.isBidiControl || drawsNothing.contains(scalar.value)
+    }
+
+    /// Whether a scalar is a combining mark (general category Mn, Mc or Me), which draws on the character before it.
+    /// Raw, it must follow a raw character of its own value: at the start of a value, or after a star or an escape,
+    /// it would draw on the space, colon, quote, star or escape instead, and is written `\u{…}`.
+    static func isCombiningMark(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .nonspacingMark, .spacingMark, .enclosingMark: true
+        default: false
+        }
     }
 
     /// Whether a scalar may stand in a word outside quotes: not a separator, not reserved, not hidden.
