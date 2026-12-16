@@ -164,14 +164,21 @@ TEAM_NAMES = (
     re.compile(r"(?i)team[ _]?name[ \t]*[=:][^\n]*"),
 )
 DEVICE_NAMES = (
-    # A device's name, as Xcode words it: quoted after "device" (a profile that "doesn't include the currently selected
-    # device", a device that is not registered), in straight or curly quotes, and after "name:" in a destination it
-    # lists or cannot find.
-    re.compile(r"\b([Dd]evice[ \t]+)[\"\u201c][^\"\u201d\n]*[\"\u201d]"),
-    re.compile(r"(\{[^{}\n]*?\bname:)[^,}\n]*"),
+    # A device's name, as Xcode words it, after a word that ends in "device" in any case ("the currently selected
+    # device", a device that is not registered, selectedDevice, DEVICE_NAME), with or without a colon or an equals sign:
+    # first a quoted value, in straight, curly, single or curly single quotes (a single-quoted one runs to the last
+    # single quote of the line, since a name can hold an apostrophe); then a value with no quotes, to the end of the line.
+    re.compile(r"(?i)\b(\w*device(?:[ _]?name)?[ \t]*(?:[:=][ \t]*)?)"
+               r"(?:\"[^\"\n]*\"|\u201c[^\u201d\n]*\u201d|'[^\n]*'|\u2018[^\n]*\u2019)"),
+    re.compile(r"(?i)\b(\w*device(?:[ _]?name)?[ \t]*[:=][ \t]*)(?![\"\u201c'\u2018<\s])[^\n]+"),
+    # After "name:" in a destination Xcode lists or cannot find, in any case, to the closing brace: a name can hold a
+    # comma.
+    re.compile(r"(?i)(\{[^{}\n]*?\bname:)[^}\n]*"),
 )
 # A device's identifier on Apple silicon: 8 hex digits, a dash and 16 hex digits.
 DEVICE_IDENTIFIER = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}\b")
+# The same, or an Intel Mac's, written with no dash: 24 or 32 hex digits.
+UNDASHED_IDENTIFIER = re.compile(r"\b(?:[0-9A-Fa-f]{24}|[0-9A-Fa-f]{32})\b")
 IDENTIFIER = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b")
 FINGERPRINT = re.compile(r"\b[0-9A-Fa-f]{40}\b")
 TEAM_LIKE = re.compile(r"(?<![A-Za-z0-9_])[A-Z0-9]{10}(?![A-Za-z0-9_])")
@@ -210,9 +217,11 @@ class Redactor:
             text = pattern.sub("<team name>", text)
         text = DEVICE_NAMES[0].sub(r'\1"<device>"', text)
         text = DEVICE_NAMES[1].sub(r"\1<device>", text)
+        text = DEVICE_NAMES[2].sub(r"\1<device>", text)
         for secret in sorted(self.secrets, key=len, reverse=True):
             text = text.replace(secret, "<local setting>")
         text = DEVICE_IDENTIFIER.sub("<device identifier>", text)
+        text = UNDASHED_IDENTIFIER.sub("<device identifier>", text)
         text = IDENTIFIER.sub("<identifier>", text)
         text = FINGERPRINT.sub("<fingerprint>", text)
         text = TEAM_LIKE.sub("<team>", text)
