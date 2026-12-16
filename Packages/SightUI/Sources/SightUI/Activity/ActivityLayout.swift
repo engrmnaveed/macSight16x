@@ -140,10 +140,10 @@ enum ActivityLayout {
     /// scroll.
     static let stripFieldRow: CGFloat = 32
 
-    /// The table's least height with `rowsAboveStrip` rows: its header and the rows, each with its hairline. (On the
-    /// main actor, as the hairline's width is, and so are the cap's members below: the views and the tests that read
-    /// them are.)
-    @MainActor private static var tableMinimum: CGFloat {
+    /// The table's least height with `rowsAboveStrip` rows: its header and the rows, each with its hairline. The table
+    /// that scrolls is never given less while a strip is shown (`ActivityTableView`). (On the main actor, as the
+    /// hairline's width is, and so are the cap's members below: the views and the tests that read them are.)
+    @MainActor static var tableMinimum: CGFloat {
         SightSize.sizeRowCompact + CGFloat(rowsAboveStrip) * (SightSize.sizeRow + HairlineDivider.width)
     }
 
