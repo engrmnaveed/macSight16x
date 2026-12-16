@@ -30,11 +30,15 @@ Five proofs, in order:
      build writes, and a kernel question at flow time; and DV1 to DV6, of the data modes (piece E1): the one data
      helper passing no byte of a chunk, or one byte fewer than it was shown, a second data helper in Filter/, a data
      verdict built in the provider outside the helper, a data mode that never expires, and a stopping verdict behind
-     an `if` in the data helper. DV6 must also be refused by a rule (BY_RULE_AT_A_LINE): a finding of rule verdict at
-     a line of the helper, which only a tripwire gives, and not only the helper's pin, which names the whole file. The
-     check proves the same with the helper's pin updated to match it, in its own self-test (helper_problems), which
-     runs before it reads any copy here: a failure there fails this proof. An edit the compiler refuses proves
-     nothing, and fails the proof until it is made to compile again.
+     an `if` in the data helper; and FB1 to FB4, of the first-bytes mode (piece E2): the reading of a chunk's first
+     bytes with no check of its length (a short chunk would trap), the bytes of every chunk read (a DNS flow's
+     included), a flow's first chunk passed with a peek so that the flow stays watched, and the mode taking every flow.
+     Each FB edit is refused by the pin of the file it changes; no tripwire names what they do. DV6 must also be
+     refused by a rule (BY_RULE_AT_A_LINE): a finding of rule verdict at a line of the helper, which only a tripwire
+     gives, and not only the helper's pin, which names the whole file. The check proves the same with the helper's pin
+     updated to match it, in its own self-test (helper_problems), which runs before it reads any copy here: a failure
+     there fails this proof. An edit the compiler refuses proves nothing, and fails the proof until it is made to
+     compile again.
 
 Nothing is built, linked or run: the compiler is only asked to type-check (`swiftc -typecheck`), which writes no
 product. Every copy is made in a temporary folder, which is removed when the script ends, also when it is interrupted
@@ -134,6 +138,19 @@ STOP_BEHIND_IF = ("    static func allowRest() -> NEFilterDataVerdict {\n       
 SECOND_HELPER = (HEADER + "import Foundation\nimport NetworkExtension\n\nenum MoreVerdicts {\n"
                  "    static func chunk(_ readBytes: Data) -> NEFilterDataVerdict {\n"
                  "        NEFilterDataVerdict(passBytes: readBytes.count, peekBytes: 1 << 20)\n    }\n}\n")
+# The first-bytes mode (piece E2): the reading of a chunk's first bytes, the state's answer to a flow's first chunk,
+# and the mode's choice of flows.
+FIRST_CHUNK = "Shared/FirstChunk.swift"
+FILTER_STATE = "Shared/FilterState.swift"
+# FB1: the check of the chunk's length before bytes 3 and 4 are read.
+LENGTH_CHECK = ("        guard length >= headerLength else {\n"
+                "            return FirstChunk(length: length, kind: .handshakeHeaderCut)\n        }\n")
+# FB2 and FB3: the counting of a flow's first chunk, which alone reads bytes, and its answer.
+FIRST_CHUNK_ANSWER = ("        if direction == .outbound, let entry, entry.firstChunk {\n"
+                      "            firstChunks.add(firstBytes(), bucket: entry.bucket)\n"
+                      "            return .allowRest\n        }\n")
+# FB4: the flows the first-bytes mode takes.
+FIRST_BYTES_FLOWS = "        case .firstBytes: port == .https && transport == .tcp\n"
 
 # The forbidden edits: (what it is, [(file, text that stands once in it, what replaces it)], {new file: its text},
 # folders copied within the copy (from, to), the rules that must refuse it, and how it is type-checked: "filter" or
@@ -169,6 +186,16 @@ EDITS = [
      [(MODE_STATE, IN_FORCE, IN_FORCE.replace(" && now < endNs", ""))], {}, [], ("audited",), "filter"),
     ("DV6: a stopping verdict behind an `if` in the data helper",
      [(DATA_VERDICTS, ALLOW_REST, STOP_BEHIND_IF)], {}, [], ("audited", "verdict"), "filter"),
+    ("FB1: the first-bytes reading with no check of the chunk's length, so that a short chunk traps",
+     [(FIRST_CHUNK, LENGTH_CHECK, "")], {}, [], ("audited",), "filter"),
+    ("FB2: the bytes of every chunk read, a DNS flow's included",
+     [(FILTER_STATE, FIRST_CHUNK_ANSWER, "        _ = firstBytes()\n" + FIRST_CHUNK_ANSWER)], {}, [], ("audited",),
+     "filter"),
+    ("FB3: a flow's first chunk passed with a peek of 1 MiB, so that the flow stays watched",
+     [(FILTER_STATE, FIRST_CHUNK_ANSWER, FIRST_CHUNK_ANSWER.replace(".allowRest", ".passAll(peek: .mib1)"))], {},
+     [], ("audited",), "filter"),
+    ("FB4: the first-bytes mode taking every flow, a DNS flow's first chunk read",
+     [(MODE_STATE, FIRST_BYTES_FLOWS, "        case .firstBytes: true\n")], {}, [], ("audited",), "filter"),
 ]
 # The edits that must be refused by a rule at a line of the file they change, not only by that file's pin, which
 # reports the whole file: {edit's name: (rule, file)}. Only a tripwire gives a finding at a line. With the pin updated
