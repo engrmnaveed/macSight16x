@@ -115,6 +115,27 @@ struct AgentRowSentenceTests {
         #expect(Self.state(early) == "Idle 9 h 32 min")
     }
 
+    /// The lead's ruling K1 on the check: a run quiet since before today began was not active today, so the time
+    /// active is said only when the quiet began on the same day as now, in the formatter's calendar.
+    @Test func `a run quiet since before today has no time active today`() throws {
+        let yesterday = try Agents.run(
+            Subjects.registered("Codex"),
+            start: .began(SampleTime.at(-4, 0)),
+            activity: .idle(since: SampleTime.at(-1, 0), activeToday: Self.active(95)),
+            lastActive: .known(SampleTime.at(-1, 0))
+        )
+        #expect(Self.state(yesterday) == "Idle 11 h 2 min")
+        #expect(Self.state(yesterday, now: SampleTime.at(0, 30)) == "Idle 1 h 30 min")
+        // A quiet that began today, just after midnight, still says what it was active today.
+        let justAfterMidnight = try Agents.run(
+            Subjects.registered("Codex"),
+            start: .began(SampleTime.at(0, 0)),
+            activity: .idle(since: SampleTime.at(0, 3), activeToday: Self.active(3)),
+            lastActive: .known(SampleTime.at(0, 3))
+        )
+        #expect(Self.state(justAfterMidnight, now: SampleTime.at(0, 30)) == "Idle 27 min · active 3 min today")
+    }
+
     /// The quiet is counted from the latest of the last activity, a gap's end and the first sighting (`IdleRule`): only
     /// from the last activity is it how long the agent has been idle; otherwise it is at least that.
     @Test func `a quiet not counted from the last activity is at least that long`() throws {

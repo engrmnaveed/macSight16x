@@ -131,7 +131,7 @@ private extension Sentence {
 
     /// An idle agent's state line: "Idle 22 min · active 1 h 35 min today", "Idle 22 min", and "at least" when the
     /// quiet is not counted from its last activity (`IdleRule`), which is the only case in which it is how long the
-    /// agent has been idle. The time active today follows `activeToday(_:since:start:_:)`.
+    /// agent has been idle. The time active today follows `activeToday(_:since:now:start:_:)`.
     static func idleState(
         _ run: AgentRun,
         since: Date,
@@ -143,7 +143,7 @@ private extension Sentence {
             return Sentence(body: AgentStatusKey.idle.text())
         }
         let exact = run.lastActive == .known(since)
-        let said = Self.activeToday(activeToday, since: since, start: run.start, formatter)
+        let said = Self.activeToday(activeToday, since: since, now: now, start: run.start, formatter)
         guard let (active, activeExact) = said else {
             return Sentence(body: (exact ? AgentRowKey.idleFor : .idleForAtLeast).text(idle))
         }
@@ -157,17 +157,20 @@ private extension Sentence {
     }
 
     /// How long an idle run was active today, as the formatter says it, and whether that is the whole of it (the
-    /// lead's ruling F6 on the review), or `nil` when it is not said: not known, worked out from other facts, under a
-    /// second, or longer than the day had gone on when the quiet began (in the formatter's calendar). It is the whole
-    /// of it only when the figure is exact and the run was seen from its start; a lower bound, or a run seen only after
-    /// it began, reads "at least".
+    /// lead's ruling F6 on the review), or `nil` when it is not said: the quiet began on another day than `now` (a run
+    /// quiet since before today began was not active today, ruling K1), or the figure is not known, worked out from
+    /// other facts, under a second, or longer than the day had gone on when the quiet began, all in the formatter's
+    /// calendar. It is the whole of it only when the figure is exact and the run was seen from its start; a lower
+    /// bound, or a run seen only after it began, reads "at least".
     static func activeToday(
         _ figure: Figure<Duration>,
         since: Date,
+        now: Date,
         start: AgentRun.Start,
         _ formatter: SightFormatter
     ) -> (String, Bool)? {
-        guard case let .known(duration) = figure.value, figure.coverage == .exact || figure.coverage == .sampled,
+        guard formatter.calendar.isDate(since, inSameDayAs: now),
+              case let .known(duration) = figure.value, figure.coverage == .exact || figure.coverage == .sampled,
               let text = length(of: duration, formatter)
         else { return nil }
         let daySoFar = since.timeIntervalSince(formatter.calendar.startOfDay(for: since))
