@@ -90,8 +90,24 @@ struct DecisionFactsTests {
         #expect(throws: Never.self) { try Self.facts(reason: .outerSession, outer: nil) }
     }
 
+    /// Only an agent or a bot has a session, so only one can enclose another's.
+    @Test(arguments: [Subject.Kind.app, .system, .possibleAgent, .program, .notKnown])
+    func `an enclosing actor that is not an agent or a bot is refused`(_ kind: Subject.Kind) throws {
+        let outer = switch kind {
+        case .system: try Subjects.system()
+        case .notKnown: try Subjects.notKnown()
+        case .app, .agent, .bot, .possibleAgent, .program: try Subjects.observed("Zed", kind: kind)
+        }
+        #expect(throws: DecisionRefusal.outerNotAnAgentOrBot) { try Self.facts(reason: .outerSession, outer: outer) }
+    }
+
+    @Test func `an enclosing agent or bot is accepted`() throws {
+        #expect(throws: Never.self) { try Self.facts(reason: .outerSession, outer: Subjects.registered("Claude Code")) }
+        #expect(throws: Never.self) { try Self.facts(reason: .outerSession, outer: Subjects.bot("OpenClaw")) }
+    }
+
     @Test func `printing a decision shows nothing of its parts`() throws {
-        let outer = try Subjects.observed("do-not-print.example")
+        let outer = try Subjects.observed("do-not-print.example", kind: .agent)
         let facts = try Self.facts(reason: .outerSession, outer: outer)
         #expect(String(describing: facts) == "<decision>")
         #expect(String(reflecting: facts) == "<decision>")

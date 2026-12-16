@@ -23,4 +23,6 @@ public enum DecisionRefusal: Error, Sendable, Hashable, CaseIterable {
     case holdWithoutEnforcement
     /// An enclosing agent was given with a reason other than "an enclosing agent's session gave a stricter verdict".
     case outerWithoutOuterSessionReason
+    /// The enclosing agent is not an agent or a bot, the only actors that have sessions.
+    case outerNotAnAgentOrBot
 }
