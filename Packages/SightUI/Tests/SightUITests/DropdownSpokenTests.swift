@@ -180,7 +180,7 @@ struct DropdownSpokenTests {
     }
 
     /// What the two new lists are grouped and ranked by, beside "Top users": shown as written, read as written.
-    /// Proposed words (views.md §6.5), not yet in the copy guide.
+    /// Proposed words (views.md §6.5), not yet in the copy guide. The words are read as they are shown.
     @Test func `the detail of a disk or power list is read as it is shown`() {
         #expect(DropdownText.byAppDiskReadingAndWriting == "by app · reading and writing now")
         #expect(DropdownText.byAppPower == "by app · power")

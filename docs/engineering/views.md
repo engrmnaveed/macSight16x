@@ -242,6 +242,19 @@ For design to look at and object to:
 - With VoiceOver: that pressing the item opens Glance, VoiceOver moves into it and reads "Glance", the heading and the tiles in order, and Escape returns to the item. A non-activating panel may not take VoiceOver's focus by itself.
 - The bar's thickness: the gap is measured from the bottom of the item's button, which is taken to be the bar's full height.
 
+### 6.5 Top users by disk and by power (M1-12, second part, P0)
+
+`ProcessList.Measure` gains two cases beside `cpu` and `memory`, for the disk and battery dropdowns (A7d, A7e) to use. Nothing builds them yet; the feed and the dropdowns that show them come in later pull requests.
+
+- **`.disk`:** a process's bytes read plus bytes written, per second. The figures are exact rates ("0 bytes/s", "500 bytes/s", "6.0 MB/s"), never the compact form a vitals tile uses ("0 KB/s", "<1 KB/s"), as every list's figures are (`compactRates: false`).
+- **`.power`:** a process's CPU energy in watts, written by `SightFormatter.watts(_:)` ("14.2 W", "<0.1 W", "0 W"; read "14.2 watts", "less than 0.1 watts"). It is "Power", never "Energy impact" (decision #58).
+- **A figure that cannot be right** ranks last and is drawn as "—", read "no valid reading", as for CPU and memory: for either measure a figure below zero or not a number, and for power also 999.95 W and up (`SightFormatter.powerLimit`; no process draws a kilowatt, and one that would round to "1,000.0 W" is not drawn). The rows that tie are put in the same fixed order as before.
+- **No bar, and no share read.** A row's bar is its share of the Mac's own figure (§2). For disk there is no such whole: a process's disk counters are not what the Mac's disk activity (`disk.io`) counts, so one is not a share of the other. For power there is no machine total at all. `ProcessList.Measure.unit` is therefore `nil` for both, `RowBar` gives none, and `TopUsersSection` leaves the bar's column out, so the name takes its room. VoiceOver reads the figure alone (`DropdownText.rowSpoken`).
+- **No "Not in this list".** That line is CPU only (decision #33 c): a list of disk or power never keeps one, whether built or decoded. It still says whose processes it covers, how many could not be read and how many have no figure yet.
+- **Watts moved.** The rule `SystemWatts` held (one decimal, "<0.1 W" for a small power above none, "0 W" for none, nothing from 999.95 W) is now `SightFormatter.watts(_:)` and `spokenWatts(_:)` in `SightCore`, with its tests; `SystemWatts` calls it and keeps only the interface's "cannot be right is `nil`". `SystemWattsTests` pinned its output over the whole range before the move, and B16's and B17's reference images are unchanged.
+
+**Words proposed for the copy guide** (never edited by the builder): the detail beside "Top users" in the disk dropdown, "by app · reading and writing now", and in the battery dropdown, "by app · power" (decision #58); and watts for §7 ("14.2 W", "1.4 W", "<0.1 W", "0 W"; "—" from 999.95 W). Their spoken forms are the same words, with watts read "14.2 watts" and "less than 0.1 watts".
+
 ## 7. The main window (M1-13, first part: the shell)
 
 The window every section lives in (screen-spec B; B16, B17, X2), built by the first of M1-13's pull requests. The System screens themselves (B16, B17) come after it; until then System's area is empty. Where a choice follows one of the lead's rulings on the ticket's plan, the text says so.
@@ -496,7 +509,7 @@ For design to look at and object to:
 
 ### 9.6 Words proposed for the copy guide
 
-"load 2.41"; "of 24 GB"; "pressure normal", "elevated", "high"; "free of 994 GB", "free"; keys "Received", "Sent", "Read", "Write" and "Read 18 MB/s"; "5 h 12 min left" and "42 min until full"; "Power"; "Sight can't see yet how much each app sends or receives." (accepted); "No connection since 10:01 AM"; "Not available."; "Top users right now, by app"; "App", "Processes", "CPU", "Memory", "Power"; "PID 47102"; "4 processes", "1 process"; "33 more apps", "1 more app"; "Shows CPU detail"; "highest 44%, yesterday at 9:02 AM"; and watts as "14.2 W", "1.4 W", "<0.1 W" and "0 W" for copy guide §7, which `SystemWatts` writes until it moves into `SightFormatter`. A power from 999.95 W cannot be right and shows "—".
+"load 2.41"; "of 24 GB"; "pressure normal", "elevated", "high"; "free of 994 GB", "free"; keys "Received", "Sent", "Read", "Write" and "Read 18 MB/s"; "5 h 12 min left" and "42 min until full"; "Power"; "Sight can't see yet how much each app sends or receives." (accepted); "No connection since 10:01 AM"; "Not available."; "Top users right now, by app"; "App", "Processes", "CPU", "Memory", "Power"; "PID 47102"; "4 processes", "1 process"; "33 more apps", "1 more app"; "Shows CPU detail"; "highest 44%, yesterday at 9:02 AM"; and watts as "14.2 W", "1.4 W", "<0.1 W" and "0 W" for copy guide §7, which `SightFormatter.watts(_:)` writes (§6.5). A power from 999.95 W cannot be right and shows "—".
 
 ### 9.7 Verify
 
