@@ -79,22 +79,28 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
         }
     }
 
-    /// The depths the dial offers in the section. Activity offers 1× alone until the pieces that build its 4× and 16×
-    /// (the lead's ruling on M2-11's review: a depth that shows a blank area is something shown that does nothing);
+    /// The depths the dial offers in the section. Activity offers 1× and 4× (B3, B4) until the piece that builds its
+    /// 16× (the lead's ruling on M2-11's review: a depth that shows a blank area is something shown that does nothing);
     /// every other section offers all three, and System's 16× adds the PID on process rows (B17; a lead's ruling on
     /// M1-13).
     public var depths: [Depth] {
         switch self {
-        case .activity: [.glance]
+        case .activity: [.glance, .detail]
         case .now, .agents, .network, .access, .scopes, .system: Depth.allCases
         }
     }
 
     /// Whether the toolbar shows the depth dial: only where the section offers more than one depth. A control with one
-    /// choice is not a control, and a segment that ignores a click is worse than none (the lead's ruling on M2-11's
-    /// review), so Activity shows no dial while it offers 1× alone.
+    /// choice is not a control (the lead's ruling on M2-11's review).
     public var showsDepthDial: Bool {
         depths.count > 1
+    }
+
+    /// The help tag of a dial segment whose depth the section does not offer, drawn disabled so it never ignores a
+    /// click (the lead's ruling on M2-11's review): Activity's 16× until it is built. `nil` where every depth is
+    /// offered.
+    var depthNotOffered: String? {
+        depths.count < Depth.allCases.count ? ActivityText.depthNotYet : nil
     }
 
     /// Whether the toolbar shows System's range control (B16, B17). M2's sections bring their own "Today" menu.
