@@ -11,10 +11,12 @@ import SwiftUI
 /// **What each pixel column keeps.** A column is one device pixel of the plot's width: the width in points times the
 /// display's scale, rounded up (`SystemChartGeometry.columns`), 580 for the dropdowns' 290 pt plot at 2×. For each line
 /// and each column, at most four readings, in time order and each once: the first and the last in the column, the
-/// lowest and the highest; where readings tie for the lowest or the highest, the first of them. A line through those
-/// covers the same pixels as one through every reading, so a peak, a dip, the newest point and the value held to now
-/// are all drawn. Lines are thinned one by one, so a break stays a break and a lone reading stays a dot. Thinning only
-/// leaves readings out: it never draws a value that was not in the line.
+/// lowest and the highest; where readings tie for the lowest or the highest, the first of them. So a peak, a dip, the
+/// newest point and the value held to now are all drawn, and a line through those stays within a pixel of one through
+/// every reading: not the same pixels (on a noisy line some 5 to 7 percent of the stroke's pixels are covered
+/// differently), but no pixel half covered or more in one stroke is more than a pixel from such a pixel in the other.
+/// Lines are thinned one by one, so a break stays a break and a lone reading stays a dot. Thinning only leaves readings
+/// out: it never draws a value that was not in the line.
 enum VitalChartGeometry {
     /// Each line cut to at most its first, lowest, highest and last reading in each of `columns` columns.
     static func thinned(
