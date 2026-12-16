@@ -103,10 +103,44 @@ extension DropdownFeedTests {
         await world.provider.forgetPointReads()
         await world.feed.refresh()
         let reads = await world.provider.pointReads.filter { $0.metric == MetricID(CPUMetric.user) }
-        #expect(reads.map(\.since) == [Self.now, back.addingTimeInterval(0.5 - 3600)])
+        #expect(reads.map(\.since) == [Self.now, back.addingTimeInterval(0.5 - 3660)])
         let model = try #require(Self.cpu(world.feed))
         #expect(model.user.series.points.count == 31)
         #expect(model.user.series.points.last?.reading == .known(0.5))
+    }
+
+    /// The lines keep the hour and the minute before it (`DropdownTails.kept`), so a chart whose "now" is stepped back
+    /// still starts from a reading before its left edge, and its first points do not change from second to second.
+    @Test func `the lines keep a minute before the hour, and let older points go`() async throws {
+        let world = await Self.world(first: -3700)
+        await world.feed.open()
+        await world.feed.show(.cpu)
+        var model = try #require(Self.cpu(world.feed))
+        #expect(model.user.series.points.first?.time == Self.now.addingTimeInterval(-3660))
+        await world.provider.record(Self.samples(from: 1, to: 30))
+        world.clock.set(Self.now.addingTimeInterval(30.5))
+        await world.feed.refresh()
+        model = try #require(Self.cpu(world.feed))
+        #expect(model.user.series.points.first?.time == Self.now.addingTimeInterval(-3629))
+        #expect(model.user.series.points.last?.time == Self.now.addingTimeInterval(30))
+    }
+
+    /// The top users carry the time of the pass they come from, which their bars compare at, so the bars change with
+    /// the list and not every second; with no list, no time.
+    @Test func `the top users carry the time of their pass`() async {
+        let world = await Self.world()
+        let pass = Self.now.addingTimeInterval(-4)
+        await world.processes.publish(SystemSnapshots.calmPass(at: pass))
+        await world.feed.open()
+        await world.feed.show(.cpu)
+        #expect(Self.cpu(world.feed)?.topUsersTime == pass)
+        await world.feed.show(.memory)
+        #expect(Self.memory(world.feed)?.topUsersTime == pass)
+        // Seven seconds old: the list no longer stands for now, and has no time.
+        world.clock.set(Self.now.addingTimeInterval(3))
+        await world.feed.refresh()
+        #expect(Self.memory(world.feed)?.topUsers == .unknown(.notReported))
+        #expect(Self.memory(world.feed)?.topUsersTime == nil)
     }
 
     /// The list is made again when a new pass comes and when the core count changes, not kept from the first pass.

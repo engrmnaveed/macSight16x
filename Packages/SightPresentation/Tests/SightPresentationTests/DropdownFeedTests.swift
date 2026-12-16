@@ -264,14 +264,15 @@ struct DropdownFeedTests {
         #expect(!stripReads.contains { [CPUMetric.user, CPUMetric.system].contains($0.metric.name) })
     }
 
-    /// The chart's lines are read for the hour once, when the dropdown is shown, then from the newest point kept.
+    /// The chart's lines are read for the hour, and the minute before it, once, when the dropdown is shown, then from
+    /// the newest point kept.
     @Test func `the chart's lines read the hour once, then only what is new`() async throws {
         let world = await Self.world()
         await world.feed.open()
         await world.provider.forgetPointReads()
         await world.feed.show(.cpu)
         let first = await world.provider.pointReads.filter { $0.metric == MetricID(CPUMetric.user) }
-        #expect(first.map(\.since) == [Self.now.addingTimeInterval(-3600)])
+        #expect(first.map(\.since) == [Self.now.addingTimeInterval(-3660)])
         await world.provider.record(Self.samples(from: 1, to: 1))
         world.clock.set(Self.now.addingTimeInterval(1.5))
         await world.provider.forgetPointReads()
@@ -291,7 +292,7 @@ struct DropdownFeedTests {
         await world.feed.show(.memory)
         let parts = [MemoryMetric.app, MemoryMetric.wired, MemoryMetric.compressed].map { MetricID($0) }
         let first = await world.provider.pointReads.filter { parts.contains($0.metric) }
-        #expect(first.map(\.since) == Array(repeating: Self.now.addingTimeInterval(-3600), count: 3))
+        #expect(first.map(\.since) == Array(repeating: Self.now.addingTimeInterval(-3660), count: 3))
         await world.provider.record(Self.samples(from: 1, to: 2))
         world.clock.set(Self.now.addingTimeInterval(2.5))
         await world.provider.forgetPointReads()
