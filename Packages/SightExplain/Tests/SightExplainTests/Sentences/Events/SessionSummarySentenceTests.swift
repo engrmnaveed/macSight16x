@@ -120,9 +120,33 @@ struct SessionSummarySentenceTests {
             + "and ran 10,238 commands.")
     }
 
-    @Test func `more new services than services is not stated`() throws {
-        #expect(try Self.text(Self.summary(services: Self.figure(2), new: Self.figure(5)))
+    /// Both exact, the two counts contradict each other; a lower bound or a guess may lie either side of the other.
+    @Test func `more new services than services is refused when both are exact`() throws {
+        #expect(throws: InputRefusal.moreNewServicesThanServices) {
+            try Self.summary(services: Self.figure(2), new: Self.figure(5))
+        }
+        #expect(try Self.text(Self.summary(services: Self.figure(2), new: Self.figure(2)))
+            == "In this session Claude Code talked to 2 services (2 new), sent 3.4 MB, received 61 MB, "
+            + "and ran 212 commands.")
+        #expect(try Self.text(Self.summary(services: Self.figure(2, .sampled), new: Self.figure(5)))
+            == "In this session Claude Code sent 3.4 MB, received 61 MB, and ran 212 commands.")
+        #expect(try Self.text(Self.summary(services: Self.figure(2), new: Self.figure(5, .sampled)))
             == "In this session Claude Code talked to 2 services, sent 3.4 MB, received 61 MB, and ran 212 commands.")
+        #expect(try Self.text(Self.summary(services: Self.notKnown(Int.self), new: Self.figure(5)))
+            == "In this session Claude Code sent 3.4 MB, received 61 MB, and ran 212 commands.")
+    }
+
+    /// A size above `Int64.max` bytes cannot go through the formatter: it is left out, never wrapped or cut.
+    @Test func `a size too large to word is left out`() throws {
+        for huge in [UInt64(Int64.max) + 1, .max] {
+            #expect(try Self.text(Self.summary(sent: Self.figure(huge)))
+                == "In this session Claude Code talked to 14 services (2 new), received 61 MB, and ran 212 commands.")
+            #expect(try Self.text(Self.summary(received: Self.figure(huge)))
+                == "In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, and ran 212 commands.")
+        }
+        let largest = try #require(Self.text(Self.summary(sent: Self.figure(UInt64(Int64.max)))))
+        #expect(largest.contains("sent \(Words.context.formatter.byteSize(Int64.max)),"))
+        #expect(!largest.contains(SightFormatter.placeholder))
     }
 
     @Test func `the session's agent is named as the session's, whether or not its root still runs`() throws {

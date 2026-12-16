@@ -27,7 +27,8 @@ public struct SessionSummary: Sendable, Equatable {
     /// How many commands it ran.
     public let commands: Figure<Int>
 
-    /// Makes a summary, or refuses a subject with no session, or a known count below zero.
+    /// Makes a summary, or refuses a subject with no session, a known count below zero, or more new services than
+    /// services when both counts are exact (a lower bound or a guess may be either side of the other).
     public init(
         subject: Subject,
         services: Figure<Int>,
@@ -41,6 +42,9 @@ public struct SessionSummary: Sendable, Equatable {
             if case let .known(number) = count.value, number < 0 {
                 throw .negativeCount
             }
+        }
+        if let all = services.exact, let new = newServices.exact, new > all {
+            throw .moreNewServicesThanServices
         }
         self.subject = subject
         self.services = services
