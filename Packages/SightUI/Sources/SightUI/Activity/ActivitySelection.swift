@@ -101,6 +101,14 @@ enum ActivitySelection {
         return State()
     }
 
+    /// What the strip of the row shown offers: the explanation its "What is this?" opens, or `nil` for no row and for
+    /// a row that has no question mark. It is what the table keys the closing of an open explanation on, and what the
+    /// strip draws its question mark from, so that the two cannot differ: a row made again without the verdict New
+    /// under the same identity offers nothing, though its identity is the same (views.md §13.12).
+    static func offer(of row: ActivityTableRow?) -> ActivityExplanation? {
+        row.flatMap { ActivityText.explanation($0.verdict, actor: $0.actor) }
+    }
+
     /// The state while the explanation is open and no question mark is drawn for the row shown, or `nil` when no change
     /// is needed: the row was made again without the verdict New under the same identity, so the first Escape would
     /// close nothing visible and the explanation would open again with the next New. It closes, and the selection

@@ -74,34 +74,39 @@ public struct ActivityTableView: View {
 
     public var body: some View {
         let selected = timeline.selected(selection, filter: filter)
-        VStack(alignment: .leading, spacing: 0) {
-            if scrolls {
-                ScrollViewReader { proxy in
-                    ScrollView(.vertical) {
-                        fitted(isStripShown: selected != nil, proxy: proxy)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        // The strip's cap is made from the room the table view is given: under the chips and the Offline notice.
+        GeometryReader { room in
+            VStack(alignment: .leading, spacing: 0) {
+                if scrolls {
+                    ScrollViewReader { proxy in
+                        ScrollView(.vertical) {
+                            fitted(isStripShown: selected != nil, proxy: proxy)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .frame(maxHeight: contentHeight ?? .infinity)
                     }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .frame(maxHeight: contentHeight ?? .infinity)
+                } else {
+                    fitted(isStripShown: selected != nil, proxy: nil)
                 }
-            } else {
-                fitted(isStripShown: selected != nil, proxy: nil)
+                if let selected {
+                    ActivityDetailStrip(row: selected, available: room.size.height, isExplaining: $isExplaining)
+                        .padding(ActivityLayout.aroundStrip)
+                }
             }
-            if let selected {
-                ActivityDetailStrip(row: selected, isExplaining: $isExplaining)
-                    .padding(ActivityLayout.aroundStrip)
-            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
         .onChange(of: selected?.id, initial: true) { _, shown in
             if let kept = ActivitySelection.keeping(state, shown: shown) {
                 apply(kept)
             }
         }
         // An explanation stays open only while a question mark is drawn for it: a row made again without New under
-        // its identity closes it, and so does the table leaving the screen (views.md §13.12).
-        .onChange(of: selected.flatMap(Self.explanation), initial: true) { _, offered in
-            if let closed = ActivitySelection.offering(state, isOffered: offered != nil) {
+        // its identity closes it, and so does the table leaving the screen (views.md §13.12). The change is keyed on
+        // what the strip offers (`ActivitySelection.offer(of:)`), never on the row's identity, which a row made again
+        // keeps.
+        .onChange(of: ActivitySelection.offer(of: selected), initial: true) { _, offer in
+            if let closed = ActivitySelection.offering(state, isOffered: offer != nil) {
                 apply(closed)
             }
         }
@@ -110,11 +115,6 @@ public struct ActivityTableView: View {
                 apply(closed)
             }
         }
-    }
-
-    /// The explanation a row's strip offers, or `nil` where no question mark is drawn.
-    private static func explanation(_ row: ActivityTableRow) -> ActivityExplanation? {
-        ActivityText.explanation(row.verdict, actor: row.actor)
     }
 
     /// The table with Sent and Received where the width it is given has room for them, and without them otherwise
