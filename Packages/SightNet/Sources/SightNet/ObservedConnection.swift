@@ -47,7 +47,17 @@ public struct ObservedConnection: Sendable, Codable, Equatable {
     /// How the provider learned it was over, or `nil` while it is open as far as the provider knows.
     public var end: ConnectionEnd?
 
-    /// Makes a record from everything the provider knows and does not know.
+    /// For a provider that looks at intervals, whether its looks still see the connection: true while they do, false
+    /// once a look could not tell, every process known to hold its socket being one that look did not read whole.
+    /// `nil` for a provider with exact times, which has no looks.
+    ///
+    /// Not sighted, the record keeps its last real sighting as `lastSeen`, which ages until a look sees the connection
+    /// again or finds it gone. Sighted and open, it was seen at the provider's latest look (`ProviderCapabilities.
+    /// latestLook`), whatever `lastSeen` the stream last carried, since a sighting alone sends nothing.
+    public var sighted: Bool?
+
+    /// Makes a record from everything the provider knows and does not know. `sighted` is left out only by a provider
+    /// with exact times.
     public init(
         id: ConnectionID,
         source: ConnectionProviderID,
@@ -61,7 +71,8 @@ public struct ObservedConnection: Sendable, Codable, Equatable {
         firstSeen: Date,
         firstSeenIsStart: Bool,
         lastSeen: Date,
-        end: ConnectionEnd?
+        end: ConnectionEnd?,
+        sighted: Bool? = nil
     ) {
         self.id = id
         self.source = source
@@ -76,5 +87,58 @@ public struct ObservedConnection: Sendable, Codable, Equatable {
         self.firstSeenIsStart = firstSeenIsStart
         self.lastSeen = lastSeen
         self.end = end
+        self.sighted = sighted
+    }
+}
+
+/// The coding of a record: every fact is a required key, `end` is left out while the connection is open, and
+/// `sighted` is required and may be null, so a record that never said whether it was sighted does not decode.
+public extension ObservedConnection {
+    private enum CodingKeys: String, CodingKey {
+        case id, source, process, transport, local, remote, direction, hostName, bytes, firstSeen, firstSeenIsStart
+        case lastSeen, end, sighted
+    }
+
+    /// Decodes a record that names every fact, `sighted` included, null for a provider with exact times.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(ConnectionID.self, forKey: .id)
+        source = try container.decode(ConnectionProviderID.self, forKey: .source)
+        process = try container.decode(Observed<ProcessKey>.self, forKey: .process)
+        transport = try container.decode(Transport.self, forKey: .transport)
+        local = try container.decode(Observed<Endpoint>.self, forKey: .local)
+        remote = try container.decode(Observed<Endpoint>.self, forKey: .remote)
+        direction = try container.decode(Observed<Direction>.self, forKey: .direction)
+        hostName = try container.decode(Observed<ObservedHostName>.self, forKey: .hostName)
+        bytes = try container.decode(Observed<ByteCounts>.self, forKey: .bytes)
+        firstSeen = try container.decode(Date.self, forKey: .firstSeen)
+        firstSeenIsStart = try container.decode(Bool.self, forKey: .firstSeenIsStart)
+        lastSeen = try container.decode(Date.self, forKey: .lastSeen)
+        end = try container.decodeIfPresent(ConnectionEnd.self, forKey: .end)
+        // Required, null allowed: `decode` of an optional refuses a missing key and reads null as `nil`.
+        sighted = try container.decode(Bool?.self, forKey: .sighted)
+    }
+
+    /// Encodes every fact, `sighted` as null when the provider has exact times.
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(source, forKey: .source)
+        try container.encode(process, forKey: .process)
+        try container.encode(transport, forKey: .transport)
+        try container.encode(local, forKey: .local)
+        try container.encode(remote, forKey: .remote)
+        try container.encode(direction, forKey: .direction)
+        try container.encode(hostName, forKey: .hostName)
+        try container.encode(bytes, forKey: .bytes)
+        try container.encode(firstSeen, forKey: .firstSeen)
+        try container.encode(firstSeenIsStart, forKey: .firstSeenIsStart)
+        try container.encode(lastSeen, forKey: .lastSeen)
+        try container.encodeIfPresent(end, forKey: .end)
+        if let sighted {
+            try container.encode(sighted, forKey: .sighted)
+        } else {
+            try container.encodeNil(forKey: .sighted)
+        }
     }
 }

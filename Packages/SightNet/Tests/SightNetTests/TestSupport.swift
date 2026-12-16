@@ -44,7 +44,8 @@ enum Sample {
     static let remote = Endpoint(address: .ipv4(203, 0, 113, 10), port: 443)
     static let hostText = "api.example.com"
 
-    /// As the sampling provider reports it: an address, no name, no sizes, sightings and not times.
+    /// As the sampling provider reports it: an address, no name, no sizes, sightings and not times, and seen by its
+    /// latest look.
     static let sampled = ObservedConnection(
         id: ConnectionID(rawValue: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!),
         source: .sampling,
@@ -58,7 +59,8 @@ enum Sample {
         firstSeen: seen,
         firstSeenIsStart: false,
         lastSeen: seen.addingTimeInterval(5),
-        end: nil
+        end: nil,
+        sighted: true
     )
 
     /// As the content filter is planned to report it: every fact filled, and closed at a known moment.

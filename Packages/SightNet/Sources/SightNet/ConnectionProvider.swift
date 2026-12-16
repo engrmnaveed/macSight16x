@@ -14,7 +14,19 @@
 /// stream time and store time advance together). It never reads the wall clock again, so a wall clock set back or
 /// forward does not move a stream; the store maps stream time to its own (M2-07). Outside an opening and a resync, the
 /// moments a stream reports never go back. An `appeared` or `updated` reports its record's `lastSeen`, an `ended` its
-/// end time, and a gap its start and then its end.
+/// end time, and a gap its start and then its end; an `updated` whose record is not sighted reports none (below).
+///
+/// **Sighted.** A provider that looks at intervals says in every record whether its looks still see the connection
+/// (`sighted`); a provider with exact times leaves it `nil`. It is true on an `appeared` outside an opening or a
+/// resync. It turns false at the look that could not tell, every process known to hold the connection's socket being
+/// one that look did not read whole, and true again at the look that sees the connection again. A round of a fork
+/// watch, which reads only a few processes, may make it true and never false. A change of `sighted` is a fact that
+/// changed, sent as `updated`; a sighting alone is not. An opening and a resync restate it as it stands. While a
+/// connection is not sighted, its `lastSeen` is its last real sighting, so the `updated` that says it is no longer
+/// sighted can carry a moment earlier than moments the stream has already reported: an `updated` whose record is not
+/// sighted reports no moment of its own, and the time rule does not apply to it, though its `lastSeen` still never goes
+/// back. A connection open and sighted was seen at the provider's latest look (`ProviderCapabilities.latestLook`),
+/// whatever `lastSeen` the stream last carried for it.
 ///
 /// **Looks.** A provider that looks at intervals (`interval` is not `nil`) stamps every event of one look with that
 /// look's one time: the moment the look began. A subscription to such a provider begins at a look, never in the
@@ -32,8 +44,9 @@
 /// a resync. A subscriber that joins late gets no earlier history; the store holds that (M2-07).
 ///
 /// **One life per identifier.** A connection is reported `appeared`, then `updated` each time a fact other than
-/// `lastSeen` changes and never only to say it is still open, then `ended` once, with its final record. Nothing is
-/// reported for it before it appeared or after it ended, and its identifier is never used again. In every record
+/// `lastSeen` changes (`sighted` among them) and never only to say it is still open, then `ended` once, with its final
+/// record. Nothing is reported for it before it appeared or after it ended, and its identifier is never used again. In
+/// every record
 /// `firstSeen` ≤ `lastSeen` ≤ its end; `lastSeen` never moves back; and `firstSeen`, `firstSeenIsStart`, `source`,
 /// `process`, `transport` and `direction` stay as first reported: a connection's direction is fixed at first sight,
 /// and its `process` is the process that opened or accepted it, even after that process lets go of a socket another
