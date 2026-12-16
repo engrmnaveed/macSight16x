@@ -12,10 +12,11 @@
 #   7. signing material Scripts/check-signing-material (no profile, certificate, key or Team ID is committed), and the
 #                       tests of it and of Scripts/inspect-profile (Scripts/test-check-signing-material,
 #                       Scripts/test-inspect-profile)
-#   8. watch-only       Scripts/check-watch-only (spike S1's content filter names nothing that can stop a flow or make a
-#                       value the system never gave, nothing is compiled into it that the check did not read, and
-#                       Config/Signing.xcconfig sets only the signing keys; a tripwire for names and known routes, not a
-#                       proof: the reviewed code, the guard and a review of every change stand behind it), the proof
+#   8. watch-only       Scripts/check-watch-only (spike S1's content filter: every file it compiles, and the spike's
+#                       Package.swift, project.yml and build script, pinned whole by their SHA-256, which only a
+#                       reviewed change updates, and the set of files fixed; tripwires for the names of what could
+#                       stop a flow or forge a value in every Swift file of the spike, and Config/Signing.xcconfig held
+#                       to the signing keys; not a proof; run, like the proof, in Python's isolated mode), the proof
 #                       that its guard stops a build made without the watch-only condition
 #                       (Scripts/spikes/s1-filter/prove-guard, which only type-checks Shared/), and the tests of its
 #                       build script (Scripts/spikes/s1-filter/test-build). The tests of its shared code run in step 15.
