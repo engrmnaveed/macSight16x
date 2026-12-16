@@ -190,6 +190,52 @@ struct DestinationClassesAdapterTests {
         }
     }
 
+    // MARK: A Never on a category or a service while the list is not known
+
+    /// The verdict for a name, for an agent whose scope may reach anywhere and never reaches the given targets.
+    static func verdict(
+        _ never: ScopeEntry.Target,
+        _ name: String,
+        suffixes: PublicSuffixList
+    ) throws -> Verdict {
+        let scope = CompileCase.scope(1, mayReach: [ScopeEntry(.anywhere)], never: [ScopeEntry(never)])
+        let table = try KnowledgeBaseFixture.compiler(KnowledgeBaseFixture.nesting, suffixes: suffixes)
+            .compile(CompileCase.policy(scopes: [scope]))
+        return TableReference(table).verdict(.init(actor: Fixture.agentActor, destination: Fixture.named(name)))
+    }
+
+    static let neverTargets: [ScopeEntry.Target] = [
+        .service(try! ServiceKey("example-cloud")), .category(.modelProviders),
+    ]
+
+    @Test func `with the list known a Never on a service or a category stops the names the knowledge base lists`()
+        throws
+    {
+        for target in Self.neverTargets {
+            for name in ["cloud.example", "api.cloud.example"] {
+                #expect(try Self.verdict(target, name, suffixes: TableFixture.suffixes) == .stop, "\(name)")
+            }
+        }
+    }
+
+    /// The wanted result: with the list not known a Never on a service or a category still stops what the knowledge
+    /// base lists for it, own and shared, since stopping too much is the safe side. It does not yet: the compiler
+    /// expands such an entry only through the knowledge base's own domains, which are none while the list is not
+    /// known, so the names pass (policy-engine §8.2, §8.7). The next part (M3-22 part c, a door for a Stop beside
+    /// `scopeDomains`) makes this pass; the marker comes off then.
+    @Test func `with the list not known a Never on a service or a category still stops what the file lists for it`()
+        throws
+    {
+        for target in Self.neverTargets {
+            for name in ["cloud.example", "api.cloud.example"] {
+                withKnownIssue("A Never on \(name)'s service stops nothing while the list is not known") {
+                    let verdict = try Self.verdict(target, name, suffixes: .notRead)
+                    #expect(verdict == .stop, "\(name)")
+                }
+            }
+        }
+    }
+
     // MARK: What the policy's rules refuse
 
     @Test(arguments: ["Bad_Key", "UPPER", "", String(repeating: "a", count: 65), "caf\u{E9}"])
