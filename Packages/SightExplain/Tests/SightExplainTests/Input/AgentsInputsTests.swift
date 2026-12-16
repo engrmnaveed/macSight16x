@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+@testable import SightExplain
+import SightNet
+import Testing
+
+/// The Agents list's inputs (M2-12, A2a): each refuses what cannot be right, by a refusal of its own, and accepts the
+/// copy guide's sample day.
+struct AgentsInputsTests {
+    @Test func `a run is an agent's or a bot's session, of the person's account`() throws {
+        _ = try Agents.run(Subjects.registered("Claude Code"))
+        _ = try Agents.run(Agents.observed("OpenClaw", kind: .bot))
+        for kind: Subject.Kind in [.app, .system, .possibleAgent, .program, .notKnown] {
+            let subject = try kind == .system ? Subjects.system() : kind == .notKnown
+                ? Subjects.notKnown() : Subjects.observed("Zed", kind: kind)
+            #expect(throws: AgentsInputRefusal.notAnAgentOrBot) { try Agents.run(subject) }
+        }
+        let noSession = try Subject(
+            id: ActorID(),
+            session: nil,
+            kind: .agent,
+            name: .observed(ObservedString("Zed")),
+            basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: nil)
+        )
+        #expect(throws: AgentsInputRefusal.subjectHasNoSession) { try Agents.run(noSession) }
+        let another = try Subject(
+            id: ActorID(),
+            session: SessionID(),
+            kind: .agent,
+            name: .observed(ObservedString("Zed")),
+            basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: .known(true)),
+            account: .another
+        )
+        #expect(throws: AgentsInputRefusal.anotherAccount) { try Agents.run(another) }
+    }
+
+    @Test func `a run's time active today is never below zero`() throws {
+        let codex = try Subjects.registered("Codex")
+        let idle = AgentRun.Activity.idle(since: SampleTime.at(9, 40), activeToday: .known(.seconds(-1)))
+        #expect(throws: AgentsInputRefusal.negativeDuration) { try Agents.run(codex, activity: idle) }
+        _ = try Agents.run(codex, activity: .idle(since: SampleTime.at(9, 40), activeToday: .known(.zero)))
+        _ = try Agents.run(codex, activity: .idle(since: SampleTime.at(9, 40), activeToday: .unknown(.notCovered)))
+    }
+
+    @Test func `the widest reach of a run's listeners is told, and none from no listener`() throws {
+        let bot = try Agents.observed("OpenClaw", kind: .bot)
+        func reach(_ reaches: [Observed<Exposure.Reach>]) -> AgentRun.Reach {
+            AgentRun.Reach(widestOf: reaches.map { Exposure(subject: bot, reach: $0, port: .known(8787)) })
+        }
+        #expect(reach([]) == .none)
+        #expect(reach([.known(.thisMacOnly)]) == .thisMacOnly)
+        #expect(reach([.known(.thisMacOnly), .unknown(.notReported)]) == .notKnown)
+        #expect(reach([.unknown(.notReported), .known(.anyDeviceOnYourNetwork)]) == .anyDeviceOnYourNetwork)
+        #expect(reach([.known(.anyDeviceOnYourNetwork), .known(.thisMacOnly)]) == .anyDeviceOnYourNetwork)
+    }
+
+    @Test func `totals refuse a count below zero and more new services than services, both exact`() throws {
+        #expect(throws: AgentsInputRefusal.negativeCount) {
+            try ServiceTotals(services: Agents.exact(-1), newServices: Agents.exact(0), sent: Agents.exact(0))
+        }
+        #expect(throws: AgentsInputRefusal.negativeCount) {
+            try ServiceTotals(services: Agents.exact(2), newServices: Agents.exact(-2), sent: Agents.exact(0))
+        }
+        #expect(throws: AgentsInputRefusal.moreNewServicesThanServices) {
+            try ServiceTotals(services: Agents.exact(2), newServices: Agents.exact(3), sent: Agents.exact(0))
+        }
+        // A lower bound may be either side of the other.
+        _ = try ServiceTotals(
+            services: Figure(.known(2), coverage: .sampled),
+            newServices: Agents.exact(3),
+            sent: Agents.exact(0)
+        )
+        _ = try Agents.totals(14, new: 2, sent: 3_400_000)
+    }
+
+    @Test func `the apps' figures refuse a count below zero and more online now than today, both exact`() throws {
+        let totals = try Agents.totals(17, sent: 5_200_000)
+        #expect(throws: AgentsInputRefusal.negativeCount) {
+            try AppsSummary(apps: Agents.exact(-1), onlineNow: Agents.exact(0), totals: totals)
+        }
+        #expect(throws: AgentsInputRefusal.negativeCount) {
+            try AppsSummary(apps: Agents.exact(1), onlineNow: Agents.exact(-1), totals: totals)
+        }
+        #expect(throws: AgentsInputRefusal.moreOnlineThanApps) {
+            try AppsSummary(apps: Agents.exact(5), onlineNow: Agents.exact(6), totals: totals)
+        }
+        _ = try AppsSummary(apps: Agents.exact(12), onlineNow: Agents.exact(5), totals: totals)
+        _ = try AppsSummary(apps: Figure(.known(5), coverage: .sampled), onlineNow: Agents.exact(6), totals: totals)
+    }
+
+    @Test func `a possible agent's evidence is of a possible agent of the person's account`() throws {
+        let provider = try Agents.anthropic()
+        let tools = [ObservedString("git")]
+        _ = try Agents.aider()
+        #expect(throws: AgentsInputRefusal.notAPossibleAgent) {
+            try PossibleAgentEvidence(
+                program: Subjects.observed("aider", kind: .program),
+                running: .known(true),
+                provider: provider,
+                tools: tools
+            )
+        }
+        #expect(throws: AgentsInputRefusal.notAPossibleAgent) {
+            try PossibleAgentEvidence(
+                program: Agents.observed("aider"),
+                running: .known(true),
+                provider: provider,
+                tools: tools
+            )
+        }
+        #expect(throws: AgentsInputRefusal.anotherAccount) {
+            try PossibleAgentEvidence(
+                program: Agents.possible("aider", account: .another),
+                running: .known(true),
+                provider: provider,
+                tools: tools
+            )
+        }
+    }
+
+    @Test func `a possible agent ran at least one tool, and a tool given twice is kept once`() throws {
+        #expect(throws: AgentsInputRefusal.noToolRun) { try Agents.aider(tools: []) }
+        let twice = try Agents.aider(tools: ["git", "pytest", "git", "pytest", "zsh"])
+        #expect(twice.tools == ["git", "pytest", "zsh"].map(ObservedString.init))
+        // Names that only look alike are different programs.
+        let alike = try Agents.aider(tools: ["git", "git\u{200B}"])
+        #expect(alike.tools.count == 2)
+    }
+
+    @Test func `the provider is a recognized model provider, or an address the program named a site for`() throws {
+        _ = try Agents.aider(provider: Agents.anthropic())
+        _ = try Agents.aider(provider: Agents.claimedProvider())
+        let notAProvider: [Destination] = try [
+            Destinations.github(),
+            DestinationTests.service("x", "X", host: nil, category: "analytics"),
+            Places.host("api.model.example"),
+            Places.address(.ipv4(192, 0, 2, 7)),
+            Places.thisMac(11434),
+        ]
+        for destination in notAProvider {
+            #expect(throws: AgentsInputRefusal.notAModelProvider) { try Agents.aider(provider: destination) }
+        }
+    }
+
+    @Test func `the inputs print as placeholders, never their names`() throws {
+        let run = try Agents.run(Agents.observed("do-not-print"))
+        let evidence = try Agents.aider(name: "do-not-print")
+        for value in [run as Any, evidence as Any] {
+            var dumped = ""
+            dump(value, to: &dumped)
+            #expect(!"\(value)".contains("do-not-print"))
+            #expect(!dumped.contains("do-not-print"))
+        }
+    }
+
+    @Test func `equal inputs hash alike`() throws {
+        let subject = try Subjects.registered("Claude Code")
+        let one = try Agents.run(subject)
+        let same = try Agents.run(subject)
+        #expect(one == same && one.hashValue == same.hashValue)
+        #expect(try one != Agents.run(subject, activity: .notCovered))
+        let totals = try Agents.totals(14, new: 2, sent: 3_400_000)
+        #expect(try totals.hashValue == Agents.totals(14, new: 2, sent: 3_400_000).hashValue)
+        let program = try Agents.possible("aider")
+        let evidence = try PossibleAgentEvidence(
+            program: program,
+            running: .known(true),
+            provider: Agents.anthropic(),
+            tools: [ObservedString("git")]
+        )
+        let again = try PossibleAgentEvidence(
+            program: program,
+            running: .known(true),
+            provider: Agents.anthropic(),
+            tools: [ObservedString("git")]
+        )
+        #expect(evidence == again && evidence.hashValue == again.hashValue)
+    }
+}

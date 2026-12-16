@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// What one row of the Agents list talked to and sent today (B6): how many services, how many of them were new, and
+/// how much it sent. A run's, the apps' or macOS's.
+///
+/// Every number is a `Figure`, as in `SessionSummary`: unknown where Sight could not count it, with the coverage it was
+/// counted under, and a line says a figure only when it is known and exact, never as zero or as a guess. The Apps and
+/// macOS rows say no count of new services (B6; the copy guide's §8 gives none), so theirs is not read. It is not
+/// `Codable`: it is made again from the connections Activity reads, so the two agree.
+public struct ServiceTotals: Sendable, Equatable {
+    /// How many services it talked to.
+    public let services: Figure<Int>
+
+    /// How many of them were new for it (`ConnectionActivity.FirstContact`).
+    public let newServices: Figure<Int>
+
+    /// How many bytes it sent.
+    public let sent: Figure<UInt64>
+
+    /// Makes totals, or refuses a known count below zero, or more new services than services when both counts are
+    /// exact (a lower bound or a guess may be either side of the other).
+    public init(services: Figure<Int>, newServices: Figure<Int>, sent: Figure<UInt64>) throws(AgentsInputRefusal) {
+        for count in [services, newServices] {
+            if case let .known(number) = count.value, number < 0 {
+                throw .negativeCount
+            }
+        }
+        if let all = services.exact, let new = newServices.exact, new > all {
+            throw .moreNewServicesThanServices
+        }
+        self.services = services
+        self.newServices = newServices
+        self.sent = sent
+    }
+}
+
+extension ServiceTotals: Hashable {
+    /// Hashes every figure's value and coverage, which is all `==` compares.
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(services.value)
+        hasher.combine(services.coverage)
+        hasher.combine(newServices.value)
+        hasher.combine(newServices.coverage)
+        hasher.combine(sent.value)
+        hasher.combine(sent.coverage)
+    }
+}
