@@ -429,6 +429,71 @@ What feeds A7a and A7b in Glance, built to the plan of M1-12's second part (P1) 
 - An empty volume list (no volume to show): that nothing is drawn and VoiceOver says nothing for the list, and that the rates still follow the chart's line with no band between.
 - A volume whose free space is unavailable for a cause (a network share, an exFAT drive, if the source gives one): that its row and the header carry the cause as a help tag when the pointer rests on them, and that a rate unavailable for a cause does too.
 
+### 6.9 The battery dropdown (M1-12, second part, A7e)
+
+`BatteryDropdownView` and its model `BatteryDropdown` (`SightUI/Dropdowns/`), built to the plan's A7e and the lead's rulings 5 to 9, 11 and 13. **Nothing opens it yet**: the feed and Glance's fourth tile come with P3. On a Mac without a battery that tile is the disk's, so A7e cannot be reached there (ruling 11, until A2).
+
+**What it takes.** `BatteryDropdown(charge:state:timeToEmpty:timeToFull:maximumCapacity:condition:topUsers:now:span:)`, the shapes of `battery.charge`, `battery.state`, `battery.time.empty`, `battery.time.full`, `battery.capacity.maximum` and `battery.health`.
+
+- **`charge`** is a `VitalMetric` and is always read as a share (the initializer gives it the unit `.fraction` whatever it came in), so the chart's scale is 0 to 100% whatever the data, and a charge below 0, above 100% or not finite is "—", read "no valid reading", never clamped.
+- **`state`** is `BatteryDropdown.State`: the four values of `battery.state` (on battery, charging, full, connected and not charging), and the three states that stand in place of one, as `MemoryPressureState` does for pressure: not read yet, unavailable (with the cause), and no reading (the source's "not reported").
+- **The time.** The initializer takes both times and keeps the one that belongs to the state: the time to empty on battery, the time to full while charging, and none in any other state, so a time handed over in the wrong state is never drawn or read. A state that has a time and was given none has an unknown one, not zero. Decoding goes through the same initializer.
+- **`maximumCapacity`** (`VitalMetric?`) and **`condition`** (`BatteryDropdown.Condition?`) are `nil` where the battery does not publish them. A capacity whose source is not `.available` (not answered yet, or cannot read) is stored as `nil` too: that row is not drawn, with no placeholder. A covered one with nothing read yet is a block, and a covered condition not read yet is `.notReadYet`, also a block.
+- **`topUsers`** is a `ProcessList` of measure `.power`.
+
+**What it shows, state by state.** Header: "Battery", the charge in `stat`, and as its second line the state's word with its time where one is valid. The same time is the first row under the chart.
+
+| State | Second line | Row under the chart |
+|---|---|---|
+| On battery, time known | "On battery · 5 h 12 min left" | "Time left", "5 h 12 min" |
+| On battery, macOS still estimating | "On battery" | "Time left", "No reading" |
+| Charging, time known | "Charging · 42 min until full" | "Until full", "42 min" |
+| Charging, still estimating | "Charging" | "Until full", "No reading" |
+| Full | "Fully charged" | none |
+| Connected and not charging | "Connected, not charging" | none |
+| State not reported | "State not reported" | none |
+| Not read yet, or cannot be read | none: the value says so ("Unavailable", or a block) | none |
+
+- **A time that cannot be right** (not finite, below a second, or a year or more) is "—" in its row and leaves the header's line at the state's word. Zero is among them: it is what the system's dictionary says where a time does not apply (`vitals/battery.md` §3), never an estimate, so it is not shown as "0 seconds" or "0 min". A time macOS is still estimating (`.unknown(.notReported)`) is the no-reading look, "No reading", read "no reading right now".
+- **Below it**, in this order and only where there is a fact: "Maximum capacity" (a share, "91%") and "Condition" ("Good", "Fair", "Poor", "Check battery", "Permanent failure", the system's `BatteryHealth` in words). With none of the three, the breakdown and its line are left out.
+- **The chart** is the last hour of the charge on a fixed 0 to 100% (ruling 7; decision #40 b), with one key, "Charge", and no range switch.
+- **Top users** are "Top users", "by app · power", watts (decision #58), no bar on a row and no "Not in this list" (decision #33; ruling 9), with what the list covers.
+- **The footer** "Open System" only when the caller gives `onOpenSystem`.
+- A charge, time or row that is not read yet, has no reading, or cannot be right shows the state's own look and words (copy guide §5), and a row keeps its line when its value changes state.
+
+**Left out, by ruling.** Cycles, power draw and voltage wait for the sensor sources (M1-07; decisions #42, #59; ruling 6), and are in M1-07's first brief. Bluetooth devices have no documented source (decision #31; ruling 5). "Unplugged 08:40" needs a record of when the Mac was unplugged that no source keeps. The range switch is a ticket (ruling 7). "Energy impact" is never used (decision #58). Draw nothing for any of these: no row, no zero.
+
+**Where the build departs from the frame** (A7e), for design to look at and object to:
+
+- **The chart's range.** The frame: "Last 24 hours · charge" with a switch, "1 h", "24 h", "7 d". The build: "Last hour" and no switch (ruling 7), so the title row is 14 pt, not 34. The frame's "Tue 10:02 / Unplugged 08:40 / now" under the chart is the span's start, the key "Charge" and "now", as the other dropdowns.
+- **The line's color: viz-1, where the frame has ink-3.** The frame's polyline has `class="sn"`, `stroke: var(--ink-3)` in `sight.css`, and screen-spec A7 says whole-Mac lines are neutral. `ChartLine` (`DropdownParts.swift`) has no neutral case, and that file and `VitalChart.swift` are not this piece's. **Proposed follow-up:** a `neutral` case in `ChartLine` (`ink-3`, solid), used for the charge, and the two battery references recorded again. Until then the line is `viz-1`, as A7a's user line is.
+- **One fact per row, not two.** The frame sets two side by side: "Time left 5 h 12 min | Drawing 14.2 W" and "Health 91% | Cycles 212". With drawing and cycles left out only one fact would pair, and the condition's longest word, "Permanent failure", does not fit beside its label in half of 324 pt. Each fact has a 28 pt row of its own, the value at the right edge.
+- **Words.** "Health 91%" is "Maximum capacity" (ruling 6; the system's own term). "Using the most energy" and "by actor · energy impact" are "Top users" and "by app · power" (decision #58; ruling 8); actors are M2. A row has the neutral glyph, not the frame's monogram, and no bar (ruling 9).
+- **Gaps snapped to the scale and the section label in `caption`**, as §6.2.
+- **Height.** 603 pt whole with Xcode's row open (three processes and "2 more"), and 491 with no row open. With the footer the first is 648, so the middle scrolls between the header and the footer at 640, as the other dropdowns' do.
+
+**Choices the build made, for the lead.**
+
+- A maximum capacity whose source has not answered yet draws nothing, instead of a block: the source's coverage is decided by its first answer (`vitals/battery.md` §1), and until then it is not known the row will exist. After the first answer a covered one is a block until it is read. A row can therefore appear a second after the dropdown opens.
+- The facts in the breakdown come and go with the state (the time row is only on battery or charging), so the dropdown is 28 pt shorter in the other states. A state that changes while the dropdown is open moves the top users.
+- Durations are read as written, "5 h 12 min", as B16's panel and the uptime are. VoiceOver may read "h" poorly. **Proposed:** a spoken duration in `SightFormatter` ("5 hours 12 minutes"), for every duration at once.
+- The two references: `dropdown-battery` (on battery, 5 h 12 min, maximum capacity and condition, Xcode open) and `dropdown-battery-states` (charging with the time still being estimated, a capacity not read yet, "Check battery", the top users before the first pass), each light and dark. A person compared neither with the frame.
+
+**Checked** without launching the app, as §5: `BatteryDropdownModelTests` (the initializer's and decoding's rules, every state with and without a time, the optional rows, a time and a charge that cannot be right, the fixed scale), `BatteryDropdownSpokenTests` (every state's header and each row, word for word), `BatteryDropdownGeometryTests` (the frame's numbers, the rows of each state, nothing overlapping, the longest second line of every state beside the widest charge in the narrowest header, uncut), `BatteryDropdownFillTests` (surfaces, lines, the line on its scale, text colors, nothing varying with time) and `BatteryDropdownReferenceTests`. The reference images of A7a, A7b and everything before are unchanged.
+
+**Words proposed for the copy guide** (never edited by the builder; the owner's wording batch): the states "On battery", "Charging", "Fully charged", "Connected, not charging" and "State not reported"; the line's patterns "5 h 12 min left" and "42 min until full" (B16's words); the key "Charge"; "Maximum capacity"; "Condition" with "Good", "Fair", "Poor", "Check battery" and "Permanent failure"; and "Time left" and "Until full" as row labels (the guide has both). Alternatives for the owner: "Plugged in, not charging" for "Connected, not charging", and "Charged" for "Fully charged".
+
+**Verify** with a person at a Mac, live and with `--demo`, once Glance opens it (P3):
+
+- On a laptop **on battery**: the header reads "On battery · 5 h 12 min left" and the row "Time left" once macOS has an estimate, and "On battery" with "No reading" before it, never "0 min"; the chart's last hour ends at the header's value.
+- **Charging**: "Charging · … until full" and "Until full", the time still estimating right after the adapter goes in.
+- **Full** on the adapter: "Fully charged", no time row, the dropdown shorter.
+- **Connected and not charging** (the system holding the charge at its limit): "Connected, not charging".
+- Plugging and unplugging with the dropdown open: the words and the row follow within about a second, with no flash of zero.
+- **Maximum capacity and condition**: present only on a Mac whose battery publishes them (this one, and the demo, do not: `vitals/battery.md` §2), absent otherwise, with no empty row.
+- A **Mac with no battery**: A7e cannot be opened from Glance (ruling 11).
+- VoiceOver on the header, the chart, each row and a top user; Increase Contrast; the line's color against A7e (above); the middle scrolling at 640 pt with the footer.
+
 ## 7. The main window (M1-13, first part: the shell)
 
 The window every section lives in (screen-spec B; B16, B17, X2), built by the first of M1-13's pull requests. The System screens themselves (B16, B17) come after it; until then System's area is empty. Where a choice follows one of the lead's rulings on the ticket's plan, the text says so.
