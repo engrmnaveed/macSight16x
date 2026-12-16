@@ -322,7 +322,8 @@ if os.path.relpath(os.path.realpath(here), os.path.realpath(top)) != os.path.joi
 root = os.path.dirname(os.path.dirname(os.path.realpath(sys.argv[0])))
 edits = [folder for folder in sys.argv[1:] if os.sep + "edit-" in folder]
 for folder in edits:
-    for rule in ("audited", "manifest", "project", "build", "signing", "shadow", "value", "import", "tests", "place"):
+    for rule in ("audited", "manifest", "project", "build", "signing", "verdict", "dynamic", "shadow", "value",
+                 "import", "tests", "place"):
         print("{}: {}: a stand-in finding".format(os.path.relpath(folder, root), rule))
 if edits:
     sys.exit(1)
