@@ -12,14 +12,16 @@
 #   7. signing material Scripts/check-signing-material (no profile, certificate, key or Team ID is committed), and the
 #                       tests of it and of Scripts/inspect-profile (Scripts/test-check-signing-material,
 #                       Scripts/test-inspect-profile)
-#   8. watch-only       Scripts/check-watch-only (spike S1's content filter: every file it compiles, and the spike's
-#                       Package.swift, project.yml and build script, pinned whole by their SHA-256, which only a
-#                       reviewed change updates, and the set of files fixed; tripwires for the names of what could
-#                       stop a flow or forge a value in every Swift file of the spike, and Config/Signing.xcconfig held
-#                       to the signing keys; not a proof; run, like the proof, in Python's isolated mode), the proof
-#                       that its guard stops a build made without the watch-only condition
-#                       (Scripts/spikes/s1-filter/prove-guard, which only type-checks Shared/), and the tests of its
-#                       build script (Scripts/spikes/s1-filter/test-build). The tests of its shared code run in step 15.
+#   8. watch-only       Scripts/check-watch-only (spike S1's content filter: every file it compiles, the spike's
+#                       Package.swift, project.yml and build script, and the Config/ signing settings and entitlements
+#                       its project names, pinned whole by their SHA-256, which only a reviewed change updates, and the
+#                       set of files fixed; tripwires for the names of what could stop a flow or forge a value in every
+#                       Swift file of the spike, and rules of their own for the host, the lab tool and the tests; not a
+#                       proof; run, like the proof, in Python's isolated mode), the proof
+#                       (Scripts/spikes/s1-filter/prove-guard, which only type-checks: the guard stops a build made
+#                       without the watch-only condition, six forbidden edits compile and are refused, and a planted
+#                       hashlib.py is not imported), and the tests of its build script
+#                       (Scripts/spikes/s1-filter/test-build). The tests of its shared code run in step 15.
 #   9. notify-only      Scripts/check-notify-only (spike S6's Endpoint Security client: every file it compiles pinned
 #                       whole by its SHA-256, which only a reviewed change updates, and the set of files fixed;
 #                       tripwires for the names of anything but listening in every file and the tests; not a proof;

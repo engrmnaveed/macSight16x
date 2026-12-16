@@ -106,10 +106,10 @@ compiles, so that the host, the tests and the lab tool may wait, end and write i
             SYSTEM_NAMES or of anything that is not a plain name (`[T]`, `T?`); a conformance added with @retroactive;
             an operator declared outside a type; and a file whose braces do not balance as the reader reads them, so
             that a misreading cannot hide a declaration at the top inside braces that Swift does not see
-  value     in Host/, Lab/ and Tests/: the names of the filter's verdict, action, rule, settings, flow and provider types
-            (VALUE_NAMES), which a value of them made by an initializer, from a raw buffer or by decoding needs; and an
-            initializer that names no type: `.self.init`, `).init`, `].init`, `>.init`, `?.init`, `Self.init`, the
-            `.init` of a value that holds a type, and the `.init` of a generic parameter of the same file
+  value     in Host/, Lab/ and Tests/: the names of the filter's verdict, action, rule, settings, flow and provider
+            types (VALUE_NAMES), which a value of them made by an initializer, from a raw buffer or by decoding needs;
+            and an initializer that names no type: `.self.init`, `).init`, `].init`, `>.init`, `?.init`, `Self.init`,
+            the `.init` of a value that holds a type, and the `.init` of a generic parameter of the same file
   import    in Host/, Lab/ and Tests/: a line that holds the word import, or @_exported, and is not a plain import of a
             module the folder may use (IMPORTS) after access modifiers, or `@testable import` of the spike's own module
             the folder may test (TESTABLE); a line comment is not read
@@ -166,7 +166,8 @@ What the check cannot hold:
   - The tripwires' gaps, in Host/, Lab/ and Tests/, where they are all the check has: a name no list holds, a name built
     at run time, a raw value with a comment before its colon, a value of the filter's types reached without naming
     them, a declaration the reader misplaces inside braces that still balance, and every other route the patterns do
-    not follow. The tests and the lab tool run on the Mac that runs them, as its user.
+    not follow. The tests and the lab tool run on the Mac that runs them, as its user: a test may load code through
+    CFPlugInCreate, which no list names, and the lab tool may start any program (it runs networkQuality by design).
   - SYSTEM_NAMES as it stands: a reviewed change that makes a pinned file take a new name from a system module must
     add the name, with LISTS_SHA256; the check does not find it.
   - The git-ignored local settings file, which the pinned build script holds and this check does not read.
