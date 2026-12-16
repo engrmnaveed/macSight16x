@@ -15,8 +15,12 @@ import SightCore
 ///
 /// **One life per session.** A session, keyed on its `SessionRoot`, is reported `opened`, then `changed` each time a
 /// fact other than time changes, then `ended` once, with its final record. An `opened` whose life is already over is
-/// the whole of that life. Nothing comes for a session before it opened or after its life is over. An outer session is
-/// opened before every session that names it among its bounds.
+/// the whole of that life. Nothing comes for a session before it opened or after its life is over.
+///
+/// **Outer before inner.** In the opening and a resync, an outer session comes before every session that names it
+/// among its bounds; outside them, so do the sessions opened at one moment. The engine starts a session when an answer
+/// names it as a process's own, so a session that a walk named only as an outer one may open at a later moment than a
+/// session inside it.
 ///
 /// **Time.** Every session event carries the moment it reports, on the process stream's clock: the latest moment the
 /// engine had. Outside the opening and a resync the moments never go back, a gap reports its start and then its end,

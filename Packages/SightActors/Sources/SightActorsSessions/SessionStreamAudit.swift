@@ -11,7 +11,9 @@ import SightCore
 ///
 /// A stream starts inside its opening, which like a resync is a run that ends with the `resynchronized` marker. Inside
 /// a run the time rule does not apply (a resync's events report no moment after its own), the order of outer and inner
-/// sessions is checked across the run alone, and what follows the marker is held to the latest moment the run carried.
+/// sessions is checked across the run, and what follows the marker is held to the latest moment the run carried.
+/// Outside a run the order is checked among the sessions opened at one moment: the engine starts a session when an
+/// answer names it as a process's own, so a session that a walk named only as an outer one may start later.
 public struct SessionStreamAudit: Sendable {
     /// One event that breaks one rule.
     public struct Violation: Sendable, Hashable {
@@ -43,8 +45,9 @@ public struct SessionStreamAudit: Sendable {
     private var held: [SessionRoot: AgentSession] = [:]
     /// Every session whose life the stream has said is over: ended, opened already over, or left out of a resync.
     private var over: Set<SessionRoot> = []
-    /// Every session named among the bounds of a session the stream opened.
+    /// Every session named among the bounds of a session the stream opened at `namedAt`, outside a run.
     private var namedAsBound: Set<SessionRoot> = []
+    private var namedAt: Date?
     /// The run under way. A stream starts inside its opening.
     private var run: Run? = Run(moment: nil)
     /// The latest moment reported outside a run, gap ends and the latest moment a run carried included, and whether it
@@ -105,6 +108,10 @@ private extension SessionStreamAudit {
         switch event {
         case let .opened(session, moment):
             observe(moment, session.root)
+            if namedAt != moment {
+                namedAt = moment
+                namedAsBound = []
+            }
             opened(session)
         case let .changed(session, moment):
             observe(moment, session.root)
@@ -317,7 +324,6 @@ private extension SessionStreamAudit {
                 held[root] = session
             }
         }
-        namedAsBound.formUnion(finishing.namedAsBound)
         run = nil
     }
 

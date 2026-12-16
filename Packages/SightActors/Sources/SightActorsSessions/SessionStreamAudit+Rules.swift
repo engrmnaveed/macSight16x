@@ -20,8 +20,8 @@ public extension SessionStreamAudit {
         /// A fact a session keeps from its first report changed: its agent, its registry file, the session its root
         /// left, its first sighting, whether that was its start, or its host.
         case firstSightChanged
-        /// A session opened after a session that names it among its bounds: outside a run, after any session the
-        /// stream opened; inside a run, after one the run opened.
+        /// A session opened after a session that names it among its bounds: inside a run, after one the run opened;
+        /// outside a run, after one opened at the same moment.
         case innerBeforeOuter
         /// Outside a run (the opening or a resync), a moment earlier than one the stream already reported, a gap's
         /// start and end included, or the latest moment a run carried.
