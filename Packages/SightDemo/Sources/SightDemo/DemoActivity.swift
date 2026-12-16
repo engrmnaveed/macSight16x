@@ -38,6 +38,9 @@ public struct DemoActivity: Sendable {
     /// The session starts that fall in the day, in time order.
     private let starts: [SessionStart]
 
+    /// The reads of a thing a person keeps secret that fall in the day, in time order (`SampleDay.reads`).
+    private let reads: [SensitiveRead]
+
     /// Makes the sample day's activity, or refuses sample tables that are broken.
     public init(
         scenario: DemoScenario,
@@ -70,8 +73,12 @@ public struct DemoActivity: Sendable {
         if let absence = Self.absence(from: scenario.dayStart) {
             changes.append(Timed(time: absence.to, event: .gap(StreamGap(stream: .connections, gap: absence))))
         }
+        for connection in SampleDay.otherAccountConnections.indices {
+            changes += try Self.otherAccount(connection, scenario)
+        }
         self.changes = DemoReplay.inTimeOrder(changes)
         starts = try attribution.sessionStarts(from: scenario.dayStart, through: scenario.now)
+        reads = try attribution.sensitiveReads(from: scenario.dayStart, through: scenario.now)
     }
 
     /// The grouper's inputs at `moment`: every change the stream reported by then, in its order, then the watermark.
@@ -82,6 +89,12 @@ public struct DemoActivity: Sendable {
     /// The sessions that started in the sample day by `moment`, in time order.
     public func sessionStarts(through moment: Date) -> [SessionStart] {
         Array(starts.prefix { $0.start <= moment })
+    }
+
+    /// The reads of a thing a person keeps secret that had happened by `moment`, in time order: the copy guide's read of
+    /// the credentials file at 09:39:55.
+    public func sensitiveReads(through moment: Date) -> [SensitiveRead] {
+        Array(reads.prefix { $0.time <= moment })
     }
 
     /// A watermark that has read both of demo mode's streams through `moment`, which is also the time now.
@@ -135,6 +148,7 @@ public struct DemoActivity: Sendable {
                 subject: subject,
                 tool: attribution.tool(key, of: actor),
                 destination: destination,
+                remote: record.remote,
                 direction: record.direction,
                 bytes: sampled ? .unknown(.notCovered) : record.bytes,
                 firstSeen: record.firstSeen,
