@@ -127,11 +127,15 @@ compiles, so that the host, the tests and the lab tool may wait, end and write i
             under "What it reads"
   file      a file in a source folder that is not a Swift source (exactly `.swift`) or the filter's Info.plist, or a
             file the check would read that is not a regular file: a target compiles every file of the folders it names
-  link      a symbolic link anywhere in the spike's folder, which could lead a build to files that were not read; and,
-            for a spike of the real layout, the spike's folder or one of the three files of Config/ reached through a
-            link from the repository's top (its real path is not its plain path): the build script and prove-guard
-            take the top from the real path of the spike's folder, and the check reads Config/ by the plain path, so
-            that only with no link between them is the Config/ the check pins the one a build uses
+  link      a symbolic link anywhere in the spike's folder (prove-guard and test-build among its files), which could
+            lead a build to files that were not read; for a spike of the real layout, the spike's folder or one of the
+            three files of Config/ reached through a link from the repository's top (its real path is not its plain
+            path); and, before anything else, this check itself reached through a link (its real path from the
+            repository's top is not Scripts/check-watch-only). The pinned build script and prove-guard take the top
+            from the real path of the spike's folder, and the check reads Config/ by the plain path three folders up
+            from the spike and the spike from its own place; with none of these links, the spike and the Config/ the
+            check pins are the ones the build script uses. prove-guard refuses to start when it, or this check, is
+            reached through a link, and test-build when it is; the build script itself does not yet refuse a link
   provider  Filter/FilterDataProvider.swift is not among the files read, or does not name NEFilterDataProvider
   guard     no file under Shared/ starts, after its comments, with the guard: `#if !SIGHT_WATCH_ONLY`, `#error(` and
             `#endif`
@@ -174,6 +178,8 @@ What the check cannot hold:
   - A pin updated without a review (part 1 above).
   - An edit to this check or to prove-guard themselves, which only review stops: a digest compared by its prefix, the
     lists' hash computed when the check starts instead of stated, a marker that grants, a proof loosened or dropped.
+    Replacing this check, prove-guard, test-build or Scripts/check, by a link elsewhere their own tests do not catch
+    or by other contents, is such an edit; so is taking the isolation flag off Scripts/check's own lines.
   - What the pinned code does. The pins say the code is the code that was reviewed, not that the review was right.
   - The two values the spike takes from the repository's own project.yml (the product's name and the bundle
     identifier's prefix), which this check does not pin; the pinned build script checks their shape.
