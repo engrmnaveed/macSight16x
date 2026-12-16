@@ -133,6 +133,7 @@ struct DestinationRecognizedTests {
             subject: Subjects.observed("Zed"),
             tool: .subjectItself,
             destination: destination,
+            remote: Flow.remote(of: destination),
             direction: .known(.outbound),
             bytes: .known(ByteCounts(sent: 0, received: 0)),
             firstSeen: SampleTime.at(9, 0),

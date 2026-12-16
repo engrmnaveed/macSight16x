@@ -132,6 +132,7 @@ extension ReferenceGrouper {
             line: line,
             stopReason: reason,
             destination: record.destination,
+            remote: record.remote,
             hold: Self.kind(line) == "held" ? lastHolds[record.id] : nil,
             activity: activity,
             quietFrom: activity,

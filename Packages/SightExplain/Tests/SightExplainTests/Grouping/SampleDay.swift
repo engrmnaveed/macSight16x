@@ -217,6 +217,7 @@ struct SampleDay {
             subject: subject,
             tool: tool,
             destination: destination,
+            remote: Flow.remote(of: destination),
             direction: .known(.outbound),
             bytes: bytes,
             firstSeen: start,

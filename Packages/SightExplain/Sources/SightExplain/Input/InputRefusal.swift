@@ -39,6 +39,8 @@ public enum InputRefusal: Error, Sendable, Hashable, CaseIterable {
     /// A connection of another account's program names a site: a service, a host or a name the program gave. Such a
     /// connection is recorded with its address alone (`../decisions.md` #62 a).
     case siteNamedForAnotherAccount
+    /// A connection whose destination is an address alone, and whose far end is another address.
+    case remoteDisagreesWithDestination
     /// A first contact for the Mac that is not one for the actor: what no program on the Mac has reached, the actor
     /// has not reached either.
     case macContactWithoutActorContact

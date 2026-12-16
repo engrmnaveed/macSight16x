@@ -40,7 +40,7 @@ enum Flow {
         interval: Duration? = nil,
         direction: Observed<Direction> = .known(.outbound),
         directionInferred: Bool = false,
-        port: Observed<UInt16> = .unknown(.notReported)
+        remote: Observed<Endpoint>? = nil
     ) throws -> ConnectionActivity {
         let bytesCoverage: Coverage = bytes == .unknown(.notCovered) ? .unavailable : .exact
         return try ConnectionActivity(
@@ -48,6 +48,7 @@ enum Flow {
             subject: subject,
             tool: tool,
             destination: destination,
+            remote: remote ?? Self.remote(of: destination),
             direction: direction,
             bytes: bytes,
             firstSeen: Clock.at(firstSeen),
@@ -65,9 +66,22 @@ enum Flow {
                 bytes: bytesCoverage,
                 direction: directionInferred ? .inferred : .exact
             ),
-            interval: interval,
-            remotePort: port
+            interval: interval
         )
+    }
+
+    /// The far end a provider would give for a destination: the address of one that is an address alone, this Mac's
+    /// loopback for one of this Mac's ports, and otherwise a documentation address, each on port 443 unless the
+    /// destination names a port. It always agrees with the destination.
+    static func remote(of destination: Destination, port: UInt16 = 443) -> Observed<Endpoint> {
+        switch destination.naming {
+        case let .address(address, _):
+            .known(Endpoint(address: address, port: port))
+        case let .thisMac(_, .known(macPort)):
+            .known(Endpoint(address: .ipv4(127, 0, 0, 1), port: macPort))
+        default:
+            .known(Endpoint(address: .ipv4(198, 51, 100, 7), port: port))
+        }
     }
 
     /// A connection that starts and ends, as one input.

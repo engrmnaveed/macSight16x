@@ -35,8 +35,8 @@ struct BurstState: Sendable {
     var decisions = BurstTally.Decisions()
     var hosts: NameTally<HostName, HostName>
     var notNamed = 0
-    /// The opener's port while every record placed in the burst has given it, else not known (`Burst.remotePort`).
-    var remotePort: Observed<UInt16>
+    /// The opening record's far end, which the burst keeps (`Burst.remote`).
+    let remote: Observed<Endpoint>
     var earliest: SightingMark
     var newest: SightingMark
     var lastActivity: Date
@@ -62,7 +62,7 @@ struct BurstState: Sendable {
         self.id = id
         self.key = key
         destination = record.destination
-        remotePort = record.remotePort
+        remote = record.remote
         subject = BurstSubject(record.subject)
         if case let .held(id) = key.line, share.hold?.id == id {
             hold = share.hold
@@ -133,10 +133,6 @@ struct BurstState: Sendable {
         lastActivity = max(lastActivity, record.latestActivity)
         quietFrom = max(quietFrom, record.latestActivity)
         subject.note(record.subject)
-        // Two ports, or one connection with none, and no port is known for the burst; it stays so.
-        if remotePort != record.remotePort {
-            remotePort = .unknown(.notReported)
-        }
         if case let .held(id) = key.line, let hold = record.hold, hold.id == id {
             self.hold = hold
         }

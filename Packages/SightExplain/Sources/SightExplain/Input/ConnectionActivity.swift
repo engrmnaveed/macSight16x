@@ -17,7 +17,8 @@ import SightPolicy
 /// The parts must agree with each other, and `init` refuses any that do not (`InputRefusal`): a connection is not last
 /// seen before it is first seen; a direction or a byte count is known exactly where the provider's coverage of it
 /// says it can be (`Coverage.allows(_:)`); a reason has a verdict; a first contact for the Mac is one for the actor;
-/// another account's connection names no site, only its address (`../decisions.md` #62 a).
+/// another account's connection names no site, only its address (`../decisions.md` #62 a); and the far end it carries
+/// is the address a destination that is an address alone names (`Destination.agrees(with:)`).
 ///
 /// It is not `Codable`: it is made again from each ticket's own records and is neither stored nor sent.
 public struct ConnectionActivity: Sendable, Equatable {
@@ -71,10 +72,12 @@ public struct ConnectionActivity: Sendable, Equatable {
     /// open connection is read as "talking" only while its last sighting is within this interval of the watermark.
     public let interval: Duration?
 
-    /// The port on the far end, when the provider reports one: for the detail strip's Port field (B4). Not known when
-    /// the provider gives none, as the sampling provider's records may not. A value that cannot be a port (0) is kept
-    /// as it was given; the formatter refuses to show it (`SightFormatter.port(_:)`).
-    public let remotePort: Observed<UInt16>
+    /// The far end the provider saw: its address and its port (`ObservedConnection.remote`), for the detail strip's Port
+    /// field (B4) and for any view that shows where a connection went. Not known when the provider gives none. A port
+    /// that cannot be one (0) is kept as it was given; the formatter refuses to show it (`SightFormatter.port(_:)`). It
+    /// must agree with the destination: where the destination is an address alone, the same address (`init` refuses
+    /// one that does not).
+    public let remote: Observed<Endpoint>
 
     /// Makes a connection, or refuses parts that contradict each other.
     public init(
@@ -82,6 +85,7 @@ public struct ConnectionActivity: Sendable, Equatable {
         subject: Subject,
         tool: Tool,
         destination: Destination,
+        remote: Observed<Endpoint>,
         direction: Observed<Direction>,
         bytes: Observed<ByteCounts>,
         firstSeen: Date,
@@ -93,8 +97,7 @@ public struct ConnectionActivity: Sendable, Equatable {
         reason: ReasonCode?,
         hold: HoldFacts?,
         coverage: ConnectionCoverage,
-        interval: Duration?,
-        remotePort: Observed<UInt16> = .unknown(.notReported)
+        interval: Duration?
     ) throws(InputRefusal) {
         // Written so that a time that is not a number is refused as well.
         guard lastSeen >= firstSeen else { throw .lastSeenBeforeFirstSeen }
@@ -103,6 +106,7 @@ public struct ConnectionActivity: Sendable, Equatable {
         }
         guard reason == nil || verdict != nil else { throw .reasonWithoutVerdict }
         guard subject.account == .person || destination.namesNoSite else { throw .siteNamedForAnotherAccount }
+        guard destination.agrees(with: remote) else { throw .remoteDisagreesWithDestination }
         self.id = id
         self.subject = subject
         self.tool = tool
@@ -119,7 +123,7 @@ public struct ConnectionActivity: Sendable, Equatable {
         self.hold = hold
         self.coverage = coverage
         self.interval = interval
-        self.remotePort = remotePort
+        self.remote = remote
     }
 }
 
@@ -137,5 +141,14 @@ extension Destination {
         case .address, .thisMac: return true
         case .service, .host: return false
         }
+    }
+
+    /// Whether the far end a provider reported is where the destination says the connection went: where the
+    /// destination is an address alone, the same address, an IPv4-mapped IPv6 address being the IPv4 address it carries
+    /// (as the policy and the grouper read it). A remote not known agrees with anything, and so does any other naming,
+    /// which holds no address of its own to disagree with.
+    func agrees(with remote: Observed<Endpoint>) -> Bool {
+        guard case let .address(address, _) = naming, case let .known(endpoint) = remote else { return true }
+        return address.ipv4MappedAsIPv4 == endpoint.address.ipv4MappedAsIPv4
     }
 }
