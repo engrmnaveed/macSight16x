@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
 @testable import SightUI
 import Testing
 
@@ -16,23 +17,23 @@ struct MainWindowStateTests {
 
     // MARK: Starting
 
-    /// A new state opens on the first built section in the frames' order, Activity since M2-11 built it, at 1×, with
-    /// System on its overview at an hour.
-    @Test func `a new state is the first built section at 1×, and System's overview at 1 h`() {
+    /// A new state opens on System, though Activity is built and comes first in the frames' order: Activity has no
+    /// live source of connections yet (the lead's ruling on M2-11's review).
+    @Test func `a new state is System's overview at 1× and 1 h`() {
         let state = MainWindowState()
-        #expect(state.section == .activity)
+        #expect(state.section == .system)
         #expect(state.depth == .glance)
         #expect(state.systemRange == .hour)
         #expect(state.systemRoute == .overview)
         #expect(state.sections == [.activity, .system])
-        #expect(state.title == "Activity")
+        #expect(state.title == "System")
         #expect(state.backTitle == nil)
     }
 
     @Test func `a kept section is used only when it is built`() {
         #expect(MainWindowState(section: .system).section == .system)
         #expect(MainWindowState(section: .activity).section == .activity)
-        #expect(MainWindowState(section: .agents).section == .activity)
+        #expect(MainWindowState(section: .agents).section == .system)
         #expect(MainWindowState(section: .agents, sections: MainSection.allCases).section == .agents)
     }
 
@@ -41,7 +42,7 @@ struct MainWindowStateTests {
     /// The sidebar offers only built sections, and the state refuses any other, so nothing reaches one that is not
     /// there.
     @Test func `a section that is not built cannot be selected`() {
-        let state = MainWindowState(section: .system)
+        let state = MainWindowState()
         for section in MainSection.allCases where !section.isBuilt {
             state.select(section)
             #expect(state.section == .system, "\(section)")
@@ -53,7 +54,7 @@ struct MainWindowStateTests {
     // MARK: Depth
 
     @Test func `deepen and shallow step through the depths and stop at the ends`() {
-        let state = MainWindowState(section: .system)
+        let state = MainWindowState()
         state.deepen()
         #expect(state.depth == .detail)
         state.deepen()
@@ -67,9 +68,10 @@ struct MainWindowStateTests {
         #expect(state.depth == .glance)
     }
 
-    /// The View menu's items are enabled by these: deeper at 1× and 4×, shallower at 4× and 16×, in every section.
+    /// The View menu's items are enabled by these: deeper at 1× and 4×, shallower at 4× and 16×, in every section
+    /// that offers all three depths.
     @Test func `the menu's items are enabled except at the ends, in every section`() {
-        for section in MainSection.allCases {
+        for section in MainSection.allCases where section.depths == Depth.allCases {
             let state = Self.everySection(section)
             state.setDepth(.glance)
             #expect(state.canDeepen)
@@ -84,7 +86,7 @@ struct MainWindowStateTests {
     }
 
     @Test func `a new state can only go deeper`() {
-        let state = MainWindowState(section: .system)
+        let state = MainWindowState()
         #expect(state.canDeepen)
         #expect(!state.canShallow)
     }
@@ -93,7 +95,7 @@ struct MainWindowStateTests {
     @Test func `the items follow the section shown`() {
         let state = Self.everySection(.system)
         state.setDepth(.inspect)
-        state.select(.activity)
+        state.select(.agents)
         #expect(state.canDeepen)
         #expect(!state.canShallow)
         state.select(.system)
@@ -101,9 +103,27 @@ struct MainWindowStateTests {
         #expect(state.canShallow)
     }
 
+    /// Activity offers 1× alone until its 4× and 16× are built (the lead's ruling on M2-11's review): the dial, the
+    /// View menu's items and their keys leave it at 1×, and both items are dimmed there.
+    @Test func `in Activity the depth stays at 1×, with both items dimmed`() {
+        let state = MainWindowState(section: .activity)
+        #expect(!state.canDeepen)
+        #expect(!state.canShallow)
+        #expect(!DepthCommand.deeper.isEnabled(in: state))
+        #expect(!DepthCommand.shallower.isEnabled(in: state))
+        state.setDepth(.detail)
+        #expect(state.depth == .glance)
+        state.setDepth(.inspect)
+        #expect(state.depth == .glance)
+        DepthCommand.deeper.perform(in: state)
+        state.deepen()
+        #expect(state.depth == .glance)
+        #expect(state.depth(of: .activity) == .glance)
+    }
+
     /// The commands act on every section and stop where the items are disabled.
     @Test func `the depth commands step the current section and stop at the ends`() {
-        for section in MainSection.allCases {
+        for section in MainSection.allCases where section.depths == Depth.allCases {
             let state = Self.everySection(section)
             DepthCommand.shallower.perform(in: state)
             #expect(state.depth == .glance)
@@ -120,7 +140,7 @@ struct MainWindowStateTests {
     }
 
     @Test func `the dial sets the depth directly`() {
-        let state = MainWindowState(section: .system)
+        let state = MainWindowState()
         state.setDepth(.inspect)
         #expect(state.depth == .inspect)
         state.setDepth(.glance)
@@ -132,19 +152,19 @@ struct MainWindowStateTests {
     @Test func `each section keeps its own depth`() {
         let state = Self.everySection(.system)
         state.setDepth(.inspect)
-        state.select(.activity)
+        state.select(.network)
         #expect(state.depth == .glance)
         state.deepen()
         #expect(state.depth == .detail)
         state.select(.system)
         #expect(state.depth == .inspect)
-        #expect(state.depth(of: .activity) == .detail)
+        #expect(state.depth(of: .network) == .detail)
         #expect(state.depth(of: .agents) == .glance)
     }
 
     /// B16 and B17 share System's depth: the frames show 4× on B16 and 16× on B17 as one dial.
     @Test func `the overview and the CPU detail share System's depth`() {
-        let state = MainWindowState(section: .system)
+        let state = MainWindowState()
         state.setDepth(.detail)
         state.showCPUDetail()
         #expect(state.depth == .detail)
@@ -157,7 +177,7 @@ struct MainWindowStateTests {
 
     /// One range control for every chart in System: B16 and B17 share it (the ticket's "Done when").
     @Test func `the overview and the CPU detail share one range`() {
-        let state = MainWindowState(section: .system)
+        let state = MainWindowState()
         state.systemRange = .week
         state.showCPUDetail()
         #expect(state.systemRange == .week)
@@ -167,7 +187,7 @@ struct MainWindowStateTests {
     }
 
     @Test func `the range lasts while the app runs, through closing and opening the window`() {
-        let state = MainWindowState(section: .system)
+        let state = MainWindowState()
         state.systemRange = .day
         state.setDepth(.detail)
         state.prepareForOpening()
@@ -178,7 +198,7 @@ struct MainWindowStateTests {
     // MARK: Route
 
     @Test func `the CPU detail has a back button to System and the title CPU`() {
-        let state = MainWindowState(section: .system)
+        let state = MainWindowState()
         state.showCPUDetail()
         #expect(state.systemRoute == .cpu)
         #expect(state.title == "CPU")
@@ -190,7 +210,7 @@ struct MainWindowStateTests {
     }
 
     @Test func `going back from the overview changes nothing`() {
-        let state = MainWindowState(section: .system)
+        let state = MainWindowState()
         state.goBack()
         #expect(state.systemRoute == .overview)
         #expect(state.section == .system)
@@ -198,7 +218,7 @@ struct MainWindowStateTests {
 
     /// Escape is the window's: it goes back from a detail page whatever holds the keyboard's focus (views.md §11.6).
     @Test func `the Escape key goes back from the CPU detail, and says it did`() {
-        let state = MainWindowState(section: .system)
+        let state = MainWindowState()
         state.showCPUDetail()
         #expect(state.goBackOnEscape())
         #expect(state.systemRoute == .overview)
@@ -206,7 +226,7 @@ struct MainWindowStateTests {
     }
 
     @Test func `the Escape key on the overview changes nothing, and says so`() {
-        let state = MainWindowState(section: .system)
+        let state = MainWindowState()
         #expect(!state.goBackOnEscape())
         #expect(state.systemRoute == .overview)
         #expect(state.section == .system)
@@ -231,7 +251,7 @@ struct MainWindowStateTests {
     }
 
     @Test func `the System section always opens on its overview`() {
-        let state = MainWindowState(section: .system)
+        let state = MainWindowState()
         state.showCPUDetail()
         state.prepareForOpening()
         #expect(state.systemRoute == .overview)

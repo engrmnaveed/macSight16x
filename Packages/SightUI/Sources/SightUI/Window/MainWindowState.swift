@@ -29,15 +29,19 @@ public final class MainWindowState {
     /// Each section's depth, once it has been changed from 1×.
     private var depths: [MainSection: Depth] = [:]
 
-    /// Makes a state on `section` if it is built, otherwise on the first built section; at 1× and an hour.
+    /// Makes a state on `section` if it is built, otherwise on the section the window opens on
+    /// (`MainSection.opening`); at 1× and an hour.
     public convenience init(section: MainSection? = nil) {
         self.init(section: section, sections: MainSection.built)
     }
 
-    /// Makes a state that may select `sections`, on `section` if it is one of them.
+    /// Makes a state that may select `sections`, on `section` if it is one of them, otherwise on the section the
+    /// window opens on if it is one of them (System while Activity has no live source: the lead's ruling on M2-11's
+    /// review), otherwise on the first of them.
     init(section: MainSection?, sections: [MainSection]) {
         self.sections = sections
-        self.section = section.flatMap { sections.contains($0) ? $0 : nil } ?? sections.first ?? .system
+        let opening = sections.contains(MainSection.opening) ? MainSection.opening : nil
+        self.section = section.flatMap { sections.contains($0) ? $0 : nil } ?? opening ?? sections.first ?? .system
     }
 
     // MARK: Sections
