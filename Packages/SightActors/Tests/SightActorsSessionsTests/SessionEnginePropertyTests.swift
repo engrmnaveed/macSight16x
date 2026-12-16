@@ -7,8 +7,9 @@ import SightCore
 import Testing
 
 /// The engine over seeded random streams, held after every event to the reference model, which works each session out
-/// plainly, and to what must hold whatever both say: each answer of a running agent process names a session the engine
-/// keeps going on, and after a change of file no chain reads complete. A failure names the seed that makes it.
+/// plainly and states on its own when the doubt of a change of file ends, and to what must hold whatever both say: each
+/// answer of a running agent process names a session the engine keeps going on, and a session kept at a change of file
+/// never reads its chain as complete again. A failure names the seed that makes it.
 /// `SIGHT_FUZZ_SEED` sets the first seed and `SIGHT_FUZZ_COUNT` the number of streams; to repeat one, run with its seed
 /// and a count of 1.
 @Suite("Session engine on random streams")
@@ -57,7 +58,7 @@ struct SessionEnginePropertyTests {
             if let problem = run.compare() ?? run.agentProcessesInKeptSessions() ?? run.invariants(history) {
                 mismatches.append("seed \(history.seed), at the end: \(problem)")
             }
-            for name in history.cases.union(run.cases) {
+            for name in history.cases.union(run.cases).union(run.reference.doubt.met) {
                 reached[name, default: 0] += 1
             }
         }
@@ -74,6 +75,8 @@ struct SessionEnginePropertyTests {
             "a session ended", "a member outlived its session", "a session dropped", "memory dropped a process",
             "an answer in doubt", "a chain possibly incomplete", "an agent process in a session of its own",
             "an agent process in a session inside one the engine never kept",
+            "after a change, a chain reads complete", "after a change, a chain keeps the change's doubt alone",
+            "after a change, an answer of no session not in doubt", "a session kept at a change",
         ]
         let enough = min(5, Self.histories.count / 20)
         for name in cases {
@@ -145,8 +148,8 @@ private struct Run {
     /// For each ended session, the memory's count of dropped processes when the session was first known to have ended.
     var knownEndedAt: [SessionRoot: Int] = [:]
     var evictionsAtLastLook = 0
-    /// Whether the registry file has changed: from then on no chain reads complete.
-    var fileChanged = false
+    /// Every session the engine kept when the registry file changed: none reads its chain as complete again.
+    var keptAtChange: Set<SessionRoot> = []
     /// What a gap changed that it must not.
     var gapProblem: String?
     var cases: Set<String> = []
@@ -178,7 +181,7 @@ private struct Run {
                 reference.settle()
             case let .change(recognizer):
                 if recognizer.identity != engine.recognizer.identity {
-                    fileChanged = true
+                    keptAtChange.formUnion(engine.sessions.keys)
                 }
                 engine.replaceRecognizer(recognizer)
                 reference.replaceRecognizer(recognizer)
@@ -214,7 +217,7 @@ private struct Run {
     /// What differs between the engine and the reference, or `nil`.
     mutating func compare() -> String? {
         noteEndedSessions()
-        return gapProblem ?? compareSessions() ?? compareAnswers()
+        return gapProblem ?? reference.doubt.problem ?? compareSessions() ?? compareAnswers()
     }
 
     /// How the sessions the engine keeps differ from the reference's, or `nil`.
@@ -268,18 +271,18 @@ private struct Run {
     /// Wherever the engine has resolved a running process's latest record and the recognizer says the process runs an
     /// agent, the process is in a session of that agent that the engine keeps going on: its own, or one it joined.
     /// Never in a session the engine does not keep, as an agent run again under a session that ended unseen would be,
-    /// and never in one that ended, unless the memory let go of what it knew of that session. And once the registry
-    /// file has changed, no session kept and no such answer reads its chain as complete.
+    /// and never in one that ended, unless the memory let go of what it knew of that session. And no session the engine
+    /// kept when the registry file changed reads its chain as complete again.
     mutating func agentProcessesInKeptSessions() -> String? {
         guard !engine.isInRun else { return nil }
         noteEndedSessions()
-        if fileChanged, engine.sessions.values.contains(where: \.chain.isComplete) {
-            return "a session kept after a change of file reads its chain as complete"
+        if keptAtChange.contains(where: { engine.sessions[$0]?.chain.isComplete == true }) {
+            return "a session kept at a change of file reads its chain as complete"
+        }
+        if !keptAtChange.isEmpty {
+            cases.insert("a session kept at a change")
         }
         for record in engine.table.processes where record.exit == nil && engine.news[record.key] == nil {
-            if fileChanged, engine.answer(for: record.key)?.attribution.enclosing?.isComplete == true {
-                return "an answer after a change of file reads its chain as complete"
-            }
             if let match = engine.recognizer.sessionRoot(record), let problem = place(of: record.key, running: match) {
                 return problem
             }
