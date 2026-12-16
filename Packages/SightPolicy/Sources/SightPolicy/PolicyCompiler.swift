@@ -46,9 +46,8 @@ public struct PolicyCompiler: Sendable {
         )
     }
 
-    /// Makes a compiler for one registry, classes and suffix list. For tests, which make classes by hand and so may
-    /// pair
-    /// them with any list.
+    /// Makes a compiler for one registry, classes and suffix list. For tests, which make classes by hand and may
+    /// pair them with any list.
     init(
         registry: AgentRegistry,
         registryIdentity: DataIdentity,

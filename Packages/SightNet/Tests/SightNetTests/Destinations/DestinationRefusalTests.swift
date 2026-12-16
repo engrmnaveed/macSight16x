@@ -51,9 +51,8 @@ struct DestinationRefusalTests {
     }
 
     @Test func `every refusal of the reader is reached by a case of its own`() {
-        // The strict reader's refusals, the two counts of the whole file and its cost to the table's pool are reached
-        // in
-        // `DestinationLimitTests`.
+        // The strict reader's refusals and the two counts of the whole file are reached in `DestinationLimitTests`;
+        // its cost to the table's pool, in `DestinationTablePoolTests`.
         let reached = Set(DestinationRefusalCases.all.map(\.refusal))
             .union(DataFileRefusal.allCases.map(DestinationRefusal.init))
             .union([.tooManyServices, .tooManyDomains, .tooCostlyForTable])
