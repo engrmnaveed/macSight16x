@@ -58,7 +58,7 @@ struct VitalChart: View {
     ) -> String {
         let phrases = zip(series, lines).map { item, lines in
             let now = VitalReadout.dropdownValue(item.metric, at: window.end, formatter: formatter)
-            guard let peak = lines.joined().max(by: { $0.value < $1.value }),
+            guard let peak = read(lines, of: item.metric, in: window).max(by: { $0.value < $1.value }),
                   let highest = VitalReadout.written(peak.value, item.metric.unit, formatter, compactRates: false)
             else { return DropdownText.series(item.label, value: now.spoken, highest: nil, at: nil) }
             return DropdownText.series(
@@ -69,6 +69,30 @@ struct VitalChart: View {
             )
         }
         return VitalsText.sentences(phrases)
+    }
+
+    /// The readings of a metric's lines in a window that were read, so what is spoken as a reading is one: without
+    /// the value worked out where a line crosses the window's start, between the readings either side of it, and
+    /// without the newest value held flat to the window's end (`VitalSeries.lines(in:as:)`). Both are drawn; neither
+    /// was read at its time. Only those two times can hold such a value, and each is kept when a reading was taken at
+    /// exactly that time.
+    nonisolated static func read(
+        _ lines: [[VitalSeries.Reading]],
+        of metric: VitalMetric,
+        in window: DateInterval
+    ) -> [VitalSeries.Reading] {
+        let points = metric.series.points
+        let readAtStart = points.first { $0.time >= window.start }?.time == window.start
+        let readAtEnd = points.last { $0.time <= window.end }?.time == window.end
+        return lines.joined().filter { reading in
+            if reading.time == window.start {
+                return readAtStart
+            }
+            if reading.time == window.end {
+                return readAtEnd
+            }
+            return true
+        }
     }
 }
 
