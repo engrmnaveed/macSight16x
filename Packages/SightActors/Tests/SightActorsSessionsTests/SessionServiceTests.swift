@@ -202,6 +202,12 @@ struct SessionServiceTests {
         let before = await harness.service.eventsTaken
         harness.provider.send([record.map(ProcessEvent.appeared), .resynchronized].compactMap(\.self))
         await harness.service.waitUntilTaken(before + 2)
+        // A provider with exact times: the engine reads the opening at the new stream's first event after the marker.
+        #expect(await harness.service.state.isInRun)
+        harness.world.tick()
+        harness.world.start(720, .shell)
+        harness.sent = harness.world.events.count - 1
+        await harness.send()
         let events = await reader.take(3)
         #expect(SeamDriver.shape(events) == ["gap sourceFailed", "ended 700", "changed 710"])
         #expect(events.dropFirst().first?.session?.root == engineRoot(left))

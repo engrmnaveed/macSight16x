@@ -74,7 +74,15 @@ extension SessionSeam {
         if wasInRun, reopening == nil, case let .gap(gap) = event {
             heldGaps.append(gap)
         }
+        let wasReopening = reopening != nil
         engine.apply(event)
+        if wasReopening, !engine.isInRun, event != .resynchronized {
+            // With a provider that has exact times the engine reads a second opening at the new stream's first event
+            // after the marker, before it takes that event, which is news of the moment it begins.
+            finishRunIfOver()
+            focus.note(event, inRun: false)
+            return
+        }
         focus.note(event, inRun: wasInRun || engine.isInRun)
         if wasInRun {
             finishRunIfOver()

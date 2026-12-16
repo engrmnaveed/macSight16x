@@ -26,6 +26,13 @@ struct SessionSeamOpeningTests {
             driver.send(.appeared(record))
         }
         driver.send(.resynchronized)
+        // A provider with exact times: observing is known to have resumed only at the new stream's first event after
+        // the marker. Until the engine says so, nothing reaches the readers.
+        #expect(driver.seam.isInRun)
+        #expect(driver.read(1).isEmpty)
+        driver.world.tick()
+        driver.world.start(720, .shell)
+        driver.run(settling: false)
         let events = driver.read(1)
         #expect(SeamDriver.shape(events) == ["gap sourceFailed", "ended 700", "changed 710"])
         if case let .gap(gap) = events.first {
@@ -35,6 +42,21 @@ struct SessionSeamOpeningTests {
         #expect(driver.session(left)?.end?.isInsideGap == true)
         #expect(driver.seam.snapshot().counts.resubscriptions == 1)
         #expect(driver.violations(1).isEmpty)
+    }
+
+    @Test func `the event that ends a second opening is news of its own moment, as for the focus`() {
+        var driver = SeamDriver()
+        driver.world.start(710, .agent)
+        driver.run()
+        driver.seam.beginOpening(after: .sourceFailed)
+        driver.world.tick(10)
+        driver.send(.resynchronized)
+        driver.world.tick()
+        let agent = driver.world.start(720, .agent)
+        driver.run()
+        #expect(!driver.seam.isInRun)
+        #expect(driver.seam.attention.focus.contains(agent))
+        #expect(driver.session(agent) != nil)
     }
 
     @Test func `a stream that ends inside a provider's resync: the second opening's gap covers it`() throws {
@@ -62,6 +84,9 @@ struct SessionSeamOpeningTests {
             driver.send(.appeared(record))
         }
         driver.send(.resynchronized)
+        driver.world.tick()
+        driver.world.start(720, .shell)
+        driver.run(settling: false)
         let events = driver.read(1)
         #expect(SeamDriver.shape(events).first == "gap sourceFailed")
         if case let .gap(covering) = events.first {
