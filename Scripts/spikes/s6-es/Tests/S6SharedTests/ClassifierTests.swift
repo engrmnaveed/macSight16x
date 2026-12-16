@@ -284,3 +284,33 @@ struct ClassifierTests {
         #expect(try WatchList.muteTargets(home: Samples.home()) == expected)
     }
 }
+
+// MARK: The browser rule's two other conditions
+
+extension ClassifierTests {
+    /// Safari's signer is the platform: the platform category on a program that is not a platform binary does not make
+    /// it Safari, with or without a team.
+    @Test func `the platform category alone is not Safari, which is a platform binary too`() throws {
+        let browsers = try Self.browsers()
+        let categoryAlone = SigningFacts(isPlatformBinary: false, category: SignatureCategory.platform)
+        #expect(Self.browserBucket("example.safari", "", categoryAlone, browsers) == .adHocOrUnsigned)
+        #expect(Self.browserBucket("example.safari", "OTHER45678", categoryAlone, browsers) == .teamSigned)
+        let platformBinary = SigningFacts(isPlatformBinary: true, category: SignatureCategory.platform)
+        #expect(Self.browserBucket("example.safari", "", platformBinary, browsers) == .safari)
+    }
+
+    /// An ad hoc signature is never a browser, whatever category, team or platform flag it carries with it.
+    @Test func `an ad hoc signature is never a browser`() throws {
+        let browsers = try Self.browsers()
+        for category in [SignatureCategory.developerID, SignatureCategory.appStore] {
+            let adHoc = SigningFacts(flags: SigningFlags.adHoc, category: category)
+            #expect(Self.browserBucket("example.chrome", "BROWSER123", adHoc, browsers) == .adHocOrUnsigned)
+        }
+        let adHocPlatform = SigningFacts(
+            flags: SigningFlags.adHoc,
+            isPlatformBinary: true,
+            category: SignatureCategory.platform
+        )
+        #expect(Self.browserBucket("example.safari", "", adHocPlatform, browsers) == .apple)
+    }
+}
