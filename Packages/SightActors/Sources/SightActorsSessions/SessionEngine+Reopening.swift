@@ -15,11 +15,15 @@ public extension SessionEngine {
     /// - from a provider that looks at intervals (`startsAreExact` false), whose opening is its latest look, at the
     ///   opening's marker: the latest moment the opening carries is now;
     /// - from a provider with exact times, whose records carry their own last sightings, and from an opening with no
-    ///   records, at the new stream's first event after the marker, whose moment ends the gap (a gap's start, for a
-    ///   gap). The opening is read then, before that event is applied.
+    ///   records, at the new stream's first event after the marker, of any kind, whose moment ends the gap: for a gap,
+    ///   its end, since a gap is sent once observing has resumed and its start can come before the subscription. The
+    ///   opening is read then, before that event is applied.
     ///
     /// Until it is read the engine is in its run (`isInRun`): sessions stay as they were, no end is found, idle is not
-    /// asked, and `settle()` does nothing; its owner only waits for the stream. It holds at most
+    /// asked, and `settle()` does nothing; its owner only waits for the stream. With a provider with exact times or an
+    /// empty opening that wait lasts until the new stream's first event, with no upper bound on a quiet stream; while
+    /// `isInRun` is true a reader shows every session as not known since the engine's latest moment, never as running
+    /// now, idle or ended. It holds at most
     /// `ProviderStream.openRecordLimit` and one events of the opening, the most the stream contract allows and one; any
     /// past that is not held, so a process only they restated reads as left out of the opening.
     ///
@@ -40,8 +44,8 @@ extension SessionEngine {
     /// Takes an event of a second opening, or the first after its marker.
     mutating func takeInReopening(_ event: ProcessEvent, after reason: GapReason) {
         if reopeningWaits {
-            // The first moment the new stream reports after the opening: observing had resumed by then.
-            guard let resumed = Self.firstMoment(of: event) else { return }
+            // The new stream's first event after the opening: observing had resumed by its moment.
+            guard let resumed = Self.resumedBy(event) else { return }
             finishReopening(after: reason, resumedAt: resumed)
             apply(event)
             return
@@ -52,7 +56,7 @@ extension SessionEngine {
             }
             return
         }
-        let carried = heldOpening.compactMap(Self.firstMoment).max()
+        let carried = heldOpening.compactMap(Self.resumedBy).max()
         if !startsAreExact, let carried {
             finishReopening(after: reason, resumedAt: carried)
         } else {
@@ -78,12 +82,13 @@ extension SessionEngine {
         apply(.resynchronized)
     }
 
-    /// The moment an event reports first: a process event's moment, a gap's start; none for a marker.
-    static func firstMoment(of event: ProcessEvent) -> Date? {
+    /// A moment by which an event shows observing had resumed: a process event's moment, or a gap's end, since a gap is
+    /// sent once observing has resumed and its start can come before the subscription; none for a marker.
+    static func resumedBy(_ event: ProcessEvent) -> Date? {
         switch event {
         case let .appeared(process), let .changed(process): process.lastSeen
         case let .exited(process): process.exit?.time ?? process.lastSeen
-        case let .gap(gap): gap.from
+        case let .gap(gap): gap.to
         case .resynchronized: nil
         }
     }
