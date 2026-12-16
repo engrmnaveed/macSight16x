@@ -6,10 +6,9 @@ import SightNet
 /// The destination knowledge base as the compiler is given it: services, each with its key, category, domains,
 /// shared domains, blocks, ports and how it counts in the score.
 ///
-/// It stands in for the knowledge base of M2-09 until that reader exists; an adapter will make one from it. The
-/// compiler compiles it once into the table's `services` and `classes` sections, which both scoring and the entries
-/// for a category or a service are matched through. It is not `Codable`: it is made from a knowledge base that was
-/// read and checked, never stored.
+/// It is made from a knowledge base that was read and checked (`init(knowledgeBase:digest:)`, M3-22), or by hand for
+/// tests. The compiler compiles it once into the table's `services` and `classes` sections, which both scoring and
+/// the entries for a category or a service are matched through. It is not `Codable`: never stored.
 public struct DestinationClasses: Sendable, Hashable {
     /// Which knowledge base it was made from: its sequence and the first 8 bytes of its digest. The table's header
     /// carries it, so the filter and the app can tell which one a table was compiled with.

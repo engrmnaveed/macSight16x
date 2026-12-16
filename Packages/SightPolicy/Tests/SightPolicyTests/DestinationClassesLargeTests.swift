@@ -6,7 +6,7 @@ import SightNet
 @testable import SightPolicy
 import Testing
 
-/// The largest knowledge base files the reader accepts, and what they cost the table (M3-22 part a, ruling Q12: a
+/// The largest knowledge base files the reader accepts, and what they cost the table (M3-22 part a: a
 /// pause is always carried, so a legal file must never make a compile refuse).
 @Suite("Destination classes: the largest files")
 struct DestinationClassesLargeTests {
@@ -97,7 +97,7 @@ struct DestinationClassesLargeTests {
         #expect(table.paused.count == 4)
     }
 
-    /// Q12. The ruling: a pause is always carried, so the largest file the reader accepts, with the stated large
+    /// A pause is always carried (policy-engine §8.2), so the largest file the reader accepts, with the stated large
     /// policy, must compile. It does not: that file's names fill 98 per cent of the 1 MiB pool on their own, and the
     /// policy's strings do not fit beside them, so the compile is refused for the pool, and with it the pauses. This
     /// test holds that as a known issue until the choice is made (a limit in the reader on the names' bytes, or leaving
@@ -106,7 +106,7 @@ struct DestinationClassesLargeTests {
     @Test func `the largest file with the stated large policy compiles, every pause carried`() throws {
         let compiler = try Self.compiler(Self.mostPool())
         let large = TableCostTests.Large()
-        withKnownIssue("Q12: the largest legal file overflows the 1 MiB pool beside the stated large policy") {
+        withKnownIssue("The largest legal file overflows the 1 MiB pool beside the stated large policy") {
             let table = try compiler.compile(large.policy, sessions: large.sessions, history: large.history)
             #expect(table.paused.count == 4)
         }
