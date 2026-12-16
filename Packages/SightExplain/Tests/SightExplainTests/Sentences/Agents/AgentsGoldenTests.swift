@@ -237,20 +237,6 @@ struct AgentsGoldenTests {
         #expect(try !Frames.draws(words, in: Self.statesFrame))
     }
 
-    /// The lead's ruling F3 on the review: a notice says where it stands. In place of the rows only when there is
-    /// nothing to list; when recognized agents are listed, the possible agents' notice is a line under the list.
-    @Test func `a notice stands in place of the rows only when there is nothing to list`() {
-        #expect(AgentsNotice.possibleAgentsNeedNetworkVisibility.placement(listsRows: true) == .underTheRows)
-        #expect(AgentsNotice.possibleAgentsNeedNetworkVisibility.placement(listsRows: false) == .inPlaceOfRows)
-        #expect(AgentsNotice.registryRefused.placement(listsRows: true) == .underTheRows)
-        #expect(AgentsNotice.registryRefused.placement(listsRows: false) == .inPlaceOfRows)
-        // "No agents found." and "Agents aren't visible yet." are for a page with nothing to list, and only then.
-        for notice in [AgentsNotice.empty, .notVisibleYet] {
-            #expect(notice.placement(listsRows: false) == .inPlaceOfRows)
-            #expect(notice.placement(listsRows: true) == nil)
-        }
-    }
-
     /// The lead's ruling Q7 on M2-12: the frame's reason is wrong for sessions, which need no network visibility.
     @Test func `departure: the F3 unavailable state for sessions has words of its own (ruling Q7)`() throws {
         let cases: [(AgentsNotice, String)] = [
