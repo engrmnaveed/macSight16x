@@ -79,11 +79,19 @@ struct FilterLexer {
         }
     }
 
-    /// A reserved character where a token would start. After a word that names a key, `<`, `>` and `=` are a
-    /// comparison written without the colon or apart from it.
+    /// A reserved character where a token would start. After a word that names a key, `=` stands where the colon
+    /// goes, and `<` or `>` is a comparison written without the colon or apart from it: loose for a key that is
+    /// compared, not allowed for one that is not. The error runs from the key to the end of the comparison.
     private func reservedError(_ scalar: Unicode.Scalar, at start: Int) -> FilterError {
-        if scalar == "<" || scalar == ">" || scalar == "=", case let .word(key?, wordStart, _) = previous {
-            return FilterError(.looseComparison(key), wordStart ..< start + 1)
+        if case let .word(key?, wordStart, _) = previous {
+            if scalar == "=" {
+                return FilterError(.equalsForColon(key), wordStart ..< start + 1)
+            }
+            if scalar == "<" || scalar == ">" {
+                let end = start + 1 < scalars.count && scalars[start + 1] == "=" ? start + 2 : start + 1
+                let reason: FilterError.Reason = key.isOrdered ? .looseComparison(key) : .operatorNotAllowed(key)
+                return FilterError(reason, wordStart ..< end)
+            }
         }
         return FilterError(.reserved(scalar), start ..< start + 1)
     }
@@ -102,6 +110,10 @@ struct FilterLexer {
         let word = Array(scalars[start ..< end])
         if FilterKeyword(word: word) == nil {
             try countTerm(start ..< end)
+            // A dash before a group or quotes is "not" as some search boxes write it.
+            if word == ["-"], end < scalars.count, scalars[end] == "(" || scalars[end] == "\"" {
+                throw FilterError(.dashForNot, start ..< end)
+            }
             try checkPlainWord(from: start, to: end)
         }
         index = end
@@ -153,6 +165,9 @@ struct FilterLexer {
             try size.add(scalars[end], at: end)
             end += 1
         }
+        if let unitEnd = FilterAmount.unitApart(in: scalars, key: key, value: position ..< end) {
+            throw FilterError(.unitApart(key), position ..< unitEnd)
+        }
         index = end
         previous = .word(key: nil, start: start, end: end)
         let token = FilterKeyedToken(
@@ -161,11 +176,23 @@ struct FilterLexer {
         )
         return FilterToken(kind: .keyed(token), range: start ..< end)
     }
+}
 
+extension FilterLexer {
     /// The key before a colon: ASCII letters naming a key that belongs to the subject.
     private func keyName(from start: Int, colon: Int) throws(FilterError) -> FilterKey {
         let name = scalars[start ..< colon]
-        guard !name.isEmpty else { throw FilterError(.notAKeyName, colon ..< colon + 1) }
+        guard !name.isEmpty else {
+            // After a word that names a key, a colon is that key's, written apart from it: `sent :>1MB`.
+            if case let .word(key?, wordStart, _) = previous {
+                var end = colon + 1
+                while end < scalars.count, scalars[end] == "<" || scalars[end] == ">" || scalars[end] == "=" {
+                    end += 1
+                }
+                throw FilterError(.looseComparison(key), wordStart ..< end)
+            }
+            throw FilterError(.notAKeyName, colon ..< colon + 1)
+        }
         if name.first == "-", FilterKey(named: name.dropFirst()) != nil {
             throw FilterError(.dashForNot, start ..< start + 1)
         }
@@ -201,8 +228,12 @@ struct FilterLexer {
                 next += 1
             }
             let comparisonFollows = next < scalars.count && (scalars[next] == "<" || scalars[next] == ">")
-            let reason: FilterError.Reason = relation != .equal || comparisonFollows
-                ? .looseComparison(key) : .missingValue(key)
+            if comparisonFollows {
+                // The error runs from the key to the end of the comparison written after the space.
+                let end = next + 1 < scalars.count && scalars[next + 1] == "=" ? next + 2 : next + 1
+                throw FilterError(.looseComparison(key), keyStart ..< end)
+            }
+            let reason: FilterError.Reason = relation != .equal ? .looseComparison(key) : .missingValue(key)
             throw FilterError(reason, keyStart ..< position)
         }
         if first == "(" || first == ")" {

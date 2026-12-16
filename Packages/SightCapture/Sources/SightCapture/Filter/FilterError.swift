@@ -53,6 +53,11 @@ public struct FilterError: Error, Sendable, Hashable {
         case looseComparison(FilterKey)
         /// `<`, `<=`, `>` or `>=` after a key that is not compared that way.
         case operatorNotAllowed(FilterKey)
+        /// `=` after a key, where its colon goes: `host=github.com`.
+        case equalsForColon(FilterKey)
+        /// A size or duration with a space before its unit, which would read as a number and a plain word:
+        /// `sent:>1 MB`.
+        case unitApart(FilterKey)
         /// Quotes around a value that is not text.
         case quotesNotAllowed(FilterKey)
         /// A value of stars only, which would match whatever is known: `has:` says that.

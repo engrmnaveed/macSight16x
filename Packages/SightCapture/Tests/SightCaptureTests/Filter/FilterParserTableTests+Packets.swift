@@ -22,6 +22,19 @@ extension FilterParserTableTests {
     static let everyPacketKey =
         "actor:x process:y pid:1 session:z host:h address:::1 port:1 dir:out protocol:udp has:host length:1 free"
 
+    @Test func `each key belongs to the subjects it says`() {
+        let packetsOnly: Set<FilterKey> = [.length]
+        let connectionsOnly: Set<FilterKey> = [.tls, .verdict, .rule, .sent, .received, .bytes, .duration]
+        for key in FilterKey.allCases {
+            #expect(key.subjects.contains(.connections) == !packetsOnly.contains(key))
+            #expect(key.subjects.contains(.packets) == !connectionsOnly.contains(key))
+        }
+        let ordered: Set<FilterKey> = [.port, .tls, .sent, .received, .bytes, .duration, .length]
+        for key in FilterKey.allCases {
+            #expect(key.isOrdered == ordered.contains(key))
+        }
+    }
+
     @Test func `and written beside right-to-left text is the same filter as a space`() throws {
         #expect(try parsed("actor:\"\u{5D0}\" \"\u{5D1}\"") == parsed("actor:\"\u{5D0}\" and \"\u{5D1}\""))
         #expect(try parsed("not \u{5D0} \u{5D1}") == parsed("not \u{5D0} and \u{5D1}"))

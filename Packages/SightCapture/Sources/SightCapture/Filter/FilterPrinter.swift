@@ -35,7 +35,8 @@ enum FilterPrinter {
                 var written = ""
                 writeGrouped(part, when: isAny(part), into: &written)
                 if index > 0 {
-                    text += besideRightToLeft(previous, written) ? " and " : " "
+                    let needsWord = besideRightToLeft(previous, written) || unitAfterNumber(previous, written)
+                    text += needsWord ? " and " : " "
                 }
                 text += written
                 previous = written
@@ -57,6 +58,16 @@ enum FilterPrinter {
         let last = before.unicodeScalars.last(where: FilterScalars.setsDirection)
         let first = after.unicodeScalars.first(where: FilterScalars.setsDirection)
         return last.map(FilterScalars.isRightToLeft) == true || first.map(FilterScalars.isRightToLeft) == true
+    }
+
+    /// Whether the text before a space ends with a digit and the text after it starts with a word that is a size or
+    /// duration unit. A space alone there would read as the number's unit written apart (`sent:999 b`), so the printer
+    /// writes `and`.
+    private static func unitAfterNumber(_ before: String, _ after: String) -> Bool {
+        guard let last = before.unicodeScalars.last, FilterScalars.isASCIIDigit(last) else { return false }
+        let word = after.unicodeScalars.prefix(while: FilterScalars.isBare)
+        let units = FilterAmount.sizeUnits + FilterAmount.durationUnits
+        return FilterAmount.unit(named: word, in: units) != nil
     }
 
     private static func writeGrouped(_ node: FilterNode, when grouped: Bool, into text: inout String) {

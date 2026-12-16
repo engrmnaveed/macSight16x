@@ -40,7 +40,8 @@ enum AddressTextReader {
         // address and a port, or nothing.
         if bytes[..<firstColon].contains(dot) {
             _ = try ipv4(bytes[..<firstColon])
-            guard bytes[(firstColon + 1)...].allSatisfy(isDigit) else { throw .notAnAddress }
+            let port = bytes[(firstColon + 1)...]
+            guard !port.isEmpty, port.allSatisfy(isDigit) else { throw .notAnAddress }
             throw .port
         }
         return try make(ipv6(bytes))

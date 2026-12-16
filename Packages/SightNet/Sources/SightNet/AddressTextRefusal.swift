@@ -13,7 +13,7 @@ public enum AddressTextRefusal: Error, Sendable, Hashable {
     case brackets
     /// The text names a zone (`%en0`): an interface on one Mac, not part of an address.
     case zone
-    /// An IPv4 address is followed by a colon, as a port is written (`203.0.113.7:443`).
+    /// An IPv4 address is followed by a colon and digits, as a port is written (`203.0.113.7:443`).
     case port
     /// A part of an IPv4 address, or the prefix length, has a zero before its other digits. Some readers take such a
     /// part as octal, so it is never read at all.

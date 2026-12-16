@@ -67,16 +67,44 @@ enum FilterAmount {
             fraction = value[start ..< position]
             guard (1 ... 3).contains(fraction.count) else { throw .badValue }
         }
-        let symbol = FilterScalars.asciiLowercased(value[position...])
+        let symbol = value[position...]
         let factor: UInt64
         if symbol.isEmpty {
             guard !unitRequired else { throw .missingUnit }
             factor = 1
         } else {
-            guard let unit = units.first(where: { $0.symbol.lowercased() == symbol }) else { throw .badValue }
+            guard let unit = Self.unit(named: symbol, in: units) else { throw .badValue }
             factor = unit.factor
         }
         return try amount(whole: whole, fraction: fraction, factor: factor)
+    }
+
+    /// The unit a word names, in any ASCII case, compared byte for byte.
+    static func unit(named word: some Sequence<Unicode.Scalar>, in units: [Unit]) -> Unit? {
+        FilterScalars.named(word, in: units) { $0.symbol.lowercased() }
+    }
+
+    /// Where a unit written apart from its number ends, or `nil`: when the value at `value` is a plain number for a
+    /// size or duration key, and the next word after spaces is one of that key's units (`sent:>1 MB`). Reads at most
+    /// the spaces and the one word after the value.
+    static func unitApart(in scalars: [Unicode.Scalar], key: FilterKey, value: Range<Int>) -> Int? {
+        let units: [Unit]
+        switch key {
+        case .sent, .received, .bytes, .length: units = sizeUnits
+        case .duration: units = durationUnits
+        default: return nil
+        }
+        guard scalars[value].allSatisfy({ FilterScalars.isASCIIDigit($0) || $0 == "." }) else { return nil }
+        var start = value.upperBound
+        while start < scalars.count, FilterScalars.isSeparator(scalars[start]) {
+            start += 1
+        }
+        guard start > value.upperBound else { return nil }
+        var end = start
+        while end < scalars.count, FilterScalars.isBare(scalars[end]) {
+            end += 1
+        }
+        return unit(named: scalars[start ..< end], in: units) == nil ? nil : end
     }
 
     /// The whole part times the unit, plus the fraction times the unit, which must come to a whole number.

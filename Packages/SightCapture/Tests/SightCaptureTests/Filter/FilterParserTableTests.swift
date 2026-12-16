@@ -172,6 +172,13 @@ struct FilterParserTableTests {
         ("\u{5D0} and \u{5D1}", "\u{5D0} and \u{5D1}"),
         ("\u{5D0} or \u{5D1}", "\u{5D0} or \u{5D1}"),
         ("\"123\" \"456\"", "\"123\" \"456\""),
+        // After a number, plain text that is a unit is joined by the word, so it does not read as the number's unit.
+        ("sent:999 and b", "sent:999 and b"),
+        ("not bytes:<5 and MB", "not bytes:<5 and MB"),
+        ("port:443 and s", "port:443 and s"),
+        ("sent:999 \"b\"", "sent:999 \"b\""),
+        ("sent:999 bee", "sent:999 bee"),
+        ("foo s", "foo s"),
         ("\"\u{E9}t\u{E9}\" \u{4E2D}", "\"\u{E9}t\u{E9}\" \u{4E2D}"),
         // The examples in the product documents, as the ruling writes them.
         (productExample, productExample),
@@ -264,18 +271,5 @@ struct FilterParserTableTests {
         #expect(try parsed("host:x") != parsed("host:x", for: .packets))
         #expect(try parsed("sent:1000") == parsed("sent:1KB"))
         #expect(try parsed("duration:60000ms") == parsed("duration:1min"))
-    }
-
-    @Test func `each key belongs to the subjects it says`() {
-        let packetsOnly: Set<FilterKey> = [.length]
-        let connectionsOnly: Set<FilterKey> = [.tls, .verdict, .rule, .sent, .received, .bytes, .duration]
-        for key in FilterKey.allCases {
-            #expect(key.subjects.contains(.connections) == !packetsOnly.contains(key))
-            #expect(key.subjects.contains(.packets) == !connectionsOnly.contains(key))
-        }
-        let ordered: Set<FilterKey> = [.port, .tls, .sent, .received, .bytes, .duration, .length]
-        for key in FilterKey.allCases {
-            #expect(key.isOrdered == ordered.contains(key))
-        }
     }
 }

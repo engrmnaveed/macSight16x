@@ -90,6 +90,28 @@ enum FilterScalars {
         ("0" ... "9").contains(scalar)
     }
 
+    /// The text's bytes with ASCII capitals made lower case, or `nil` if any scalar is not ASCII. Words read from
+    /// filter text are compared this way, byte for byte, never with `String` equality, under which the Kelvin sign
+    /// is `K` and U+037E is `;`.
+    static func asciiFoldedBytes(_ scalars: some Sequence<Unicode.Scalar>) -> [UInt8]? {
+        var bytes: [UInt8] = []
+        for scalar in scalars {
+            guard scalar.isASCII else { return nil }
+            bytes.append(UInt8(asciiLowercased(scalar).value))
+        }
+        return bytes
+    }
+
+    /// The first of `candidates` whose name, in bytes, is the text with its ASCII capitals folded, or `nil`.
+    static func named<Candidate>(
+        _ scalars: some Sequence<Unicode.Scalar>,
+        in candidates: [Candidate],
+        name: (Candidate) -> String
+    ) -> Candidate? {
+        guard let bytes = asciiFoldedBytes(scalars) else { return nil }
+        return candidates.first { name($0).utf8.elementsEqual(bytes) }
+    }
+
     /// The scalar with an ASCII capital made lower case, and any other scalar as it is.
     static func asciiLowercased(_ scalar: Unicode.Scalar) -> Unicode.Scalar {
         ("A" ... "Z").contains(scalar) ? Unicode.Scalar(UInt8(scalar.value) | 0x20) : scalar
