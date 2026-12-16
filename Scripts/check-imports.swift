@@ -99,8 +99,12 @@ enum ImportRules {
     ]
 
     /// Sight modules a test target may import beyond its own module's rule. SightPresentation's tests check the meter
-    /// against demo mode's sample hour; the library itself never links demo mode (a lead's ruling on M1-10).
-    static let testImports: [String: Set<String>] = ["SightPresentation": ["SightDemo"]]
+    /// against demo mode's sample hour; the library itself never links demo mode (a lead's ruling on M1-10). They make
+    /// the activity feed's sentence context from the public suffix list and the agent registry, which the library is
+    /// passed by the app and never imports (the lead's ruling on M2-11's review).
+    static let testImports: [String: Set<String>] = [
+        "SightPresentation": ["SightDemo", "SightNet", "SightActorsCore"],
+    ]
 
     /// Interface frameworks. A module may import one only if `uiImports` lists it for that module.
     static let uiFrameworks: Set<String> = ["AppKit", "Charts", "Cocoa", "SwiftUI", "UIKit", "WebKit"]

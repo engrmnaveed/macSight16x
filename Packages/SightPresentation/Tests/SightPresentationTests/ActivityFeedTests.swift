@@ -5,6 +5,7 @@ import Foundation
 import SightCore
 import SightDemo
 import SightExplain
+import SightNet
 @testable import SightPresentation
 import SightUI
 import Synchronization
@@ -16,9 +17,8 @@ import Testing
 ///
 /// The sample day is read with the bundled public suffix list, read from this checkout as the app reads it from its
 /// resources, so its services are named and the day has joined lines at 1×; and with no registry, so its agents are
-/// named as observed, which changes no rule held here. The test target does not import the modules that declare the
-/// list and the registry: the list is made through the sentence context's own parameter. Before the sample day is
-/// reshaped (P3), every connection of it has counts, so no two bursts join at 1×; `ActivityRunTests` holds the joins.
+/// named as observed, which changes no rule held here. Before the sample day is reshaped (P3), every connection of it
+/// has counts, so no two bursts join at 1×; `ActivityRunTests` holds the joins.
 @MainActor
 struct ActivityFeedTests {
     nonisolated static let formatter = SightFormatter(
@@ -28,7 +28,7 @@ struct ActivityFeedTests {
     )
     nonisolated static let context = SentenceContext(
         reserved: .withoutRegistry,
-        suffixes: .init(bundled: suffixList, sha256: Array(SHA256.hash(data: suffixList))),
+        suffixes: PublicSuffixList(bundled: suffixList, sha256: Array(SHA256.hash(data: suffixList))),
         formatter: formatter
     )
 
@@ -181,6 +181,28 @@ struct ActivityFeedTests {
         #expect(try Self.seen(feed) == Self.whole(at: earlier, depth: .glance))
     }
 
+    /// A line about a connection still open reads against the time, so a run with a burst still open is worded again
+    /// when the watermark moves, though none of its bursts changed; a run that is unchanged and all closed is not.
+    @Test func `an open run is worded again when the watermark moves`() async throws {
+        let later = Self.scenario.now.addingTimeInterval(1)
+        let clock = Clock(Self.scenario.now)
+        let feed = try Self.feed(clock)
+        feed.setShown(true)
+        await feed.settle()
+        let first = feed.burstsWorded
+        let activity = try Self.activity()
+        let before = ActivityWording.runs(of: BurstGrouper.group(activity.inputs(through: Self.scenario.now)))
+        let after = ActivityWording.runs(of: BurstGrouper.group(activity.inputs(through: later)))
+        let unchangedOpen = after.filter { run in before.contains(run) && !run.allSatisfy(\.isClosed) }
+        #expect(!unchangedOpen.isEmpty, "the sample day at 10:02 has a run still open that one second does not change")
+        clock.set(later)
+        feed.refresh()
+        await feed.settle()
+        let reworded = after.filter { run in !(before.contains(run) && run.allSatisfy(\.isClosed)) }
+        #expect(feed.burstsWorded - first == reworded.reduce(0) { $0 + $1.count })
+        #expect(try Self.seen(feed) == Self.whole(at: later, depth: .glance))
+    }
+
     @Test func `nothing is read while Activity cannot be seen`() async throws {
         let feed = try Self.feed()
         feed.setDepth(.detail)
@@ -226,12 +248,13 @@ struct ActivityFeedTests {
 
     /// With no source of connections (live mode before M2-07), Activity is Unavailable at once and reads nothing.
     @Test func `with no source it is Unavailable and reads nothing`() async {
-        let feed = ActivityFeed(source: nil, context: Self.context, now: { .now })
-        #expect(feed.page == .unavailable)
-        feed.setShown(true)
-        feed.setDepth(.detail)
-        await feed.settle()
-        #expect(feed.page == .unavailable)
-        #expect(feed.reads == 0)
+        for feed in [ActivityFeed(source: nil, context: Self.context, now: { .now }), ActivityFeed.unavailable()] {
+            #expect(feed.page == .unavailable)
+            feed.setShown(true)
+            feed.setDepth(.detail)
+            await feed.settle()
+            #expect(feed.page == .unavailable)
+            #expect(feed.reads == 0)
+        }
     }
 }

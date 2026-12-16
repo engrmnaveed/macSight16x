@@ -22,6 +22,8 @@ let package = Package(
         .package(path: "../SightUI"),
         // Tests only: the sample hour, to check the meter against it. The library never links demo mode.
         .package(path: "../SightDemo"),
+        // Tests only: the public suffix list the activity feed's tests make their sentence context with.
+        .package(path: "../SightNet"),
     ],
     targets: [
         .target(
@@ -43,6 +45,7 @@ let package = Package(
                 .product(name: "SightExplain", package: "SightExplain"),
                 .product(name: "SightUI", package: "SightUI"),
                 .product(name: "SightDemo", package: "SightDemo"),
+                .product(name: "SightNet", package: "SightNet"),
             ],
             swiftSettings: strictSettings
         ),
