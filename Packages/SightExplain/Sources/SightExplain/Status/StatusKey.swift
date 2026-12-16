@@ -10,6 +10,9 @@ import Foundation
 enum StatusKey: WordsKey {
     /// "All quiet." (§4, Calm).
     case allQuiet
+    /// "Sight can't tell right now if all is quiet." Proposal: in place of "All quiet." while a fact it rests on is
+    /// not known, a gap is current or a stream was not read through now.
+    case cannotTellIfQuiet
     /// "2 agents working." (§4, Calm, agents active; A3).
     case agentsWorking
     /// "1 agent working." (F1, Glance, Very little).
@@ -56,6 +59,11 @@ enum StatusKey: WordsKey {
         switch self {
         case .allQuiet:
             LocalizedStringResource("All quiet.", comment: "Status sentence: nothing needs the person.")
+        case .cannotTellIfQuiet:
+            LocalizedStringResource(
+                "Sight can't tell right now if all is quiet.",
+                comment: "Status sentence in place of 'All quiet.' while something it rests on could not be read."
+            )
         case .agentsWorking:
             LocalizedStringResource(
                 "\(first) agents working.",

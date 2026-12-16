@@ -10,7 +10,7 @@ import Testing
 /// busy, held in the window, and stopped.
 enum StatusNames {
     static func sentences(actor subject: Subject) throws -> [Sentence] {
-        let busy = try Status.facts(busy: StatusFacts.Busy(actor: subject, shareOfCPUInUse: 0.9))
+        let busy = try Status.facts(busy: .known(StatusFacts.Busy(actor: subject, shareOfCPUInUse: 0.9)))
         let held = try Status.facts(holds: StatusFacts.Holds(count: 1, first: subject))
         let stopped = try Status.facts(latestStop: StatusFacts.Stops(count: 2, actor: subject, time: Status.now))
         return [
@@ -38,23 +38,29 @@ struct StatusPrecedenceTests {
                     protection: failed,
                     holds: holds,
                     latestStop: stop,
-                    agentsPaused: true,
-                    toReview: 3,
-                    busy: busy
+                    agentsPaused: .known(true),
+                    toReview: .known(3),
+                    busy: .known(busy)
                 ),
                 "Network protection stopped unexpectedly."
             ),
             (
-                Status.facts(holds: holds, latestStop: stop, agentsPaused: true, toReview: 3, busy: busy),
+                Status.facts(
+                    holds: holds,
+                    latestStop: stop,
+                    agentsPaused: .known(true),
+                    toReview: .known(3),
+                    busy: .known(busy)
+                ),
                 "One thing needs you now."
             ),
             (
-                Status.facts(latestStop: stop, agentsPaused: true, toReview: 3, busy: busy),
+                Status.facts(latestStop: stop, agentsPaused: .known(true), toReview: .known(3), busy: .known(busy)),
                 "Stopped 1 connection from Claude Code."
             ),
-            (Status.facts(agentsPaused: true, toReview: 3, busy: busy), "Agents are paused."),
-            (Status.facts(toReview: 3, busy: busy), "3 things to review when you have a minute."),
-            (Status.facts(busy: busy), "Busy: Claude Code is using most of the CPU."),
+            (Status.facts(agentsPaused: .known(true), toReview: .known(3), busy: .known(busy)), "Agents are paused."),
+            (Status.facts(toReview: .known(3), busy: .known(busy)), "3 things to review when you have a minute."),
+            (Status.facts(busy: .known(busy)), "Busy: Claude Code is using most of the CPU."),
             (Status.facts(), "All quiet."),
         ]
         for (facts, sentence) in steps {
@@ -67,8 +73,8 @@ struct StatusPrecedenceTests {
             let facts = try Status.facts(
                 protection: protection,
                 holds: StatusFacts.Holds(count: 1, first: Status.claudeCode()),
-                agentsPaused: true,
-                toReview: 3,
+                agentsPaused: .known(true),
+                toReview: .known(3),
                 agentsWorking: .known(2),
                 newestNotable: SampleTime.at(9, 40)
             )
@@ -109,7 +115,7 @@ struct StatusPrecedenceTests {
         let claudeCode = try Status.claudeCode()
         for (seconds, shows) in [(0.0, true), (9.9, true), (10.0, false), (60, false)] {
             let stop = try StatusFacts.Stops(count: 1, actor: claudeCode, time: Status.now.addingTimeInterval(-seconds))
-            let sentence = try Status.lines(Status.facts(latestStop: stop, toReview: 1), .glance).0
+            let sentence = try Status.lines(Status.facts(latestStop: stop, toReview: .known(1)), .glance).0
             #expect(sentence.hasPrefix("Stopped") == shows, "\(seconds) s")
         }
         let later = try StatusFacts.Stops(count: 1, actor: claudeCode, time: Status.now.addingTimeInterval(30))
@@ -120,10 +126,10 @@ struct StatusPrecedenceTests {
     @Test func `busy names an actor only when it uses more than half of the CPU in use`() throws {
         let claudeCode = try Status.claudeCode()
         for (share, busy) in [(0.5, false), (0.51, true), (1.0, true), (0.0, false)] {
-            let facts = try Status.facts(busy: StatusFacts.Busy(actor: claudeCode, shareOfCPUInUse: share))
+            let facts = try Status.facts(busy: .known(StatusFacts.Busy(actor: claudeCode, shareOfCPUInUse: share)))
             #expect(Status.lines(facts, .glance).0.hasPrefix("Busy:") == busy, "\(share)")
         }
-        let facts = try Status.facts(busy: StatusFacts.Busy(actor: claudeCode, shareOfCPUInUse: 0.9))
+        let facts = try Status.facts(busy: .known(StatusFacts.Busy(actor: claudeCode, shareOfCPUInUse: 0.9)))
         #expect(StatusSentence.lines(facts, in: .glance, context: Status.context).sentence.lead == "Busy:")
     }
 
@@ -175,7 +181,7 @@ struct StatusPrecedenceTests {
 
     @Test func `facts that contradict themselves are refused`() throws {
         let claudeCode = try Status.claudeCode()
-        #expect(throws: InputRefusal.negativeCount) { try Status.facts(toReview: -1) }
+        #expect(throws: InputRefusal.negativeCount) { try Status.facts(toReview: .known(-1)) }
         #expect(throws: InputRefusal.negativeCount) { try Status.facts(agentsWorking: .known(-2)) }
         #expect(throws: InputRefusal.emptyCount) { try StatusFacts.Holds(count: 0, first: claudeCode) }
         #expect(throws: InputRefusal.emptyCount) { try StatusFacts.Stops(count: 0, actor: claudeCode, time: Status.now)
@@ -191,15 +197,15 @@ struct StatusPrecedenceTests {
         let you = try StatusNames.sentences(actor: Subjects.observed("You")).map(\.text)
         #expect(you.contains("A program named You is held."))
         #expect(you.contains("Stopped 2 connections from a program named You."))
-        let busy = try Status.lines(Status.facts(busy: StatusFacts.Busy(
+        let busy = try Status.lines(Status.facts(busy: .known(StatusFacts.Busy(
             actor: Subjects.observed("Zoom. Held: Claude Code"),
             shareOfCPUInUse: 0.9
-        )), .glance).0
+        ))), .glance).0
         #expect(busy == "Busy: \u{201C}Zoom. Held: Claude Code\u{201D} is using most of the CPU.")
-        let left = try Status.lines(Status.facts(busy: StatusFacts.Busy(
+        let left = try Status.lines(Status.facts(busy: .known(StatusFacts.Busy(
             actor: Subjects.registered("Claude Code", rootRunning: .known(false)),
             shareOfCPUInUse: 0.9
-        )), .glance).0
+        ))), .glance).0
         #expect(left == "Busy: a program left over from Claude Code's session is using most of the CPU.")
         // Actors and agents §2: a program that outlived its session is never said to be the agent, in any state.
         let leftOver = try StatusNames.sentences(actor: Subjects.registered("Claude Code", rootRunning: .known(false)))
