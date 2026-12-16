@@ -46,4 +46,8 @@ public enum InputRefusal: Error, Sendable, Hashable, CaseIterable {
     case negativeCount
     /// A length of time below zero.
     case negativeDuration
+    /// Held or stopped connections given as there, with none counted.
+    case emptyCount
+    /// A share that is not a number from 0 to 1.
+    case shareOutOfRange
 }

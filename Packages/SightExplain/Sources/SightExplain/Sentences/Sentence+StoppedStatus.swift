@@ -7,11 +7,18 @@ public extension Sentence {
     /// connection from Claude Code.", and "Stopped 2 connections from Claude Code." (the plural is a proposal).
     ///
     /// The count is written by `formatter` and its form chosen by `Plural`. There is no such sentence for a count
-    /// below 1, which this returns as `nil`. Where the status sentences are chosen, and in what order, is pull request
-    /// E's; this is here to show a count and a plural going through the ground the templates stand on.
+    /// below 1, which this returns as `nil`. Which status sentence is shown, and in what order, is `StatusSentence`'s,
+    /// which words its stops through the same function.
     static func stoppedStatus(count: Int, actor: SentenceName, formatter: SightFormatter) -> Sentence? {
+        stoppedStatus(count: count, actorPhrase: actor.actorPhrase(atStart: false, slot: .actor), formatter: formatter)
+    }
+}
+
+extension Sentence {
+    /// The one function that words a stopped status, from its actor as the sentence names it.
+    static func stoppedStatus(count: Int, actorPhrase: String, formatter: SightFormatter) -> Sentence? {
         guard count >= 1 else { return nil }
         let key = Plural.key(for: count, one: SentenceKey.stoppedConnection, other: .stoppedConnections)
-        return Sentence(body: key.text(formatter.count(count), actor.actorPhrase(atStart: false, slot: .actor)))
+        return Sentence(body: key.text(formatter.count(count), actorPhrase))
     }
 }

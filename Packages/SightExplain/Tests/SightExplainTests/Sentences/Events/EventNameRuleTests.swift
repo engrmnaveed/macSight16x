@@ -8,7 +8,8 @@ import Testing
 /// The name rules (`docs/engineering/views.md` §12.2) in the sentences that are not a connection's: a name cannot read
 /// as one of these sentences or as their lead, and stays a name in every slot.
 struct EventNameRuleTests {
-    /// Every sentence a subject stands in as the actor, at 1×: the read, the exposure and each permission pattern.
+    /// Every sentence a subject stands in as the actor, at 1×: the read, the exposure, each permission pattern, and the
+    /// status sentences that name an actor.
     static func sentences(actor subject: Subject) throws -> [Sentence] {
         let context = Words.context
         let terminal = try Subjects.observed("Terminal")
@@ -33,6 +34,7 @@ struct EventNameRuleTests {
             depth: .glance,
             context: context
         ))
+        sentences += try StatusNames.sentences(actor: subject)
         return sentences
     }
 
