@@ -91,6 +91,8 @@ struct DemoConnectionProviderTests {
                 #expect(state.isEmpty)
             case .gap:
                 Issue.record("The sample day has no gaps, and no subscriber falls behind")
+            case .lookedAt:
+                Issue.record("Demo mode has exact times, so it has no looks to report")
             }
         }
         for expected in Day.scenario.connections {

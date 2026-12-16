@@ -39,7 +39,7 @@ extension ConnectionEvent: StreamEvent {
     public var openedRecord: ConnectionID? {
         switch self {
         case let .appeared(connection), let .updated(connection): connection.id
-        case .ended, .gap, .resynchronized: nil
+        case .ended, .gap, .resynchronized, .lookedAt: nil
         }
     }
 
@@ -55,6 +55,7 @@ extension ConnectionEvent: StreamEvent {
         case let .updated(connection) where connection.sighted == false: nil
         case let .appeared(connection), let .updated(connection): connection.lastSeen
         case let .ended(connection): connection.end?.time ?? connection.lastSeen
+        case let .lookedAt(moment): moment
         case .gap, .resynchronized: nil
         }
     }

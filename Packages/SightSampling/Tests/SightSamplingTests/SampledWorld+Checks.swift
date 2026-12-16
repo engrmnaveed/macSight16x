@@ -67,7 +67,7 @@ extension SampledWorld {
         case var .ended(record):
             record.id = PlainSampler.blankID
             return .ended(record)
-        case .gap, .resynchronized:
+        case .gap, .resynchronized, .lookedAt:
             return event
         }
     }
@@ -230,8 +230,9 @@ extension SampledWorld {
             if gap.to != moment {
                 mismatches.append("\(place): a connection gap that does not end at its look")
             }
-        case .resynchronized:
-            mismatches.append("\(place): a marker from the provider's own pass")
+        case .resynchronized, .lookedAt:
+            // The pass sends neither: the core gives each subscriber a look's `lookedAt` after the pass's events.
+            mismatches.append("\(place): a marker or a look from the provider's own pass")
         case let .appeared(connection), let .updated(connection), let .ended(connection):
             checkMoment(of: event, connection, at: moment)
             if case .ended = event {

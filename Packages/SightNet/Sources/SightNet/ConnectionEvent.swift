@@ -24,6 +24,10 @@ public enum ConnectionEvent: Sendable, Equatable {
     /// The end of the resync that follows a gap with the reason `subscriberFellBehind`. A connection the subscriber
     /// held open before that gap that the resync neither reported again nor ended ended inside the gap.
     case resynchronized
+    /// For a provider that looks at intervals: a look completed at this moment, and every event of it came before.
+    /// A reader moves the latest look it knows of by this event alone, so it is never ahead of the events it has
+    /// taken. One a look for each subscriber, never one a connection: not a heartbeat. Not about any connection.
+    case lookedAt(Date)
 }
 
 extension ConnectionEvent: Codable {
@@ -33,12 +37,14 @@ extension ConnectionEvent: Codable {
         case ended
         case gap
         case resynchronized
+        case looked
     }
 
     private enum CodingKeys: String, CodingKey {
         case kind
         case connection
         case gap
+        case moment
     }
 
     /// Decodes an event from its kind and that kind's payload.
@@ -55,6 +61,8 @@ extension ConnectionEvent: Codable {
             self = try .gap(container.decode(ObservationGap.self, forKey: .gap))
         case .resynchronized:
             self = .resynchronized
+        case .looked:
+            self = try .lookedAt(container.decode(Date.self, forKey: .moment))
         }
     }
 
@@ -73,6 +81,9 @@ extension ConnectionEvent: Codable {
             try container.encode(gap, forKey: .gap)
         case .resynchronized:
             try container.encode(Kind.resynchronized, forKey: .kind)
+        case let .lookedAt(moment):
+            try container.encode(Kind.looked, forKey: .kind)
+            try container.encode(moment, forKey: .moment)
         }
     }
 

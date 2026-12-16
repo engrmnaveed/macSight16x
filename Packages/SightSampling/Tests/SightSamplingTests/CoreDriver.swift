@@ -102,6 +102,8 @@ struct ConnectionSubscriber {
     /// What it holds open, as it applies what it takes.
     var held: Set<ConnectionID> = []
     var resyncing: Set<ConnectionID>?
+    /// The latest look its stream told it of.
+    var latestLook: Date?
 
     init(_ id: UInt64, in driver: inout CoreDriver) {
         self.id = id
@@ -140,6 +142,9 @@ struct ConnectionSubscriber {
         case .resynchronized:
             held = resyncing ?? held
             resyncing = nil
+        case let .lookedAt(moment):
+            // The only way a reader learns how far the provider has looked.
+            latestLook = moment
         }
     }
 }
