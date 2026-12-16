@@ -85,7 +85,10 @@ struct ActivityTableDetailTests {
         let starts = try Base.activity().sessionStarts(through: moment)
         #expect(starts.count == 3)
         var withProject = 0
-        for row in table.rows {
+        // The rows of connections: the three session starts given are rows of their own (views.md §13.12).
+        let connections = table.rows.filter(\.isConnection)
+        #expect(connections.count + starts.count == table.rows.count)
+        for row in connections {
             let burst = try #require(bursts.first { $0.id.serial == row.id.rawValue })
             let session = Self.session(of: burst, in: starts)
             withProject += session == nil ? 0 : 1
@@ -93,7 +96,7 @@ struct ActivityTableDetailTests {
             #expect(row.detail.sentence.id == row.id && row.detail.sentence.notice == row.notice)
             #expect(row.detail.sentence.hasLead == (row.notice != nil), "the 1× lead, drawn as a line draws it")
         }
-        #expect(withProject > 0 && withProject < table.rows.count, "the day's sessions, and OpenClaw's from before")
+        #expect(withProject > 0 && withProject < connections.count, "the day's sessions, and OpenClaw's from before")
     }
 
     /// B4's selected row, word for word: the first contact through npx at 09:26.
@@ -105,7 +108,7 @@ struct ActivityTableDetailTests {
         #expect(ActivityTableFeedTests.nameRuns(row.detail.who) == ["Claude Code", "acme-api"])
         #expect(row.detail.tool.map { String($0.text.characters) } == "npx")
         #expect(row.detail.host.map { String($0.text.characters) } == "telemetry.toolchain.example")
-        #expect(row.detail.firstSeen.hasPrefix("New · first seen 9:26"))
+        #expect(row.detail.firstSeen?.hasPrefix("New · first seen 9:26") == true)
         #expect(String(row.detail.sentence.text.characters)
             == "New: a tool Claude Code ran (npx) contacted Toolchain telemetry for the first time.")
         #expect(row.detail.sentence.notice == .new && row.detail.sentence.hasLead)
@@ -210,7 +213,10 @@ struct ActivityTableDetailTests {
             now: { now }
         )
         let timeline = await ActivityTableFeedTests.read(feed, depth: .detail)
-        guard let row = timeline?.rows.first, let burst = BurstGrouper.group(inputs).first else {
+        // The first row that is a connection's: the session starts given are rows of their own (views.md §13.12).
+        guard let row = timeline?.rows.first(where: { $0.isConnection }),
+              let burst = BurstGrouper.group(inputs).first
+        else {
             throw ActivityTableNameTests.Missing.row
         }
         return (row, burst)

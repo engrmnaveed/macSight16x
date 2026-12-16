@@ -175,7 +175,7 @@ struct ActivityTableFeedTests {
     ) throws -> ConnectionActivity {
         try ConnectionActivity(
             id: record.id, subject: subject ?? record.subject, tool: tool ?? record.tool,
-            destination: record.destination, direction: record.direction, bytes: record.bytes,
+            destination: record.destination, remote: record.remote, direction: record.direction, bytes: record.bytes,
             firstSeen: record.firstSeen, firstSeenIsStart: record.firstSeenIsStart,
             lastSeen: lastSeen ?? record.lastSeen,
             end: record.end, firstContact: record.firstContact, verdict: record.verdict, reason: record.reason,

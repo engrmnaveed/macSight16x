@@ -84,7 +84,7 @@ extension ActivityFeedTests {
             guard case let .connection(record) = input else { return input }
             return try .connection(ConnectionActivity(
                 id: record.id, subject: record.subject, tool: record.tool, destination: record.destination,
-                direction: record.direction, bytes: record.bytes, firstSeen: record.firstSeen,
+                remote: record.remote, direction: record.direction, bytes: record.bytes, firstSeen: record.firstSeen,
                 firstSeenIsStart: record.firstSeenIsStart, lastSeen: record.lastSeen, end: record.end,
                 firstContact: first, verdict: record.verdict, reason: record.reason, hold: record.hold,
                 coverage: record.coverage, interval: record.interval

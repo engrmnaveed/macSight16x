@@ -36,8 +36,8 @@ import SightUI
 /// 4× only. A row is made again when the session its strip was made with changes too, as when a session's start
 /// arrives after its first connections.
 actor ActivityWording {
-    private let source: ActivitySource
-    private let context: SentenceContext
+    let source: ActivitySource
+    let context: SentenceContext
     private var grouper = BurstGrouper()
     private var applied = 0
     private var closed: [BurstID: Burst] = [:]
@@ -46,10 +46,16 @@ actor ActivityWording {
     private var gapLines: [ObservationGap: ActivityGapLine] = [:]
     private var gapWords: GapWords?
 
-    /// One read: the timeline, and how many bursts were worded for it.
+    /// The identity each event that is not a connection was given, kept for the feed's life so that a selection can
+    /// hold it, and the row each was made as (`ActivityWording+Events.swift`, views.md §13.12).
+    var eventIdentities: [EventKey: UInt64] = [:]
+    var eventRows: [EventKey: EventMade] = [:]
+
+    /// One read: the timeline, and how many bursts and events were worded for it.
     struct Read: Sendable {
         let timeline: ActivityTimeline
         let worded: Int
+        let eventsWorded: Int
     }
 
     /// What a gap line's words hang on besides the gap: the day they are read on, from which an earlier start's day is
@@ -115,8 +121,9 @@ actor ActivityWording {
         var kept: [RunKey: WordedRun] = [:]
         let runParts = Self.runs(of: bursts).flatMap(Self.parts)
         let parts = depth == .detail ? bursts.map { [$0] } : runParts
-        // The sessions' starts only where a row's detail strip reads them: at 4×.
-        let starts = depth == .detail ? Self.sessions(source.sessionStarts(moment)) : [:]
+        // The sessions' starts only where a row's detail strip reads them, and where each is a row: at 4×.
+        let startsGiven = depth == .detail ? source.sessionStarts(moment) : []
+        let starts = Self.sessions(startsGiven)
         // The parts of every depth that are still current, so a depth not shown keeps what it worded.
         let current = Set(runParts.map { $0.map(\.id) }).union(bursts.map { [$0.id] })
         for (key, part) in cache where current.contains(key.bursts) && key.depth != depth {
@@ -140,6 +147,9 @@ actor ActivityWording {
             rows += made.rows
         }
         cache = kept
+        // The events that are not connections are rows of the table at 4×, each made once.
+        let events = events(through: moment, depth: depth, starts: startsGiven)
+        rows += events.rows
         // Newest first; at one time, the line whose first burst opened last first, as `ConnectionTimeline` orders.
         lines.sort { ($0.time, $0.id) > ($1.time, $1.id) }
         rows.sort { ($0.time, $0.id) > ($1.time, $1.id) }
@@ -151,7 +161,7 @@ actor ActivityWording {
             gaps: gapLines(gaps, through: moment),
             isOffline: isOffline
         )
-        return Read(timeline: timeline, worded: worded)
+        return Read(timeline: timeline, worded: worded, eventsWorded: events.made)
     }
 
     /// A part worded at a depth: at 4× its rows, each with its detail strip made with the start of its burst's own
