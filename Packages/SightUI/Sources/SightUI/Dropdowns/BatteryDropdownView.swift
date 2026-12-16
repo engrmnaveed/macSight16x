@@ -11,7 +11,7 @@ import SwiftUI
 /// there is something to say: the time only in the state it belongs to, the maximum capacity and the condition only
 /// where the battery publishes them; when there is no row, the breakdown and its line are left out. The top users have
 /// no bar, since there is no whole for a process's power to be a share of, and no "Not in this list" (decision #33).
-/// Nothing draws cycles, power draw, voltage or Bluetooth devices: they are left out by ruling (views.md §6.6).
+/// Nothing draws cycles, power draw, voltage or Bluetooth devices: they are left out by ruling (views.md §6.9).
 public struct BatteryDropdownView: View {
     private let model: BatteryDropdown
     private let onBack: (@MainActor () -> Void)?

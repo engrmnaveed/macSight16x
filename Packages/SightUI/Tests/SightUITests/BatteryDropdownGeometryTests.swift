@@ -11,7 +11,7 @@ import Testing
 ///
 /// From the frame: the content is 348 wide, as Glance's; the header is 56 with a 1 pt line under it; the chart is 72
 /// tall beside a 30 pt column of axis labels, in the 126 pt section every dropdown shares; a row is 28 with its top
-/// line inside it (`.tr`). Departures (views.md §6.6): without the range switch the chart's title row is 14, not 34;
+/// line inside it (`.tr`). Departures (views.md §6.9): without the range switch the chart's title row is 14, not 34;
 /// each fact of the breakdown has a row of its own, where the frame sets two side by side; the frame's drawing and
 /// cycles, its Bluetooth devices and its "Unplugged" mark are left out. Sizes the frame fixes are checked to half a
 /// point; sizes text sets, to a point.
