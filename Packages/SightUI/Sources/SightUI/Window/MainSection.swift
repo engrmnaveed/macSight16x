@@ -30,8 +30,13 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
     /// Whether the section is built in this version, and so offered.
     public var isBuilt: Bool {
         switch self {
-        case .activity, .system: true
-        case .now, .agents, .network, .access, .scopes: false
+        case .now: false
+        case .activity: true
+        case .agents: false
+        case .network: false
+        case .access: false
+        case .scopes: false
+        case .system: true
         }
     }
 
@@ -85,8 +90,13 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
     /// M1-13).
     public var depths: [Depth] {
         switch self {
+        case .now: Depth.allCases
         case .activity: [.glance, .detail]
-        case .now, .agents, .network, .access, .scopes, .system: Depth.allCases
+        case .agents: Depth.allCases
+        case .network: Depth.allCases
+        case .access: Depth.allCases
+        case .scopes: Depth.allCases
+        case .system: Depth.allCases
         }
     }
 
@@ -102,10 +112,24 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
     }
 
     /// The help tag of a dial segment whose depth the section does not offer, drawn disabled so it never ignores a
-    /// click (the lead's ruling on M2-11's review): Activity's 16× until it is built. `nil` where every depth is
-    /// offered.
+    /// click (the lead's ruling on M2-11's review): Activity's 16× until it is built. The words name the section
+    /// itself. `nil` where every depth is offered.
     var depthNotOffered: String? {
-        depths.count < Depth.allCases.count ? ActivityText.depthNotYet : nil
+        depthNotOffered(offering: depths)
+    }
+
+    /// The help tag of a section that offers `depths`, in the section's own words: `nil` when it offers all three.
+    func depthNotOffered(offering depths: [Depth]) -> String? {
+        guard depths.count < Depth.allCases.count else { return nil }
+        return switch self {
+        case .now: WindowText.depthNotYet(in: title)
+        case .activity: ActivityText.depthNotYet
+        case .agents: WindowText.depthNotYetAgents
+        case .network: WindowText.depthNotYetNetwork
+        case .access: WindowText.depthNotYet(in: title)
+        case .scopes: WindowText.depthNotYet(in: title)
+        case .system: WindowText.depthNotYet(in: title)
+        }
     }
 
     /// Whether the toolbar shows System's range control (B16, B17). M2's sections bring their own "Today" menu.

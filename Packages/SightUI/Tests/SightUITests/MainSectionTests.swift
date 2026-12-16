@@ -72,6 +72,51 @@ struct MainSectionTests {
         }
     }
 
+    /// Every section's built state and depths, pinned one section a line, so that a section's own ticket flips its own
+    /// line and a reshaping of the switches changes no value (M2-12's S0).
+    @Test(arguments: [
+        (MainSection.now, false, Depth.allCases),
+        (.activity, true, [.glance, .detail]),
+        (.agents, false, Depth.allCases),
+        (.network, false, Depth.allCases),
+        (.access, false, Depth.allCases),
+        (.scopes, false, Depth.allCases),
+        (.system, true, Depth.allCases),
+    ])
+    func `each section's built state and depths`(section: MainSection, isBuilt: Bool, depths: [Depth]) {
+        #expect(section.isBuilt == isBuilt)
+        #expect(section.depths == depths)
+    }
+
+    /// The dial's help for a depth a section does not offer names the section itself, never another (Agents and
+    /// Network once spoke of Activity). Activity's words are unchanged.
+    @Test(arguments: MainSection.allCases)
+    func `the help of a depth a section does not offer names the section`(section: MainSection) throws {
+        let words = try #require(section.depthNotOffered(offering: [.glance, .detail]))
+        #expect(words == "Not available in \(section.title) yet")
+        #expect(section.depthNotOffered(offering: Depth.allCases) == nil)
+        #expect(section.depthNotOffered(offering: [.glance]) == words)
+    }
+
+    @Test func `each section's own words for a depth it does not offer`() {
+        #expect(MainSection.activity.depthNotOffered(offering: [.glance, .detail]) == "Not available in Activity yet")
+        #expect(MainSection.activity.depthNotOffered(offering: [.glance, .detail]) == ActivityText.depthNotYet)
+        #expect(WindowText.depthNotYetAgents == "Not available in Agents yet")
+        #expect(WindowText.depthNotYetNetwork == "Not available in Network yet")
+        #expect(MainSection.agents.depthNotOffered(offering: [.glance]) == WindowText.depthNotYetAgents)
+        #expect(MainSection.network.depthNotOffered(offering: [.glance]) == WindowText.depthNotYetNetwork)
+    }
+
+    /// A section that is not built is still not selectable: the window's state refuses it, and a kept one opens
+    /// the window on its opening section.
+    @Test func `a section that is not built is still not selectable`() {
+        for section in MainSection.allCases where !section.isBuilt {
+            #expect(!MainSection.built.contains(section), "\(section)")
+            #expect(MainSection.restored(section.rawValue) == MainSection.opening, "\(section)")
+        }
+        #expect(MainSection.built == [.activity, .system])
+    }
+
     /// The toolbar shows the depth dial wherever the section offers more than one depth: in every section, Activity
     /// now that it offers 4×.
     @Test func `the depth dial is shown in every section`() {
