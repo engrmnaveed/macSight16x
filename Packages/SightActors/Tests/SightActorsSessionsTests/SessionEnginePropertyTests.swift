@@ -22,17 +22,19 @@ struct SessionEnginePropertyTests {
         return (first ..< first + UInt64(max(0, count))).map { SessionStreamHistory(seed: $0) }
     }()
 
-    @Test func `every generated stream keeps the contract`() {
+    @Test func `every generated stream keeps the contract, with its resyncs and without falling behind`() {
         var broken: [String] = []
         for history in Self.histories {
-            let found = ProcessStreamAudit.violations(
-                in: history.world.events,
-                capabilities: .demo,
-                personUserID: 501,
-                finished: true
-            )
-            if let first = found.first {
-                broken.append("seed \(history.seed): \(first.rule) at \(first.index)")
+            for (name, events) in [("given", history.events), ("without falling behind", history.world.events)] {
+                let found = ProcessStreamAudit.violations(
+                    in: events,
+                    capabilities: .demo,
+                    personUserID: 501,
+                    finished: true
+                )
+                if let first = found.first {
+                    broken.append("seed \(history.seed), \(name): \(first.rule) at \(first.index)")
+                }
             }
         }
         #expect(broken.isEmpty, "\(broken.prefix(5))")
@@ -43,7 +45,7 @@ struct SessionEnginePropertyTests {
         var reached: [String: Int] = [:]
         for history in Self.histories {
             var run = Run(history: history)
-            for (index, event) in history.world.events.enumerated() {
+            for (index, event) in history.events.enumerated() {
                 run.apply(event, then: history.ownerSteps(after: index))
                 if let problem = run.compare() ?? run.agentProcessesInKeptSessions() {
                     mismatches.append("seed \(history.seed), event \(index): \(problem)")
@@ -66,6 +68,7 @@ struct SessionEnginePropertyTests {
             "child runs its parent's program",
             "an agent runs another in its place", "changed folder", "registry changed",
             "registry changed inside a moment", "a gap", "the owner settled while the stream was quiet",
+            "a resync", "a resync voided by falling behind again", "a resync left out an exit",
             "a change waited for the next moment", "a change waited after a gap",
             "33-deep chain",
             "a session ended", "a member outlived its session", "a session dropped", "memory dropped a process",
@@ -88,9 +91,9 @@ struct SessionEnginePropertyTests {
     @Test func `the same stream gives the same sessions, and so do its moments in any order`() {
         var differences: [String] = []
         for history in Self.histories {
-            let once = Self.final(history.world.events, history)
+            let once = Self.final(history.events, history)
             let shuffled = Self.final(history.permuted(seed: history.seed &+ 7), history)
-            if history.seed % 10 == 0, once.sessions != Self.final(history.world.events, history).sessions {
+            if history.seed % 10 == 0, once.sessions != Self.final(history.events, history).sessions {
                 differences.append("seed \(history.seed): two runs differ")
             } else if once.sessions != shuffled.sessions || once.tracked.keys != shuffled.tracked.keys {
                 differences.append("seed \(history.seed): its moments shuffled give other sessions")
@@ -181,7 +184,7 @@ private struct Run {
             guard let expected = reference.sessions[root] else { return "a session the reference does not hold" }
             let kept = SessionReferenceModel.Expected(session)
             if kept != expected {
-                return "a session differs: \(Self.difference(kept, expected))"
+                return "a session differs: \(SessionReferenceModel.Expected.difference(kept, expected))"
             }
             if let problem = history(of: session) {
                 return problem
@@ -334,23 +337,5 @@ private struct Run {
         if !session.chain.isComplete {
             cases.insert("a chain possibly incomplete")
         }
-    }
-
-    static func difference(
-        _ kept: SessionReferenceModel.Expected,
-        _ expected: SessionReferenceModel.Expected
-    ) -> String {
-        let fields: [(String, Bool)] = [
-            ("firstSeen", kept.firstSeen == expected.firstSeen),
-            ("firstSeenIsStart", kept.firstSeenIsStart == expected.firstSeenIsStart),
-            ("host", kept.host == expected.host), ("project", kept.project == expected.project),
-            ("chain", kept.chain == expected.chain), ("replaced", kept.replaced == expected.replaced),
-            ("rootNowIn", kept.rootNowIn == expected.rootNowIn),
-            ("activity", kept.latestActivity == expected.latestActivity), ("joined", kept.joined == expected.joined),
-            ("life", kept.life == expected.life), ("end", kept.end == expected.end),
-            ("running", kept.membersRunning == expected.membersRunning),
-            ("agentRunning", kept.agentMembersRunning == expected.agentMembersRunning),
-        ]
-        return fields.filter { !$0.1 }.map(\.0).joined(separator: ", ")
     }
 }

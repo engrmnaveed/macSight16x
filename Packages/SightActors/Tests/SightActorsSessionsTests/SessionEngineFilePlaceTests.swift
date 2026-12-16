@@ -21,7 +21,7 @@ struct SessionEngineFilePlaceTests {
 
     /// The engine after a stream whose changes inside a moment were moved, and how many were.
     static func moving(_ history: SessionStreamHistory, to place: Place) -> (engine: Engine, moved: Int) {
-        let events = history.world.events
+        let events = history.events
         var early: [Int: [AgentMatcher]] = [:]
         var late: [Int: [AgentMatcher]] = [:]
         var moved: Set<Int> = []
@@ -89,7 +89,7 @@ struct SessionEngineFilePlaceTests {
         var differences: [String] = []
         var moved = 0
         for history in SessionEnginePropertyTests.histories {
-            let inside = SessionEnginePropertyTests.final(history.world.events, history)
+            let inside = SessionEnginePropertyTests.final(history.events, history)
             let elsewhere = Self.moving(history, to: place)
             moved += elsewhere.moved
             if inside.sessions != elsewhere.engine.sessions {
@@ -101,7 +101,8 @@ struct SessionEngineFilePlaceTests {
             }
         }
         #expect(differences.isEmpty, "\(differences.prefix(5))")
-        // About one stream in three has a change inside a moment (110 changes in the 300 default streams).
-        #expect(moved >= SessionEnginePropertyTests.histories.count / 4, "\(moved) changes inside a moment")
+        // About one stream in five has a change inside a moment, before another event of it (65 changes in the 300
+        // default streams: a change before the subscriber falls behind is at its moment's end).
+        #expect(moved >= SessionEnginePropertyTests.histories.count / 6, "\(moved) changes inside a moment")
     }
 }
