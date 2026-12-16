@@ -6,7 +6,7 @@ This is throwaway spike code, not product code. The product's filter is `Extensi
 
 **Run it only on the test Mac.** A faulty content filter cuts off every app's network on the Mac it is loaded on, the coding agent's included. On a development Mac you build it and nothing more: never open the built host, never copy it to `/Applications`, never approve its extension (`CLAUDE.md`, hard rules 1 and 2).
 
-This file is the runbook as far as it goes: building, the escape ladder, sessions 1 and 2a on the test Mac, the lab tool that sessions 2 and 3 use, and the data modes, the first-bytes mode and the counts that session 2b uses. The rest (the stress tests, the steps of sessions 2b and 3) comes with later pull requests.
+This file is the runbook as far as it goes: building, the escape ladder, sessions 1, 2a and 2b on the test Mac, the lab tool that sessions 2 and 3 use, and the data modes, the first-bytes mode and the counts that session 2b uses. The rest (the stress tests and session 3's steps) comes with later pull requests.
 
 ## Read this first: removing the filter (the escape ladder)
 
@@ -378,6 +378,57 @@ The loopback rules are always on in this build (`settings` reads `loopbackRules`
 - **Question 12:** `bytesInByPort` and `bytesOutByPort` at the lab's port, against the bytes in `lab-loopback.json`.
 - **Question 16:** the host's `activationReplacing` event, and your note of what macOS asked.
 
+## Session 2b (test Mac)
+
+As from session 2a on, one yes from the owner at its start covers that session's listed steps that load, enable, replace or remove the filter (`docs/decisions.md`, decision 88). In this session they are 2b.2 (enable the filter in place, then replace it while enabled), 2b.14 (disable it), and rung 1 or 2 of the escape ladder if the network is cut.
+
+Session 2b brings the data modes ("Data modes" above), the first-bytes mode and the counts of piece E2 (above), the loopback rules' switch and the host's second snapshot. The data modes go on the lab port first and on all flows only after the lab port has shown no timeouts (ruling D4). The filter is on for the session and off again at its end. Keep the escape ladder beside you, with rungs 1 and 2 ready, and write everything down in `notes.txt` as in session 1, in a folder of its own, for example `~/S1-results/session-2b/`.
+
+**While a data mode is in force, stay within reach of the Mac.** Before stepping away, press **Mode off** or **Disable filter**. A mode ends by itself after ten minutes, but a flow the system is holding for a peek may stay held after it (above).
+
+**If the network is cut at any point:** the escape ladder's first rung, at the top of this file (**Disable filter**, then **Remove configuration**, in the host's window); if the host does not answer, rung 2. Write down the step, the mode and the time.
+
+**Before the session, on the development Mac:** make a new signed build from `main` (steps B3 and B4 above; B1 and B2 stand while the profiles are unchanged). The host, the filter and the lab tool are built together and installed together: a host and a filter of different report formats cannot read each other, and this build's format is 4.
+
+**Before the session, on the test Mac:** write down the macOS version and build number again (`sw_vers`); confirm, yes or no, that its network may reach `example.com`, `example.net` and `example.org` on port 443 and Cloudflare's resolver (ruling L8); and note any program that runs from a network share or a file system in user space while the filter is on.
+
+**2b.1 Check and extract.** As in session 2a, step 2a.1, with `~/S1-results/session-2b` as the results folder: `shasum -a 256 -c SHA256SUMS` (`OK` for both archives), the app extracted to `~/Downloads/S1` with the quarantine check, and the lab tool to `~/S1-lab` with its own (`xattr -p com.apple.quarantine ~/S1-lab/Release/s1-lab` prints `No such xattr`). If anything else is printed, stop; do not remove the attribute.
+
+**2b.2 Replace the build while the filter is enabled (question 16; R2).** Open the host in `/Applications` (session 2a's build), click **Enable filter**, and open a web page to check the network works. Quit the host. In Finder, drag the new app from `~/Downloads/S1` into `/Applications` and choose **Replace**, so that there is one copy on the Mac; write down anything macOS says, as in 2a.2. Open the app from `/Applications` and click **Activate**. Expected: `activationRequested`, then `activationReplacing` with two numbers (the build in place, then the new one), then `activationCompleted`. If `activationCompleted` has not come two minutes after **Activate**, write that down and use rung 1. Write down whether macOS asked for approval or a password again, and whether the filter stayed enabled across the replacement: the host's status reads Enabled, and a web page loads. Then **Take snapshot**: expected `snapshotReceived`, with `dataMode` `off`. Then, with no mode, `~/S1-lab/Release/s1-lab rr > ~/S1-results/session-2b/lab-rr-after-replace.json` (bound: 7 minutes): expected, no timeouts. Any `activationFailed`, or a snapshot that fails twice: go to step 2b.14 and stop there.
+
+**2b.3 to 2b.13, the modes and the scenarios.** One at a time, each in this order: **Reset counters**; choose the scenario and press **Start**, unless the row's scenario is `none`; set the row's mode, if it has one, with the **Mode** and **Scope** pop-ups and **Set mode** (the event list shows `modeSet`); do the one thing its row says; wait two seconds; **Take snapshot**; **End**, unless the scenario is `none`; then wait for the host's second snapshot (the event list shows `followUpSnapshotReceived` about ten seconds later, and **Reset counters** works again; at most 25 seconds) before the next row. The second snapshot reads `scenario: none` when it comes after **End**: it belongs to the row before. A mode lasts ten minutes, so press **Set mode** again just before each command of a row. Where a row's scenario is `none`, start no scenario, as in session 2a, and write down in `notes.txt` which one ran. A row's bound is how long to wait for its command before you write "ran past its bound" in `notes.txt` and go on with the next row; press **Mode off** before you do.
+
+A timeout in a lab report is the finding a row looks for, not a failure of the session: press **Mode off**, write down the row and the mode, and follow what the row says about the rows after it.
+
+| Step | Scenario | What to do | What it answers |
+|---|---|---|---|
+| 2b.3 | `none` | No mode (**Mode off**). `~/S1-lab/Release/s1-lab rr > ~/S1-results/session-2b/lab-rr-off.json` (bound: 7 minutes). The baseline: no timeouts expected | Dt1: the round trips with no data verdict, which 2b.4 to 2b.7 are read against |
+| 2b.4 | `none` | Mode `outbound16KiB`, scope `labPort`. `~/S1-lab/Release/s1-lab rr > ~/S1-results/session-2b/lab-rr-outbound16KiB.json` (bound: 7 minutes). Expected: no timeouts. A timeout: **Mode off**, write it down, and do not run this mode on all flows (2b.8), nor 2b.7 and 2b.12 to 2b.13 | Dt1: whether a 16 KiB peek holds up a 64-byte request that waits for its reply; the added round-trip time against 2b.3 |
+| 2b.5 | `none` | Mode `outbound1MiB`, scope `labPort`. `~/S1-lab/Release/s1-lab rr > ~/S1-results/session-2b/lab-rr-outbound1MiB.json` (bound: 7 minutes). Expected: no timeouts. A timeout: **Mode off**, write it down, and do not run this mode on all flows | Dt1 at the largest peek; the added round-trip time |
+| 2b.6 | `none` | Mode `both256KiB`, scope `labPort`. `~/S1-lab/Release/s1-lab rr > ~/S1-results/session-2b/lab-rr-both256KiB.json` (bound: 7 minutes). Expected: no timeouts. A timeout: **Mode off**, write it down, and do not run this mode on all flows (2b.8 and 2b.9) | Dt1 with the replies watched too; the added round-trip time |
+| 2b.7 | `none` | Mode `firstBytes`, scope `labPort`: only the lab's TCP flows, so each `rr` connection's first request is held for the 16 KiB peek and answered by allowing the rest. `~/S1-lab/Release/s1-lab rr > ~/S1-results/session-2b/lab-rr-firstBytes.json` (bound: 7 minutes). Expected: no timeouts. Any timeout: **Mode off**, write it down, and skip 2b.12 and 2b.13 | Whether allowing the rest of a flow passes a chunk the system holds (the first-bytes mode's one answer); `firstBytes` in the `other` bucket's record, where the lab tool's flows fall: the requests are counted, as not TLS |
+| 2b.8 | `networkQuality`, then `labLoopback` | Question 13's grid on all flows. For each of these modes, in this order: `allowOutright` (question 13's "allow outright" row), then each of `outbound16KiB`, `outbound1MiB` and `both256KiB` whose row above showed no timeout. With the mode and scope `allFlows`: under `networkQuality`, `~/S1-lab/Release/s1-lab nq --runs 5 > ~/S1-results/session-2b/lab-nq-<mode>.json` (bound: 8 minutes); then, as a row of its own under `labLoopback`, `~/S1-lab/Release/s1-lab loopback > ~/S1-results/session-2b/lab-loopback-<mode>.json` (bound: 11 minutes). Any timeout, or the Mac's network seeming slow or held: **Mode off**, write it down, and go on with the next mode | Question 13 and R7: the cost of each data verdict on all flows, `nq`'s figures against session 2a's with no mode, and the extension's CPU (`usage`, which counts from the extension's start: read the difference from the row before) |
+| 2b.9 | `chrome` | Only after `both256KiB`'s `loopback` in 2b.8 passed, its UDP echoes included: in `lab-loopback-both256KiB.json`, every transfer's `outcome` is `completed`, and each UDP transfer's `datagramsEchoed` equals its `datagramsPlanned`. Mode `both256KiB`, scope `allFlows`. As in session 1: apple.com, wikipedia.org and example.com in Chrome, then quit Chrome (bound: 5 minutes) | Question 10: the resolver's inbound DNS data; F3: Chrome's own DNS answers, if it makes any; the `chrome` bucket's programs |
+| 2b.10 | `labLoopback` | **Mode off**. Click **Loopback rules off** and wait for `loopbackRulesSet` (or `loopbackRulesNoReply`, 15 seconds); **Take snapshot**: `settings` reads `withoutLoopbackRules`. Then the row: `~/S1-lab/Release/s1-lab loopback > ~/S1-results/session-2b/lab-loopback-rules-off.json` (bound: 11 minutes) | Question 11, the half session 2a left: the same transfer with the loopback rules off, against `lab-loopback.json` of session 2a |
+| 2b.11 | `none` | Click **Loopback rules on** and wait for `loopbackRulesSet`; **Take snapshot**: `settings` reads `loopbackRules` (bound: 1 minute). If it does not, use rung 1 and stop the session: the lab port's modes need the rules on | Question 11: the rules back on |
+| 2b.12 | `chrome` | Only if 2b.4 and 2b.7 showed no timeout. Mode `firstBytes`, scope `allFlows`. As in session 1: apple.com, wikipedia.org and example.com in Chrome, then quit Chrome (bound: 5 minutes). If pages stall: **Mode off**, rung 1 if they still do, and write it down | R4 and F3: the share of first chunks that start a TLS handshake, the lengths, and how often the whole record is in the first chunk, in Chrome's bucket; the `chrome` bucket's programs |
+| 2b.13 | `safari` | Only if 2b.12 ran with no stall. Mode `firstBytes`, scope `allFlows`. apple.com, wikipedia.org and example.com in Safari, then quit Safari (bound: 5 minutes) | R4: the same for Safari's and WebKit's flows |
+
+**2b.14 Save and stop.** Click **Mode off**, then **Save report**, then **Disable filter**, and open a web page to check the network works. Copy the host's report (`~/Library/Application Support/com.16xbrains.sight/S1/s1-report-<time>.json`) into the results folder. The filter stays off until the next session.
+
+**Hand back** the folder, as "What to hand back" below says, reading `chromePrograms` in the host's report first: the host's report, the lab's reports, `notes.txt` (what happened at the replacement, whether the filter stayed enabled, every timeout with its row and mode, the order of the rows, anything odd), the macOS version and build number, and the lines the signed build printed, never its log.
+
+**Where to read the answers.** The table "Where each question's answer is in a snapshot" names the fields. For this session:
+
+- **Dt1 and the first-bytes answer:** the lab's `rr` reports (`roundTrips.series[]`, one per size: `completed`, `timedOut`, `notRun`, and the `latency` histogram) against `lab-rr-off.json`; in the snapshots, `data` (`newFlowsWatched`, `passedAll`, `allowedRest`, the bytes by port) and `dataCallbackNs` with its `maxNs`.
+- **Question 13 and R7:** `nq`'s figures per mode against session 2a's `lab-nq.json`; `dataCallbackNs` in each row's snapshot, and `usage`'s growth from one row's snapshot to the next.
+- **Question 10 and F3:** `dnsInboundByBucket` at the `mDNSResponder` and `chrome` places, and `buckets[].udpPorts`, in 2b.9's snapshot.
+- **Question 11:** `settings` and `settingsChanges`, and `flows.addresses.loopback` in 2b.10's snapshot against 2b.8's.
+- **Question 12:** `labFlows` in each `loopback` row's snapshot and in its second snapshot: a row closed in the second and not in the first had its close come late; a row closed with no bytes had its close come without counts.
+- **R4:** `firstBytes` in 2b.12's and 2b.13's snapshots.
+- **The `chrome` bucket:** `chromePrograms` in 2b.9's and 2b.12's snapshots.
+- **Question 16:** the host's `activationReplacing` event, the status after it, and your note.
+
 ## What to hand back
 
 A folder kept outside the repository, for example `~/S1-results/session-1/`:
@@ -470,6 +521,6 @@ Steps 2 and 3 are the only places in this runbook that need `sudo`. Both are you
 
 ## Left for part 2
 
-The `--developer-id` build, and the runbook's steps for sessions 2b and 3 (session 2a is above). The data modes, their expiry, `setMode` and the loopback rules' switch are above ("Data modes"), and the first-bytes mode, the DNS counts, the lab port's rows and the `chrome` bucket's programs after them (piece E2); the check refuses every way of asking for a flow's data (`passBytes`, `peekBytes`, `filterDataVerdict` and the rest) in every file but the one data helper. The lab tool is above.
+The `--developer-id` build, and the runbook's steps for session 3 (sessions 2a and 2b are above). The data modes, their expiry, `setMode` and the loopback rules' switch are above ("Data modes"), and the first-bytes mode, the DNS counts, the lab port's rows and the `chrome` bucket's programs after them (piece E2); the check refuses every way of asking for a flow's data (`passBytes`, `peekBytes`, `filterDataVerdict` and the rest) in every file but the one data helper. The lab tool is above.
 
 No source from a GPL-licensed project was read or adapted. The code was written from the SDK's headers and Apple's documentation; Apple's sample code for content filters was neither copied nor adapted.
