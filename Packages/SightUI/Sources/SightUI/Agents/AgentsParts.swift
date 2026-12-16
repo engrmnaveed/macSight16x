@@ -103,6 +103,8 @@ struct AgentsBanner: View {
 /// words; the glyph is hidden.
 struct AgentsNoticeLine: View {
     let text: String
+    /// Whether the line is centred, as under Empty's centred sentences, or at the leading edge, as under the cards.
+    var isCentered = false
 
     var body: some View {
         HStack(spacing: SightSpacing.space1) {
@@ -113,9 +115,10 @@ struct AgentsNoticeLine: View {
             Text(verbatim: text)
                 .sightType(.caption)
                 .foregroundStyle(SightColor.ink2)
+                .multilineTextAlignment(isCentered ? .center : .leading)
                 .agentsWrapped()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: isCentered ? .center : .leading)
         .frameProbe("notice")
         .padding(.horizontal, SightSpacing.space1)
         .accessibilityElement(children: .ignore)

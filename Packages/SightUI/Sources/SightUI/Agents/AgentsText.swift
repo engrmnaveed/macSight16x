@@ -130,13 +130,20 @@ enum AgentsText {
     )
 
     /// What a list says of the rows it does not draw, when its page gave no words of its own (the lead's ruling G4).
-    /// Proposed. The argument is a formatted count.
-    static func moreRows(_ count: String) -> String {
-        String(
-            localized: "\(count) more agents and bots aren't shown.",
-            bundle: .module,
-            comment: "Line under a long list of agents and bots when some are not drawn. The argument is a count."
-        )
+    /// Proposed, two strings chosen by the count (the close-out, P2): they name no kind, since a row not drawn may be a
+    /// possible agent, which is no agent, and they agree in number. The argument is a formatted count.
+    static func moreRows(_ count: String, isOne: Bool) -> String {
+        isOne
+            ? String(
+                localized: "\(count) more row isn't shown.",
+                bundle: .module,
+                comment: "Line under a long list of agents when one row is not drawn. The argument is the number 1."
+            )
+            : String(
+                localized: "\(count) more rows aren't shown.",
+                bundle: .module,
+                comment: "Line under a long list of agents when some rows are not drawn. The argument is a count."
+            )
     }
 
     // MARK: Disclosure rows (B6)

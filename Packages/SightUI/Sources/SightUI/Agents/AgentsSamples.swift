@@ -207,6 +207,10 @@ import SwiftUI
             notice: notice
         )
 
+        /// Agents can be seen and none is running, while possible agents cannot be detected: "No agents found." with
+        /// the notice under it, so the page does not claim a complete list.
+        static let emptyWithNotice = AgentsList(status: "", notice: notice)
+
         /// A filter that keeps nothing: its field and its count stay, and the page says nothing matches.
         static let crowdNoMatch = AgentsCrowd(filter: "zzz", count: "0 of 46 agents and bots", groups: [])
 
