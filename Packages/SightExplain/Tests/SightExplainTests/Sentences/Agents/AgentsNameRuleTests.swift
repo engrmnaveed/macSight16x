@@ -40,6 +40,44 @@ struct AgentsNameRuleTests {
         try sentences(name).first { $0.0 == slot }?.1.reading(kind).text
     }
 
+    /// Every sentence of the Agents list, for names of one word and of more: the two readings place the same names, of
+    /// the same slots and origins, over the same text, and differ only by the quotation marks the plain reading puts
+    /// around a name of more than one word, which VoiceOver hears.
+    @Test(arguments: ["aider", "Zed Bob", "Dr. Cleaner", "\u{5E9}\u{5DC}\u{5D5}\u{5DD} app"])
+    func `both readings name the same names, and differ only by the plain reading's quotation marks`(
+        _ name: String
+    ) throws {
+        let context = Self.context
+        let run = try Agents.run(Agents.observed(name), activity: .notCovered, exposure: .known(.notKnown))
+        let apps = try AppsSummary(apps: Agents.exact(3), onlineNow: Agents.exact(1), totals: Agents.totals(2, sent: 9))
+        var sentences = try Self.sentences(name).map(\.1)
+        sentences += try [
+            Sentence.agentsStatus([run], context: context),
+            Sentence.agentState(run, now: SampleTime.now, context: context),
+            Sentence.agentReach(run),
+            Sentence.serviceTotals(Agents.totals(1, new: 1, sent: 2), context: context),
+            Sentence.appsTitle(apps, context: context),
+            Sentence.appsTotals(apps, context: context),
+            Sentence.macOSTitle,
+            Sentence.possibleAgentCaption(Agents.aider(name: name)),
+            Sentence.noBotsRecognized,
+            Sentence.agentsShown(1, of: 2, context: context),
+            AgentGroup.running.title,
+        ].compactMap(\.self)
+        sentences += try Sentence.classifyEvidence(Agents.aider(name: name), context: context)
+        sentences += PossibleAgentAnswer.allCases.flatMap { [$0.label, $0.consequence] }
+        sentences += AgentsNotice.allCases.flatMap { [$0.heading, $0.detail, $0.caption].compactMap(\.self) }
+        for sentence in sentences {
+            let plain = sentence.reading(.plain)
+            let styled = sentence.reading(.styled)
+            #expect(plain.names.map(\.slot) == styled.names.map(\.slot))
+            #expect(plain.names.map(\.origin) == styled.names.map(\.origin))
+            #expect(plain.names.map { plain.text[$0.range] } == styled.names.map { styled.text[$0.range] })
+            let marks: Set<Character> = ["\u{201C}", "\u{201D}"]
+            #expect(plain.text.filter { !marks.contains($0) } == styled.text.filter { !marks.contains($0) })
+        }
+    }
+
     @Test func `a program named You is never read as the person reading`() throws {
         for kind in SentenceReading.Kind.allCases {
             #expect(try Self.text("You", "title", kind) == "Is a program named You an AI agent?")
