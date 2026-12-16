@@ -5,7 +5,8 @@ import SightNet
 /// A service or a name that an actor, or this Mac as a whole, has already reached: what the signals "new for this
 /// actor" and "new for this Mac" read (policy-engine §4, §8.2). The app gives what it has seen; the compiler keeps the
 /// registrable domain of each name, so the table holds no host an app reached unless the name has no registrable
-/// domain or the suffix list was not known.
+/// domain, a public suffix lies beneath its registrable domain (which would otherwise cover other customers' names),
+/// or the suffix list was not known.
 ///
 /// 12 bytes: the actor's place, or `TableLimits.wholeMac` for this Mac; kind (1 a service; 2 a registrable domain,
 /// which covers every name under it; 3 an exact host, which covers only itself); 3 zero bytes; the string reference
@@ -16,8 +17,9 @@ struct TableKnownName: Hashable {
         case service = 1
         /// A registrable domain, which covers every name under it.
         case registrableDomain = 2
-        /// One host name, which covers only itself: a name with no registrable domain, or any name while the suffix
-        /// list is not known.
+        /// One host name, which covers only itself: a name with no registrable domain, a name whose registrable
+        /// domain has a public suffix beneath it (`s3.amazonaws.com` beneath `amazonaws.com`), or any name while the
+        /// suffix list is not known.
         case host = 3
     }
 
