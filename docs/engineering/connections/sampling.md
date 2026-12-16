@@ -1,0 +1,160 @@
+# The sampling provider
+
+Ticket M2-00 (`../../decisions.md` #52), from spike S7 ([`../spikes/S7-no-entitlement.md`](../spikes/S7-no-entitlement.md)). Code is in `Packages/SightSampling`: the rules in the `SightSampling` target, pure and tested on scripted seams, and the calls into the system in `SightSamplingLive`. The design as built, rule by rule, is in [`../architecture.md`](../architecture.md) §16.9; this page says what the sampler observes and how, what it costs, and what it cannot see.
+
+The sampling provider is the first tier of 16x Sight's connection view: it needs nothing from Apple, no entitlement, no system extension and no root. It looks at the Mac at intervals, and it says so in every record it sends. The content filter (M2-01) replaces it as the source of connections once the person installs it; the sampler stays on for processes, and for what the filter does not cover.
+
+**Status:** built and tested; the app does not start it yet. The first ticket that shows connections starts it (`SamplingProvider.live()`, then `switchOn()`), and shows its status (§5).
+
+Figures here were measured on one Apple silicon development Mac running macOS 27.2, with other work running, by the measurements in §7: treat them as sizes, not constants. **Verify** marks what was not tested here, and §8 lists what is left for the test Mac.
+
+## 1. What it observes, and how
+
+| What | How | Whose |
+|---|---|---|
+| Every process: its key (pid and start time), parent, owner, short name, program's path | `proc_listpids`, then `proc_pidinfo` `PROC_PIDTBSDINFO` (or `sysctl` `KERN_PROC_PID` where that is refused), `proc_pidpath`, and a second record that confirms the first (`<libproc.h>`, `<sys/proc_info.h>`, sysctl(3)) | Every account |
+| A process's working folder | `proc_pidinfo` `PROC_PIDVNODEPATHINFO` | The person's own processes |
+| Each Internet socket a process holds: transport, both endpoints, TCP state, the system's handle | `proc_pidinfo` `PROC_PIDLISTFDS`, then `proc_pidfdinfo` `PROC_PIDFDSOCKETINFO` | The person's own processes (others are refused, `EPERM`) |
+| Who signed the program a process runs | `SecCodeCopyGuestWithAttributes` by pid, one `SecCodeCheckValidity` against the fixed requirement `anchor apple generic` with no network access, `SecCodeCopySigningInformation` | Every account |
+| The children of the processes that matter most (agent session roots), the moment they are forked | kqueue(2) `EVFILT_PROC` with `NOTE_FORK`, `NOTE_EXEC` and `NOTE_EXIT`, through Dispatch's process source; each new child read at once, then polled | The person's own processes |
+
+A **look** reads all of that but the children: every five seconds, and every second while either seam is watched (a connections or processes view is open). Between looks, the **fork watch** runs small looks of its own, **rounds**, at the few processes it reads (architecture §16.9).
+
+It never reads arguments, environment values, the audit token (`task_name_for_pid`) or the system's undocumented responsible-process call. It opens no file itself (the signature check, through the Security framework, reads the program's signature from its file on disk) and makes no connection. Everything it reads from another process is untrusted text, kept as `ObservedString` and compared for equality only (hard rule 4). It logs nothing; what it counts it gives as numbers (§5).
+
+## 2. What it gives
+
+Two streams under the provider seam (architecture §16.2): processes, and connections. A **connection** here is one process's holding of one connected socket: the system's handle, the transport and both endpoints. Each record says what it could not know, as data, through `ProviderCapabilities.sampling`:
+
+| Fact | Coverage | What that means |
+|---|---|---|
+| Whose connections | The person's own processes | Other accounts' and root's are absent, not unknown |
+| A connection exists | Sampled | Seen only if it was open when a look, or a round, read its process |
+| Process, remote address and port | Exact | |
+| Host name | Not available | No name is read: the system's resolver, which makes the lookups, runs as another account, whose sockets the sampler cannot read |
+| Bytes sent and received | Not available | Nothing documented gives them without the content filter (S7 §4.2) |
+| Start and end | Sampled | The first sighting is not a start, and an end is the look that no longer found it |
+| Direction | Inferred | Worked out from the process's own listeners; may be wrong (§4) |
+| Interval | 5 s in the background, 1 s while watched | Reported by the running provider |
+| Can stop a connection | No | Sampling only watches |
+
+The process stream is sampled the same way: a process that starts and exits between two looks, outside the fork watch, is not seen.
+
+**Its status** (`SamplingProvider.status`, a `SamplingStatus`): what the provider is doing now and what it has counted, as stream moments, durations and counts only (§5).
+
+## 3. What it costs, as measured
+
+On the development Mac, release builds, counts and times only (architecture §16.9 has every run):
+
+| What | Figure |
+|---|---|
+| A look over the whole Mac, every 5 s (about 900 processes, 650 of them the person's, 1,400 socket records) | 12.8 to 13.7 ms of CPU a look, **0.25 to 0.27% of a core** |
+| The same every 1 s, while a view is open | 7.1 to 8.0 ms a look, **0.71 to 0.80%** (the runs spread by about 15%) |
+| Signature checks | Up to 0.07% while the first checks after launch run, up to 0.26% in a flood of new programs |
+| The fork watch, with nothing forking | The same as without it, within noise |
+| The fork watch, a focus process forking without end | Bounded by its budget: at most 9,000 reads in any one second and 800 a second after; measured, at most 9.5% of a core in the worst second, and 0.8 to 1.6% added over the worst ten seconds (a review on a busier Mac measured up to about 2.3% added, against a high baseline); in S7's load, 0.9 to 6.4 ms of CPU a fork |
+
+**Against NFR-1** ([`../../product/PRD.md`](../../product/PRD.md): under 1% of a core idle with the menu bar updating every second, under 0.5% at five seconds): the menu bar meter at one second and this provider at five come to about 0.49 to 0.81%, inside the 1%. The five-second clause is tight: the meter and the provider at five seconds come to about 0.36 to 0.53% against 0.5%. The one-second rate runs only while a connections view is open, which is not NFR-1's idle case, and the PRD has no figure for it. All of these are for the test Mac (M1-17).
+
+## 4. What it cannot see
+
+Said plainly, because the interface must never imply more (hard rule 12):
+
+- **Other accounts' processes' connections, and root's.** That includes every DNS lookup, which the system's resolver makes for every program, and the system's own services. Their processes are listed; their sockets are refused.
+- **Names and sizes.** No host name and no byte count, for any connection.
+- **Short connections.** A connection that opens and closes between two looks is missed. With a look every T seconds, a connection that lives L seconds is missed with a chance of about max(0, 1 − L/T): at one second, every connection that lives a second or more is seen; at five seconds, one that lives a second is missed about 76 to 84% of the time (`scan-gaps`, §7). S7 found about a quarter of real connections live under a second.
+- **Short processes, outside the fork watch.** The fork watch reads the person's own children of the focus processes the moment they are forked, within its limits and budget: a child that lives less than the time to its first read is missed; one found while 32 are polled, over the 256 watched for its focus, or past the budget is left to the looks and counted; a process started for the focus by another process, such as a `launchd` agent, is not its descendant. Another account's child is read once, not polled.
+- **Direction, for certain.** A connection is inbound when a listener of the same process serves its local port and address, outbound otherwise. A connection accepted through another process's listener (a descriptor passed on, a socket the system's launcher handed over), one whose listener closed before the look that first saw it, and a UDP "server" all read as outbound. The screens say "inferred".
+- **What is behind a proxy, a VPN or user-space networking.** Behind a proxy, the remote address is the proxy's. With a VPN, the tunnel's own traffic belongs to its extension. User-space networking channels give no endpoints. An unconnected UDP socket has no peer, so it is not a connection (listeners are M2-18's). Each is a **Verify** for the test Mac.
+- **Between two whole scans.** At the one-second rate a look compares each process with its last whole read and reads whole only what changed; a whole scan comes every five seconds. Until the next whole scan, for at most about five seconds and a look: another account's pid handed to a new process of the same account, with the same parent pid and short name, is taken for the old process; and a process that runs another program of the same short name, or changes its working folder, keeps its old path, folder and signature.
+- **A socket inherited and never read.** A child that inherited a socket but was never read is not known to hold it, so the connection may end when the process that was seen holding it lets go.
+- **A process it cannot read.** Its new connections are missing; its reported ones stay open, ageing, until a look finds them, or their process, gone. The count is in `unreadableProcesses`, which the interface shows as "Could not be read" (§5). A socket record that does not check out is passed over and counted, the rest of its process read as usual.
+- **Past its caps.** At most 16,384 descriptors are listed for a process and 16,384 socket records read in one look; a look that reaches the second cap says so with a gap. At most 8,190 records are open on each stream; past that, records wait, counted, until there is room. A subscriber holds at most 8,192 events it has not taken; past that it is told it fell behind, then given what is open now. The table keeps at most 4,096 exited processes; past that, the oldest exit is let go and counted.
+- **Before it joined.** A subscriber joins when it first asks for an event and gets what is open then, never earlier history; the store keeps history (M2-07).
+- **Where the program came from.** A signature is the file on disk that the running program matches, not a reading of its memory, and a short process that exits before the next look reads its signature as not reported.
+
+## 5. Gaps, and what "stuck" means
+
+**A gap** is a span the provider says it did not observe: "things may have been missed between these two times", shown as "not observed", never as silence (architecture §16.5). The sampler sends its own gap once observing has resumed, at the look that follows the lost span, from the last look that completed (or the latest round of the fork watch, if that came later) to that look:
+
+| Reason | When the sampler sends it |
+|---|---|
+| `switchedOff` | It was turned off, and has been turned on again |
+| `sourceFailed` | A look could not read the process list; the next look that completes sends it |
+| `fellBehind` | A look overran its interval and the next was late, or a look hit a cap |
+| `notRunning` | A look began later than its interval and tolerance allow, the look before having ended in time |
+| `subscriberFellBehind` | One subscriber fell more than 8,192 events behind; a resync follows |
+
+Sampling between two looks is not a gap: it is what "sampled" means. A look is on time within a quarter of its interval after its slot, and is late only if it also began more than its interval and that quarter after the look before it; so a gap for lateness never covers a span shorter than that.
+
+**What "stuck" means.** A gap is sent only once observing has resumed, so until then the stream is silent, and silence alone cannot tell a quiet Mac from a provider stuck inside a system call, a read that never returns. The provider's status can (`SamplingStatus`, architecture §16.9):
+
+| Field | Says |
+|---|---|
+| `moment` | When the status was taken, in the stream's time |
+| `isOn`, `interval` | Whether it is turned on, and its interval now |
+| `lookUnderWaySince` | When the look under way began, the moment that will stamp its events; `nil` when none is |
+| `roundUnderWaySince` | When the fork watch's round under way began; a look that comes due waits for it |
+| `overdueSince` | From when the provider is overdue: past this moment the look under way has not ended, or the next has not begun, within its interval and tolerance; `nil` while it keeps its schedule |
+| `latestCompletedLook`, `looksCompleted` | The latest look that completed, and how many have |
+| `latestLookFailed` | The latest look could not read the process list |
+| `unreadableProcesses`, `unidentifiedProcesses`, `socketsPassedOver` | The latest completed look's counts: the person's processes it could not use, processes whose key it could not read, socket records passed over; not reported before the first look |
+| `exitsDropped` | Exited processes the table let go at its limit, since the provider started |
+| `forkWatch`, `processesWatched`, `childrenPolled`, `noticesHeldBackSince` | The fork watch's counts, what it watches and polls now, and since when its budget has held notices back (it is saturated meanwhile) |
+
+`overdueSince` is the lateness rule's own time: the later of the next look's slot and its tolerance, and the interval and its tolerance after the look before began. A look that begins after it is late, so a look under way past it has overrun, and the look after it sends a gap over the span. So a reader shows:
+
+- **stuck**, when `overdueSince` is set: with `lookUnderWaySince` set, in a look's reads; with `roundUnderWaySince` set, in a round's reads, the look waiting behind it; with neither, not woken in time (its timer did not fire, or the Mac was busy). The span is lost: a gap over it comes once a look completes, from the latest moment the stream reported, or from the stuck look's begin if that look returns and completes;
+- **not observing**, when `latestLookFailed` is set: the span since the last completed look is lost, and the next look that completes sends the gap (`sourceFailed`);
+- **turned off**, when `isOn` is false;
+- and only otherwise is a silent stream **quiet**.
+
+The provider answers its status at any time without waiting on a look: a look's and a round's reads run on queues of their own, off the provider's actor, and the actor makes no call that can block, so it answers while a read is stuck, at most after the pass in hand. A stuck read itself costs one thread and stops the looks; when it returns, its sightings carry the moment its look began, and the next look sends the gap (`fellBehind`).
+
+## 6. For the service that starts it
+
+The first ticket that shows connections starts the sampler, in a service of the app that owns it. What that service must know:
+
+- **Starting.** `SamplingProvider.live()` makes it; `switchOn()` starts it; `switchOff()` stops it, and the look after it is turned on again sends a `switchedOff` gap. It reads the wall clock once, at its start; every stream time after that is that start plus the continuous clock, which counts through sleep.
+- **Attention.** Each seam sets its own (`setConnectionAttention`, `setProcessAttention`): watched while a view of connections or processes is open, which looks every second instead of every five, and the focus processes (agent session roots), which the fork watch watches. Attention takes effect from the next look.
+- **Subscribing.** Each call to `events()` is a new subscriber with an opening; keep reading, since a slow reader falls behind and is told so. Nothing orders the two streams against each other: join them on `ProcessKey` (M2-07).
+- **Status.** Ask for `status` whenever the screen needs it, as often as once a second: it reads what the provider holds and the clock, nothing else, and never waits on a look. Show stuck, not observing, off and quiet as §5 says. The words are the copy guide's, still to be written for this tier (below). The activity timeline must say that a gap which has started is still open before a live source can send one ([`../views.md`](../views.md) §13, the gap line): for the sampler, such a gap is under way while `overdueSince` or `latestLookFailed` is set, and starts no earlier than the latest moment the stream reported (at the begin of a stuck look, if that look completes).
+- **Counts.** "Could not be read" uses `unreadableProcesses` (decision #33's pattern); sockets passed over and exits dropped sit beside it for those who look closer. They are present figures of the latest look, except `exitsDropped` and the fork watch's counts, which are totals since the provider started.
+- **Cost.** At five seconds it fits NFR-1 with the meter; at one second, only while a view is open (§3). Signature checks queue after launch and clear at about one process a second, the focus processes and the holders of sockets first.
+- **Not yet in the copy guide.** The coverage lines for this tier, the word for a subscriber that fell behind, and the sentences for a provider that is stuck, not observing or off. They are needed before the screens.
+
+## 7. Measurements
+
+Each runs only when asked for, in a release build, reads no program but the test process, its parent chain and the processes it starts, and prints counts, durations and processor time only:
+
+```
+SIGHT_MEASURE=<name> swift test -c release -Xswiftc -enable-testing \
+    --package-path Packages/SightSampling --filter <Tests>
+```
+
+| `SIGHT_MEASURE` | Tests | What it measures |
+|---|---|---|
+| `scan-cost` | `SamplingCostTests` | The process scan, back to back and at its real interval |
+| `signing` | `SamplingCostTests` | A signature check, and the launch queue |
+| `provider-cost` | `ProviderCostTests` | The parts of a look over processes the test starts |
+| `scan-gaps` | `ScanGapsTests` | What sampling misses, connection lifetime by lifetime, with the exact check against each look's reads |
+| `forkwatch` | `ForkWatchMeasureTests` | S7's load (40 children, one at a time) and what the fork watch costs |
+| `forkwatch-load` | `ForkWatchLoadTests` | Many children at once, and children without end, against the budget |
+| `scan-soak` | `ScanSoakTests` | The provider left running for an hour (below) |
+
+**The hour-long soak** (`scan-soak`; `SIGHT_MEASURE_SECONDS` sets its length, 3,600 by default, so an hour and the build): a shell the test starts, the provider's focus, runs short children without end, about twenty a second, each connecting to a listener of the test's own on 127.0.0.1 or exiting at once, while the provider looks every second with the fork watch; one subscriber keeps up, another lags and resyncs. Each minute it prints one row: the bytes allocations hold and the footprint; the processor time the test process used that minute and its share of a core; the table's records, exits kept and exits dropped; the running processes and open connections; what the fork watch watches and polls, its rounds and reads that minute, the children it read and left to the looks, and the notices its budget held back and for how long; whether the provider was overdue at that moment; and the counts of unreadable processes and sockets passed over. At the end it prints the processor time over the whole run and its share of a core, the busiest minute, and at how many readings the provider was overdue. It fails if the bytes allocations hold rise, in any minute from the third on, more than a tenth (or 4 MB, if that is more) above the third minute's, or if the table keeps more exits than its limit. The processor time is recorded, not judged: it includes the two subscribers and the listener, which run in the test process, not the shell and its children. A nine-minute run before the fork watch's budget held allocations flat at 3.6 to 4.2 MB from the third minute; the hour has not been run.
+
+## 8. Verify, and what is left for the test Mac
+
+Seen on the development Mac (architecture §16.9 says how): both start-time calls give the same microseconds; a parent's start time is earlier than its child's; `exec` keeps the start time; an orphan has pid 1 as its parent by the time its parent is a zombie; Apple's own programs pass `anchor apple generic`; one validity call tells "valid, not Apple's" from "Apple's"; an IPv6 socket to an IPv4-mapped address says IPv4; one socket held by two processes has the same handle in both; a closed TCP socket says no address version; Dispatch merges a process source's events while its handler is busy, and a suspended source gives one event once resumed.
+
+Still to verify, on the test Mac unless said otherwise:
+
+- macOS 26, and a second logged-in user.
+- The cost inside the built app, against NFR-1's five-second clause (M1-17), and the one-second figure for the owner.
+- Gaps from sleep and App Nap, and what the status says in the moments after a wake, before the late look begins.
+- The fork watch's budget (800 reads a second, a burst of 9,000, a reserve of 250, 13 a round) and S7's load at the default priority, quiet and busy: on the development Mac, 40 of 40 at 20, 100 and 300 ms holds when quiet; 37 to 40 at 20 ms and 39 to 40 at 300 ms when busy.
+- The hour-long soak, with its processor time.
+- A VPN, a proxy, Private Relay and user-space networking channels; the helpers of an app that shows web content; QUIC from other networking stacks as connected UDP.
+- A link-local address with a scope written into it; that a socket's handle stays the same for its whole life; a genuinely invalid running signature; a pid handed round within one scan.
+- A miss rate on real traffic: there is no documented reference for it before the content filter (S7 §4.4 used a private one).
