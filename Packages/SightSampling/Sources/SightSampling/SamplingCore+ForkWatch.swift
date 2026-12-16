@@ -60,9 +60,9 @@ public extension SamplingCore {
     /// the provider again however many come, so a fork storm costs the provider nothing while the budget refills.
     ///
     /// `waiting` says notices wait. Left for want of budget, they are counted once until they are taken
-    /// (`ForkWatchCounts.noticesHeldBack`), and the time they waited is added when they are
-    /// (`ForkWatchCounts.noticesHeldBackFor`): a child that starts and ends while they wait is in no other count. Left
-    /// because a look failed, they are not counted there.
+    /// (`ForkWatchCounts.noticesHeldBack`), and the time they waited is added when they are, or when the provider is
+    /// turned off (`ForkWatchCounts.noticesHeldBackFor`): a child that starts and ends while they wait is in no other
+    /// count. Left because a look failed, they are not counted there.
     mutating func takesNotices(at elapsed: Duration, waiting: Bool) -> Bool {
         guard !roundsWaitForLook else { return false }
         guard forkWatch.budget.available(at: elapsed) >= noticeRound else {

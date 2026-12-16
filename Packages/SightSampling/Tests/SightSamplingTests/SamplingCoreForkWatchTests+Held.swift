@@ -169,7 +169,7 @@ extension SamplingCoreForkWatchTests {
         #expect(!takes(.milliseconds(300)))
         #expect(driver.core.forkWatch.counts.noticesHeldBack == 2)
         // Turned off, the notices are let go: the time it was off is not counted as held back.
-        driver.core.switchOff()
+        driver.core.switchOff(at: .milliseconds(300))
         driver.core.switchOn(at: .seconds(10))
         #expect(takes(.seconds(10)))
         #expect(driver.core.forkWatch.counts.noticesHeldBack == 2)

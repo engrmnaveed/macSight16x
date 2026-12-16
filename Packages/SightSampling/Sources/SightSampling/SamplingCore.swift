@@ -69,6 +69,9 @@ public struct SamplingCore: Sendable {
     /// begins only after it, so its moment comes after every moment the stream has reported.
     var lastEmittedElapsed: Duration?
 
+    /// When the latest look that completed began, on the continuous clock from the start.
+    var lastCompletedLookElapsed: Duration?
+
     private var wholeScans = WholeScanRule()
     private var baseline: ProcessBaseline?
     var connectionBuffers: [UInt64: SubscriberBuffer<ConnectionEvent>] = [:]
@@ -104,12 +107,22 @@ public extension SamplingCore {
         scheduler.setProcessAttention(attention, at: elapsed)
     }
 
-    /// Notes that the person turned the provider off, and returns the processes the fork watch is to stop watching.
+    /// Notes that the person turned the provider off at `elapsed`, and returns the processes the fork watch is to stop
+    /// watching.
     @discardableResult
-    mutating func switchOff() -> [ProcessKey] {
+    mutating func switchOff(at elapsed: Duration) -> [ProcessKey] {
         scheduler.switchOff()
-        noticesHeldBackSince = nil
+        // Notices held back for want of budget waited until now: that time is counted before they are let go.
+        if let since = noticesHeldBackSince {
+            forkWatch.counts.noticesHeldBackFor += max(.zero, elapsed - since)
+            noticesHeldBackSince = nil
+        }
         return forkWatch.stopAll()
+    }
+
+    /// Notes that the provider was turned on for the first time at `elapsed`: its first look stays due at once.
+    mutating func noteTurnedOn(at elapsed: Duration) {
+        scheduler.noteTurnedOn(at: elapsed)
     }
 
     /// Notes that the person turned it on again at `elapsed`.
@@ -167,29 +180,6 @@ public struct LookCompletion: Sendable, Equatable {
     public var watchStops: [ProcessKey] = []
 }
 
-/// What one completed look did, in counts only: for the provider's measurements.
-public struct LookReport: Sendable, Equatable {
-    /// Whether it read every process whole.
-    public var wasWholeScan: Bool
-    /// How many processes the list held.
-    public var processesListed: Int
-    /// How many of them it read whole.
-    public var readWhole: Int
-    /// How many a comparison found unchanged.
-    public var unchanged: Int
-    /// How many socket records of every family it read.
-    public var socketsRead: Int
-    /// How many of them did not check out and were passed over.
-    public var socketsUnclassified: Int
-    /// How many events it gave each stream.
-    public var processEvents: Int
-    public var connectionEvents: Int
-    /// How many signature checks it asked for.
-    public var signingRequests: Int
-    /// The pass's counts.
-    public var counts: LookCounts?
-}
-
 public extension SamplingCore {
     /// Runs the pass on what the look read and the signatures known, gives every subscriber the look's events, and
     /// says which signatures to ask for. A look whose list failed sends nothing and asks for nothing.
@@ -221,6 +211,7 @@ public extension SamplingCore {
             deliver(outcome)
             requests = Self.signingRequests(found, focus: plan.start.attention.focus)
             lastEmittedElapsed = plan.start.elapsed
+            lastCompletedLookElapsed = plan.start.elapsed
         }
         // A look that did not complete leaves its gap to the next that does: no round until then. (A look whose moment
         // is not after the stream's latest, which a clock that moves on does not give, leaves its causes the same way.)
