@@ -16,22 +16,52 @@ public extension Sentence {
     /// punctuation ("Claude Code started working in “acme. Held: Codex”."), and in the plain reading also when it is of
     /// more than one word (the lead's rulings G2 and G4 on M2-10).
     static func sessionStart(agent: SentenceName, project: Observed<SentenceName>, depth: Depth) -> Sentence {
+        sessionStart(agentPhrase: agent.actorPhrase(atStart: true, slot: .actor), project: project, depth: depth)
+    }
+
+    /// A session start from its input (`SessionStart`), in the words of `sessionStart(agent:project:depth:)`, with its
+    /// names made now with `context`.
+    ///
+    /// The session's root is the agent itself, so its start names the agent whether or not the root still runs: what
+    /// a program left over from a session does is another sentence's (`Subject.actorPhrase`).
+    static func sessionStart(_ start: SessionStart, depth: Depth, context: SentenceContext) -> Sentence {
+        let project: Observed<SentenceName> = start.project.map { text in
+            SentenceName(observed: text, reserved: context.reserved)
+        }
+        return sessionStart(
+            agentPhrase: start.subject.agentPhrase(atStart: true, context: context),
+            project: project,
+            depth: depth
+        )
+    }
+
+    /// The one function that words a session start, from its agent as the sentence names it.
+    private static func sessionStart(agentPhrase: String, project: Observed<SentenceName>, depth: Depth) -> Sentence {
         var projectName: String?
         if case let .known(name) = project {
             projectName = name.placed(.project, bracketed: false)
         }
         switch (depth, projectName) {
         case let (.glance, project?):
-            return Sentence(body: SentenceKey.startedWorkingIn.text(
-                agent.actorPhrase(atStart: true, slot: .actor),
-                project
-            ))
+            return Sentence(body: SentenceKey.startedWorkingIn.text(agentPhrase, project))
         case (.glance, nil):
-            return Sentence(body: SentenceKey.startedWorking.text(agent.actorPhrase(atStart: true, slot: .actor)))
+            return Sentence(body: SentenceKey.startedWorking.text(agentPhrase))
         case let (.detail, project?), let (.inspect, project?):
             return Sentence(body: SentenceKey.startedWorkingInRow.text(project))
         case (.detail, nil), (.inspect, nil):
             return Sentence(body: SentenceKey.startedWorkingRow.text())
         }
+    }
+}
+
+extension Subject {
+    /// The agent of a session where a sentence names the session itself (its start, its summary): the agent's own name,
+    /// marked, quoted or worded as `SentenceName.actorPhrase(atStart:slot:)` puts it, whether or not the session's root
+    /// still runs. A subject with no name, which no subject with a session is, reads as `actorPhrase` reads it.
+    func agentPhrase(atStart: Bool, context: SentenceContext) -> String {
+        guard let named = sentenceName(context: context) else {
+            return actorPhrase(atStart: atStart, tool: nil, context: context)
+        }
+        return named.actorPhrase(atStart: atStart, slot: .actor)
     }
 }

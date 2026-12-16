@@ -20,7 +20,12 @@ enum SentenceKey: WordsKey {
     case stoppedConnection
     /// "Stopped 2 connections from Claude Code." Proposal: the plural.
     case stoppedConnections
+    /// "Claude Code read your AWS credentials file." (copy guide §3, Sensitive read).
+    case readThing
+    /// "Read your AWS credentials file" (B4's row).
+    case readThingRow
 
+    // swiftlint:disable:next function_body_length
     func resource(_ first: String, _ second: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
         case .startedWorkingIn:
@@ -62,6 +67,16 @@ enum SentenceKey: WordsKey {
             LocalizedStringResource(
                 "Stopped \(first) connections from \(second).",
                 comment: "Status sentence: Sight stopped connections. The arguments are the count and the actor."
+            )
+        case .readThing:
+            LocalizedStringResource(
+                "\(first) read \(second).",
+                comment: "An agent read something kept secret (1×). Args: the agent, the kind of thing it read."
+            )
+        case .readThingRow:
+            LocalizedStringResource(
+                "Read \(first)",
+                comment: "A sensitive read in a row beside the agent's name (4×). The argument is the kind of thing."
             )
         }
     }

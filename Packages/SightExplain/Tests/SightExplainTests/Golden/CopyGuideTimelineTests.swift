@@ -7,20 +7,18 @@ import SightCore
 import Testing
 
 /// The copy guide's sample day (§8), worded: the timeline the guide prints, row for row and in its order, from the
-/// sample day's connections and session starts (`SampleDay`), grouped (`BurstGrouper`), worded and ordered
-/// (`ConnectionTimeline`, `Sentence.sessionStart`). The expected words are read from the guide itself, so a change to
+/// sample day's connections, session starts and the read of the credentials file (`SampleDay`), grouped
+/// (`BurstGrouper`), worded and ordered (`ConnectionTimeline`, `Sentence.sessionStart(_:depth:context:)`,
+/// `Sentence.sensitiveRead(_:depth:context:)`). The expected words are read from the guide itself, so a change to
 /// either side fails here.
 ///
 /// It is read twice, at the two clock times of §8: at 10:02, where the 09:40 row reads as the "Two clock times"
 /// paragraph says, and at 09:40:20, while the hold waits, with the rows up to then and the row's own "Held:" sentence.
 /// Times are written as the guide's examples are, 24-hour (§7), on the sample day's clock.
-///
-/// The 09:39 read of the credentials file is not a connection: its pattern (§3, Sensitive read) is pull request E's.
-/// Until E words it, it is a known issue, which fails once E's template makes it pass, so that the marker is taken out.
 struct CopyGuideTimelineTests {
     static let timeline = "**Timeline, newest first:**"
 
-    /// The row whose words are not a connection's or a session start's.
+    /// The row whose words are a sensitive read's, not a connection's or a session start's.
     static let read = "09:39"
 
     /// The sample settings: a 24-hour clock with the day first (§7), on the sample day's clock (UTC).
@@ -91,9 +89,9 @@ struct CopyGuideTimelineTests {
         }
     }
 
-    /// The timeline at a moment: the lines of the connections the store had read by then, and the session starts by
-    /// then, newest first, in a reading: the styled one, which quotes only a name with punctuation, as the guide's
-    /// sentences read (ruling G2 on M2-10).
+    /// The timeline at a moment: the lines of the connections the store had read by then, and the session starts and
+    /// sensitive reads by then, newest first, in a reading: the styled one, which quotes only a name with punctuation,
+    /// as the guide's sentences read (ruling G2 on M2-10).
     static func rendered(at moment: Moment, _ kind: SentenceReading.Kind = .styled) throws -> [Row] {
         let day = try SampleDay()
         let watermark = SampleTime.watermark(moment.time)
@@ -105,31 +103,25 @@ struct CopyGuideTimelineTests {
         )
         var timed = lines.map { (time: $0.time, sentence: $0.sentence.reading(kind).text) }
         for start in day.starts where start.start <= moment.time {
-            try timed.append((time: start.start, sentence: sessionStart(start).reading(kind).text))
+            timed.append((time: start.start, sentence: sessionStart(start).reading(kind).text))
+        }
+        for read in day.reads where read.time <= moment.time {
+            let sentence = Sentence.sensitiveRead(read, depth: .glance, context: context)
+            timed.append((time: read.time, sentence: sentence.reading(kind).text))
         }
         return timed
             .sorted { $0.time > $1.time }
             .map { Row(time: formatter.clockTime($0.time), sentence: $0.sentence) }
     }
 
-    /// A session start in pull request A's template. The words for a session start from its input are pull request
-    /// E's; this makes the names as E will.
-    static func sessionStart(_ start: SessionStart) throws -> Sentence {
-        var entry: RegistryEntry?
-        if case let .registered(registered) = start.subject.name {
-            entry = registered
-        }
-        let agent = try SentenceName(agent: #require(entry, "the sample day's agents are the registry's"))
-        let project: Observed<SentenceName> = switch start.project {
-        case let .known(text): .known(SentenceName(observed: text, reserved: context.reserved))
-        case let .unknown(reason): .unknown(reason)
-        }
-        return Sentence.sessionStart(agent: agent, project: project, depth: .glance)
+    /// A session start, worded from its input.
+    static func sessionStart(_ start: SessionStart) -> Sentence {
+        Sentence.sessionStart(start, depth: .glance, context: context)
     }
 
     @Test(arguments: Moment.allCases)
     func `the sample day reads as the guide's timeline, row for row`(_ moment: Moment) throws {
-        let expected = try Self.guideRows(at: moment).filter { $0.time != Self.read }
+        let expected = try Self.guideRows(at: moment)
         let rendered = try Self.rendered(at: moment)
         #expect(rendered == expected)
         for (index, row) in expected.enumerated() where index < rendered.count {
@@ -142,8 +134,8 @@ struct CopyGuideTimelineTests {
     @Test(arguments: Moment.allCases)
     func `the timeline gives the guide's connection rows in the guide's order, by itself`(_ moment: Moment) throws {
         let day = try SampleDay()
-        let starts = try day.starts.filter { $0.start <= moment.time }.map { start in
-            try Row(time: Self.formatter.clockTime(start.start), sentence: Self.sessionStart(start).text)
+        let starts = day.starts.filter { $0.start <= moment.time }.map { start in
+            Row(time: Self.formatter.clockTime(start.start), sentence: Self.sessionStart(start).text)
         }
         let expected = try Self.guideRows(at: moment).filter { $0.time != Self.read && !starts.contains($0) }
         let lines = ConnectionTimeline.lines(
@@ -164,14 +156,13 @@ struct CopyGuideTimelineTests {
         #expect(try Self.rendered(at: moment, .plain) == Self.rendered(at: moment, .styled))
     }
 
+    /// The 09:39 row is the guide's Sensitive read pattern (§3), from the read's own input: the 09:40 hold's first
+    /// signal says it came "12 seconds earlier", at 09:39:55, and the formatter's clock time drops the seconds.
     @Test(arguments: Moment.allCases)
-    func `the read of the credentials file has its row, once pull request E words it`(_ moment: Moment) throws {
-        let expected = try Self.guideRows(at: moment)
-        #expect(expected.contains { $0.time == Self.read })
-        let rendered = try Self.rendered(at: moment)
-        withKnownIssue("The Sensitive read pattern (§3) is pull request E's.") {
-            #expect(rendered == expected)
-        }
+    func `the read of the credentials file has its row at 09:39`(_ moment: Moment) throws {
+        let row = try #require(Self.rendered(at: moment).first { $0.time == Self.read })
+        #expect(try row == #require(Self.guideRows(at: moment).first { $0.time == Self.read }))
+        #expect(row.sentence == "Claude Code read your AWS credentials file.")
     }
 
     @Test func `at 10:02 the hold reads as kept stopped, and while it waits as held`() throws {
