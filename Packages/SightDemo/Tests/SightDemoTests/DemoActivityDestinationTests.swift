@@ -14,17 +14,16 @@ struct DemoActivityDestinationTests {
     @Test func `the demo's knowledge base is read through the real reader, with every domain checked`() throws {
         let base = try Activity.make().knowledgeBase
         #expect(base.suffixCheck == .checked)
-        #expect(base.services.prefix(7).map(\.name.untrusted) == [
+        #expect(base.services.map(\.name.untrusted) == [
             "Anthropic", "GitHub", "npm", "PyPI", "Toolchain telemetry", "Gmail", "Telegram",
         ])
-        #expect(base.services.dropFirst(7).map(\.name.untrusted) == (1 ... 16).map { "Sample service \($0)" })
     }
 
     /// The services the demo states, and whose each is, are sample data stated as fact on screen, so each is pinned
     /// here as written.
     @Test func `the demo's knowledge base names each service and its owner as written`() throws {
         let base = try Activity.make().knowledgeBase
-        let named = base.services.prefix(7).map { [$0.name.untrusted, $0.owner.untrusted] }
+        let named = base.services.map { [$0.name.untrusted, $0.owner.untrusted] }
         #expect(named == [
             ["Anthropic", "Anthropic"],
             ["GitHub", "GitHub"],
@@ -34,17 +33,20 @@ struct DemoActivityDestinationTests {
             ["Gmail", "Google"],
             ["Telegram", "Telegram"],
         ])
-        let samples = base.services.dropFirst(7).map { [$0.name.untrusted, $0.owner.untrusted] }
-        #expect(samples == (1 ... 16).map { ["Sample service \($0)", "Sample owner"] })
     }
 
-    /// Every named service of the scenario is the knowledge base's, under the same name, but the two the knowledge base
-    /// cannot know: the person's own service (M2-22) and a service on this Mac, which is read from the address.
+    /// Every named service of the scenario is the knowledge base's, under the same name, but those the knowledge base
+    /// cannot know: the person's own service (M2-22), a service on this Mac, which is read from the address, and the
+    /// services the guide counts but does not name, which read as their hosts, each the name the scenario gives it.
     @Test func `each connection goes where the scenario says, as the knowledge base names it`() throws {
         let activity = try Activity.make()
         for record in Activity.records(activity.inputs(through: Day.now)) {
             let expected = try #require(Day.scenario.destination(of: record.id))
             switch (expected.category, record.destination.naming) {
+            case let (.unnamed, .host(host)):
+                #expect(host.host.untrusted == expected.service)
+                #expect(record.destination.category == nil)
+                #expect(!record.destination.ownerKnown)
             case (.unrecognized, .host), (.yourOwnService, .host):
                 #expect(record.destination.category == nil)
                 #expect(!record.destination.ownerKnown)
@@ -65,7 +67,8 @@ struct DemoActivityDestinationTests {
         }
     }
 
-    /// The hosts of copy guide §8's services table, as the knowledge base resolves them.
+    /// The hosts of copy guide §8's services table, and the first and last of the services it counts but does not
+    /// name, as the knowledge base resolves them.
     @Test(arguments: [
         ("api.anthropic.com", "anthropic"),
         ("github.com", "github"),
@@ -77,7 +80,8 @@ struct DemoActivityDestinationTests {
         ("telemetry.toolchain.example", "toolchain-telemetry"),
         ("imap.gmail.com", "gmail"),
         ("api.telegram.org", "telegram"),
-        ("sample-16.example", "sample-service-16"),
+        ("cdn.static-assets.example", nil),
+        ("symbols.debug-store.example", nil),
         ("staging.acme-api.example", nil),
         ("files.drop.example", nil),
     ] as [(String, String?)])
