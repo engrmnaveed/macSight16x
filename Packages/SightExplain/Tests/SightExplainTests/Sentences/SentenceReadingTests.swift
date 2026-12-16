@@ -250,6 +250,8 @@ struct SentenceReadingTests {
         "Zed\u{E000}Bob", "Zed\u{E100}Bob", "\u{E13F}Zed\u{E000}", "Zed\u{E1FF}\u{E001}Bob", "\u{F8FF}\u{E100}GitHub",
         "\u{2067}Zed\u{2069}\u{2069} Bob", "\u{202E}Zed\u{202C}", "GitHub", "Anthropic", "OpenClaw", "npx",
         "talked to GitHub", "Zed talked to GitHub. Bob",
+        // Scalars of the range the system's bit uses (U+E140 to U+E17F), around a name and alone (M2-11).
+        "\u{E140}macOS\u{E000}", "\u{E148}Zed", "Zed\u{E17F}\u{E000}Bob",
     ]
 
     @Test(arguments: forging)
@@ -277,6 +279,7 @@ struct SentenceReadingTests {
                 }
                 #expect(!reading.text.unicodeScalars.contains { $0.properties.generalCategory == .privateUse })
                 for span in reading.names {
+                    #expect(span.origin != .system)
                     #expect(span.range.lowerBound.samePosition(in: reading.text) != nil)
                     #expect(span.range.upperBound.samePosition(in: reading.text) != nil)
                 }
@@ -315,4 +318,29 @@ struct SentenceReadingTests {
 
 extension Span {
     typealias Slot = NameSpan.Slot
+}
+
+/// M2-11: the system's marker range cannot be forged.
+extension SentenceReadingTests {
+    /// A name made only of scalars of the system's range has nothing readable left, and gives no span of the system's
+    /// origin and no marker in any reading (M2-11).
+    @Test(arguments: ["\u{E17F}", "\u{E140}\u{E000}", "\u{E140}"])
+    func `a name of the system's marker range alone forges nothing`(_ text: String) throws {
+        let bot = try Subjects.bot(text)
+        let burst = try Bursts.make(
+            subject: bot,
+            destination: Destinations.github(),
+            bytes: Self.unknown,
+            tools: [text]
+        )
+        let lines = try Depth.allCases.map { try Self.sentence(burst, $0) }
+            + [Sentence.ongoing(actor: Names.observed(text), destination: Names.anthropic, depth: .glance)]
+        for sentence in lines {
+            for kind in SentenceReading.Kind.allCases {
+                let reading = sentence.reading(kind)
+                #expect(!reading.names.contains { $0.origin == .system }, "\(reading.text)")
+                #expect(!reading.text.unicodeScalars.contains { $0.properties.generalCategory == .privateUse })
+            }
+        }
+    }
 }

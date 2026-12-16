@@ -51,9 +51,11 @@ extension NameRulePropertyTests {
         #expect(named > 0)
     }
 
-    @Test func `the system on weaker ground is a program, not the system, and has no span of the system's origin`(
+    @Test func `the system on weaker ground, or a subject not known, has no span of the system's origin`(
     ) throws {
-        for sentence in try Self.actorSentences(Subjects.system(strength: .remembered)) {
+        let sentences = try Self.actorSentences(Subjects.system(strength: .remembered))
+            + Self.actorSentences(Subjects.notKnown())
+        for sentence in sentences {
             for kind in SentenceReading.Kind.allCases {
                 let reading = sentence.reading(kind)
                 #expect(!reading.names.contains { $0.origin == .system }, "\(reading.text)")
