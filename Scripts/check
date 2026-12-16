@@ -140,8 +140,8 @@ else
 fi
 
 step "Notify-only client (spike S6)"
-Scripts/check-notify-only || fail "notify-only: spike S6 holds something the check refuses, or the check's own tests fail (see above)"
-Scripts/spikes/s6-es/prove-guard || fail "notify-only: the guard of spike S6 does not stop a build made without SIGHT_NOTIFY_ONLY, or a forbidden edit is not refused (see above)"
+python3 -I Scripts/check-notify-only || fail "notify-only: spike S6 holds something the check refuses, or the check's own tests fail (see above)"
+python3 -I Scripts/spikes/s6-es/prove-guard || fail "notify-only: the guard of spike S6 does not stop a build made without SIGHT_NOTIFY_ONLY, or a forbidden edit is not refused (see above)"
 s6_test_log="$log_dir/s6-tests.log"
 if swift test --package-path Scripts/spikes/s6-es >"$s6_test_log" 2>&1; then
     grep -E 'Test run with' "$s6_test_log" | sed 's/^/s6-es: /' || echo "s6-es: no test summary"

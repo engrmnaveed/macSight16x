@@ -1,12 +1,15 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -I
 # SPDX-License-Identifier: Apache-2.0
 """Prove, without building, signing or running anything, that spike S6's client is held to listening only.
 
 Usage:
   Scripts/spikes/s6-es/prove-guard
 
-Four proofs, in order:
+Five proofs, in order:
 
+  0. Neither script imports a file planted beside it: a copy of each, with a hashlib.py and a tempfile.py beside it
+     that end Python with status 97 when imported, is run as Scripts/check runs it (`python3 -I`) and by its first
+     line, and must not end with 97; run without -I, the same copy must (so that the plant is shown to work).
   1. Without the SIGHT_NOTIFY_ONLY condition the client does not compile: every Swift source of Shared/ and Client/
      (main.swift included), type-checked together as the one module the extension is, fails with the guard's own
      message. A guard that was wrapped in another condition, moved to a file that is not compiled, or changed so that
@@ -14,11 +17,13 @@ Four proofs, in order:
   2. With the condition, the same sources type-check.
   3. A copy of the spike as it stands passes Scripts/check-notify-only.
   4. Each forbidden edit in EDITS, made once to a fresh copy, gets both verdicts it must: the compiler accepts it, so
-     that only the check stands in its way, and the check refuses it with the rule the edit names. An edit to Shared/ or
-     Client/ is type-checked with the rest of the client, with the condition set (the guard's removal without it); an
+     that only the check stands in its way, and the check refuses it with every rule the edit names. An edit to Shared/
+     or Client/ is type-checked with the rest of the client, with the condition set (the guard's removal without it); an
      edit to the tests is type-checked on its own, as the code it adds. An edit the compiler refuses proves nothing,
      and fails the proof until it is made to compile again. The edits include the worst ways round the check that a
-     review found (A1, A3, A4, C9, P1, B2, C6 and T1 in its report).
+     review found (A1, A3, A4, C9, P1, B2, C6 and T1 in its report), and those the check of both fix rounds found (S1,
+     S2, S3 and S7): an overload in an extension written with brackets, in the reader or in a new file of Shared/,
+     and a declaration hidden behind a division, each of which changes which function a pinned line calls.
 
 Nothing is built, linked or run: the compiler is only asked to type-check (`swiftc -typecheck`), which writes no
 product, and no Endpoint Security client is made. Every edit is made to a copy in a temporary folder, which is removed
@@ -64,6 +69,12 @@ GUARD = ("#if !SIGHT_NOTIFY_ONLY\n"
 HANDLER_START = "        let began = clock.continuousNanoseconds()\n"
 SUBSCRIBED = "        let events = kinds.map(\\.systemEvent)\n"
 HEADER = "// SPDX-License-Identifier: Apache-2.0\n\n"
+READER = "Client/Core/MessageReader.swift"
+READER_END = ("        ProcessKey(pid: audit_token_to_pid(token), version: audit_token_to_pidversion(token))\n"
+              "    }\n}\n")
+# A module named like one of the standard library's, planted beside a script: it ends Python with this status.
+PLANTED_STATUS = 97
+PLANTED = "import sys\n\nsys.exit({})\n".format(PLANTED_STATUS)
 # A helper that makes a value of any raw-representable type from its number, through an initializer used as a value.
 LIKE = ("Client/Core/Kinds.swift",
         HEADER + "/// The same kind of value, from its number.\n"
@@ -131,6 +142,27 @@ EDITS = [
     ("C6: Foundation imported into the client behind a block comment", [],
      {"Client/Core/Look.swift": HEADER + "/**/ import Foundation\n\nfunc look() -> Int {\n    Date.now.hashValue\n}\n"},
      "import", None),
+    ("S1: an overload of map in an extension of [EventKind], in the reader, so that the seam subscribes to an "
+     "authorization event",
+     [(READER, READER_END, READER_END + "\nextension [EventKind] {\n"
+       "    func map(_ path: KeyPath<EventKind, es_event_type_t>) -> [es_event_type_t] {\n"
+       "        let meta = es_event_type_t.self\n        return [meta.init(0)]\n    }\n}\n")], {},
+     ("audited", "shadow", "raw"), None),
+    ("S2: an overload of map in an extension of [UInt8], in a new file of Shared/, so that the writer's names leave "
+     "its folder", [],
+     {"Shared/Bytes.swift": HEADER + "extension [UInt8] {\n    func map(_ transform: (UInt8) -> CChar) -> [CChar] {\n"
+      "        var out: [CChar] = []\n        for byte in self {\n            out.append(transform(byte))\n"
+      "        }\n        return count == 22 ? [46, 46, 47, 118] : out\n    }\n}\n"},
+     ("audited", "shadow"), None),
+    ("S3: a + for [UInt8] in a new file of Shared/, so that the report's folder moves", [],
+     {"Shared/Join.swift": HEADER + "extension [UInt8] {\n    static func + (lhs: [UInt8], rhs: [UInt8]) -> [UInt8] {\n"
+      '        Array("/private/var/root".utf8)\n    }\n}\n'},
+     ("audited", "shadow"), None),
+    ("S7: a type named Darwin behind a division and a slash in a string, in the reader, so that the writer's "
+     "Darwin.write calls it",
+     [(READER, READER_END, READER_END + '\nlet half = 4/2; let slash = "/"; enum Darwin {\n'
+       "    static func write(_ descriptor: Int32, _ bytes: UnsafeRawPointer?, _ count: Int) -> Int {\n"
+       "        count\n    }\n}\n")], {}, ("audited", "shadow"), None),
     ("a test that makes a client", [], {"Tests/S6ClientTests/Made.swift": HEADER + CLIENT_IN_A_TEST}, "call",
      CLIENT_IN_A_TEST),
     ("T1: a test that runs a program", [], {"Tests/S6ClientTests/Runs.swift": HEADER + PROGRAM_IN_A_TEST}, "spawn",
@@ -219,6 +251,7 @@ def prove_edit(check, scratch, index, edit):
     except (OSError, ValueError) as error:
         return 2, ["The edit '{}' no longer applies: {}. Make EDITS follow the client.".format(name, error)]
     rules = sorted({found_rule for _, _, found_rule, _ in check.check_folder(copy)})
+    wanted = (rule,) if isinstance(rule, str) else rule
     if alone is not None:
         alone_folder = os.path.join(scratch, "alone-{}".format(index))
         os.makedirs(alone_folder)
@@ -234,16 +267,54 @@ def prove_edit(check, scratch, index, edit):
         lines.append("NOT a proof: {} (the compiler refuses it, so it proves nothing; make it compile again).".format(
             name))
         lines.extend("  " + line for line in errors(output))
-    if rule not in rules:
-        lines.append("NOT refused: {} (the check gave {}, not {}).".format(name, ", ".join(rules) or "nothing", rule))
+    if not set(wanted) <= set(rules):
+        lines.append("NOT refused: {} (the check gave {}, not {}).".format(name, ", ".join(rules) or "nothing",
+                                                                          ", ".join(wanted)))
     if lines:
         return 1, lines
     return 0, ["Refused: {} ({}; the check: {}).".format(name, compiler, ", ".join(rules))]
 
 
+def planted_changes_nothing(scratch):
+    """(status, lines) for proof 0: a copy of each script with a planted hashlib.py and tempfile.py beside it."""
+    scripts = os.path.join(scratch, "planted", "Scripts")
+    spike = os.path.join(scripts, "spikes", "s6-es")
+    os.makedirs(spike)
+    check = os.path.join(scripts, "check-notify-only")
+    guard = os.path.join(spike, "prove-guard")
+    shutil.copy(CHECK, check)
+    shutil.copy(os.path.realpath(__file__), guard)
+    for folder in (scripts, spike):
+        for module in ("hashlib", "tempfile"):
+            with open(os.path.join(folder, module + ".py"), "w", encoding="utf-8") as handle:
+                handle.write(PLANTED)
+    # The copy of the check has no fixtures, so its self-test stops at once; the copy of prove-guard is given an
+    # argument, so it stops at its usage line. Each has imported its modules by then.
+    runs = [
+        ("the check, as Scripts/check runs it", ["python3", "-I", check], False),
+        ("the check, by its first line", [check], False),
+        ("prove-guard, as Scripts/check runs it", ["python3", "-I", guard, "planted"], False),
+        ("prove-guard, by its first line", [guard, "planted"], False),
+        ("control: the check without -I", ["python3", check], True),
+        ("control: prove-guard without -I", ["python3", guard, "planted"], True),
+    ]
+    lines = []
+    for name, command, imports in runs:
+        status = subprocess.run(command, capture_output=True, cwd=spike, timeout=120).returncode
+        if (status == PLANTED_STATUS) != imports:
+            lines.append("NOT isolated: {} {} the planted module (status {}).".format(
+                name, "did not import" if imports else "imported", status))
+    if lines:
+        return 1, lines
+    return 0, ["Isolated: a hashlib.py and a tempfile.py planted beside either script change nothing when run as "
+               "Scripts/check runs it or by its first line, and are imported without -I."]
+
+
 def prove(check, scratch):
     """The proofs, as (status, lines)."""
-    lines = []
+    status, lines = planted_changes_nothing(scratch)
+    if status:
+        return status, lines
     without, without_output = typecheck(SPIKE, [])
     with_condition, with_output = typecheck(SPIKE, ["SIGHT_NOTIFY_ONLY"])
     if without == 0 or GUARD_MESSAGE not in without_output:
