@@ -48,6 +48,51 @@ struct SamplingProviderStatusTests {
             clock.advance(to: SamplingProviderStatusTests.origin + .seconds(seconds))
             return await eventually { reads.isHolding }
         }
+
+        /// The provider's status, asked while nothing else reads (`statusOffTheQueue`).
+        func status(sourceLocation: SourceLocation = #_sourceLocation) async -> SamplingStatus {
+            await statusOffTheQueue(provider, reads: reads, sourceLocation: sourceLocation)
+        }
+    }
+
+    /// The provider's status, which must not go through the read queue: on this Mac that queue is serial, so a status
+    /// asked through it would wait behind a stuck read. The scripted queue is not serial, so the test counts its calls
+    /// across the status instead, at a moment when nothing else reads.
+    static func statusOffTheQueue(
+        _ provider: SamplingProvider,
+        reads: GatedReads,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async -> SamplingStatus {
+        let calls = reads.calls
+        let status = await provider.status
+        #expect(reads.calls == calls, "the status went through the read queue", sourceLocation: sourceLocation)
+        return status
+    }
+
+    @Test func `a look whose reads do not return keeps its own begin and overdue time when turned off and on`() async {
+        let setup = Setup()
+        let events: AsyncStream<ProcessEvent> = setup.provider.events()
+        var iterator = events.makeAsyncIterator()
+        #expect(await setup.start(&iterator))
+        #expect(await setup.holdLook(at: 5))
+        // The person turns the sampler off and on, as one does to unstick it: the look still sticks.
+        setup.clock.advance(to: Self.origin + .seconds(6))
+        await setup.provider.switchOff()
+        setup.clock.advance(to: Self.origin + .seconds(7))
+        await setup.provider.switchOn()
+        let turnedOn = await setup.status()
+        #expect(turnedOn.isOn)
+        #expect(turnedOn.lookUnderWaySince == Fixture.at(5))
+        #expect(turnedOn.turnedOnSince == Fixture.at(7))
+        #expect(!turnedOn.isOverdue)
+        // It is overdue from the look's own time, not from the switch-on.
+        setup.clock.advance(to: Self.origin + .seconds(12))
+        let stuck = await setup.status()
+        #expect(stuck.overdueSince == Fixture.at(11.25))
+        #expect(stuck.lookUnderWaySince == Fixture.at(5))
+        await setup.provider.switchOff()
+        setup.reads.release()
+        #expect(await eventually { !setup.reads.isHolding })
     }
 
     @Test func `while a look's reads do not return, the status answers at once: since when, then overdue`() async {
@@ -55,10 +100,10 @@ struct SamplingProviderStatusTests {
         let events: AsyncStream<ProcessEvent> = setup.provider.events()
         var iterator = events.makeAsyncIterator()
         #expect(await setup.start(&iterator))
-        #expect(await setup.provider.status.lookUnderWaySince == nil)
+        #expect(await setup.status().lookUnderWaySince == nil)
         #expect(await setup.holdLook(at: 5))
         // The provider's actor is free while the reads wait: the status is answered, and the look is under way.
-        let reading = await setup.provider.status
+        let reading = await setup.status()
         #expect(reading.moment == Fixture.at(5))
         #expect(reading.lookUnderWaySince == Fixture.at(5))
         #expect(!reading.isOverdue)
@@ -66,7 +111,7 @@ struct SamplingProviderStatusTests {
         // Long past the look's interval and tolerance the reads still have not returned: the stream has said nothing
         // since the first look, and the status says the provider is overdue, from the time the next look was owed.
         setup.clock.advance(to: Self.origin + .seconds(30))
-        let stuck = await setup.provider.status
+        let stuck = await setup.status()
         #expect(stuck.moment == Fixture.at(30))
         #expect(stuck.overdueSince == Fixture.at(11.25))
         #expect(stuck.lookUnderWaySince == Fixture.at(5))
@@ -75,7 +120,7 @@ struct SamplingProviderStatusTests {
         #expect(setup.reads.isHolding)
         // Turned off, it is not overdue; the look under way finishes once its reads return.
         await setup.provider.switchOff()
-        let off = await setup.provider.status
+        let off = await setup.status()
         #expect(!off.isOn && !off.isOverdue && off.lookUnderWaySince == Fixture.at(5))
         setup.reads.release()
         #expect(await eventually { !setup.reads.isHolding })
@@ -90,7 +135,7 @@ struct SamplingProviderStatusTests {
         setup.processes.set([Fixture.facts(Self.tool, program: "example-b")])
         #expect(await setup.holdLook(at: 5))
         setup.clock.advance(to: Self.origin + .seconds(12))
-        #expect(await setup.provider.status.overdueSince == Fixture.at(11.25))
+        #expect(await setup.status().overdueSince == Fixture.at(11.25))
         setup.reads.release()
         // The look completes, its sightings stamped with its begin.
         guard case let .changed(process)? = await iterator.next() else {
@@ -99,7 +144,7 @@ struct SamplingProviderStatusTests {
         }
         #expect(process.lastSeen == Fixture.at(5))
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(15)))
-        let returned = await setup.provider.status
+        let returned = await setup.status()
         #expect(returned.lookUnderWaySince == nil)
         #expect(returned.latestCompletedLook == Fixture.at(5))
         #expect(returned.overdueSince == Fixture.at(11.25))
@@ -109,7 +154,7 @@ struct SamplingProviderStatusTests {
         let gap = await iterator.next()
         #expect(gap == ObservationGap(from: Fixture.at(5), to: Fixture.at(15), reason: .fellBehind).map { .gap($0) })
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(20)))
-        let after = await setup.provider.status
+        let after = await setup.status()
         #expect(!after.isOverdue && after.lookUnderWaySince == nil)
         #expect(after.latestCompletedLook == Fixture.at(15))
         await setup.provider.switchOff()
@@ -123,7 +168,7 @@ struct SamplingProviderStatusTests {
         setup.processes.setListFails(true)
         setup.clock.advance(to: Self.origin + .seconds(5))
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(10)))
-        let failed = await setup.provider.status
+        let failed = await setup.status()
         #expect(failed.latestLookFailed)
         #expect(failed.latestCompletedLook == Fixture.at(0))
         #expect(failed.lookUnderWaySince == nil && !failed.isOverdue)
@@ -132,7 +177,7 @@ struct SamplingProviderStatusTests {
         setup.clock.advance(to: Self.origin + .seconds(10))
         #expect(await iterator.next()?.summary == "gap sourceFailed")
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(15)))
-        let again = await setup.provider.status
+        let again = await setup.status()
         #expect(!again.latestLookFailed)
         #expect(again.latestCompletedLook == Fixture.at(10))
         await setup.provider.switchOff()
@@ -153,13 +198,13 @@ struct SamplingProviderStatusTests {
         setup.reads.holdNext()
         setup.watch.post(.forked(shell))
         #expect(await eventually { setup.reads.isHolding })
-        let round = await setup.provider.status
+        let round = await Self.statusOffTheQueue(setup.provider, reads: setup.reads)
         #expect(round.roundUnderWaySince == Fixture.at(4.99))
         #expect(round.lookUnderWaySince == nil && !round.isOverdue)
         // The look's slot comes and goes while the round's reads are held: the look waits, and the provider is overdue
         // from the time that look was owed, the slot at 5 s and its tolerance.
         setup.clock.advance(to: origin + .seconds(12))
-        let behind = await setup.provider.status
+        let behind = await Self.statusOffTheQueue(setup.provider, reads: setup.reads)
         #expect(behind.overdueSince == Fixture.at(6.25))
         #expect(behind.roundUnderWaySince == Fixture.at(4.99))
         #expect(behind.lookUnderWaySince == nil)
