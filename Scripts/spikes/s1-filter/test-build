@@ -237,6 +237,10 @@ sys.stderr.write("TeamIdentifier=" + team + "\n")
 """
 
 XCRUN = RECORDER + r"""
+# Where the compiler is, which prove-guard asks to find the toolchain's PackageDescription: a made-up path.
+if sys.argv[1:2] == ["--find"]:
+    print("/made/up/toolchain/usr/bin/swiftc")
+    sys.exit(0)
 if os.environ.get("STUB_TYPECHECK_FAILS") == "1":
     print("Other.swift:1:1: error: a made-up problem that has nothing to do with the guard")
     sys.exit(1)
@@ -297,6 +301,19 @@ sys.exit(1 if os.environ.get("STUB_XCODEGEN_FAILS") == "1" else 0)
 PLAIN = RECORDER
 
 WATCH_ONLY = RECORDER + r"""
+# Modules of the standard library, which prove-guard plants beside a copy of this stand-in to show that isolated mode
+# keeps them out, and that they are imported without it.
+import hashlib, tempfile
+# Run by prove-guard on copies of the spike: the copy as it stands passes, and every copy made for a forbidden edit is
+# refused with every rule, so that the edit's own rules are among them. Places are given from the repository, as the
+# real check gives them.
+root = os.path.dirname(os.path.dirname(os.path.realpath(sys.argv[0])))
+edits = [folder for folder in sys.argv[1:] if os.sep + "edit-" in folder]
+for folder in edits:
+    for rule in ("audited", "manifest", "project", "build", "signing", "shadow", "value", "import", "tests", "place"):
+        print("{}: {}: a stand-in finding".format(os.path.relpath(folder, root), rule))
+if edits:
+    sys.exit(1)
 print("watch-only: " + ("a finding" if os.environ.get("STUB_WATCH_ONLY_FAILS") == "1" else "nothing found"))
 sys.exit(1 if os.environ.get("STUB_WATCH_ONLY_FAILS") == "1" else 0)
 """
@@ -310,19 +327,24 @@ def expect(name, ok, detail=""):
         failures.append(name)
 
 
-def write_tool(path, body):
+def write_tool(path, body, flags=""):
     with open(path, "w", encoding="utf-8") as handle:
-        handle.write("#!" + PYTHON + "\n" + body)
+        handle.write("#!" + PYTHON + (" " + flags if flags else "") + "\n" + body)
     os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
 
 
 class Sandbox:
-    """A folder laid out like the repository, with the build script, a made-up spec and the stand-in tools."""
+    """A folder laid out like the repository, with the build script, a made-up spec and the stand-in tools. The spike's
+    own sources are copied in, so that prove-guard's forbidden edits find the text they replace; nothing compiles
+    them."""
 
     def __init__(self, folder, local=LOCAL, spec=SPEC, without=(), build_edit=None):
         self.folder = folder
         self.spike = os.path.join(folder, "Scripts", "spikes", "s1-filter")
-        os.makedirs(os.path.join(self.spike, "Shared"))
+        for source in ("Filter", "Shared", "Lab"):
+            shutil.copytree(os.path.join(HERE, source), os.path.join(self.spike, source),
+                            ignore=shutil.ignore_patterns(".build", ".DS_Store"))
+        shutil.copyfile(os.path.join(HERE, "Package.swift"), os.path.join(self.spike, "Package.swift"))
         for script in ("build", "prove-guard"):
             shutil.copyfile(os.path.join(HERE, script), os.path.join(self.spike, script))
             os.chmod(os.path.join(self.spike, script), 0o755)
@@ -336,11 +358,11 @@ class Sandbox:
                 raise ValueError("the build script holds {!r} {} times, not once".format(old, text.count(old)))
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(text.replace(old, new))
-        with open(os.path.join(self.spike, "Shared", "WatchVerdict.swift"), "w", encoding="utf-8") as handle:
-            handle.write("// made up\n")
         with open(os.path.join(folder, "project.yml"), "w", encoding="utf-8") as handle:
             handle.write(spec)
-        write_tool(os.path.join(folder, "Scripts", "check-watch-only"), WATCH_ONLY)
+        # Isolated, as the real check is, so that prove-guard's planted modules are kept out when it runs by its first
+        # line.
+        write_tool(os.path.join(folder, "Scripts", "check-watch-only"), WATCH_ONLY, "-I")
         if local is not None:
             os.makedirs(os.path.join(folder, "Config"))
             with open(os.path.join(folder, "Config", "Signing.local.xcconfig"), "wb") as handle:

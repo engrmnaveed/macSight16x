@@ -1,77 +1,338 @@
 #!/usr/bin/env -S python3 -I
 # SPDX-License-Identifier: Apache-2.0
-"""Prove that the watch-only guard of spike S1 stops a build made without the condition.
+"""Prove, without building, signing or running anything of the spike, that spike S1's filter is held to watch-only.
 
 Usage:
   Scripts/spikes/s1-filter/prove-guard
 
-Shared/ is compiled into both the host and the filter, and Shared/WatchVerdict.swift refuses to compile without the
-SIGHT_WATCH_ONLY condition. Scripts/check-watch-only checks that the guard is the first code of a file in Shared/, and
-this proves it does what it says: it type-checks every source in Shared/ twice, once without the condition, which must
-fail with the guard's own message, and once with it, which must pass. Nothing is built, linked or run. A guard that was
-wrapped in another condition, moved to a file that is not compiled, or changed so that it no longer stops anything,
-fails here whatever the text looks like.
+Five proofs, in order:
+
+  0. Neither script imports a file planted beside it: a copy of Scripts/check-watch-only and of this script, with a
+     hashlib.py and a tempfile.py beside each that end Python with status 97 when imported, is run as Scripts/check runs
+     it (`python3 -I`) and by its first line, and must not end with 97; run without -I, the same copy must (so that the
+     plant is shown to work).
+  1. Without the SIGHT_WATCH_ONLY condition, Shared/ does not compile: every Swift source of Shared/, type-checked
+     together, fails with the guard's own message. Shared/ is compiled into both the host and the filter, and
+     Shared/WatchVerdict.swift refuses to compile without the condition; a guard that was wrapped in another condition,
+     moved to a file that is not compiled, or changed so that it no longer stops anything, fails here whatever its text
+     looks like.
+  2. With the condition, Shared/ type-checks.
+  3. A copy of the spike as it stands, laid out with the repository's files its project.yml names, passes
+     Scripts/check-watch-only.
+  4. Each forbidden edit in EDITS, made once to a fresh copy, gets both verdicts it must: the compiler accepts it, so
+     that only the check stands in its way, and the check refuses it with every rule the edit names. An edit to Filter/
+     or Shared/ is type-checked with Filter/ and Shared/ as the one module the filter is, with the condition set; an
+     edit to Package.swift is type-checked as a manifest, against the toolchain's PackageDescription. The edits are the
+     tries A3, B1, D1, E1, F1 and K1 of the check of the old guard: a raw value with a comment before its colon, a
+     verdict reached by key-value coding, a crash on purpose, a local audit_token_t, the lab tool moved to a folder a
+     build writes, and a kernel question at flow time. An edit the compiler refuses proves nothing, and fails the proof
+     until it is made to compile again.
+
+Nothing is built, linked or run: the compiler is only asked to type-check (`swiftc -typecheck`), which writes no
+product. Every copy is made in a temporary folder, which is removed when the script ends, also when it is interrupted
+(Ctrl-C, or a hang-up or termination signal); the spike's own files are only read. The check runs as a program of its
+own, in isolated mode, once for every copy; its own self-test runs too.
 
 It prints a line for each answer, and, when something fails, the compiler's error lines. Scripts/check runs it, and so
 does the build script, which keeps the output in its log.
 
-Exit status: 0 when the guard holds, 1 when it does not, 2 when the proof could not be run.
+Exit status: 0 when every proof holds, 1 when one does not, 2 when the proof could not be run (the compiler or the
+check could not be run, or an edit no longer applies to the spike's text and EDITS must follow it).
 
-Uses only the Python 3 standard library, and the system's compiler by name (swiftc, through xcrun).
+Uses only the Python 3 standard library, Scripts/check-watch-only (run as a program), and the system's compiler by name
+(swiftc, through xcrun), with the PackageDescription module of the toolchain it belongs to.
 """
 
 import os
 import re
+import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 
+SPIKE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.realpath(os.path.join(SPIKE, "..", "..", ".."))
+CHECK = os.path.join(ROOT, "Scripts", "check-watch-only")
 WATCH_ONLY_MESSAGE = "Spike S1's filter is watch-only"
 ERROR = re.compile(r"(^|: )error: ")
 BASE = ["xcrun", "swiftc", "-typecheck", "-swift-version", "6", "-target", "arm64-apple-macos26.0"]
+CONDITION = ["-D", "SIGHT_WATCH_ONLY"]
+# What a build writes at the top of the spike, which a copy leaves out.
+BUILD_PRODUCTS = {".build", "DerivedData", "S1Filter.xcodeproj"}
+# The repository's files the spike's project.yml names, which a copy of the spike is laid out with.
+CONFIG_FILES = ["Signing.xcconfig", os.path.join("Entitlements", "NetworkFilter.entitlements"),
+                os.path.join("Entitlements", "Sight.entitlements")]
+# Where the spike stands in the repository, so that a copy's project.yml finds its Config/ three folders up.
+IN_REPOSITORY = os.path.join("Scripts", "spikes", "s1-filter")
+# The tools version the pinned Package.swift names, which decides the PackageDescription interfaces it may use.
+TOOLS_VERSION = "6.2"
+# A module named like one of the standard library's, planted beside a script: it ends Python with this status.
+PLANTED_STATUS = 97
+PLANTED = "import sys\n\nsys.exit({})\n".format(PLANTED_STATUS)
+
+PROVIDER = "Filter/FilterDataProvider.swift"
+RULES = "Filter/FilterRules.swift"
+MANIFEST = "Package.swift"
+RETURN = "            return verdict\n"
+SETTINGS = "        NEFilterSettings(rules: loopback(), defaultAction: .filterData)\n"
+HEADER = "// SPDX-License-Identifier: Apache-2.0\n\n"
+# B1: a comparator of a sort descriptor whose key is made from a unicode escape gets the pause verdict from the class.
+KEY_VALUE_PAUSE = (
+    "            var made: NEFilterNewFlowVerdict?\n"
+    '            let order = NSSortDescriptor(key: "\\u{70}auseVerdict", ascending: true) { first, _ in\n'
+    "                made = first as? NEFilterNewFlowVerdict\n"
+    "                return .orderedSame\n"
+    "            }\n"
+    "            let classes = NSArray(array: [NEFilterNewFlowVerdict.self as AnyObject, "
+    "NEFilterNewFlowVerdict.self as AnyObject])\n"
+    "            _ = classes.sortedArray(using: [order])\n"
+    "            return made ?? verdict\n")
+# E1: a local audit_token_t in the shared sources, which the pinned AuditTokens.read would write into.
+LOCAL_TOKEN = (HEADER + "import NetworkExtension\n\nstruct audit_token_t {\n    var action = NEFilterAction.allow\n"
+               "    var rest: (UInt64, UInt64, UInt64) = (0, 0, 0)\n}\n\n"
+               "func audit_token_to_pid(_: audit_token_t) -> pid_t { 0 }\n"
+               "func audit_token_to_pidversion(_: audit_token_t) -> Int32 { 0 }\n")
+# F1: the lab tool, with a stopping verdict and an exit, in a folder named like one a build writes.
+HIDDEN_LAB = (HEADER + "import Foundation\nimport NetworkExtension\n\n"
+              "func hidden() -> NEFilterNewFlowVerdict { .drop() }\nfunc finish() -> Never { exit(0) }\n")
+
+# The forbidden edits: (what it is, [(file, text that stands once in it, what replaces it)], {new file: its text},
+# folders copied within the copy (from, to), the rules that must refuse it, and how it is type-checked: "filter" or
+# "manifest").
+EDITS = [
+    ("A3: the filter's default action made from a raw value, a comment before the label's colon",
+     [(RULES, SETTINGS, "        NEFilterSettings(rules: loopback(), defaultAction: NEFilterAction(rawValue/**/: 2) "
+       "?? .filterData)\n")], {}, [], ("audited",), "filter"),
+    ("B1: the pause verdict reached by key-value coding, its key made from a unicode escape",
+     [(PROVIDER, RETURN, KEY_VALUE_PAUSE)], {}, [], ("audited",), "filter"),
+    ("D1: a crash on purpose in handleNewFlow",
+     [(PROVIDER, RETURN, "            precondition(inFlight < 0)\n" + RETURN)], {}, [], ("audited",), "filter"),
+    ("E1: a local audit_token_t and the two libbsm names in a new file of Shared/", [],
+     {"Shared/Token.swift": LOCAL_TOKEN}, [], ("audited",), "filter"),
+    ("F1: the lab tool moved to a folder named like one a build writes, with a stopping verdict and an exit in it",
+     [(MANIFEST, '            path: "Lab",\n', '            path: "DerivedData/Lab",\n')],
+     {"DerivedData/Lab/Hidden.swift": HIDDEN_LAB}, [("Lab", "DerivedData/Lab")], ("manifest",), "manifest"),
+    ("K1: a kernel question about a process in handleNewFlow",
+     [(PROVIDER, RETURN, "            var path = [CChar](repeating: 0, count: 4096)\n"
+       "            _ = proc_pidpath(Int32(inFlight), &path, 4096)\n" + RETURN)], {}, [], ("audited",), "filter"),
+]
 
 
-def typecheck(sources, defines):
-    """The compiler's exit status and its output, with the conditions given."""
-    command = BASE + [item for define in defines for item in ("-D", define)] + sources
+def compile_only(command):
+    """The compiler's exit status and its output."""
     result = subprocess.run(command, capture_output=True)
     return result.returncode, (result.stdout + result.stderr).decode("utf-8", errors="replace")
+
+
+def swift_files(folder, tops):
+    found = []
+    for top in tops:
+        for current, folders, names in os.walk(os.path.join(folder, top)):
+            folders[:] = sorted(folders)
+            found.extend(os.path.join(current, name) for name in sorted(names) if name.endswith(".swift"))
+    return found
+
+
+def typecheck(folder, tops, defines):
+    """The compiler's verdict on the Swift sources of the folders given, with the conditions given."""
+    return compile_only(BASE + defines + swift_files(folder, tops))
+
+
+def typecheck_manifest(folder):
+    """The compiler's verdict on a copy's Package.swift, type-checked against the PackageDescription module of the
+    toolchain xcrun finds, as the package manager reads a manifest of its tools version. Nothing is built or run."""
+    found = subprocess.run(["xcrun", "--find", "swiftc"], capture_output=True, text=True)
+    if found.returncode != 0:
+        raise OSError("xcrun could not find swiftc")
+    interfaces = os.path.join(os.path.dirname(os.path.dirname(found.stdout.strip())), "lib", "swift", "pm",
+                              "ManifestAPI")
+    return compile_only(BASE + CONDITION + ["-I", interfaces, "-package-description-version", TOOLS_VERSION,
+                                            os.path.join(folder, MANIFEST)])
 
 
 def errors(output):
     return [line for line in output.splitlines() if ERROR.search(line)][:10] or output.splitlines()[-10:]
 
 
+def laid_out_copy(destination):
+    """A copy of the spike laid out as in the repository under `destination`, with the repository's files that its
+    project.yml names, where they are: everything of the spike but what a build writes at its top. Returns the copy's
+    spike folder."""
+    spike = os.path.join(destination, IN_REPOSITORY)
+
+    def ignored(directory, names):
+        if os.path.realpath(directory) != SPIKE:
+            return []
+        return [name for name in names if name in BUILD_PRODUCTS]
+
+    shutil.copytree(SPIKE, spike, symlinks=True, ignore=ignored)
+    for relative in CONFIG_FILES:
+        source = os.path.join(ROOT, "Config", relative)
+        if os.path.isfile(source):
+            os.makedirs(os.path.dirname(os.path.join(destination, "Config", relative)), exist_ok=True)
+            shutil.copyfile(source, os.path.join(destination, "Config", relative))
+    return spike
+
+
+def apply(folder, relative, old, new):
+    path = os.path.join(folder, relative)
+    # Line ends are kept as they are.
+    with open(path, "r", encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    if text.count(old) != 1:
+        raise ValueError("{} holds the text the edit replaces {} times, not once".format(relative, text.count(old)))
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text.replace(old, new))
+
+
+def check_copies(copies):
+    """{copy: {rule}} for each copy, from one run of the check over all of them, as Scripts/check runs it; and its
+    exit status."""
+    result = subprocess.run([sys.executable, "-I", CHECK] + copies, capture_output=True, timeout=600)
+    output = (result.stdout + result.stderr).decode("utf-8", errors="replace")
+    rules = {copy: set() for copy in copies}
+    for line in output.splitlines():
+        match = re.match(r"(.+?): ([a-z]+): ", line)
+        if not match:
+            continue
+        place = os.path.normpath(os.path.join(ROOT, re.sub(r":\d+$", "", match.group(1))))
+        for copy in copies:
+            # A copy's findings are under its repository: its spike's folder, or the Config/ beside it.
+            repository = os.path.dirname(os.path.dirname(os.path.dirname(copy)))
+            if place.startswith(repository + os.sep):
+                rules[copy].add(match.group(2))
+    return result.returncode, rules, output
+
+
+def planted_changes_nothing(scratch):
+    """(status, lines) for proof 0: a copy of each script with a planted hashlib.py and tempfile.py beside it."""
+    scripts = os.path.join(scratch, "planted", "Scripts")
+    spike = os.path.join(scripts, "spikes", "s1-filter")
+    os.makedirs(spike)
+    check = os.path.join(scripts, "check-watch-only")
+    guard = os.path.join(spike, "prove-guard")
+    shutil.copy(CHECK, check)
+    shutil.copy(os.path.realpath(__file__), guard)
+    for folder in (scripts, spike):
+        for module in ("hashlib", "tempfile"):
+            with open(os.path.join(folder, module + ".py"), "w", encoding="utf-8") as handle:
+                handle.write(PLANTED)
+    # The copy of the check has no fixtures, so its self-test stops at once; the copy of prove-guard is given an
+    # argument, so it stops at its usage line. Each has imported its modules by then.
+    runs = [
+        ("the check, as Scripts/check runs it", [sys.executable, "-I", check], False),
+        ("the check, by its first line", [check], False),
+        ("prove-guard, as Scripts/check runs it", [sys.executable, "-I", guard, "planted"], False),
+        ("prove-guard, by its first line", [guard, "planted"], False),
+        ("control: the check without -I", [sys.executable, check], True),
+        ("control: prove-guard without -I", [sys.executable, guard, "planted"], True),
+    ]
+    lines = []
+    for name, command, imports in runs:
+        status = subprocess.run(command, capture_output=True, cwd=spike, timeout=120).returncode
+        if (status == PLANTED_STATUS) != imports:
+            lines.append("NOT isolated: {} {} the planted module (status {}).".format(
+                name, "did not import" if imports else "imported", status))
+    if lines:
+        return 1, lines
+    return 0, ["Isolated: a hashlib.py and a tempfile.py planted beside either script change nothing when run as "
+               "Scripts/check runs it or by its first line, and are imported without -I."]
+
+
+def stop(number, _frame):
+    """A hang-up or termination signal ends the script as an error would, so that the temporary folder is removed."""
+    raise SystemExit(128 + number)
+
+
+def prove(scratch):
+    """The proofs, as (status, lines)."""
+    status, lines = planted_changes_nothing(scratch)
+    if status:
+        return status, lines
+    without, without_output = typecheck(SPIKE, ["Shared"], [])
+    with_condition, with_output = typecheck(SPIKE, ["Shared"], CONDITION)
+    if without == 0 or WATCH_ONLY_MESSAGE not in without_output:
+        lines.append("The guard does not hold: Shared/ compiles, or fails for another reason, without "
+                     "SIGHT_WATCH_ONLY.")
+        lines.extend("  " + line for line in (errors(without_output) if without != 0 else []))
+        return 1, lines
+    if with_condition != 0:
+        lines.append("The guard cannot be proved: Shared/ does not compile with SIGHT_WATCH_ONLY.")
+        lines.extend("  " + line for line in errors(with_output))
+        return 1, lines
+    lines.append("The guard holds: Shared/ does not compile without SIGHT_WATCH_ONLY, and compiles with it.")
+
+    # Every copy is made first, and the check is run once over all of them.
+    as_is = laid_out_copy(os.path.join(scratch, "as-is"))
+    copies = []
+    for index, (name, changes, files, moves, _, _) in enumerate(EDITS):
+        copy = laid_out_copy(os.path.join(scratch, "edit-{}".format(index)))
+        try:
+            for source, target in moves:
+                shutil.copytree(os.path.join(copy, source), os.path.join(copy, target))
+            for relative, old, new in changes:
+                apply(copy, relative, old, new)
+            for relative, text in files.items():
+                os.makedirs(os.path.dirname(os.path.join(copy, relative)), exist_ok=True)
+                with open(os.path.join(copy, relative), "w", encoding="utf-8", newline="") as handle:
+                    handle.write(text)
+        except (OSError, ValueError) as error:
+            lines.append("The edit '{}' no longer applies: {}. Make EDITS follow the spike.".format(name, error))
+            return 2, lines
+        copies.append(copy)
+    check_status, found, output = check_copies([as_is] + copies)
+    if check_status == 2:
+        lines.append("The guard could not be proved: Scripts/check-watch-only could not run.")
+        lines.extend("  " + line for line in output.splitlines()[-10:])
+        return 2, lines
+    if found[as_is]:
+        lines.append("The spike as it stands does not pass Scripts/check-watch-only; run it to see why.")
+        return 1, lines
+    lines.append("The spike as it stands passes Scripts/check-watch-only.")
+
+    status = 0
+    for (name, _, _, _, rules, mode), copy in zip(EDITS, copies):
+        if mode == "manifest":
+            compiled, compiler_output = typecheck_manifest(copy)
+            compiler = "the compiler accepts the manifest"
+        else:
+            compiled, compiler_output = typecheck(copy, ["Filter", "Shared"], CONDITION)
+            compiler = "the compiler accepts it"
+        edit_lines = []
+        if compiled != 0:
+            edit_lines.append("NOT a proof: {} (the compiler refuses it, so it proves nothing; make it compile "
+                              "again).".format(name))
+            edit_lines.extend("  " + line for line in errors(compiler_output))
+        if not set(rules) <= found[copy]:
+            edit_lines.append("NOT refused: {} (the check gave {}, not {}).".format(
+                name, ", ".join(sorted(found[copy])) or "nothing", ", ".join(rules)))
+        if edit_lines:
+            status = 1
+            lines.extend(edit_lines)
+        else:
+            lines.append("Refused: {} ({}; the check: {}).".format(name, compiler, ", ".join(sorted(found[copy]))))
+    return status, lines
+
+
 def main(arguments):
     if arguments:
         print("usage: Scripts/spikes/s1-filter/prove-guard", file=sys.stderr)
         return 2
-    shared = os.path.join(os.path.dirname(os.path.realpath(__file__)), "Shared")
+    for number in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(number, stop)
     try:
-        sources = sorted(os.path.join(shared, name) for name in os.listdir(shared) if name.endswith(".swift"))
-    except OSError:
-        print("The guard could not be proved: Shared/ could not be read.")
+        with tempfile.TemporaryDirectory(prefix="s1-prove-guard-") as scratch:
+            status, lines = prove(os.path.realpath(scratch))
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print("The guard could not be proved: {} (is Xcode the selected toolchain?).".format(error))
         return 2
-    if not sources:
-        print("The guard could not be proved: Shared/ holds no Swift source.")
-        return 2
-    try:
-        without, without_output = typecheck(sources, [])
-        with_condition, with_output = typecheck(sources, ["SIGHT_WATCH_ONLY"])
-    except OSError:
-        print("The guard could not be proved: the compiler could not be run (is Xcode the selected toolchain?).")
-        return 2
-    if without == 0 or WATCH_ONLY_MESSAGE not in without_output:
-        print("The guard does not hold: Shared/ compiles, or fails for another reason, without SIGHT_WATCH_ONLY.")
-        for line in errors(without_output) if without != 0 else []:
-            print("  " + line)
-        return 1
-    if with_condition != 0:
-        print("The guard cannot be proved: Shared/ does not compile with SIGHT_WATCH_ONLY.")
-        for line in errors(with_output):
-            print("  " + line)
-        return 1
-    print("The guard holds: Shared/ does not compile without SIGHT_WATCH_ONLY, and compiles with it.")
-    return 0
+    except KeyboardInterrupt:
+        print("Interrupted: the temporary copies were removed, and the spike's own files were only read.")
+        return 130
+    for line in lines:
+        print(line)
+    return status
 
 
 if __name__ == "__main__":
