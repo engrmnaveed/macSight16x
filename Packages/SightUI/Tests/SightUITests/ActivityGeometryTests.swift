@@ -170,7 +170,7 @@ struct ActivityGeometryTests {
         let short = rects(ActivityPreviewContent.content(.timeline(few)))
         let card = try #require(short["card"])
         expectRect(short, "complete", left: 24, top: card.maxY + 12)
-        #expect(self.rects()["complete"] == nil)
+        #expect(rects()["complete"] == nil)
         for depth in [Depth.detail, .inspect] {
             let rects = rects(ActivityPreviewContent.content(.timeline(ActivitySamples.timeline), depth: depth))
             #expect(rects["card"] == nil && rects["chips"] == nil && rects["banner"] == nil, "\(depth)")

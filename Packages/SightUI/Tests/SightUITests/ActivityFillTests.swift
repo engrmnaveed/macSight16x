@@ -105,6 +105,7 @@ struct ActivityFillTests {
         let inked = mostInked(pixels, in: banner.insetBy(dx: 12, dy: 8), background: rgba(.surface2, scheme))
         expectPixel(pixels, column: inked.column, row: inked.row, rgba(.ink, scheme), "the banner's sentence")
     }
+
     // MARK: The lead word (views.md §13.8)
 
     nonisolated static let contrasts = [false, true]

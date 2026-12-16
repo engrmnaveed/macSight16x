@@ -196,6 +196,7 @@ struct ActivityLineTextTests {
         dump(line, to: &dumped)
         #expect(!dumped.contains("Claude"))
     }
+
     // MARK: The lead word (B3; views.md §13.8)
 
     /// The lead's run, found by its mark, never by reading the text: its scalars, its notice, and whether it is in
