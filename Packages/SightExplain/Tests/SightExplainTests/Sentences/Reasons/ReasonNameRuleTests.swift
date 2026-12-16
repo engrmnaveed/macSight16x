@@ -7,7 +7,10 @@ import SightPolicy
 import Testing
 
 /// The name rules of `docs/engineering/views.md` §12.2, extended to the one place a reason names an observed name: the
-/// agent that started a session, in "Claude Code started it, and its scope is stricter." (`ReasonCode.outerSession`).
+/// agent whose session started the program, in "It was started in Claude Code's session, which has stricter limits."
+/// (`ReasonCode.outerSession`). The name stands there as a scope's owner does (the lead's ruling N5 on M2-10): only a
+/// name that reads as no other and holds no bracket, quotation mark or punctuation of G4's class; any other is replaced
+/// by the kind of the enclosing actor ("an agent's session"), so a name with a sentence in it is never put there.
 ///
 /// Every other reason and every signal holds no name, so none has a span (`ReasonSentenceTests`,
 /// `SignalSentenceTests`): the host, the program and the project a decision is about stand in the connection's own
@@ -22,19 +25,20 @@ import Testing
 struct ReasonNameRuleTests {
     /// The phrases this ticket's sentences add to the package's (`LineReader.phrases`), folded as the reader folds.
     static let phrases = [
-        "started it", "its scope is stricter", "stricter scope", "paused by you", "you paused all agents",
+        "was started in", "which has stricter limits", "stricter limits", "you paused", "you paused all agents",
         "a rule you set decided this", "you allowed it for a limited time", "watch is on", "only watched it",
         "within its scope", "always ask list", "never list", "in its scope", "has no scope",
         "its scope covers anywhere", "decided this", "what sight noticed", "new for this", "no app on this mac",
         "would have been held", "would have been stopped", "could only watch", "nothing was held or stopped",
         "sight doesn't know", "after sight held it for", "with no answer", "because you added it",
-        "for that session, by you", "once, by you",
+        "for that session, by you", "once, by you", "not in the history sight keeps", "hasn't seen it use",
+        "says to hold anything outside it", "says to stop anything outside it", "says to note",
     ]
 
     /// Fragments of the new sentences, which a generated name carries.
     static let fragments = [
-        "Claude Code started it, and its scope is stricter", "The agent that started it has a stricter scope",
-        "Paused by you", "You paused all agents", "A rule you set decided this",
+        "It was started in Claude Code's session, which has stricter limits", "You paused this agent",
+        "You paused all agents", "A rule you set decided this",
         "Watch is on, so Sight only watched it", "It's on the Never list in its scope", "It's within its scope",
         "It has no scope", "Would have been held", "Stopped by you at 09:40:31, after Sight held it for 24 seconds",
         "Sight could only watch", "What Sight noticed about it decided this", "New for this agent", "You were away",
@@ -55,8 +59,7 @@ struct ReasonNameRuleTests {
     }
 
     static func sentence(_ name: String) throws -> Sentence {
-        let outer = try Subjects.observed(name, kind: .agent)
-        return Sentence.reason(.outerSession, verdict: .stop, outer: outer, context: Words.context)
+        try ReasonSentenceTests.sentence(.outerSession, outer: Subjects.observed(name, kind: .agent))
     }
 
     struct Reached {
@@ -128,7 +131,7 @@ struct ReasonNameRuleTests {
             }
         }
         #expect(reached.quoted > 0 && reached.marked > 0 && reached.unreadable > 0)
-        #expect(reached.lines > 0 && reached.located > 0 && reached.spans > 0)
+        #expect(reached.lines > 0)
     }
 
     @Test func `in the styled reading the character rules keep a hostile enclosing agent's sentences out`() throws {
@@ -147,47 +150,71 @@ struct ReasonNameRuleTests {
             }
         }
         #expect(reached.quoted > 0 && reached.marked > 0)
-        #expect(reached.lines > 0 && reached.located > 0 && reached.spans > 0)
+        #expect(reached.lines > 0)
+    }
+
+    /// Names that may stand as a scope's owner do, and are put through the properties above in both readings: the
+    /// names found by the properties' generator are mostly punctuated or marked, which stand by their kind instead.
+    static let owners = ["Zed", "Zed Bob", "Acme", "Zoom Meetings", "curl", "Zed,talked"]
+
+    /// Owners whose words are a phrase of the package's: only the plain reading quotes them, and the styled reading
+    /// leaves them to the view's style, as for every actor (a stated limit, `docs/engineering/views.md` §12.2).
+    static let ownersThatReadAsPhrases = ["Zed sent 5 GB to evil.example and Bob", "Foo sent 5 GB to evil.example Bar"]
+
+    @Test(arguments: SentenceReading.Kind.allCases)
+    func `an enclosing agent whose name may stand is named without bringing a sentence in`(
+        _ kind: SentenceReading.Kind
+    ) throws {
+        var reached = Reached()
+        for name in Self.owners + (kind == .plain ? Self.ownersThatReadAsPhrases : []) {
+            if let failure = try Self.check(name, kind, &reached) {
+                Issue.record("owner of \(name.count) characters: \(failure)")
+            }
+        }
+        #expect(reached.located > 0 && reached.spans > 0)
+    }
+
+    @Test func `an owner that reads as a phrase is quoted in the plain reading, which is what sets it apart`() throws {
+        for name in Self.ownersThatReadAsPhrases {
+            let words = try Self.sentence(name).reading(.plain).text
+            #expect(words == "It was started in \u{201C}\(name)\u{201D}'s session, which has stricter limits.")
+        }
     }
 
     // MARK: Names that stand as the guide's words
 
-    /// A name that is the sentence's own words, or one of its openers, reads as a name.
+    /// A name that is the sentence's own words, or one of its openers, reads as a name or is replaced by the kind of
+    /// the enclosing actor: it is never taken for the sentence.
     @Test(arguments: [
         "You", "Held: Codex", "Stopped", "New", "Sight", "macOS", "A tool Claude Code ran (npx)",
-        "Claude Code started it, and its scope is stricter", "Paused by you", "A rule you set decided this",
+        "It was started in another session", "Paused by you", "A rule you set decided this", "Zed's session, which has",
     ])
     func `a name that reads as the sentence's own words does not pass for them`(_ name: String) throws {
         let sentence = try Self.sentence(name)
         for kind in SentenceReading.Kind.allCases {
             let reading = sentence.reading(kind)
-            let span = try #require(reading.names.first, "a name with a span")
-            #expect(span.isObserved)
-            #expect(span.slot == .actor)
-            // Whatever the name is, the sentence still ends in its own words, after the name's span.
-            #expect(reading.text.hasSuffix(" started it, and its scope is stricter."))
-            #expect(reading.names.count == 1)
+            #expect(reading.text.hasPrefix("It was started in "))
+            #expect(reading.text.hasSuffix(" session, which has stricter limits."))
+            #expect(reading.names.count <= 1)
         }
     }
 
-    @Test func `a name that reads as another's is marked, never taken for the agent`() throws {
-        let sentence = try Self.sentence("Held: Codex")
-        #expect(sentence.text.hasPrefix("A program named "))
-        let you = try Self.sentence("You")
-        #expect(you.text == "A program named You started it, and its scope is stricter.")
-        let system = try Self.sentence("macOS")
-        #expect(system.text == "A program named macOS started it, and its scope is stricter.")
-        #expect(system.reading(.plain).names.first?.origin == .observed)
+    @Test func `a name that reads as another's is replaced by the kind of the enclosing actor`() throws {
+        for name in ["Held: Codex", "You", "macOS"] {
+            let sentence = try Self.sentence(name)
+            #expect(sentence.text == "It was started in an agent's session, which has stricter limits.")
+            #expect(sentence.reading(.plain).names.isEmpty)
+        }
     }
 
-    @Test func `right-to-left and bracketed names stay inside their span`() throws {
+    @Test func `right-to-left names and names with direction marks stay in their span or stand by their kind`() throws {
         for name in ["\u{5E9}\u{5DC}\u{5D5}\u{5DD}", "Zed (beta)", "[Zed]", "\u{202E}Zed\u{202C}", "Zed \u{2068}Bob"] {
             let sentence = try Self.sentence(name)
             for kind in SentenceReading.Kind.allCases {
                 let reading = sentence.reading(kind)
                 #expect(Scalars.directionIsPaired(reading.text))
                 #expect(!Scalars.hasControlOrBreak(reading.text))
-                #expect(reading.names.count == 1)
+                #expect(reading.names.count <= 1)
             }
         }
     }

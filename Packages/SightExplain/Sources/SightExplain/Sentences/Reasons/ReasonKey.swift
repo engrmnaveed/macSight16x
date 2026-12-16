@@ -8,11 +8,14 @@ import SightPolicy
 ///
 /// Lockdown's reason is `AnswerKey.outsideScope`, the copy guide's own (§3, Stopped), so it has no key here. Every
 /// other sentence is a proposal, listed in `docs/engineering/views.md` §12.9. None says that Sight stopped, held or
-/// protected anything: the verdict's line says what was done, and says nothing where nothing could be (`DecisionKey`).
+/// protected anything: the verdict's line says what was done, and says nothing where nothing could (`DecisionKey`).
 /// None says what a list does beyond where the connection was found, as policy-engine §3.1 asks: under a scope that
 /// lets new destinations through, a Never entry on a name does not stop a program that avoids the name.
+///
+/// A sentence says "new" only where its input says the history it rests on is whole, and what Sight has seen
+/// otherwise; and it says what a scope's setting acts on, which is newness only for `OnNew.note`.
 enum ReasonKey: WordsKey {
-    /// "Paused by you." (policy-engine §2, step 1).
+    /// "You paused this agent." The argument is the actor: "this agent" or "this bot".
     case pausedActor
     /// "You paused all agents."
     case pausedAllAgents
@@ -26,32 +29,43 @@ enum ReasonKey: WordsKey {
     case inScope
     /// "Its scope covers anywhere, and this is new for it."
     case inScopeNew
+    /// "Its scope covers anywhere, and Sight hasn't seen it use this before.", where the history was cut to fit.
+    case inScopeNewUnseen
     /// "It's on the Always ask list in its scope."
     case alwaysAsk
     /// "It's on the Never list in its scope."
     case never
     /// "What Sight noticed about it decided this."
     case scored
-    /// "It's new, and its scope says to note what's new."
+    /// "It's new, and its scope says to note what's new." The setting that is about newness.
     case onNewNote
-    /// "It's new, and its scope says to hold what's new."
+    /// "Sight hasn't seen it use this before, and its scope says to note what's new.", where the history was cut.
+    case onNewNoteUnseen
+    /// "It's outside its scope, which says to note anything outside it, or more if the signals call for it."
+    case onNewScored
+    /// "It's outside its scope, which says to hold anything outside it."
     case onNewHold
-    /// "It's new, and its scope says to stop what's new."
+    /// "It's outside its scope, which says to stop anything outside it."
     case onNewStop
-    /// "It's new, and its scope has a setting for what's new.", where the verdict says no more.
-    case onNewSetting
     /// "It has no scope."
     case noScope
-    /// "Claude Code started it, and its scope is stricter." The argument is the enclosing agent.
+    /// "It was started in Claude Code's session, which has stricter limits." The argument is the agent.
     case outerNamed
-    /// "The agent that started it has a stricter scope."
-    case outerNotNamed
+    /// "It was started in an agent's session, which has stricter limits."
+    case outerAgent
+    /// "It was started in a bot's session, which has stricter limits."
+    case outerBot
+    /// "It was started in another session, which has stricter limits.", where the enclosing actor is not given.
+    case outerNotGiven
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     func resource(_ first: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
         case .pausedActor:
-            LocalizedStringResource("Paused by you.", comment: "Why a connection was stopped: its actor is paused.")
+            LocalizedStringResource(
+                "You paused \(first).",
+                comment: "Why a connection was stopped: its actor is paused. The argument is 'this agent' or 'this bot'"
+            )
         case .pausedAllAgents:
             LocalizedStringResource(
                 "You paused all agents.",
@@ -74,7 +88,12 @@ enum ReasonKey: WordsKey {
         case .inScopeNew:
             LocalizedStringResource(
                 "Its scope covers anywhere, and this is new for it.",
-                comment: "Why a connection was noted: its scope allows anywhere and this destination is new."
+                comment: "Why a connection got its verdict: its scope allows anywhere and this destination is new."
+            )
+        case .inScopeNewUnseen:
+            LocalizedStringResource(
+                "Its scope covers anywhere, and Sight hasn't seen it use this before.",
+                comment: "Why a connection got its verdict, where the history Sight keeps was cut to fit."
             )
         case .alwaysAsk:
             LocalizedStringResource(
@@ -94,45 +113,62 @@ enum ReasonKey: WordsKey {
         case .onNewNote:
             LocalizedStringResource(
                 "It's new, and its scope says to note what's new.",
-                comment: "Why a connection was noted: a scope's setting for something new."
+                comment: "Why a connection was noted: a scope's setting for something new, which is about newness."
+            )
+        case .onNewNoteUnseen:
+            LocalizedStringResource(
+                "Sight hasn't seen it use this before, and its scope says to note what's new.",
+                comment: "Why a connection was noted, where the history Sight keeps was cut to fit."
+            )
+        case .onNewScored:
+            LocalizedStringResource(
+                "It's outside its scope, which says to note anything outside it, or more if the signals call for it.",
+                comment: "Why a connection got its verdict: a scope's setting for what is outside it."
             )
         case .onNewHold:
             LocalizedStringResource(
-                "It's new, and its scope says to hold what's new.",
-                comment: "Why a connection was held: a scope's setting for something new."
+                "It's outside its scope, which says to hold anything outside it.",
+                comment: "Why a connection was held: a scope's setting for what is outside it."
             )
         case .onNewStop:
             LocalizedStringResource(
-                "It's new, and its scope says to stop what's new.",
-                comment: "Why a connection was stopped: a scope's setting for something new."
-            )
-        case .onNewSetting:
-            LocalizedStringResource(
-                "It's new, and its scope has a setting for what's new.",
-                comment: "Why a connection got its verdict: a scope's setting for something new."
+                "It's outside its scope, which says to stop anything outside it.",
+                comment: "Why a connection was stopped: a scope's setting for what is outside it."
             )
         case .noScope:
             LocalizedStringResource("It has no scope.", comment: "Why a connection got its verdict.")
         case .outerNamed:
             LocalizedStringResource(
-                "\(first) started it, and its scope is stricter.",
+                "It was started in \(first)'s session, which has stricter limits.",
                 comment: "Why a connection got its verdict. The argument is the agent whose session started it."
             )
-        case .outerNotNamed:
+        case .outerAgent:
             LocalizedStringResource(
-                "The agent that started it has a stricter scope.",
-                comment: "Why a connection got its verdict: the agent whose session started the program is not named."
+                "It was started in an agent's session, which has stricter limits.",
+                comment: "Why a connection got its verdict: the agent whose session started it is not named."
+            )
+        case .outerBot:
+            LocalizedStringResource(
+                "It was started in a bot's session, which has stricter limits.",
+                comment: "Why a connection got its verdict: the bot whose session started it is not named."
+            )
+        case .outerNotGiven:
+            LocalizedStringResource(
+                "It was started in another session, which has stricter limits.",
+                comment: "Why a connection got its verdict: the session that started it is not given."
             )
         }
     }
 
-    /// The words for a scope's setting for something new, by what the verdict became.
-    static func onNew(_ verdict: Verdict) -> ReasonKey {
-        switch verdict {
-        case .note: .onNewNote
-        case .hold: .onNewHold
-        case .stop: .onNewStop
-        case .pass: .onNewSetting
+    /// The words for the floor of a scope's setting for something new, by the setting, and by how whole the history is
+    /// where the setting is about newness.
+    static func floor(_ setting: OnNew, history: DecisionFacts.History) -> ReasonKey {
+        switch (setting, history) {
+        case (.note, .whole): .onNewNote
+        case (.note, .cutToFit): .onNewNoteUnseen
+        case (.scored, _): .onNewScored
+        case (.hold, _): .onNewHold
+        case (.stop, _): .onNewStop
         }
     }
 }

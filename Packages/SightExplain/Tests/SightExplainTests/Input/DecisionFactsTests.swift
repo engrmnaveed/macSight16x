@@ -8,11 +8,15 @@ import Testing
 
 /// What a decision is made of, and which parts contradict each other.
 struct DecisionFactsTests {
+    /// A decision, with a rule's reason unless another is given: a rule can have any verdict, so a test of something
+    /// else does not meet the table of reasons and verdicts (`ReasonVerdictTests`).
     static func facts(
         verdict: Verdict = .stop,
-        reason: ReasonCode? = .lockdown,
+        reason: ReasonCode? = .rule,
         outer: Subject? = nil,
         actor: Subject.Kind = .agent,
+        onNew: OnNew? = nil,
+        history: DecisionFacts.History = .whole,
         signals: [DecisionSignal] = [],
         hold: HoldAnswer? = nil,
         canEnforce: Observed<Bool> = .known(true)
@@ -22,6 +26,8 @@ struct DecisionFactsTests {
             reason: reason,
             outer: outer,
             actor: actor,
+            onNew: onNew,
+            history: history,
             signals: signals,
             hold: hold,
             canEnforce: canEnforce
@@ -58,6 +64,10 @@ struct DecisionFactsTests {
             }
         }
         #expect(throws: Never.self) { try Self.facts(verdict: .hold, reason: .alwaysAsk, hold: Self.answer()) }
+        // The table of reasons and verdicts is checked first: a hold's answer cannot make a pair possible.
+        #expect(throws: DecisionRefusal.reasonCannotHaveVerdict) {
+            try Self.facts(verdict: .stop, reason: .alwaysAsk, hold: Self.answer())
+        }
     }
 
     /// A hold that was answered ran in a filter that could hold: it cannot sit beside a provider that cannot.
@@ -79,8 +89,15 @@ struct DecisionFactsTests {
     @Test func `the enclosing agent goes with the reason that names it, and with no other`() throws {
         let outer = try Subjects.registered("Claude Code")
         for reason in ReasonCode.allCases where reason != .outerSession {
+            // A verdict the reason can have, so that the table of reasons and verdicts does not refuse it first.
+            let verdict: Verdict = reason == .onNewFloor ? .hold : try #require(reason.possibleVerdicts.first)
             #expect(throws: DecisionRefusal.outerWithoutOuterSessionReason) {
-                try Self.facts(reason: reason, outer: outer)
+                try Self.facts(
+                    verdict: verdict,
+                    reason: reason,
+                    outer: outer,
+                    onNew: reason == .onNewFloor ? .hold : nil
+                )
             }
         }
         #expect(throws: DecisionRefusal.outerWithoutOuterSessionReason) {

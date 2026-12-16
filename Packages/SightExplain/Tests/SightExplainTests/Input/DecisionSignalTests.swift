@@ -17,7 +17,7 @@ struct DecisionSignalTests {
         case .movesDataOut: try DecisionSignal(.movesDataOut, points: 3)
         case .bareAddress: try DecisionSignal(.bareAddress, points: 2)
         case .notRecognized: try DecisionSignal(.notRecognized, points: 1)
-        case .largeUpload: try DecisionSignal(.largeUpload(bytes: 1_200_000, basis: .moreThanUsual), points: 3)
+        case .largeUpload: try DecisionSignal(.upload(1_200_000, .moreThanKnownUsual, .new), points: 3)
         case .sensitiveRead: try DecisionSignal(.sensitiveRead(.awsCredentials, before: .seconds(12)), points: 4)
         case .unusualPort: try DecisionSignal(.unusualPort(8787), points: 1)
         case .manyLocalDevices: try DecisionSignal(.manyLocalDevices(14), points: 2)
@@ -107,12 +107,74 @@ struct DecisionSignalTests {
 
     @Test func `an upload too large for the formatter, a negative time and a port of zero are refused`() {
         #expect(throws: DecisionRefusal.amountTooLargeToShow) {
-            try DecisionSignal(.largeUpload(bytes: UInt64(Int64.max) + 1, basis: .moreThanUsual), points: 3)
+            try DecisionSignal(.upload(UInt64(Int64.max) + 1, .moreThanKnownUsual, .new), points: 3)
         }
         #expect(throws: DecisionRefusal.durationNegative) {
             try DecisionSignal(.sensitiveRead(.npmToken, before: .seconds(-1)), points: 4)
         }
         #expect(throws: DecisionRefusal.portNotValid) { try DecisionSignal(.unusualPort(0), points: 1) }
+    }
+
+    /// M4 (d): an upload of nothing is no upload, and "Upload: 0 bytes, more than …" would read as a measurement.
+    @Test func `an upload of no bytes is refused, and one byte is not`() {
+        #expect(throws: DecisionRefusal.uploadIsEmpty) {
+            try DecisionSignal(.upload(0, .moreThanKnownUsual, .new), points: 3)
+        }
+        #expect(throws: DecisionRefusal.uploadIsEmpty) {
+            try DecisionSignal(.upload(0, .notCompared, .new, overSizeLimit: true), points: 3)
+        }
+        #expect(throws: Never.self) { try DecisionSignal(.upload(1, .notCompared, .new), points: 3) }
+    }
+
+    /// M4 (e): policy-engine §4 defines the sensitive read as one "in the last two minutes", so a read longer before
+    /// is no signal, and "10 days earlier it read your SSH key" cannot be said.
+    @Test func `a read before the two minutes the signal is defined on is refused`() {
+        #expect(DecisionSignal.readWindow == .seconds(120))
+        #expect(throws: DecisionRefusal.readBeforeTheWindow) {
+            try DecisionSignal(.sensitiveRead(.sshKey, before: .seconds(121)), points: 4)
+        }
+        #expect(throws: DecisionRefusal.readBeforeTheWindow) {
+            try DecisionSignal(.sensitiveRead(.sshKey, before: .seconds(864_000)), points: 4)
+        }
+        #expect(throws: DecisionRefusal.readBeforeTheWindow) {
+            try DecisionSignal(.sensitiveRead(.sshKey, before: .seconds(120) + .milliseconds(1)), points: 4)
+        }
+        #expect(throws: Never.self) {
+            try DecisionSignal(.sensitiveRead(.sshKey, before: .seconds(120)), points: 4)
+        }
+        #expect(throws: Never.self) { try DecisionSignal(.sensitiveRead(.sshKey, before: .zero), points: 4) }
+    }
+
+    // MARK: What an upload says it was compared with, and to what
+
+    /// M1: the comparison with "usually" is made only where the usual is known, and only to a destination said to be
+    /// new, so a fact that has to go with both is refused without them.
+    @Test func `an upload that is compared with the usual needs a destination said to be new`() {
+        #expect(throws: DecisionRefusal.uploadNeedsNewDestination) {
+            try DecisionSignal(.upload(1_200_000, .moreThanKnownUsual, .notSaid), points: 3)
+        }
+        #expect(throws: DecisionRefusal.uploadNeedsNewDestination) {
+            try DecisionSignal(.upload(12_000_000, .moreThanKnownUsual, .notSaid, overSizeLimit: true), points: 3)
+        }
+        for destination in [DecisionSignal.DestinationNewness.new, .notInKeptHistory] {
+            #expect(throws: Never.self) {
+                try DecisionSignal(.upload(1_200_000, .moreThanKnownUsual, destination), points: 3)
+            }
+        }
+    }
+
+    @Test func `an upload that meets no limit and is said to go nowhere new is no signal`() {
+        #expect(throws: DecisionRefusal.uploadMeetsNoLimit) {
+            try DecisionSignal(.upload(1_200_000, .notCompared, .notSaid), points: 3)
+        }
+        // Over the size limit it is a signal for any destination: §4's "or over 10 MB" stands apart from "to a new
+        // destination", and §8.2 calls it "its 10 MB part".
+        #expect(throws: Never.self) {
+            try DecisionSignal(.upload(12_000_000, .notCompared, .notSaid, overSizeLimit: true), points: 3)
+        }
+        for destination in [DecisionSignal.DestinationNewness.new, .notInKeptHistory] {
+            #expect(throws: Never.self) { try DecisionSignal(.upload(1_200_000, .notCompared, destination), points: 3) }
+        }
     }
 
     @Test func `a count of devices below one is refused, since nothing was contacted`() {
@@ -122,6 +184,6 @@ struct DecisionSignalTests {
     }
 
     @Test func `the largest amount the formatter takes is accepted`() throws {
-        _ = try DecisionSignal(.largeUpload(bytes: UInt64(Int64.max), basis: .largeAlone), points: 3)
+        _ = try DecisionSignal(.upload(UInt64(Int64.max), .notCompared, .new, overSizeLimit: true), points: 3)
     }
 }

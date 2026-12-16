@@ -22,7 +22,7 @@ public extension Sentence {
 // swiftlint:disable cyclomatic_complexity
 /// The words of a signal, with no final stop.
 func signalBody(_ fact: DecisionSignal.Fact, actor: Subject.Kind, formatter: SightFormatter) -> String {
-    let noun = NounKey(actor).text()
+    let noun = NounKey.words(for: actor)
     switch fact {
     case let .autonomousActor(autonomy):
         return autonomy == .agent ? SignalKey.agentMadeIt.text() : SignalKey.botMadeIt.text()
@@ -36,11 +36,10 @@ func signalBody(_ fact: DecisionSignal.Fact, actor: Subject.Kind, formatter: Sig
         return SignalKey.bareAddress.text()
     case .notRecognized:
         return SignalKey.notRecognized.text()
-    case let .largeUpload(bytes, basis):
+    case let .upload(bytes, comparison, destination, overSizeLimit):
         // `DecisionSignal.init` refused an amount past `Int64.max`, so this never clamps.
         let amount = formatter.byteSize(Int64(clamping: bytes))
-        let key = basis == .moreThanUsual ? SignalKey.uploadMoreThanUsual : .uploadLarge
-        return key.text(amount, noun)
+        return SignalKey.upload(comparison, destination, overSizeLimit: overSizeLimit).text(amount, noun)
     case let .sensitiveRead(thing, before):
         return readWords(thing, before: before, formatter: formatter)
     case let .unusualPort(port):
@@ -65,6 +64,26 @@ private func readWords(_ thing: SensitiveThing, before: Duration, formatter: Sig
 }
 
 extension SignalKey {
+    /// The words for an upload, by what it was compared with, how new its destination is said to be and whether it is
+    /// over the size limit: the comparison with "usually" only where the usual is known and exceeded, "a new service"
+    /// only with a whole history, "a service Sight hasn't seen it use" where it was cut, and nothing of the destination
+    /// where it is not said to be new.
+    static func upload(
+        _ comparison: DecisionSignal.UploadComparison,
+        _ destination: DecisionSignal.DestinationNewness,
+        overSizeLimit: Bool
+    ) -> SignalKey {
+        switch (comparison, destination, overSizeLimit) {
+        case (.moreThanKnownUsual, .new, _): .uploadMoreThanUsual
+        case (.moreThanKnownUsual, _, _): .uploadMoreThanUsualUnseen
+        case (.notCompared, .new, true): .uploadLarge
+        case (.notCompared, .notInKeptHistory, true): .uploadLargeUnseen
+        case (.notCompared, .notSaid, true): .uploadLargeAnywhere
+        case (.notCompared, .new, false): .uploadToNew
+        case (.notCompared, _, false): .uploadToUnseen
+        }
+    }
+
     /// The words for a category that lowers the score.
     static func lowering(_ category: DecisionSignal.Lowering) -> SignalKey {
         switch category {

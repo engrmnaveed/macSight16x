@@ -25,4 +25,26 @@ public enum DecisionRefusal: Error, Sendable, Hashable, CaseIterable {
     case outerWithoutOuterSessionReason
     /// The enclosing agent is not an agent or a bot, the only actors that have sessions.
     case outerNotAnAgentOrBot
+    /// A reason with a verdict that policy-engine §2 makes impossible for it (`ReasonCode.possibleVerdicts`).
+    case reasonCannotHaveVerdict
+    /// Two signals of one kind: a row of policy-engine §4's table counts once.
+    case signalGivenTwice
+    /// A signal that an agent or a bot made, for an actor that is not that.
+    case signalDisagreesWithActor
+    /// An upload of no bytes.
+    case uploadIsEmpty
+    /// An upload compared with the usual, or sent to a destination said to be new, with no destination said to be new:
+    /// the comparison in §4 is "to a new destination".
+    case uploadNeedsNewDestination
+    /// An upload under the size limit, not compared with the usual and sent to no destination said to be new: it meets
+    /// no limit of §4's signal.
+    case uploadMeetsNoLimit
+    /// A sensitive read longer before the connection than the two minutes policy-engine §4 defines the signal on.
+    case readBeforeTheWindow
+    /// "A scope's setting for something new raised the verdict" with no setting given.
+    case onNewFloorWithoutSetting
+    /// A scope's setting and the verdict it raised to that cannot go together (`OnNew`).
+    case settingDisagreesWithVerdict
+    /// "Paused by you" for an actor that is not an agent or a bot, the only actors that are paused one by one.
+    case pausedActorNotAgentOrBot
 }

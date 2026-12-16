@@ -83,14 +83,28 @@ struct SignalSentenceTests {
         #expect(try Self.text(.autonomousActor(.bot), points: 2) == "A bot made it")
     }
 
+    /// The kinds of actor are called agent, bot, app and system (copy guide §2): macOS is "macOS", never "this system".
     @Test(arguments: [
-        (Subject.Kind.agent, "agent"), (.bot, "bot"), (.app, "app"), (.system, "system"),
-        (.possibleAgent, "program"), (.program, "program"), (.notKnown, "program"),
+        (Subject.Kind.agent, "this agent"), (.bot, "this bot"), (.app, "this app"), (.system, "macOS"),
+        (.possibleAgent, "this program"), (.program, "this program"), (.notKnown, "this program"),
     ])
-    func `the kinds of actor are named as the guide names them`(_ kind: Subject.Kind, _ noun: String) throws {
-        #expect(try Self.text(.newForActor(historyComplete: true), actor: kind) == "New for this \(noun)")
-        #expect(try Self.text(.largeUpload(bytes: 2_100_000, basis: .moreThanUsual), points: 3, actor: kind)
-            == "Upload: 2.1 MB, more than this \(noun) usually sends to a new service")
+    func `the kinds of actor are named as the guide names them`(_ kind: Subject.Kind, _ actor: String) throws {
+        #expect(try Self.text(.newForActor(historyComplete: true), actor: kind) == "New for \(actor)")
+        #expect(try Self.text(.newForActor(historyComplete: false), actor: kind)
+            == "Not in the history Sight keeps for \(actor)")
+        #expect(try Self.text(.upload(2_100_000, .moreThanKnownUsual, .new), points: 3, actor: kind)
+            == "Upload: 2.1 MB, more than \(actor) usually sends to a new service")
+    }
+
+    @Test func `macOS is named macOS, not this system`() throws {
+        let all = try [
+            Self.text(.newForActor(historyComplete: true), actor: .system),
+            Self.text(.upload(2_100_000, .moreThanKnownUsual, .new), points: 3, actor: .system),
+        ]
+        for words in all {
+            #expect(words.contains("macOS"))
+            #expect(!words.contains("this system"))
+        }
     }
 
     // MARK: What is new, and what Sight can say of it
@@ -118,20 +132,87 @@ struct SignalSentenceTests {
         (61_000_000, "61 MB"), (999_999, "1.0 MB"), (UInt64(Int64.max), "9.2 EB"),
     ])
     func `an upload's amount is the formatter's, in both of its forms`(_ bytes: UInt64, _ amount: String) throws {
-        #expect(try Self.text(.largeUpload(bytes: bytes, basis: .moreThanUsual), points: 3)
+        #expect(try Self.text(.upload(bytes, .moreThanKnownUsual, .new), points: 3)
             == "Upload: \(amount), more than this agent usually sends to a new service")
-        #expect(try Self.text(.largeUpload(bytes: bytes, basis: .largeAlone), points: 3)
+        #expect(try Self.text(.upload(bytes, .notCompared, .new, overSizeLimit: true), points: 3)
             == "Upload: \(amount), a large amount to send to a new service")
     }
 
+    /// Every combination of what the upload was compared with, whether it is over the size limit and what is said of
+    /// its destination, with the words it gets or the refusal (`DecisionRefusal`). The comparison with "usually" is
+    /// made only where the usual is known (a destination said to be new then follows), "a new service" only with a
+    /// whole history, "a service Sight hasn't seen it use" where it was cut, and nothing of the destination where it is
+    /// not said to be new (policy-engine §4, §8.2). The first row is the guide's (§8); every other form is a proposal.
+    static let moreThanUsualNew = "Upload: 1.2 MB, more than this agent usually sends to a new service"
+    static let moreThanUsualUnseen =
+        "Upload: 1.2 MB, more than this agent usually sends to a service Sight hasn't seen it use"
+
+    static let uploads = [
+        UploadCase(.moreThanKnownUsual, .new, false, moreThanUsualNew),
+        UploadCase(.moreThanKnownUsual, .new, true, moreThanUsualNew),
+        UploadCase(.moreThanKnownUsual, .notInKeptHistory, false, moreThanUsualUnseen),
+        UploadCase(.moreThanKnownUsual, .notInKeptHistory, true, moreThanUsualUnseen),
+        UploadCase(.moreThanKnownUsual, .notSaid, false, nil),
+        UploadCase(.moreThanKnownUsual, .notSaid, true, nil),
+        UploadCase(.notCompared, .new, true, "Upload: 1.2 MB, a large amount to send to a new service"),
+        UploadCase(
+            .notCompared, .notInKeptHistory, true,
+            "Upload: 1.2 MB, a large amount to send to a service Sight hasn't seen it use"
+        ),
+        UploadCase(.notCompared, .notSaid, true, "Upload: 1.2 MB, a large amount to send"),
+        UploadCase(.notCompared, .new, false, "Upload: 1.2 MB to a new service"),
+        UploadCase(.notCompared, .notInKeptHistory, false, "Upload: 1.2 MB to a service Sight hasn't seen it use"),
+        UploadCase(.notCompared, .notSaid, false, nil),
+    ]
+
+    @Test(arguments: uploads.indices)
+    func `an upload says what it was compared with and where it went, and no more`(_ index: Int) throws {
+        let row = Self.uploads[index]
+        let fact = DecisionSignal.Fact.upload(
+            1_200_000,
+            row.comparison,
+            row.destination,
+            overSizeLimit: row.overSizeLimit
+        )
+        if let words = row.words {
+            #expect(try Self.text(fact, points: 3) == words)
+        } else {
+            #expect(throws: DecisionRefusal.self) { try DecisionSignal(fact, points: 3) }
+        }
+    }
+
+    @Test func `the table holds all twelve combinations once`() {
+        #expect(Self.uploads.count == 12)
+        let keys = Self.uploads.map { "\($0.comparison) \($0.destination) \($0.overSizeLimit)" }
+        #expect(Set(keys).count == 12)
+    }
+
     /// Policy-engine §4 gives one sentence for two conditions: more than five times the actor's usual, or over 10 MB.
-    /// Over 10 MB alone is not "more than this agent usually sends", which an agent that usually sends 20 MB would
-    /// make false, so the words for it say no more than the amount.
-    @Test func `an upload that is large and no more than usual is not said to be more than usual`() throws {
-        let words = try Self.text(.largeUpload(bytes: 12_000_000, basis: .largeAlone), points: 3)
-        #expect(words == "Upload: 12 MB, a large amount to send to a new service")
-        #expect(!words.contains("usually"))
-        #expect(!words.contains("more than"))
+    /// "More than this agent usually sends" is said only where the usual is known and exceeded: with no usual known
+    /// (§8.2: an actor with none "counts as usually uploading nothing", which any upload exceeds) or with only the size
+    /// limit met, it would claim what Sight does not know.
+    @Test func `an upload not compared with a known usual is never said to be more than usual`() throws {
+        for destination in [DecisionSignal.DestinationNewness.new, .notInKeptHistory] {
+            for overSizeLimit in [true, false] {
+                let fact = DecisionSignal.Fact.upload(
+                    12_000_000,
+                    .notCompared,
+                    destination,
+                    overSizeLimit: overSizeLimit
+                )
+                let words = try Self.text(fact, points: 3)
+                #expect(!words.contains("usually") && !words.contains("more than"), "\(words)")
+            }
+        }
+    }
+
+    @Test func `an upload says a new service only with a whole history`() throws {
+        for comparison in DecisionSignal.UploadComparison.allCases {
+            let fact = DecisionSignal.Fact.upload(1_200_000, comparison, .notInKeptHistory, overSizeLimit: true)
+            let words = try Self.text(fact, points: 3)
+            #expect(!words.contains("new service"), "\(words)")
+            #expect(words.contains("hasn't seen it use"), "\(words)")
+        }
     }
 
     // MARK: The sensitive read
@@ -230,5 +311,27 @@ struct SignalSentenceTests {
         let keys = SignalKey.allCases
         #expect(Set(keys.map { $0.text("A", "B", "C", "D") }).count == keys.count)
         #expect(Set(NounKey.allCases.map { $0.text() }).count == NounKey.allCases.count)
+    }
+}
+
+/// One combination of what an upload was compared with, whether it is over the size limit and what is said of its
+/// destination, with the words it gets.
+struct UploadCase {
+    let comparison: DecisionSignal.UploadComparison
+    let destination: DecisionSignal.DestinationNewness
+    let overSizeLimit: Bool
+    /// The words, or `nil` for a combination the input refuses.
+    let words: String?
+
+    init(
+        _ comparison: DecisionSignal.UploadComparison,
+        _ destination: DecisionSignal.DestinationNewness,
+        _ overSizeLimit: Bool,
+        _ words: String?
+    ) {
+        self.comparison = comparison
+        self.destination = destination
+        self.overSizeLimit = overSizeLimit
+        self.words = words
     }
 }
