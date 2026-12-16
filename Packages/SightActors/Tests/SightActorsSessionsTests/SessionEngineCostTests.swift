@@ -121,6 +121,62 @@ struct SessionEngineCostTests {
         #expect(busy.engine.memory.evictions == 0)
     }
 
+    /// One event a moment, settled: what each costs when a session going on has many members and its root has exited,
+    /// and when many ended sessions are kept because a member of each still runs.
+    @Test(arguments: [2000, 8000])
+    func `the cost of an event beside many members or many kept ended sessions`(count: Int) {
+        // A launcher of the agent exits, leaving an agent child holding the session open and `count` shells below it.
+        var world = EngineWorld()
+        let launcher = world.start(700, .agent)
+        let child = world.start(701, .agent, parent: launcher)
+        let shells = (0 ..< count).map { world.start(Int32(10000 + $0), .shell, parent: child) }
+        world.tick()
+        world.exit(launcher)
+        var engine = Engine.fixture()
+        var applied = 0
+        engine.run(world, from: &applied)
+        let folders = ["/Users/example/dev/acme-api", "/Users/example/dev/storefront"]
+        for index in 0 ..< 2000 {
+            world.tick()
+            world.chdir(shells[index % count], folders[index / count % 2])
+        }
+        let held = Self.oneEventAMoment(&engine, world.events[applied...])
+        #expect(engine.session(launcher)?.life == .running(heldOpenBy: .otherProcessesOfTheAgent))
+
+        // `count` / 2 agents, each leaving a server running when it exits: their ended sessions are all kept.
+        var kept = EngineWorld()
+        let other = kept.start(600, .shell)
+        for index in 0 ..< count / 2 {
+            let agent = kept.start(Int32(10000 + 2 * index), .agent)
+            kept.start(Int32(10001 + 2 * index), .tmux, parent: agent)
+            kept.exit(agent)
+        }
+        var many = Engine.fixture()
+        var keptApplied = 0
+        many.run(kept, from: &keptApplied)
+        for index in 0 ..< 2000 {
+            kept.tick()
+            kept.chdir(other, folders[index % 2])
+        }
+        let besideEnded = Self.oneEventAMoment(&many, kept.events[keptApplied...])
+        #expect(many.sessions.count == count / 2)
+        print(
+            "Session engine: one event a moment beside \(count) members of a session held open by another,",
+            "\(held) ns an event; beside \(count / 2) ended sessions kept for their members, \(besideEnded) ns"
+        )
+    }
+
+    /// Applies each event and settles after it, and gives the nanoseconds an event took.
+    static func oneEventAMoment(_ engine: inout Engine, _ events: ArraySlice<ProcessEvent>) -> Double {
+        let took = ContinuousClock().measure {
+            for event in events {
+                engine.apply(event)
+                engine.settle()
+            }
+        }
+        return took / .nanoseconds(1) / Double(events.count)
+    }
+
     @Test func `the memory alone, reserved when made or as it fills`() {
         for reserving in [AttributionMemory.Reservation.whenMade, .asNeeded] {
             let start = Self.heap()

@@ -7,10 +7,11 @@ import SightCore
 extension SessionEngine {
     /// Brings a session's life and counts up to date, by the end rule (`SessionEndRule`).
     ///
-    /// The rule is given the root's state from the table and each running member once, root excluded. When it says the
-    /// session ended, the engine marks it ended in its memory, so that no new agent process joins it: one that would
-    /// starts a session of its own inside it. A session that has ended stays ended: a process of its agent counted in
-    /// it afterwards (only when the memory could not tell it had ended) never makes it go on again.
+    /// The rule is given the root's state from the table and the counts of running members the engine keeps, each
+    /// once, root excluded. When it says the session ended, the engine marks it ended in its memory, so that no new
+    /// agent process joins it: one that would starts a session of its own inside it. A session that has ended stays
+    /// ended: a process of its agent counted in it afterwards (only when the memory could not tell it had ended) never
+    /// makes it go on again.
     mutating func review(_ root: SessionRoot) {
         let members = membership[root] ?? Membership()
         let rootIsRunning = table.isRunning(root.process)
@@ -24,14 +25,11 @@ extension SessionEngine {
                 session.life = .ended(stillRunning: members.running.count - members.runningTheAgent.count)
                 return
             }
-            let running = members.running.lazy.map { key in
-                SessionMember(
-                    process: key,
-                    role: members.runningTheAgent.contains(key) ? .runsTheAgent : .runsSomethingElse,
-                    isRunning: true
-                )
-            }
-            session.life = SessionEndRule.life(of: root, rootIsRunning: rootIsRunning, members: running)
+            session.life = SessionEndRule.life(
+                rootIsRunning: rootIsRunning,
+                membersRunning: members.running.count,
+                agentMembersRunning: members.runningTheAgent.count
+            )
             if session.life.isEnded {
                 let now = latest ?? session.firstSeen
                 session.end = holderExit ?? AgentSession.End(lastSeen: now, foundGone: now, isExact: false)
@@ -42,10 +40,18 @@ extension SessionEngine {
             endedOrder.append(root)
             memory.markEnded(root)
         }
+        // Only here does an ended session come to have no member running, so only then may one be dropped.
+        if members.running.isEmpty, sessions[root]?.life.isEnded == true {
+            mayDropEnded = true
+        }
     }
 
-    /// Drops the ended sessions with no member running beyond the newest `endedSessionLimit`, and counts them.
+    /// Drops the ended sessions with no member running beyond the newest `endedSessionLimit`, and counts them. It looks
+    /// only after a review found an ended session with no member running, so that ended sessions kept for their running
+    /// members cost nothing at a moment that changes none of them.
     mutating func dropEndedOverLimit() {
+        guard mayDropEnded else { return }
+        mayDropEnded = false
         guard endedOrder.count > endedSessionLimit else { return }
         let droppable = endedOrder.filter { membership[$0]?.running.isEmpty ?? true }
         let excess = droppable.count - endedSessionLimit

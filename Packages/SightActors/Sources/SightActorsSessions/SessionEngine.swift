@@ -50,6 +50,8 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     var holderExits: [SessionRoot: AgentSession.End] = [:]
     /// Ended sessions in the order they ended, for dropping the oldest.
     var endedOrder: [SessionRoot] = []
+    /// Whether a review found an ended session with no member running since the engine last looked for one to drop.
+    var mayDropEnded = false
 
     /// The processes with news at the moment not yet resolved, and what the news was.
     var news: [ProcessKey: News] = [:]
