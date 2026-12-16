@@ -63,7 +63,9 @@ extension PlainSampler {
         connected(process, read) == nil && !isGone(process, read, list)
     }
 
-    /// The reported connections after a look: kept, handed on, kept for a holder that could not be read, or ended.
+    /// The reported connections after a look: kept, handed on, kept for a holder that could not be read, or ended. A
+    /// connection whose socket a process read whole holds was seen: sighted, last seen now. One kept only for holders
+    /// the look could not read is not sighted, its last sighting as it was. A change of sighting is an update.
     mutating func carryOpen(
         _ read: Read,
         _ list: ProcessList,
@@ -79,19 +81,34 @@ extension PlainSampler {
             let unreadHolders = (mayHold[key.socket] ?? []).filter { Self.unread($0, read, list) }
             var kept = record
             kept.lastSeen = moment
+            kept.sighted = true
+            var unseen = record
+            unseen.sighted = false
+            let carried: (Open, ObservedConnection)
             if readHolding.contains(key.process) {
-                stillOpen[key] = kept
+                carried = (key, kept)
             } else if Self.unread(key.process, read, list) {
-                stillOpen[key] = record
+                // Kept under the holder that reports it; seen if another holder read whole holds the socket.
+                carried = (key, readHolding.isEmpty ? unseen : kept)
             } else if let holder = earliest(readHolding) {
                 // Held by another holder: the one that started first.
-                stillOpen[Open(process: holder, socket: key.socket)] = kept
+                carried = (Open(process: holder, socket: key.socket), kept)
             } else if let holder = earliest(Array(unreadHolders)) {
                 // A process known to hold it could not be read: the look cannot tell it ended.
-                stillOpen[Open(process: holder, socket: key.socket)] = record
+                carried = (Open(process: holder, socket: key.socket), unseen)
                 keptForUnreadHolder += 1
             } else {
                 events.append(.ended(Self.ended(record, at: moment)))
+                if record.sighted == false {
+                    cases.insert("a connection ended while not sighted")
+                }
+                continue
+            }
+            stillOpen[carried.0] = carried.1
+            if carried.1.sighted != record.sighted {
+                events.append(.updated(carried.1))
+                let change = carried.1.sighted == true ? "sighted again" : "no longer sighted"
+                cases.insert("a connection \(change)")
             }
         }
         return (stillOpen, events)
@@ -197,7 +214,8 @@ extension PlainSampler {
             firstSeen: candidate.firstSeen,
             firstSeenIsStart: false,
             lastSeen: moment,
-            end: nil
+            end: nil,
+            sighted: true
         )
     }
 

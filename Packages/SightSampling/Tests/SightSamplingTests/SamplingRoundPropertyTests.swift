@@ -49,15 +49,22 @@ struct SamplingRoundPropertyTests {
     }
 
     /// The connection events a look's pass gives for what a round read, on a copy of the state after the round's
-    /// process side, with the round's census: what the round's own pass must give too. The round's pass is run twice on
-    /// further copies: without what it remembers from the round before, its state after must be the look's; with it,
-    /// a round that compares nothing because nothing changed must have missed nothing the look's pass sees (no record
-    /// is over the limit here, so a look's pass admits nothing that waits).
+    /// process side, with the round's census: what the round's own pass must give too, but for one difference. A round
+    /// reads a few processes, so a holder it did not read is not one a look could not read: it never says a
+    /// connection is no longer sighted, where the look's pass on the same reads does. So the round must give the look's
+    /// events less its updates to "not sighted", and leave each connection sighted as it was where the look's pass did
+    /// not. The round's pass is run twice on further copies: without what it remembers from the round before, its state
+    /// after must be the look's, so restored; with it, a round that compares nothing because nothing changed must have
+    /// missed nothing the look's pass sees (no record is over the limit here, so a look's pass admits nothing that
+    /// waits).
     static func lookPassEvents(_ state: SamplingState, _ found: RoundFindings, at moment: Date) -> [ConnectionEvent] {
         var copy = state
         guard let processes = copy.roundProcesses(at: moment, found: found, keepingExits: false) else {
             return []
         }
+        let sightedBefore = Dictionary(
+            uniqueKeysWithValues: state.open.values.map { ($0.record.id, $0.record.sighted) }
+        )
         var restricted = copy
         restricted.roundSockets = [:]
         let restrictedEvents = restricted.compareRoundConnections(
@@ -73,9 +80,18 @@ struct SamplingRoundPropertyTests {
             gone: processes.gone,
             at: moment
         )
-        let whole = copy.compareConnections(processes.census, sockets: found.sockets, at: moment).events
+        let whole = copy.compareConnections(processes.census, sockets: found.sockets, at: moment).events.filter {
+            if case let .updated(record) = $0 {
+                return record.sighted != false
+            }
+            return true
+        }
+        var lookOpen = copy.open
+        for (key, connection) in copy.open where connection.record.sighted == false {
+            lookOpen[key]?.record.sighted = sightedBefore[connection.record.id] ?? false
+        }
         #expect(restrictedEvents == whole, "the round's pass says what a look's would")
-        #expect(restricted.open == copy.open)
+        #expect(restricted.open == lookOpen)
         #expect(restricted.waitingConnections == copy.waitingConnections)
         #expect(restricted.socketHolders == copy.socketHolders)
         #expect(cachedEvents == whole, "a round that compared nothing missed what a look's pass sees")

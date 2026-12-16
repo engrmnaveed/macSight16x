@@ -14,7 +14,8 @@ extension SamplingState {
     }
 
     /// Compares the sockets a look read with the connections the stream has reported, and returns the look's
-    /// connection events: the ends first, then the connections reported for the first time.
+    /// connection events: the ends and the changes of sighting first, in the order the connections were reported, then
+    /// the connections reported for the first time.
     ///
     /// A process counts as refused when the look was refused, or found not supported, any read of its sockets, even
     /// if it read others: the look then uses nothing of it, since what it could not read may be a connection still
@@ -39,7 +40,7 @@ extension SamplingState {
         )
         let room = max(0, configuration.openRecordLimit - open.count)
         var events: [ConnectionEvent] = []
-        var nextOpen = carryOpen(census, at: moment, ends: &events)
+        var nextOpen = carryOpen(census, at: moment, changes: &events)
         var (candidates, nextWaiting) = carryWaiting(census, at: moment)
         let known = Set(nextOpen.keys).union(nextWaiting.keys).union(candidates.keys)
         for sighting in newSightings(in: census, taken: Set(known.map(\.socket)), at: moment) {
@@ -75,37 +76,46 @@ extension SamplingState {
     /// again, and its record keeps the process that opened or accepted it and its first sighting.
     ///
     /// A connection ends only when a look could tell: while a process known to hold its socket (seen holding it, and
-    /// not read since) is not read, the connection is kept under it, its record unchanged and ageing. It ends at the
-    /// first look that read every such process and found none holding it.
+    /// not read since) is not read, the connection is kept under it, its last sighting ageing. It ends at the first
+    /// look that read every such process and found none holding it.
+    ///
+    /// Whether it is sighted follows: a look that saw its socket, held by the process it stands under or by any other
+    /// read whole, leaves it sighted and last seen then; a look that could not tell, every holder it knows of being one
+    /// the look did not read whole, leaves it not sighted, its last sighting as it was. A change of sighting goes to
+    /// `changes` as `updated`, with the ends.
     private func carryOpen(
         _ census: SocketCensus,
         at moment: Date,
-        ends: inout [ConnectionEvent]
+        changes: inout [ConnectionEvent]
     ) -> [ConnectionKey: OpenConnection] {
         var nextOpen: [ConnectionKey: OpenConnection] = [:]
         for (key, connection) in open.sorted(by: { $0.value.sequence < $1.value.sequence }) {
+            let carried: (key: ConnectionKey, connection: OpenConnection)
             switch census.status(of: key.process) {
             case let .read(sockets) where sockets.contains(key.socket):
-                var kept = connection
-                kept.record.lastSeen = moment
-                nextOpen[key] = kept
+                carried = (key, connection.seen(at: moment))
             case .unread:
-                nextOpen[key] = connection
+                // Kept under the holder that reports it. Another holder read whole with the socket saw it.
+                let seen = census.holder(of: key.socket) != nil
+                carried = (key, seen ? connection.seen(at: moment) : connection.notSighted())
             case .read, .gone:
                 if let holder = census.holder(of: key.socket) {
-                    var kept = connection
-                    kept.record.lastSeen = moment
-                    nextOpen[ConnectionKey(process: holder, socket: key.socket)] = kept
-                    continue
+                    carried = (ConnectionKey(process: holder, socket: key.socket), connection.seen(at: moment))
+                    break
                 }
                 let unread = (socketHolders[key.socket] ?? []).filter { census.isUnread($0) }
                 if let holder = unread.min(by: Self.started) {
-                    nextOpen[ConnectionKey(process: holder, socket: key.socket)] = connection
-                    continue
+                    carried = (ConnectionKey(process: holder, socket: key.socket), connection.notSighted())
+                    break
                 }
                 var final = connection.record
                 final.end = ConnectionEnd(time: moment, isExact: false)
-                ends.append(.ended(honest(final)))
+                changes.append(.ended(honest(final)))
+                continue
+            }
+            nextOpen[carried.key] = carried.connection
+            if carried.connection.record.sighted != connection.record.sighted {
+                changes.append(.updated(honest(carried.connection.record)))
             }
         }
         return nextOpen
@@ -162,7 +172,8 @@ extension SamplingState {
         return Array(chosen.values)
     }
 
-    /// The record of a connection reported for the first time at `moment`, from a new identifier.
+    /// The record of a connection reported for the first time at `moment`, from a new identifier: sighted, since the
+    /// look or round that admits it saw it then.
     mutating func admitted(_ candidate: WaitingConnection, at moment: Date) -> ObservedConnection {
         ObservedConnection(
             id: ids.next(),
@@ -177,7 +188,8 @@ extension SamplingState {
             firstSeen: candidate.firstSeen,
             firstSeenIsStart: false,
             lastSeen: moment,
-            end: nil
+            end: nil,
+            sighted: true
         )
     }
 

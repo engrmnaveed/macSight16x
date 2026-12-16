@@ -96,10 +96,13 @@ struct SamplingConnectionTests {
         var run = Run()
         run.look(0, Self.look([Self.agent: .complete([Fixture.connected(1)])]))
         let refused = run.look(5, Self.look([Self.agent: .failed(.refused)]))
-        #expect(refused.connectionEvents.isEmpty)
+        // The look could not tell: the connection is no longer sighted, which is sent once.
+        #expect(refused.connectionEvents.map(\.summary) == ["updated 10"])
         #expect(refused.counts?.unreadableProcesses == 1)
         #expect(run.state.openConnections.first?.lastSeen == Fixture.at(0))
+        #expect(run.state.openConnections.first?.sighted == false)
         let unsupported = run.look(10, Self.look([Self.agent: .failed(.notSupported)]))
+        #expect(unsupported.connectionEvents.isEmpty)
         #expect(unsupported.counts?.unreadableProcesses == 1)
         // Read whole again, without the socket: the connection ends there, with its last real sighting.
         let read = run.look(15, Self.look([Self.agent: .complete([])]))
@@ -126,12 +129,14 @@ struct SamplingConnectionTests {
             var run = Run()
             run.look(0, Self.look([Self.agent: .complete([Fixture.connected(1)])]))
             let capped = run.look(5, Self.look([Self.agent: unread]))
-            #expect(capped.connectionEvents.isEmpty)
+            // Nothing new reported and nothing ended; the connection is no longer sighted.
+            #expect(capped.connectionEvents.map(\.summary) == ["updated 10"])
             #expect(capped.counts?.socketsHitCap == true)
             #expect(capped.counts?.unreadableProcesses == 0)
             let next = run.look(10, Self.look([Self.agent: .complete([Fixture.connected(1)])]))
             let gap = try #require(ObservationGap(from: Fixture.at(5), to: Fixture.at(10), reason: .fellBehind))
-            #expect(next.connectionEvents == [.gap(gap)])
+            #expect(next.connectionEvents.first == .gap(gap))
+            #expect(next.connectionEvents.map(\.summary) == ["gap fellBehind", "updated 10"])
             // The process stream lost nothing: its list was whole.
             #expect(next.processEvents.isEmpty)
             #expect(run.violations.isEmpty)
@@ -165,7 +170,7 @@ struct SamplingConnectionTests {
         run.look(0, Self.look([Self.agent: .complete([Fixture.connected(1)])]))
         let elsewhere = Self.processes(owner: Fixture.other)
         let left = run.look(5, Self.look([Self.agent: .complete([])], processes: elsewhere))
-        #expect(left.connectionEvents.isEmpty)
+        #expect(left.connectionEvents.map(\.summary) == ["updated 10"])
         #expect(left.counts?.unreadableProcesses == 1)
         #expect(run.state.openConnections.first?.lastSeen == Fixture.at(0))
         // Once it is gone, the connection ends, not exactly, with its last real sighting.
@@ -212,13 +217,13 @@ struct SamplingConnectionTests {
 
     @Test func `a connection ends only when a look could tell: not while a holder seen with it is unread`() {
         // The second check's case: the reporting holder closes its copy while the other holder, seen holding the
-        // socket the look before, is refused. The connection is kept, its record unchanged and ageing, and ends at
-        // the look that reads the other holder without it.
+        // socket the look before, is refused. The connection is kept, its last sighting ageing and no longer sighted,
+        // and ends at the look that reads the other holder without it.
         var run = Run()
         let shared = Fixture.connected(7)
         run.look(0, Self.look([Self.agent: .complete([shared]), Self.helper: .complete([shared])]))
         let refused = run.look(5, Self.look([Self.agent: .complete([]), Self.helper: .failed(.refused)]))
-        #expect(refused.connectionEvents.isEmpty)
+        #expect(refused.connectionEvents.map(\.summary) == ["updated 10"])
         #expect(run.state.openConnections.first?.lastSeen == Fixture.at(0))
         // Still unread: still kept, even with the reporting holder gone.
         let stillRefused = run.look(10, Self.look([Self.helper: .failed(.refused)], processes: [Self.processes()[1]]))
@@ -237,12 +242,13 @@ struct SamplingConnectionTests {
         let shared = Fixture.connected(7)
         run.look(0, Self.look([Self.agent: .complete([shared]), Self.helper: .complete([shared])]))
         let capped = run.look(5, Self.look([Self.agent: .complete([]), Self.helper: .stoppedAtCap([])]))
-        #expect(capped.connectionEvents.isEmpty)
+        #expect(capped.connectionEvents.map(\.summary) == ["updated 10"])
         // Each look after one that did not read everything says so with a gap, and nothing ends.
         let notReached = run.look(10, Self.look([Self.agent: .complete([]), Self.helper: .notRead]))
         #expect(notReached.connectionEvents.map(\.summary) == ["gap fellBehind"])
+        // Read whole with the socket: sighted again.
         let read = run.look(15, Self.look([Self.agent: .complete([]), Self.helper: .complete([shared])]))
-        #expect(read.connectionEvents.map(\.summary) == ["gap fellBehind"])
+        #expect(read.connectionEvents.map(\.summary) == ["gap fellBehind", "updated 10"])
         #expect(run.state.openConnections.first?.lastSeen == Fixture.at(15))
         #expect(run.violations.isEmpty)
     }

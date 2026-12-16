@@ -93,12 +93,13 @@ struct ForkedWorld {
         }
     }
 
-    /// What a whole look reads: every live process, and the sockets of the person's.
-    func look() -> LookFindings {
+    /// What a whole look reads: every live process, and the sockets of the person's, now and then refused, so that a
+    /// connection is no longer sighted until a look or a round reads its holder again.
+    mutating func look() -> LookFindings {
         let processes = live.values.sorted { $0.key.pid < $1.key.pid }
         var sockets: [ProcessKey: SocketsReading] = [:]
         for process in processes where process.owner == Fixture.person {
-            sockets[process.key] = .complete(self.sockets(process))
+            sockets[process.key] = random.chance(10) ? .failed(.refused) : .complete(self.sockets(process))
         }
         return LookFindings(processes: Fixture.list(processes.map(facts)), signing: [:], sockets: sockets)
     }

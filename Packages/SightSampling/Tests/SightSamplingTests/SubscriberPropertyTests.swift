@@ -100,7 +100,8 @@ struct SubscriberWorld {
         for (key, process) in alive.sorted(by: { $0.key.pid < $1.key.pid }) {
             let parent = process.parent == Fixture.launchd || alive[process.parent] != nil ? process.parent : nil
             facts.append(Fixture.facts(key, parent: parent, program: "example-\(process.program)"))
-            sockets[key] = .complete(process.sockets.sorted().map { handle in
+            // Now and then a process's sockets are refused: its connections are no longer sighted until read again.
+            sockets[key] = random.chance(8) ? .failed(.refused) : .complete(process.sockets.sorted().map { handle in
                 Fixture.connected(handle, local: UInt16(1024 + handle % 60000), to: Fixture.remote(UInt8(handle % 250)))
             })
         }
@@ -130,6 +131,17 @@ struct SubscriberWorld {
         }
         if taken.contains(where: \.isFallBehindGap) {
             cases.insert("a subscriber fell behind")
+        }
+        for event in taken {
+            switch event {
+            case let .updated(record) where record.sighted == false:
+                cases.insert("a connection no longer sighted")
+            case let .appeared(record) where record.sighted == false:
+                // Only a run, the opening or a resync, restates a connection that is not sighted.
+                cases.insert("a run restated a connection not sighted")
+            default:
+                break
+            }
         }
         reader.processes.take(reader.appetite ?? .max, from: &driver)
         check(reader, at: look)
@@ -205,7 +217,11 @@ struct SubscriberPropertyTests {
                 reached[name, default: 0] += 1
             }
         }
-        for name in ["a subscriber fell behind", "fell behind again during a resync"] {
+        let needed = [
+            "a subscriber fell behind", "fell behind again during a resync", "a connection no longer sighted",
+            "a run restated a connection not sighted",
+        ]
+        for name in needed {
             #expect(reached[name, default: 0] >= 5, "\(name): \(reached[name, default: 0]) of \(Self.seeds.count)")
         }
     }

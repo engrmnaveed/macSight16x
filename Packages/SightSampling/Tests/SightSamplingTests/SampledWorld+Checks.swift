@@ -43,6 +43,7 @@ extension SampledWorld {
         if plain.keptForUnreadHolder > 0 {
             cases.insert("a connection kept for a holder that could not be read")
         }
+        cases.formUnion(plain.cases)
     }
 
     static func sameEvents<Event: Equatable>(_ actual: [Event], _ expected: [Event]) -> Bool {
@@ -205,6 +206,23 @@ extension SampledWorld {
         }
     }
 
+    /// A connection event reports its look's moment, but for the update of a connection no longer sighted, whose last
+    /// real sighting came before the look that could not tell; and every record says whether it is sighted.
+    mutating func checkMoment(of event: ConnectionEvent, _ connection: ObservedConnection, at moment: Date) {
+        let place = "seed \(seed), look \(looks)"
+        let time = connection.end?.time ?? connection.lastSeen
+        if case .updated = event, connection.sighted == false {
+            if time >= moment {
+                mismatches.append("\(place): a connection no longer sighted, last seen at or after its look")
+            }
+        } else if time != moment {
+            mismatches.append("\(place): a connection event not at its look's moment")
+        }
+        if connection.sighted == nil {
+            mismatches.append("\(place): a sampled connection that does not say whether it is sighted")
+        }
+    }
+
     mutating func checkConnectionEvent(_ event: ConnectionEvent, at moment: Date) {
         let place = "seed \(seed), look \(looks)"
         switch event {
@@ -212,13 +230,10 @@ extension SampledWorld {
             if gap.to != moment {
                 mismatches.append("\(place): a connection gap that does not end at its look")
             }
-        case .resynchronized, .updated:
-            mismatches.append("\(place): an update or a marker from the provider's own pass")
-        case let .appeared(connection), let .ended(connection):
-            let time = connection.end?.time ?? connection.lastSeen
-            if time != moment {
-                mismatches.append("\(place): a connection event not at its look's moment")
-            }
+        case .resynchronized:
+            mismatches.append("\(place): a marker from the provider's own pass")
+        case let .appeared(connection), let .updated(connection), let .ended(connection):
+            checkMoment(of: event, connection, at: moment)
             if case .ended = event {
                 cases.insert("connection ended between looks")
             }
