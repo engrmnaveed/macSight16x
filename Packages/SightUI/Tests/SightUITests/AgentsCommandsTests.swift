@@ -106,6 +106,41 @@ struct AgentsCommandsTests {
         }
     }
 
+    /// Whether the row surface a view makes was given a way to open: found in the view's value by reflection.
+    static func surfaceOpens(_ value: Any, depth: Int = 0) -> Bool? {
+        guard depth < 60 else { return nil }
+        if String(reflecting: type(of: value)).hasPrefix("SightUI.AgentsRowSurface<") {
+            let open = Mirror(reflecting: value).children.first { $0.label == "open" }
+            return open.map { Mirror(reflecting: $0.value).children.count == 1 }
+        }
+        for child in Mirror(reflecting: value).children {
+            if let found = surfaceOpens(child.value, depth: depth + 1) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// A compact row opens by the rule of a full row (the lead's ruling G5): with `open` an agent's and a bot's rows
+    /// are buttons, without it none is, and a possible agent's never is, compact or full.
+    @Test func `a compact row and a full row are buttons only with open, and a possible agent's never`() {
+        let with = AgentsActions(open: { _ in })
+        let rows = [AgentsSamples.claudeCode, AgentsSamples.openClaw, AgentsSamples.aider]
+        let expected = [true, true, false]
+        for (row, opens) in zip(rows, expected) {
+            let compact = AgentsCrowdRowView(row: row, place: 0, actions: with).body
+            #expect(Self.surfaceOpens(compact) == opens, "a compact row of kind \(row.kind), with open")
+            #expect(Self.surfaceOpens(AgentsCrowdRowView(row: row, place: 0, actions: .none).body) == false)
+        }
+        let variant = AgentsLayout.Variant(hasScope: false, hasSparkline: false, hasPause: false)
+        let full = AgentRowView(row: AgentsSamples.claudeCode, place: 0, variant: variant, actions: with).body
+        #expect(Self.surfaceOpens(full) == true)
+        let none = AgentRowView(row: AgentsSamples.claudeCode, place: 0, variant: variant, actions: .none).body
+        #expect(Self.surfaceOpens(none) == false)
+        let possible = AgentPossibleRowView(row: AgentsSamples.aider, place: 0, actions: with).body
+        #expect(Self.surfaceOpens(possible) == false)
+    }
+
     // MARK: What VoiceOver is told
 
     /// Four Pause buttons are told apart by their rows' names in the rotor, and a name that reads as something else

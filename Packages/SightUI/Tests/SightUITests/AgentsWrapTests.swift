@@ -91,6 +91,8 @@ struct AgentsWrapTests {
             #expect(abs(row.height - expected) <= 0.5)
             #expect(row.height > SightSize.sizeRow2, "taller than 44, with the second line")
         }
+        // The name's 18, the state's two lines of 14, and `space-1` above and below: 54 (views.md §14.4).
+        expectRect(rects, "row.0", height: 54)
         // A name is cut, not wrapped: its line stays one line.
         let name = try #require(rects["row.0.name"])
         #expect(name.height <= TypeStyle.bodyStrong.lineHeight + 0.5)
