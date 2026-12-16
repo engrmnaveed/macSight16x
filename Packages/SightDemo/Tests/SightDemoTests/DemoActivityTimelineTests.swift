@@ -6,8 +6,9 @@ import SightCore
 import SightExplain
 import Testing
 
-/// The sample day's 1× timeline at 10:02, as the timeline reads demo mode's inputs before the sample day is reshaped
-/// to read as the copy guide's (M2-11's third piece). It is pinned whole, so that a change to the inputs, the grouper
+/// The sample day's 1× timeline at 10:02, as the timeline reads demo mode's inputs, now that the day is reshaped so
+/// that the copy guide's rows are among its lines in the guide's order (M2-11's third piece; `ActivityDemoTests` in
+/// `SightPresentation` checks them through the feed). It is pinned whole, so that a change to the inputs, the grouper
 /// or the words shows here, line by line, and is made knowingly.
 struct DemoActivityTimelineTests {
     /// A line as the timeline gives it: its clock time and its sentence, in the styled reading.
