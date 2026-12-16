@@ -55,8 +55,10 @@ extension ActivityDetail {
         self.init(
             sentence: sentence,
             who: ActivityCellText(fields.who),
+            account: fields.account.map { ActivityCellText($0) },
             tool: fields.tool.map { ActivityCellText($0) },
             host: fields.host.map { ActivityCellText($0, style: .data) },
+            port: fields.port,
             firstSeen: fields.firstSeen.text
         )
     }
