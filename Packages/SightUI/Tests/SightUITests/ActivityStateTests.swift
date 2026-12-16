@@ -152,11 +152,14 @@ struct ActivityStateTests {
             Case(state(.unavailable, depth: .inspect), .none, false, false),
             Case(state(.timeline(Self.timeline(few))), .lines, false, true),
             Case(state(.timeline(Self.timeline(four))), .lines, false, false),
-            Case(state(.timeline(Self.timeline(four)), filter: .new), .lines, false, true),
+            // Under a chip that filters, the sentence would be said of part of the day: never.
+            Case(state(.timeline(Self.timeline(four)), filter: .new), .lines, false, false),
+            // A chip that keeps no line gives way to All, so the whole day is shown.
             Case(state(.timeline(Self.timeline(few)), filter: .new), .lines, false, true),
             Case(state(.timeline(Self.timeline(lastNight))), .lines, false, false),
             Case(state(.timeline(Self.timeline(few, offline: true))), .lines, true, true),
-            Case(state(.timeline(Self.timeline([], gaps: ActivitySamples.gaps))), .lines, false, true),
+            // Beside a gap, which says Sight may not have seen everything: never.
+            Case(state(.timeline(Self.timeline([], gaps: ActivitySamples.gaps))), .lines, false, false),
             Case(state(.timeline(ActivitySamples.timeline)), .lines, false, false),
         ]
         for (index, item) in cases.enumerated() {
@@ -173,7 +176,9 @@ struct ActivityStateTests {
         let from = Self.now.addingTimeInterval(-397 * 60)
         let to = Self.now.addingTimeInterval(-141 * 60)
         let words = try GapReason.allCases.map { reason in
-            try ActivityGapLine(#require(ObservationGap(from: from, to: to, reason: reason)), formatter: Self.formatter)
+            try ActivityGapLine(
+                #require(ObservationGap(from: from, to: to, reason: reason)), now: Self.now, formatter: Self.formatter
+            )
         }
         #expect(words.map(\.text) == [
             "Sight wasn't running from 3:25\u{202F}AM to 7:41\u{202F}AM.",

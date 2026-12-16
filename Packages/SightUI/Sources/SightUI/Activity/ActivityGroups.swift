@@ -53,19 +53,26 @@ struct ActivityGroup: Hashable, Identifiable {
         }
     }
 
-    /// The count the header shows and reads: "12 events".
+    /// How many lines the group holds. A gap is not counted: it is not an event, and the chips count lines alone.
+    var lineCount: Int {
+        entries.count(where: \.isLine)
+    }
+
+    /// The count the header shows and reads: "12 events", its lines alone.
     func count(formatter: SightFormatter) -> String {
-        ActivityText.events(formatter.count(entries.count), isOne: entries.count == 1)
+        let lines = lineCount
+        return ActivityText.events(formatter.count(lines), isOne: lines == 1)
     }
 }
 
 /// How the timeline's entries fall into groups (the lead's ruling D9 on M2-11): by day, today split into "Just now",
-/// the last 10 minutes, and "Earlier today"; a day of more than 200 entries is split into its hours instead.
+/// the last 10 minutes, and "Earlier today"; a day of more than 200 lines is split into its hours instead. Lines are
+/// counted as the headers and the chips count them: a gap is not one.
 enum ActivityGroups {
     /// How long "Just now" lasts: 10 minutes (ruling D9, a proposal for the owner).
     static let justNow: TimeInterval = 10 * 60
 
-    /// A day with more entries than this is grouped by hour (ruling D9; F2, Very much).
+    /// A day with more lines than this is grouped by hour (ruling D9; F2, Very much).
     static let hourlyAbove = 200
 
     /// The groups of entries given newest first, seen from `now`, in the formatter's calendar. An entry dated after
@@ -82,7 +89,7 @@ enum ActivityGroups {
             }
         }
         return days.flatMap { day, entries in
-            if entries.count > hourlyAbove {
+            if entries.count(where: \.isLine) > hourlyAbove {
                 return hours(entries, day: day == today ? nil : day, now: now, calendar: calendar)
             }
             guard day == today else {

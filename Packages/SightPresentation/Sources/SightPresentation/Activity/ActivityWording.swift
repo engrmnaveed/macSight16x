@@ -10,7 +10,7 @@ import SightUI
 /// **Grouping.** One grouper for the feed's life: each read applies only the changes not applied before
 /// (`BurstGrouper.apply`), then the watermark, and keeps the bursts that closed; the bursts still open come from the
 /// grouper each time. The gaps of the connection stream among the inputs become lines of their own
-/// (`ActivityGapLine`), each made once.
+/// (`ActivityGapLine`) once they have ended, each made once while its words read the same (`GapWords`).
 ///
 /// **Wording, once per burst.** The bursts are split into runs that one line can never join across: a subject's bursts
 /// (its actor and session) in the order of their first sightings, a run going on while a burst's first sighting is no
@@ -34,11 +34,29 @@ actor ActivityWording {
     private var watermark: Watermark?
     private var cache: [RunKey: WordedRun] = [:]
     private var gapLines: [ObservationGap: ActivityGapLine] = [:]
+    private var gapWords: GapWords?
 
     /// One read: the timeline, and how many bursts were worded for it.
     struct Read: Sendable {
         let timeline: ActivityTimeline
         let worded: Int
+    }
+
+    /// What a gap line's words hang on besides the gap: the day they are read on, from which an earlier start's day is
+    /// named ("yesterday"), and the formatter's time zone and calendar, which follow the Mac's settings while Sight
+    /// runs. While these stay the same, a gap's line is made once; when one changes, every gap's line is made again.
+    struct GapWords: Hashable {
+        let day: Date
+        let timeZone: String
+        let calendar: Calendar.Identifier
+        let calendarTimeZone: String
+
+        init(at moment: Date, formatter: SightFormatter) {
+            day = formatter.calendar.startOfDay(for: moment)
+            timeZone = formatter.timeZone.identifier
+            calendar = formatter.calendar.identifier
+            calendarTimeZone = formatter.calendar.timeZone.identifier
+        }
     }
 
     /// A part of a run at a depth.
@@ -118,13 +136,18 @@ actor ActivityWording {
         return (settled.isEmpty ? [] : [settled]) + run.filter(readsAgainstTime).map { [$0] }
     }
 
-    /// The lines of the gaps that started by `moment`, newest first, each made once.
+    /// The lines of the gaps that ended by `moment`, newest first, each made once while its words would read the same
+    /// (`GapWords`). A gap that ends after `moment` is not drawn yet: its line is worded in the past, and placed at its
+    /// end, which would sit ahead of now.
     private func gapLines(_ gaps: [ObservationGap], through moment: Date) -> [ActivityGapLine] {
+        let words = GapWords(at: moment, formatter: context.formatter)
+        let kept = words == gapWords ? gapLines : [:]
         var made: [ObservationGap: ActivityGapLine] = [:]
-        for gap in gaps where gap.from <= moment {
-            made[gap] = gapLines[gap] ?? ActivityGapLine(gap, formatter: context.formatter)
+        for gap in gaps where gap.to <= moment {
+            made[gap] = kept[gap] ?? ActivityGapLine(gap, now: moment, formatter: context.formatter)
         }
         gapLines = made
+        gapWords = words
         return made.values.sorted { ($0.time, $0.gap.from) > ($1.time, $1.gap.from) }
     }
 

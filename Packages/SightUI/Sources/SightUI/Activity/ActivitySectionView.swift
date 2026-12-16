@@ -106,10 +106,16 @@ struct ActivityChips: View {
     /// The chip shown as chosen: the one in force, so a chip that keeps no line never shows as chosen.
     private func shown(_ counts: [ActivityFilter: Int]?) -> Binding<ActivityFilter> {
         Binding {
-            counts.map(selection.inForce) ?? selection
+            Self.chosen(selection, counts: counts)
         } set: { filter in
             selection = filter
         }
+    }
+
+    /// The chip drawn as chosen for the one the person chose: the one in force once there are counts, so a chip that
+    /// keeps no line gives way to All; before the first page, the one chosen.
+    static func chosen(_ selection: ActivityFilter, counts: [ActivityFilter: Int]?) -> ActivityFilter {
+        counts.map(selection.inForce) ?? selection
     }
 }
 
