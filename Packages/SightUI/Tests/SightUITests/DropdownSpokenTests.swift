@@ -176,7 +176,8 @@ struct DropdownSpokenTests {
         #expect(power(999.95, nil).value == "no valid reading")
         #expect(power(.nan, nil).value == "no valid reading")
         #expect(DropdownText.rowSpoken("14.2 watts", share: "50%", of: .power) == "14.2 watts")
-        #expect(DropdownText.rowSpoken("6.0 megabytes per second", share: "25%", of: .disk) == "6.0 megabytes per second")
+        let rate = "6.0 megabytes per second"
+        #expect(DropdownText.rowSpoken(rate, share: "25%", of: .disk) == rate)
     }
 
     /// What the two new lists are grouped and ranked by, beside "Top users": shown as written, read as written.

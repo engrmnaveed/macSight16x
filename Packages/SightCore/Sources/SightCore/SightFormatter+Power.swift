@@ -19,16 +19,24 @@ public extension SightFormatter {
     /// placeholder (copy guide §7, proposed).
     func watts(_ value: Double) -> String {
         guard let tenths = tenthsOfWatt(value) else { return Self.placeholder }
-        if value == 0 { return "\(count(0)) W" }
-        if tenths < 1 { return "<\(oneDecimal(tenths: 1)) W" }
+        if value == 0 {
+            return "\(count(0)) W"
+        }
+        if tenths < 1 {
+            return "<\(oneDecimal(tenths: 1)) W"
+        }
         return "\(oneDecimal(tenths: tenths)) W"
     }
 
     /// `watts(_:)` as VoiceOver reads it: "14.2 watts", and "<0.1 W" in words, "less than 0.1 watts".
     func spokenWatts(_ value: Double) -> String {
         guard let tenths = tenthsOfWatt(value) else { return Self.placeholder }
-        if value == 0 { return "\(count(0)) watts" }
-        if tenths < 1 { return "less than \(oneDecimal(tenths: 1)) watts" }
+        if value == 0 {
+            return "\(count(0)) watts"
+        }
+        if tenths < 1 {
+            return "less than \(oneDecimal(tenths: 1)) watts"
+        }
         return "\(oneDecimal(tenths: tenths)) watts"
     }
 }
