@@ -7,18 +7,16 @@ import SightNet
 @testable import SightPolicy
 import Testing
 
-/// What is left of the string pool for the policy and the registry beside a knowledge base at its limit (M3-22 part a).
-///
-/// The knowledge base's reader bounds its own share, 704 KiB of the 1 MiB pool, and only that. A policy and a registry
-/// that were each accepted can still be too much together beside it, and the compile is then refused for the pool and
-/// loses every pause with it (policy-engine §8.3, §8.7). Giving each input a share, so that inputs that were each
-/// accepted always fit, is the next part's (the pool's budget by input); these tests state the wanted result, that the
-/// compile succeeds and the table carries every pause, as known issues. When the next part makes them pass, the
-/// markers come off.
-@Suite("Destination classes: what the pool leaves the policy and the registry")
+/// The data files' shares of the string pool (M3-22): the knowledge base's reader bounds its share at 480 KiB and the
+/// registry's reader its own at 32 KiB, each counted as the pool counts its strings, so a policy beside both at their
+/// limits keeps every pause. The two cases the review of the first part found are held here: a large registry, which
+/// the registry's reader now refuses, restated at the registry's limit; and a policy of 6,000 long names, which now
+/// fits as it is. The policy's own share, checked where the app saves it, is the next part's.
+@Suite("The pool's budget: the data files' shares")
 struct DestinationClassesPoolShareTests {
-    /// A registry the registry's reader accepts, of `agents` agents with `hosts` model hosts of `hostBytes` bytes each.
-    static func registry(agents: Int, hosts: Int, hostBytes: Int) throws -> AgentRegistry {
+    /// A registry the registry's reader reads or refuses, of `agents` agents with `hosts` model hosts of `hostBytes`
+    /// bytes each: the review's shape.
+    static func registry(agents: Int, hosts: Int, hostBytes: Int) throws(RegistryRefusal) -> AgentRegistry {
         let entries = (0 ..< agents).map { number -> String in
             let names = (0 ..< hosts)
                 .map { "\"" + KnowledgeBaseLimitFile.name("h\(number)x\($0)", length: hostBytes) + "\"" }
@@ -48,28 +46,47 @@ struct DestinationClassesPoolShareTests {
         )
     }
 
-    @Test func `a large registry and the stated large policy beside a knowledge base at the limit keep every pause`()
+    @Test func `the review's large registry is refused by the registry's reader, at its ninth entry`() throws {
+        // 58 agents of 16 model hosts of 240 bytes: 225,668 bytes of the pool, which the reader no longer accepts.
+        #expect(throws: RegistryRefusal.tooCostlyForTable) { try Self.registry(agents: 58, hosts: 16, hostBytes: 240) }
+        // Each agent costs its key, 18 bytes, and 16 hosts of 242: eight of them fit in 32 KiB, and a ninth does not.
+        let eight = try Self.registry(agents: 8, hosts: 16, hostBytes: 240)
+        #expect(eight.tablePoolBytes == 8 * (18 + 16 * 242))
+        #expect(throws: RegistryRefusal.tooCostlyForTable) { try Self.registry(agents: 9, hosts: 16, hostBytes: 240) }
+    }
+
+    @Test func `a registry at its share and the large policy beside a knowledge base at its share keep every pause`()
         throws
     {
-        // 58 agents of 16 model hosts of 240 bytes: a registry its reader accepts, with the stated large policy.
-        let registry = try Self.registry(agents: 58, hosts: 16, hostBytes: 240)
+        // Agents on the Coding agent preset with the longest keys and hosts, filled to the registry's share exactly.
+        let entries = RegistryLimitFile.agents(costing: RegistryLimits.tablePoolBytes)
+        let registry = try RegistryLimitFile.registry(entries)
+        #expect(registry.tablePoolBytes == RegistryLimits.tablePoolBytes)
+        // Alone, it puts exactly that into the pool, and the preset's three categories.
+        let alone = try Self.compiler(registry: registry, knowledgeBase: nil).compile(CompileCase.policy())
+        #expect(alone.count(.strings) == RegistryLimits.tablePoolBytes + RegistryLimitFile.codingAgentPresetBytes)
+
         let large = TableCostTests.Large()
         let file = KnowledgeBaseLimitFile(KnowledgeBaseLimitFile.mostShortest)
         #expect(file.poolBytes == DestinationLimits.tablePoolBytes)
-        // Each alone compiles: it is the two together that do not fit.
-        let without = try Self.compiler(registry: registry, knowledgeBase: nil)
-        let table = try without.compile(large.policy, sessions: large.sessions, history: large.history)
-        #expect(table.paused.count == 4)
         let compiler = try Self.compiler(registry: registry, knowledgeBase: file.bytes)
-        withKnownIssue("The pool has no share for the registry yet: this compile is refused for the pool") {
-            let table = try compiler.compile(large.policy, sessions: large.sessions, history: large.history)
-            #expect(table.paused.count == 4)
-        }
+        let without = try compiler.compile(large.policy)
+        #expect(without.paused.count == 4)
+        let table = try compiler.compile(large.policy, sessions: large.sessions, history: large.history)
+        #expect(table.paused.count == large.policy.paused.actors.count)
+        #expect(table.paused.count == 4)
+        #expect(table.count(.strings) <= TableSection.strings.maximumCount)
+        #expect(table.encodedByteCount <= TableLimits.totalBytes)
+        print(
+            "M3-22 registry at its share: \(entries.count) agents; with a knowledge base at its share and the large",
+            "policy \(without.count(.strings)) bytes of pool; left for history",
+            "\(TableSection.strings.maximumCount - without.count(.strings)) bytes; with history",
+            "\(table.count(.strings)) bytes"
+        )
     }
 
-    @Test func `a policy of 6,000 long names beside a knowledge base at the limit keeps its pause`() throws {
-        // An empty registry and one scope whose Never list has 6,000 domains of 68 bytes: 420,015 bytes of pool alone,
-        // more than the 327,680 left beside a knowledge base at the limit.
+    @Test func `a policy of 6,000 long names beside a knowledge base at its share keeps its pause`() throws {
+        // An empty registry and one scope whose Never list has 6,000 domains of 68 bytes: 420,015 bytes of pool alone.
         let domains = (0 ..< 6000).map {
             ScopeEntry(.domain(Fixture.domain(KnowledgeBaseLimitFile.name("n\($0)", length: 68))))
         }
@@ -82,7 +99,7 @@ struct DestinationClassesPoolShareTests {
         #expect(alone.paused.count == 1)
         #expect(alone.count(.strings) > TableSection.strings.maximumCount - DestinationLimits.tablePoolBytes)
         let compiler = try Self.compiler(registry: TableFixture.emptyRegistry, knowledgeBase: file.bytes)
-        withKnownIssue("The pool has no share for the policy yet: this compile is refused for the pool") {
+        withKnownIssue("The knowledge base's share is still 704 KiB: this compile is refused for the pool") {
             let table = try compiler.compile(policy)
             #expect(table.paused.count == 1)
         }

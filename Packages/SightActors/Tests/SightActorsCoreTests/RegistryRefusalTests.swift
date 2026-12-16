@@ -365,11 +365,12 @@ struct RegistryRefusalTests {
     @Test func `every refusal a file can get is reached by a case`() {
         let reached = Set((FaultCases.schema + FaultCases.file + FaultCases.placeholder + FaultCases.entry
                 + FaultCases.rule + FaultCases.repeated).map(\.refusal))
-        // The rest are reached in the structural pass's tests, the limits and the path and host rules.
+        // The rest are reached in the structural pass's tests, the limits, the path and host rules and the cost to
+        // the table's pool (`RegistryTablePoolTests`).
         let elsewhere: Set<RegistryRefusal> = [
             .tooLarge, .notUTF8, .notJSON, .nestedTooDeep, .duplicateKey, .tooManyMembers, .textTooLong,
-            .tooManyEntries, .badRuleCount, .badPath, .systemFolder, .sharedFolder, .interpreter, .badHost,
-            .tooManyHosts,
+            .tooManyEntries, .tooCostlyForTable, .badRuleCount, .badPath, .systemFolder, .sharedFolder, .interpreter,
+            .badHost, .tooManyHosts,
         ]
 
         #expect(reached.union(elsewhere) == Set(RegistryRefusal.allCases))
