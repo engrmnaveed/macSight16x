@@ -3,19 +3,22 @@
 import Foundation
 import NetworkExtension
 
-/// Spike S1's content filter. It watches every flow and allows every one: it has no code path that can stop a flow
-/// (WatchVerdict.swift, Scripts/check-watch-only).
+/// Spike S1's content filter. It watches every flow and lets every one go: it has no code path that can stop a flow
+/// (WatchVerdict.swift, DataVerdicts.swift, Scripts/check-watch-only).
 ///
 /// `handleNewFlow` reads the flow's facts and its tokens' pids and pid versions (`FlowReading`), looks its processes up
-/// in the flow-time cache under the `state` lock, queueing those it does not know, takes the lock again to count the
-/// flow, and allows it with a report at its close. It does no I/O, does not log, and keeps nothing of the flow but
+/// in the flow-time cache under the `state` lock, queueing those it does not know, reads the data mode in force under
+/// its own lock, takes the `state` lock again to count the flow, and lets it go with a report at its close: allowed
+/// outright, or, in a data mode and its scope, with its data shown to the filter (`DataVerdicts.newFlow`). It does no
+/// I/O, does not log, and keeps nothing of the flow but
 /// numbers, cases and buckets. It asks the kernel nothing about a process and makes no Dispatch call (rulings K1, K2):
 /// Apple's published source shows that a pid-based `proc_*` call can wait, without interruption, for an exec that is
 /// itself waiting for a path lookup to end, and that waking an idle queue makes a system call that allocates in the
 /// kernel. The background reader takes the queue from a timer, every `BackgroundWork.readerIntervalMs` milliseconds.
 /// That reader and everything else (the pass once a second, the summary in the unified log, the write probe, the XPC
 /// service) run off the hot path, on `FilterCore.queue`.
-/// The filter asks for no data, so the data callbacks are never called; if they were, they would allow the flow.
+/// With no data mode the filter asks for no data, so the data callbacks are not called; with one, they count and pass
+/// every byte they are shown (below).
 final class FilterDataProvider: NEFilterDataProvider {
     private let core = FilterCore()
     private var timers: [any DispatchSourceTimer] = []
@@ -90,11 +93,16 @@ final class FilterDataProvider: NEFilterDataProvider {
         defer { core.newFlowCalls.end() }
         var facts = FlowReading.facts(of: flow)
         facts.identity = core.identify(facts, began: began)
-        switch WatchRule.verdict(for: facts) {
+        switch WatchRule.verdict(for: facts, in: core.modeNow()) {
         case .allow:
             let verdict = NEFilterNewFlowVerdict.allow()
             verdict.shouldReport = true
-            core.recordNewFlow(facts, inFlight: inFlight, began: began)
+            core.recordNewFlow(facts, inFlight: inFlight, began: began, watched: false)
+            return verdict
+        case let .watchData(plan):
+            let verdict = DataVerdicts.newFlow(watching: plan)
+            verdict.shouldReport = true
+            core.recordNewFlow(facts, inFlight: inFlight, began: began, watched: true)
             return verdict
         }
     }
@@ -127,31 +135,39 @@ final class FilterDataProvider: NEFilterDataProvider {
         }
     }
 
-    // The filter asks for no data, so the system should never call these. If it does, they count the call, read no
-    // byte, and allow the flow.
+    // The data callbacks, called only for the flows a data mode watched. Each takes the flow's identifier and the
+    // chunk's length, never a byte of it: under the `state` lock, one lookup in the flow table and counts, with the
+    // answer of the mode in force (`FilterState.recordData`). Every verdict comes from the one helper,
+    // `DataVerdicts`: every byte shown passed with the next asked for, or the rest of the flow allowed.
 
     override func handleInboundData(
-        from _: NEFilterFlow, readBytesStartOffset _: Int, readBytes _: Data
+        from flow: NEFilterFlow, readBytesStartOffset _: Int, readBytes: Data
     ) -> NEFilterDataVerdict {
-        core.countDataCallback()
-        return .allow()
+        let began = uptimeNanoseconds()
+        let key = FlowKey(uuid: flow.identifier.uuid)
+        let step = core.recordData(.inbound, key: key, shown: readBytes.count, began: began)
+        return DataVerdicts.chunk(readBytes, step)
     }
 
     override func handleOutboundData(
-        from _: NEFilterFlow, readBytesStartOffset _: Int, readBytes _: Data
+        from flow: NEFilterFlow, readBytesStartOffset _: Int, readBytes: Data
     ) -> NEFilterDataVerdict {
-        core.countDataCallback()
-        return .allow()
+        let began = uptimeNanoseconds()
+        let key = FlowKey(uuid: flow.identifier.uuid)
+        let step = core.recordData(.outbound, key: key, shown: readBytes.count, began: began)
+        return DataVerdicts.chunk(readBytes, step)
     }
 
-    override func handleInboundDataComplete(for _: NEFilterFlow) -> NEFilterDataVerdict {
-        core.countDataCallback()
-        return .allow()
+    override func handleInboundDataComplete(for flow: NEFilterFlow) -> NEFilterDataVerdict {
+        let began = uptimeNanoseconds()
+        _ = core.recordData(.inboundComplete, key: FlowKey(uuid: flow.identifier.uuid), shown: 0, began: began)
+        return DataVerdicts.allowRest()
     }
 
-    override func handleOutboundDataComplete(for _: NEFilterFlow) -> NEFilterDataVerdict {
-        core.countDataCallback()
-        return .allow()
+    override func handleOutboundDataComplete(for flow: NEFilterFlow) -> NEFilterDataVerdict {
+        let began = uptimeNanoseconds()
+        _ = core.recordData(.outboundComplete, key: FlowKey(uuid: flow.identifier.uuid), shown: 0, began: began)
+        return DataVerdicts.allowRest()
     }
 }
 

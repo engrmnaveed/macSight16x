@@ -13,6 +13,9 @@ struct FlowTable: Sendable {
     struct Entry: Sendable, Equatable {
         var port: PortClass
         var transport: Transport
+        /// The bucket the flow-time cache gave the flow (`FilterState.bucketAtFlowTime`), or `nil` when it did not
+        /// know the flow's process then. The data callbacks count a chunk's bytes under it.
+        var bucket: PathBucket?
     }
 
     private struct Slot: Sendable {
@@ -94,6 +97,11 @@ struct FlowTable: Sendable {
 
     func contains(_ key: FlowKey) -> Bool {
         find(key) != nil
+    }
+
+    /// What the table keeps of a flow it holds, or `nil`. Touches at most `probeLimit + 1` slots and changes nothing.
+    func entry(for key: FlowKey) -> Entry? {
+        find(key).map { slots[$0].entry }
     }
 
     /// Removes a flow and gives back what the table kept of it, or `nil` when it held no such flow.

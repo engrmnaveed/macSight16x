@@ -30,20 +30,21 @@ struct ModeStateTests {
         let accepted = state.set(mode, scope: .allFlows, now: Self.start)
         #expect(accepted)
         let set = ModeInForce(mode: mode, scope: .allFlows)
-        let table: [(now: UInt64, inForce: Bool, left: UInt64)] = [
-            (0, false, 0),
-            (Self.start - 1, false, 0),
-            (Self.start, true, Self.lifetime),
-            (Self.start + 1, true, Self.lifetime - 1),
-            (Self.start + Self.lifetime / 2, true, Self.lifetime / 2),
-            (Self.start + Self.lifetime - 1, true, 1),
-            (Self.start + Self.lifetime, false, 0),
-            (Self.start + Self.lifetime + 1, false, 0),
-            (Self.start + 100 * Self.lifetime, false, 0),
-            (UInt64.max, false, 0),
+        // Each moment, and the time the mode has left then: none when it is not in force.
+        let table: [(now: UInt64, left: UInt64)] = [
+            (0, 0),
+            (Self.start - 1, 0),
+            (Self.start, Self.lifetime),
+            (Self.start + 1, Self.lifetime - 1),
+            (Self.start + Self.lifetime / 2, Self.lifetime / 2),
+            (Self.start + Self.lifetime - 1, 1),
+            (Self.start + Self.lifetime, 0),
+            (Self.start + Self.lifetime + 1, 0),
+            (Self.start + 100 * Self.lifetime, 0),
+            (UInt64.max, 0),
         ]
         for row in table {
-            #expect(state.current(now: row.now) == (row.inForce ? set : .off), "at \(row.now)")
+            #expect(state.current(now: row.now) == (row.left > 0 ? set : .off), "at \(row.now)")
             #expect(state.remaining(now: row.now) == row.left, "at \(row.now)")
         }
         #expect(state.accepted == 1)
@@ -99,7 +100,7 @@ struct ModeStateTests {
         ]
         #expect(Set(expected.keys) == Set(DataMode.allCases))
         for mode in DataMode.allCases {
-            #expect(mode.plan == expected[mode] ?? nil, "\(mode)")
+            #expect(mode.plan == expected[mode], "\(mode)")
             if let plan = mode.plan {
                 #expect(DataDirection.allCases.contains { plan.peek($0) != nil }, "\(mode)")
             }

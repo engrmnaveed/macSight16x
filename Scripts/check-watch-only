@@ -46,7 +46,7 @@ What this check is. It has two parts, and they are not alike.
      too (the Swift sources, Info.plist and Package.swift), but only ever to refuse them, never to vouch for them.
 
      A pin is updated only in a change that had the full independent review docs/decisions.md #79 asks for. Four
-     things can be changed together in one change: the file, its SHA-256 here, for one of the three files with an
+     things can be changed together in one change: the file, its SHA-256 here, for one of the four files with an
      exception (EXCEPTIONS) the clean fixture's copy of it, and LISTS_SHA256 when a list changes with them. Nothing but
      that review stops them: the self-test cannot tell them from a reviewed update. An entry added to EXCEPTIONS, or any
      other edit to this check, is the same case. .github/CODEOWNERS names who must read them.
@@ -79,13 +79,14 @@ compiles, so that the host, the tests and the lab tool may wait, end and write i
             or Objective-C spells it: drop, pause, delay, needRules, remediate and every name that starts with it,
             resumeFlow, update (Swift's name for updateFlow:usingVerdict:forDirection:), the packet provider and its
             handler, filterPackets, the encrypted-DNS setting, the other Network Extension providers, and the names
-            that ask for a flow's data
+            that ask for a flow's data, which only the one data helper may name (Filter/DataVerdicts.swift, by its
+            exception)
   dynamic   the names of some ways to reach one of those without naming it: a selector, class or key from a string
             (NSExpression and some key-value coding names among them), perform, the Objective-C runtime, loading code,
             unarchiving, unsafe casts and loads; the label `rawValue` followed by spaces and a colon anywhere but in a
             declaration (a comment between the label and its colon is not seen); an initializer of a Network Extension
-            type used as a value (`NEFilterAction.init`), a verdict class built with its own initializer, and a type
-            alias
+            type used as a value (`NEFilterAction.init`), a verdict class built with its own initializer (but the
+            one data helper's, by its exception), and a type alias
   hold      in Filter/ and Shared/: some ways to hang or end the filter: exit, abort, fatalError, kill, sleeping, a
             semaphore or a condition
   forge     in Filter/ and Shared/: some ways to write a value's bytes, rebind memory or turn a reference into a raw
@@ -155,8 +156,10 @@ generated S1Filter.xcodeproj) is skipped at the top only, and anywhere else such
 files in deeper folders included. README.md, prove-guard and test-build are neither pinned nor read.
 
 Exceptions (EXCEPTIONS) let a pinned file break a rule it must break to do its work: the flow key, the audit token and
-the sandbox probe write into memory the spike owns. An exception holds only for a pinned file, so only a reviewed
-change can use it, and the self-test takes each away and expects a finding.
+the sandbox probe write into memory the spike owns (writes), and the one data helper, Filter/DataVerdicts.swift, names
+the verdicts about a flow's data and builds the one that passes a chunk with its initializer (verdict and dynamic,
+whole, for that file alone). An exception holds only for a pinned file, so only a reviewed change can use it, and the
+self-test takes each away and expects a finding. Within the file, its pin, not the tripwire, holds what it says.
 
 Before anything is scanned, the check tests itself (self_test): Python must run in isolated mode, with neither the
 check's folder nor the folder it is run from on the module search path (isolation_problems); the comparison of the
@@ -270,6 +273,7 @@ CONFIG_PINS = (
 FLOW_FACTS = "Shared/FlowFacts.swift"
 PROCESS_READING = "Shared/ProcessReading.swift"
 SANDBOX_PROBE = "Shared/SandboxProbe.swift"
+DATA_VERDICTS = "Filter/DataVerdicts.swift"
 
 # Every file the filter's target compiles, of any kind, the spike's Package.swift, project.yml and build script, and
 # the repository's files that project.yml names (CONFIG_PINS), pinned whole: the SHA-256 of its bytes, and what it may
@@ -311,20 +315,27 @@ AUDITED = {
         "prove-guard, the tests and the lab tool's build, generates the project from project.yml and builds it, "
         "compile-only or signed, answers what the built app must be, and prints only its own lines",
     ),
+    DATA_VERDICTS: (
+        "c019cad29eeae11f6c427702a984c3bb773a16bfdf807699314620a4a6386f9e",
+        "the one helper that builds a verdict about a flow's data (ruling K3; its exceptions: verdict, dynamic): a "
+        "new flow's data verdict from a plan, a chunk passed whole (every byte shown) with a fixed peek of at most "
+        "1 MiB, and the rest of a flow allowed; nothing else, and no byte read",
+    ),
     "Filter/ControlListener.swift": (
         "f5e63c4d0dbd5c8020759ad88e15394dd5911fb1606fbdadaa743f430035c45a",
         "the filter's XPC listener: holds every connection to the peer requirement, and answers the host's three "
         "calls (a snapshot, a reset, a mark) of the protocol's version only",
     ),
     "Filter/FilterCore.swift": (
-        "db6d43005ea63d6fa48937d2a280980bb5fae8f229742ca5e98ba5b41bc4eb7a",
-        "the filter's state behind its four locks, the work off the hot path (the reader's timer, the pass once a "
-        "second, snapshots), and what the start learned",
+        "469fb86491c7a3702dbfa78d11021d4a301ff6d5e14d5943404975157f490cd3",
+        "the filter's state behind its five locks, the data mode in memory only, the work off the hot path (the "
+        "reader's timer, the pass once a second, snapshots), and what the start learned",
     ),
     "Filter/FilterDataProvider.swift": (
-        "aeb3f9152d1a56a14004924e281548dc7826e6025cd24e241848dc88afa7c9da",
-        "the provider: applies the rules at start, allows every new flow with a report at its close, asks to see no "
-        "data, and allows a flow if a data callback comes",
+        "b4a4e2e9094fd995c3f7eee99b20df845ee652223c660509855baf1b028dba43",
+        "the provider: applies the rules at start, lets every new flow go with a report at its close (allowed, or in "
+        "a data mode watched through the one helper), and has the data callbacks count each chunk by its length and "
+        "answer through the helper alone",
     ),
     "Filter/FilterRules.swift": (
         "cb6955a168f828a60ecd5a05f7b7560e22da1c0a1a527ec7f87244938ee743e3",
@@ -354,16 +365,17 @@ AUDITED = {
         "the XPC protocol between the host and the filter, its version and the snapshot's size limit",
     ),
     "Shared/Counters.swift": (
-        "86d93a078f2143a1105858c6f575fe100a5c54f0b9fb9392f79f972429ac7ca1",
+        "5772f0827d05f938a6b8158d14591f69483bc185697a26a7ec2f493030944a7a",
         "the filter's counts, each a fixed field that wraps rather than traps",
     ),
     "Shared/FilterSnapshot.swift": (
-        "909a1669acff5f011786e9cfff4f0c50012a9a23223888892b7a17658924ecec",
+        "69c1736e3c696a391d4a8a577e789d7dc99e54f5fd0ea4ea50b3afedd586714f",
         "the report the filter hands the host: numbers and fixed cases copied from its state",
     ),
     "Shared/FilterState.swift": (
-        "343c6d89dce30ded293a6d1e490c168262adf77ae1570c56f19a7937b6e27866",
-        "the state behind the lock the hot path takes: the counts, the flow table, the flow-time cache and queue",
+        "b1be68b2f7591db06c219ea065066399917861082cc5059dbe0fb096e2907fb2",
+        "the state behind the lock the hot path takes: the counts, the flow table, the flow-time cache and queue, and "
+        "the data callbacks' counts by length, port class and bucket",
     ),
     "Shared/FlowBatch.swift": (
         "6d0e4a3c6b691c98f6f41bda23fb085c931f702a2ff4f33caf95f7e8f8a57e6e",
@@ -375,8 +387,8 @@ AUDITED = {
         "bytes, copied into two numbers (its exception: writes)",
     ),
     "Shared/FlowTable.swift": (
-        "e0940d9a2bc1e7c0a2662e31e9be71c8c520b9ae4ba4f5ebf98ad0e801d94420",
-        "the fixed table of open flows, so that a close report finds its flow",
+        "4bf795ec623b538993ef518a3b40c82b354ea9b43bc5eae20f4c154e267e0573",
+        "the fixed table of open flows, so that a close report and a data callback find their flow",
     ),
     "Shared/FlowTimeIdentifier.swift": (
         "988c567dc917939365ac11b9d5d632e2e23e50c0a1b6fc0f253719f87ff41e6d",
@@ -443,7 +455,7 @@ AUDITED = {
         "the background reader, the one place the filter reads a process, off the hot path, into the one path buffer",
     ),
     "Shared/ReportSchema.swift": (
-        "4e9672c3d3640abef4ef33d4d4b5babc28fc50ede952edab4dea7510ff584769",
+        "987190b1676cd872d02b369fa2f41651605855ce1809798b7cdaa2be756299fa",
         "what a report is made of: numbers and Booleans, never text",
     ),
     SANDBOX_PROBE: (
@@ -456,16 +468,16 @@ AUDITED = {
         "the class of a process's short name, from fixed text",
     ),
     "Shared/WatchVerdict.swift": (
-        "b96e32ff374c720d20e495e4d29144cd7b01b5cabc17f6926bc7672e3bf08cc9",
-        "the compile-time guard, the one verdict there is (allow), and the answer to a chunk of data: every byte "
-        "shown passed with a fixed peek, or the rest of the flow allowed",
+        "908a6f650693c5783194d6ff36b0c2f47ae1e5919b86ad448dc4bf9804e7d63f",
+        "the compile-time guard, the two verdicts there are (allow, and allow with the data watched in a data mode), "
+        "and the answer to a chunk of data: every byte shown passed with a fixed peek, or the rest of the flow allowed",
     ),
 }
 
 # The rules a pinned file may break to do its work. An exception holds only for a file that is pinned whole, so that
 # only a reviewed change can use it, and each must be needed (the self-test takes it away from the clean fixture's copy
-# and expects a finding). Each writes bytes into a number or a C structure that the spike owns, never into a type of
-# the Network Extension.
+# and expects a finding). The three of Shared/ write bytes into a number or a C structure that the spike owns, never
+# into a type of the Network Extension; the one of Filter/ is the one helper that builds a verdict about a flow's data.
 EXCEPTIONS = {
     # The flow key: the 16 bytes of a flow's identifier, copied into two numbers.
     FLOW_FACTS: {"writes"},
@@ -473,6 +485,11 @@ EXCEPTIONS = {
     PROCESS_READING: {"writes"},
     # The sandbox probe: what it wrote, read back into its own buffer.
     SANDBOX_PROBE: {"writes"},
+    # The one data helper (ruling K3): it names the data verdicts (passBytes, peekBytes, filterDataVerdict and the
+    # peek of each direction: rule verdict) and builds the one that passes a chunk with its initializer
+    # (`NEFilterDataVerdict(`: rule dynamic). The exception is of the two rules, whole, for this file alone: its pin is
+    # what holds the text to the reviewed one, and every other file is refused these names.
+    DATA_VERDICTS: {"verdict", "dynamic"},
 }
 
 # MARK: Names
@@ -847,7 +864,7 @@ SETTING = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)((?:\[[^\]]*\])*)[ \t]*=")
 
 # The SHA-256 of the rules' lists and of the layout (lists_digest): changed only in a change that an independent review
 # has read, so that a name taken out of a list together with its fixture line is noticed.
-LISTS_SHA256 = "f87679db0d4ff43ab26bfa7eaa6e59472b086faceeb8b5a46bf1476fbe02761e"
+LISTS_SHA256 = "fe47e08a4f90ed689bad60fbeb61cb3e0f3259cab4be673bacad4a6d57692771"
 
 MESSAGES = {
     "verdict": "names a verdict, action or provider that can stop or hold a flow, or asks for its data; the filter "
@@ -859,7 +876,8 @@ MESSAGES = {
     "forge": "names a way to write or reinterpret raw memory (a rebind, an unmanaged reference, a stored byte, a "
     "pointee) or makes a value with a bare `.init(`, which could give a value the system never gave; the filter may "
     "not",
-    "writes": "writes into memory outside the three pinned files allowed to (EXCEPTIONS); the filter may not",
+    "writes": "writes into memory outside the three pinned files of Shared/ allowed to (EXCEPTIONS); the filter may "
+    "not",
     "control": "holds a carriage return or another control character, in its bytes, comments and strings included; "
     "the compiler and this check could read the line differently",
     "audited": "is a file of Filter/ or Shared/ that is not as pinned (the SHA-256 of its bytes), a missing one, or "
@@ -1615,7 +1633,7 @@ ALLOWED = "Shared/Allowed.swift"
 HOST = "Host/Host.swift"
 LAB = "Lab/Lab.swift"
 TEST = "Tests/S1SharedTests/Allowed.swift"
-# The three files with an exception, as the clean fixture holds them: copies of the pinned files.
+# The four files with an exception, as the clean fixture holds them: copies of the pinned files.
 EXCEPTED = sorted(EXCEPTIONS)
 # The tries of the check of the old guard, as structure cases: the code each added, written into a file outside the
 # pinned ones of a temporary copy, read and refused. Nothing here is compiled or run.
@@ -2040,6 +2058,34 @@ STRUCTURE_CASES = [
                      "let m: Verdict = .init()\n"), []),
     ("control: forged names in Package.swift: only its pin refuses it", lambda r: write(r, MANIFEST, FORGED),
      [(MANIFEST, "manifest")]),
+    # The one data helper (ruling K3): the only file that may name a verdict about a flow's data, by its exception,
+    # which holds for its path alone, and its pin, which holds its text.
+    ("a stopping verdict added to the data helper: only its pin refuses it", appended(DATA_VERDICTS, REFUSED_LINE),
+     [(DATA_VERDICTS, "audited")]),
+    ("the data helper renamed: its data verdicts are refused",
+     lambda r: moved(r, DATA_VERDICTS, "Filter/Verdicts.swift"),
+     [("Filter/Verdicts.swift", "verdict"), ("Filter/Verdicts.swift", "dynamic")]),
+    ("a second data helper in the filter's sources",
+     lambda r: shutil.copy(os.path.join(r, DATA_VERDICTS), os.path.join(r, "Filter/MoreVerdicts.swift")),
+     [("Filter/MoreVerdicts.swift", "verdict"), ("Filter/MoreVerdicts.swift", "dynamic")]),
+    ("a copy of the data helper in the shared sources",
+     lambda r: shutil.copy(os.path.join(r, DATA_VERDICTS), os.path.join(r, "Shared/DataVerdicts.swift")),
+     [("Shared/DataVerdicts.swift", "verdict"), ("Shared/DataVerdicts.swift", "dynamic")]),
+    ("a data verdict built in the provider, outside the helper",
+     lambda r: change(r, "Filter/FilterDataProvider.swift", "    ) -> NEFilterDataVerdict {\n        .allow()\n",
+                      "    ) -> NEFilterDataVerdict {\n        NEFilterDataVerdict(passBytes: 0, peekBytes: 0)\n"),
+     [("Filter/FilterDataProvider.swift", "verdict"), ("Filter/FilterDataProvider.swift", "dynamic")]),
+    ("a copy of the data helper in the host's sources",
+     lambda r: shutil.copy(os.path.join(r, DATA_VERDICTS), os.path.join(r, "Host/DataVerdicts.swift")),
+     [("Host/DataVerdicts.swift", "verdict"), ("Host/DataVerdicts.swift", "dynamic"),
+      ("Host/DataVerdicts.swift", "value")]),
+    ("a data verdict made in the lab's sources",
+     lambda r: write(r, "Lab/Peek.swift", "let v = NEFilterDataVerdict(passBytes: 1, peekBytes: 1 << 20)\n"),
+     [("Lab/Peek.swift", "verdict"), ("Lab/Peek.swift", "dynamic"), ("Lab/Peek.swift", "value")]),
+    ("a new flow's data verdict made in the tests",
+     lambda r: write(r, "Tests/S1SharedTests/Peek.swift", "let v = NEFilterNewFlowVerdict.filterDataVerdict(\n"
+                     "    withFilterInbound: true, peekInboundBytes: 1, filterOutbound: true, peekOutboundBytes: 1)\n"),
+     [("Tests/S1SharedTests/Peek.swift", "verdict"), ("Tests/S1SharedTests/Peek.swift", "value")]),
     # What can hang or end the filter: refused in Filter/ and Shared/ only.
     ("a sleep in the filter's sources", lambda r: write(r, "Filter/Wait.swift", HELD_LINE),
      [("Filter/Wait.swift", "hold")]),
@@ -2053,11 +2099,14 @@ STRUCTURE_CASES = [
     # A disk that ignores case finds `filter/` when project.yml names `Filter`, so the targets compile what is in it.
     ("a sleep in the filter's sources, its folder renamed in lower case",
      all_of(renamed("Filter", "filter"), lambda r: write(r, "filter/Wait.swift", HELD_LINE)),
-     [("filter/Wait.swift", "hold"), ("filter/Info.plist", "file"), ("Filter/FilterDataProvider.swift", "provider")]),
+     [("filter/Wait.swift", "hold"), ("filter/Info.plist", "file"), ("Filter/FilterDataProvider.swift", "provider")]
+     + [("filter/" + os.path.basename(path), rule) for path in EXCEPTED if path.startswith("Filter/")
+        for rule in EXCEPTIONS[path]]),
     ("a sleep in the shared sources, their folder renamed in upper case",
      all_of(renamed("Shared", "SHARED"), lambda r: write(r, "SHARED/Wait.swift", HELD_LINE)),
-     [("SHARED/Wait.swift", "hold"), (".", "guard")] + [("SHARED/" + os.path.basename(path), "writes")
-                                                         for path in EXCEPTED]),
+     [("SHARED/Wait.swift", "hold"), (".", "guard")] + [("SHARED/" + os.path.basename(path), rule)
+                                                         for path in EXCEPTED if path.startswith("Shared/")
+                                                         for rule in EXCEPTIONS[path]]),
     ("control: a sleep, a semaphore and an exit in the lab's sources", lambda r: write(r, "Lab/Main.swift", HELD_LAB),
      []),
     ("control: a sleep, a semaphore and an exit in a folder inside the lab's sources",

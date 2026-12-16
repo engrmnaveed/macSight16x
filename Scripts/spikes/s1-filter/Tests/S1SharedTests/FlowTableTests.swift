@@ -40,11 +40,14 @@ struct FlowTableTests {
         #expect(first == .inserted)
         #expect(second == .duplicate)
         #expect(table.held == 1)
+        #expect(table.entry(for: key) == Self.entry)
+        #expect(table.entry(for: FlowKey(high: 2, low: 1)) == nil)
         let removed = table.remove(key)
         let removedAgain = table.remove(key)
         #expect(removed == Self.entry)
         #expect(removedAgain == nil)
         #expect(table.held == 0)
+        #expect(table.entry(for: key) == nil)
     }
 
     @Test(arguments: [UInt64(11), 12, 13, 14])

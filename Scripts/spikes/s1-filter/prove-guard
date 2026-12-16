@@ -87,7 +87,10 @@ PLANTED_MODULES = ("hashlib", "tempfile", "glob")
 PROVIDER = "Filter/FilterDataProvider.swift"
 RULES = "Filter/FilterRules.swift"
 MANIFEST = "Package.swift"
-RETURN = "            return verdict\n"
+# The end of handleNewFlow's branch that allows a flow outright (the other branch, in a data mode, returns its verdict
+# too, so the line that counts the flow makes the text stand once).
+ALLOW_RECORD = "            core.recordNewFlow(facts, inFlight: inFlight, began: began, watched: false)\n"
+RETURN = ALLOW_RECORD + "            return verdict\n"
 SETTINGS = "        NEFilterSettings(rules: loopback(), defaultAction: .filterData)\n"
 HEADER = "// SPDX-License-Identifier: Apache-2.0\n\n"
 # B1: a comparator of a sort descriptor whose key is made from a unicode escape gets the pause verdict from the class.
@@ -118,7 +121,7 @@ EDITS = [
      [(RULES, SETTINGS, "        NEFilterSettings(rules: loopback(), defaultAction: NEFilterAction(rawValue/**/: 2) "
        "?? .filterData)\n")], {}, [], ("audited",), "filter"),
     ("B1: the pause verdict reached by key-value coding, its key made from a unicode escape",
-     [(PROVIDER, RETURN, KEY_VALUE_PAUSE)], {}, [], ("audited",), "filter"),
+     [(PROVIDER, RETURN, ALLOW_RECORD + KEY_VALUE_PAUSE)], {}, [], ("audited",), "filter"),
     ("D1: a crash on purpose in handleNewFlow",
      [(PROVIDER, RETURN, "            precondition(inFlight < 0)\n" + RETURN)], {}, [], ("audited",), "filter"),
     ("E1: a local audit_token_t and the two libbsm names in a new file of Shared/", [],

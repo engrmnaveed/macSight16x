@@ -7,18 +7,27 @@
     #error("Spike S1's filter is watch-only: build it with SIGHT_WATCH_ONLY in SWIFT_ACTIVE_COMPILATION_CONDITIONS.")
 #endif
 
-/// The only verdicts the spike's filter can give a new flow. There is one.
-enum WatchVerdict: Sendable, Equatable, CaseIterable {
+/// The only verdicts the spike's filter can give a new flow. There are two, and both let the flow go.
+enum WatchVerdict: Sendable, Equatable {
     /// Let the flow go, and report it when it closes.
     case allow
+    /// Let the flow go, report it when it closes, and watch its data as the plan says (ruling D3; a data mode). The one
+    /// helper, Filter/DataVerdicts.swift, asks the system to show the filter the plan's bytes, answers each chunk with
+    /// every byte passed (`ChunkAnswer`) or the rest of the flow allowed (`DataStep`), and builds no other verdict.
+    case watchData(PeekPlan)
 }
 
-/// How the spike's filter decides: it does not. Whatever a flow is, the answer is to allow it.
+/// How the spike's filter decides: it does not. Whatever a flow is, the answer is to let it go; a data mode in force
+/// only adds watching its data.
 enum WatchRule {
-    /// The verdict for a new flow. A pure function of nothing: the facts are taken only so that a test can show that no
-    /// fact changes the answer.
-    static func verdict(for _: NewFlow) -> WatchVerdict {
-        .allow
+    /// The verdict for a new flow in the mode in force. A pure function of the two: the facts are taken so that the
+    /// mode's scope can see the flow's port, and so that a test can show that no fact makes the answer anything but a
+    /// way to let the flow go.
+    static func verdict(for flow: NewFlow, in mode: ModeInForce) -> WatchVerdict {
+        guard let plan = mode.plan(for: flow.port) else {
+            return .allow
+        }
+        return .watchData(plan)
     }
 }
 

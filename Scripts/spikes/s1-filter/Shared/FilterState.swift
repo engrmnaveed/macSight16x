@@ -38,8 +38,9 @@ struct ReportFacts: Sendable, Equatable {
 ///
 /// `handleNewFlow` takes the lock twice: once to look the flow's processes up in the flow-time cache and queue those it
 /// does not know (`FlowTimeIdentification`), and once for `recordNewFlow`: counts and histograms held inline, one
-/// insertion in the fixed flow table and one record into the fixed batch. Nothing here allocates after `init`, makes a
-/// system call, does I/O or waits. Off the hot path, the background reader takes it to swap the queue and to cache
+/// insertion in the fixed flow table and one record into the fixed batch. A data callback takes it once, in a data mode
+/// (`recordData`): one lookup in the table, and counts. Nothing here allocates after `init`, makes a system call, does
+/// I/O or waits. Off the hot path, the background reader takes it to swap the queue and to cache
 /// each answer it confirmed, the pass once a second to swap the batch and the queue, and a snapshot to copy the counts,
 /// which allocates the arrays of two histograms while it holds the lock (`FilterSnapshot.fill`).
 struct FilterState: Sendable {
@@ -60,8 +61,15 @@ struct FilterState: Sendable {
     private(set) var tableDuplicates: UInt64 = 0
     private(set) var tableFull: UInt64 = 0
     private(set) var tableRemoved: UInt64 = 0
-    /// Calls of the data callbacks. The filter asks for no data, so this stays zero.
-    var dataCallbacks: UInt64 = 0
+    /// Calls of the four data callbacks, all together. They are called only for the flows a data mode watched, so with
+    /// no mode this stays zero.
+    private(set) var dataCallbacks: UInt64 = 0
+    /// The data callbacks' counts (`recordData`), the bytes they were shown by the flow's bucket at flow time, and
+    /// their time.
+    private(set) var data = DataCallbackStats()
+    private(set) var dataInboundByBucket = BucketTotals()
+    private(set) var dataOutboundByBucket = BucketTotals()
+    private(set) var dataCallbackNs = Log2Histogram()
     private(set) var counterResets: UInt64 = 0
 
     /// `queueCapacity` must be the background reader's (`IdentificationState`), since the two queues are swapped.
@@ -78,8 +86,8 @@ struct FilterState: Sendable {
 
     /// Counts a new flow and what the flow-time identifier made of it. `inFlight` is how many calls of `handleNewFlow`
     /// were running when this one began, itself counted (`NewFlowCalls`); `began` is when it started, on
-    /// `uptimeNanoseconds()`.
-    mutating func recordNewFlow(_ flow: NewFlow, inFlight: Int = 1, began: UInt64) {
+    /// `uptimeNanoseconds()`; `watched` is whether its verdict watches its data (`WatchVerdict.watchData`).
+    mutating func recordNewFlow(_ flow: NewFlow, inFlight: Int = 1, began: UInt64, watched: Bool = false) {
         if firstFlow == nil {
             firstFlow = ClockReading.now()
         }
@@ -88,11 +96,7 @@ struct FilterState: Sendable {
         flows.addresses.add(flow.address)
         flows.ports.add(flow.port)
         flows.names.add(flow.hostname)
-        switch table.insert(flow.key, FlowTable.Entry(port: flow.port, transport: flow.transport)) {
-        case .inserted: tableInserted &+= 1
-        case .duplicate: tableDuplicates &+= 1
-        case .full: tableFull &+= 1
-        }
+        data.newFlowsWatched &+= watched ? 1 : 0
         let record = FlowRecord(
             app: flow.appToken.facts,
             process: flow.processToken.facts,
@@ -104,6 +108,12 @@ struct FilterState: Sendable {
             appClass: hot.note(flow.identity.app),
             processClass: hot.note(flow.identity.process)
         )
+        let entry = FlowTable.Entry(port: flow.port, transport: flow.transport, bucket: Self.bucketAtFlowTime(record))
+        switch table.insert(flow.key, entry) {
+        case .inserted: tableInserted &+= 1
+        case .duplicate: tableDuplicates &+= 1
+        case .full: tableFull &+= 1
+        }
         if !batch.add(record) {
             flows.batchFull &+= 1
         }
@@ -116,6 +126,77 @@ struct FilterState: Sendable {
         if flow.identity.missed {
             newFlowWithMissNs.record(took)
         }
+    }
+
+    /// The bucket the flow-time cache gave a flow, chosen as the pass once a second chooses it
+    /// (`IdentificationState`): the app token's process, or the process token's when the flow had no app token;
+    /// `noToken` when it had neither; `nil` when the cache did not know the process then.
+    static func bucketAtFlowTime(_ record: FlowRecord) -> PathBucket? {
+        if record.app != nil {
+            return record.appClass?.bucket
+        }
+        if record.process != nil {
+            return record.processClass?.bucket
+        }
+        return .noToken
+    }
+
+    /// Counts a call of a data callback and gives its answer in the mode in force (`mode`). `shown` is the length of
+    /// the chunk the system showed, zero for the complete callbacks: the chunk itself is never read. The flow's port
+    /// class and its bucket at flow time come from the table; a flow the table does not hold has its chunk counted in
+    /// the totals alone, and the rest of it allowed. `began` is when the callback began, on `uptimeNanoseconds()`.
+    /// Bounded work: one lookup in the table, counts and the histogram. Nothing allocates.
+    mutating func recordData(
+        _ callback: DataCallback, key: FlowKey, shown: Int, mode: ModeInForce, began: UInt64
+    ) -> DataStep {
+        dataCallbacks &+= 1
+        let step: DataStep
+        switch callback {
+        case .inbound:
+            data.inboundCalls &+= 1
+            step = countChunk(.inbound, key: key, shown: shown, mode: mode)
+        case .outbound:
+            data.outboundCalls &+= 1
+            step = countChunk(.outbound, key: key, shown: shown, mode: mode)
+        case .inboundComplete:
+            data.inboundCompleteCalls &+= 1
+            step = .allowRest
+        case .outboundComplete:
+            data.outboundCompleteCalls &+= 1
+            step = .allowRest
+        }
+        switch step {
+        case .passAll: data.passedAll &+= 1
+        case .allowRest: data.allowedRest &+= 1
+        }
+        let now = uptimeNanoseconds()
+        dataCallbackNs.record(now >= began ? now - began : 0)
+        return step
+    }
+
+    /// Counts a chunk by its length, and gives the mode's answer to it.
+    private mutating func countChunk(
+        _ direction: DataDirection, key: FlowKey, shown: Int, mode: ModeInForce
+    ) -> DataStep {
+        let bytes = UInt64(clamping: shown)
+        data.largestChunk = max(data.largestChunk, bytes)
+        let entry = table.entry(for: key)
+        data.flowNotHeld &+= entry == nil ? 1 : 0
+        switch direction {
+        case .inbound:
+            data.inboundBytes &+= bytes
+            if let entry {
+                data.inboundBytesByPort.add(entry.port, bytes)
+                dataInboundByBucket.add(entry.bucket, bytes)
+            }
+        case .outbound:
+            data.outboundBytes &+= bytes
+            if let entry {
+                data.outboundBytesByPort.add(entry.port, bytes)
+                dataOutboundByBucket.add(entry.bucket, bytes)
+            }
+        }
+        return mode.step(direction, port: entry?.port)
     }
 
     private mutating func countKinds(_ flow: NewFlow) {
@@ -219,6 +300,10 @@ struct FilterState: Sendable {
         tableFull = 0
         tableRemoved = 0
         dataCallbacks = 0
+        data = DataCallbackStats()
+        dataInboundByBucket = BucketTotals()
+        dataOutboundByBucket = BucketTotals()
+        dataCallbackNs = Log2Histogram()
         batch.empty()
         counterResets &+= 1
     }
@@ -234,5 +319,56 @@ struct FilterState: Sendable {
             removed: tableRemoved,
             longestProbe: UInt64(table.longestProbe)
         )
+    }
+}
+
+/// Which of the four data callbacks was called.
+enum DataCallback: Sendable, Equatable, CaseIterable {
+    case inbound, outbound, inboundComplete, outboundComplete
+}
+
+/// A count per bucket, held inline so that the hot path adds to it without allocating, and one more for the flows whose
+/// bucket was not known at flow time.
+struct BucketTotals: Sendable {
+    /// One slot per bucket, and the last for `nil`. A test holds `PathBucket` to fewer cases than this.
+    static let slots = 16
+
+    private var counts = InlineArray<16, UInt64>(repeating: 0)
+
+    /// The slot of a bucket: its place in `PathBucket.allCases`, found without building that array (which allocates);
+    /// the last slot for `nil`. A test holds the two to the same order.
+    static func slot(_ bucket: PathBucket?) -> Int { // swiftlint:disable:this cyclomatic_complexity
+        switch bucket {
+        case .safari?: 0
+        case .webKit?: 1
+        case .firefox?: 2
+        case .chrome?: 3
+        case .mDNSResponder?: 4
+        case .mDNSResponderHelper?: 5
+        case .curl?: 6
+        case .networkQuality?: 7
+        case .git?: 8
+        case .otherApple?: 9
+        case .other?: 10
+        case .notIdentified?: 11
+        case .noToken?: 12
+        case nil: slots - 1
+        }
+    }
+
+    /// Adds to the count of a bucket, or of the flows whose bucket was not known at flow time (`nil`).
+    mutating func add(_ bucket: PathBucket?, _ amount: UInt64) {
+        counts[Self.slot(bucket)] &+= amount
+    }
+
+    /// The count of a bucket, or of the flows whose bucket was not known at flow time (`nil`).
+    func total(_ bucket: PathBucket?) -> UInt64 {
+        counts[Self.slot(bucket)]
+    }
+
+    /// One count per bucket, in the order of `PathBucket.allCases`, then the count of the flows whose bucket was not
+    /// known at flow time. Allocates; never called in the hot path.
+    var record: [UInt64] {
+        PathBucket.allCases.map { total($0) } + [total(nil)]
     }
 }
