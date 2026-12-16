@@ -63,6 +63,18 @@ struct NetworkLedgerTests {
         #expect(ledger.rows == [first, second])
     }
 
+    /// A ledger says how many rows it left out for an identity it already had, a value a later piece can test and
+    /// log, so that nothing is dropped silently (the fix round's F7).
+    @Test func `a ledger counts the rows it left out`() {
+        let one = row("a"), two = row("b")
+        #expect(NetworkLedger(rows: [one, two]).omitted == 0)
+        #expect(NetworkLedger(rows: []).omitted == 0)
+        #expect(NetworkLedger(rows: [one, two, one, two, one]).omitted == 3)
+        let ledger = NetworkLedger(rows: [one, one])
+        #expect(ledger.rows.count == 1 && ledger.omitted == 1)
+        #expect(ledger != NetworkLedger(rows: [one]), "the count is part of the value")
+    }
+
     @Test func `a ledger and a page are values`() {
         #expect(NetworkSamples.ledger == NetworkLedger(rows: NetworkSamples.rows))
         #expect(NetworkSamples.page == .ledger(NetworkSamples.ledger))
@@ -104,7 +116,7 @@ struct NetworkLedgerTests {
         let hostile = "files.drop.example-HOSTILE-7f3a"
         let row = NetworkRow(
             id: NetworkRow.Identity("id-\(hostile)"), group: NetworkSamples.unrecognized, form: .place,
-            title: NetworkSamples.cell(hostile, style: .data), titleContent: .hostOrAddress,
+            title: NetworkSamples.cell(hostile, style: .data), titleContent: .host,
             detail: NetworkSamples.cell("detail-\(hostile)"),
             users: NetworkSamples.users([.agent], "users-\(hostile)"), data: NetworkSamples.size("data-\(hostile)"),
             firstSeen: "seen-\(hostile)", status: .stopped, statusText: "status-\(hostile)"

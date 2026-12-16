@@ -8,10 +8,10 @@ import Testing
 
 /// The destinations card's geometry against B9 (views.md §5.1, §15), drawn whole with no height limit, since a region
 /// that scrolls draws nothing into an image. The numbers are B9's: `.view`'s insets (20 above, 24 at the sides); `.nr`
-/// (the columns 148, the room left, 76, 84, 104 where this has 112 for the US 12-hour clock, 120 and 28, 12 apart, 16
-/// in before and 8 after, rows at least 36 high, the Unrecognized rows 44, a 1 px `line` above a group); `.nr.h` (28
-/// high, `surface-2`); `.cat` (a 16 px symbol, 8 from the name); `.who` (marks 6 apart); `.st` (a glyph 6 from the
-/// word).
+/// (the columns 148, the room left, 76, 84 where this has 100 for "At least 999 bytes", 104 where this has 112 for the
+/// US 12-hour clock, 120 and 28, 12 apart, 16 in before and 8 after, rows at least 36 high, the Unrecognized rows 44, a
+/// 1 px `line` above a group); `.nr.h` (28 high, `surface-2`); `.cat` (a 16 px symbol, 8 from the name); `.who`
+/// (marks 6 apart); `.st` (a glyph 6 from the word).
 @MainActor
 struct NetworkGeometryTests {
     /// The places in the sample ledger, by id.
@@ -32,7 +32,7 @@ struct NetworkGeometryTests {
     @Test func `the sizes that are not tokens are the frame's, or say why not`() {
         #expect(NetworkLayout.categoryColumn == 148) // B9 .nr
         #expect(NetworkLayout.usedByColumn == 76) // B9 .nr
-        #expect(NetworkLayout.dataColumn == 84) // B9 .nr
+        #expect(NetworkLayout.dataColumn == 100) // B9 .nr's 84, widened for "At least 999 bytes" (96)
         #expect(NetworkLayout.firstSeenColumn == 112) // B9 .nr's 104, widened for "New today, 12:59 PM" (111)
         #expect(NetworkLayout.statusColumn == 120) // B9 .nr
         #expect(NetworkLayout.disclosureColumn == 28) // B9 .nr, and the chevron button's width
@@ -68,24 +68,37 @@ struct NetworkGeometryTests {
     }
 
     /// Rows follow one another with nothing between them: a group's hairline is drawn inside the row (B9's
-    /// `border-top` under `box-sizing: border-box`), so it does not add a point.
-    @Test func `rows are 36 high, a place 44, and follow one another`() throws {
+    /// `border-top` under `box-sizing: border-box`), so it does not add a point. A row is 36 high and a place 44, or as
+    /// tall as its Service cell needs with 4 above and below when that is more: at the first window a second line
+    /// that does not fit one line wraps to two (the fix round's F4), so the two Unrecognized rows whose words are
+    /// wider than the column are 52.
+    @Test func `rows are 36 high, a place 44 or what its cell needs, and follow one another`() throws {
         let rects = rects()
         var top = try #require(rects["header"]).maxY
+        var grown = 0
         for (place, row) in NetworkSamples.rows.enumerated() {
-            let height: CGFloat = row.form == .service ? 36 : 44
+            let minimum: CGFloat = row.form == .service ? 36 : 44
+            let service = try #require(rects["row.\(place).service"])
+            let height = max(minimum, service.height + 8)
             expectRect(rects, "row.\(place)", top: top, height: height)
+            grown += height > minimum ? 1 : 0
             top += height
+        }
+        #expect(grown == 2, "the two Unrecognized rows whose second line wraps: \(grown)")
+        for id in ["anthropic", "pypi", "this-mac", "browsers", "another-account"] {
+            let place = Self.place(id)
+            let band = try #require(rects["row.\(place)"])
+            #expect(band.height == (id == "anthropic" || id == "pypi" || id == "this-mac" ? 36 : 44), "\(id)")
         }
     }
 
-    /// The columns in B9's order and places at the first window (924 wide): 148, the room left (260), 76, 84, 112, 120
+    /// The columns in B9's order and places at the first window (924 wide): 148, the room left (244), 76, 100, 112, 120
     /// and 28, 12 apart.
     @Test func `the columns line up under their titles`() throws {
         let rects = rects()
         let card = try #require(rects["card"])
         let widths = NetworkLayout.columns(width: card.width)
-        #expect(widths == [148, 260, 76, 84, 112, 120, 28], "\(widths)")
+        #expect(widths == [148, 244, 76, 100, 112, 120, 28], "\(widths)")
         var lefts: [CGFloat] = []
         var left = card.minX + 16
         for width in widths {
@@ -208,8 +221,9 @@ struct NetworkGeometryTests {
         #expect(word.minX >= status.minX + 10 + 6 - 0.5, "the word after a 10 pt glyph and the gap")
     }
 
-    /// A place's two lines fit its 44: the title 16 high over the second line 14 high, the two centred.
-    @Test func `a place's two lines sit in its row of 44`() throws {
+    /// A place's two lines sit in its row, at least 44: the title 16 high (18 in words) over the second line, 14 a
+    /// line, the two centred; a second line in words that is wider than the column wraps to two lines.
+    @Test func `a place's two lines sit in its row, at least 44`() throws {
         let rects = rects()
         for id in ["browsers", "files-drop", "team-chat", "another-account"] {
             let place = Self.place(id)
@@ -219,10 +233,29 @@ struct NetworkGeometryTests {
             #expect(detail.minY >= title.maxY - 0.5, "\(id): the second line is beneath the title")
             #expect(title.minY >= band.minY && detail.maxY <= band.maxY, "\(id): both inside the row")
             #expect(abs((title.minY + detail.maxY) / 2 - band.midY) <= 0.5, "\(id): the two centred")
-            expectRect(rects, "row.\(place).detail", height: 14)
+            #expect(band.height >= 44, "\(id)")
         }
+        expectRect(rects, "row.\(Self.place("browsers")).detail", height: 14)
+        expectRect(rects, "row.\(Self.place("another-account")).detail", height: 14)
+        expectRect(rects, "row.\(Self.place("files-drop")).detail", height: 28)
         expectRect(rects, "row.\(Self.place("files-drop")).title", height: 16)
         expectRect(rects, "row.\(Self.place("another-account")).title", height: 18)
+    }
+
+    /// Another account's row draws no mark where Used by is not known, and so does any row given no actor: a mark
+    /// beside "Not known" would claim more than is known (the fix round's F7). The marks are the actors it was given.
+    @Test func `a row draws marks only for the actors it was given`() {
+        let rects = rects()
+        let another = Self.place("another-account")
+        #expect(rects["row.\(another).usedBy"] != nil && rects["row.\(another).mark.0"] == nil)
+        let none = NetworkSamples.Sample(
+            id: "none", group: NetworkSamples.codeHosting, title: "Service", detail: "Owner",
+            users: NetworkSamples.users([], "Not known"), data: NetworkSamples.notKnown
+        ).row
+        let bare = self.rects(.ledger(NetworkLedger(rows: [none])))
+        #expect(bare["row.0.mark.0"] == nil && bare["row.0.more"] == nil)
+        let given = self.rects(.ledger(NetworkLedger(rows: [NetworkSamples.services[0]])))
+        #expect(given["row.0.mark.0"] != nil && given["row.0.mark.1"] != nil && given["row.0.mark.2"] == nil)
     }
 
     /// A service's name and owner are one line, the owner after the name, in the one row of 36.

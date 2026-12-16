@@ -15,19 +15,22 @@ struct NetworkFitTests {
         WindowCheck.rects(of: view.fixedSize().frameProbe(probe))[probe]?.width ?? .infinity
     }
 
-    /// The widest Data today words: a total in `body`, "At least …" and the words in `caption`.
-    @Test func `the widest data words fit their column`() {
-        let words: [(NetworkAmount.Kind, String)] = [
-            (.exact, "999 bytes"), (.exact, "999 KB"), (.exact, "1.2 GB"), (.exact, "999 MB"), (.exact, "88.8 MB"),
-            (.atLeast, "At least 999 KB"), (.atLeast, "At least 1.2 MB"), (.atLeast, "At least 999 MB"),
-            (.atLeast, "At least 9.9 GB"), (.notKnown, "Not known"), (.nothingSent, "Nothing sent"),
-        ]
+    /// The widest Data today words, which an amount is never cut for (the fix round's F1): a total in `body` and
+    /// "At least …" in `caption`, with every unit the copy guide's §7 gives, bytes included ("1 byte", "512 bytes",
+    /// then KB, MB, GB, and TB, PB and EB past them), and the words. "At least 999 bytes" is the widest, 96.
+    @Test func `the widest data words fit their column, every unit`() {
+        let units = ["1 byte", "512 bytes", "999 bytes", "9.9 KB", "999 KB", "9.9 MB", "999 MB", "9.9 GB", "999 GB"]
+            + ["9.9 TB", "999 TB", "9.9 PB", "999 PB", "9.9 EB", "999 EB"]
+        var words: [(NetworkAmount.Kind, String)] = units.flatMap { [(.exact, $0), (.atLeast, "At least \($0)")] }
+        words += [(.notKnown, "Not known"), (.nothingSent, "Nothing sent")]
         for (kind, text) in words {
             let width = Self.width(of: NetworkAmountCell(amount: .init(kind: kind, text: text), place: 0))
             #expect(width <= NetworkLayout.dataColumn, "\(text) is \(width) wide")
         }
-        let widest = Self.width(of: NetworkAmountCell(amount: .init(kind: .atLeast, text: "At least 999 MB"), place: 0))
-        #expect(widest > NetworkLayout.dataColumn - 12, "the column is no wider than it needs: \(widest)")
+        let longest = NetworkAmount(kind: .atLeast, text: "At least 999 bytes")
+        let widest = Self.width(of: NetworkAmountCell(amount: longest, place: 0))
+        #expect(widest > NetworkLayout.dataColumn - 8, "the column is no wider than it needs: \(widest)")
+        #expect(abs(widest - 96) <= 0.5, "the widest form is 96: \(widest)")
     }
 
     /// The widest status: a glyph, 6, and the word at weight 600. "Stopped by you" is the longest the policy gives.

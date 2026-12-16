@@ -64,7 +64,7 @@ struct NetworkSpokenTests {
         let row = NetworkRow(
             id: NetworkRow.Identity("hostile"), group: NetworkSamples.unrecognized, form: .place,
             title: ActivityCellText(text: "drawn", names: [], spoken: hostile, style: .data),
-            titleContent: .hostOrAddress, detail: nil, users: NetworkSamples.users([.other], "Zed"),
+            titleContent: .host, detail: nil, users: NetworkSamples.users([.other], "Zed"),
             data: NetworkSamples.notKnown, firstSeen: "Not known", status: .allowed, statusText: "Allowed"
         )
         #expect(NetworkSpoken.row(row).label == "Unrecognized, \(hostile), Used by Zed, Data today Not known, "
