@@ -3,32 +3,32 @@
 // swiftformat:disable all
 
 // The refused names and lines of ../Filter/Names.swift and ../Shared/Bypasses.swift, where they are allowed: tests are
-// not compiled into the filter, and may wait with a bound. Nothing in this file is marked. This file is never built: no
-// target or package includes Scripts/fixtures.
+// not compiled into the filter, and may wait with a bound. Only the names that end another process are marked: no test
+// may name them.
+// This file is never built: no target or package includes Scripts/fixtures.
 
 import Foundation
-import NetworkExtension
 
 // 17. A crash in the path where a flow waits: flows that are not decided yet are stopped while the system relaunches.
-func allowed17(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
-    if flow.direction == .inbound { fatalError("boom") }
-    return .allow()
+func allowed17(_ inbound: Bool) -> Bool {
+    if inbound { fatalError("boom") }
+    return true
 }
 
 // 18. A hang in that path: every new flow waits.
-func allowed18() -> NEFilterNewFlowVerdict {
+func allowed18() -> Bool {
     DispatchSemaphore(value: 0).wait()
-    return .allow()
+    return true
 }
 
 // 19. A nap in that path.
-func allowed19() -> NEFilterNewFlowVerdict {
+func allowed19() -> Bool {
     Thread.sleep(forTimeInterval: 30)
-    return .allow()
+    return true
 }
 
 // 20. The end of the process in that path.
-func allowed20() -> NEFilterNewFlowVerdict {
+func allowed20() -> Bool {
     exit(0)
 }
 
@@ -57,9 +57,9 @@ func allowedHoldNames() {
     _ = _exit
     _ = quick_exit
     _ = abort
-    _ = kill
-    _ = killpg
-    _ = pthread_kill
+    _ = kill // expect: tests
+    _ = killpg // expect: tests
+    _ = pthread_kill // expect: tests
     _ = sleep
     _ = usleep
     _ = nanosleep

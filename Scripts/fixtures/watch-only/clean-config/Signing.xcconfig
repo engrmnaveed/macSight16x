@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The signing settings of a clean spike for Scripts/check-watch-only, made up: its self-test lays the clean spike out
+// as in the repository, with this folder as the repository's Config/, pins this file as it is, and refuses every case
+// that changes it. It sets only keys of the check's list. Never read by a build.
+
+CODE_SIGN_STYLE = Manual
+SIGHT_SIGN =
+SIGHT_NE_FILTER_VALUE = content-filter-provider
+
+#include? "Signing.local.xcconfig"
