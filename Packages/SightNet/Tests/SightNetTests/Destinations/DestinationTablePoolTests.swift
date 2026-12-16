@@ -204,6 +204,6 @@ struct DestinationTablePoolTests {
             category: "code-hosting",
             domains: ["good.example", "other.example"]
         )
-        #expect(KnowledgeFile.refusal(try #require(Self.appending([ordinary], to: base))) == .tooCostlyForTable)
+        #expect(try KnowledgeFile.refusal(#require(Self.appending([ordinary], to: base))) == .tooCostlyForTable)
     }
 }

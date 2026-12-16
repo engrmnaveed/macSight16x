@@ -5,9 +5,8 @@ import SightNet
 @testable import SightPolicy
 
 /// The largest knowledge base files the reader accepts, in the shapes that cost the decision table's pool the most
-/// (M3-22
-/// part a). Every name is made of a label of its own and filler labels, so it is valid, never nested under another, and
-/// of exactly the length asked for.
+/// (M3-22 part a). Every name is made of a label of its own and filler labels, so it is valid, never nested under
+/// another, and of exactly the length asked for.
 struct KnowledgeBaseLimitFile {
     /// A shape: how many services, how many own and shared domains each, and how long a key is.
     struct Shape {
@@ -77,10 +76,8 @@ struct KnowledgeBaseLimitFile {
     }
 
     /// The largest file of a shape the reader accepts: the longest names for which the file is within 1 MiB and its
-    /// cost
-    /// within the limit, and then as many names one byte longer as still fit. `over` lets the cost go that many bytes
-    /// past
-    /// the limit: with 1, a file one byte past it if the pool is what binds.
+    /// cost within the limit, and then as many names one byte longer as still fit. `over` lets the cost go that many
+    /// bytes past the limit: with 1, a file one byte past it if the pool is what binds.
     init(_ shape: Shape, over: Int = 0) {
         let domains = shape.services * (shape.own + shape.shared)
         func fits(_ length: Int) -> Bool {

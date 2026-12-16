@@ -223,9 +223,7 @@ struct DestinationClassesAdapterTests {
     /// expands such an entry only through the knowledge base's own domains, which are none while the list is not
     /// known, so the names pass (policy-engine §8.2, §8.7). The next part (M3-22 part c, a door for a Stop beside
     /// `scopeDomains`) makes this pass; the marker comes off then.
-    @Test func `with the list not known a Never on a service or a category still stops what the file lists for it`()
-        throws
-    {
+    @Test func `with the list not known a Never on a service or a category still stops what the file lists for it`() {
         for target in Self.neverTargets {
             for name in ["cloud.example", "api.cloud.example"] {
                 withKnownIssue("A Never on \(name)'s service stops nothing while the list is not known") {
