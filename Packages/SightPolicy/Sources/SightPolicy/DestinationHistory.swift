@@ -35,13 +35,13 @@ public struct DestinationHistory: Sendable, Hashable {
 }
 
 /// A destination an actor has reached, keyed as newness is (the lead's ruling L8): the knowledge base's service,
-/// else the registrable domain, else the address.
+/// else the registrable domain (or the exact host where a public suffix lies beneath that domain), else the address.
 public enum KnownDestination: Sendable, Hashable {
     /// A service of the knowledge base.
     case service(ServiceKey)
     /// A host name as observed: made only from observed text through `HostName`. The table holds its registrable
-    /// domain, or the name itself if it has none, if a public suffix lies beneath it, or if the suffix list is not
-    /// known.
+    /// domain, or the name itself if it has none, if a public suffix lies beneath that domain, or if the suffix list
+    /// is not known.
     case name(HostName)
     /// An address. An IPv4-mapped address is held as its IPv4 address.
     case address(InternetAddress)
