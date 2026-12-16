@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SwiftUI
+
+// Previews are for debug builds: previews and tests. A release build has none.
+#if DEBUG
+
+    /// The copy guide's sample day (§8) as B6 and F3 draw it at 10:02, for previews and the frame checks: hand-built
+    /// values, since nothing feeds the Agents section yet. Every name is given as the whole of a cell or as a part of
+    /// one, so its place comes from how the cell is put together, never from searching the text, and the sample names
+    /// are the registry's or of one word, so the plain reading is the same text. Illustrative values for design only
+    /// (copy guide §8); the per-app figures of the Apps row are made up to add up to its totals.
+    enum AgentsSamples {
+        static func name(_ text: String) -> AgentWords {
+            AgentWords(name: text)
+        }
+
+        static func plain(_ text: String) -> AgentWords {
+            AgentWords(plain: text)
+        }
+
+        /// A row of the sample day. A project is a name; every other cell is figures and fixed words.
+        static func row(
+            _ id: UInt64,
+            _ kind: AgentRow.Kind,
+            _ name: String,
+            state: String,
+            project: String? = nil,
+            totals: String? = nil,
+            sent: String? = nil,
+            exposure: String? = nil,
+            scope: AgentScope? = nil,
+            trend: AgentTrend? = nil
+        ) -> AgentRow {
+            AgentRow(
+                id: AgentRow.Identity(id),
+                kind: kind,
+                name: Self.name(name),
+                state: plain(state),
+                project: project.map(Self.name),
+                totals: totals.map(plain),
+                sent: sent.map(plain),
+                exposure: exposure.map(plain),
+                scope: scope,
+                trend: trend
+            )
+        }
+
+        /// A scope's two lines: its name over how many services it allows.
+        static func scope(_ name: String, _ line: String) -> AgentScope {
+            AgentScope(name: plain(name), line: plain(line))
+        }
+
+        // MARK: B6, at 10:02
+
+        static let claudeCode = row(
+            1, .agent, "Claude Code", state: "Working for 50 min", project: "acme-api",
+            totals: "14 services, 2 new · sent 3.4 MB", sent: "sent 3.4 MB"
+        )
+
+        static let cursor = row(
+            2, .agent, "Cursor", state: "Working for 1 h 15 min", project: "storefront-web",
+            totals: "6 services · sent 1.1 MB", sent: "sent 1.1 MB"
+        )
+
+        static let codex = row(
+            3, .agent, "Codex", state: "Idle 22 min · active 1 h 35 min today", project: "infra-scripts",
+            totals: "4 services · sent 210 KB", sent: "sent 210 KB"
+        )
+
+        /// The possible agent: only its name and what Sight saw.
+        static let aider = row(4, .possibleAgent, "aider", state: "Talks to a model provider and runs other tools.")
+
+        static let openClaw = row(
+            5, .bot, "OpenClaw", state: "Always on · 19 days", totals: "9 services · sent 640 KB",
+            sent: "sent 640 KB", exposure: "Reachable from your network"
+        )
+
+        /// The rows of B6, with the scope cells and sparklines B6 draws when a page gives them.
+        static let claudeCodeWithScope = row(
+            1, .agent, "Claude Code", state: "Working for 50 min", project: "acme-api",
+            totals: "14 services, 2 new · sent 3.4 MB", sent: "sent 3.4 MB",
+            scope: scope("Coding agent scope", "11 services allowed"),
+            trend: AgentTrend(heights: [0.25, 0.44, 0.38, 0.69, 0.5, 0.75, 0.44, 0.63, 0.81, 0.56, 0.69, 0.63])
+        )
+
+        static let openClawWithScope = row(
+            5, .bot, "OpenClaw", state: "Always on · 19 days", totals: "9 services · sent 640 KB",
+            sent: "sent 640 KB", exposure: "Reachable from your network",
+            scope: scope("Messaging bot scope", "9 services allowed"),
+            trend: AgentTrend(heights: [0.19, 0.19, 0.5, 0.19, 0.19])
+        )
+
+        static let status = "2 agents are working. 1 is idle, and 1 bot is always on."
+
+        /// The Apps row: twelve apps, five of them online, as B6 says; a browser reads connections where an app reads
+        /// services (the owner's ruling of 16 December), with the browsers' line above the rows.
+        static let apps = AgentsGroup(
+            kind: .apps,
+            title: "Apps (12)",
+            summary: "5 online now · 17 services · sent 5.2 MB",
+            note: "Sight doesn't keep where browsers connect.",
+            entries: [
+                entry(1, "Safari", "8 connections · sent 2.0 MB"),
+                entry(2, "Slack", "2 services · sent 1.4 MB"),
+                entry(3, "Xcode", "3 services · sent 600 KB"),
+                entry(4, "Mail", "2 services · sent 900 KB"),
+                entry(5, "Spotify", "2 services · sent 310 KB"),
+                entry(6, "Zoom", "1 service · sent 120 KB"),
+                entry(7, "Terminal", "1 service · sent 18 KB"),
+                entry(8, "Raycast", "1 service · sent 9.0 KB"),
+                entry(9, "Figma", "1 service · sent 7.2 KB"),
+                entry(10, "Loom", "1 service · sent 4.1 KB"),
+                entry(11, "Notes", "1 service · sent 2.6 KB"),
+                entry(12, "Calendar", "1 service · sent 1.0 KB"),
+            ]
+        )
+
+        /// The macOS row: it has no entry to open.
+        static let system = AgentsGroup(kind: .system, title: "macOS", summary: "12 services · sent 1.4 MB")
+
+        static func entry(_ id: UInt64, _ name: String, _ detail: String) -> AgentsGroup.Entry {
+            AgentsGroup.Entry(id: id, name: Self.name(name), detail: plain(detail))
+        }
+
+        /// B6 at 10:02: three agents, the possible agent last among them, one bot, and everything else.
+        static let list = AgentsList(
+            status: status,
+            agents: [claudeCode, cursor, codex],
+            possibleAgents: [aider],
+            bots: [openClaw],
+            others: [apps, system]
+        )
+
+        /// B6 with the scope cells and sparklines.
+        static let listWithScopes = AgentsList(
+            status: status,
+            agents: [
+                claudeCodeWithScope,
+                row(
+                    2, .agent, "Cursor", state: "Working for 1 h 15 min", project: "storefront-web",
+                    totals: "6 services · sent 1.1 MB",
+                    scope: scope("Coding agent scope", "9 services allowed"),
+                    trend: AgentTrend(heights: [0.31, 0.25, 0.38, 0.31, 0.5, 0.38, 0.81, 0.44, 0.38])
+                ),
+                row(
+                    3, .agent, "Codex", state: "Idle 22 min · active 1 h 35 min today", project: "infra-scripts",
+                    totals: "4 services · sent 210 KB",
+                    scope: scope("Coding agent scope", "8 services allowed"),
+                    trend: AgentTrend(heights: [0.38, 0.5, 0.31, 0.19, 0.19])
+                ),
+            ],
+            possibleAgents: [aider],
+            bots: [openClawWithScope],
+            others: [apps, system]
+        )
+
+        // MARK: F3
+
+        /// Very little: one agent in its normal place, the rows of everything else, and the closing line.
+        static let veryLittle = AgentsList(
+            status: "1 agent is working.",
+            agents: [claudeCode],
+            others: [
+                AgentsGroup(
+                    kind: .apps, title: "Apps (12)", summary: "5 online now · 17 services · sent 5.2 MB"
+                ),
+                system,
+            ],
+            footnote: "Bots and other agents appear here when they run."
+        )
+
+        /// Offline: the banner, two agents and a bot that was last active in the night.
+        static let offline = AgentsList(
+            status: "2 agents are working. 1 bot is always on.",
+            agents: [claudeCode, cursor],
+            bots: [
+                row(
+                    5, .bot, "OpenClaw", state: "Always on · 19 days", totals: "9 services · sent 640 KB",
+                    sent: "sent 640 KB"
+                ),
+            ],
+            isOffline: true
+        )
+
+        /// The words of the Unavailable state before the session seam is wired (ruling Q7).
+        static let unavailable = AgentsUnavailable(title: "Agents aren't visible yet.")
+
+        /// The Unavailable state as F3 draws it: a detail, a button's place and a note.
+        static let unavailableFramed = AgentsUnavailable(
+            title: "Network visibility is off.",
+            detail: "Sight finds agents by seeing which programs talk to model providers. "
+                + "Turn on network visibility to see the agents on this Mac.",
+            note: "Vitals keep working without it."
+        )
+
+        /// Very much: 28 of 46 agents and bots, the filter "claude" in force, the first of each group (F3).
+        static let crowd = crowd(working: 6, idle: 22, filter: "claude")
+
+        /// A crowded page of `working` and `idle` rows of Claude Code, one per project.
+        static func crowd(working: Int, idle: Int, filter: String? = nil, isOffline: Bool = false) -> AgentsCrowd {
+            func rows(_ count: Int, first: UInt64, state: (Int) -> String) -> [AgentRow] {
+                (0 ..< count).map { place in
+                    row(
+                        first + UInt64(place), .agent, "Claude Code", state: state(place),
+                        project: "project-\(first)-\(place)", sent: "sent \(100 + place * 7) KB"
+                    )
+                }
+            }
+            return AgentsCrowd(
+                filter: filter,
+                count: "\(working + idle) of 46 agents and bots",
+                groups: [
+                    AgentsCrowd.Group(
+                        title: "Working",
+                        count: "\(working) of 9",
+                        rows: rows(working, first: 1000) { "Working for \(5 + $0 * 9) min" }
+                    ),
+                    AgentsCrowd.Group(
+                        title: "Idle",
+                        count: "\(idle) of 31",
+                        rows: rows(idle, first: 5000) { "Idle \(14 + $0 * 3) min" }
+                    ),
+                ],
+                isOffline: isOffline
+            )
+        }
+    }
+
+    /// The Agents section's parts as the frames draw them, for previews, the frame checks and the reference images.
+    @MainActor
+    enum AgentsPreviewContent {
+        /// A size of the content area: the first window's 972 × 708.
+        static let first = WindowLayout.detailSize(window: WindowLayout.firstSize)
+
+        /// The smallest window's content area: 752 × 548.
+        static let minimum = WindowLayout.detailSize(window: WindowLayout.minimumSize)
+
+        /// The section in the content area, the part the app passes to the window, drawn whole.
+        static func content(
+            _ page: AgentsPage?,
+            size: CGSize = first,
+            actions: AgentsActions = .none,
+            open: Set<AgentsGroup.Kind> = [],
+            closed: Set<Int> = [],
+            showsAll: Bool = false
+        ) -> some View {
+            WindowContentArea {
+                AgentsSectionView(
+                    page: page,
+                    actions: actions,
+                    start: AgentsSectionView.Start(open: open, closed: closed, showsAll: showsAll)
+                )
+            }
+            .environment(\.agentsScrolls, false)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .clipped()
+            .frameProbe("content")
+        }
+
+        /// Every callback the window can give, doing nothing, so the controls that need one are drawn.
+        static let everything = AgentsActions(
+            open: { _ in }, pause: { _ in }, classify: { _ in }, clearFilter: {}, turnOn: {}
+        )
+    }
+
+    #Preview("B6, light") {
+        WindowPreviewFrame(scheme: .light) { AgentsPreviewContent.content(.list(AgentsSamples.list)) }
+    }
+
+    #Preview("B6, dark") {
+        WindowPreviewFrame(scheme: .dark) { AgentsPreviewContent.content(.list(AgentsSamples.list)) }
+    }
+
+    #Preview("B6 with scopes, Pause and Apps open") {
+        WindowPreviewFrame(scheme: .light) {
+            AgentsPreviewContent.content(
+                .list(AgentsSamples.listWithScopes), actions: AgentsPreviewContent.everything, open: [.apps]
+            )
+        }
+    }
+
+    #Preview("F3, Loading") {
+        WindowPreviewFrame(scheme: .light) { AgentsPreviewContent.content(nil) }
+    }
+
+    #Preview("F3, Unavailable") {
+        WindowPreviewFrame(scheme: .light) {
+            AgentsPreviewContent.content(.unavailable(AgentsSamples.unavailableFramed))
+        }
+    }
+
+    #Preview("F3, Very much") {
+        WindowPreviewFrame(scheme: .light) {
+            AgentsPreviewContent.content(.crowd(AgentsSamples.crowd), actions: AgentsPreviewContent.everything)
+        }
+    }
+#endif
