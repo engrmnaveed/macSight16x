@@ -24,6 +24,7 @@ struct VitalChart: View {
     let span: DropdownSpan
 
     @Environment(\.sightFormatter) private var formatter
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.sightIncreasedContrast) private var contrastOverride
 
@@ -98,11 +99,16 @@ struct VitalChart: View {
                 .offset(y: DropdownLayout.chartHeight - HairlineDivider.width)
             ForEach(series.indices, id: \.self) { index in
                 let line = series[index].line
-                SparklineShape(metric: series[index].metric, window: window, scale: scale)
-                    .stroke(
-                        line.color,
-                        style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round, dash: line.dash)
-                    )
+                VitalChartShape(
+                    lines: series[index].metric.lines(in: window),
+                    window: window,
+                    scale: scale,
+                    pixelsPerPoint: displayScale
+                )
+                .stroke(
+                    line.color,
+                    style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round, dash: line.dash)
+                )
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
