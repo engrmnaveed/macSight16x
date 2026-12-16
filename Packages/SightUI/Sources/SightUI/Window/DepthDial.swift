@@ -30,7 +30,7 @@ public struct DepthDial: View {
     }
 
     /// A segment's help tag: artboard 00's line for a depth offered, the section's reason for one it does not offer.
-    static func help(_ depth: Depth, offered: [Depth], notOffered: String?) -> String {
+    nonisolated static func help(_ depth: Depth, offered: [Depth], notOffered: String?) -> String {
         offered.contains(depth) ? depth.help : notOffered ?? depth.help
     }
 
