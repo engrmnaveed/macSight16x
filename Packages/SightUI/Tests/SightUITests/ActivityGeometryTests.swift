@@ -43,7 +43,9 @@ struct ActivityGeometryTests {
             let time = try #require(rects["row.\(place).time"])
             #expect(abs(time.maxX - (row.maxX - 16)) <= 0.5, "the time ends 16 before the line's end")
             #expect(time.minX >= row.maxX - 16 - 72 - 0.5, "the time stays in its 72 pt column")
-            #expect(sentence.maxX <= time.maxX - 72 - 12 + 0.5, "the sentence stops 12 before the time's column")
+            expectRect(rects, "row.\(place).timeColumn", width: 72, right: row.maxX - 16)
+            let column = try #require(rects["row.\(place).timeColumn"])
+            expectRect(rects, "row.\(place).sentenceColumn", left: row.minX + 48, right: column.minX - 12)
         }
     }
 
