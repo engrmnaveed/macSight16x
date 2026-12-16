@@ -199,10 +199,30 @@ struct BatteryDropdownGeometryTests {
 
     // MARK: The header's second line
 
-    /// A string's width in `caption`, as it is drawn on one line.
-    private func naturalWidth(_ text: String) -> CGFloat {
-        let probed = Text(verbatim: text).sightType(.caption).fixedSize().frameProbe("natural")
+    /// A string's width in a type style (`caption` unless given), as it is drawn on one line.
+    private func naturalWidth(_ text: String, _ style: TypeStyle = .caption) -> CGFloat {
+        let probed = Text(verbatim: text).sightType(style).fixedSize().frameProbe("natural")
         return FrameCheck.rects(of: probed, width: 1000)["natural"]?.width ?? 0
+    }
+
+    /// The time and the capacity are numbers, in `data`; the condition is a word, in `bodyStrong`, the style memory's
+    /// pressure word has (A7b).
+    @Test func `the condition is a word in the pressure's style and the numbers are in data`() throws {
+        let capacity = BatteryDropdownSamples.maximumCapacity
+        let words: [(BatteryDropdown.Condition, String)] = [
+            (.good, "Good"), (.fair, "Fair"), (.checkBattery, "Check battery"),
+            (.permanentFailure, "Permanent failure"),
+        ]
+        for (condition, word) in words {
+            let drawn = rects(BatteryDropdownView(model(state: .onBattery, capacity: capacity, condition: condition)))
+            let value = try #require(drawn["breakdown.condition.value"])
+            #expect(abs(value.width - naturalWidth(word, .bodyStrong)) <= 0.5, "\(word) is in bodyStrong")
+            #expect(abs(value.width - naturalWidth(word, .data)) > 1, "\(word) is not in data")
+            let time = try #require(drawn["breakdown.time.value"])
+            #expect(abs(time.width - naturalWidth("5 h 12 min", .data)) <= 0.5, "the time is in data")
+            let share = try #require(drawn["breakdown.maximumCapacity.value"])
+            #expect(abs(share.width - naturalWidth("91%", .data)) <= 0.5, "the capacity is in data")
+        }
     }
 
     /// The longest line each state can have, in the narrowest header (the back button leads it) with the widest charge,
