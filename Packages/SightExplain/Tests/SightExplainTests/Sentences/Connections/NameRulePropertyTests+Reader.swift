@@ -42,6 +42,9 @@ struct LineReader {
         "read your", "accepts connections", "any device on your network", "this mac only", "used your", "was given",
         "can read", "can use", "can record", "can control", "hasn't in", "sight can see", "not what it does",
         "in this session", "and ran", "through the app",
+        // The status sentences (pull request E).
+        "is using most", "is held", "needs you now", "need you now", "to review when", "all quiet", "agents are paused",
+        "protection is off", "stopped unexpectedly", "nothing new since", "is offline", "agents working",
     ]
 
     /// What ends a sentence or a clause before a sentence's start, once folded.

@@ -26,6 +26,8 @@ extension NameRulePropertyTests {
         "Zoom used your microphone for 43 min", "Raycast was given Accessibility",
         "can read all your files through Terminal", "Sight can see that Raycast has Accessibility",
         "In this session Claude Code talked to 14 services", "started working in acme-api",
+        "Busy: Claude Code is using most of the CPU", "Claude Code is held", "One thing needs you now", "All quiet",
+        "2 agents are working", "Nothing new since 09:40",
     ]
 
     /// Punctuation of G4's class: the six marks and their compatibility forms, other scripts' full stops and commas,
