@@ -30,6 +30,11 @@ import SightUI
 /// its own, and its row (`ActivityTableRow`) is made from its line and its `ConnectionRow` once, then again only when
 /// the burst's value changes, or, for a row that reads against the time, when the watermark moves: the same rule as a
 /// line's. A burst has a row exactly where it has a 1× line, so the two depths show the same events.
+///
+/// **The detail strip** (views.md §13.11) is made with its row: the burst's own sentence at 1×, and `DetailFields`,
+/// made with the start of the burst's own session when the source gives it (`ActivitySource.sessionStarts`), read at
+/// 4× only. A row is made again when the session its strip was made with changes too, as when a session's start
+/// arrives after its first connections.
 actor ActivityWording {
     private let source: ActivitySource
     private let context: SentenceContext
@@ -75,12 +80,20 @@ actor ActivityWording {
         let depth: Depth
     }
 
-    /// A part's lines, or at 4× its rows, as worded, with the bursts and the watermark they were worded from.
+    /// A part's lines, or at 4× its rows, as worded, with the bursts and the watermark they were worded from, and at 4×
+    /// the start of each burst's own session the rows' detail strips were made with (none at any other depth).
     struct WordedRun {
         let bursts: [Burst]
         let watermark: Watermark
+        let sessions: [SessionStart?]
         let lines: [ActivityLine]
         let rows: [ActivityTableRow]
+    }
+
+    /// A session as a burst's subject names it: its actor and its session's identifier.
+    struct SessionKey: Hashable {
+        let actor: ActorID
+        let session: SessionID
     }
 
     init(source: ActivitySource, context: SentenceContext) {
@@ -102,6 +115,8 @@ actor ActivityWording {
         var kept: [RunKey: WordedRun] = [:]
         let runParts = Self.runs(of: bursts).flatMap(Self.parts)
         let parts = depth == .detail ? bursts.map { [$0] } : runParts
+        // The sessions' starts only where a row's detail strip reads them: at 4×.
+        let starts = depth == .detail ? Self.sessions(source.sessionStarts(moment)) : [:]
         // The parts of every depth that are still current, so a depth not shown keeps what it worded.
         let current = Set(runParts.map { $0.map(\.id) }).union(bursts.map { [$0.id] })
         for (key, part) in cache where current.contains(key.bursts) && key.depth != depth {
@@ -109,7 +124,8 @@ actor ActivityWording {
         }
         for part in parts {
             let key = RunKey(bursts: part.map(\.id), depth: depth)
-            if let cached = cache[key], cached.bursts == part,
+            let sessions = depth == .detail ? part.map { Self.session(of: $0, in: starts) } : []
+            if let cached = cache[key], cached.bursts == part, cached.sessions == sessions,
                cached.watermark == watermark || !part.contains(where: Self.readsAgainstTime)
             {
                 lines += cached.lines
@@ -117,7 +133,7 @@ actor ActivityWording {
                 kept[key] = cached
                 continue
             }
-            let made = word(part, at: watermark, depth: depth)
+            let made = word(part, at: watermark, depth: depth, sessions: sessions)
             worded += part.count
             kept[key] = made
             lines += made.lines
@@ -138,19 +154,47 @@ actor ActivityWording {
         return Read(timeline: timeline, worded: worded)
     }
 
-    /// A part worded at a depth: at 4× its rows, at any other depth its lines.
-    private func word(_ part: [Burst], at watermark: Watermark, depth: Depth) -> WordedRun {
+    /// A part worded at a depth: at 4× its rows, each with its detail strip made with the start of its burst's own
+    /// session (`sessions`, one for each burst of the part), at any other depth its lines.
+    private func word(
+        _ part: [Burst],
+        at watermark: Watermark,
+        depth: Depth,
+        sessions: [SessionStart?]
+    ) -> WordedRun {
         let lines = ConnectionTimeline.lines(of: part, at: watermark, depth: depth, context: context)
         guard depth == .detail else {
             let made = lines.compactMap { Self.line($0, of: part) }
-            return WordedRun(bursts: part, watermark: watermark, lines: made, rows: [])
+            return WordedRun(bursts: part, watermark: watermark, sessions: sessions, lines: made, rows: [])
         }
-        let rows = lines.compactMap { line in
-            line.bursts.min().flatMap { first in part.first { $0.id == first } }.flatMap {
-                ActivityTableRow(line, burst: $0, context: context)
+        let rows = lines.compactMap { line -> ActivityTableRow? in
+            guard let first = line.bursts.min(), let place = part.firstIndex(where: { $0.id == first }) else {
+                return nil
             }
+            let session = sessions.indices.contains(place) ? sessions[place] : nil
+            return ActivityTableRow(line, burst: part[place], session: session, at: watermark, context: context)
         }
-        return WordedRun(bursts: part, watermark: watermark, lines: [], rows: rows)
+        return WordedRun(bursts: part, watermark: watermark, sessions: sessions, lines: [], rows: rows)
+    }
+
+    /// The sessions' starts by the session each names, the latest start of one session kept.
+    static func sessions(_ starts: [SessionStart]) -> [SessionKey: SessionStart] {
+        var sessions: [SessionKey: SessionStart] = [:]
+        for start in starts {
+            guard let session = start.subject.session else { continue }
+            let key = SessionKey(actor: start.subject.id, session: session)
+            if let kept = sessions[key], kept.start > start.start {
+                continue
+            }
+            sessions[key] = start
+        }
+        return sessions
+    }
+
+    /// The start of a burst's own session: one that names the burst's actor and its session, or `nil` when the source
+    /// gave none (a session that began before the day, or a subject with no session). `DetailFields` reads no other.
+    static func session(of burst: Burst, in sessions: [SessionKey: SessionStart]) -> SessionStart? {
+        burst.subject.session.flatMap { sessions[SessionKey(actor: burst.subject.id, session: $0)] }
     }
 
     /// Whether a burst's line reads against the time: flowing, with a connection still open, and not a first contact,

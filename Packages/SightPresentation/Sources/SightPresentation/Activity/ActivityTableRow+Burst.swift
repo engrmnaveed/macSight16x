@@ -12,13 +12,24 @@ extension ActivityTableRow {
     /// `Sentence.connectionActor`, What happened is the line's sentence at 4×, and the other cells are the
     /// `ConnectionRow`'s. Each cell keeps both readings and the places of its names (`ActivityCellText`).
     ///
-    /// The row has no session start yet, so the detail strip's Who would have no project: the strip and the session
-    /// starts are the next piece's (P7b), which passes the burst's own `SessionStart` here.
-    init?(_ line: ConnectionLine, burst: Burst, context: SentenceContext) {
-        guard let cells = ConnectionRow(burst, session: nil, context: context) else { return nil }
+    /// The detail strip (views.md §13.11) is made with the row: its sentence is the burst's own sentence at 1× at
+    /// `watermark`, and its fields are the `ConnectionRow`'s `DetailFields`, made with `session`, the start of the
+    /// burst's own session if the source gave it, so that Who names the session's project.
+    init?(
+        _ line: ConnectionLine,
+        burst: Burst,
+        session: SessionStart?,
+        at watermark: Watermark,
+        context: SentenceContext
+    ) {
+        guard let cells = ConnectionRow(burst, session: session, context: context),
+              let sentence = Sentence.connection(burst, at: watermark, depth: .glance, context: context)
+        else { return nil }
+        let id = ActivityLine.Identity(burst.id.serial)
+        let actor = ActivityLine.Actor(burst.subject.kind)
         self.init(
-            id: ActivityLine.Identity(burst.id.serial),
-            actor: ActivityLine.Actor(burst.subject.kind),
+            id: id,
+            actor: actor,
             time: line.time,
             notice: line.notice.map(ActivityLine.Notice.init),
             who: ActivityCellText(Sentence.connectionActor(burst, context: context)),
@@ -28,7 +39,25 @@ extension ActivityTableRow {
             sent: ActivityAmount(cells.sent),
             received: ActivityAmount(cells.received),
             verdict: Verdict(cells.verdict),
-            verdictText: cells.verdict.text
+            verdictText: cells.verdict.text,
+            detail: ActivityDetail(
+                cells.detail,
+                sentence: ActivityLine(id: id, actor: actor, sentence: sentence, time: line.time, notice: line.notice)
+            )
+        )
+    }
+}
+
+extension ActivityDetail {
+    /// A row's detail strip: the event's sentence, and each field exactly as `DetailFields` made it, with both readings
+    /// and its names' places; nothing formatted, joined or decided here.
+    init(_ fields: DetailFields, sentence: ActivityLine) {
+        self.init(
+            sentence: sentence,
+            who: ActivityCellText(fields.who),
+            tool: fields.tool.map { ActivityCellText($0) },
+            host: fields.host.map { ActivityCellText($0, style: .data) },
+            firstSeen: fields.firstSeen.text
         )
     }
 }

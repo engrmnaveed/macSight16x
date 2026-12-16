@@ -77,7 +77,7 @@ struct ActivitySpokenTests {
             destinationDetail: nil,
             sent: ActivityAmount(kind: .atLeast, text: "At least 1.2 MB", bytes: 1_200_000),
             received: ActivityAmount(kind: .notKnown, text: "Not known", bytes: nil),
-            verdict: .notDecided, verdictText: "Seen only"
+            verdict: .notDecided, verdictText: "Seen only", detail: ActivityTableSamples.rows[0].detail
         )
         #expect(ActivitySpoken.tableRow(row, now: now, formatter: formatter).label == [
             "10:01:00\u{202F}AM", "Yesterday", quoted, "Talked to GitHub", "GitHub", "Sent At least 1.2 MB",
@@ -105,7 +105,8 @@ struct ActivitySpokenTests {
             ),
             sent: ActivityAmount(kind: .notKnown, text: "Not known", bytes: nil),
             received: ActivityAmount(kind: .notKnown, text: "Not known", bytes: nil),
-            verdict: .heldAnswerNotKnown, verdictText: "Held, answer not known"
+            verdict: .heldAnswerNotKnown, verdictText: "Held, answer not known",
+            detail: ActivityTableSamples.rows[0].detail
         )
         let help = ActivitySpoken.help(row)
         #expect(help.who == marked && help.who != String(row.who.text.characters))

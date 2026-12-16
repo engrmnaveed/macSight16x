@@ -30,7 +30,9 @@ struct ActivityCellTextTests {
     @Test func `the name's font follows the cell's type`() {
         #expect(ActivityStyle.nameFont(.body) == ActivityStyle.name.font)
         #expect(ActivityStyle.nameFont(.dataSmall) == TypeStyle.dataSmall.font.weight(.semibold))
+        #expect(ActivityStyle.nameFont(.data) == TypeStyle.data.font.weight(.semibold), "the strip's Host")
         #expect(ActivityStyle.cell(.body) == .body && ActivityStyle.cell(.dataSmall) == .dataSmall)
+        #expect(ActivityStyle.cell(.data) == .data)
         #expect(ActivityStyle.name.weight == .semibold)
     }
 

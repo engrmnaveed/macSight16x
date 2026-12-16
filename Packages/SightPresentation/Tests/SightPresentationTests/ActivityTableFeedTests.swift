@@ -197,11 +197,20 @@ struct ActivityTableFeedTests {
                 destinationDetail: nil,
                 sent: .init(kind: .notKnown, text: "Not known", bytes: nil),
                 received: .init(kind: .notKnown, text: "Not known", bytes: nil),
-                verdict: .inScope, verdictText: "In scope"
+                verdict: .inScope, verdictText: "In scope",
+                detail: ActivityDetail(
+                    sentence: ActivityLine(
+                        id: .init(1), actor: .other, text: "Zed talked to GitHub.", names: [0 ..< 3, 14 ..< 20],
+                        spoken: "Zed talked to GitHub.", time: .now
+                    ),
+                    who: ActivityCellText(text: "Zed", names: [0 ..< 3], spoken: "Zed"),
+                    tool: nil, host: nil, firstSeen: "Not known"
+                )
             )
         }.value
         #expect(made.id == .init(1))
         #expect(!String(describing: made).contains("Zed") && !String(describing: made.who).contains("Zed"))
+        #expect(!String(describing: made.detail).contains("Zed") && !String(reflecting: made.detail).contains("Zed"))
     }
 
     /// The chips filter at 4× by a row's notice, as at 1× (ruling D11).

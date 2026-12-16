@@ -42,6 +42,13 @@ import SwiftUI
             let received: ActivityAmount
             let verdict: ActivityTableRow.Verdict
             let verdictText: String
+            /// The detail strip's sentence: the burst's own sentence at 1×.
+            let sentence: [ActivitySamples.Part]
+            /// The project after the actor in the strip's Who, if its session's start is known.
+            var project: String?
+            /// The strip's Tool, or `nil` for the actor's own program.
+            var tool: [ActivitySamples.Part]?
+            let firstSeen: String
 
             var row: ActivityTableRow {
                 ActivityTableRow(
@@ -56,9 +63,29 @@ import SwiftUI
                     sent: sent,
                     received: received,
                     verdict: verdict,
-                    verdictText: verdictText
+                    verdictText: verdictText,
+                    detail: detail
                 )
             }
+
+            /// The strip's words, as `DetailFields` gives the sample day's.
+            var detail: ActivityDetail {
+                ActivityDetail(
+                    sentence: ActivitySamples.line(id, actor, minutesAgo: secondsAgo / 60, sentence),
+                    who: cell([.name(who)] + (project.map { [.words(" · "), .name($0)] } ?? [])),
+                    tool: tool.map { cell($0) },
+                    host: host.map { cell($0, style: .data) },
+                    firstSeen: firstSeen
+                )
+            }
+        }
+
+        /// "Seen before", the strip's First seen for a destination the actor reached before.
+        static let seenBefore = "Seen before"
+
+        /// The strip's First seen for a first contact at a clock time, as the fixed formatter writes it.
+        static func newFirstSeen(_ time: String) -> String {
+            "New · first seen \(time)\u{202F}AM"
         }
 
         static func size(_ text: String, _ bytes: UInt64) -> ActivityAmount {
@@ -68,65 +95,93 @@ import SwiftUI
         static let notKnown = ActivityAmount(kind: .notKnown, text: "Not known", bytes: nil)
         static let notKnownYet = ActivityAmount(kind: .notKnownYet, text: "Not known yet", bytes: nil)
 
-        /// B4's connection rows as the sample day gives them, newest first.
+        /// B4's connection rows as the sample day gives them, newest first, each with its detail strip.
         static let rows: [ActivityTableRow] = [
             Sample(
                 id: 16, actor: .agent, secondsAgo: 48, who: "Claude Code",
                 what: [.words("Talking to "), .name("Anthropic")],
                 destination: [.name("Anthropic")], host: [.name("api.anthropic.com")],
                 sent: notKnownYet, received: notKnownYet,
-                verdict: .inScope, verdictText: "In scope"
+                verdict: .inScope, verdictText: "In scope",
+                sentence: [.name("Claude Code"), .words(" is talking to "), .name("Anthropic"), .words(".")],
+                project: "acme-api", firstSeen: seenBefore
             ).row,
             Sample(
                 id: 15, actor: .agent, secondsAgo: 200, who: "Cursor",
                 what: [.words("Received data from "), .name("GitHub")],
                 destination: [.name("GitHub")], host: [.name("github.com")],
                 sent: size("4.0 KB", 4000), received: size("4.1 MB", 4_100_000),
-                verdict: .inScope, verdictText: "In scope"
+                verdict: .inScope, verdictText: "In scope",
+                sentence: [.name("Cursor"), .words(" received 4.1 MB from "), .name("GitHub"), .words(".")],
+                project: "storefront-web", firstSeen: seenBefore
             ).row,
             Sample(
                 id: 14, actor: .agent, secondsAgo: 1313, notice: .stopped, who: "Claude Code",
                 what: [.words("Tried to send 1.2 MB, kept stopped by you")],
                 destination: [.words("Not recognized")], host: [.name("files.drop.example")],
                 sent: size("0 bytes", 0), received: size("0 bytes", 0),
-                verdict: .stoppedByYou, verdictText: "Stopped by you"
+                verdict: .stoppedByYou, verdictText: "Stopped by you",
+                sentence: [
+                    .lead("Stopped:", .stopped), .name("Claude Code"), .words(" tried to send 1.2 MB to "),
+                    .name("files.drop.example"), .words(". You kept it stopped."),
+                ],
+                project: "acme-api", tool: [.name("curl")], firstSeen: newFirstSeen("9:40")
             ).row,
             Sample(
                 id: 13, actor: .agent, secondsAgo: 1842, who: "Claude Code",
                 what: [.words("Sent data to "), .name("GitHub")],
                 destination: [.name("GitHub")], host: [.name("api.github.com")],
                 sent: size("2.1 MB", 2_100_000), received: size("38 KB", 38000),
-                verdict: .inScope, verdictText: "In scope"
+                verdict: .inScope, verdictText: "In scope",
+                sentence: [.name("Claude Code"), .words(" sent 2.1 MB to "), .name("GitHub"), .words(".")],
+                project: "acme-api", firstSeen: seenBefore
             ).row,
             Sample(
                 id: 12, actor: .agent, secondsAgo: 2157, notice: .new, who: "Claude Code",
                 what: [.words("A tool it ran ("), .name("npx"), .words(") made first contact")],
                 destination: [.name("Toolchain telemetry")], host: [.name("telemetry.toolchain.example")],
                 sent: size("8.0 KB", 8000), received: size("2.0 KB", 2000),
-                verdict: .new, verdictText: "New"
+                verdict: .new, verdictText: "New",
+                sentence: [
+                    .lead("New:", .new), .words("a tool "), .name("Claude Code"), .words(" ran ("), .name("npx"),
+                    .words(") contacted "), .name("Toolchain telemetry"), .words(" for the first time."),
+                ],
+                project: "acme-api", tool: [.name("npx")], firstSeen: newFirstSeen("9:26")
             ).row,
             Sample(
                 id: 11, actor: .agent, secondsAgo: 2878, who: "Claude Code",
                 what: [.words("Downloaded 38 MB · 41 connections")],
                 destination: [.name("npm")], host: [.name("registry.npmjs.org")],
                 sent: size("120 KB", 120_000), received: size("38 MB", 38_000_000),
-                verdict: .inScope, verdictText: "In scope"
+                verdict: .inScope, verdictText: "In scope",
+                sentence: [.name("Claude Code"), .words(" downloaded 38 MB from "), .name("npm"), .words(".")],
+                project: "acme-api", firstSeen: seenBefore
             ).row,
             Sample(
                 id: 10, actor: .other, secondsAgo: 1920, who: "Safari",
                 what: [.words("Received data from "), .name("video.stream-host.example")],
                 destination: [.words("Not recognized")], host: [.name("video.stream-host.example")],
                 sent: size("310 KB", 310_000), received: size("11 MB", 11_000_000),
-                verdict: .allowed, verdictText: "Allowed"
+                verdict: .allowed, verdictText: "Allowed",
+                sentence: [
+                    .name("Safari"), .words(" received 11 MB from "), .name("video.stream-host.example"),
+                    .words("."),
+                ],
+                firstSeen: seenBefore
             ).row,
             Sample(
                 id: 9, actor: .bot, secondsAgo: 24676, who: "OpenClaw",
                 what: [.words("Talked to "), .name("Gmail")],
                 destination: [.name("Gmail")], host: [.name("mail.google.com")],
                 sent: notKnown, received: notKnown,
-                verdict: .inScope, verdictText: "In scope"
+                verdict: .inScope, verdictText: "In scope",
+                sentence: [.name("OpenClaw"), .words(" talked to "), .name("Gmail"), .words(".")],
+                firstSeen: seenBefore
             ).row,
         ].sorted { ($0.time, $0.id) > ($1.time, $1.id) }
+
+        /// The row B4 draws selected: the first contact through npx at 09:26.
+        static let selected = ActivityLine.Identity(12)
 
         /// The sample rows at 4×, with the gap.
         static let timeline = ActivityTimeline(

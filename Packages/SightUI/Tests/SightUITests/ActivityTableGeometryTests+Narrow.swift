@@ -139,6 +139,7 @@ extension ActivityTableGeometryTests {
     /// ellipsis, whose ink sits only at the baseline, and ends with a letter, whose ink reaches the x-height.
     @Test func `the host is cut at its head, and what is drawn ends with the host's end`() throws {
         #expect(ActivityTableRowView.truncation(.dataSmall) == .head)
+        #expect(ActivityTableRowView.truncation(.data) == .head, "the detail strip's Host")
         #expect(ActivityTableRowView.truncation(.body) == .tail)
         let hosts = ["api.github.com.evil.example", "accounts.google.com.verify-login.example"]
         let rows = hosts.enumerated().map { index, host in
@@ -146,7 +147,9 @@ extension ActivityTableGeometryTests {
                 id: UInt64(index + 1), actor: .other, secondsAgo: Double(index + 1) * 60, who: "Zed",
                 what: [.words("Exchanged data with "), .name(host)], destination: [.words("Not recognized")],
                 host: [.name(host)], sent: ActivityTableSamples.notKnown, received: ActivityTableSamples.notKnown,
-                verdict: .allowed, verdictText: "Allowed"
+                verdict: .allowed, verdictText: "Allowed",
+                sentence: [.name("Zed"), .words(" talked to "), .name(host), .words(".")],
+                firstSeen: ActivityTableSamples.seenBefore
             ).row
         }
         let timeline = ActivityTimeline(lines: [], rows: rows, now: ActivitySamples.now, depth: .detail)
