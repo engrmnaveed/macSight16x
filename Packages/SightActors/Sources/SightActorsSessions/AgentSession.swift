@@ -21,6 +21,32 @@ public struct AgentSession: Sendable, Hashable {
 
         /// Whether `foundGone` is the moment it exited.
         public let isExact: Bool
+
+        /// Whether the window reaches over a gap in observation: the end may have come while nothing was observed, as
+        /// for a root a resync left out, which ended at some time inside the gap before it.
+        public internal(set) var isInsideGap = false
+
+        /// The window from `lastSeen` to `foundGone`, inside `gap` if it is not exact and overlaps it.
+        static func window(lastSeen: Date, foundGone: Date, isExact: Bool, gap: ObservationGap?) -> Self {
+            let overlaps = gap.map { lastSeen < $0.to && $0.from < foundGone } ?? false
+            return End(lastSeen: lastSeen, foundGone: foundGone, isExact: isExact, isInsideGap: !isExact && overlaps)
+        }
+    }
+
+    /// The gaps in observation that the session may have been going on during: each that came while it went on, and
+    /// the one that ended no earlier than its first sighting, at whose end it may have begun unseen.
+    public struct Gaps: Sendable, Hashable {
+        /// How many.
+        public internal(set) var count = 0
+
+        /// The latest of them.
+        public internal(set) var latest: ObservationGap?
+
+        /// Counts one more.
+        mutating func count(_ gap: ObservationGap) {
+            count += 1
+            latest = gap
+        }
     }
 
     /// How many processes are in the session besides its root.
@@ -85,6 +111,9 @@ public struct AgentSession: Sendable, Hashable {
 
     /// Its members.
     public internal(set) var counts: Counts
+
+    /// The gaps in observation it may have been going on during. Idle is never counted from before the latest's end.
+    public internal(set) var gaps = Gaps()
 
     /// When its root process started, from its key: the kernel's wall clock, for display only.
     public var rootStarted: Date {

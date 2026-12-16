@@ -106,12 +106,16 @@ struct SessionEngineResyncAgreementTests {
         default:
             return "one ended and the other did not"
         }
+        if mine.gaps.count < theirs.gaps.count {
+            return "fewer gaps counted than where nothing fell behind"
+        }
         // What the resync cannot tell: whether it saw the start, what was active, the end's exact window, and whether
-        // the chain is whole.
+        // the chain is whole; and the gap before it, which the other never had.
         mine.firstSeenIsStart = theirs.firstSeenIsStart
         mine.latestActivity = theirs.latestActivity
         mine.end = theirs.end
         mine.chain.isComplete = theirs.chain.isComplete
+        mine.gaps = theirs.gaps
         if mine != theirs {
             return "a session differs: \(SessionReferenceModel.Expected.difference(mine, theirs))"
         }

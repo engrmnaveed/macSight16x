@@ -17,6 +17,7 @@ public extension SessionEngine {
         case let .gap(gap):
             settle()
             released += table.apply(event)
+            count(gap)
             if gap.reason.startsResync {
                 run = .resync
             }
@@ -188,9 +189,22 @@ extension SessionEngine {
                 guard let before = held[record.key] else { return record.exit == nil ? record.key : nil }
                 return Self.changedSince(before, record) ? record.key : nil
             }
-            restate(changed)
+            restate(changed, sightedBefore: held)
         }
         resolveMoment()
+    }
+
+    /// Counts a gap against every session going on: it may have been going on while nothing was observed. A gap ends
+    /// no session and changes no process: what was open before it stays open until the stream says otherwise.
+    mutating func count(_ gap: ObservationGap) {
+        latestGap = gap
+        var index = sessions.startIndex
+        while index != sessions.endIndex {
+            if !sessions.values[index].life.isEnded {
+                sessions.values[index].gaps.count(gap)
+            }
+            sessions.formIndex(after: &index)
+        }
     }
 
     /// Whether a record says something other than its last sighting that an earlier one of the process did not.
@@ -200,11 +214,12 @@ extension SessionEngine {
         return seen != after
     }
 
-    /// Notes processes whose answers are to be worked out again. One with no news yet is restated, not live news.
-    mutating func restate(_ keys: some Sequence<ProcessKey>) {
+    /// Notes processes whose answers are to be worked out again. One with no news yet is restated, not live news. For
+    /// a resync, `sightedBefore` holds the records the subscriber had, whose last sightings bound when a change came.
+    mutating func restate(_ keys: some Sequence<ProcessKey>, sightedBefore: [ProcessKey: ObservedProcess] = [:]) {
         let now = table.latest ?? moment ?? Date(timeIntervalSince1970: 0)
         for key in keys where news[key] == nil {
-            news[key] = News(isLive: false, isRestated: true, moment: now)
+            news[key] = News(isLive: false, isRestated: true, moment: now, sightedBefore: sightedBefore[key]?.lastSeen)
         }
     }
 

@@ -144,6 +144,8 @@ private struct Run {
     var markLost: Set<SessionRoot> = []
     /// Whether the registry file has changed: from then on no chain reads complete.
     var fileChanged = false
+    /// What a gap changed that it must not.
+    var gapProblem: String?
     var cases: Set<String> = []
 
     init(history: SessionStreamHistory) {
@@ -154,7 +156,17 @@ private struct Run {
     }
 
     mutating func apply(_ event: ProcessEvent, then steps: [SessionStreamHistory.OwnerStep]) {
+        // A gap ends the moment under way, as a settle does, and nothing else: it ends no session and gives no
+        // process an exit.
+        var settledOnly: Engine?
+        if case .gap = event {
+            settledOnly = engine
+            settledOnly?.settle()
+        }
         engine.apply(event)
+        if let settledOnly {
+            gapProblem = gapProblem ?? Self.gapChanged(engine, from: settledOnly)
+        }
         reference.apply(event)
         for step in steps {
             switch step {
@@ -177,8 +189,28 @@ private struct Run {
         }
     }
 
+    /// What a gap changed beyond what settling the moment changes, or `nil`: it may count itself against sessions and
+    /// let go of exits past their time, nothing more.
+    static func gapChanged(_ engine: Engine, from settled: Engine) -> String? {
+        if Set(engine.sessions.keys) != Set(settled.sessions.keys) {
+            return "a gap started or dropped a session"
+        }
+        for (root, session) in engine.sessions where session.life != settled.sessions[root]?.life
+            || session.end != settled.sessions[root]?.end
+        {
+            return "a gap ended a session"
+        }
+        for record in engine.table.processes where record.exit != nil && settled.table.process(record.key)?.exit == nil {
+            return "a gap gave a process an exit"
+        }
+        return nil
+    }
+
     /// What differs between the engine and the reference, or `nil`.
     mutating func compare() -> String? {
+        if let gapProblem {
+            return gapProblem
+        }
         noteEndedSessions()
         for (root, session) in engine.sessions {
             guard let expected = reference.sessions[root] else { return "a session the reference does not hold" }

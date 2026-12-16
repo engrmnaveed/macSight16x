@@ -38,7 +38,12 @@ struct SessionReferenceModel {
         var end: AgentSession.End?
         var membersRunning = 0
         var agentMembersRunning = 0
+        var gaps = AgentSession.Gaps()
     }
+
+    /// The latest gap in observation, and whether a gap counts against a session: one that came while it went on, and
+    /// one that ended no earlier than its first sighting.
+    var latestGap: ObservationGap?
 
     var table: ProcessTableState
     var memory: AttributionMemory
@@ -60,6 +65,8 @@ struct SessionReferenceModel {
         /// Only noted to be resolved again: an event that comes after it is news of its own.
         var restated = false
         var time: Date
+        /// From a resync: when the process was last seen before it.
+        var since: Date?
     }
 
     var reported: [ProcessKey: Report] = [:]
@@ -96,11 +103,16 @@ struct SessionReferenceModel {
             if gap.reason.startsResync {
                 inResync = true
             }
+            // It counts against every session going on.
+            latestGap = gap
+            for (root, expected) in sessions where !expected.life.isEnded {
+                sessions[root]?.gaps.count(gap)
+            }
             return
         case .resynchronized:
-            // The marker resolves what the run held: the opening's records, or the world as a resync gives it, every
-            // process running and every one answered that the table still holds. The moment it ends at is not over:
-            // an event of that moment may still come.
+            // The marker resolves what the run held: the opening's records, or the world as a resync gives it, what it
+            // shows started or changed against what the subscriber held, ended or left out included. The moment it
+            // ends at is not over: an event of that moment may still come.
             let wasResync = inResync
             let heldBefore = Dictionary(uniqueKeysWithValues: table.processes.filter { $0.exit == nil }.map {
                 ($0.key, $0)
@@ -122,7 +134,9 @@ struct SessionReferenceModel {
                         record.exit == nil
                     }
                     if news {
-                        reported[record.key] = reported[record.key] ?? Report(live: false, restated: true, time: time)
+                        reported[record.key] = reported[record.key] ?? Report(
+                            live: false, restated: true, time: time, since: heldBefore[record.key]?.lastSeen
+                        )
                     }
                 }
             }
@@ -273,6 +287,12 @@ struct SessionReferenceModel {
                 replaced: own && before != named ? before : nil
             )
             expected.project.observe(rootRecord.workingDirectory, rule: ProjectFixture.rule)
+            // First seen by the end of the latest gap: it may have begun unseen inside it, and its root may have run
+            // other agents in its place there.
+            if let gap = latestGap, rootRecord.lastSeen <= gap.to {
+                expected.gaps.count(gap)
+                expected.chain.isComplete = false
+            }
             sessions[named] = expected
         }
         // A session whose root no longer runs and that does not go on has ended, whether or not it was ever kept.
@@ -312,10 +332,15 @@ extension SessionReferenceModel {
             window = AgentSession.End(lastSeen: record.lastSeen, foundGone: exit.time, isExact: exit.isExact)
             left = sessions.keys.filter { $0.process == key || $0 == holds }
         } else if let held = holding[key], held != holds {
+            // A resync tells only that it changed after it was last seen.
             window = AgentSession.End(
-                lastSeen: report.time, foundGone: report.time, isExact: startsAreExact && report.live
+                lastSeen: report.since ?? report.time, foundGone: report.time, isExact: startsAreExact && report.live
             )
             left = [held]
+        }
+        // An end not seen exactly whose window takes in some of the latest gap may have come inside it.
+        if let end = window, !end.isExact, let gap = latestGap, end.lastSeen < gap.to, end.foundGone > gap.from {
+            window?.isInsideGap = true
         }
         holding[key] = holds
         for root in left where holderExits[root].map({ $0.foundGone < window!.foundGone }) ?? true {
@@ -376,6 +401,7 @@ extension SessionReferenceModel.Expected {
         end = session.end
         membersRunning = session.counts.membersRunning
         agentMembersRunning = session.counts.agentMembersRunning
+        gaps = session.gaps
     }
 
     /// The names of the fields in which two differ.
@@ -390,6 +416,7 @@ extension SessionReferenceModel.Expected {
             ("life", kept.life == expected.life), ("end", kept.end == expected.end),
             ("running", kept.membersRunning == expected.membersRunning),
             ("agentRunning", kept.agentMembersRunning == expected.agentMembersRunning),
+            ("gaps", kept.gaps == expected.gaps),
         ]
         return fields.filter { !$0.1 }.map(\.0).joined(separator: ", ")
     }

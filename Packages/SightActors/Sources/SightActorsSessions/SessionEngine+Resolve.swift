@@ -80,18 +80,20 @@ extension SessionEngine {
 
     /// Keeps, for each session, when a process that held it open last stopped doing so: its root or a member of its
     /// agent that exited (the exit's window), or a member that stopped running its agent while it ran on (the moment
-    /// that was seen). A session that ends takes the latest of these as its end.
+    /// that was seen, or, from a resync, the window from its last sighting before it). A session that ends takes the
+    /// latest of these as its end. A window that is not exact and reaches over the latest gap may have ended inside it.
     mutating func noteHolderLeaving(_ record: ObservedProcess, _ item: News, held: SessionRoot?, heldBefore: Tracked?) {
         let window: AgentSession.End
         let holding: [SessionRoot]
         if let exit = record.exit {
-            window = AgentSession.End(lastSeen: record.lastSeen, foundGone: exit.time, isExact: exit.isExact)
+            window = .window(lastSeen: record.lastSeen, foundGone: exit.time, isExact: exit.isExact, gap: latestGap)
             holding = (rootedAt[record.key] ?? []) + [held].compactMap(\.self)
         } else if let before = heldBefore, before.runsTheAgent, let left = before.member, left != held {
-            window = AgentSession.End(
-                lastSeen: item.moment,
+            window = .window(
+                lastSeen: item.sightedBefore ?? item.moment,
                 foundGone: item.moment,
-                isExact: startsAreExact && item.isLive
+                isExact: startsAreExact && item.isLive,
+                gap: latestGap
             )
             holding = [left]
         } else {
@@ -104,16 +106,26 @@ extension SessionEngine {
 
     /// Starts a session from an answer that names it. `left` is the session its root was in before, if the answer is
     /// the root's own.
+    ///
+    /// A session first seen no later than the end of the latest gap, at the resync that follows it or at the moment it
+    /// ended, may have begun inside it unseen: the gap is counted against it, and its chain may be incomplete, since
+    /// its root may have run other agents in its place while nothing was observed.
     mutating func start(_ root: SessionRoot, from answer: Attribution, news item: News, left: SessionRoot?) {
         guard let record = table.process(root.process) else { return }
         let ownAnswer = answer.process == root.process
         var project = SessionProject()
         project.observe(record.workingDirectory, rule: home)
+        var chain = answer.enclosing ?? .notKnown
+        var gaps = AgentSession.Gaps()
+        if let gap = latestGap, record.lastSeen <= gap.to {
+            gaps.count(gap)
+            chain.isComplete = false
+        }
         sessions[root] = AgentSession(
             root: root,
             agent: recognizer.facts(of: root.agent),
             registry: recognizer.identity,
-            chain: answer.enclosing ?? .notKnown,
+            chain: chain,
             replaced: ownAnswer && left != root ? left : nil,
             rootNowIn: nil,
             strength: answer.strength,
@@ -125,7 +137,8 @@ extension SessionEngine {
             life: .running(heldOpenBy: .root),
             end: nil,
             activity: SessionActivity(covering: [.process]),
-            counts: AgentSession.Counts()
+            counts: AgentSession.Counts(),
+            gaps: gaps
         )
         rootedAt[root.process, default: []].append(root)
         assignProjectID(root)

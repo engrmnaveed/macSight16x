@@ -235,10 +235,12 @@ struct SessionEngineLifeTests {
         engine.apply(.resynchronized)
 
         #expect(engine.session(fixture.agent)?.end == AgentSession.End(
-            lastSeen: lastSeen, foundGone: gap.to, isExact: false
+            lastSeen: lastSeen, foundGone: gap.to, isExact: false, isInsideGap: true
         ))
         #expect(engine.session(late)?.firstSeenIsStart == false)
-        #expect(engine.session(late)?.chain == SessionChain.none)
+        // Found at the resync: no session is known around it, and its root may have run other agents in the gap.
+        #expect(engine.session(late)?.chain == SessionChain(sessions: [], leftOut: 0, isComplete: false))
+        #expect(engine.session(late)?.gaps == AgentSession.Gaps(count: 1, latest: gap))
     }
 
     @Test func `a member that runs the agent and is seen again has not left, whatever the end finds later`() throws {
