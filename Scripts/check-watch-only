@@ -30,9 +30,10 @@ What this check is. It has two parts, and they are not alike.
      spike's Package.swift, project.yml and build script, and the three files of the repository's Config/ that
      project.yml names (Signing.xcconfig, Entitlements/NetworkFilter.entitlements and Entitlements/Sight.entitlements,
      read where project.yml puts them, three folders up, with no symbolic link on the way: rule link) is pinned whole
-     by the SHA-256 of its bytes, in AUDITED below, each with one line saying what it may do. The set of files of Filter/ and Shared/ is fixed: a changed, added,
-     removed or renamed file fails the check (rule audited; manifest, project and build for the three files at the
-     top; signing for the three of Config/). This is what holds what the code means. In Swift a declaration in any
+     by the SHA-256 of its bytes, in AUDITED below, each with one line saying what it may do. The set of files of
+     Filter/ and Shared/ is fixed: a changed, added, removed or renamed file fails the check (rule audited; manifest,
+     project and build for the three files at the top; signing for the three of Config/). This is what holds what the
+     code means. In Swift a declaration in any
      file of a module can change which function a line of another file calls, and no pattern over text follows the
      language closely enough to refuse every such declaration; so every file the filter compiles is pinned, and so are
      the files that say what is compiled, how, and with which signature and entitlements. The check computes each hash
@@ -940,16 +941,19 @@ VALUE_PATTERN = name_pattern(VALUE_NAMES)
 TEST_PATTERN = name_pattern(TEST_NAMES)
 
 
-def code_of(text):
+def code_of(text, names=None):
     """The text with every comment and the inside of every string and regular expression literal blanked out (each
     character but a line break made a space), so that lines and columns stay where they were. Copied from spike S6's
-    check, with its repairs; used only by the tripwires for the files that are not pinned (shadow, and the types the
-    host declares), on files the control rule reads as well, and never to decide anything about a pinned file.
+    check, with its repairs; used only by the tripwires for the files that are not pinned (shadow, value, import and
+    tests, and the types the host declares), on files the control rule reads as well, and never to decide anything
+    about a pinned file.
 
     Comments nest, as in Swift, and a line comment ends at a carriage return as at a line feed. An interpolation in a
-    string is code. A slash in code followed by something other than a space, a slash, a star or `=`, where an operand
-    may begin (not after a name, a number, `)` or `]`, which makes it a division, unless the name is a keyword such as
-    return), starts a regular expression literal when the line closes it. What is left open at the end (a comment or a
+    string is code. A name in backticks in code is read as the name, and a raw identifier is blanked; `names`, when
+    given, gets (start, end, whether a plain name) for each. A slash in code followed by something other than a space,
+    a slash, a star or `=`, where an operand may begin (not after a name, a number, `)` or `]`, which makes it a
+    division, unless the name is a keyword such as return), starts a regular expression literal when the line closes
+    it. What is left open at the end (a comment or a
     string) is blanked to the end. This follows Swift's rules closely enough for tripwires, not exactly.
     """
     out = list(text)
@@ -1026,6 +1030,22 @@ def code_of(text):
             blank(index, position)
             index = position
             continue
+        if char == "`":
+            # A name in backticks, in code only: a plain name is read as the name (its backticks made spaces), and a
+            # raw identifier (anything else up to the next backtick on the line, as the name of a test) is blanked,
+            # so that its words are not read as code. A backtick in a comment or a string is text, and never pairs.
+            line_end = text.find("\n", index)
+            close = text.find("`", index + 1, size if line_end < 0 else line_end)
+            if close > index:
+                plain_name = re.fullmatch(r"[A-Za-z_]\w*", text[index + 1:close]) is not None
+                if plain_name:
+                    out[index] = out[close] = " "
+                else:
+                    blank(index, close + 1)
+                if names is not None:
+                    names.append((index, close + 1, plain_name))
+                index = close + 1
+                continue
         opener = re.match(r'(#*)("""|"|/)', text[index:index + 64])
         if opener and (opener.group(2) != "/" or opener.group(1)):
             hashes = len(opener.group(1))
@@ -1082,7 +1102,7 @@ def owned_types(texts):
     owned = set()
     for path, (text, _) in texts.items():
         if "/" in path and path.split("/", 1)[0].casefold() in ("host", "shared"):
-            owned |= set(OWN_TYPE.findall(code_of(text.replace("`", ""))))
+            owned |= set(OWN_TYPE.findall(code_of(text)))
     return owned
 
 
@@ -1156,11 +1176,20 @@ def import_findings(plain, folder):
 
 def unpinned_findings(text, folder, owned):
     """(line, rule, what) for what a file of Host/, Lab/ or Tests/ may not do beyond the tripwires everywhere: shadow,
-    value and import in all three, and tests in Tests/. A name in backticks is read as the name (`Darwin` as Darwin),
-    and a raw identifier (backticks around anything but a plain name, as the name of a test) is blanked out, so that
-    its words are not read as code. Once per line and rule."""
-    plain = re.sub(r"`([^`\n]*)`", lambda match: match.group(1) if re.fullmatch(r"[A-Za-z_]\w*", match.group(1))
-                   else " " * len(match.group(0)), text)
+    value and import in all three, and tests in Tests/. The names are read in the raw text, comments and strings
+    included; only the backticks the code reader finds in code are handled first: a name in backticks is read as the
+    name (`Darwin` as Darwin), and a raw identifier (backticks around anything but a plain name, as the name of a test)
+    is blanked out, so that its words are not read as code. A backtick in a comment or a string is text, and pairs with
+    nothing. Once per line and rule."""
+    names = []
+    code_of(text, names)
+    characters = list(text)
+    for start, end, plain_name in names:
+        if plain_name:
+            characters[start] = characters[end - 1] = " "
+        else:
+            characters[start:end] = " " * (end - start)
+    plain = "".join(characters)
     found = {}
 
     def add(position, rule, what):
@@ -1738,6 +1767,33 @@ STRUCTURE_CASES = [
      [("Tests/Retro.swift", "shadow")]),
     ("a free operator in the host", lambda r: write(r, "Host/Op.swift", "func == (a: Int32, b: Int32) -> Bool {\n"
                                                    "    true\n}\n"), [("Host/Op.swift", "shadow")]),
+    # Backticks are names only in code: a backtick in a string or a comment pairs with nothing, and hides nothing
+    # (the tries U01 to U04 and U22 of the check of the rebuilt guard, K-2).
+    ("U01: backticks in two strings around a declaration at the top of a host file",
+     lambda r: write(r, "Host/U01.swift", 'let a = "`"; struct audit_token_t {}; let b = "`"\n'),
+     [("Host/U01.swift", "shadow")]),
+    ("U02: backticks in two comments around an import in a test",
+     lambda r: write(r, "Tests/S1SharedTests/U02.swift", "/* ` */ import XPC // `\n\n"
+                     "func side() { _ = xpc_connection_create(nil, nil) }\n"),
+     [("Tests/S1SharedTests/U02.swift", "import")]),
+    ("U03: backticks in two comments around a program started in a test",
+     lambda r: write(r, "Tests/S1SharedTests/U03.swift", "import Foundation\n\n/* ` */ let p = try? Process.run("
+                     'URL(fileURLWithPath: "/usr/bin/true"), arguments: []) // `\n'),
+     [("Tests/S1SharedTests/U03.swift", "tests")]),
+    ("U04: backticks in comments around A4 in a test",
+     lambda r: write(r, "Tests/S1SharedTests/U04.swift", "/* ` */ import NetworkExtension // `\nimport Foundation\n\n"
+                     "/* ` */ extension NEFilterAction: @retroactive Decodable {} // `\n"
+                     '/* ` */ let made = try? JSONDecoder().decode(NEFilterAction.self, from: Data("2".utf8)) // `\n'),
+     [("Tests/S1SharedTests/U04.swift", "import"), ("Tests/S1SharedTests/U04.swift", "shadow"),
+      ("Tests/S1SharedTests/U04.swift", "value")]),
+    ("U22: backticks in two comments around a declaration at the top of a lab file",
+     lambda r: write(r, "Lab/U22.swift", "/* ` */ func close(_ d: Int32) -> Int32 { 0 } // `\n"),
+     [("Lab/U22.swift", "shadow")]),
+    ("a system name in backticks declared at the top of a lab file",
+     lambda r: write(r, "Lab/Ticks.swift", "struct `audit_token_t` {}\n"), [("Lab/Ticks.swift", "shadow")]),
+    ("control: a test whose name is a phrase in backticks",
+     lambda r: write(r, "Tests/S1SharedTests/Phrase.swift", "import Testing\n\nstruct PhraseTests {\n"
+                     "    @Test func `no extension, or import of XPC, is a probe`() async throws {}\n}\n"), []),
     # S1-G2: no verdict or filter-action value made outside the pinned files.
     ("A7 in the host: an initializer through .self",
      lambda r: write(r, "Host/Made.swift", "let v = Made.self.init()\n"), [("Host/Made.swift", "value")]),
