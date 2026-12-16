@@ -10,6 +10,9 @@ import SwiftUI
 /// unlabeled, because used is not the sum of the three parts (decision #32): nothing in the bar claims they add up
 /// to it. When the bar cannot be drawn its row is left out, so no empty band stands in its place. There is no
 /// pressure bar: a level that moves between the system's three needs an undocumented interface.
+///
+/// Glance gives it a new model each second. Each part is made from what it shows alone, and is built again only when
+/// that changes (docs/engineering/views.md §6.10), as the CPU dropdown's are.
 public struct MemoryDropdownView: View {
     private let model: MemoryDropdown
     private let onBack: (@MainActor () -> Void)?
@@ -17,6 +20,7 @@ public struct MemoryDropdownView: View {
     @State private var open: Set<ProcessList.RowID>
 
     @Environment(\.sightFormatter) private var formatter
+    @Environment(\.dropdownBuilds) private var builds
 
     /// Makes the dropdown.
     ///
@@ -38,7 +42,8 @@ public struct MemoryDropdownView: View {
     }
 
     public var body: some View {
-        DropdownScaffold(
+        builds?.count(.dropdown)
+        return DropdownScaffold(
             title: VitalsText.memory,
             detail: model.detail(formatter),
             readout: readout(model.usedShare),
@@ -59,19 +64,24 @@ public struct MemoryDropdownView: View {
                 .frameProbe("chart")
                 HairlineDivider()
                 VStack(spacing: 0) {
-                    pressure
+                    PressureRow(state: model.pressure)
+                        .equatable()
                         .frameProbe("pressure")
-                    partsBar
-                    HStack(spacing: SightSpacing.space3) {
-                        part(DropdownText.app, .solid, readout(model.app))
-                        part(DropdownText.wired, .dashed, readout(model.wired))
+                    if let shares = model.barShares(), let spoken = DropdownSpoken.memoryBar(
+                        model,
+                        formatter: formatter
+                    ) {
+                        PartsBarRow(shares: shares, spoken: spoken)
+                            .equatable()
+                            .frameProbe("partsBar")
                     }
-                    .modifier(BreakdownRow())
-                    HStack(spacing: SightSpacing.space3) {
-                        part(DropdownText.compressed, .dotted, readout(model.compressed))
-                        part(DropdownText.swapUsed, nil, swapReadout)
-                    }
-                    .modifier(BreakdownRow())
+                    PartsRows(
+                        app: readout(model.app),
+                        wired: readout(model.wired),
+                        compressed: readout(model.compressed),
+                        swap: swapReadout
+                    )
+                    .equatable()
                 }
                 .background(SightColor.surface1)
                 .frameProbe("breakdown")
@@ -79,43 +89,13 @@ public struct MemoryDropdownView: View {
                 TopUsersSection(
                     list: model.topUsers,
                     detail: DropdownText.byAppMemoryInUse,
-                    whole: model.used.currentValue(at: model.now),
+                    whole: model.topUsersWhole,
                     open: $open
                 )
+                .equatable()
                 .frameProbe("topUsers")
             }
         }
-    }
-
-    /// The pressure in words, or the state in its place (A7b: no line above it). Until the system first reports a
-    /// level, which can take a whole session, a quiet "Not reported yet" in `ink-2`: not a skeleton, since nothing
-    /// is loading.
-    private var pressure: some View {
-        let shown = Self.pressureReadout(model.pressure)
-        return HStack(spacing: SightSpacing.space3) {
-            Text(verbatim: DropdownText.pressure)
-                .sightType(.caption)
-                .foregroundStyle(SightColor.ink3)
-                .frame(width: DropdownLayout.pressureLabelWidth, alignment: .leading)
-            Group {
-                if model.pressure == .notReadYet {
-                    Text(verbatim: DropdownText.notReportedYet)
-                        .sightType(.caption)
-                        .foregroundStyle(SightColor.ink2)
-                        .lineLimit(1)
-                        .fixedSize()
-                } else {
-                    ReadoutText(readout: shown, style: .bodyStrong)
-                }
-            }
-            .frameProbe("pressure.value")
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, SightSpacing.space3)
-        .frame(minHeight: SightSize.sizeRowCompact)
-        .accessibilityElement(children: .ignore)
-        .spoken(DropdownSpoken.pressure(shown))
-        .helpTag(shown.help)
     }
 
     /// The pressure as drawn and read: its level in words, or the state in its place.
@@ -138,36 +118,121 @@ public struct MemoryDropdownView: View {
         }
     }
 
-    /// Installed memory as a bar, under a line: app, wired and compressed each as a share of it, the rest unfilled.
-    /// Drawn only when all three and the installed size are known and the parts fit inside it; otherwise the row is
-    /// left out, line and all.
-    @ViewBuilder
-    private var partsBar: some View {
-        if let shares = model.barShares(), let spoken = DropdownSpoken.memoryBar(model, formatter: formatter) {
-            VStack(spacing: 0) {
-                HairlineDivider()
-                ShareBar(
-                    parts: zip(shares, [ChartLine.solid, .dashed, .dotted]).map {
-                        ShareBar.Part(share: $0, fill: $1.barFill)
-                    },
-                    height: DropdownLayout.tallBarHeight
-                )
-                .frameProbe("partsBar.bar")
-                .padding(.vertical, SightSpacing.space2)
-                .padding(.horizontal, SightSpacing.space3)
-            }
-            .accessibilityElement(children: .ignore)
-            .spoken(spoken)
-            .frameProbe("partsBar")
-        }
-    }
-
     /// Swap in use, or "None" while no swap is set up.
     private var swapReadout: VitalReadout {
         if model.swapTotal.currentValue(at: model.now) == 0 {
             return VitalReadout(shown: .text(DropdownText.swapNone), spoken: DropdownText.swapNone)
         }
         return readout(model.swapUsed)
+    }
+
+    private func readout(_ metric: VitalMetric) -> VitalReadout {
+        .dropdownValue(metric, at: model.now, formatter: formatter)
+    }
+}
+
+/// The pressure in words, or the state in its place (A7b: no line above it). Until the system first reports a level,
+/// which can take a whole session, a quiet "Not reported yet" in `ink-2`: not a skeleton, since nothing is loading.
+struct PressureRow: View, Equatable {
+    let state: MemoryPressureState
+
+    @Environment(\.dropdownBuilds) private var builds
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.state == rhs.state
+    }
+
+    var body: some View {
+        builds?.count(.pressure)
+        let shown = MemoryDropdownView.pressureReadout(state)
+        return HStack(spacing: SightSpacing.space3) {
+            Text(verbatim: DropdownText.pressure)
+                .sightType(.caption)
+                .foregroundStyle(SightColor.ink3)
+                .frame(width: DropdownLayout.pressureLabelWidth, alignment: .leading)
+            Group {
+                if state == .notReadYet {
+                    Text(verbatim: DropdownText.notReportedYet)
+                        .sightType(.caption)
+                        .foregroundStyle(SightColor.ink2)
+                        .lineLimit(1)
+                        .fixedSize()
+                } else {
+                    ReadoutText(readout: shown, style: .bodyStrong)
+                }
+            }
+            .frameProbe("pressure.value")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, SightSpacing.space3)
+        .frame(minHeight: SightSize.sizeRowCompact)
+        .accessibilityElement(children: .ignore)
+        .spoken(DropdownSpoken.pressure(shown))
+        .helpTag(shown.help)
+    }
+}
+
+/// Installed memory as a bar, under a line: app, wired and compressed each as a share of it, the rest unfilled. Drawn
+/// only when all three and the installed size are known and the parts fit inside it; otherwise the dropdown leaves the
+/// row out, line and all.
+struct PartsBarRow: View, Equatable {
+    /// App, wired and compressed memory, each as a share of installed memory.
+    let shares: [Double]
+    let spoken: SpokenElement
+
+    @Environment(\.dropdownBuilds) private var builds
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.shares == rhs.shares && lhs.spoken == rhs.spoken
+    }
+
+    var body: some View {
+        builds?.count(.partsBar)
+        return VStack(spacing: 0) {
+            HairlineDivider()
+            ShareBar(
+                parts: zip(shares, [ChartLine.solid, .dashed, .dotted]).map {
+                    ShareBar.Part(share: $0, fill: $1.barFill)
+                },
+                height: DropdownLayout.tallBarHeight
+            )
+            .frameProbe("partsBar.bar")
+            .padding(.vertical, SightSpacing.space2)
+            .padding(.horizontal, SightSpacing.space3)
+        }
+        .accessibilityElement(children: .ignore)
+        .spoken(spoken)
+    }
+}
+
+/// App and wired memory, then compressed memory and swap, each with its key or label and its value now (A7b).
+struct PartsRows: View, Equatable {
+    let app: VitalReadout
+    let wired: VitalReadout
+    let compressed: VitalReadout
+    /// Swap in use, or "None" while no swap is set up.
+    let swap: VitalReadout
+
+    @Environment(\.dropdownBuilds) private var builds
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.app == rhs.app && lhs.wired == rhs.wired && lhs.compressed == rhs.compressed && lhs.swap == rhs.swap
+    }
+
+    var body: some View {
+        builds?.count(.parts)
+        return VStack(spacing: 0) {
+            HStack(spacing: SightSpacing.space3) {
+                part(DropdownText.app, .solid, app)
+                part(DropdownText.wired, .dashed, wired)
+            }
+            .modifier(BreakdownRow())
+            HStack(spacing: SightSpacing.space3) {
+                part(DropdownText.compressed, .dotted, compressed)
+                part(DropdownText.swapUsed, nil, swap)
+            }
+            .modifier(BreakdownRow())
+        }
     }
 
     /// One half of a breakdown row: a legend key or a plain label, then its value (A7b: `.key`, `.num`).
@@ -186,10 +251,6 @@ public struct MemoryDropdownView: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .spoken(SpokenElement(label: label, value: value.spoken))
-    }
-
-    private func readout(_ metric: VitalMetric) -> VitalReadout {
-        VitalReadout(metric: metric, window: model.window, scale: .fraction, formatter: formatter)
     }
 }
 

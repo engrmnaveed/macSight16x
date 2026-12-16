@@ -19,6 +19,13 @@ enum DropdownLayout {
     static let axisGap = SightSpacing.space1
     /// The gap under the chart's title (A7: 6 px, off the scale).
     static let titleGap = SightSpacing.space2
+    /// The chart's plot as Glance draws it, 290 pt: the content less the chart's padding on each side, the axis labels
+    /// and the gap beside them (`DropdownGeometryTests` measures it). It sets the step of the chart's "now"
+    /// (`ChartStep`).
+    static var plotWidth: CGFloat {
+        GlanceLayout.contentWidth - 2 * SightSpacing.space3 - axisWidth - axisGap
+    }
+
     /// The height of the per-core bars (A7a: 32 px), above their 1 pt baseline.
     static let coreBarsHeight: CGFloat = 32
     /// The widest a core's bar is drawn (A7a: 16 px); with more cores they share the width.

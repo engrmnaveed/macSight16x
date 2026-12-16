@@ -10,18 +10,37 @@ import SwiftUI
 /// one row says so. A row's bar is its share of the Mac's figure (`whole`) where there is one (`RowBar`); a list of
 /// disk or power has no whole, so its rows draw no bar and give the room to the name. A figure is never cut. Which rows
 /// are open is held by the dropdown, so it survives the middle starting to scroll.
-struct TopUsersSection: View {
+///
+/// Built again only when the list, its detail, the whole or the open rows change (`View.equatable()`): in Glance, when
+/// a new per-process pass comes, not every second (docs/engineering/views.md §6.10).
+struct TopUsersSection: View, Equatable {
     let list: Observed<ProcessList>
     let detail: String
     /// The Mac's figure in the list's unit, which a row's bar is a share of: CPU in use, memory in use. `nil` for a
     /// list of disk or power, which has none.
     let whole: Double?
     @Binding var open: Set<ProcessList.RowID>
+    /// The rows open when the section was made, to tell one section from the next.
+    private let openRows: Set<ProcessList.RowID>
 
     @Environment(\.sightFormatter) private var formatter
+    @Environment(\.dropdownBuilds) private var builds
+
+    init(list: Observed<ProcessList>, detail: String, whole: Double?, open: Binding<Set<ProcessList.RowID>>) {
+        self.list = list
+        self.detail = detail
+        self.whole = whole
+        _open = open
+        openRows = open.wrappedValue
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.list == rhs.list && lhs.detail == rhs.detail && lhs.whole == rhs.whole && lhs.openRows == rhs.openRows
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
+        builds?.count(.topUsers)
+        return VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 // `.lbl` in the frame is 11/14 semibold, which no type token is; `caption` is the nearest.
                 Text(verbatim: DropdownText.topUsers)

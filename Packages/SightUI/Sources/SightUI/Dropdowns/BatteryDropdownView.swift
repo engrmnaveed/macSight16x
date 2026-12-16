@@ -63,6 +63,7 @@ public struct BatteryDropdownView: View {
                     whole: nil,
                     open: $open
                 )
+                .equatable()
                 .frameProbe("topUsers")
             }
         }

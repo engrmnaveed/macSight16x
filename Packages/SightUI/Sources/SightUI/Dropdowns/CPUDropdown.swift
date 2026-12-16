@@ -25,6 +25,9 @@ public struct CPUDropdown: Sendable, Codable, Hashable {
     public let bootTime: Observed<Date>
     /// The top users by share of the whole Mac's CPU, or why there are none.
     public let topUsers: Observed<ProcessList>
+    /// When the per-process pass the top users come from was taken, or `nil` when it is not known. A row's bar is
+    /// its figure's share of the Mac's CPU in use at that moment, or at `now` without one.
+    public let topUsersTime: Date?
     /// The moment the dropdown shows.
     public let now: Date
     /// How much history the chart shows.
@@ -40,6 +43,7 @@ public struct CPUDropdown: Sendable, Codable, Hashable {
         coreCount: Observed<Int>,
         bootTime: Observed<Date>,
         topUsers: Observed<ProcessList>,
+        topUsersTime: Date? = nil,
         now: Date,
         span: DropdownSpan = .lastHour
     ) {
@@ -51,6 +55,7 @@ public struct CPUDropdown: Sendable, Codable, Hashable {
         self.coreCount = coreCount
         self.bootTime = bootTime
         self.topUsers = topUsers
+        self.topUsersTime = topUsersTime
         self.now = now
         self.span = span
     }
@@ -58,6 +63,12 @@ public struct CPUDropdown: Sendable, Codable, Hashable {
     /// The chart's window: the span that ends now.
     public var window: DateInterval {
         span.window(endingAt: now)
+    }
+
+    /// The Mac's CPU in use that a top user's bar is a share of: at the moment of the pass the list comes from, so
+    /// the bars change with the list and not every second; at now when that moment is not known.
+    var topUsersWhole: Double? {
+        usage.currentValue(at: topUsersTime ?? now)
     }
 
     /// The header's second line, the core count: "12 cores". A Mac has at least one core, so a count below one
