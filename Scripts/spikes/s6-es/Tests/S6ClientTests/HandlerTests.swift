@@ -87,8 +87,11 @@ struct HandlerTests {
         let report = try rig.report()
         #expect(report.run.homeFolder == .known)
         #expect(report.run.homeCandidatesRefused == 0)
-        #expect(report.fileOpens.first { $0.target == .keys }?.opens == 1)
-        #expect(report.fileOpens.first { $0.target == .notOnList }?.opens == 1)
+        // The first folder won: the lab's open under it is of the home entry, the other open is on no list.
+        #expect(report.fileOpens.contains(FileOpenCell(target: .keys, access: .read, opener: .ourLab, opens: 1)))
+        #expect(report.fileOpens.contains(
+            FileOpenCell(target: .notOnList, access: .read, opener: .adHocOrUnsigned, opens: 1)
+        ))
         let bytes = try #require(rig.sink.reports.last)
         let text = try #require(String(bytes: bytes, encoding: .utf8))
         for secret in ["tester", "someone", "example-keys", ClientSamples.team, ClientSamples.hostBundleID] {

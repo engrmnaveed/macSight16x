@@ -14,7 +14,7 @@ import EndpointSecurity
 /// - A subscription is a list of `EventKind`, whose cases are the seven notifications; the system's event types are
 ///   made from it in one place (`EventKind.systemEvent`).
 /// - There is no call to answer a message, to mute or unmute a process, to invert process or program-path muting, to
-///   unmute program paths, to keep a message past its handler, or to set or read a deadline.
+///   unmute program paths, to keep a message past its handler, or to set or read how long the system waits.
 /// - The handler is handed the message alone, never the client, so no handler can call the system back.
 protocol EndpointSystem: Sendable {
     /// A client the system made.
