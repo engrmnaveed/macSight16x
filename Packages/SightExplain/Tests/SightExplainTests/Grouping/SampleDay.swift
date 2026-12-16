@@ -8,7 +8,7 @@ import SightPolicy
 import Testing
 
 /// The connections of the copy guide's sample day (§8), made once with one subject for each actor all day, as an
-/// adapter would make them and a store would give them, and its two session starts.
+/// adapter would make them and a store would give them, its two session starts, and the read of the credentials file.
 ///
 /// They are the input tests' (`ConnectionActivityTests.samples`), at B4's seconds and with the amounts of B4 and
 /// design-outcome §10, with the hold sent twice: as it was held, and as it was kept stopped. Anthropic's connection is
@@ -26,6 +26,8 @@ struct SampleDay {
     let hold = HoldID()
     let inputs: [BurstGrouper.Input]
     let starts: [SessionStart]
+    /// The read of the AWS credentials file at 09:39:55, 12 seconds before the hold ("The hold, in full").
+    let reads: [SensitiveRead]
 
     init() throws {
         claudeCode = try Subjects.registered("Claude Code")
@@ -36,6 +38,7 @@ struct SampleDay {
             SessionStart(subject: claudeCode, project: .known(ObservedString("acme-api")), start: Self.at(9, 12, 20)),
             SessionStart(subject: cursor, project: .known(ObservedString("storefront-web")), start: Self.at(8, 47, 31)),
         ]
+        reads = [SensitiveRead(subject: claudeCode, thing: .awsCredentials, time: Self.at(9, 39, 55))]
     }
 
     /// The day as the store gives it at a moment: what it had read by then, and the watermark.
