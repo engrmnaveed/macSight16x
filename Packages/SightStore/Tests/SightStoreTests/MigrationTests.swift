@@ -6,10 +6,31 @@ import GRDB
 import Testing
 
 struct MigrationTests {
+    /// Rows a database at one version holds, inserted right after that version's migration: statements, and rows of
+    /// the flow tables' fixtures.
+    struct SampleRows: Sendable {
+        var statements: [String] = []
+        var rows: [TableRow] = []
+
+        /// How many rows they add: each statement that inserts adds one, and each fixture row.
+        var count: Int {
+            statements.count { $0.hasPrefix("INSERT") } + rows.count
+        }
+
+        func insert(_ connection: Database) throws {
+            for statement in statements {
+                try connection.execute(sql: statement)
+            }
+            for row in rows {
+                try FlowRows.write(row.table, row.columns, in: connection)
+            }
+        }
+    }
+
     /// Rows a database at each version holds, inserted right after that version's migration. Each later migration
-    /// must keep them. Add an entry with every new migration.
-    static let sampleRows: [String: [String]] = [
-        "metrics-1": [
+    /// must keep them unchanged. Add an entry with every new migration.
+    static let sampleRows: [String: SampleRows] = [
+        "metrics-1": SampleRows(statements: [
             """
             INSERT INTO metric_series (id, source, name, instance_kind, instance_index, instance_text, \
             instance_truncated) VALUES (1, 'network', 'network.received', 2, 0, 'made-up; DROP TABLE x', 0)
@@ -19,17 +40,41 @@ struct MigrationTests {
             "INSERT INTO metric_15m VALUES (1, 1796341500, 3, 1, 5, 4, 10, 2, 3)",
             "INSERT INTO metric_1h VALUES (1, 1796338800, 3, 1, 5, 4, 40, 2, 3)",
             "INSERT INTO metric_gap VALUES ('network', 1796342400.5, 1796342405, 'sourceFailed')",
-        ],
+            "UPDATE metric_progress SET pulled_through = 1796342400, clock_last_store_time = 1796342410.5 WHERE id = 1",
+        ]),
+        "flows-1": SampleRows(rows: FlowRows.graph),
     ]
 
     static func pool(_ folder: TemporaryFolder) throws -> DatabasePool {
         try DatabasePool(path: folder.file("Sight.sqlite").path(percentEncoded: false))
     }
 
-    static func rowCounts(_ connection: Database) throws -> [Int] {
-        try ["metric_series", "metric_1m_recent", "metric_1m", "metric_15m", "metric_1h", "metric_gap"].map {
-            try Int.fetchOne(connection, sql: "SELECT count(*) FROM " + $0) ?? 0
+    /// Every row of every table but the migrator's own, as stored, by table.
+    static func contents(_ connection: Database) throws -> [String: [[DatabaseValue]]] {
+        let tables = try String.fetchAll(connection, sql: """
+        SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'grdb_%'
+        """)
+        var contents: [String: [[DatabaseValue]]] = [:]
+        for table in tables {
+            let rows = try Row.fetchAll(connection, sql: "SELECT * FROM " + table)
+            contents[table] = rows.map { Array($0.databaseValues) }
         }
+        return contents
+    }
+
+    /// The schema as `sqlite_schema` holds it, in a fixed order: what the snapshots pin.
+    static func schema(_ connection: Database) throws -> String {
+        try String.fetchAll(connection, sql: """
+        SELECT sql FROM sqlite_schema
+        WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'grdb_%'
+        ORDER BY type, name
+        """).joined(separator: ";\n\n") + ";\n"
+    }
+
+    static func snapshot(after identifier: String) throws -> String {
+        let name = "schema-after-\(identifier).sql"
+        let url = try #require(Bundle.module.url(forResource: "Fixtures/" + name, withExtension: nil))
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
     @Test func `an empty database is brought to the latest version, consistent`() async throws {
@@ -50,41 +95,66 @@ struct MigrationTests {
         #expect(state.checkpointFullFsync == 1, "checkpoints flush the drive's cache")
     }
 
+    @Test func `the migrations are metrics-1 then flows-1`() {
+        #expect(StoreMigrations.identifiers == ["metrics-1", "flows-1"])
+    }
+
     @Test func `every sample row has an entry for every migration`() {
         #expect(Set(Self.sampleRows.keys) == Set(StoreMigrations.identifiers))
     }
 
     @Test(arguments: StoreMigrations.identifiers)
-    func `a database at an earlier version keeps its rows when migrated to the latest`(version: String) async throws {
+    func `a database at an earlier version keeps its rows unchanged when migrated to the latest`(
+        version: String
+    ) async throws {
         let folder = try TemporaryFolder()
         let pool = try Self.pool(folder)
         let migrator = StoreMigrations.migrator()
         var inserted = 0
         for identifier in StoreMigrations.identifiers {
             try migrator.migrate(pool, upTo: identifier)
-            inserted += try await pool.write { connection in
-                let statements = Self.sampleRows[identifier] ?? []
-                for statement in statements {
-                    try connection.execute(sql: statement)
-                }
-                return statements.count
-            }
+            let rows = Self.sampleRows[identifier] ?? SampleRows()
+            try await pool.write { try rows.insert($0) }
+            inserted += rows.count
             if identifier == version {
                 break
             }
         }
-        let before = try await pool.read(Self.rowCounts)
+        let before = try await pool.read(Self.contents)
         try pool.close()
 
         let database = try await SightDatabase.open(at: folder.file("Sight.sqlite"))
         defer { database.close() }
         let (after, state) = try await database.pool.read { connection in
-            try (Self.rowCounts(connection), State(connection))
+            try (Self.contents(connection), State(connection))
         }
-        #expect(after == before)
-        #expect(after.reduce(0, +) == inserted)
+        // Each version's progress table holds the one row its migration made.
+        let total = { (contents: [String: [[DatabaseValue]]]) in contents.values.map(\.count).reduce(0, +) }
+        #expect(total(before) == inserted + before.keys.count { $0.hasSuffix("_progress") })
+        #expect(total(after) == inserted + after.keys.count { $0.hasSuffix("_progress") })
+        for (table, rows) in before {
+            #expect(after[table] == rows, "\(table)")
+        }
+        #expect(state.applied == Set(StoreMigrations.identifiers))
         #expect(state.integrity == ["ok"])
         #expect(state.foreignKeyProblems == 0)
+    }
+
+    /// A database migrated from `metrics-1` with rows in it ends at the same schema as one created empty.
+    @Test func `a migrated database and a new one have the same schema`() async throws {
+        let folder = try TemporaryFolder()
+        let pool = try Self.pool(folder)
+        let migrator = StoreMigrations.migrator()
+        try migrator.migrate(pool, upTo: "metrics-1")
+        try await pool.write { try Self.sampleRows["metrics-1"]?.insert($0) }
+        try migrator.migrate(pool)
+        let migrated = try await pool.read(Self.schema)
+        try pool.close()
+
+        let fresh = try TemporaryFolder()
+        let database = try await SightDatabase.open(at: fresh.file("Sight.sqlite"))
+        defer { database.close() }
+        #expect(try await database.pool.read(Self.schema) == migrated)
     }
 
     /// The schema after the last migration, as committed. It fails if a released migration is edited: change the
@@ -93,17 +163,23 @@ struct MigrationTests {
         let folder = try TemporaryFolder()
         let database = try await SightDatabase.open(at: folder.file("Sight.sqlite"))
         defer { database.close() }
-        let schema = try await database.pool.read { connection in
-            try String.fetchAll(connection, sql: """
-            SELECT sql FROM sqlite_schema
-            WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'grdb_%'
-            ORDER BY type, name
-            """).joined(separator: ";\n\n") + ";\n"
-        }
-        let name = try "schema-after-\(#require(StoreMigrations.identifiers.last)).sql"
-        let url = try #require(Bundle.module.url(forResource: "Fixtures/" + name, withExtension: nil))
-        let committed = try String(contentsOf: url, encoding: .utf8)
-        #expect(schema == committed, "Snapshot \(name) differs. Actual schema:\n\(schema)")
+        let schema = try await database.pool.read(Self.schema)
+        let name = try #require(StoreMigrations.identifiers.last)
+        #expect(try schema == Self.snapshot(after: name), "Snapshot after \(name) differs. Actual schema:\n\(schema)")
+    }
+
+    /// The schema after each migration, as committed: a released migration's SQL stays pinned once later ones exist.
+    @Test(arguments: StoreMigrations.identifiers)
+    func `the schema after each migration matches its committed snapshot`(identifier: String) async throws {
+        let folder = try TemporaryFolder()
+        let pool = try Self.pool(folder)
+        defer { try? pool.close() }
+        try StoreMigrations.migrator().migrate(pool, upTo: identifier)
+        let schema = try await pool.read(Self.schema)
+        #expect(
+            try schema == Self.snapshot(after: identifier),
+            "Snapshot after \(identifier) differs. Actual schema:\n\(schema)"
+        )
     }
 
     /// What a database says about itself.
