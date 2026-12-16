@@ -256,6 +256,14 @@ sys.exit(1)
 
 SWIFT = RECORDER + r"""
 noise = " " + os.environ["STUB_NOISE_TEXT"].splitlines()[0] if os.environ.get("STUB_NOISE_SUMMARY") == "1" else ""
+# As swift test prints them: each test target's run in XCTest (a suite's count, then the count of all), then each one's
+# run in Swift Testing.
+for count in (2, 0):
+    print("Test Suite 'Made Up Suite' passed at 2026-01-01 00:00:00.000.")
+    print("\t Executed 1 test, with 0 failures (0 unexpected) in 0.001 (0.001) seconds")
+    print("Test Suite 'All tests' passed at 2026-01-01 00:00:00.000.")
+    print("\t Executed {} tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds".format(count))
+print("Test run with 4 tests in 2 suites passed.")
 print("Test run with 3 tests in 1 suite " + ("failed." if os.environ.get("STUB_TESTS_FAIL") == "1" else "passed.") + noise)
 sys.exit(1 if os.environ.get("STUB_TESTS_FAIL") == "1" else 0)
 """
@@ -790,6 +798,12 @@ def main():
               "version: yes", "signed ad hoc by the linker", "no team and no entitlement"],
          lacks=[": no\n", "nothing is signed"])
     case("--compile-only ignores the local settings", ["--compile-only"], 0, calls_lack=["SIGHT_SIGN"])
+    case("--compile-only prints the count of tests of every run, in each framework", ["--compile-only"], 0,
+         has=["Executed 2 tests, with 0 failures", "Executed 0 tests, with 0 failures",
+              "Test run with 4 tests in 2 suites passed.\nTest run with 3 tests in 1 suite passed."],
+         lacks=["Executed 1 test,", "The spike's tests passed."])
+    case("a signed build prints no count of tests, only that they passed", [], 0,
+         has=["The spike's tests passed."], lacks=["Executed 2 tests", "Test run with"])
     # A signed build's profiles list the test Mac alone, and Xcode refuses a development profile that does not list the
     # Mac a build names as its destination: so no build names this Mac.
     case("--compile-only builds for any Mac, never for this one", ["--compile-only"], 0,
