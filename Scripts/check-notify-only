@@ -343,7 +343,9 @@ PLIST_KEY = re.compile(r"(?i)nsendpointsecurity\w*")
 # pinned whole by the SHA-256 of its bytes. The check runs no tool: prove-guard and the build script generate the
 # project, and refuse it unless generated_findings finds nothing, which also refuses any file not listed here (an
 # xcuserdata scheme). A change to project.yml, to the two values, or to the list of the files of Client/, Shared/,
-# Host/ or Lab/ changes these pins.
+# Host/ or Lab/ changes these pins. XcodeGen also reads Config/S6.xcconfig and the files it includes, and writes the
+# team and the signing style it finds there into the project: prove-guard generates it with the repository's signing
+# settings beside it, and the build script with the local signing files too, which may set neither.
 XCODEGEN_VERSION = "2.49.0"
 GENERATED = {
     "project.pbxproj": "fa8fc893817730bba7209fc9a7052c2e54bc79b67fa5fb2f9951a2217dbf1018",
