@@ -11,6 +11,11 @@
 /Scripts/check-watch-only       @engrmnaveed
 /Scripts/fixtures/watch-only/   @engrmnaveed
 
+# Spike S6: a notify-only Endpoint Security client, and the check that pins every file it compiles
+/Scripts/spikes/s6-es/          @engrmnaveed
+/Scripts/check-notify-only      @engrmnaveed
+/Scripts/fixtures/notify-only/  @engrmnaveed
+
 # The policy evaluator and the interfaces between the app, the filter and the helper
 /Packages/SightPolicy/          @engrmnaveed
 /Packages/SightIPC/             @engrmnaveed
