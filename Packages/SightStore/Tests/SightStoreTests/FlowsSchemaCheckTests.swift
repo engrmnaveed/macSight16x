@@ -7,15 +7,21 @@ import Testing
 
 /// The CHECKs of migration `flows-1`: the database itself refuses what must never be stored (store.md §15).
 struct FlowsSchemaCheckTests {
-    @Test func `the graph of right rows is accepted, with the one destination not kept`() async throws {
-        let fixture = try await FlowsDatabase.make()
-        let (notKept, problems) = try await fixture.pool.read { connection in
-            try (
-                Data.fetchOne(connection, sql: "SELECT key FROM destination WHERE id = 2"),
-                Row.fetchAll(connection, sql: "PRAGMA foreign_key_check").count
-            )
+    @Test func `the migration makes the one destination not kept, with id 1, and the graph is accepted`() async throws {
+        let empty = try await FlowsDatabase.make(withGraph: false)
+        let made = try await empty.pool.read { connection in
+            try Row.fetchAll(connection, sql: "SELECT id, key FROM destination").map {
+                ($0["id"] as Int, $0["key"] as Data)
+            }
         }
-        #expect(notKept == Data([0x04]))
+        #expect(made.count == 1)
+        #expect(made.first?.0 == 1)
+        #expect(made.first?.1 == Data([0x04]))
+
+        let fixture = try await FlowsDatabase.make()
+        let problems = try await fixture.pool.read { connection in
+            try Row.fetchAll(connection, sql: "PRAGMA foreign_key_check").count
+        }
         #expect(problems == 0)
     }
 
@@ -68,7 +74,7 @@ struct FlowsSchemaCheckTests {
         "remote_address": nil, "remote_port": nil, "remote_unknown": 3,
         "host": nil, "host_truncated": 0, "host_source": nil, "host_unknown": 3,
         "new_for_actor": nil, "new_for_actor_unknown": 3, "new_for_mac": nil, "new_for_mac_unknown": 3,
-        "destination": 2, "destination_unknown": nil,
+        "destination": FlowRows.notKept, "destination_unknown": nil,
     ])
 
     static func update(flow id: Int, _ columns: Columns, in connection: Database) throws {
@@ -85,19 +91,22 @@ struct FlowsSchemaCheckTests {
             }
             #expect(whole == nil, "\(whole?.message ?? "")")
 
-            let partial: [(String, Columns)] = [
-                ("the local end left", Self.scrub.filter { !$0.key.hasPrefix("local_") }),
-                ("the host left", Self.scrub.filter { !$0.key.hasPrefix("host") }),
-                ("first contact left", Self.scrub.filter { !$0.key.hasPrefix("new_for_") }),
+            let allFive = "far_end_not_kept_whole"
+            let partial: [(String, Columns, String)] = [
+                ("the local end left", Self.scrub.filter { !$0.key.hasPrefix("local_") }, allFive),
+                ("the host left", Self.scrub.filter { !$0.key.hasPrefix("host") }, allFive),
+                ("first contact left", Self.scrub.filter { !$0.key.hasPrefix("new_for_") }, allFive),
                 ("this Mac's first contact not reported", Self.scrub.merging(["new_for_mac_unknown": 2.databaseValue]) {
                     $1
-                }),
+                }, allFive),
+                ("the destination left on the address's row", Self.scrub.filter { !$0.key.hasPrefix("destination") },
+                 "far_end_not_kept_destination"),
             ]
-            for (label, columns) in partial {
+            for (label, columns, constraint) in partial {
                 let refusal = FlowsDatabase.refusal {
                     try FlowRows.tryAlone(in: connection) { try Self.update(flow: 1, columns, in: connection) }
                 }
-                #expect(refusal?.message == "CHECK constraint failed: far_end_not_kept_whole", "\(label)")
+                #expect(refusal?.message == "CHECK constraint failed: " + constraint, "\(label)")
             }
         }
     }

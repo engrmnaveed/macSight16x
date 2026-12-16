@@ -85,14 +85,15 @@ enum FlowRows {
         "exit_time": nil, "exit_exact": nil,
     ])
 
+    /// The graph's address. Destination 1 is the one row whose far end Sight does not keep, which the migration makes.
     static let address = columns([
-        "id": 1, "key": Data([0x01]) + remoteAddress, "first_seen": start, "last_seen": start + 60,
+        "id": 2, "key": Data([0x01]) + remoteAddress, "first_seen": start, "last_seen": start + 60,
     ])
 
-    /// The one destination whose far end Sight does not keep: a browser's.
-    static let notKept = columns(["id": 2, "key": Data([0x04]), "first_seen": start, "last_seen": start + 60])
+    /// The id of the destination not kept, fixed by the migration.
+    static let notKept = 1
 
-    static let contact = columns(["actor": 2, "destination": 1, "first_seen": start, "last_seen": start + 60])
+    static let contact = columns(["actor": 2, "destination": 2, "first_seen": start, "last_seen": start + 60])
 
     /// An open connection the sampling provider saw, still sighted at its latest look.
     static let flow = columns([
@@ -103,7 +104,7 @@ enum FlowRows {
         "remote_address": remoteAddress, "remote_port": 443, "remote_unknown": nil,
         "direction": 0, "direction_unknown": nil,
         "host": nil, "host_truncated": 0, "host_source": nil, "host_unknown": 1,
-        "destination": 1, "destination_unknown": nil,
+        "destination": 2, "destination_unknown": nil,
         "bytes_sent": nil, "bytes_received": nil, "bytes_unknown": 1,
         "first_seen": start + 5, "first_seen_is_start": 0, "last_seen": start + 110,
         "end_time": nil, "end_exact": nil, "end_in_gap": nil,
@@ -123,7 +124,7 @@ enum FlowRows {
     ])
 
     static let minuteRow = columns([
-        "minute": minute, "source": 0, "actor": 2, "session": 1, "destination": 1,
+        "minute": minute, "source": 0, "actor": 2, "session": 1, "destination": 2,
         "connections": 1, "exact_starts": 0, "ended": 0,
         "bytes_sent": nil, "bytes_received": nil, "bytes_known": 0, "bytes_unknown": 1,
     ])
@@ -139,7 +140,7 @@ enum FlowRows {
         TableRow(table: "flow_run", columns: run), TableRow(table: "flow_run", columns: exactRun),
         TableRow(table: "actor", columns: app), TableRow(table: "actor", columns: agent),
         TableRow(table: "session", columns: session), TableRow(table: "process", columns: process),
-        TableRow(table: "destination", columns: address), TableRow(table: "destination", columns: notKept),
+        TableRow(table: "destination", columns: address),
         TableRow(table: "contact", columns: contact), TableRow(table: "flow", columns: flow),
         TableRow(table: "flow_gap", columns: gap), TableRow(table: "flow_coverage", columns: coverage),
         TableRow(table: "flow_minute", columns: minuteRow), TableRow(table: "flow_hour", columns: hourRow),

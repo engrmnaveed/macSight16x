@@ -45,6 +45,10 @@ struct MigrationTests {
         "flows-1": SampleRows(rows: FlowRows.graph),
     ]
 
+    /// The rows each migration makes itself: `metrics-1` its progress row; `flows-1` its progress row and the one
+    /// destination not kept, id 1.
+    static let rowsMade = ["metrics-1": 1, "flows-1": 2]
+
     static func pool(_ folder: TemporaryFolder) throws -> DatabasePool {
         try DatabasePool(path: folder.file("Sight.sqlite").path(percentEncoded: false))
     }
@@ -111,11 +115,13 @@ struct MigrationTests {
         let pool = try Self.pool(folder)
         let migrator = StoreMigrations.migrator()
         var inserted = 0
+        var made = 0
         for identifier in StoreMigrations.identifiers {
             try migrator.migrate(pool, upTo: identifier)
             let rows = Self.sampleRows[identifier] ?? SampleRows()
             try await pool.write { try rows.insert($0) }
             inserted += rows.count
+            made += Self.rowsMade[identifier] ?? 0
             if identifier == version {
                 break
             }
@@ -128,10 +134,9 @@ struct MigrationTests {
         let (after, state) = try await database.pool.read { connection in
             try (Self.contents(connection), State(connection))
         }
-        // Each version's progress table holds the one row its migration made.
         let total = { (contents: [String: [[DatabaseValue]]]) in contents.values.map(\.count).reduce(0, +) }
-        #expect(total(before) == inserted + before.keys.count { $0.hasSuffix("_progress") })
-        #expect(total(after) == inserted + after.keys.count { $0.hasSuffix("_progress") })
+        #expect(total(before) == inserted + made)
+        #expect(total(after) == inserted + Self.rowsMade.values.reduce(0, +))
         for (table, rows) in before {
             #expect(after[table] == rows, "\(table)")
         }

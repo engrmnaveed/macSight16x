@@ -16,7 +16,7 @@ extension FlowCheckCases {
     /// A browser's connection: neither end kept, no host, first contact not kept, and the destination not kept.
     static let farEndNotKept = FlowRows.columns([
         "local_address": nil, "local_port": nil, "local_unknown": 3,
-        "remote_address": nil, "remote_port": nil, "remote_unknown": 3, "host_unknown": 3, "destination": 2,
+        "remote_address": nil, "remote_port": nil, "remote_unknown": 3, "host_unknown": 3, "destination": 1,
         "new_for_actor": nil, "new_for_actor_unknown": 3, "new_for_mac": nil, "new_for_mac_unknown": 3,
     ])
 
@@ -205,10 +205,15 @@ extension FlowCheckCases {
             FlowRows.columns(["new_for_mac_unknown": 2])
         )),
         check("flow", "far_end_not_kept_whole", "a far end kept, first contact not kept", firstContactUnknown(3)),
-        check("flow", "far_end_not_kept_has_destination", "a far end not kept, its destination not known", merged(
+        check("flow", "far_end_not_kept_destination", "a far end not kept, its destination not known", merged(
             farEndNotKept,
             FlowRows.columns(["destination": nil, "destination_unknown": 2])
         )),
+        check("flow", "far_end_not_kept_destination", "a far end not kept, still on its address's row", merged(
+            farEndNotKept,
+            FlowRows.columns(["destination": 2])
+        )),
+        check("flow", "far_end_not_kept_destination", "a far end kept, on the row not kept", ["destination": 1]),
     ]
 
     static let gap: [CheckCase] = [
