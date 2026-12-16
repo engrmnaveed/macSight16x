@@ -6,6 +6,15 @@ import SightPresentation
 import SightUI
 import SwiftUI
 
+/// The sections' ways to make their feeds, one field a section: a section that joins the window adds a field here and
+/// one line where `AppDelegate` makes the window's controller.
+struct SectionFeedMakers {
+    /// Makes Activity's feed.
+    var activity: @MainActor () -> ActivityFeed
+    /// Makes System's feed at a range.
+    var system: @MainActor (SystemRange) -> SystemFeed
+}
+
 /// Opens and closes the main window (docs/engineering/views.md §7, architecture.md §7).
 ///
 /// One titled, resizable window with full-size content, made when it first opens and released when it closes, so the
@@ -38,15 +47,13 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private var presence = WindowPresence()
     private var window: MainWindow?
 
-    /// Makes the controller, with the section kept from the last live run, the way to make Activity's feed, and the way
-    /// to make System's at a range. In demo mode the window's subtitle says the data is sample data, not this Mac's
-    /// (copy guide §5).
+    /// Makes the controller, with the section kept from the last live run and the sections' ways to make their feeds.
+    /// In demo mode the window's subtitle says the data is sample data, not this Mac's (copy guide §5).
     init(
         isDemo: Bool,
         handle: MainWindowHandle,
         defaults: UserDefaults = .standard,
-        makeActivityFeed: @escaping @MainActor () -> ActivityFeed,
-        makeSystemFeed: @escaping @MainActor (SystemRange) -> SystemFeed
+        feeds: SectionFeedMakers
     ) {
         self.defaults = defaults
         self.handle = handle
@@ -57,12 +64,21 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         let state = MainWindowState(section: MainSection.restored(kept))
         self.state = state
         subtitle = isDemo ? StatusItemText.demoModeNotice : nil
-        let system = SystemSectionController(state: state, makeFeed: makeSystemFeed)
+        let system = SystemSectionController(state: state, makeFeed: feeds.system)
         self.system = system
-        let activity = ActivitySectionController(state: state, makeFeed: makeActivityFeed)
+        let activity = ActivitySectionController(state: state, makeFeed: feeds.activity)
         self.activity = activity
-        // Activity follows what System's controller hears of the window, the app and the displays.
-        system.onPresenceChange = { [weak activity] in activity?.presenceChanged($0) }
+        // The other sections follow what System's controller hears of the window, the app and the displays: each
+        // observer is told, in the order listed, each time System's controller works the presence out. A section
+        // that joins the window adds one line here.
+        let presenceObservers: [@MainActor (SystemPresence) -> Void] = [
+            { [weak activity] in activity?.presenceChanged($0) },
+        ]
+        system.onPresenceChange = { presence in
+            for observer in presenceObservers {
+                observer(presence)
+            }
+        }
         super.init()
     }
 

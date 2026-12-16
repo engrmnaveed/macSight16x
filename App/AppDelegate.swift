@@ -68,10 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // fed from the same provider, the history the store publishes and the per-process sampler, which runs only
         // while the window or Glance is open, and claims on the same board.
         let mainWindow = MainWindowController(
-            isDemo: wiring.isDemo, handle: windowHandle, makeActivityFeed: Self.activityFeeds(demo, wiring.provider)
-        ) { [wiring, board] range in
-            wiring.makeSystemFeed(board: board, range: range)
-        }
+            isDemo: wiring.isDemo, handle: windowHandle, feeds: Self.sectionFeeds(demo, wiring, board)
+        )
         glance.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
         controller.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
         self.mainWindow = mainWindow
@@ -93,6 +91,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.board = board
         wiring.start()
         feed.start()
+    }
+
+    /// How each section of the main window makes its feed: one field a section, so a section that joins adds one line
+    /// here.
+    private static func sectionFeeds(_ demo: DemoSession?, _ wiring: VitalsWiring, _ board: AttentionBoard)
+        -> SectionFeedMakers
+    {
+        SectionFeedMakers(
+            activity: activityFeeds(demo, wiring.provider),
+            system: { [wiring, board] in wiring.makeSystemFeed(board: board, range: $0) }
+        )
     }
 
     /// How the main window makes its Activity feed. Live mode has no source of connections yet (M2-07), so Activity
