@@ -117,6 +117,11 @@ struct ConnectionRowNameTests {
 
     // MARK: The words
 
+    /// A file of the repository as text.
+    static func file(_ path: String) throws -> String {
+        try #require(String(bytes: Repository.bytes(path), encoding: .utf8), "\(path) is not text")
+    }
+
     /// Every key's English words, as `views.md` §13.5 lists them, with sample arguments.
     static func words(_ key: RowKey) -> String {
         switch key {
@@ -130,11 +135,10 @@ struct ConnectionRowNameTests {
     }
 
     @Test func `every word is the guide's or a frame's, or a proposal listed in views.md 13.5`() throws {
-        let source = String(decoding: Repository.bytes(
-            "Packages/SightExplain/Sources/SightExplain/Sentences/Rows/RowKey.swift"
-        ), as: UTF8.self)
-        let views = String(decoding: Repository.bytes("docs/engineering/views.md"), as: UTF8.self)
-        let guide = String(decoding: Repository.bytes("docs/design/copy-guide.md"), as: UTF8.self)
+        let source = try Self.file("Packages/SightExplain/Sources/SightExplain/Sentences/Rows/RowKey.swift")
+        let views = try Self.file("docs/engineering/views.md")
+        let guide = try Self.file("docs/design/copy-guide.md")
+        let frame = try Self.file("docs/design/handoff/B4-Activity-4x.dc.html")
         let section = try #require(views.components(separatedBy: "### 13.5").dropFirst().first)
         var comment: [String] = []
         var cases: [String: String] = [:]
@@ -160,17 +164,13 @@ struct ConnectionRowNameTests {
             } else {
                 // A word that is not a proposal names where it comes from, and the guide or the frame has it.
                 #expect(["copy guide", "§", "B4"].contains { doc.contains($0) }, "\(key) names no source")
-                let frame = String(
-                    decoding: Repository.bytes("docs/design/handoff/B4-Activity-4x.dc.html"),
-                    as: UTF8.self
-                )
                 #expect(guide.contains(words) || frame.contains(words), "\(key): \(words)")
             }
         }
     }
 
-    @Test func `the verdict words are the guide's status words, but the two proposals`() {
-        let guide = String(decoding: Repository.bytes("docs/design/copy-guide.md"), as: UTF8.self)
+    @Test func `the verdict words are the guide's status words, but the two proposals`() throws {
+        let guide = try Self.file("docs/design/copy-guide.md")
         let table = guide.components(separatedBy: "**Status words**").dropFirst().first ?? ""
         for word in VerdictWord.allCases {
             let listed = table.contains("\n| \(word.text) | ")
