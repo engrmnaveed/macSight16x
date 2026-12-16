@@ -45,6 +45,20 @@ struct AgentsInputsTests {
         _ = try Agents.run(codex, activity: .idle(since: SampleTime.at(9, 40), activeToday: .unknown(.notCovered)))
     }
 
+    /// An idle run's quiet is counted from its last activity at the earliest (`IdleRule`), so activity after it began
+    /// cannot be right.
+    @Test func `an idle run was not active after its quiet began`() throws {
+        let codex = try Subjects.registered("Codex")
+        let idle = AgentRun.Activity.idle(since: SampleTime.at(9, 40), activeToday: .unknown(.notCovered))
+        #expect(throws: AgentsInputRefusal.lastActiveAfterIdle) {
+            try Agents.run(codex, activity: idle, lastActive: .known(SampleTime.at(9, 41)))
+        }
+        _ = try Agents.run(codex, activity: idle, lastActive: .known(SampleTime.at(9, 40)))
+        _ = try Agents.run(codex, activity: idle, lastActive: .known(SampleTime.at(9, 30)))
+        // A run that is working may have been active at any time.
+        _ = try Agents.run(codex, activity: .working, lastActive: .known(SampleTime.at(9, 41)))
+    }
+
     @Test func `the widest reach of a run's listeners is told, and none from no listener`() throws {
         let bot = try Agents.observed("OpenClaw", kind: .bot)
         func reach(_ reaches: [Observed<Exposure.Reach>]) -> AgentRun.Reach {
