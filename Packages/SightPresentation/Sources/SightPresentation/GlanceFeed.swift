@@ -321,7 +321,8 @@ extension GlanceFeed {
             capabilities: capabilities,
             watch: watchOf?(kind.source) ?? MeterWatch(isWatched: true, since: openedAt),
             tails: lines,
-            topUsers: topUsers
+            topUsers: topUsers.list,
+            topUsersTime: topUsers.time
         )
         let next = await readings.model()
         // Closed, or the route changed, while it read: this model is not the one to show.
@@ -339,12 +340,18 @@ extension GlanceFeed {
     }
 
     /// A dropdown's top users from the latest pass, made again only when the pass, the dropdown or the core count
-    /// changes; not reported when the pass does not stand for now; unavailable with no per-process figures.
-    private func topUsers(_ kind: DropdownKind, at time: Date) async -> Observed<ProcessList> {
-        guard let processes else { return .unknown(.notCovered) }
+    /// changes; not reported when the pass does not stand for now; unavailable with no per-process figures. With a
+    /// list, the time of its pass, which its bars compare at (views.md §6.10).
+    private func topUsers(_ kind: DropdownKind, at time: Date) async -> (list: Observed<ProcessList>, time: Date?) {
+        guard let processes else { return (.unknown(.notCovered), nil) }
         guard let pass = await processes.latest(), DropdownProcessList.standsForNow(pass, at: time) else {
-            return .unknown(.notReported)
+            return (.unknown(.notReported), nil)
         }
+        return await (list(kind, from: pass), pass.time)
+    }
+
+    /// The list made from a pass, or the one made last when it was made from the same pass, dropdown and core count.
+    private func list(_ kind: DropdownKind, from pass: ProcessSnapshot) async -> Observed<ProcessList> {
         let cores: Observed<Int> = switch kind {
         case .cpu:
             switch await provider.facts(CPUFacts.self) {

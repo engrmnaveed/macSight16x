@@ -48,31 +48,39 @@ public enum DropdownKind: String, Sendable, Hashable, CaseIterable {
 /// The sampler's hour of a dropdown's chart lines, as Glance's feed keeps them while the dropdown shows, after the
 /// pattern of System's (`SystemTails`): the hour is read once, when the dropdown is shown, then at each build only the
 /// points at or after the newest one kept, each replacing those kept at or after its time as the sampler's ring does,
-/// and points older than the hour are let go. When the sampler's newest point of a line is older than the newest kept,
-/// the Mac's clock was set back and the sampler dropped what it held from the time that repeats: the hour is read
-/// again.
+/// and points older than the hour and a minute (`kept`) are let go. When the sampler's newest point of a line is older
+/// than the newest kept, the Mac's clock was set back and the sampler dropped what it held from the time that repeats:
+/// the hour is read again.
 struct DropdownTails: Sendable {
+    /// How far back a line's points are kept: the hour and a minute before it. A dropdown's chart draws the hour up to
+    /// "now" stepped back by up to one pixel column (12 seconds at 1×, `ChartStep` in `SightUI`, views.md §6.10), so
+    /// its left edge lies up to a step before the hour; the minute keeps a reading before that edge for the line to
+    /// start from, and keeps the line's first points the same from one second to the next, so the chart is not drawn
+    /// again each second as the oldest point falls away.
+    static let kept: TimeInterval = SystemTails.hour + 60
+
     /// The dropdown whose lines these are.
     let kind: DropdownKind
 
     /// Each line's points, oldest first.
     private(set) var points: [MetricID: [MetricPoint]] = [:]
 
-    /// The hour of each of a dropdown's lines, read whole from a provider.
+    /// The hour of each of a dropdown's lines, and the minute before it, read whole from a provider. The sampler
+    /// itself holds an hour, so the minute fills while the dropdown shows.
     static func hour(of kind: DropdownKind, from provider: any VitalsProvider, now: Date) async -> DropdownTails {
         var tails = DropdownTails(kind: kind)
-        let since = now.addingTimeInterval(-SystemTails.hour)
+        let since = now.addingTimeInterval(-kept)
         for line in kind.lines {
             tails.points[line] = await provider.points(of: line, since: since)
         }
         return tails
     }
 
-    /// These tails with the points read since the newest of each line and what is older than the hour dropped; or
-    /// `nil` when the sampler's newest point of a line is older than the newest kept, so the hour must be read again.
+    /// These tails with the points read since the newest of each line and what is older than `kept` dropped; or `nil`
+    /// when the sampler's newest point of a line is older than the newest kept, so the hour must be read again.
     func updated(from provider: any VitalsProvider, now: Date) async -> DropdownTails? {
         var next = self
-        let since = now.addingTimeInterval(-SystemTails.hour)
+        let since = now.addingTimeInterval(-Self.kept)
         for line in kind.lines {
             let kept = points[line] ?? []
             let new = await provider.points(of: line, since: kept.last?.time ?? since)
@@ -114,6 +122,10 @@ struct DropdownReadings {
     /// The top users, or why there are none.
     let topUsers: Observed<ProcessList>
 
+    /// When the pass the top users come from was taken, or `nil` with no list: their bars compare with the Mac's figure
+    /// at that moment, so they change with the list and not every second.
+    var topUsersTime: Date?
+
     /// The dropdown the tails are for.
     func model() async -> MetricDropdown {
         switch tails.kind {
@@ -144,6 +156,7 @@ struct DropdownReadings {
             coreCount: Self.fact(facts, \.logicalCores),
             bootTime: Self.fact(facts, \.bootTime),
             topUsers: topUsers,
+            topUsersTime: topUsersTime,
             now: now
         )
     }
@@ -193,6 +206,7 @@ struct DropdownReadings {
             pressure: VitalsMapping.memoryPressure(pressure.series, availability: pressure.availability, at: now),
             installed: installed,
             topUsers: topUsers,
+            topUsersTime: topUsersTime,
             now: now
         )
     }
@@ -216,9 +230,9 @@ struct DropdownReadings {
         )
     }
 
-    /// The source's gaps of the hour that started by now.
+    /// The source's gaps of the hour, and the minute before it the lines keep, that started by now.
     private func hourGaps(of source: MetricSourceID) async -> [ObservationGap] {
-        await provider.gaps(of: source, since: now.addingTimeInterval(-SystemTails.hour)).filter { $0.from <= now }
+        await provider.gaps(of: source, since: now.addingTimeInterval(-DropdownTails.kept)).filter { $0.from <= now }
     }
 
     /// The gaps of the hour that reach into the recent readings.
@@ -237,7 +251,7 @@ struct DropdownReadings {
         await reader().metric(metric.name, unit, points: recentPoints(metric), gaps: recentGaps(gaps))
     }
 
-    /// A chart's line: the tail's hour, none dated after now, with the source's gaps of the hour.
+    /// A chart's line: the tail's hour and the minute before it, none dated after now, with the source's gaps of them.
     private func line(_ metric: MetricID, _ unit: VitalUnit, gaps: [ObservationGap]) -> VitalMetric {
         let points = (tails.points[metric] ?? []).prefix { $0.time <= now }
         return reader().metric(metric.name, unit, points: Array(points), gaps: gaps)
