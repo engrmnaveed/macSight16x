@@ -11,18 +11,28 @@ struct ActivityAmountCell: View {
 
     var body: some View {
         Text(verbatim: amount.text)
-            .sightType(amount.kind == .exact ? .data : .caption)
+            .sightType(Self.type(amount.kind))
             .monospacedDigit()
             .foregroundStyle(ActivityAmountCell.ink(amount.kind))
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
-    /// The color of an amount's words: `ink` for an amount, `ink-3` for one not known.
+    /// The type of an amount's words: `data` for a size and for the dash of an event that has none (B4: `.num`),
+    /// `caption` for the words.
+    static func type(_ kind: ActivityAmount.Kind) -> TypeStyle {
+        switch kind {
+        case .exact, .noValue: .data
+        case .atLeast, .notKnownYet, .notKnown: .caption
+        }
+    }
+
+    /// The color of an amount's words: `ink` for an amount, `ink-3` for one not known and for the dash of an event
+    /// that has none.
     static func ink(_ kind: ActivityAmount.Kind) -> Color {
         switch kind {
         case .exact, .atLeast: SightColor.ink
-        case .notKnownYet, .notKnown: SightColor.ink3
+        case .notKnownYet, .notKnown, .noValue: SightColor.ink3
         }
     }
 }

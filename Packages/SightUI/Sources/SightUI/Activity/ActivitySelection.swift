@@ -101,6 +101,21 @@ enum ActivitySelection {
         return State()
     }
 
+    /// The state while the explanation is open and no question mark is drawn for the row shown, or `nil` when no change
+    /// is needed: the row was made again without the verdict New under the same identity, so the first Escape would
+    /// close nothing visible and the explanation would open again with the next New. It closes, and the selection
+    /// stays (views.md §13.12).
+    static func offering(_ state: State, isOffered: Bool) -> State? {
+        guard state.isExplaining, !isOffered else { return nil }
+        return State(selection: state.selection)
+    }
+
+    /// The state as the table leaves the screen, or `nil` when no change is needed: an open explanation closes, so that
+    /// it does not open again with the table. The selection is the window's, which clears it when it leaves Activity.
+    static func leaving(_ state: State) -> State? {
+        state.isExplaining ? State(selection: state.selection) : nil
+    }
+
     /// The rows of the table's entries, in the order drawn, which Up and Down follow: every row and no gap.
     static func drawn(_ entries: [ActivityTableEntry]) -> [ActivityLine.Identity] {
         entries.compactMap { $0.row?.id }
