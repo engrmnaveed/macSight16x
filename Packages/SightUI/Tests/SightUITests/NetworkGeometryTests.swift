@@ -43,6 +43,7 @@ struct NetworkGeometryTests {
         #expect(SightSize.sizeRow == 36 && SightSize.sizeRow2 == 44 && SightSize.sizeRowCompact == 28)
         #expect(NetworkLayout.rowHeight(.service) == 36 && NetworkLayout.rowHeight(.place) == 44)
         #expect(NetworkLayout.headerHeight == 28) // .nr.h
+        #expect(NetworkLayout.rowPadding == 4) // not in the frame: for a row that grows (below)
         #expect(NetworkLayout.usedByMarks == 3) // B9's GitHub: the column holds three marks
     }
 
@@ -55,6 +56,15 @@ struct NetworkGeometryTests {
         let last = NetworkSamples.rows.count - 1
         let end = try #require(rects["row.\(last)"]).maxY
         #expect(abs(card.maxY - end) <= 0.5, "the card ends with its last row")
+    }
+
+    /// Before the feed's first page the content area is empty, as System's and Activity's are, which says nothing that
+    /// could be taken for data; an empty ledger draws its header alone.
+    @Test func `before the first page nothing is drawn`() {
+        let none = rects(nil)
+        #expect(none["card"] == nil && none["header"] == nil && none["row.0"] == nil)
+        let empty = rects(.ledger(NetworkLedger(rows: [])))
+        #expect(empty["card"] != nil && empty["header"] != nil && empty["row.0"] == nil)
     }
 
     /// Rows follow one another with nothing between them: a group's hairline is drawn inside the row (B9's
