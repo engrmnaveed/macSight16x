@@ -17,8 +17,9 @@ import Testing
 ///
 /// The sample day is read with the bundled public suffix list, read from this checkout as the app reads it from its
 /// resources, so its services are named and the day has joined lines at 1×; and with no registry, so its agents are
-/// named as observed, which changes no rule held here. Before the sample day is reshaped (P3), every connection of it
-/// has counts, so no two bursts join at 1×; `ActivityRunTests` holds the joins.
+/// named as observed, which changes no rule held here. The sample day has one joined line at 1×, OpenClaw's 03:10 check
+/// of Gmail and Telegram (P3), so the whole day read here holds a join too; `ActivityRunTests` holds the rest of the
+/// joins, and `ActivityDemoTests` the day as the guide prints it.
 @MainActor
 struct ActivityFeedTests {
     nonisolated static let formatter = SightFormatter(

@@ -24,6 +24,8 @@ let package = Package(
         .package(path: "../SightDemo"),
         // Tests only: the public suffix list the activity feed's tests make their sentence context with.
         .package(path: "../SightNet"),
+        // Tests only: the agent registry the sample day's activity names its agents by, as the app does.
+        .package(path: "../SightActors"),
     ],
     targets: [
         .target(
@@ -46,6 +48,7 @@ let package = Package(
                 .product(name: "SightUI", package: "SightUI"),
                 .product(name: "SightDemo", package: "SightDemo"),
                 .product(name: "SightNet", package: "SightNet"),
+                .product(name: "SightActorsCore", package: "SightActors"),
             ],
             swiftSettings: strictSettings
         ),
