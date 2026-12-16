@@ -28,6 +28,7 @@ struct WordsKeyTests {
             NeutralRowKey.allCases.map { Key(key: $0) },
             CountPhrase.allCases.map { Key(key: $0) },
             WhenPhrase.allCases.map { Key(key: $0) },
+            RowKey.allCases.map { Key(key: $0) },
         ].flatMap(\.self)
 
         func resource(_ arguments: [String]) -> LocalizedStringResource {
