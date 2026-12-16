@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CoreGraphics
+import SightCore
 @testable import SightUI
 import SwiftUI
 import Testing
 
 /// The Activity section against reference images, in light and dark: B3's lines at 1× in the first window's content
-/// area, with their groups, chips, lead words and the gap's line, and F2's Unavailable, Loading and Empty states.
+/// area, with their groups, chips, lead words and the gap's line; F2's Unavailable, Loading and Empty states; and B4's
+/// table at 4× (views.md §13.9), with its header, cells, verdict chips and the gap's row, also with Increase Contrast.
 /// This guards against change only: the lead compares each reference with its frame
 /// (B3, F2) when it is recorded. See `ReferenceImages`.
 @MainActor
@@ -16,11 +18,13 @@ struct ActivityReferenceTests {
         case "activity-unavailable": .unavailable
         case "activity-loading": nil
         case "activity-empty": .timeline(ActivityTimeline(lines: [], now: ActivitySamples.now, depth: .glance))
+        case "activity-4x", "activity-4x-contrast": .timeline(ActivityTableSamples.timeline)
         default: .timeline(ActivitySamples.timeline)
         }
-        let contrast = name == "activity-1x-contrast"
+        let contrast = name.hasSuffix("-contrast")
+        let depth: Depth = name.hasPrefix("activity-4x") ? .detail : .glance
         return try WindowCheck.image(
-            of: ActivityPreviewContent.content(page),
+            of: ActivityPreviewContent.content(page, depth: depth),
             scheme: scheme,
             increasedContrast: contrast
         )
@@ -28,6 +32,7 @@ struct ActivityReferenceTests {
 
     nonisolated static let names = [
         "activity-1x", "activity-1x-contrast", "activity-unavailable", "activity-loading", "activity-empty",
+        "activity-4x", "activity-4x-contrast",
     ]
 
     @Test(

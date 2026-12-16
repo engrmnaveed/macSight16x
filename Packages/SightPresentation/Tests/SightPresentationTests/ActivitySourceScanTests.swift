@@ -13,10 +13,11 @@ struct ActivitySourceScanTests {
         .deletingLastPathComponent() // SightPresentation
         .appending(path: "Sources/SightPresentation/Activity")
 
-    /// Spellings that search text.
+    /// Spellings that search text, among them `contains` over a reading's text (views.md §13.9).
     static let refused = [
         "range(of:", "ranges(of:", "firstRange(", "firstMatch(", "wholeMatch(", "prefixMatch(", "Regex",
         "NSRegularExpression", "LocalizedStringKey", "markdown", ".text.contains(", "text.firstIndex(",
+        ".spoken.contains(", "characters.contains(", ".order.contains(",
     ]
 
     @Test func `no source searches a sentence's text`() throws {
@@ -24,6 +25,7 @@ struct ActivitySourceScanTests {
             $0.hasSuffix(".swift")
         }
         #expect(names.contains("ActivityWording.swift"))
+        #expect(names.contains("ActivityTableRow+Burst.swift"))
         for name in names {
             let text = try String(contentsOf: Self.folder.appending(path: name), encoding: .utf8)
             for line in text.split(separator: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {

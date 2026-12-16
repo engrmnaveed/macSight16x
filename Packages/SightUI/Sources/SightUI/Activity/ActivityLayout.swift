@@ -106,7 +106,14 @@ enum ActivityLayout {
         let fixed = timeColumn + actorColumn + 2 * amountColumn + verdictColumn
         let room = max(0, width - 2 * SightSpacing.space3 - 6 * SightSpacing.space3 - fixed)
         let destination = min(destinationColumn, max(destinationMinimum, room - whatMinimum))
-        return [timeColumn, actorColumn, max(0, room - destination), destination, amountColumn, amountColumn,
-                verdictColumn]
+        return [
+            timeColumn,
+            actorColumn,
+            max(0, room - destination),
+            destination,
+            amountColumn,
+            amountColumn,
+            verdictColumn,
+        ]
     }
 }
