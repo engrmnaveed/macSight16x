@@ -78,6 +78,9 @@ public enum WindowLayout {
     /// The control's height: a segment, the inset around it and the border (`.seg`: 34 px).
     static let segmentedHeight: CGFloat = 34
 
+    /// A disabled segment's opacity (`.seg>[disabled]`, 0.45; F2, Empty).
+    static let disabledSegmentOpacity: Double = 0.45
+
     /// A segment's height: the least click target (`size-hit`).
     static let segmentHeight = SightSize.sizeHit
 

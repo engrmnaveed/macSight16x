@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
 
 /// The fixed words of the activity timeline, in US English, the base localization. Sentences that say what happened
-/// are inputs, made by `SightExplain`; these are the view's own. Each is a proposal for the copy guide, listed in
-/// views.md §13.6.
+/// are inputs, made by `SightExplain`; these are the view's own. Each one the guide does not fix is a proposal, listed
+/// in views.md §13.5 and §13.8.
 enum ActivityText {
     /// The timeline's name for VoiceOver: B3's name for its card (`aria-label`). Proposed.
     static let feed = String(
@@ -21,4 +22,150 @@ enum ActivityText {
         bundle: .module,
         comment: "Activity's Unavailable state while Sight has no source of connections (F2). No button follows it."
     )
+
+    // MARK: The chips (B3, F2)
+
+    /// The chips' name for VoiceOver: the frames' `aria-label`. Proposed.
+    static let chips = String(
+        localized: "Show",
+        bundle: .module,
+        comment: "VoiceOver name of the chips above the activity timeline that choose which lines it shows (B3)."
+    )
+
+    /// The chip that shows every line (B3).
+    static let chipAll = String(
+        localized: "All",
+        bundle: .module,
+        comment: "Chip above the activity timeline: every line (B3)."
+    )
+
+    /// The chip that shows the lines that start "New:" (B3).
+    static let chipNew = String(
+        localized: "New",
+        bundle: .module,
+        comment: "Chip above the activity timeline: lines about a first contact, which start with \"New:\" (B3)."
+    )
+
+    /// The chip that shows the lines that start "Held:" or "Stopped:" (B3).
+    static let chipHeldAndStopped = String(
+        localized: "Held and stopped",
+        bundle: .module,
+        comment: "Chip above the activity timeline: lines that start with \"Held:\" or \"Stopped:\" (B3)."
+    )
+
+    /// A chip's help tag, read by VoiceOver too, while it keeps no line and is disabled. Proposed.
+    static let chipNothing = String(
+        localized: "Nothing to show yet",
+        bundle: .module,
+        comment: "Help tag of a disabled chip above the activity timeline: no line belongs to it."
+    )
+
+    // MARK: Groups (B3, F2; ruling D9)
+
+    /// The newest group's header (B3).
+    static let justNow = String(
+        localized: "Just now",
+        bundle: .module,
+        comment: "Header of the activity timeline's group for the last 10 minutes (B3)."
+    )
+
+    /// Today's other group's header (B3).
+    static let earlierToday = String(
+        localized: "Earlier today",
+        bundle: .module,
+        comment: "Header of the activity timeline's group for today before the last 10 minutes (B3)."
+    )
+
+    /// An hour's header on a day of many lines: "10:00 AM to now", "9:00 AM to 10:00 AM" (F2, Very much), and on
+    /// another day "Yesterday, 9:00 PM to 10:00 PM" (proposed).
+    static func hour(from start: String, to end: String?, day: String?) -> String {
+        switch (end, day) {
+        case (nil, _):
+            String(
+                localized: "\(start) to now",
+                bundle: .module,
+                comment: "Activity header for the hour that holds now (F2). The argument is a clock time."
+            )
+        case let (end?, nil):
+            String(
+                localized: "\(start) to \(end)",
+                bundle: .module,
+                comment: "Activity header for an earlier hour of today (F2). The arguments are clock times."
+            )
+        case let (end?, day?):
+            String(
+                localized: "\(day), \(start) to \(end)",
+                bundle: .module,
+                comment: "Activity header for an hour of another day. The arguments are a day and two clock times."
+            )
+        }
+    }
+
+    /// How many lines a header holds: "1 event", "12 events" (F2, Very much: "1,912 events").
+    static func events(_ count: String, isOne: Bool) -> String {
+        isOne
+            ? String(
+                localized: "\(count) event",
+                bundle: .module,
+                comment: "Count under an activity timeline header, for one. The argument is the formatted number 1."
+            )
+            : String(
+                localized: "\(count) events",
+                bundle: .module,
+                comment: "Count under an activity timeline header. The argument is a formatted number."
+            )
+    }
+
+    // MARK: States (F2)
+
+    /// Empty, the first sentence (copy guide, state sheets).
+    static let emptyTitle = String(
+        localized: "Nothing yet.",
+        bundle: .module,
+        comment: "Activity's Empty state, first line, in a heading (F2)."
+    )
+
+    /// Empty, the second sentence (copy guide, state sheets).
+    static let emptyDetail = String(
+        localized: "Activity appears here as soon as something on your Mac goes online.",
+        bundle: .module,
+        comment: "Activity's Empty state, under \"Nothing yet.\" (F2)."
+    )
+
+    /// Very little: the closing sentence under a short list (copy guide, state sheets).
+    static let complete = String(
+        localized: "That's everything so far today.",
+        bundle: .module,
+        comment: "Under a short activity timeline: the list is complete (F2, Very little)."
+    )
+
+    // MARK: Gaps
+
+    /// The line for a stretch in which Sight could not see connections, with its two clock times. Proposed: "Sight
+    /// wasn't running from 3:25 AM to 7:41 AM." while Sight was not running; "Network visibility was off from … to …."
+    /// while the person had it off; and for every other cause (a provider that fell behind, a source that failed, the
+    /// timeline itself falling behind) "Sight may have missed connections from … to …." Each says only what is known:
+    /// that connections could have happened then, not that any did.
+    static func gap(_ reason: GapReason, from start: String, to end: String) -> String {
+        switch reason {
+        case .notRunning:
+            String(
+                localized: "Sight wasn't running from \(start) to \(end).",
+                bundle: .module,
+                comment: "Activity line for a stretch in which Sight was not running. The arguments are clock times."
+            )
+        case .switchedOff:
+            String(
+                localized: "Network visibility was off from \(start) to \(end).",
+                bundle: .module,
+                comment: "Activity line for a stretch with network visibility off. The arguments are clock times."
+            )
+        case .fellBehind, .sourceFailed, .subscriberFellBehind:
+            String(
+                localized: "Sight may have missed connections from \(start) to \(end).",
+                bundle: .module,
+                comment: "Activity line for a stretch Sight could not keep up with. The arguments are clock times."
+            )
+        }
+    }
 }

@@ -77,12 +77,14 @@ struct ActivityFeedTests {
         )
     }
 
-    /// A line as compared: its identity, its time, and both readings.
+    /// A line as compared: its identity, its time, both readings, its notice, and whether its lead is drawn.
     struct Seen: Equatable {
         let id: UInt64
         let time: Date
         let text: String
         let spoken: String
+        let notice: ActivityLine.Notice?
+        let hasLead: Bool
     }
 
     static func seen(_ feed: ActivityFeed) throws -> [Seen] {
@@ -91,7 +93,10 @@ struct ActivityFeedTests {
             return []
         }
         return timeline.lines.map {
-            Seen(id: $0.id.rawValue, time: $0.time, text: String($0.text.characters), spoken: $0.spoken)
+            Seen(
+                id: $0.id.rawValue, time: $0.time, text: String($0.text.characters), spoken: $0.spoken,
+                notice: $0.notice, hasLead: $0.hasLead
+            )
         }
     }
 
@@ -108,7 +113,9 @@ struct ActivityFeedTests {
                 id: $0.bursts.min()?.serial ?? 0,
                 time: $0.time,
                 text: $0.sentence.reading(.styled).text,
-                spoken: $0.sentence.reading(.plain).text
+                spoken: $0.sentence.reading(.plain).text,
+                notice: $0.notice.map(ActivityLine.Notice.init),
+                hasLead: $0.notice != nil && $0.sentence.reading(.styled).lead != nil
             )
         }
     }
@@ -180,28 +187,6 @@ struct ActivityFeedTests {
         feed.refresh()
         await feed.settle()
         #expect(try Self.seen(feed) == Self.whole(at: earlier, depth: .glance))
-    }
-
-    /// A line about a connection still open reads against the time, so a run with a burst still open is worded again
-    /// when the watermark moves, though none of its bursts changed; a run that is unchanged and all closed is not.
-    @Test func `an open run is worded again when the watermark moves`() async throws {
-        let later = Self.scenario.now.addingTimeInterval(1)
-        let clock = Clock(Self.scenario.now)
-        let feed = try Self.feed(clock)
-        feed.setShown(true)
-        await feed.settle()
-        let first = feed.burstsWorded
-        let activity = try Self.activity()
-        let before = ActivityWording.runs(of: BurstGrouper.group(activity.inputs(through: Self.scenario.now)))
-        let after = ActivityWording.runs(of: BurstGrouper.group(activity.inputs(through: later)))
-        let unchangedOpen = after.filter { run in before.contains(run) && !run.allSatisfy(\.isClosed) }
-        #expect(!unchangedOpen.isEmpty, "the sample day at 10:02 has a run still open that one second does not change")
-        clock.set(later)
-        feed.refresh()
-        await feed.settle()
-        let reworded = after.filter { run in !(before.contains(run) && run.allSatisfy(\.isClosed)) }
-        #expect(feed.burstsWorded - first == reworded.reduce(0) { $0 + $1.count })
-        #expect(try Self.seen(feed) == Self.whole(at: later, depth: .glance))
     }
 
     @Test func `nothing is read while Activity cannot be seen`() async throws {

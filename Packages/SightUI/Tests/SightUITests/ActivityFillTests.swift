@@ -105,4 +105,40 @@ struct ActivityFillTests {
         let inked = mostInked(pixels, in: banner.insetBy(dx: 12, dy: 8), background: rgba(.surface2, scheme))
         expectPixel(pixels, column: inked.column, row: inked.row, rgba(.ink, scheme), "the banner's sentence")
     }
+    // MARK: The lead word (views.md §13.8)
+
+    nonisolated static let contrasts = [false, true]
+
+    /// The lead's glyph is drawn in its notice's status color: the Stopped octagon in `danger`, the New dot in
+    /// `notice`. With Increase Contrast too, since the status colors have no variant of their own (decision #6f) and
+    /// weight 600 stands in (`ActivityLineTextTests`).
+    @Test(arguments: schemes, contrasts)
+    func `a lead's glyph is its notice's color, with or without Increase Contrast`(
+        scheme: ColorScheme,
+        contrast: Bool
+    ) throws {
+        let (pixels, rects) = try render(scheme: scheme, contrast: contrast)
+        let stopped = try part(rects, "row.2.lead")
+        expectFill(pixels, at: CGPoint(x: stopped.midX, y: stopped.midY), rgba(.danger, scheme), "Stopped's octagon")
+        let new = try part(rects, "row.5.lead")
+        expectFill(pixels, at: CGPoint(x: new.midX, y: new.midY), rgba(.notice, scheme), "New's dot")
+    }
+
+    /// Each notice's color, from the one place it is chosen: New `notice`, Held `warn`, Stopped `danger`, in light,
+    /// dark and with Increase Contrast.
+    @Test(arguments: schemes, contrasts)
+    func `each notice's lead color is its status token`(scheme: ColorScheme, contrast: Bool) throws {
+        let notices = ActivityLine.Notice.allCases
+        let swatches = HStack(spacing: 0) {
+            ForEach(Array(notices.enumerated()), id: \.offset) { index, notice in
+                Rectangle().fill(ActivityLead.color(notice)).frame(width: 20, height: 20).frameProbe("swatch.\(index)")
+            }
+        }
+        let pixels = try WindowCheck.pixels(of: swatches, scheme: scheme, increasedContrast: contrast)
+        let rects = WindowCheck.rects(of: swatches, scheme: scheme, increasedContrast: contrast)
+        for (index, token) in [ColorToken.notice, .warn, .danger].enumerated() {
+            let swatch = try part(rects, "swatch.\(index)")
+            expectFill(pixels, at: CGPoint(x: swatch.midX, y: swatch.midY), rgba(token, scheme), "\(notices[index])")
+        }
+    }
 }

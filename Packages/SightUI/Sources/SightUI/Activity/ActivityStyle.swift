@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SwiftUI
+
 /// How the activity timeline sets a name apart from the words around it (views.md §12.3, §13.5).
 ///
 /// Every name a sentence gives a place for (the actor, an agent, a tool, a project, a destination) is drawn in one
@@ -11,4 +13,35 @@ enum ActivityStyle {
     /// A name: body-strong, the body's size and line height at weight 600 (the lead's ruling D5 on M2-11). A proposal,
     /// for the owner to see on screen: no frame draws a name's style.
     static let name = TypeStyle.bodyStrong
+}
+
+/// How a line's lead word says what makes it worth a look (B3: `.t-strong.c-notice`, `.c-warn`, `.c-danger`, each
+/// with its glyph, `.g.note`, `.g.pause`, `.g.stop`; views.md §13.8). The one place the lead's style, color and glyph
+/// come from.
+///
+/// The word is set at weight 600 in the notice's status color, the glyph before it in the same color, so a lead is
+/// never told by color alone: the word says it, and the glyph's shape too. The status colors have no Increase Contrast
+/// variant (decision #6f, X3): with Increase Contrast the lead keeps its color, and weight 600 is what stands in.
+enum ActivityLead {
+    /// The lead word's type: body-strong, `body` at weight 600 (B3: `.t-strong`).
+    static let style = TypeStyle.bodyStrong
+
+    /// The lead's color: `notice` for New, `warn` for Held, `danger` for Stopped (design system §4).
+    static func color(_ notice: ActivityLine.Notice) -> Color {
+        switch notice {
+        case .new: SightColor.notice
+        case .held: SightColor.warn
+        case .stopped: SightColor.danger
+        }
+    }
+
+    /// The SF Symbol drawn before the word, after the frames' glyphs: a ring with a dot for New (`.g.note`), two bars
+    /// for Held (`.g.pause`), an octagon for Stopped (`.g.stop`).
+    static func symbol(_ notice: ActivityLine.Notice) -> String {
+        switch notice {
+        case .new: "smallcircle.filled.circle"
+        case .held: "pause.fill"
+        case .stopped: "octagon.fill"
+        }
+    }
 }

@@ -5,19 +5,26 @@ import SightCore
 import SightExplain
 import SightUI
 
-/// Groups the timeline's inputs and words its lines, off the main actor (views.md §12.3, §13.5).
+/// Groups the timeline's inputs and words its lines, off the main actor (views.md §12.3, §13.5, §13.8).
 ///
 /// **Grouping.** One grouper for the feed's life: each read applies only the changes not applied before
 /// (`BurstGrouper.apply`), then the watermark, and keeps the bursts that closed; the bursts still open come from the
-/// grouper each time.
+/// grouper each time. The gaps of the connection stream among the inputs become lines of their own
+/// (`ActivityGapLine`), each made once.
 ///
 /// **Wording, once per burst.** The bursts are split into runs that one line can never join across: a subject's bursts
 /// (its actor and session) in the order of their first sightings, a run going on while a burst's first sighting is no
 /// later than the latest activity of the run before it. `ConnectionTimeline` joins lines at 1× only within such a run,
-/// so each run is worded alone and the lines are those of the whole day, in the same order (`ActivityFeedTests`). A
-/// run's lines are kept with the run's bursts and the depth, and worded again only when a burst in it changed, or when
-/// one is still open and the watermark moved, since a line about an open connection reads against the time. The cache
-/// holds the runs of the latest read, at each depth worded.
+/// so each run is worded alone and the lines are those of the whole day, in the same order (`ActivityFeedTests`).
+///
+/// **The minute tick re-words only what reads against the time** (binding 5 of views.md §12.3; decision #72). A burst
+/// with a connection still open, not a first contact, reads "is talking to" or "was last seen … 4 min ago", which the
+/// watermark decides (`readsAgainstTime`); every other line reads the same at any later moment. So each run is worded
+/// in two parts: those bursts each alone, worded again whenever they change or the watermark moves; and the rest
+/// together, worded again only when one of them changes. Such a burst is never joined into another's line, since
+/// `ConnectionTimeline` joins only bursts that read "talked to", so the parts give the run's own lines. A line that
+/// reads against the time keeps its place: its time is when its newest connection was first seen, which the clock does
+/// not move. The cache holds the parts of the latest read, at each depth worded.
 actor ActivityWording {
     private let source: ActivitySource
     private let context: SentenceContext
@@ -26,6 +33,7 @@ actor ActivityWording {
     private var closed: [BurstID: Burst] = [:]
     private var watermark: Watermark?
     private var cache: [RunKey: WordedRun] = [:]
+    private var gapLines: [ObservationGap: ActivityGapLine] = [:]
 
     /// One read: the timeline, and how many bursts were worded for it.
     struct Read: Sendable {
@@ -33,13 +41,13 @@ actor ActivityWording {
         let worded: Int
     }
 
-    /// A run of bursts at a depth.
+    /// A part of a run at a depth.
     struct RunKey: Hashable {
         let bursts: [BurstID]
         let depth: Depth
     }
 
-    /// A run's lines as worded, with the bursts and the watermark they were worded from.
+    /// A part's lines as worded, with the bursts and the watermark they were worded from.
     struct WordedRun {
         let bursts: [Burst]
         let watermark: Watermark
@@ -51,9 +59,9 @@ actor ActivityWording {
         self.context = context
     }
 
-    /// The timeline at a moment, worded at a depth.
-    func read(through moment: Date, depth: Depth) -> Read {
-        let bursts = group(source.inputs(moment))
+    /// The timeline at a moment, worded at a depth, with whether the Mac was offline then.
+    func read(through moment: Date, depth: Depth, isOffline: Bool = false) -> Read {
+        let (bursts, gaps) = group(source.inputs(moment))
         let watermark = watermark ?? Watermark(
             connections: .unknown(.notReported),
             processes: .unknown(.notReported),
@@ -62,42 +70,81 @@ actor ActivityWording {
         var lines: [ActivityLine] = []
         var worded = 0
         var kept: [RunKey: WordedRun] = [:]
-        let runs = Self.runs(of: bursts)
-        let current = Set(runs.map { $0.map(\.id) })
-        for (key, run) in cache where current.contains(key.bursts) && key.depth != depth {
-            kept[key] = run
+        let parts = Self.runs(of: bursts).flatMap(Self.parts)
+        let current = Set(parts.map { $0.map(\.id) })
+        for (key, part) in cache where current.contains(key.bursts) && key.depth != depth {
+            kept[key] = part
         }
-        for run in runs {
-            let key = RunKey(bursts: run.map(\.id), depth: depth)
-            if let cached = cache[key], cached.bursts == run,
-               cached.watermark == watermark || run.allSatisfy(\.isClosed)
+        for part in parts {
+            let key = RunKey(bursts: part.map(\.id), depth: depth)
+            if let cached = cache[key], cached.bursts == part,
+               cached.watermark == watermark || !part.contains(where: Self.readsAgainstTime)
             {
                 lines += cached.lines
                 kept[key] = cached
                 continue
             }
-            let made = ConnectionTimeline.lines(of: run, at: watermark, depth: depth, context: context).compactMap {
-                Self.line($0, of: run)
+            let made = ConnectionTimeline.lines(of: part, at: watermark, depth: depth, context: context).compactMap {
+                Self.line($0, of: part)
             }
-            worded += run.count
-            kept[key] = WordedRun(bursts: run, watermark: watermark, lines: made)
+            worded += part.count
+            kept[key] = WordedRun(bursts: part, watermark: watermark, lines: made)
             lines += made
         }
         cache = kept
         // Newest first; at one time, the line whose first burst opened last first, as `ConnectionTimeline` orders.
         lines.sort { ($0.time, $0.id) > ($1.time, $1.id) }
-        return Read(timeline: ActivityTimeline(lines: lines, now: moment, depth: depth), worded: worded)
+        let timeline = ActivityTimeline(
+            lines: lines,
+            now: moment,
+            depth: depth,
+            gaps: gapLines(gaps, through: moment),
+            isOffline: isOffline
+        )
+        return Read(timeline: timeline, worded: worded)
     }
 
-    /// Applies the changes not applied yet, then the watermarks, and gives every burst in the order they opened.
-    private func group(_ inputs: [BurstGrouper.Input]) -> [Burst] {
+    /// Whether a burst's line reads against the time: flowing, with a connection still open, and not a first contact,
+    /// so it reads "is talking to" or "was last seen …" by the watermark (`ConnectionForm`). No other line reads the
+    /// watermark.
+    static func readsAgainstTime(_ burst: Burst) -> Bool {
+        guard case .flowing = burst.line else { return false }
+        return burst.connections > 0 && burst.openConnections > 0 && burst.firstContact.forActor != .known(true)
+    }
+
+    /// A run in its parts: the bursts that do not read against the time together, then each that does alone.
+    static func parts(of run: [Burst]) -> [[Burst]] {
+        let settled = run.filter { !readsAgainstTime($0) }
+        return (settled.isEmpty ? [] : [settled]) + run.filter(readsAgainstTime).map { [$0] }
+    }
+
+    /// The lines of the gaps that started by `moment`, newest first, each made once.
+    private func gapLines(_ gaps: [ObservationGap], through moment: Date) -> [ActivityGapLine] {
+        var made: [ObservationGap: ActivityGapLine] = [:]
+        for gap in gaps where gap.from <= moment {
+            made[gap] = gapLines[gap] ?? ActivityGapLine(gap, formatter: context.formatter)
+        }
+        gapLines = made
+        return made.values.sorted { ($0.time, $0.gap.from) > ($1.time, $1.gap.from) }
+    }
+
+    /// Applies the changes not applied yet, then the watermarks, and gives every burst in the order they opened, and
+    /// the gaps of the connection stream among the inputs.
+    private func group(_ inputs: [BurstGrouper.Input]) -> (bursts: [Burst], gaps: [ObservationGap]) {
         var changes: [BurstGrouper.Input] = []
         var watermarks: [BurstGrouper.Input] = []
+        var gaps: [ObservationGap] = []
         for input in inputs {
-            if case let .watermark(mark) = input {
+            switch input {
+            case let .watermark(mark):
                 watermarks.append(input)
                 watermark = mark
-            } else {
+            case let .gap(gap):
+                if gap.stream == .connections {
+                    gaps.append(gap.gap)
+                }
+                changes.append(input)
+            case .connection:
                 changes.append(input)
             }
         }
@@ -110,7 +157,7 @@ actor ActivityWording {
             closed[burst.id] = burst
         }
         applied = changes.count
-        return (Array(closed.values) + grouper.bursts).sorted { $0.id < $1.id }
+        return ((Array(closed.values) + grouper.bursts).sorted { $0.id < $1.id }, gaps)
     }
 
     /// The runs one line can never join across: each subject's bursts by first sighting, a run going on while a burst
@@ -165,8 +212,8 @@ actor ActivityWording {
         return runs
     }
 
-    /// A worded line as the view draws it: its first burst is its identity, and its subject's kind its mark. Every line
-    /// `ConnectionTimeline` makes has a burst behind it.
+    /// A worded line as the view draws it: its first burst is its identity, its subject's kind its mark, and its notice
+    /// what its lead says and the chips filter by. Every line `ConnectionTimeline` makes has a burst behind it.
     static func line(_ line: ConnectionLine, of run: [Burst]) -> ActivityLine? {
         guard let first = line.bursts.min() else { return nil }
         let kind = run.first { $0.id == first }?.subject.kind ?? .notKnown
@@ -174,7 +221,8 @@ actor ActivityWording {
             id: ActivityLine.Identity(first.serial),
             actor: ActivityLine.Actor(kind),
             sentence: line.sentence,
-            time: line.time
+            time: line.time,
+            notice: line.notice
         )
     }
 }

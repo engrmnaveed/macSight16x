@@ -12,6 +12,8 @@ import SwiftUI
 /// Hidden from VoiceOver: the line's sentence names the actor.
 struct ActivityActorMark: View {
     let actor: ActivityLine.Actor
+    /// A glyph in place of the actor's, for a line that is about no actor: a gap's ellipsis.
+    var symbol: String?
 
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.sightIncreasedContrast) private var contrastOverride
@@ -22,6 +24,8 @@ struct ActivityActorMark: View {
         static let system = "gearshape"
         static let agentBadge = "sparkle"
         static let botBadge = "arrow.clockwise"
+        /// A gap in what Sight could see (views.md §13.8), on the neutral tile.
+        static let gap = "ellipsis"
     }
 
     private var isAgent: Bool {
@@ -31,7 +35,7 @@ struct ActivityActorMark: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: ActivityLayout.tileRadius, style: .continuous)
         let stronger = contrastOverride ?? (contrast == .increased)
-        Image(systemName: actor == .system ? Symbol.system : Symbol.neutral)
+        Image(systemName: symbol ?? (actor == .system ? Symbol.system : Symbol.neutral))
             .font(.system(size: ActivityLayout.tileGlyph))
             .foregroundStyle(isAgent ? SightColor.ink : SightColor.ink2)
             .frame(width: ActivityLayout.tile, height: ActivityLayout.tile)

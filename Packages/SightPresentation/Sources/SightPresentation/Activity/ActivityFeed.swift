@@ -16,8 +16,10 @@ import SightUI
 ///
 /// **Where the words are made.** Grouping and wording run on `ActivityWording`, off the main actor, which also builds
 /// each line's drawn text, so the main actor only compares and publishes a timeline. A burst is worded once per depth
-/// and kept with its lines until it changes (`ActivityWording`); the view takes the lines as they are and cannot word
-/// one. Reads run one after another, and a read made stale by a later one publishes nothing.
+/// and kept with its lines until it changes, or, for a line that reads against the time, until the watermark moves
+/// (`ActivityWording`); the view takes the lines as they are and cannot word one. Reads run one after another, and a
+/// read made stale by a later one publishes nothing. Each read also asks whether the Mac is offline
+/// (`ActivityConnectivity`), for F2's Offline banner.
 @MainActor
 @Observable
 public final class ActivityFeed {
@@ -25,6 +27,7 @@ public final class ActivityFeed {
     public private(set) var page: ActivityPage?
 
     @ObservationIgnored private let wording: ActivityWording?
+    @ObservationIgnored private let connectivity: ActivityConnectivity?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var depth: Depth = .glance
     @ObservationIgnored private var isShown = false
@@ -45,19 +48,30 @@ public final class ActivityFeed {
     ///     then shows the Unavailable state.
     ///   - context: What the sentences are made with. Its reserved names come from the same registry the source named
     ///     its agents by.
+    ///   - connectivity: Where the network path's state is read for the Offline banner, or `nil` to read none.
     ///   - now: The source's clock: the demo clock in demo mode.
-    public convenience init(source: ActivitySource?, context: SentenceContext, now: @escaping @Sendable () -> Date) {
-        self.init(wording: source.map { ActivityWording(source: $0, context: context) }, now: now)
+    public convenience init(
+        source: ActivitySource?,
+        context: SentenceContext,
+        connectivity: ActivityConnectivity? = nil,
+        now: @escaping @Sendable () -> Date
+    ) {
+        self.init(
+            wording: source.map { ActivityWording(source: $0, context: context) },
+            connectivity: connectivity,
+            now: now
+        )
     }
 
     /// A feed with no source of connections (live mode before M2-07): the Unavailable state alone. It takes no sentence
     /// context, so nothing is read, hashed or parsed to make it.
     public static func unavailable() -> ActivityFeed {
-        ActivityFeed(wording: nil, now: { .now })
+        ActivityFeed(wording: nil, connectivity: nil, now: { .now })
     }
 
-    private init(wording: ActivityWording?, now: @escaping @Sendable () -> Date) {
+    private init(wording: ActivityWording?, connectivity: ActivityConnectivity?, now: @escaping @Sendable () -> Date) {
         self.wording = wording
+        self.connectivity = connectivity
         self.now = now
         page = wording == nil ? .unavailable : nil
     }
@@ -80,7 +94,8 @@ public final class ActivityFeed {
         }
     }
 
-    /// Reads the source again while Activity can be seen.
+    /// Reads the source again while Activity can be seen: once a minute (`ActivitySectionView`), so the times and the
+    /// lines that read against the time move on; only those are worded again (`ActivityWording`).
     public func refresh() {
         if isShown {
             read()
@@ -106,9 +121,11 @@ public final class ActivityFeed {
         let depth = depth
         let moment = now()
         let previous = reading
+        let connectivity = connectivity
         reading = Task { [weak self] in
             await previous?.value
-            let result = await wording.read(through: moment, depth: depth)
+            let isOffline = await connectivity?.isOffline(moment) ?? false
+            let result = await wording.read(through: moment, depth: depth, isOffline: isOffline)
             self?.publish(result, request: request)
         }
     }
