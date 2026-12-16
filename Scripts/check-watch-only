@@ -29,8 +29,8 @@ What this check is. It has two parts, and they are not alike.
   1. Exact pins. Every file of Filter/ and Shared/, of any kind (the Swift sources and the filter's Info.plist), the
      spike's Package.swift, project.yml and build script, and the three files of the repository's Config/ that
      project.yml names (Signing.xcconfig, Entitlements/NetworkFilter.entitlements and Entitlements/Sight.entitlements,
-     read where project.yml puts them, three folders up) is pinned whole by the SHA-256 of its bytes, in AUDITED below,
-     each with one line saying what it may do. The set of files of Filter/ and Shared/ is fixed: a changed, added,
+     read where project.yml puts them, three folders up, with no symbolic link on the way: rule link) is pinned whole
+     by the SHA-256 of its bytes, in AUDITED below, each with one line saying what it may do. The set of files of Filter/ and Shared/ is fixed: a changed, added,
      removed or renamed file fails the check (rule audited; manifest, project and build for the three files at the
      top; signing for the three of Config/). This is what holds what the code means. In Swift a declaration in any
      file of a module can change which function a line of another file calls, and no pattern over text follows the
@@ -121,7 +121,11 @@ compiles, so that the host, the tests and the lab tool may wait, end and write i
             under "What it reads"
   file      a file in a source folder that is not a Swift source (exactly `.swift`) or the filter's Info.plist, or a
             file the check would read that is not a regular file: a target compiles every file of the folders it names
-  link      a symbolic link anywhere, which could lead a build to files that were not read
+  link      a symbolic link anywhere in the spike's folder, which could lead a build to files that were not read; and,
+            for a spike of the real layout, the spike's folder or one of the three files of Config/ reached through a
+            link from the repository's top (its real path is not its plain path): the build script and prove-guard
+            take the top from the real path of the spike's folder, and the check reads Config/ by the plain path, so
+            that only with no link between them is the Config/ the check pins the one a build uses
   provider  Filter/FilterDataProvider.swift is not among the files read, or does not name NEFilterDataProvider
   guard     no file under Shared/ starts, after its comments, with the guard: `#if !SIGHT_WATCH_ONLY`, `#error(` and
             `#endif`
@@ -860,7 +864,8 @@ MESSAGES = {
     "it holds by name",
     "file": "is in a source folder and is not a Swift source or the filter's property list, or is not a regular file; "
     "a target compiles every file in the folders it names, and only files the check reads are checked",
-    "link": "is a symbolic link, which could lead the build to files the check did not read",
+    "link": "is a symbolic link, or is reached through one from the repository's top, which could lead the build to "
+    "files the check did not read",
     "provider": "the filter's own provider file was not among the files read",
     "guard": "no file under Shared/ starts with the watch-only guard (#if !SIGHT_WATCH_ONLY, then #error, then #endif)",
     "config": "a configuration file that feeds the targets sets a build setting that is not a signing key, reads "
@@ -1327,6 +1332,24 @@ def config_files(folder):
     return found
 
 
+def link_findings(folder):
+    """(path, rule, what) for the spike's folder and each of the repository's files in CONFIG_PINS whose real path,
+    from the repository's top, is not its plain path: a symbolic link at that folder or file, or at any folder on the
+    way to it from the top (Scripts, Scripts/spikes, Config, Config/Entitlements). The repository's top is three folders
+    up from the spike's, where its project.yml puts it; a link above the top changes nothing below it, and is allowed.
+    The build script and prove-guard take the top from the real path of the spike's folder, and the check reads Config/
+    by the plain path: refusing every link between the two makes them the same folder."""
+    plain_folder = os.path.normpath(os.path.abspath(folder))
+    top = os.path.normpath(os.path.join(plain_folder, "..", "..", ".."))
+    real_top = os.path.realpath(top)
+    found = []
+    for relative in (".",) + CONFIG_PINS:
+        plain = os.path.normpath(os.path.join(plain_folder, relative))
+        if os.path.relpath(os.path.realpath(plain), real_top) != os.path.relpath(plain, top):
+            found.append((relative, "link", "its real path is not its plain path from the repository's top"))
+    return found
+
+
 def audited_findings(pinned, audited):
     """(path, rule, what) for every pinned file that is not as pinned or is missing, every file at the top or of the
     repository's Config/ that must be pinned and is not, and every file of Filter/ or Shared/ that is not pinned. A pin
@@ -1369,6 +1392,8 @@ def check_folder(folder, layout=True, signing=None, audited=None):
             found.extend((os.path.join(folder, path), line, rule, what)
                          for line, rule, what in unpinned_findings(text, top, owned))
     if layout:
+        found.extend((os.path.normpath(os.path.join(folder, path)), 0, rule, what)
+                     for path, rule, what in link_findings(folder))
         found.extend((os.path.join(folder, path), 0, "place", what) for path, what in unknown)
         found.extend((os.path.join(folder, path), 0, rule, what)
                      for path, rule, what in audited_findings({**pinned, **config_files(folder)}, audited))
@@ -1476,6 +1501,19 @@ def all_of(*steps):
 def renamed(old, new):
     """Renames through a third name, so that a change of case alone takes on a file system that folds it."""
     return all_of(lambda r: moved(r, old, old + ".moving"), lambda r: moved(r, old + ".moving", new))
+
+
+def linked(relative):
+    """Moves a folder of the laid-out repository, given from the spike's folder, to Elsewhere/ at the repository's top,
+    unchanged, and puts a symbolic link to it in its place."""
+    def step(root):
+        place = os.path.normpath(os.path.join(root, relative))
+        target = os.path.join(os.path.normpath(os.path.join(root, "..", "..", "..")), "Elsewhere",
+                              os.path.basename(place))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.move(place, target)
+        os.symlink(target, place)
+    return step
 
 
 def appended(relative, text):
@@ -1821,6 +1859,14 @@ STRUCTURE_CASES = [
      [(".build", "link")]),
     ("a symbolic link at the top level", lambda r: link(r, "Linked.swift", "Filter/FilterDataProvider.swift"),
      [("Linked.swift", "link")]),
+    # A link between the repository's top and the spike's folder or the Config/ files: the build script would take
+    # another top, and another Config/, than the check reads (K-1).
+    ("the spike's folder a link to an unchanged copy elsewhere", linked("."), [(".", "link")]),
+    ("Scripts/spikes a link to an unchanged copy elsewhere", linked(".."), [(".", "link")]),
+    ("Config a link to an unchanged copy elsewhere", linked("../../../Config"),
+     [(path, "link") for path in CONFIG_PINS]),
+    ("Config/Entitlements a link to an unchanged copy elsewhere", linked("../../../Config/Entitlements"),
+     [(path, "link") for path in CONFIG_PINS[1:]]),
     # What must be read.
     ("no provider file", lambda r: removed(r, "Filter/FilterDataProvider.swift"),
      [("Filter/FilterDataProvider.swift", "provider")]),
