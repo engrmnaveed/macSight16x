@@ -69,11 +69,11 @@ final class FakeReader: ProcessReading, @unchecked Sendable {
 
 extension IdentificationState {
     /// Gives the background cache the reader's confirmed answer for a process, by a run of the reader over one entry,
-    /// as the filter's reader gives it.
-    mutating func learnForTest(_ process: TokenFacts, _ found: PathClass) {
+    /// as the filter's reader gives it, with the program's name the reader took from its path, if any.
+    mutating func learnForTest(_ process: TokenFacts, _ found: PathClass, program: ProgramName? = nil) {
         let reader = FakeReader()
         reader.starts[process.pid] = .read(ProcessStart(seconds: 1, microseconds: 1))
-        reader.paths[process.pid] = .classified(found)
+        reader.paths[process.pid] = .classified(found, program: program)
         _ = reads.spare.add(QueuedProcess(process: process, queuedAt: 0))
         var buffer = PathBuffer(capacity: 8)
         buffer.lend { bytes in

@@ -387,9 +387,10 @@ AUDITED = {
         "the inbound chunks and bytes of the flows to port 53 and 853, by bucket, held inline; no byte of them read",
     ),
     "Shared/FilterSnapshot.swift": (
-        "59d7de8685b353ff55778b6e2230615f0b7eb3b389ac1af24f80b194a5286951",
+        "951ed3bcf7c69f9391fe6c38f01928d6ffa115804ac5d97af13248d363b661c0",
         "the report the filter hands the host: numbers and fixed cases copied from its state, the hot path's through a "
-        "copy of fixed fields made under its lock, with no allocation, and turned into arrays after",
+        "copy of fixed fields made under its lock, with no allocation, and turned into arrays after; and the chrome "
+        "bucket's program names, within their limits",
     ),
     "Shared/FilterState.swift": (
         "203d5f099ae4eefcce8b8c4698114031bab06982caee425a74be4f71a5352838",
@@ -425,8 +426,9 @@ AUDITED = {
         "the host's report: the runbook's fixed scenarios, its events and error kinds",
     ),
     "Shared/IdentificationState.swift": (
-        "9c2abe9576e599b2b017547ab6a4cc2104250a9fffec68f6905944bfce99365a",
-        "what the background identifier and reader own, behind a lock the hot path never takes",
+        "a29f439e92981075f467d7f2cfc4ae18cfb7dfdbbd9afa3ea0484eae4a1e88b6",
+        "what the background identifier and reader own, behind a lock the hot path never takes, the names of the "
+        "chrome bucket's programs among them",
     ),
     "Shared/LabRows.swift": (
         "06659b94e34657c090a4c5ee2fdff88117318ee76c1bdeba24f2a0854acacc09",
@@ -460,8 +462,9 @@ AUDITED = {
         "the buckets of the test matrix's programs, by fixed path prefixes; a path is compared and never kept",
     ),
     "Shared/PathClass.swift": (
-        "a6a66f3e10b6fb13de125b6e9b5c632689b3b992319e87ac22149493ef054560",
-        "what a process's path tells, without the path: its bucket and a few fixed shapes",
+        "58e8a0c6b748bceb3388fe0bfe8f0d7c19369a47a468ef4a71c1ca4217c8005d",
+        "what a process's path tells, without the path: its bucket, a few fixed shapes, and the place of its program's "
+        "name in the chrome bucket's table",
     ),
     "Shared/PeerRequirement.swift": (
         "67567e353e8b86924ca4aff62743f65f3088c9b7f483de30ddcd4ba428c93965",
@@ -477,17 +480,24 @@ AUDITED = {
         "the fixed queue of processes the flow-time cache did not know: a pid, a pid version and a time",
     ),
     PROCESS_READING: (
-        "f1f6e4d8c4262c1bc111fe90fcc7dc688e41b8197b4f6a53937523deb43d37c6",
+        "26033920256a6a8ac8343bfa715fefed8902ac88aabe68363e5cc493141f142a",
         "reads a process from an audit token with documented calls only, the token's bytes copied into a C structure "
-        "of the spike's own (its exception: writes)",
+        "of the spike's own (its exception: writes); for a path in the chrome bucket, takes its last component, cut "
+        "to 32 bytes",
+    ),
+    "Shared/ProgramNames.swift": (
+        "08d172a8f4e83e2d1ee618378e52967e6ec5cef107748bf1226dffb5033d2368",
+        "the chrome bucket's program names: a path's last component cut to 32 bytes, at most 16 names, counted by flow "
+        "and process off the hot path, and written into a report within a fixed set of characters",
     ),
     "Shared/QueuedReader.swift": (
-        "689cc8206b1ada0e446270985d83f085c748fe97bcb2933caabf37006ed9f974",
+        "6fc36989ff2b015ad474b0ccc0d3da26ccc737e1062c7e90dfb66d56668d4ae1",
         "the background reader, the one place the filter reads a process, off the hot path, into the one path buffer",
     ),
     "Shared/ReportSchema.swift": (
-        "e1aedd184678aba3b2c200509b0ecdd6e1c65a64cd35b4bcb7ceec16e399a61a",
-        "what a report is made of: numbers and Booleans, never text",
+        "6d1bbc6e7def4c8911e2c63eab8d09993caa1d635c7e1628e34349099592155b",
+        "what a report is made of: numbers and Booleans, never text but the chrome bucket's program names, in their "
+        "one place and within their limits",
     ),
     SANDBOX_PROBE: (
         "c89dbb4d9958c4b2bd213f6e0e6e885bcdb5604b06333e72d77adc857cc70952",

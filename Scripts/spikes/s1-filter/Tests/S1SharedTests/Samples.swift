@@ -36,6 +36,10 @@ enum Samples {
         snapshot.labFlows = [
             LabFlowRow(family: .ipv6, transport: .tcp, direction: .outbound, closed: true, bytesIn: 9, bytesOut: 8),
         ]
+        snapshot.chromePrograms = ProgramNamesRecord(
+            named: [ProgramCount(name: ObservedName(Array("Example Helper".utf8)), nameCut: false, flows: 2)],
+            flowsNotNamed: 1
+        )
         return snapshot
     }
 

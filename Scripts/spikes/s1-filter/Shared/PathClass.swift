@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // What a process's executable path tells the spike, without the path: the bucket it falls in and a few fixed shapes.
-// The path is compared with the fixed strings below and forgotten. No path, name or part of one is stored, reported or
-// logged; only these cases and Booleans leave the comparison.
+// The path is compared with the fixed strings below and forgotten. No path or part of one is stored, reported or
+// logged; only these cases and Booleans leave the comparison. The one exception is the last component of a path in the
+// `chrome` bucket, the program's file name, which the background reader takes separately (ProgramNames.swift).
 
 /// The bucket of an executable path and its shapes.
 struct PathClass: Sendable, Equatable {
     var bucket: PathBucket
     var shapes = PathShapes()
+    /// Where the program's name is in the table of the named bucket's programs (`ProgramNames`): set by the background
+    /// reader when it confirms the process, so that the caches carry it; `unnamed` for any other bucket.
+    var program = ProgramSlot.unnamed
 
     /// The class of an executable path given as its bytes.
     static func of(_ path: UnsafeBufferPointer<UInt8>) -> PathClass {

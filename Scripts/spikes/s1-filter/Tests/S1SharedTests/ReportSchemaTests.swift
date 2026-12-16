@@ -50,6 +50,10 @@ struct ReportSchemaTests {
         var modes = ModeState()
         let set = modes.set(.both256KiB, scope: .labPort, now: 1000)
         var identification = IdentificationState(batchCapacity: 64, cacheCapacity: 8)
+        // A program of the chrome bucket, so that the walk sees a name in its place.
+        identification.learnForTest(
+            TokenFacts(pid: 7, pidVersion: 1), PathClass(bucket: .chrome), program: ProgramNamesTests.name("Helper")
+        )
         swap(&state.batch, &identification.spare)
         identification.identifySpare()
         var snapshot = Samples.snapshot
@@ -57,6 +61,7 @@ struct ReportSchemaTests {
         snapshot.fill(from: identification)
         snapshot.fill(from: modes, now: 2000)
         #expect(snapshot.labFlows.count == 1)
+        #expect(snapshot.chromePrograms.named.count == 1)
         #expect(set)
         #expect(snapshot.dataMode == .both256KiB)
         #expect(snapshot.dataModeMsLeft == (ModeState.lifetimeNs - 1000) / 1_000_000)
@@ -229,12 +234,18 @@ struct ReportSchemaTests {
         #expect(omitted.contains { $0.hasPrefix("Omitted.tag ") })
     }
 
-    @Test func `the JSON of a report holds no text but case names`() throws {
+    @Test func `the JSON of a report holds no text but case names, and the program names in their one place`() throws {
         for data in try [JSONEncoder().encode(Samples.hostReport), JSONEncoder().encode(Samples.snapshot)] {
             let object = try JSONSerialization.jsonObject(with: data)
-            let texts = SchemaWalker.strings(in: object)
+            let texts = SchemaWalker.texts(in: object, at: "")
             #expect(!texts.isEmpty)
-            let unknown = Set(texts).subtracting(Self.caseNames)
+            let observed = texts.filter { SchemaWalker.isObservedNamePlace($0.path) }
+            #expect(!observed.isEmpty)
+            for (path, text) in observed {
+                #expect(SchemaWalker.withinLimits(text), "\(path): \(text)")
+            }
+            let unknown = Set(texts.filter { !SchemaWalker.isObservedNamePlace($0.path) }.map(\.text))
+                .subtracting(Self.caseNames)
             #expect(unknown.isEmpty, "\(unknown.sorted())")
         }
     }
@@ -248,11 +259,38 @@ struct ReportSchemaTests {
 
 /// Walks a value by reflection and lists every field that is not a number, a Boolean, a fixed case or a record of
 /// those. Every optional in the value walked must be set and every array non-empty, so that nothing escapes the walk.
+/// The one text allowed is an `ObservedName` in its one place, a program name of the `chrome` bucket
+/// (`*.chromePrograms.named[n].name`), within its limits; anywhere else it is a problem.
 enum SchemaWalker {
     static func problems(in value: Any, named name: String) -> [String] {
         var found: [String] = []
         walk(value, path: name, into: &found)
         return found
+    }
+
+    /// Whether a path, as the walk or `texts(in:at:)` writes it, is the one place observed text may stand.
+    static func isObservedNamePlace(_ path: String) -> Bool {
+        path.range(of: #"\.chromePrograms\.named\[\d+\]\.name$"#, options: .regularExpression) != nil
+    }
+
+    /// Whether a text is within the limits of an observed name: at most 32 bytes, each from the fixed set.
+    static func withinLimits(_ text: String) -> Bool {
+        text.utf8.count <= ObservedName.capacity && text.utf8.allSatisfy(ObservedName.allowed)
+    }
+
+    /// For text, the problems with it: any text is one, but an observed name in its place and within its limits. `nil`
+    /// for a value that is not text.
+    private static func textProblems(_ value: Any, at path: String) -> [String]? {
+        if value is String || value is Substring || value is Character {
+            return ["\(path) is text"]
+        }
+        guard let name = value as? ObservedName else {
+            return nil
+        }
+        guard isObservedNamePlace(path) else {
+            return ["\(path) is observed text outside its one place"]
+        }
+        return withinLimits(name.text) ? [] : ["\(path) is observed text beyond its limits"]
     }
 
     /// Whether a value is a leaf a report may hold (a number, a Boolean, a fixed case), and nothing to walk into. A
@@ -281,8 +319,8 @@ enum SchemaWalker {
         if isAllowedLeaf(value) {
             return
         }
-        if value is String || value is Substring || value is Character {
-            found.append("\(path) is text")
+        if let problems = textProblems(value, at: path) {
+            found += problems
             return
         }
         let mirror = Mirror(reflecting: value)
@@ -323,15 +361,15 @@ enum SchemaWalker {
         }
     }
 
-    /// Every string value in a decoded JSON object, keys excluded.
-    static func strings(in object: Any) -> [String] {
+    /// Every string value in a decoded JSON object, keys excluded, with its path written as the walk writes one.
+    static func texts(in object: Any, at path: String) -> [(path: String, text: String)] {
         switch object {
         case let text as String:
-            [text]
+            [(path, text)]
         case let array as [Any]:
-            array.flatMap { strings(in: $0) }
+            array.enumerated().flatMap { texts(in: $1, at: "\(path)[\($0)]") }
         case let dictionary as [String: Any]:
-            dictionary.values.flatMap { strings(in: $0) }
+            dictionary.flatMap { texts(in: $1, at: path + "." + $0) }
         default:
             []
         }

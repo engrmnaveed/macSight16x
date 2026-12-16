@@ -26,9 +26,10 @@ enum AuditTokens {
     }
 }
 
-/// What reading a process's executable path gave: the class of the path, or the error.
+/// What reading a process's executable path gave: the class of the path, with the program's name for a path in the
+/// bucket whose programs are named (`ProgramNames.bucket`), or the error.
 enum PathRead: Sendable, Equatable {
-    case classified(PathClass)
+    case classified(PathClass, program: ProgramName? = nil)
     case failed(errno: Int32)
 
     /// A path read that fell in a bucket and has no shape.
@@ -106,11 +107,14 @@ enum ProcessReader {
     /// The class of the path a read wrote into `buffer`: only its first `length` bytes, the ones the call says it
     /// wrote (the path's length, without the zero byte that ends it), and only when that is within the buffer. A
     /// length of zero or less is the call's failure, with its `error`; a length beyond the buffer is `EIO`, and nothing
-    /// is read.
+    /// is read. For a path in the bucket whose programs are named (`ProgramNames.bucket`), the program's name too: the
+    /// path's last component, cut to a fixed length (`ProgramName`); for any other path, none.
     static func classify(_ buffer: UnsafeMutableBufferPointer<UInt8>, written length: Int32, error: Int32) -> PathRead {
         guard length > 0, Int(length) <= buffer.count else {
             return .failed(errno: length <= 0 ? error : EIO)
         }
-        return .classified(PathClass.of(UnsafeBufferPointer(rebasing: buffer[0 ..< Int(length)])))
+        let path = UnsafeBufferPointer(rebasing: buffer[0 ..< Int(length)])
+        let found = PathClass.of(path)
+        return .classified(found, program: found.bucket == ProgramNames.bucket ? ProgramName.of(path) : nil)
     }
 }
