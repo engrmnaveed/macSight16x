@@ -8,6 +8,7 @@ import Testing
 struct WindowEntryTests {
     /// The places the window can be when a command is given: closed (it opens at the section it last showed, on
     /// System's overview, `prepareForOpening`), open at Activity, open at System's overview, open at the CPU detail.
+    private static let toOverview = WindowEntry.system(.overview)
     private static let closedAtSystem = WindowPlace(section: .system, systemRoute: .overview)
     private static let closedAtActivity = WindowPlace(section: .activity, systemRoute: .overview)
     private static let atActivity = WindowPlace(section: .activity, systemRoute: .overview)
@@ -32,13 +33,11 @@ struct WindowEntryTests {
         Row(name: "app, open at the overview", entry: .app, start: atOverview, result: atOverview),
         Row(name: "app, open at the CPU detail", entry: .app, start: atCPU, result: atCPU),
         // "Open System" from the memory dropdown (or any but CPU's): the overview, wherever the window is.
-        Row(name: "overview, closed, last at System", entry: .system(.overview), start: closedAtSystem,
-            result: atOverview),
-        Row(name: "overview, closed, last at Activity", entry: .system(.overview), start: closedAtActivity,
-            result: atOverview),
-        Row(name: "overview, open at Activity", entry: .system(.overview), start: atActivity, result: atOverview),
-        Row(name: "overview, open at the overview", entry: .system(.overview), start: atOverview, result: atOverview),
-        Row(name: "overview, open at the CPU detail", entry: .system(.overview), start: atCPU, result: atOverview),
+        Row(name: "overview, closed, last System", entry: toOverview, start: closedAtSystem, result: atOverview),
+        Row(name: "overview, closed, last Activity", entry: toOverview, start: closedAtActivity, result: atOverview),
+        Row(name: "overview, open at Activity", entry: toOverview, start: atActivity, result: atOverview),
+        Row(name: "overview, open at the overview", entry: toOverview, start: atOverview, result: atOverview),
+        Row(name: "overview, open at the CPU detail", entry: toOverview, start: atCPU, result: atOverview),
         // "Open System" from the CPU dropdown: the CPU detail, wherever the window is.
         Row(name: "CPU, closed, last at System", entry: .system(.cpu), start: closedAtSystem, result: atCPU),
         Row(name: "CPU, closed, last at Activity", entry: .system(.cpu), start: closedAtActivity, result: atCPU),
