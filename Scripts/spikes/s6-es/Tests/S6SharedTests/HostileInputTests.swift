@@ -23,7 +23,12 @@ struct HostileInputTests {
                 Answers(
                     service: PermissionClassifier.classify(service: input),
                     subject: SubjectClassifier.bucket(identity: input, type: .bundleID, own: own),
-                    process: ProcessClassifier.bucket(signingID: input, teamID: team, facts: SigningFacts(), own: own),
+                    process: ProcessClassifier.bucket(
+                        signingID: input,
+                        teamID: team,
+                        facts: SigningFacts(category: SignatureCategory.development),
+                        own: own
+                    ),
                     processAsTeam: ProcessClassifier.bucket(
                         signingID: input,
                         teamID: input,

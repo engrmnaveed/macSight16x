@@ -8,9 +8,28 @@ import Testing
 /// changing the test here in the same change, so that it is never done by accident; the fixed places of the watch list
 /// never change.
 struct PlaceholderTests {
-    @Test func `no browser signing identifier is filled in yet`() {
-        #expect(BrowserSigning.all.allSatisfy { $0.signingID == nil })
+    @Test func `no browser signature is filled in yet`() {
+        #expect(BrowserSigning.all.allSatisfy { $0.signature == nil })
         #expect(BrowserSigning.all.map(\.bucket) == [.safari, .chrome, .firefox])
+    }
+
+    /// A browser is its signing identifier with its signer, never the identifier alone: Safari's signer is the
+    /// platform, and each other browser's is its team. This holds the shape for when the placeholders are filled in.
+    @Test func `a browser signature, once filled in, carries its signer: Safari the platform, the others a team`() {
+        for entry in BrowserSigning.all {
+            guard let signature = entry.signature else {
+                continue
+            }
+            if entry.bucket == .safari {
+                #expect(signature.signer == .platform)
+            } else {
+                #expect(signature.signer != .platform)
+            }
+        }
+        #expect(BrowserTeam([]) == nil)
+        #expect(BrowserTeam(Array("TEAM.1".utf8)) == nil)
+        #expect(BrowserTeam(Array(repeating: UInt8(ascii: "A"), count: 33)) == nil)
+        #expect(BrowserSignature(signingID: [], signer: .platform) == nil)
     }
 
     @Test func `the home entries of the watch list have no paths yet`() {

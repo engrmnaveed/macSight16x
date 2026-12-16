@@ -105,4 +105,19 @@ struct SystemConstantsTests {
         #expect(SigningFlags.adHoc == SecCodeSignatureFlags.adhoc.rawValue)
         #expect(ClientSigningFlags.valid == SecCodeStatus.valid.rawValue)
     }
+
+    @Test func `of every validation category the SDK declares, only development and Developer ID are ours`() {
+        #expect(SignatureCategory.development == ES_CS_VALIDATION_CATEGORY_DEVELOPMENT.rawValue)
+        #expect(SignatureCategory.developerID == ES_CS_VALIDATION_CATEGORY_DEVELOPER_ID.rawValue)
+        let declared = [
+            ES_CS_VALIDATION_CATEGORY_INVALID, ES_CS_VALIDATION_CATEGORY_PLATFORM,
+            ES_CS_VALIDATION_CATEGORY_TESTFLIGHT, ES_CS_VALIDATION_CATEGORY_DEVELOPMENT,
+            ES_CS_VALIDATION_CATEGORY_APP_STORE, ES_CS_VALIDATION_CATEGORY_ENTERPRISE,
+            ES_CS_VALIDATION_CATEGORY_DEVELOPER_ID, ES_CS_VALIDATION_CATEGORY_LOCAL_SIGNING,
+            ES_CS_VALIDATION_CATEGORY_ROSETTA, ES_CS_VALIDATION_CATEGORY_OOPJIT, ES_CS_VALIDATION_CATEGORY_NONE,
+        ]
+        #expect(declared.filter { SignatureCategory.isOurs($0.rawValue) } == [
+            ES_CS_VALIDATION_CATEGORY_DEVELOPMENT, ES_CS_VALIDATION_CATEGORY_DEVELOPER_ID,
+        ])
+    }
 }

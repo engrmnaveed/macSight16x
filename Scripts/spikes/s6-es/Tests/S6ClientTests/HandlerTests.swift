@@ -132,7 +132,24 @@ struct HandlerTests {
             team: ClientSamples.team,
             flags: ClientSigningFlags.valid | SigningFlags.adHoc
         )),
-        ("not valid", MessageArena.Process(signingID: ClientSamples.labSigningID, team: ClientSamples.team)),
+        ("not valid", MessageArena.Process(
+            signingID: ClientSamples.labSigningID,
+            team: ClientSamples.team,
+            category: ES_CS_VALIDATION_CATEGORY_DEVELOPMENT
+        )),
+        // A program signed on the Mac carries any team it is given: the kernel holds it valid, but not as ours.
+        ("signed on the Mac, claiming our team", MessageArena.Process(
+            signingID: ClientSamples.labSigningID,
+            team: ClientSamples.team,
+            flags: ClientSigningFlags.valid,
+            category: ES_CS_VALIDATION_CATEGORY_LOCAL_SIGNING
+        )),
+        ("with no validation category", MessageArena.Process(
+            signingID: ClientSamples.labSigningID,
+            team: ClientSamples.team,
+            flags: ClientSigningFlags.valid,
+            category: ES_CS_VALIDATION_CATEGORY_NONE
+        )),
         ("our other program", MessageArena.Process(
             signingID: ClientSamples.hostBundleID,
             team: ClientSamples.team,
@@ -152,7 +169,7 @@ struct HandlerTests {
         #expect(report.run.homeCandidatesRefused == 0)
     }
 
-    @Test func `no home is known without our identifiers, from version 2, or from a folder not a home`() throws {
+    @Test func `no home is known without our identifiers, below version 10, or from a folder not a home`() throws {
         let unsigned = Rig(own: nil)
         unsigned.tick()
         unsigned.deliver(unsigned.arena.programStart(after: ClientSamples.lab, folder: "/Users/tester"))
@@ -160,9 +177,12 @@ struct HandlerTests {
 
         let rig = Rig()
         rig.tick()
+        // Below version 10 the message carries no validation category, so the lab tool is not ours there.
         rig.deliver(rig.arena.programStart(version: 2, after: ClientSamples.lab, folder: "/Users/tester"))
+        rig.deliver(rig.arena.programStart(version: 9, after: ClientSamples.lab, folder: "/Users/tester"))
         rig.deliver(rig.arena.programStart(after: ClientSamples.lab, folder: "/Users/tester/../x"))
         rig.deliver(rig.arena.programStart(after: ClientSamples.lab, folder: "/Users/Shared"))
+        rig.deliver(rig.arena.programStart(after: ClientSamples.lab, folder: "/Users/shared"))
         let report = try rig.report()
         #expect(report.run.homeFolder == .unknown)
         #expect(report.run.homeCandidatesRefused == 3)
@@ -177,5 +197,26 @@ struct HandlerTests {
         let report = try rig.report()
         #expect(report.run.spansWithoutBytes == 1)
         #expect(report.fileOpens.first?.target == .irregular)
+    }
+
+    /// Each byte string with no bytes is counted once, though a process's signing identifier and team are both looked
+    /// at for whether they are given and read for its bucket.
+    @Test func `a byte string with no bytes is counted once, wherever it stands`() throws {
+        let rig = Rig()
+        rig.tick()
+        let empty = es_string_token_t(length: 5, data: nil)
+        let end = rig.arena.message(.processEnd)
+        end.pointee.process.pointee.signing_id = empty
+        rig.deliver(end)
+        let fork = rig.arena.fork(child: MessageArena.Process(key: ProcessKey(pid: 9, version: 1)))
+        fork.pointee.event.fork.child.pointee.team_id = empty
+        rig.deliver(fork)
+        let start = rig.arena.programStart(after: MessageArena.Process(key: ProcessKey(pid: 9, version: 2)))
+        start.pointee.event.exec.target.pointee.signing_id = empty
+        rig.deliver(start)
+        let open = rig.arena.fileOpen("/Users/Shared/S6-decoys/a")
+        open.pointee.process.pointee.team_id = empty
+        rig.deliver(open, to: .files)
+        #expect(try rig.report().run.spansWithoutBytes == 4)
     }
 }

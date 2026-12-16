@@ -61,11 +61,14 @@ struct ClassifierTests {
 
     // MARK: Process bucket
 
+    /// A signature of the kind the signed build has: a development signature, from a message version that says so.
+    static let trusted = SigningFacts(category: SignatureCategory.development)
+
     @Test func `a process is ours, Apple's, ad hoc, another team's, or nothing`() throws {
         let own = try Samples.own()
-        let adHoc = SigningFacts(flags: SigningFlags.adHoc)
+        let adHoc = SigningFacts(flags: SigningFlags.adHoc, category: SignatureCategory.development)
         let platform = SigningFacts(isPlatformBinary: true)
-        func bucket(_ signing: String, _ team: String, _ facts: SigningFacts = SigningFacts()) -> ProcessBucket {
+        func bucket(_ signing: String, _ team: String, _ facts: SigningFacts = Self.trusted) -> ProcessBucket {
             withObserved(signing) { signingID in
                 withObserved(team) { teamID in
                     ProcessClassifier.bucket(signingID: signingID, teamID: teamID, facts: facts, own: own)
@@ -83,6 +86,61 @@ struct ClassifierTests {
         #expect(bucket("example.sight.s6lab", "EXAMPLE1234") == .teamSigned)
     }
 
+    /// Every category the SDK declares, and none (a message version below 10): only a development or Developer ID
+    /// signature makes a program that carries our team ours. A program signed on the Mac that claims our team is
+    /// another team's.
+    @Test(arguments: [nil] + (UInt32(0) ... 11).map { Optional($0) })
+    func `a program is ours only with a development or Developer ID signature`(category: UInt32?) throws {
+        let own = try Samples.own()
+        let facts = SigningFacts(category: category)
+        let answer = withObserved("example.sight.s6lab") { signingID in
+            withObserved("EXAMPLE123") { teamID in
+                ProcessClassifier.bucket(signingID: signingID, teamID: teamID, facts: facts, own: own)
+            }
+        }
+        let ours = category == SignatureCategory.development || category == SignatureCategory.developerID
+        #expect(answer == (ours ? .ourLab : .teamSigned))
+        #expect(SignatureCategory.isOurs(category) == ours)
+        #expect((UInt32(0) ... 11).filter { SignatureCategory.isOurs($0) } == [3, 6])
+    }
+
+    /// Made-up browser signatures, since the real ones are placeholders: a browser is its signing identifier with its
+    /// signer, Safari's the platform and the others' their team, and never when ad hoc.
+    @Test func `a browser is its signing identifier with its signer, never the identifier alone`() throws {
+        let team = try #require(BrowserTeam(Array("BROWSER123".utf8)))
+        let safari = try #require(BrowserSignature(signingID: Array("example.safari".utf8), signer: .platform))
+        let chrome = try #require(BrowserSignature(signingID: Array("example.chrome".utf8), signer: .team(team)))
+        let browsers: [(bucket: ProcessBucket, signature: BrowserSignature?)] = [
+            (.safari, safari), (.chrome, chrome), (.firefox, nil),
+        ]
+        func bucket(_ signing: String, _ teamID: String, _ facts: SigningFacts = SigningFacts()) -> ProcessBucket {
+            withObserved(signing) { signingID in
+                withObserved(teamID) { teamBytes in
+                    ProcessClassifier.bucket(
+                        signingID: signingID,
+                        teamID: teamBytes,
+                        facts: facts,
+                        own: nil,
+                        browsers: browsers
+                    )
+                }
+            }
+        }
+        let platform = SigningFacts(isPlatformBinary: true)
+        #expect(bucket("example.safari", "", platform) == .safari)
+        #expect(bucket("example.safari", "") == .adHocOrUnsigned)
+        #expect(bucket("example.safari", "OTHER45678") == .teamSigned)
+        #expect(bucket("example.safari", "", SigningFacts(flags: SigningFlags.adHoc, isPlatformBinary: true)) == .apple)
+        #expect(bucket("example.chrome", "BROWSER123") == .chrome)
+        #expect(bucket("example.chrome", "BROWSER123", platform) == .chrome)
+        #expect(bucket("example.chrome", "OTHER45678") == .teamSigned)
+        #expect(bucket("example.chrome", "", platform) == .apple)
+        #expect(bucket("example.chrome", "") == .adHocOrUnsigned)
+        #expect(bucket("example.chrome", "BROWSER123", SigningFacts(flags: SigningFlags.adHoc)) == .adHocOrUnsigned)
+        #expect(bucket("example.chrome", "BROWSER1234") == .teamSigned)
+        #expect(bucket("example.firefox", "BROWSER123") == .teamSigned)
+    }
+
     @Test func `with no team of our own, nothing is ours`() throws {
         let unsigned = try #require(OwnIdentity(
             hostBundleID: Samples.hostBundleID,
@@ -91,7 +149,7 @@ struct ClassifierTests {
         ))
         let bucket = withObserved("example.sight.s6lab") { signingID in
             withObserved("") { teamID in
-                ProcessClassifier.bucket(signingID: signingID, teamID: teamID, facts: SigningFacts(), own: unsigned)
+                ProcessClassifier.bucket(signingID: signingID, teamID: teamID, facts: Self.trusted, own: unsigned)
             }
         }
         #expect(bucket == .adHocOrUnsigned)
@@ -129,13 +187,16 @@ struct ClassifierTests {
 
     // MARK: Home folder
 
-    @Test(arguments: ["/Users/tester", "/Users/a", "/Users/first.last", "/Users/x_y-z9"])
+    @Test(arguments: [
+        "/Users/tester", "/Users/a", "/Users/first.last", "/Users/x_y-z9", "/Users/sharedx", "/Users/Share",
+    ])
     func `a home folder is /Users/ and one plain name`(path: String) {
         #expect(withObserved(path) { HomeFolder.validated($0) }?.bytes == Array(path.utf8))
     }
 
     @Test(arguments: [
-        "", "/Users/", "/Users", "/Users/Shared", "/Users/.hidden", "/Users/a/b", "/Users/a/", "/Users/..",
+        "", "/Users/", "/Users", "/Users/Shared", "/Users/shared", "/Users/SHARED", "/Users/sHaReD", "/Users/.hidden",
+        "/Users/a/b", "/Users/a/", "/Users/..",
         "/users/tester", "/Volumes/x/Users/tester", "/Users/te ster", "/Users/tëster", "/Users/te\u{0}ster",
         "/Users/" + String(repeating: "a", count: HomeFolder.longestName + 1),
     ])
