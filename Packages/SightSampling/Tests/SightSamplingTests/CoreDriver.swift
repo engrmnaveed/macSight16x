@@ -69,19 +69,28 @@ struct CoreDriver {
         return completion
     }
 
-    /// A round of the fork watch at `seconds`, read through these seams; `nil` when none may begin then.
+    /// A round of the fork watch at `seconds`, read through these seams, that ends at `endedAt` seconds (a millisecond
+    /// after it began unless given) with a look waiting for it or not; `nil` when none may begin then.
     @discardableResult
     mutating func round(
         at seconds: Double,
         processes: some ProcessReader,
         sockets: some SocketReader = LimitedSockets([:]),
         watch: some ForkWatch,
-        notices: [ForkNotice] = []
+        notices: [ForkNotice] = [],
+        endedAt: Double? = nil,
+        heldLook: Bool = false
     ) -> WatchRoundCompletion? {
         core.noteForkNotices(ForkNotices(notices: notices, dropped: 0))
         guard let plan = core.beginWatchRound(at: Self.elapsed(seconds)) else { return nil }
         let read = WatchRoundReading.read(plan, processes: processes, sockets: sockets, watch: watch)
-        return core.completeWatchRound(plan, read: read, signatures: [:])
+        return core.completeWatchRound(
+            plan,
+            read: read,
+            signatures: [:],
+            endedAt: Self.elapsed(endedAt ?? seconds + 0.001),
+            heldLook: heldLook
+        )
     }
 }
 

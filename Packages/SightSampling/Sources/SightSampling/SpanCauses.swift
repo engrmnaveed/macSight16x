@@ -16,7 +16,8 @@ public struct SpanCauses: OptionSet, Sendable, Hashable {
     /// A look could not read the list of processes, so it saw nothing.
     public static let sourceFailed = SpanCauses(rawValue: 1 << 1)
 
-    /// A look was still running when the next was due: the provider could not keep up.
+    /// A look, or a round of the fork watch that held the next look, was still running when the next look was due: the
+    /// provider could not keep up.
     public static let overran = SpanCauses(rawValue: 1 << 2)
 
     /// A look stopped at one of its caps and read less than there was. It sent its events and counts as completed;

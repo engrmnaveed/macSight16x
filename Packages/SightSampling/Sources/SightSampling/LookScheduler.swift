@@ -61,6 +61,10 @@ public struct LookScheduler: Sendable, Equatable {
     /// The time the look under way is overdue from, fixed when the provider is turned on again during it: a switch-on
     /// moves the next look's slot and lateness, never the look under way's.
     private var lookOverdueFixed: Duration?
+    /// Whether the look under way began late.
+    private var lookIsLate = false
+    /// When a round of the fork watch that held the look now due ended, if one did.
+    private var heldUntil: Duration?
     /// When the provider was last turned on, its first time included; `nil` before.
     public private(set) var turnedOnAt: Duration?
     /// The time of a change the next look must not come before: a change of attention, or turning on again.
@@ -81,6 +85,19 @@ public struct LookScheduler: Sendable, Equatable {
     /// during it does not move it, as it does not move the moment that stamps the look's events.
     public var lookBegan: Duration? {
         isLooking ? lookStarted : nil
+    }
+
+    /// Whether the look under way began late (its start carries `overran` or `wokeLate`): the span before it is lost,
+    /// and the gap for it is sent when that look completes. `false` when no look is under way.
+    public var lookUnderWayIsLate: Bool {
+        isLooking && lookIsLate
+    }
+
+    /// Notes that a round of the fork watch held the look that came due, and ended at `end`: the work before that
+    /// look ended then, so a look late because of it says the provider fell behind (`overran`), not that it was not
+    /// woken in time. The next look to begin takes it, and it is cleared then.
+    public mutating func noteRoundHeldLook(until end: Duration) {
+        heldUntil = max(heldUntil ?? end, end)
     }
 
     /// From when the provider is overdue, from the start: past this time, the look under way has not ended, or the
@@ -169,14 +186,17 @@ public struct LookScheduler: Sendable, Equatable {
         let interval = intervalInForce
         var causes: SpanCauses = []
         if lastSlot != nil {
+            // A round that held this look ended the work before it later than the look before did.
             causes = GapRules.lateness(
                 slot: slot.time,
                 interval: slot.interval,
                 began: now,
                 previousBegan: lastBegan,
-                previousEnded: lastEnded
+                previousEnded: lastEnded.map { max($0, heldUntil ?? $0) }
             )
         }
+        heldUntil = nil
+        lookIsLate = !causes.isDisjoint(with: [.overran, .wokeLate])
         if wasSwitchedOff || isSwitchedOff {
             causes.insert(.switchedOff)
         }
@@ -202,6 +222,7 @@ public struct LookScheduler: Sendable, Equatable {
         isLooking = false
         lookStarted = nil
         lookOverdueFixed = nil
+        lookIsLate = false
     }
 
     /// Notes that the person turned the provider off. The look after it is turned on again says so.

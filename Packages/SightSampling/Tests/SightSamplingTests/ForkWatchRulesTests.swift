@@ -126,7 +126,7 @@ struct ForkWatchRulesTests {
         let completion = driver.core.completeWatchRound(plan, read: WatchRoundRead(
             children: [ProcessReading(pid: 11, facts: .success(Fixture.facts(child, parent: Self.shell)))],
             childRoots: [child: Self.shell]
-        ), signatures: [:])
+        ), signatures: [:], endedAt: .milliseconds(11), heldLook: false)
         #expect(!completion.outcome.isCompleted)
         #expect(driver.core.forkWatch.polled.isEmpty)
     }

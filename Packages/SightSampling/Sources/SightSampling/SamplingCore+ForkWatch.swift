@@ -106,12 +106,21 @@ public extension SamplingCore {
     /// Runs the round's pass on what it read and the signatures known, gives every subscriber the round's events, and
     /// says what to stop watching. Its exits are held for subscribers as a look's are, so a resync stays in ancestor
     /// order.
+    ///
+    /// `endedAt` is the time just read from the clock, and `heldLook` says whether a look that came due waits for this
+    /// round to end: the schedule then counts the round's end as the end of the work before that look, so a look the
+    /// round made late says the provider fell behind (`overran`, a gap `fellBehind`), never that it was not running.
     mutating func completeWatchRound(
         _ plan: WatchRoundPlan,
         read: WatchRoundRead,
-        signatures: [ProcessKey: SignatureReading]
+        signatures: [ProcessKey: SignatureReading],
+        endedAt: Duration,
+        heldLook: Bool
     ) -> WatchRoundCompletion {
         watchRoundBegan = nil
+        if heldLook {
+            noteRoundHeldLook(until: endedAt)
+        }
         // A round holds in the table what the last look or round held, which covers every exit a subscriber has still
         // to be given, so it never reads the subscribers' buffers for them (§16.9).
         let outcome = state.watchRound(

@@ -96,6 +96,69 @@ extension SamplingStatusTests {
         #expect(driver.core.status(at: .milliseconds(15010), isOn: true, looksCompleted: 4).latestLookHitCap)
     }
 
+    @Test func `a look that begins late reads behind while it is under way, until it completes and sends its gap`() {
+        var driver = CoreDriver()
+        let tool = Fixture.facts(Fixture.key(40, started: 3))
+        driver.core.noteTurnedOn(at: .zero)
+        driver.look(at: 0, [tool])
+        var subscriber = ProcessSubscriber(1, in: &driver)
+        subscriber.take(from: &driver)
+        // Not woken in time: behind from 6.25 s, nothing under way.
+        let waiting = driver.core.status(at: .seconds(7), isOn: true, looksCompleted: 1)
+        #expect(waiting.overdueSince == Fixture.at(6.25))
+        #expect(waiting.lookUnderWaySince == nil && !waiting.lookUnderWayIsLate)
+        // The late look begins: it is not overdue by its own time, but it owes the gap, so it still reads behind.
+        guard let plan = driver.core.beginLook(at: .seconds(7)) else {
+            Issue.record("The look at 7 s was refused")
+            return
+        }
+        let underWay = driver.core.status(at: .milliseconds(7100), isOn: true, looksCompleted: 1)
+        #expect(underWay.lookUnderWaySince == Fixture.at(7))
+        #expect(!underWay.isOverdue)
+        #expect(underWay.lookUnderWayIsLate)
+        // Stuck in its reads past its own time: overdue from that time, and still late.
+        let stuck = driver.core.status(at: .seconds(14), isOn: true, looksCompleted: 1)
+        #expect(stuck.overdueSince == Fixture.at(13.25))
+        #expect(stuck.lookUnderWayIsLate)
+        _ = driver.core.completeLook(plan, read: Self.read(
+            [ProcessReading(pid: 40, facts: .success(tool))],
+            sockets: [tool.key: .complete([])]
+        ), signatures: [:])
+        driver.core.endLook(at: .seconds(14))
+        // Its gap is sent. It ran past its own time too, so the next look owes a gap for that: still behind.
+        let done = driver.core.status(at: .seconds(14), isOn: true, looksCompleted: 2)
+        #expect(!done.lookUnderWayIsLate && done.lookUnderWaySince == nil)
+        #expect(done.overdueSince == Fixture.at(13.25))
+        let gap = subscriber.take(from: &driver).first
+        #expect(gap == ObservationGap(from: Fixture.at(0), to: Fixture.at(7), reason: .notRunning).map { .gap($0) })
+    }
+
+    @Test(arguments: [true, false])
+    func `a look a round held past its slot's tolerance sends its gap as a fall behind`(heldLook: Bool) {
+        let shell = SamplingCoreForkWatchTests.shell
+        let child = SamplingCoreForkWatchTests.child
+        let watch = ScriptedForkWatch(alive: [shell, child])
+        var driver = SamplingCoreForkWatchTests.watchingShell(watch)
+        var subscriber = ProcessSubscriber(1, in: &driver)
+        subscriber.take(from: &driver)
+        // A fork just before the look's slot; the round's reads return only at 12 s, the look waiting for them or not.
+        let world = ScriptedProcesses(list: Fixture.list([Fixture.facts(shell), Fixture.facts(child, parent: shell)]))
+        let round = driver.round(
+            at: 4.99,
+            processes: world,
+            watch: watch,
+            notices: [.forked(shell)],
+            endedAt: 12,
+            heldLook: heldLook
+        )
+        #expect(round?.outcome.processEvents.map(\.summary) == ["appeared 11"])
+        driver.look(at: 12, [Fixture.facts(shell), Fixture.facts(child, parent: shell)])
+        let gaps = subscriber.take(from: &driver).compactMap(\.reportedGap)
+        // The gap starts at the round, which sent events, and its reason is the round's holding the look, when it did.
+        let reason: GapReason = heldLook ? .fellBehind : .notRunning
+        #expect(gaps == [ObservationGap(from: Fixture.at(4.99), to: Fixture.at(12), reason: reason)].compactMap(\.self))
+    }
+
     @Test func `turned off while notices wait for budget, the time they waited is counted`() {
         let budget = WatchBudget(perSecond: 10, burst: 100, reserve: 0, perRound: 13)
         var driver = CoreDriver(forkWatch: ForkWatchState(budget: budget))

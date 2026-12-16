@@ -160,6 +160,26 @@ struct SamplingProviderStatusTests {
         await setup.provider.switchOff()
     }
 
+    @Test func `a look that begins late reads behind while its reads are under way, until it completes`() async {
+        let setup = Setup()
+        let events: AsyncStream<ProcessEvent> = setup.provider.events()
+        var iterator = events.makeAsyncIterator()
+        #expect(await setup.start(&iterator))
+        // The timer was not run in time: the look due at 5 s begins at 7 s, and its reads are held.
+        #expect(await setup.holdLook(at: 7))
+        let late = await setup.status()
+        #expect(late.lookUnderWaySince == Fixture.at(7))
+        #expect(!late.isOverdue)
+        #expect(late.lookUnderWayIsLate)
+        setup.reads.release()
+        #expect(await iterator.next() == ObservationGap(from: Fixture.at(0), to: Fixture.at(7), reason: .notRunning)
+            .map { .gap($0) })
+        #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(10)))
+        let after = await setup.status()
+        #expect(!after.lookUnderWayIsLate && after.lookUnderWaySince == nil && !after.isOverdue)
+        await setup.provider.switchOff()
+    }
+
     @Test func `a look that fails says so, not overdue while the next is on time, until a look completes`() async {
         let setup = Setup()
         let events: AsyncStream<ProcessEvent> = setup.provider.events()
@@ -209,7 +229,8 @@ struct SamplingProviderStatusTests {
         #expect(behind.roundUnderWaySince == Fixture.at(4.99))
         #expect(behind.lookUnderWaySince == nil)
         setup.reads.release()
-        // The round reports the child; the look that waited then runs, and sends a gap from the round to itself.
+        // The round reports the child; the look that waited then runs, and sends a gap from the round to itself. The
+        // round held it: the provider fell behind, it did not stop running.
         let taken = await SamplingProviderForkWatchTests.take(2, from: &iterator)
         #expect(taken.first?.summary == "appeared 11")
         guard case let .gap(gap)? = taken.last else {
@@ -217,6 +238,7 @@ struct SamplingProviderStatusTests {
             return
         }
         #expect(gap.from == Fixture.at(4.99) && gap.to == Fixture.at(12))
+        #expect(gap.reason == .fellBehind)
         #expect(await setup.clock.waitForSleeper(at: origin + .seconds(15)))
         let after = await setup.provider.status
         #expect(!after.isOverdue)

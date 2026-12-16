@@ -129,7 +129,13 @@ extension SamplingCoreForkWatchTests {
         #expect(driver.core.beginLook(at: .seconds(5)) == nil, "the look waits for the round")
         let world = ScriptedProcesses(list: Fixture.list(Self.shellAndChild))
         let read = WatchRoundReading.read(plan, processes: world, sockets: LimitedSockets([:]), watch: watch)
-        let round = driver.core.completeWatchRound(plan, read: read, signatures: [:])
+        let round = driver.core.completeWatchRound(
+            plan,
+            read: read,
+            signatures: [:],
+            endedAt: .seconds(5),
+            heldLook: true
+        )
         #expect(round.outcome.processEvents.map(\.summary) == ["appeared 11"])
         driver.failedLook(at: 5.001)
         #expect(driver.core.roundsWaitForLook)
