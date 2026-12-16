@@ -3,12 +3,14 @@
 extension StoreSQL {
     /// Migration `flows-1`: connections, the processes, sessions, actors and destinations they name, the gaps and
     /// coverage that say when Sight was looking, and the roll-ups. Released migrations never change; a change is a new
-    /// one. The codes are `SightFlows`' (`FlowCoded` and the types beside it); store.md §15 lists them.
+    /// one. Every table is `STRICT`. The codes are `SightFlows`' as of its commit `0b92ea65` (`FlowCoded`,
+    /// `NameSource`, `DestinationClass` and the types beside them); store.md §15 lists them.
     ///
-    /// Times are Unix seconds in store time; `minute` and `hour` are the Unix seconds of whole minutes and hours. A
-    /// fact that may not be known is NULL when it is not, with its reason in `…_unknown`: 1 not covered, 2 not
-    /// reported, 3 not kept (Sight had it and chose not to store it: a browser's far end, or a name retention cleared).
-    /// Never a zero, an empty string or a default. Every CHECK is named, so a refusal says which rule a row broke.
+    /// Times are Unix seconds in store time, REAL, except a process's start (`root_start`, `start`, `parent_start`),
+    /// which is the system's, in whole microseconds. `minute` and `hour` are the Unix seconds of whole minutes and UTC
+    /// hours. A fact that may not be known is NULL when it is not, with its reason in `…_unknown`: 1 not covered,
+    /// 2 not reported, 3 not kept (Sight had it and chose not to store it: a browser's ends, or a name retention
+    /// cleared). Never a zero, an empty string or a default. Every CHECK is named, so a refusal names the rule.
     static let flows1 = """
     CREATE TABLE flow_run (
       id INTEGER PRIMARY KEY,
