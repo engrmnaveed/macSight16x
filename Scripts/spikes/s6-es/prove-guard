@@ -19,7 +19,9 @@ The proofs, in order:
      runs one runs it with `python3 -I`.
   P. The project. XcodeGen is the version GENERATED was made with; the project generated from the pinned project.yml,
      with the repository's two values, in two copies of the repository laid out under folders of different names and
-     depths, is the same bytes in both, and is exactly the files GENERATED pins, with nothing else (ruling 1). Then the
+     depths, is the same bytes in both, and is exactly the files GENERATED pins, with nothing else (ruling 1); so is
+     the project generated beside made-up local signing files that set a team and a signing style, which XcodeGen does
+     not read (it does not follow `#include?`), so that GENERATED is shown to hold nothing about them. Then the
      sources proof, which only refuses, reads the generated project.pbxproj (plutil -convert json): the client
      target's sources must be exactly the Swift files of Client/ and Shared/ that AUDITED pins, without
      Client/Core/BuildValues.swift and with main.swift, plus the one generated BuildValues.swift; no file of Host/,
@@ -104,6 +106,13 @@ GENERATOR = os.path.join(SPIKE, "build-values")
 SIGNING = "Config/Signing.xcconfig"
 GENERATED_FILE = ".build/s6/generated/BuildValues.swift"
 GENERATED_FROM_SPIKE = "../../../" + GENERATED_FILE
+# Made-up local signing files, from the repository's top, which set what XcodeGen would write into the project if it
+# read them: a team and a signing style (the team is made up, as the repository's convention has it).
+LOCAL_FILES = {
+    "Config/Signing.local.xcconfig": "DEVELOPMENT_TEAM = EXAMPLETM1\nCODE_SIGN_STYLE = Automatic\n"
+                                     "SIGHT_LOCAL_TEAM = EXAMPLETM1\n",
+    "Config/S6Signing.local.xcconfig": "SIGHT_ES_PROFILE = Example profile\nDEVELOPMENT_TEAM = EXAMPLETM2\n",
+}
 # The spike's other Python scripts, from parts 3b and 3c, which proof 0 holds to isolated mode once they stand.
 OTHER_SCRIPTS = ("build", "test-build", "test-lab")
 FIRST_LINE = "#!/usr/bin/env -S python3 -I"
@@ -658,6 +667,23 @@ def project_proof(check, generator, scratch):
         return 1, lines, None
     lines.append("The project XcodeGen {} generates from the pinned project.yml is the same bytes in two roots, and "
                  "exactly the files GENERATED pins.".format(check.XCODEGEN_VERSION))
+    # The git-ignored local signing files, made up here, beside the repository's signing settings: XcodeGen does not
+    # follow `#include?`, so the project stays the one pinned, and GENERATED holds nothing about them (the build
+    # script must read them itself).
+    local_root = os.path.join(scratch, "project-local")
+    local_spike = copy_spike(local_root)
+    for relative, text in LOCAL_FILES.items():
+        with open(os.path.join(local_root, relative), "x", encoding="utf-8") as handle:
+            handle.write(text)
+    status, output = xcodegen(local_spike, name, prefix)
+    if status != 0:
+        return 2, lines + ["The project could not be generated beside made-up local signing files (status {}).".format(
+            status)], None
+    if check.generated_findings(os.path.join(local_spike, PROJECT)):
+        return 1, lines + ["NOT as said: beside made-up local signing files the generated project is not the one "
+                           "GENERATED pins, so XcodeGen reads them; the README and the check must say so."], None
+    lines.append("Beside made-up local signing files that set a team and a signing style, the project is still the one "
+                 "GENERATED pins: XcodeGen does not follow `#include?`, and GENERATED holds nothing about them.")
     data, text = project_of(projects[0])
     problems = sources_problems(check, data, text)
     if problems:
@@ -670,15 +696,18 @@ def project_proof(check, generator, scratch):
     return 0, lines, (roots[0], files)
 
 
+# The made-up values the generator is shown with. The team follows the repository's convention for made-up values,
+# EXAMPLE and three letters or digits (Scripts/check-signing-material treats such a value as made up), and has the
+# shape of a team: ten upper-case letters or digits.
+GOOD = ("org.example.made-up", "EXAMPLETM1", "20261216000000")
 # Values of the wrong shape for the generator, each of which it must refuse: (prefix, team, stamp).
-GOOD = ("org.example.made-up", "ABCDE12345", "20261216000000")
 BAD_SHAPES = [
     ('com.x"; let y = 1 //', GOOD[1], GOOD[2]), ("com.x\n", GOOD[1], GOOD[2]), ("com", GOOD[1], GOOD[2]),
     ("Com.example", GOOD[1], GOOD[2]), ("com..example", GOOD[1], GOOD[2]), ("com.example.", GOOD[1], GOOD[2]),
     ("com.ex ample", GOOD[1], GOOD[2]), ("com.example\\", GOOD[1], GOOD[2]), ("", GOOD[1], GOOD[2]),
-    ("com.exаmple", GOOD[1], GOOD[2]), (b"com.example", GOOD[1], GOOD[2]),
-    (GOOD[0], 'ABCDE1234"', GOOD[2]), (GOOD[0], "ABCDE1234", GOOD[2]), (GOOD[0], "ABCDE123456", GOOD[2]),
-    (GOOD[0], "abcde12345", GOOD[2]), (GOOD[0], "ABCDE12345\n", GOOD[2]), (GOOD[0], "ABCDE\\2345", GOOD[2]),
+    ("com.ex" + chr(0x430) + "mple", GOOD[1], GOOD[2]), (b"com.example", GOOD[1], GOOD[2]),
+    (GOOD[0], 'EXAMPLETM"', GOOD[2]), (GOOD[0], "EXAMPLETM", GOOD[2]), (GOOD[0], "EXAMPLETM12", GOOD[2]),
+    (GOOD[0], "exampletm1", GOOD[2]), (GOOD[0], "EXAMPLETM1\n", GOOD[2]), (GOOD[0], "EXAMPLE\\TM1", GOOD[2]),
     (GOOD[0], GOOD[1], "2026121600000"), (GOOD[0], GOOD[1], "202612160000000"), (GOOD[0], GOOD[1], "2026121600000a"),
     (GOOD[0], GOOD[1], "20261216000000\n"), (GOOD[0], GOOD[1], 20261216000000),
 ]
