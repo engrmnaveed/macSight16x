@@ -155,7 +155,13 @@ struct SamplingStatusTests {
             Fixture.facts(child, parent: shell),
         ]))
         let read = WatchRoundReading.read(plan, processes: world, sockets: LimitedSockets([:]), watch: watch)
-        _ = driver.core.completeWatchRound(plan, read: read, signatures: [:])
+        _ = driver.core.completeWatchRound(
+            plan,
+            read: read,
+            signatures: [:],
+            endedAt: .milliseconds(302),
+            heldLook: false
+        )
         let after = driver.core.status(at: .milliseconds(302), isOn: true, looksCompleted: 1)
         #expect(after.roundUnderWaySince == nil)
         #expect(after.processesWatched == 2)

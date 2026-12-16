@@ -15,7 +15,8 @@ import SightCore
 /// - off, when `isOn` is false;
 /// - stuck, when `overdueSince` is set and a look or a round is under way (`lookUnderWaySince`, `roundUnderWaySince`);
 /// - behind, when `overdueSince` is set and neither is: the look before overran and the next waits for its slot, or the
-///   provider was not woken in time;
+///   provider was not woken in time; and while the look that began late is itself under way (`lookUnderWayIsLate`),
+///   until it completes and sends the gap;
 /// - not observing, when `latestLookFailed` is set; behind a cap, when `latestLookHitCap` is;
 /// - starting, when `turnedOnSince` is set: no look begun since the provider was turned on has completed;
 /// - and only otherwise a silent stream as quiet.
@@ -32,6 +33,10 @@ public struct SamplingStatus: Sendable, Equatable {
 
     /// When the look under way began, the moment that will stamp its events; `nil` when no look is under way.
     public var lookUnderWaySince: Date?
+
+    /// Whether the look under way began late: the span before it is lost, and the gap for it (`fellBehind` or
+    /// `notRunning`) comes when that look completes. The provider is behind until then.
+    public var lookUnderWayIsLate: Bool
 
     /// When the fork watch's round under way began, a look that comes due waiting for it; `nil` when none is.
     public var roundUnderWaySince: Date?
@@ -108,6 +113,7 @@ public extension SamplingCore {
             isOn: isOn,
             interval: scheduler.intervalInForce,
             lookUnderWaySince: scheduler.lookBegan.map(time.moment(afterElapsed:)),
+            lookUnderWayIsLate: scheduler.lookUnderWayIsLate,
             roundUnderWaySince: watchRoundBegan.map(time.moment(afterElapsed:)),
             overdueSince: overdue.map(time.moment(afterElapsed:)),
             latestCompletedLook: state.lastCompletedLook,

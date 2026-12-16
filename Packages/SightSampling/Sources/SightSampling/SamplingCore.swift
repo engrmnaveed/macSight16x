@@ -155,6 +155,11 @@ public extension SamplingCore {
     mutating func endLook(at elapsed: Duration) {
         scheduler.endLook(at: elapsed)
     }
+
+    /// Notes that a round of the fork watch that held the look now due ended at `elapsed`.
+    internal mutating func noteRoundHeldLook(until elapsed: Duration) {
+        scheduler.noteRoundHeldLook(until: elapsed)
+    }
 }
 
 // MARK: - A look

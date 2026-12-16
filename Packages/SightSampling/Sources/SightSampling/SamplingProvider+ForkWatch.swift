@@ -43,7 +43,14 @@ extension SamplingProvider {
             let read = await roundQueue.perform { [processes, sockets, forkWatch] in
                 WatchRoundReading.read(plan, processes: processes, sockets: sockets, watch: forkWatch)
             }
-            let completion = core.completeWatchRound(plan, read: read, signatures: signing.signatures())
+            // A look that came due during the round waits for it: the round's end is the end of the work before it.
+            let completion = core.completeWatchRound(
+                plan,
+                read: read,
+                signatures: signing.signatures(),
+                endedAt: elapsed(),
+                heldLook: looksWaiting > 0
+            )
             roundInFlight = false
             let waiting = lookWaiters
             lookWaiters = []
