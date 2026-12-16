@@ -8,17 +8,17 @@ import EndpointSecurity
     @testable import S6Shared
 #endif
 
-// The one file of the spike that calls Endpoint Security. Six calls, each in one place below: es_new_client,
-// es_subscribe, es_unmute_all_target_paths, es_invert_muting with the target-path kind only, es_mute_path with the two
-// target kinds only, and es_delete_client. Nothing in the package's tests links this file, so no test can make a
-// client.
+// The one file of the spike that calls Endpoint Security. Six calls, each in one place below: making a client,
+// subscribing it, clearing its target-path mutes, inverting its muting (the target-path kind only), adding one mute
+// (the two target kinds only), and ending it. Scripts/check-notify-only pins each call's line. Nothing in the package's
+// tests links this file, so no test can make a client.
 
 /// A client the system made.
 ///
-/// `@unchecked Sendable` because it holds the system's pointer to the client, which Swift cannot check. The pointer is
-/// handed only to the calls below. `ESClient.h` says every call but `es_delete_client` is safe from any thread on the
-/// same client; `es_delete_client` is made only under the controller's control lock, with no other call on the client
-/// running, and the controller never uses the value after it.
+/// Sendable without Swift's check because it holds the system's pointer to the client, which Swift cannot check. The
+/// pointer is handed only to the calls below. `ESClient.h` says every call but the one that ends a client is safe from
+/// any thread on the same client; that one is made only under the controller's control lock, with no other call on the
+/// client running, and the controller never uses the value after it.
 final class SystemClient: @unchecked Sendable {
     fileprivate let pointer: OpaquePointer
 

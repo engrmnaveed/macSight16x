@@ -20,7 +20,7 @@ enum PermissionChangeType: String, ReportEnum {
 /// The right a permission change left (`es_tcc_authorization_right_t`).
 enum AuthorizationRight: String, ReportEnum {
     case denied, unknown, allowed, limited, addModifyAdded
-    /// `ES_TCC_AUTHORIZATION_RIGHT_SESSION_PID`: allowed for one process's session.
+    /// The header's session right (`SESSION_PID`): allowed for one process's session.
     case sessionProcess
     case learnMore, other
 
@@ -36,7 +36,7 @@ enum AuthorizationRight: String, ReportEnum {
 
 /// Why a permission changed (`es_tcc_authorization_reason_t`).
 enum AuthorizationReason: String, ReportEnum {
-    /// `ES_TCC_AUTHORIZATION_REASON_NONE`.
+    /// The header's reason `NONE`.
     case noReason
     case error
     /// The person answered a prompt.
@@ -115,8 +115,8 @@ enum OwnerBucket: String, ReportEnum {
     }
 }
 
-/// How a file was opened, from the kernel's open flags (`FREAD` 0x1 and `FWRITE` 0x2, `sys/fcntl.h`; `ESMessage.h`
-/// says the event carries these, not the `O_` flags).
+/// How a file was opened, from the kernel's open flags (`FREAD` 0x1 and `FWRITE` 0x2, in the SDK's file-control
+/// header; `ESMessage.h` says the event carries these, not the `O_` flags).
 enum FileAccess: String, ReportEnum {
     case read, write, readWrite, neither
 

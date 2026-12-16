@@ -12,7 +12,7 @@ import PackageDescription
 /// - `S6Client`: Client/Core, the client's code that the tests reach: the message reader, the handler, the state's
 ///   lock, the controller, and the seam that stands between them and Endpoint Security. It names the system's types
 ///   and constants and calls none of its functions, so it does not link the framework.
-/// - `S6ClientSystem`: Client/System, the thin shell that calls the system (the real seam, the report's file, the
+/// - `S6ClientSystem`: Client/System, the thin shell that calls the system: the real seam, the report's file, the
 ///   entry). It is compiled, so that it is checked, but no test depends on it, so no test binary links it and no test
 ///   can make a client. Its `main.swift` is left out: only the spike's project builds a program.
 ///

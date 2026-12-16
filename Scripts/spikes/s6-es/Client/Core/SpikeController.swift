@@ -10,8 +10,8 @@ import Synchronization
 ///
 /// The entry calls `tick` from one serial queue every 30 seconds, never from a handler. The control lock below keeps
 /// the calls one at a time whoever makes them, so no call into the system runs at the same time as another on the same
-/// client, as `es_delete_client` requires. The handlers never take the control lock; it is taken first and the state's
-/// lock inside it, never the other way round.
+/// client, as the system's call that ends a client requires. The handlers never take the control lock; it is taken
+/// first and the state's lock inside it, never the other way round.
 final class SpikeController<System: EndpointSystem, Sink: ReportSink>: Sendable {
     /// A refused client is asked for again after this long: a little under the timer's 30 seconds, so that a tick a
     /// little early or late still counts.
@@ -51,7 +51,7 @@ final class SpikeController<System: EndpointSystem, Sink: ReportSink>: Sendable 
     private let control = Mutex(Control())
 
     init(
-        system: System,
+        system seam: System,
         sink: Sink,
         clock: any SpikeClock,
         sampler: any CostSampler,
@@ -62,7 +62,7 @@ final class SpikeController<System: EndpointSystem, Sink: ReportSink>: Sendable 
         watchPaths: [WatchPath] = WatchList.paths,
         warmUp: @escaping @Sendable () -> Void = { Warmup.run() }
     ) {
-        self.system = system
+        system = seam
         self.sink = sink
         self.clock = clock
         self.sampler = sampler
@@ -218,11 +218,11 @@ final class SpikeController<System: EndpointSystem, Sink: ReportSink>: Sendable 
             state.run.reportLockHeld.record(Self.elapsed(from: taken, to: clock.continuousNanoseconds()))
             return report
         }
-        let outcome = write(report)
+        let outcome = save(report)
         state.withLock { $0.run.noteWrite(outcome) }
     }
 
-    private func write(_ report: S6Report) -> ReportWriteOutcome {
+    private func save(_ report: S6Report) -> ReportWriteOutcome {
         let bytes: [UInt8]
         do {
             bytes = try ReportFile.bytes(of: report)

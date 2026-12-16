@@ -43,7 +43,7 @@ enum SpikeEntry {
         return SpikeRunning(controller: controller, timer: timer)
     }
 
-    /// The text of the macOS version, `kern.osproductversion` (`sysctl(3)`): at most 31 bytes.
+    /// The text of the macOS version, the kernel's `kern.osproductversion`: at most 31 bytes.
     private static func productVersion() -> [UInt8] {
         var buffer = [CChar](repeating: 0, count: 32)
         var size = buffer.count - 1

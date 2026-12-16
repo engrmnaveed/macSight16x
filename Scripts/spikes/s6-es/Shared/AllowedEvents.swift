@@ -26,21 +26,22 @@ enum ClientRole: String, ReportEnum {
 }
 
 /// An event kind the spike's clients may subscribe to. A closed list: adding a case here is the only way to add one,
-/// and the review checklist in the spike's README covers every change to it.
+/// and the review checklist in the spike's README covers every change to it. Each kind's notification is named in
+/// `Client/Core/SystemEvents.swift`, the one file that maps a kind to the system's event type.
 enum EventKind: String, ReportEnum {
-    /// A program started in a process (`ES_EVENT_TYPE_NOTIFY_EXEC`, macOS 10.15).
+    /// A program started in a process (a notification from macOS 10.15).
     case processStart
-    /// A process made a child, before the child runs anything (`ES_EVENT_TYPE_NOTIFY_FORK`, macOS 10.15).
+    /// A process made a child, before the child runs anything (a notification from macOS 10.15).
     case fork
-    /// A process ended (`ES_EVENT_TYPE_NOTIFY_EXIT`, macOS 10.15).
+    /// A process ended (a notification from macOS 10.15).
     case processEnd
-    /// A privacy permission was granted, changed or removed (`ES_EVENT_TYPE_NOTIFY_TCC_MODIFY`, macOS 15.4).
+    /// A privacy permission was granted, changed or removed (a notification from macOS 15.4).
     case permissionChange
-    /// A startup item was added (`ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_ADD`, macOS 13).
+    /// A startup item was added (a notification from macOS 13).
     case startupItemAdded
-    /// A startup item was removed (`ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_REMOVE`, macOS 13).
+    /// A startup item was removed (a notification from macOS 13).
     case startupItemRemoved
-    /// A file on the watch list was opened (`ES_EVENT_TYPE_NOTIFY_OPEN`, macOS 10.15). Read or write comes from the
+    /// A file on the watch list was opened (a notification from macOS 10.15). Read or write comes from the
     /// open flags, so no close event is needed.
     case fileOpen
 
