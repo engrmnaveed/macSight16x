@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SwiftUI
+
+// Previews are for debug builds: previews and tests. A release build has none.
+#if DEBUG
+
+    /// The Network section's parts as B9 draws them, for previews, the frame checks and the reference images.
+    @MainActor
+    enum NetworkPreviewContent {
+        /// A size of the content area: the first window's 972 × 708.
+        static let first = WindowLayout.detailSize(window: WindowLayout.firstSize)
+
+        /// The smallest window's content area: 752 × 548.
+        static let minimum = WindowLayout.detailSize(window: WindowLayout.minimumSize)
+
+        /// The section in the content area, the part the app passes to the window, drawn whole.
+        static func content(_ page: NetworkPage?, size: CGSize = first) -> some View {
+            WindowContentArea {
+                NetworkPageView(page: page)
+            }
+            .environment(\.networkPageScrolls, false)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .clipped()
+            .frameProbe("content")
+        }
+
+        /// The card alone at a width, as tall as its rows need, for the checks that measure it.
+        static func card(_ ledger: NetworkLedger, width: CGFloat) -> some View {
+            NetworkLedgerView(ledger)
+                .frame(width: width)
+                .background(SightColor.surface0)
+        }
+    }
+
+    #Preview("B9, light") {
+        WindowPreviewFrame(scheme: .light) { NetworkPreviewContent.content(NetworkSamples.page) }
+    }
+
+    #Preview("B9, dark") {
+        WindowPreviewFrame(scheme: .dark) { NetworkPreviewContent.content(NetworkSamples.page) }
+    }
+
+    #Preview("B9, smallest window") {
+        WindowPreviewFrame(scheme: .light) {
+            NetworkPreviewContent.content(NetworkSamples.page, size: NetworkPreviewContent.minimum)
+        }
+    }
+
+#endif
