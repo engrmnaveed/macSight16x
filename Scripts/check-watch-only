@@ -726,15 +726,16 @@ SYSTEM_NAMES = {
     "Swift", "Synchronization", "os",
     # Types and protocols.
     "Array", "ArraySlice", "Atomic", "Bool", "Bundle", "CFDictionary", "CaseIterable", "Codable", "Copyable", "Data",
-    "Dictionary", "DispatchQueue", "DispatchSource", "DispatchSourceTimer", "DispatchTimeInterval", "Double",
-    "Equatable", "Error", "FileManager", "Hashable", "InlineArray", "Int", "Int32", "Int64", "JSONEncoder", "Logger",
-    "MemoryLayout", "Mutex", "NEFilterAction", "NEFilterDataProvider", "NEFilterDataVerdict", "NEFilterFlow",
-    "NEFilterNewFlowVerdict", "NEFilterReport", "NEFilterRule", "NEFilterSettings", "NEFilterSocketFlow",
-    "NENetworkRule", "NEProvider", "NEProviderStopReason", "NETrafficDirection", "NSError", "NSLock", "NSObject",
-    "NSXPCConnection", "NSXPCInterface", "NSXPCListener", "NSXPCListenerDelegate", "NWEndpoint", "ProcessInfo",
-    "RawRepresentable", "RawValue", "Result", "SecCSFlags", "SecCode", "SecStaticCode", "Sendable", "Set", "Slice",
-    "String", "UInt16", "UInt32", "UInt64", "URL", "UnsafeBufferPointer", "UnsafeMutableBufferPointer",
-    "UnsafeRawBufferPointer", "Void", "audit_token_t", "proc_bsdinfo", "rusage", "timeval", "uuid_t",
+    "Decoder", "Dictionary", "DispatchQueue", "DispatchSource", "DispatchSourceTimer", "DispatchTimeInterval",
+    "Double", "Encoder", "Equatable", "Error", "FileManager", "Hashable", "InlineArray", "Int", "Int32", "Int64",
+    "JSONEncoder", "Logger", "MemoryLayout", "Mutex", "NEFilterAction", "NEFilterDataProvider", "NEFilterDataVerdict",
+    "NEFilterFlow", "NEFilterNewFlowVerdict", "NEFilterReport", "NEFilterRule", "NEFilterSettings",
+    "NEFilterSocketFlow", "NENetworkRule", "NEProvider", "NEProviderStopReason", "NETrafficDirection", "NSError",
+    "NSLock", "NSObject", "NSXPCConnection", "NSXPCInterface", "NSXPCListener", "NSXPCListenerDelegate", "NWEndpoint",
+    "ProcessInfo", "RawRepresentable", "RawValue", "Result", "SecCSFlags", "SecCode", "SecStaticCode", "Sendable",
+    "Sequence", "Set", "Slice", "String", "UInt16", "UInt32", "UInt64", "UInt8", "URL", "UnsafeBufferPointer",
+    "UnsafeMutableBufferPointer", "UnsafeRawBufferPointer", "Void", "audit_token_t", "proc_bsdinfo", "rusage",
+    "timeval", "uuid_t",
     # Functions and values.
     "AF_INET", "AF_INET6", "CLOCK_MONOTONIC_RAW", "CLOCK_REALTIME", "CLOCK_UPTIME_RAW", "EEXIST", "EIO", "ENOMEM",
     "EPERM", "ESRCH", "IPPROTO_TCP", "IPPROTO_UDP", "MAXPATHLEN", "O_CLOEXEC", "O_CREAT", "O_NOFOLLOW", "O_RDONLY",
@@ -913,7 +914,7 @@ SETTING = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)((?:\[[^\]]*\])*)[ \t]*=")
 
 # The SHA-256 of the rules' lists and of the layout (lists_digest): changed only in a change that an independent review
 # has read, so that a name taken out of a list together with its fixture line is noticed.
-LISTS_SHA256 = "d024640f06069eba063c50bd7665b5ae483df29cfd9b66757db01da63ee1bbff"
+LISTS_SHA256 = "9aee00227c42fcc93609a45521a0ae20dd96be443285df9a866acd67fc5f84ba"
 
 MESSAGES = {
     "verdict": "names a verdict, action or provider that can stop or hold a flow, or asks for its data; the filter "
