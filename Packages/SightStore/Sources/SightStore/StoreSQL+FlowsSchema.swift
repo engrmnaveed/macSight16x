@@ -32,14 +32,14 @@ extension StoreSQL {
       CONSTRAINT read_through_after_start CHECK (read_through >= started),
       CONSTRAINT latest_look_after_start CHECK (latest_look IS NULL OR latest_look >= started),
       CONSTRAINT end_after_start CHECK (ended >= started)
-    );
+    ) STRICT;
 
     CREATE TABLE actor (
       id INTEGER PRIMARY KEY,
-      uuid BLOB NOT NULL UNIQUE CONSTRAINT uuid_shape CHECK (typeof(uuid) = 'blob' AND length(uuid) = 16),
+      uuid BLOB NOT NULL UNIQUE CONSTRAINT uuid_shape CHECK (length(uuid) = 16),
       kind INTEGER NOT NULL CONSTRAINT kind_code CHECK (kind IN (0, 1, 2, 3, 4, 5, 6)),
       key_kind INTEGER NOT NULL CONSTRAINT key_kind_code CHECK (key_kind IN (0, 1, 2, 3, 4)),
-      key BLOB NOT NULL CONSTRAINT key_is_blob CHECK (typeof(key) = 'blob'),
+      key BLOB NOT NULL,
       key_truncated INTEGER NOT NULL CONSTRAINT key_truncated_flag CHECK (key_truncated IN (0, 1)),
       name TEXT,
       name_truncated INTEGER NOT NULL DEFAULT 0 CONSTRAINT name_truncated_flag CHECK (name_truncated IN (0, 1)),
@@ -60,11 +60,11 @@ extension StoreSQL {
       CONSTRAINT name_truncated_with_name CHECK (name IS NOT NULL OR name_truncated = 0),
       CONSTRAINT last_seen_after_first CHECK (last_seen >= first_seen),
       UNIQUE (key_kind, key, key_truncated)
-    );
+    ) STRICT;
 
     CREATE TABLE session (
       id INTEGER PRIMARY KEY CONSTRAINT id_positive CHECK (id >= 1),
-      uuid BLOB NOT NULL UNIQUE CONSTRAINT uuid_shape CHECK (typeof(uuid) = 'blob' AND length(uuid) = 16),
+      uuid BLOB NOT NULL UNIQUE CONSTRAINT uuid_shape CHECK (length(uuid) = 16),
       actor INTEGER NOT NULL REFERENCES actor (id),
       root_pid INTEGER NOT NULL CONSTRAINT root_pid_range CHECK (root_pid >= 0),
       root_start INTEGER NOT NULL,
@@ -88,8 +88,7 @@ extension StoreSQL {
       end_found_gone REAL,
       end_exact INTEGER CONSTRAINT end_exact_flag CHECK (end_exact IN (0, 1)),
       CONSTRAINT not_own_outer CHECK (outer <> id),
-      CONSTRAINT project_uuid_shape
-        CHECK (project_uuid IS NULL OR (typeof(project_uuid) = 'blob' AND length(project_uuid) = 16)),
+      CONSTRAINT project_uuid_shape CHECK (length(project_uuid) = 16),
       CONSTRAINT project_one_state CHECK ((project_uuid IS NOT NULL OR project_path IS NOT NULL)
         + (project_none <> 0) + (project_unknown IS NOT NULL) = 1),
       CONSTRAINT project_path_truncated_with_path CHECK (project_path IS NOT NULL OR project_path_truncated = 0),
@@ -98,7 +97,7 @@ extension StoreSQL {
         CHECK ((end_found_gone IS NULL) = (end_last_seen IS NULL) AND (end_exact IS NULL) = (end_last_seen IS NULL)),
       CONSTRAINT found_gone_after_last_seen CHECK (end_found_gone >= end_last_seen),
       UNIQUE (root_pid, root_start, agent_key, rule)
-    );
+    ) STRICT;
 
     CREATE TABLE process (
       id INTEGER PRIMARY KEY,
@@ -145,11 +144,11 @@ extension StoreSQL {
       CONSTRAINT account_known_or_reason CHECK ((account_unknown IS NULL) = (account IS NOT NULL)),
       CONSTRAINT exit_whole CHECK ((exit_exact IS NULL) = (exit_time IS NULL)),
       UNIQUE (pid, start)
-    );
+    ) STRICT;
 
     CREATE TABLE destination (
       id INTEGER PRIMARY KEY CONSTRAINT id_positive CHECK (id >= 1),
-      key BLOB NOT NULL UNIQUE CONSTRAINT key_is_blob CHECK (typeof(key) = 'blob'),
+      key BLOB NOT NULL UNIQUE,
       first_seen REAL NOT NULL,
       last_seen REAL NOT NULL,
       CONSTRAINT key_shape CHECK (CASE substr(key, 1, 1)
@@ -161,7 +160,7 @@ extension StoreSQL {
       CONSTRAINT address_not_ipv4_mapped CHECK (NOT (substr(key, 1, 1) = x'01' AND length(key) = 17
         AND substr(key, 2, 12) = x'00000000000000000000FFFF')),
       CONSTRAINT last_seen_after_first CHECK (last_seen >= first_seen)
-    );
+    ) STRICT;
 
     CREATE TABLE contact (
       actor INTEGER NOT NULL REFERENCES actor (id),
@@ -170,12 +169,11 @@ extension StoreSQL {
       last_seen REAL NOT NULL,
       CONSTRAINT last_seen_after_first CHECK (last_seen >= first_seen),
       PRIMARY KEY (actor, destination)
-    ) WITHOUT ROWID;
+    ) STRICT, WITHOUT ROWID;
 
     CREATE TABLE flow (
       id INTEGER PRIMARY KEY,
-      connection BLOB NOT NULL
-        CONSTRAINT connection_shape CHECK (typeof(connection) = 'blob' AND length(connection) = 16),
+      connection BLOB NOT NULL CONSTRAINT connection_shape CHECK (length(connection) = 16),
       run INTEGER NOT NULL REFERENCES flow_run (id),
       process INTEGER REFERENCES process (id),
       process_unknown INTEGER CONSTRAINT process_unknown_code CHECK (process_unknown IN (1, 2, 3)),
@@ -188,20 +186,18 @@ extension StoreSQL {
       join_flags INTEGER NOT NULL CONSTRAINT join_flags_bits CHECK ((join_flags & 31) = join_flags),
       tool INTEGER NOT NULL CONSTRAINT tool_code CHECK (tool IN (0, 1, 2)),
       tool_unknown INTEGER CONSTRAINT tool_unknown_code CHECK (tool_unknown IN (1, 2, 3)),
-      transport INTEGER NOT NULL CONSTRAINT transport_code CHECK (transport IN (0, 1, 2)),
-      local_address BLOB CONSTRAINT local_address_shape
-        CHECK (local_address IS NULL OR (typeof(local_address) = 'blob' AND length(local_address) IN (4, 16))),
+      transport INTEGER NOT NULL CONSTRAINT transport_code CHECK (transport BETWEEN 0 AND 7),
+      local_address BLOB CONSTRAINT local_address_shape CHECK (length(local_address) IN (4, 16)),
       local_port INTEGER CONSTRAINT local_port_range CHECK (local_port BETWEEN 0 AND 65535),
       local_unknown INTEGER CONSTRAINT local_unknown_code CHECK (local_unknown IN (1, 2, 3)),
-      remote_address BLOB CONSTRAINT remote_address_shape
-        CHECK (remote_address IS NULL OR (typeof(remote_address) = 'blob' AND length(remote_address) IN (4, 16))),
+      remote_address BLOB CONSTRAINT remote_address_shape CHECK (length(remote_address) IN (4, 16)),
       remote_port INTEGER CONSTRAINT remote_port_range CHECK (remote_port BETWEEN 0 AND 65535),
       remote_unknown INTEGER CONSTRAINT remote_unknown_code CHECK (remote_unknown IN (1, 2, 3)),
       direction INTEGER CONSTRAINT direction_code CHECK (direction IN (0, 1)),
       direction_unknown INTEGER CONSTRAINT direction_unknown_code CHECK (direction_unknown IN (1, 2, 3)),
       host TEXT,
       host_truncated INTEGER NOT NULL DEFAULT 0 CONSTRAINT host_truncated_flag CHECK (host_truncated IN (0, 1)),
-      host_source INTEGER CONSTRAINT host_source_code CHECK (host_source IN (0, 1, 2)),
+      host_source INTEGER CONSTRAINT host_source_code CHECK (host_source BETWEEN 0 AND 7),
       host_unknown INTEGER CONSTRAINT host_unknown_code CHECK (host_unknown IN (1, 2, 3)),
       destination INTEGER REFERENCES destination (id),
       destination_unknown INTEGER CONSTRAINT destination_unknown_code CHECK (destination_unknown IN (1, 2)),
@@ -256,23 +252,23 @@ extension StoreSQL {
         AND (remote_unknown IS 3) = (new_for_actor_unknown IS 3)
         AND (remote_unknown IS 3) = (new_for_mac_unknown IS 3)),
       CONSTRAINT far_end_not_kept_has_destination CHECK (remote_unknown IS NOT 3 OR destination IS NOT NULL)
-    );
+    ) STRICT;
 
     CREATE TABLE flow_gap (
       source INTEGER NOT NULL CONSTRAINT source_code CHECK (source IN (0, 1, 2)),
       stream INTEGER NOT NULL CONSTRAINT stream_code CHECK (stream IN (0, 1)),
       start REAL NOT NULL,
       finish REAL NOT NULL,
-      reason INTEGER NOT NULL CONSTRAINT reason_code CHECK (typeof(reason) = 'integer' AND reason BETWEEN 0 AND 15),
+      reason INTEGER NOT NULL CONSTRAINT reason_code CHECK (reason BETWEEN 0 AND 15),
       CONSTRAINT finish_after_start CHECK (finish >= start),
       PRIMARY KEY (source, stream, start, reason)
-    ) WITHOUT ROWID;
+    ) STRICT, WITHOUT ROWID;
 
     CREATE TABLE flow_coverage (
       run INTEGER NOT NULL REFERENCES flow_run (id),
-      minute INTEGER NOT NULL CONSTRAINT minute_whole CHECK (typeof(minute) = 'integer' AND minute % 60 = 0),
+      minute INTEGER NOT NULL CONSTRAINT minute_whole CHECK (minute % 60 = 0),
       interval_ms INTEGER CONSTRAINT interval_positive CHECK (interval_ms > 0),
-      state INTEGER NOT NULL CONSTRAINT state_code CHECK (state IN (0, 1, 2)),
+      state INTEGER NOT NULL CONSTRAINT state_code CHECK (state BETWEEN 0 AND 7),
       unreadable INTEGER CONSTRAINT unreadable_range CHECK (unreadable >= 0),
       unreadable_unknown INTEGER CONSTRAINT unreadable_unknown_code CHECK (unreadable_unknown IN (1, 2, 3)),
       unreadable_max INTEGER CONSTRAINT unreadable_max_range CHECK (unreadable_max >= 0),
@@ -291,10 +287,10 @@ extension StoreSQL {
       CONSTRAINT processes_over_limit_known_or_reason
         CHECK ((processes_over_limit_unknown IS NULL) = (processes_over_limit IS NOT NULL)),
       PRIMARY KEY (run, minute)
-    ) WITHOUT ROWID;
+    ) STRICT, WITHOUT ROWID;
 
     CREATE TABLE flow_minute (
-      minute INTEGER NOT NULL CONSTRAINT minute_whole CHECK (typeof(minute) = 'integer' AND minute % 60 = 0),
+      minute INTEGER NOT NULL CONSTRAINT minute_whole CHECK (minute % 60 = 0),
       source INTEGER NOT NULL CONSTRAINT source_code CHECK (source IN (0, 1, 2)),
       actor INTEGER NOT NULL REFERENCES actor (id),
       session INTEGER REFERENCES session (id),
@@ -311,14 +307,14 @@ extension StoreSQL {
       CONSTRAINT bytes_when_known CHECK ((bytes_known = 0) = (bytes_sent IS NULL)),
       CONSTRAINT bytes_whole CHECK ((bytes_received IS NULL) = (bytes_sent IS NULL)),
       CONSTRAINT bytes_counted CHECK (bytes_known + bytes_unknown = connections)
-    );
+    ) STRICT;
 
     CREATE TABLE flow_hour (
-      hour INTEGER NOT NULL CONSTRAINT hour_whole CHECK (typeof(hour) = 'integer' AND hour % 3600 = 0),
+      hour INTEGER NOT NULL CONSTRAINT hour_whole CHECK (hour % 3600 = 0),
       source INTEGER NOT NULL CONSTRAINT source_code CHECK (source IN (0, 1, 2)),
       actor INTEGER NOT NULL REFERENCES actor (id),
       session INTEGER REFERENCES session (id),
-      class INTEGER NOT NULL CONSTRAINT class_code CHECK (class IN (0, 1, 2, 3, 4)),
+      class INTEGER NOT NULL CONSTRAINT class_code CHECK (class BETWEEN 0 AND 15),
       service_key TEXT CONSTRAINT service_key_shape
         CHECK (length(CAST(service_key AS BLOB)) BETWEEN 1 AND 64 AND service_key NOT GLOB '*[^a-z0-9-]*'),
       connections INTEGER NOT NULL CONSTRAINT connections_range CHECK (connections >= 1),
@@ -334,7 +330,7 @@ extension StoreSQL {
       CONSTRAINT bytes_when_known CHECK ((bytes_known = 0) = (bytes_sent IS NULL)),
       CONSTRAINT bytes_whole CHECK ((bytes_received IS NULL) = (bytes_sent IS NULL)),
       CONSTRAINT bytes_counted CHECK (bytes_known + bytes_unknown = connections)
-    );
+    ) STRICT;
 
     CREATE TABLE flow_progress (
       id INTEGER PRIMARY KEY CONSTRAINT one_row CHECK (id = 1),
@@ -345,7 +341,7 @@ extension StoreSQL {
       contacts_since REAL,
       erased_at REAL,
       CONSTRAINT rolled_before_next CHECK (rolled_through_rev >= 0 AND rolled_through_rev < next_rev)
-    );
+    ) STRICT;
     INSERT INTO flow_progress (id) VALUES (1);
 
     CREATE INDEX flow_first_seen ON flow (first_seen);

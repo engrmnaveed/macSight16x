@@ -35,7 +35,6 @@ extension FlowCheckCases {
         check("flow", "connection_shape", "an identifier of 15 bytes", [
             "connection": Data(repeating: 0xCB, count: 15),
         ]),
-        check("flow", "connection_shape", "an identifier as text", ["connection": "0123456789abcdef"]),
         check("flow", "process_unknown_code", "reason 4", ["process": nil, "process_unknown": 4]),
         check("flow", "strength_code", "a strength with no code", ["strength": 4]),
         check("flow", "chain_complete_flag", "a flag of 2", ["chain_complete": 2]),
@@ -43,12 +42,11 @@ extension FlowCheckCases {
         check("flow", "root_running_unknown_code", "reason 4", ["root_running": nil, "root_running_unknown": 4]),
         check("flow", "join_flags_bits", "a flag with no bit", ["join_flags": 32]),
         check("flow", "join_flags_bits", "a negative mask", ["join_flags": -1]),
-        check("flow", "join_flags_bits", "a mask that is not a whole number", ["join_flags": 1.5]),
         check("flow", "tool_code", "a tool with no code", ["tool": 3]),
         check("flow", "tool_unknown_code", "reason 4", ["tool": 2, "tool_unknown": 4]),
-        check("flow", "transport_code", "a transport with no code", ["transport": 3]),
+        check("flow", "transport_code", "a transport past the room left", ["transport": 8]),
+        check("flow", "transport_code", "a negative transport", ["transport": -1]),
         check("flow", "local_address_shape", "an address of three bytes", ["local_address": Data([192, 0, 2])]),
-        check("flow", "local_address_shape", "an address as text", ["local_address": "abcd"]),
         check("flow", "local_port_range", "a port above 65535", ["local_port": 65536]),
         check("flow", "local_port_range", "a negative port", ["local_port": -1]),
         check("flow", "local_unknown_code", "reason 4", ["local_address": nil, "local_port": nil, "local_unknown": 4]),
@@ -62,9 +60,9 @@ extension FlowCheckCases {
         check("flow", "direction_code", "a direction with no code", ["direction": 2]),
         check("flow", "direction_unknown_code", "reason 4", ["direction": nil, "direction_unknown": 4]),
         check("flow", "host_truncated_flag", "a flag of 2", merged(knownHost, FlowRows.columns(["host_truncated": 2]))),
-        check("flow", "host_source_code", "a source with no code", merged(
+        check("flow", "host_source_code", "a source past the room left", merged(
             knownHost,
-            FlowRows.columns(["host_source": 3])
+            FlowRows.columns(["host_source": 8])
         )),
         check("flow", "host_unknown_code", "reason 4", ["host_unknown": 4]),
         check("flow", "destination_unknown_code", "a destination not kept, as a reason", [
@@ -218,7 +216,6 @@ extension FlowCheckCases {
         check("flow_gap", "stream_code", "a stream with no code", ["stream": 2]),
         check("flow_gap", "reason_code", "reason 16", ["reason": 16]),
         check("flow_gap", "reason_code", "a negative reason", ["reason": -1]),
-        check("flow_gap", "reason_code", "a reason that is not a whole number", ["reason": 2.5]),
         check("flow_gap", "finish_after_start", "a finish before the start", ["finish": start + 199]),
     ]
 
@@ -246,11 +243,9 @@ extension FlowCheckCases {
     static var coverage: [CheckCase] {
         [
             check("flow_coverage", "minute_whole", "a minute off its start", ["minute": FlowRows.minute + 61]),
-            check("flow_coverage", "minute_whole", "a minute that is not a whole number", [
-                "minute": Double(FlowRows.minute + 60) + 0.5,
-            ]),
             check("flow_coverage", "interval_positive", "an interval of zero", ["interval_ms": 0]),
-            check("flow_coverage", "state_code", "a state with no code", ["state": 3]),
+            check("flow_coverage", "state_code", "a state past the room left", ["state": 8]),
+            check("flow_coverage", "state_code", "a negative state", ["state": -1]),
             check("flow_coverage", "processes_over_limit_range", "a negative count", ["processes_over_limit": -1]),
             check("flow_coverage", "processes_over_limit_unknown_code", "reason 4", [
                 "processes_over_limit": nil, "processes_over_limit_unknown": 4,

@@ -33,18 +33,30 @@ struct FlowsSchemaCodeTests {
         "process.account_unknown": reason, "process.exit_exact": flag,
         "flow.process_unknown": reason, "flow.strength": [0, 1, 2, 3], "flow.chain_complete": flag,
         "flow.root_running": flag, "flow.root_running_unknown": reason, "flow.tool": [0, 1, 2],
-        "flow.tool_unknown": reason, "flow.transport": [0, 1, 2], "flow.local_unknown": reason,
+        "flow.tool_unknown": reason, "flow.local_unknown": reason,
         "flow.remote_unknown": reason, "flow.direction": [0, 1], "flow.direction_unknown": reason,
-        "flow.host_truncated": flag, "flow.host_source": [0, 1, 2], "flow.host_unknown": reason,
+        "flow.host_truncated": flag, "flow.host_unknown": reason,
         "flow.destination_unknown": [1, 2], "flow.bytes_unknown": reason, "flow.first_seen_is_start": flag,
         "flow.end_exact": flag, "flow.end_in_gap": flag, "flow.new_for_actor": flag,
         "flow.new_for_actor_unknown": reason, "flow.new_for_mac": flag, "flow.new_for_mac_unknown": reason,
         "flow.sighted": flag,
         "flow_gap.source": source, "flow_gap.stream": [0, 1],
-        "flow_coverage.state": [0, 1, 2], "flow_coverage.unreadable_unknown": reason,
+        "flow_coverage.unreadable_unknown": reason,
         "flow_coverage.over_limit_unknown": reason, "flow_coverage.processes_over_limit_unknown": reason,
         "flow_minute.source": source,
-        "flow_hour.source": source, "flow_hour.class": [0, 1, 2, 3, 4],
+        "flow_hour.source": source,
+    ]
+
+    /// Codes of the large tables that leave room, so a new code needs no table of millions of rows rebuilt: the range
+    /// each CHECK accepts, and the codes in use. The rest are reserved: nothing writes them and a reader refuses them.
+    static let ranges: [String: ClosedRange<Int>] = [
+        "flow.transport": 0 ... 7, "flow.host_source": 0 ... 7, "flow_hour.class": 0 ... 15,
+        "flow_coverage.state": 0 ... 7, "flow_gap.reason": 0 ... 15,
+        "flow.local_port": 0 ... 65535, "flow.remote_port": 0 ... 65535,
+    ]
+    static let inUse: [String: [Int]] = [
+        "flow.transport": [0, 1, 2], "flow.host_source": [0, 1, 2], "flow_hour.class": [0, 1, 2, 3, 4],
+        "flow_coverage.state": [0, 1, 2], "flow_gap.reason": [0, 1, 2, 3, 4],
     ]
 
     /// Bit masks: every bit a flag has, and no other.
@@ -67,7 +79,22 @@ struct FlowsSchemaCodeTests {
         #expect(found == Self.codes)
     }
 
-    @Test func `the bit masks, the gap reasons' room and the destination key's kinds`() async throws {
+    @Test func `the codes with room accept their range, and the codes in use lie inside it`() async throws {
+        var found: [String: ClosedRange<Int>] = [:]
+        for (table, sql) in try await Self.tables() {
+            for match in sql.matches(of: #/CHECK \((\w+) BETWEEN (\d+) AND (\d+)\)/#) {
+                if let low = Int(match.output.2), let high = Int(match.output.3) {
+                    found[table + "." + match.output.1] = low ... high
+                }
+            }
+        }
+        #expect(found == Self.ranges)
+        for (column, codes) in Self.inUse {
+            #expect(codes.allSatisfy { Self.ranges[column]?.contains($0) == true }, "\(column)")
+        }
+    }
+
+    @Test func `the bit masks and the destination key's kinds`() async throws {
         let tables = try await Self.tables()
         var masks: [String: Int] = [:]
         for (table, sql) in tables {
@@ -77,7 +104,6 @@ struct FlowsSchemaCodeTests {
             }
         }
         #expect(masks == Self.masks)
-        #expect(tables["flow_gap"]?.contains("CHECK (typeof(reason) = 'integer' AND reason BETWEEN 0 AND 15)") == true)
 
         let kinds = (tables["destination"] ?? "").matches(of: #/WHEN x'([0-9A-F]{2})'/#).map { String($0.output.1) }
         #expect(kinds == ["01", "02", "03", "04"])
