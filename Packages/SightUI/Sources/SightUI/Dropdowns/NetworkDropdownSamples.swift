@@ -71,7 +71,7 @@ import SightCore
 
         /// A Wi-Fi port with its address, and loopback, which is not a port and has an address too.
         static let ports: Observed<[NetworkDropdown.Port]> = .known([
-            port(ipv4: ["192.168.1.24"], ipv6: ["2001:db8::1c2e:9fff:fe3a:5b10"]),
+            port(ipv4: ["192.168.1.24"], ipv6: ["2001:db8::24"]),
             port(counted: .known(false), ipv4: ["127.0.0.1"]),
         ])
 
@@ -117,6 +117,14 @@ import SightCore
                 sent: impossible
             )
         }()
+
+        /// Neither rate has a value, each for its own reason: received not read yet, so it is a block after its arrow,
+        /// and sent unavailable on this Mac, so it is a word. Neither is drawn as a zero.
+        static let rateStates = dropdown(
+            ports: ports,
+            received: VitalMetric(unit: .bytesPerSecond, availability: .notAnsweredYet, series: .empty),
+            sent: VitalMetric(unit: .bytesPerSecond, availability: .unavailable(.notOnThisMac), series: .empty)
+        )
 
         /// The facts were read: a Wi-Fi port that is up, with no address yet.
         static let noAddress = dropdown(ports: .known([port(), port(counted: .known(false), ipv4: ["127.0.0.1"])]))

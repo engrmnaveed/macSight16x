@@ -33,7 +33,7 @@ struct NetworkDropdownModelTests {
     @Test func `the samples survive coding unchanged`() throws {
         for model in [
             NetworkDropdownSamples.network, NetworkDropdownSamples.states, NetworkDropdownSamples.noAddress,
-            NetworkDropdownSamples.ipv6Only, NetworkDropdownSamples.unavailable,
+            NetworkDropdownSamples.ipv6Only, NetworkDropdownSamples.unavailable, NetworkDropdownSamples.rateStates,
         ] {
             let decoded = try JSONDecoder().decode(NetworkDropdown.self, from: JSONEncoder().encode(model))
             #expect(decoded == model)
@@ -95,6 +95,7 @@ struct NetworkDropdownModelTests {
         let described = String(describing: NetworkDropdownSamples.network)
             + String(reflecting: port(ipv4: ["192.168.1.24"]))
         #expect(!described.contains("192.168.1.24"))
+        #expect(!described.contains("2001:db8"))
     }
 
     // MARK: The header's second line
@@ -113,98 +114,9 @@ struct NetworkDropdownModelTests {
 
     // MARK: The private address
 
-    /// One state of the row as a table's line: the facts, and what the row says.
-    struct Case: Sendable {
-        let name: String
-        let ports: Observed<[NetworkDropdown.Port]>
-        let expected: NetworkDropdown.PrivateAddress
-    }
-
-    /// Where the facts are not known, and where one port or none is.
-    private func casesOfOnePort() -> [Case] {
-        let wifi = port(ipv4: ["192.168.1.24"])
-        return [
-            Case(name: "not read yet", ports: .unknown(.notReported), expected: .notReadYet),
-            Case(name: "not covered", ports: .unknown(.notCovered), expected: .unavailable),
-            Case(name: "read, no interface at all", ports: .known([]), expected: .none),
-            Case(
-                name: "a port that is up with an IPv4 address",
-                ports: .known([wifi]),
-                expected: .shown(["192.168.1.24"])
-            ),
-            Case(
-                name: "IPv6 only",
-                ports: .known([port(ipv6: ["2001:db8::24"])]),
-                expected: .shown(["2001:db8::24"])
-            ),
-            Case(
-                name: "both families: the IPv4 address",
-                ports: .known([port(ipv4: ["192.168.1.24"], ipv6: ["2001:db8::24"])]),
-                expected: .shown(["192.168.1.24"])
-            ),
-            Case(
-                name: "two IPv4 addresses on one port: the first",
-                ports: .known([port(ipv4: ["10.0.0.5", "192.168.1.24"])]),
-                expected: .shown(["10.0.0.5"])
-            ),
-            Case(
-                name: "a port that is down",
-                ports: .known([port(isUp: false, ipv4: ["192.168.1.24"])]),
-                expected: .none
-            ),
-            Case(
-                name: "something that is not a port, such as a tunnel or loopback",
-                ports: .known([port(counted: .known(false), ipv4: ["127.0.0.1"])]),
-                expected: .none
-            ),
-            Case(name: "a port that is up with no address", ports: .known([port()]), expected: .none),
-            Case(
-                name: "an address with nothing readable is no address",
-                ports: .known([port(ipv4: ["\u{200B}", " "], ipv6: ["2001:db8::24"])]),
-                expected: .shown(["2001:db8::24"])
-            ),
-            Case(
-                name: "nothing readable at all",
-                ports: .known([port(ipv4: ["\u{200B}"], ipv6: [" "])]),
-                expected: .none
-            ),
-        ]
-    }
-
-    /// Where more than one port has something to say.
-    private func casesOfSeveralPorts() -> [Case] {
-        let wifi = port(ipv4: ["192.168.1.24"])
-        return [
-            Case(
-                name: "two ports, in the order given",
-                ports: .known([wifi, port(ipv4: ["192.168.2.7"])]),
-                expected: .shown(["192.168.1.24", "192.168.2.7"])
-            ),
-            Case(
-                name: "a port with IPv6 only beside one with IPv4",
-                ports: .known([wifi, port(ipv6: ["2001:db8::7"])]),
-                expected: .shown(["192.168.1.24", "2001:db8::7"])
-            ),
-            Case(
-                name: "the same address on two ports is shown once",
-                ports: .known([wifi, port(ipv4: ["192.168.1.24"])]),
-                expected: .shown(["192.168.1.24"])
-            ),
-            Case(
-                name: "a port that is up and one that is down",
-                ports: .known([wifi, port(isUp: false, ipv4: ["192.168.3.3"])]),
-                expected: .shown(["192.168.1.24"])
-            ),
-            Case(
-                name: "a port beside loopback",
-                ports: .known([port(counted: .known(false), ipv4: ["127.0.0.1"]), wifi]),
-                expected: .shown(["192.168.1.24"])
-            ),
-        ]
-    }
-
     @Test func `the private address says what the facts say`() {
-        for item in casesOfOnePort() + casesOfSeveralPorts() {
+        let cases = factsCases() + whichAddressCases() + portsThatShowNothingCases() + severalPortsCases()
+        for item in cases {
             #expect(address(item.ports) == item.expected, "\(item.name)")
         }
     }
@@ -219,6 +131,43 @@ struct NetworkDropdownModelTests {
             == .shown(["192.168.2.7"]))
         #expect(address(.known([port(counted: unknown)])) == .none, "no address, whatever its kind")
         #expect(address(.known([port(counted: unknown, isUp: false, ipv4: ["192.168.1.24"])])) == .none)
+    }
+
+    /// The model does not trust its feed for which address is first: a port's addresses are put in the order of their
+    /// text, as the sampler's facts keep them, whatever order they come in, so a port is the same port either way.
+    @Test func `a port keeps its addresses in the order of their text`() throws {
+        let shuffled = port(ipv4: ["192.168.1.24", "10.0.0.5", "172.16.0.9"], ipv6: ["2001:db8::7", "2001:db8::24"])
+        let ordered = port(ipv4: ["10.0.0.5", "172.16.0.9", "192.168.1.24"], ipv6: ["2001:db8::24", "2001:db8::7"])
+        #expect(shuffled.ipv4Addresses.map(\.untrusted) == ["10.0.0.5", "172.16.0.9", "192.168.1.24"])
+        #expect(shuffled.ipv6Addresses.map(\.untrusted) == ["2001:db8::24", "2001:db8::7"])
+        #expect(shuffled == ordered)
+        #expect(address(.known([shuffled])) == .shown(["10.0.0.5"]))
+
+        let json = """
+        {"isCounted":{"known":true},"isUp":true,"ipv4Addresses":[{"text":"192.168.1.24","truncated":false},
+         {"text":"10.0.0.5","truncated":false}],"ipv6Addresses":[]}
+        """
+        let decoded = try JSONDecoder().decode(NetworkDropdown.Port.self, from: Data(json.utf8))
+        #expect(decoded.ipv4Addresses.map(\.untrusted) == ["10.0.0.5", "192.168.1.24"])
+        #expect(address(.known([decoded])) == .shown(["10.0.0.5"]))
+    }
+
+    /// The row's state holds the Mac's own addresses, so printing or dumping it gives a placeholder for each, never the
+    /// address.
+    @Test func `what the row says is never printed with an address`() {
+        let states: [NetworkDropdown.PrivateAddress] = [
+            .notReadYet, .unavailable, .none, .shown(["192.168.1.24"]), .shown(["192.168.1.24", "2001:db8::24"]),
+        ]
+        for state in states {
+            var dumped = ""
+            dump(state, to: &dumped)
+            for text in [String(describing: state), String(reflecting: state), "\(state)", dumped] {
+                #expect(!text.contains("192.168") && !text.contains("2001:db8"), "\(state.description)")
+            }
+        }
+        #expect(states.map(\.description) == [
+            "notReadYet", "unavailable", "none", "shown(<address>)", "shown(<address>, <address>)",
+        ])
     }
 
     @Test func `the samples hold each state`() {
@@ -284,5 +233,120 @@ struct NetworkDropdownModelTests {
         #expect(rates.sent.shown == .word("Unavailable"))
         #expect(rates.sent.help == "Not available on this version of macOS.")
         #expect(readouts(received: inGap, sent: notRead).received.shown == .word("No reading"))
+    }
+}
+
+/// One state of the row as a table's line: the facts, and what the row says.
+struct NetworkAddressCase: Sendable {
+    let name: String
+    let ports: Observed<[NetworkDropdown.Port]>
+    let expected: NetworkDropdown.PrivateAddress
+}
+
+/// The tables of the private address, one function for each kind of case.
+@MainActor
+private extension NetworkDropdownModelTests {
+    /// Where the facts are not known, and where one port shows an address.
+    func factsCases() -> [NetworkAddressCase] {
+        [
+            NetworkAddressCase(name: "not read yet", ports: .unknown(.notReported), expected: .notReadYet),
+            NetworkAddressCase(name: "not covered", ports: .unknown(.notCovered), expected: .unavailable),
+            NetworkAddressCase(name: "read, no interface at all", ports: .known([]), expected: .none),
+            NetworkAddressCase(
+                name: "a port that is up with an IPv4 address",
+                ports: .known([port(ipv4: ["192.168.1.24"])]),
+                expected: .shown(["192.168.1.24"])
+            ),
+            NetworkAddressCase(
+                name: "IPv6 only",
+                ports: .known([port(ipv6: ["2001:db8::24"])]),
+                expected: .shown(["2001:db8::24"])
+            ),
+            NetworkAddressCase(
+                name: "both families: the IPv4 address",
+                ports: .known([port(ipv4: ["192.168.1.24"], ipv6: ["2001:db8::24"])]),
+                expected: .shown(["192.168.1.24"])
+            ),
+        ]
+    }
+
+    /// Which address is first, whatever order a feed gives them in.
+    func whichAddressCases() -> [NetworkAddressCase] {
+        [
+            NetworkAddressCase(
+                name: "two IPv4 addresses on one port: the first in the order of their text",
+                ports: .known([port(ipv4: ["10.0.0.5", "192.168.1.24"])]),
+                expected: .shown(["10.0.0.5"])
+            ),
+            NetworkAddressCase(
+                name: "the same two, given the other way round",
+                ports: .known([port(ipv4: ["192.168.1.24", "10.0.0.5"])]),
+                expected: .shown(["10.0.0.5"])
+            ),
+            NetworkAddressCase(
+                name: "two IPv6 addresses on a port with no IPv4 address, given out of order",
+                ports: .known([port(ipv6: ["2001:db8::7", "2001:db8::24"])]),
+                expected: .shown(["2001:db8::24"])
+            ),
+        ]
+    }
+
+    /// Ports and addresses that are not shown.
+    func portsThatShowNothingCases() -> [NetworkAddressCase] {
+        [
+            NetworkAddressCase(
+                name: "a port that is down",
+                ports: .known([port(isUp: false, ipv4: ["192.168.1.24"])]),
+                expected: .none
+            ),
+            NetworkAddressCase(
+                name: "something that is not a port, such as a tunnel or loopback",
+                ports: .known([port(counted: .known(false), ipv4: ["127.0.0.1"])]),
+                expected: .none
+            ),
+            NetworkAddressCase(name: "a port that is up with no address", ports: .known([port()]), expected: .none),
+            NetworkAddressCase(
+                name: "an address with nothing readable is no address",
+                ports: .known([port(ipv4: ["\u{200B}", " "], ipv6: ["2001:db8::24"])]),
+                expected: .shown(["2001:db8::24"])
+            ),
+            NetworkAddressCase(
+                name: "nothing readable at all",
+                ports: .known([port(ipv4: ["\u{200B}"], ipv6: [" "])]),
+                expected: .none
+            ),
+        ]
+    }
+
+    /// Where more than one port has something to say.
+    func severalPortsCases() -> [NetworkAddressCase] {
+        let wifi = port(ipv4: ["192.168.1.24"])
+        return [
+            NetworkAddressCase(
+                name: "two ports, in the order given",
+                ports: .known([wifi, port(ipv4: ["192.168.2.7"])]),
+                expected: .shown(["192.168.1.24", "192.168.2.7"])
+            ),
+            NetworkAddressCase(
+                name: "a port with IPv6 only beside one with IPv4",
+                ports: .known([wifi, port(ipv6: ["2001:db8::7"])]),
+                expected: .shown(["192.168.1.24", "2001:db8::7"])
+            ),
+            NetworkAddressCase(
+                name: "the same address on two ports is shown once",
+                ports: .known([wifi, port(ipv4: ["192.168.1.24"])]),
+                expected: .shown(["192.168.1.24"])
+            ),
+            NetworkAddressCase(
+                name: "a port that is up and one that is down",
+                ports: .known([wifi, port(isUp: false, ipv4: ["192.168.3.3"])]),
+                expected: .shown(["192.168.1.24"])
+            ),
+            NetworkAddressCase(
+                name: "a port beside loopback",
+                ports: .known([port(counted: .known(false), ipv4: ["127.0.0.1"]), wifi]),
+                expected: .shown(["192.168.1.24"])
+            ),
+        ]
     }
 }
