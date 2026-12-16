@@ -44,17 +44,17 @@ struct AgentsPageTests {
             )
             return row.middle.map { line in
                 switch line {
-                case .first: "first \(line.words.spoken)"
-                case .second: "second \(line.words.spoken)"
+                case .project: "project \(line.words.spoken)"
+                case let .totals(_, isFirst): "totals \(line.words.spoken)\(isFirst ? " first" : "")"
                 case .exposure: "exposure \(line.words.spoken)"
                 }
             }
         }
-        #expect(lines(project: true, totals: true, exposure: false) == ["first P", "second T"])
-        #expect(lines(project: false, totals: true, exposure: false) == ["first T"])
-        #expect(lines(project: false, totals: true, exposure: true) == ["first T", "exposure E"])
-        #expect(lines(project: true, totals: true, exposure: true) == ["first P", "second T", "exposure E"])
-        #expect(lines(project: true, totals: false, exposure: false) == ["first P"])
+        #expect(lines(project: true, totals: true, exposure: false) == ["project P", "totals T"])
+        #expect(lines(project: false, totals: true, exposure: false) == ["totals T first"])
+        #expect(lines(project: false, totals: true, exposure: true) == ["totals T first", "exposure E"])
+        #expect(lines(project: true, totals: true, exposure: true) == ["project P", "totals T", "exposure E"])
+        #expect(lines(project: true, totals: false, exposure: false) == ["project P"])
         #expect(lines(project: false, totals: false, exposure: false).isEmpty)
     }
 

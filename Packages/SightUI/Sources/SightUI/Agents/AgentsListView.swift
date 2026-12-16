@@ -24,7 +24,10 @@ struct AgentsListView: View {
 
     @Environment(\.agentsScrolls) private var scrolls
 
+    @Environment(\.sightFormatter) private var formatter
+
     var body: some View {
+        let bounded = list.bounded()
         let page = VStack(alignment: .leading, spacing: AgentsLayout.pageGap) {
             if list.isOffline {
                 AgentsBanner(text: SystemText.offline)
@@ -37,10 +40,20 @@ struct AgentsListView: View {
                 .accessibilityAddTraits(.isHeader)
                 .frameProbe("status")
             if !list.rows.isEmpty {
-                fitted
+                fitted(bounded)
+            }
+            if bounded.hidden > 0 {
+                Text(verbatim: list.rest ?? AgentsText.moreRows(formatter.count(bounded.hidden)))
+                    .sightType(.caption)
+                    .foregroundStyle(SightColor.ink2)
+                    .frameProbe("rest")
+                    .padding(.horizontal, SightSpacing.space1)
             }
             if !list.others.isEmpty {
                 AgentsOthersCard(groups: list.others, initiallyOpen: initiallyOpen)
+            }
+            if let notice = list.notice {
+                AgentsNoticeLine(text: notice)
             }
             if let footnote = list.footnote {
                 Text(verbatim: footnote)
@@ -61,50 +74,52 @@ struct AgentsListView: View {
     }
 
     /// The card at the widest variant its width holds (`ViewThatFits`, as the 4× table chooses its columns).
-    private var fitted: some View {
+    private func fitted(_ bounded: AgentsList.Bounded) -> some View {
+        let rows = bounded.agents + bounded.possibleAgents + bounded.bots
         let variants = AgentsLayout.variants(
-            hasScope: list.rows.contains { $0.scope != nil },
-            hasSparkline: list.rows.contains { $0.trend != nil },
-            hasPause: actions.pause != nil && (!list.agents.isEmpty || !list.bots.isEmpty)
+            hasScope: rows.contains { $0.scope != nil },
+            hasSparkline: rows.contains { $0.trend != nil },
+            hasPause: actions.pause != nil && (!bounded.agents.isEmpty || !bounded.bots.isEmpty)
         )
         return ViewThatFits(in: .horizontal) {
-            card(variants[0])
+            card(variants[0], bounded)
                 .frame(
                     minWidth: AgentsLayout.minimumCardWidth(variants[0]),
                     idealWidth: AgentsLayout.minimumCardWidth(variants[0]),
                     maxWidth: .infinity,
                     alignment: .topLeading
                 )
-            card(variants[1])
+            card(variants[1], bounded)
                 .frame(
                     minWidth: AgentsLayout.minimumCardWidth(variants[1]),
                     idealWidth: AgentsLayout.minimumCardWidth(variants[1]),
                     maxWidth: .infinity,
                     alignment: .topLeading
                 )
-            card(variants[2])
+            card(variants[2], bounded)
         }
     }
 
     /// The card of agents and bots in a variant: the Agents group with its possible agents last, then the Bots group.
-    private func card(_ variant: AgentsLayout.Variant) -> some View {
-        let agents = list.agents.count
-        let possible = list.possibleAgents.count
+    /// A group none of whose rows is drawn has no label, so the card never shows an empty group over a rest line.
+    private func card(_ variant: AgentsLayout.Variant, _ bounded: AgentsList.Bounded) -> some View {
+        let agents = bounded.agents.count
+        let possible = bounded.possibleAgents.count
         return VStack(alignment: .leading, spacing: 0) {
             if agents + possible > 0 {
                 AgentsGroupLabel(text: AgentsText.agents, hasLine: false, place: 0)
-                ForEach(Array(list.agents.enumerated()), id: \.element.id) { offset, row in
+                ForEach(Array(bounded.agents.enumerated()), id: \.element.id) { offset, row in
                     HairlineDivider().frameProbe("row.\(offset).line")
                     AgentRowView(row: row, place: offset, variant: variant, actions: actions)
                 }
-                ForEach(Array(list.possibleAgents.enumerated()), id: \.element.id) { offset, row in
+                ForEach(Array(bounded.possibleAgents.enumerated()), id: \.element.id) { offset, row in
                     HairlineDivider().frameProbe("row.\(agents + offset).line")
                     AgentPossibleRowView(row: row, place: agents + offset, actions: actions)
                 }
             }
-            if !list.bots.isEmpty {
+            if !bounded.bots.isEmpty {
                 AgentsGroupLabel(text: AgentsText.bots, hasLine: agents + possible > 0, place: 1)
-                ForEach(Array(list.bots.enumerated()), id: \.element.id) { offset, row in
+                ForEach(Array(bounded.bots.enumerated()), id: \.element.id) { offset, row in
                     HairlineDivider().frameProbe("row.\(agents + possible + offset).line")
                     AgentRowView(row: row, place: agents + possible + offset, variant: variant, actions: actions)
                 }

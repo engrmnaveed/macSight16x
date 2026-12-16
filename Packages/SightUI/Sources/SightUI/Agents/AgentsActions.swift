@@ -39,3 +39,40 @@ public struct AgentsActions: Sendable {
     /// No callback at all: nothing to press.
     public static let none = AgentsActions()
 }
+
+/// What pressing a row's controls does, for one row: the callbacks of `AgentsActions` closed over the row's identity,
+/// each `nil` where the window gave none. The views press these and nothing else, so a test presses them and holds that
+/// Pause calls `pause` and never `open`, and that a row with no `open` has nothing to open (the lead's ruling G10).
+struct AgentsRowCommands {
+    let id: AgentRow.Identity
+    let kind: AgentRow.Kind
+    let actions: AgentsActions
+
+    /// Makes the commands of a row.
+    init(row: AgentRow, actions: AgentsActions) {
+        id = row.id
+        kind = row.kind
+        self.actions = actions
+    }
+
+    /// Opens the row, or `nil` where the window gave no way: the row is then no button. A possible agent has no session
+    /// to open, so it has none whatever the window gives (the lead's ruling G5); a full row and a compact row open by
+    /// this one rule.
+    var open: (@MainActor () -> Void)? {
+        let id = id
+        guard kind != .possibleAgent else { return nil }
+        return actions.open.map { open in { @MainActor in open(id) } }
+    }
+
+    /// Pauses the row's network, or `nil` where the window gave no way: no Pause is drawn.
+    var pause: (@MainActor () -> Void)? {
+        let id = id
+        return actions.pause.map { pause in { @MainActor in pause(id) } }
+    }
+
+    /// Asks what the row's program is, or `nil` where the window gave no way: no button is drawn.
+    var classify: (@MainActor () -> Void)? {
+        let id = id
+        return actions.classify.map { classify in { @MainActor in classify(id) } }
+    }
+}

@@ -16,7 +16,7 @@ struct AgentsStateTests {
         _ page: AgentsPage?,
         size: CGSize = AgentsPreviewContent.first,
         actions: AgentsActions = .none,
-        closed: Set<Int> = [],
+        closed: Set<String> = [],
         showsAll: Bool = false
     ) -> [String: CGRect] {
         WindowCheck.rects(of: AgentsPreviewContent.content(
@@ -147,6 +147,25 @@ struct AgentsStateTests {
         #expect(noFilter["filter"] == nil && noFilter["filter.clear"] == nil && noFilter["count"] != nil)
     }
 
+    /// A filter that keeps nothing is not Empty: the field, its clear button and its count stay, and one line says
+    /// that nothing matches (the lead's ruling G1 on the review).
+    @Test func `a filter that keeps nothing keeps its field and its count and says nothing matches`() throws {
+        let page = AgentsPage.crowd(AgentsCrowd(filter: "zzz", count: "0 of 46 agents and bots", groups: []))
+        let rects = rects(page, actions: AgentsActions(clearFilter: {}))
+        #expect(rects["empty"] == nil, "not the Empty state")
+        expectRect(rects, "filter", left: 24, top: 20, height: 28)
+        let filter = try part(rects, "filter")
+        let count = try part(rects, "count")
+        #expect(abs(count.minX - (filter.maxX + 12)) <= 0.5)
+        #expect(rects["filter.clear"] != nil, "the clear button stays")
+        #expect(rects["card"] == nil, "no card with no group")
+        let none = try part(rects, "noMatch")
+        #expect(abs(none.minY - (filter.maxY + 12)) <= 0.5 && none.minX == 24)
+        // With no filter in force and no group, the page is Empty, as before.
+        let empty = self.rects(.crowd(AgentsCrowd(count: "0", groups: [])))
+        #expect(empty["empty"] != nil && empty["noMatch"] == nil)
+    }
+
     /// Very much is bounded: 400 rows draw 50 and "Show all 400", never 400; "Show all" draws the rest.
     @Test func `very much draws the first fifty rows and Show all`() throws {
         let crowd = AgentsSamples.crowd(working: 150, idle: 250)
@@ -163,7 +182,7 @@ struct AgentsStateTests {
 
     @Test func `a closed group draws its header and no row, and takes no room from the bound`() throws {
         let crowd = AgentsSamples.crowd(working: 60, idle: 10)
-        let rects = rects(.crowd(crowd), size: CGSize(width: 972, height: 4000), closed: [0])
+        let rects = rects(.crowd(crowd), size: CGSize(width: 972, height: 4000), closed: ["Working"])
         #expect(rects["group.0"] != nil && rects["group.1"] != nil, "both headers")
         // Rows are numbered as drawn: the ten of the second group are the only ones.
         #expect(rects["crow.9"] != nil && rects["crow.10"] == nil, "the ten rows of the open group")
