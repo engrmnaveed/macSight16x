@@ -55,8 +55,13 @@ struct DropdownFeedTests {
 
     /// A Glance feed as the app makes it, over a scripted provider, a scripted per-process provider and one attention
     /// board, on a clock the test moves; every second from `first` seconds before now recorded, unless told otherwise.
-    static func world(minute: Bool = true, first: Int = -60, processes: Bool = true) async -> World {
-        let provider = ScriptedProvider(table: table)
+    static func world(
+        minute: Bool = true,
+        first: Int = -60,
+        processes: Bool = true,
+        keepsTimeOrder: Bool = false
+    ) async -> World {
+        let provider = ScriptedProvider(table: table, keepsTimeOrder: keepsTimeOrder)
         await provider.set(facts: SystemTable.cores)
         await provider.set(facts: MemoryFacts(physicalMemory: SystemTable.installed))
         if minute {
