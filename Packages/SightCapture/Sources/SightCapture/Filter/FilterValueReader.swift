@@ -4,14 +4,10 @@ import SightCore
 import SightNet
 
 /// Reads the value of a keyed term by its key (filter-language.md §4). Its work is linear in the value, which the lexer
-/// has already held to `FilterLimits.valueBytes`.
+/// has already held to `FilterLimits.valueBytes`. The lexer has also checked the key's relation and quotes.
 enum FilterValueReader {
     static func term(_ token: FilterKeyedToken, subject: FilterSubject) throws(FilterError) -> FilterTerm {
         let key = token.key
-        guard token.relation == .equal || key.isOrdered else {
-            throw FilterError(.operatorNotAllowed(key), token.relationRange)
-        }
-        guard !token.isQuoted || takesText(key) else { throw FilterError(.quotesNotAllowed(key), token.valueRange) }
         if !token.isQuoted, key != .has, token.value.allSatisfy({ $0 == "*" }) {
             throw FilterError(.wildcardAlone(key), token.valueRange)
         }

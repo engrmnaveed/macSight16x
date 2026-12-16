@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// Why text is not an address or an address prefix: the first rule it breaks, reading from the left. It carries
+/// Why text is not an address or an address prefix: the first rule the reader finds broken. The reader checks the
+/// length, then brackets anywhere, then a zone anywhere, then the address from the left, then the prefix length, so
+/// the refusal is not always about the leftmost character: `x[` is `brackets`, `1.2.3.4:443%x` is `zone`. It carries
 /// nothing of the text except, for `bitsPastPrefix`, the prefix the text was probably meant to be.
 public enum AddressTextRefusal: Error, Sendable, Hashable {
     /// There is no text.
