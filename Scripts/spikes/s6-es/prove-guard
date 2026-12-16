@@ -5,17 +5,41 @@
 Usage:
   Scripts/spikes/s6-es/prove-guard
 
-Five proofs, in order:
+It refuses to start unless it, and Scripts/check-notify-only, are where they say they are: reached through no symbolic
+link from the repository's top (S1's K-7). It takes the top from its own place, and reads the spike, the check, the
+generator and the repository's signing settings from there.
 
-  0. Neither script imports a file planted beside it: a copy of each, with a hashlib.py and a tempfile.py beside it
-     that end Python with status 97 when imported, is run as Scripts/check runs it (`python3 -I`) and by its first
-     line, and must not end with 97; run without -I, the same copy must (so that the plant is shown to work).
-  1. Without the SIGHT_NOTIFY_ONLY condition the client does not compile: every Swift source of Shared/ and Client/
-     (main.swift included), type-checked together as the one module the extension is, fails with the guard's own
-     message. A guard that was wrapped in another condition, moved to a file that is not compiled, or changed so that
-     it no longer stops anything fails here, whatever its text looks like.
+The proofs, in order:
+
+  0. No script runs with a file planted beside it: a copy of the check, of this script and of each of the spike's
+     other Python scripts that stands (build, test-build, test-lab, from part 3b and 3c), with a hashlib.py and a
+     tempfile.py beside it that end Python with status 97 when imported, is run as Scripts/check runs it
+     (`python3 -I`) and by its first line, and must not end with 97; run without -I, the same copy must (so that the
+     plant is shown to work). Each starts with `#!/usr/bin/env -S python3 -I`, and every line of Scripts/check that
+     runs one runs it with `python3 -I`.
+  P. The project. XcodeGen is the version GENERATED was made with; the project generated from the pinned project.yml,
+     with the repository's two values, in two copies of the repository laid out under folders of different names and
+     depths, is the same bytes in both, and is exactly the files GENERATED pins, with nothing else (ruling 1). Then the
+     sources proof, which only refuses, reads the generated project.pbxproj (plutil -convert json): the client
+     target's sources must be exactly the Swift files of Client/ and Shared/ that AUDITED pins, without
+     Client/Core/BuildValues.swift and with main.swift, plus the one generated BuildValues.swift; no file of Host/,
+     Lab/, Tests/ or Config/; the client has a sources phase and nothing else (no copy-files, frameworks or resources
+     phase); no target has a script phase, a build rule or a package dependency, and the project no package; the
+     client is built with SIGHT_NOTIFY_ONLY and links exactly -lbsm and -lEndpointSecurity; no configuration sets a
+     flag, a search path or a setting under a condition that could change what is compiled or linked; and no key of
+     Endpoint Security's own stands anywhere in the project.
+  1. Without the SIGHT_NOTIFY_ONLY condition the client does not compile: exactly the sources the project gives the
+     client (main.swift included, the generated BuildValues.swift with the pinned file's bytes), type-checked together
+     as the one module the extension is, fail with the guard's own message. A guard that was wrapped in another
+     condition, moved to a file that is not compiled, or changed so that it no longer stops anything fails here,
+     whatever its text looks like.
   2. With the condition, the same sources type-check.
-  3. A copy of the spike as it stands passes Scripts/check-notify-only.
+  G. The generator (build-values): its compile-only output is byte for byte the pinned Client/Core/BuildValues.swift;
+     its signed output with made-up values type-checks with the client's sources, differs from the pinned file on
+     exactly its three value lines, and passes the check's tripwires for the client; and values of a bad shape (a
+     quote, a backslash, a line break, the wrong length or case) and a template that is not the expected one are
+     refused.
+  3. A copy of the spike as it stands, laid out as in the repository, passes Scripts/check-notify-only.
   4. Each forbidden edit in EDITS, made once to a fresh copy, gets both verdicts it must: the compiler accepts it, so
      that only the check stands in its way, and the check refuses it with every rule the edit names. An edit to Shared/
      or Client/ is type-checked with the rest of the client, with the condition set (the guard's removal without it); an
@@ -26,21 +50,32 @@ Five proofs, in order:
      an overload in an extension written with brackets, in the reader or in a new file of Shared/, and a declaration
      hidden behind a division, each of which changes which function a pinned line calls; and the last check's two
      plantings in Package.swift (B1), code after a carriage return in a comment line, which Swift compiles.
+  5. Each forbidden edit in PROJECT_EDITS, made once to a fresh copy laid out as in the repository, gets every verdict
+     it must: XcodeGen accepts it and generates a project (an edit it refuses proves nothing), the check refuses it by
+     every rule it names, the generated project is not the one GENERATED pins, and, where the edit names it, the
+     sources proof refuses the project too: Host/ or a lab file added to the client's sources, a file added to Shared/,
+     a script phase on the host that could sign the embedded client again, a flag, Endpoint Security's early-boot key
+     as a setting, a build rule, a package, and a library linked into the client.
 
-Nothing is built, linked or run: the compiler is only asked to type-check (`swiftc -typecheck`), which writes no
-product, and no Endpoint Security client is made. Every edit is made to a copy in a temporary folder, which is removed
-when the script ends, also when it is interrupted (Ctrl-C, or a hang-up or termination signal); the spike's own files
-are only read. The check's own self-test runs when the check runs; Scripts/check runs both.
+Nothing is built, linked, signed or run but XcodeGen, which writes a project into a temporary folder: the compiler is
+only asked to type-check (`swiftc -typecheck`), which writes no product, and no Endpoint Security client is made.
+Every edit is made to a copy in a temporary folder, which is removed when the script ends, also when it is interrupted
+(Ctrl-C, or a hang-up or termination signal); the spike's own files are only read. The check's own self-test runs when
+the check runs; Scripts/check runs both.
 
-Exit status: 0 when every proof holds, 1 when one does not, 2 when the proof could not be run (the compiler or the
-check could not be run, or an edit no longer applies to the client's text and EDITS must follow it).
+Exit status: 0 when every proof holds, 1 when one does not, 2 when the proof could not be run (the compiler, XcodeGen,
+plutil or the check could not be run, it or the check is not in its place, or an edit no longer applies and EDITS or
+PROJECT_EDITS must follow it).
 
-Uses only the Python 3 standard library, Scripts/check-notify-only, and the system's compiler by name (swiftc, through
-xcrun), with the PackageDescription module of the toolchain it belongs to.
+Uses only the Python 3 standard library, Scripts/check-notify-only and Scripts/spikes/s6-es/build-values (each loaded
+by its path), and the system's tools by name: swiftc (through xcrun), with the PackageDescription module of the
+toolchain it belongs to, xcodegen and plutil.
 """
 
+import hashlib
 import importlib.machinery
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -49,21 +84,50 @@ import subprocess
 import sys
 import tempfile
 
-# Loading the check as a module must leave no bytecode cache beside it.
+# Loading the check and the generator as modules must leave no bytecode cache beside them.
 sys.dont_write_bytecode = True
 
-SPIKE = os.path.dirname(os.path.realpath(__file__))
-CHECK = os.path.join(SPIKE, "..", "..", "check-notify-only")
+# Where this script, the check and the spike stand, from the repository's top, whose plain path is taken from this
+# script's own (main refuses to start unless each is where it says it is).
+OWN_PLACE = "Scripts/spikes/s6-es/prove-guard"
+CHECK_PLACE = "Scripts/check-notify-only"
+IN_REPOSITORY = "Scripts/spikes/s6-es"
+TOP = os.path.normpath(os.path.abspath(__file__))
+for _ in OWN_PLACE.split("/"):
+    TOP = os.path.dirname(TOP)
+ROOT = os.path.realpath(TOP)
+SPIKE = os.path.join(ROOT, IN_REPOSITORY)
+CHECK = os.path.join(ROOT, CHECK_PLACE)
+GENERATOR = os.path.join(SPIKE, "build-values")
+# The repository's signing settings, which the spike's configuration file includes, and the one file the build script
+# writes outside the spike's folder, from the repository's top; and that file as the spike's project.yml names it.
+SIGNING = "Config/Signing.xcconfig"
+GENERATED_FILE = ".build/s6/generated/BuildValues.swift"
+GENERATED_FROM_SPIKE = "../../../" + GENERATED_FILE
+# The spike's other Python scripts, from parts 3b and 3c, which proof 0 holds to isolated mode once they stand.
+OTHER_SCRIPTS = ("build", "test-build", "test-lab")
+FIRST_LINE = "#!/usr/bin/env -S python3 -I"
 GUARD_MESSAGE = "Spike S6's client only listens"
 ERROR = re.compile(r"(^|: )error: ")
 BASE = ["xcrun", "swiftc", "-typecheck", "-swift-version", "6", "-target", "arm64-apple-macos26.0"]
 # What a build writes at the top of the spike, which a copy leaves out.
-BUILD_FOLDERS = {".build", "DerivedData"}
+BUILD_FOLDERS = {".build", "DerivedData", "S6ES.xcodeproj"}
+PROJECT = "S6ES.xcodeproj"
+TARGETS = {"S6Client", "S6Host", "S6Lab"}
+CLIENT = "S6Client"
+# What the client links, exactly.
+CLIENT_LINKS = "$(inherited) -lbsm -lEndpointSecurity"
+# Settings no configuration of the generated project may set: flags, search paths, a header bridged into Swift for the
+# client, and a code-signing flag. A key with a condition (`KEY[sdk=...]`) is refused too.
+REFUSED_SETTINGS = {"OTHER_SWIFT_FLAGS", "OTHER_CFLAGS", "OTHER_CPLUSPLUSFLAGS", "OTHER_CODE_SIGN_FLAGS",
+                    "SWIFT_INCLUDE_PATHS", "HEADER_SEARCH_PATHS", "USER_HEADER_SEARCH_PATHS", "FRAMEWORK_SEARCH_PATHS",
+                    "SYSTEM_FRAMEWORK_SEARCH_PATHS", "LIBRARY_SEARCH_PATHS", "SWIFT_PLUGIN_PATHS"}
 
 MANIFEST = "Package.swift"
 # The tools version the pinned Package.swift names, which decides the PackageDescription interfaces it may use.
 TOOLS_VERSION = "6.2"
 MAPPING = "Client/Core/SystemEvents.swift"
+BUILD_VALUES = "Client/Core/BuildValues.swift"
 HANDLER = "Client/Core/MessageHandler.swift"
 WRITER = "Client/Core/ReportFileWriter.swift"
 SEAM = "Client/System/EndpointSecuritySystem.swift"
@@ -187,15 +251,48 @@ EDITS = [
      PROGRAM_IN_A_TEST),
 ]
 
+# The places in project.yml the project edits change, each standing there once.
+CLIENT_SOURCES = "      - path: Shared\n      # No groups"
+CLIENT_TARGET = "  S6Client:\n    type: system-extension\n    platform: macOS\n"
+CLIENT_SETTING = "        PRODUCT_MODULE_NAME: S6Client\n"
+HOST_TARGET = "  S6Host:\n    type: application\n    platform: macOS\n"
+LAB_TARGET = "  S6Lab:\n    type: application\n    platform: macOS\n"
+TARGETS_KEY = "\ntargets:\n"
 
-def sources(folder):
-    """Every Swift source the extension compiles: Shared/ and Client/, main.swift included, sorted."""
-    found = []
-    for top in ("Shared", "Client"):
-        for current, folders, names in os.walk(os.path.join(folder, top)):
-            folders[:] = sorted(folders)
-            found.extend(os.path.join(current, name) for name in sorted(names) if name.endswith(".swift"))
-    return found
+# The forbidden edits of the project: (what it is, [(file, text that stands once in it, what replaces it)], {new file:
+# its text}, the rules of the check that must refuse it, and whether the sources proof must refuse the generated
+# project too). XcodeGen must accept each, the check must refuse it with every rule named, and the generated project
+# must differ from the one GENERATED pins.
+PROJECT_EDITS = [
+    ("Host/ added to the client's sources (hostile edit 9)",
+     [("project.yml", CLIENT_SOURCES, "      - path: Shared\n      - path: Host\n      # No groups")], {},
+     ("project",), True),
+    ("a file of the lab tool added to the client's sources (hostile edit 9)",
+     [("project.yml", CLIENT_SOURCES, "      - path: Shared\n      - path: Lab/LabMain.swift\n      # No groups")], {},
+     ("project",), True),
+    ("Shared/Extra.swift added (hostile edit 9)", [], {"Shared/Extra.swift": HEADER + "let extra = 1\n"},
+     ("audited",), True),
+    ("a script phase on the host that could sign the embedded client again (hostile edit 3)",
+     [("project.yml", HOST_TARGET, HOST_TARGET + "    preBuildScripts:\n      - name: Sign the client again\n"
+       "        script: /usr/bin/true\n")], {}, ("project",), True),
+    ("OTHER_SWIFT_FLAGS in the spec",
+     [("project.yml", CLIENT_SETTING, CLIENT_SETTING + "        OTHER_SWIFT_FLAGS: -DEXTRA\n")], {}, ("project",),
+     True),
+    ("the early-boot key as a setting in the spec (hostile edit 4)",
+     [("project.yml", CLIENT_SETTING, CLIENT_SETTING + "        INFOPLIST_KEY_NSEndpointSecurityEarlyBoot: true\n")],
+     {}, ("project", "plist"), True),
+    ("a build rule on the lab tool",
+     [("project.yml", LAB_TARGET, LAB_TARGET + "    buildRules:\n      - filePattern: \"*.txt\"\n"
+       "        script: /usr/bin/true\n        outputFiles:\n          - $(DERIVED_FILE_DIR)/made.txt\n")], {},
+     ("project",), True),
+    ("a package for the lab tool",
+     [("project.yml", TARGETS_KEY, "\npackages:\n  Extra:\n    url: https://example.com/extra.git\n"
+       "    from: 1.0.0\n" + TARGETS_KEY),
+      ("project.yml", LAB_TARGET, LAB_TARGET + "    dependencies:\n      - package: Extra\n")], {}, ("project",), True),
+    ("a library linked into the client through a frameworks phase",
+     [("project.yml", CLIENT_TARGET, CLIENT_TARGET + "    dependencies:\n      - sdk: libsqlite3.tbd\n")], {},
+     ("project",), True),
+]
 
 
 def compile_only(command):
@@ -204,9 +301,21 @@ def compile_only(command):
     return result.returncode, (result.stdout + result.stderr).decode("utf-8", errors="replace")
 
 
-def typecheck(folder, defines):
-    """The compiler's verdict on the client's sources, with the conditions given."""
-    return compile_only(BASE + [item for define in defines for item in ("-D", define)] + sources(folder))
+def sources(folder):
+    """Every Swift source of Shared/ and Client/ of a copy, main.swift included, sorted: what an edit is type-checked
+    with (the generated project gives the same list, as proof P shows for the spike as it stands)."""
+    found = []
+    for top in ("Shared", "Client"):
+        for current, folders, names in os.walk(os.path.join(folder, top)):
+            folders[:] = sorted(folders)
+            found.extend(os.path.join(current, name) for name in sorted(names) if name.endswith(".swift"))
+    return found
+
+
+def typecheck(folder, defines, files=None):
+    """The compiler's verdict on the client's sources (`files`, or every Swift file of Shared/ and Client/ of
+    `folder`), with the conditions given."""
+    return compile_only(BASE + [item for define in defines for item in ("-D", define)] + (files or sources(folder)))
 
 
 def typecheck_manifest(folder):
@@ -233,23 +342,42 @@ def errors(output):
     return [line for line in output.splitlines() if ERROR.search(line)][:10] or output.splitlines()[-10:]
 
 
-def load_check():
-    loader = importlib.machinery.SourceFileLoader("check_notify_only", CHECK)
+def load(name, path):
+    """A Python file loaded as a module by its path: the check, or the generator."""
+    loader = importlib.machinery.SourceFileLoader(name, path)
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     loader.exec_module(module)
     return module
 
 
+def placed(path, place):
+    """Whether the file at `path` is where it says it is: its real path, from the real path of the repository's top that
+    `place` puts above it, is `place`. A link at the file or at a folder on the way to it from the top fails this."""
+    plain = os.path.normpath(os.path.abspath(path))
+    top = plain
+    for _ in place.split("/"):
+        top = os.path.dirname(top)
+    return os.path.relpath(os.path.realpath(plain), os.path.realpath(top)) == place
+
+
 def copy_spike(destination):
-    """A copy of the spike's sources: everything but what a build writes at its top."""
+    """A copy of the spike laid out as in the repository under `destination`: the spike's folder three folders down,
+    without what a build writes at its top; the repository's signing settings where the spike's configuration file
+    includes them; and the client's build values at the path the build script writes them, with the pinned file's
+    bytes, as a build with signing off has them. Returns the copy's spike folder."""
 
     def ignored(directory, names):
         if os.path.realpath(directory) != SPIKE:
             return []
         return [name for name in names if name in BUILD_FOLDERS]
 
-    shutil.copytree(SPIKE, destination, symlinks=True, ignore=ignored)
-    return destination
+    spike = os.path.join(destination, IN_REPOSITORY)
+    shutil.copytree(SPIKE, spike, symlinks=True, ignore=ignored)
+    os.makedirs(os.path.join(destination, os.path.dirname(SIGNING)))
+    shutil.copyfile(os.path.join(ROOT, SIGNING), os.path.join(destination, SIGNING))
+    os.makedirs(os.path.join(destination, os.path.dirname(GENERATED_FILE)))
+    shutil.copyfile(os.path.join(SPIKE, BUILD_VALUES), os.path.join(destination, GENERATED_FILE))
+    return spike
 
 
 def apply(folder, relative, old, new):
@@ -296,7 +424,7 @@ def prove_edit(check, scratch, index, edit):
         guard_removed = changes == [(MAPPING, GUARD, "")]
         compiled, output = typecheck(copy, [] if guard_removed else ["SIGHT_NOTIFY_ONLY"])
         compiler = "the compiler accepts it" + (" without the condition" if guard_removed else "")
-    shutil.rmtree(copy, ignore_errors=True)
+    shutil.rmtree(os.path.join(scratch, "edit-{}".format(index)), ignore_errors=True)
     lines = []
     if compiled != 0:
         lines.append("NOT a proof: {} (the compiler refuses it, so it proves nothing; make it compile again).".format(
@@ -323,8 +451,8 @@ def planted_changes_nothing(scratch):
         for module in ("hashlib", "tempfile"):
             with open(os.path.join(folder, module + ".py"), "w", encoding="utf-8") as handle:
                 handle.write(PLANTED)
-    # The copy of the check has no fixtures, so its self-test stops at once; the copy of prove-guard is given an
-    # argument, so it stops at its usage line. Each has imported its modules by then.
+    # The copy of the check has no fixtures, so its self-test stops at once; the copy of prove-guard, and of each other
+    # script, is given an argument, so it stops at its usage line. Each has imported its modules by then.
     runs = [
         ("the check, as Scripts/check runs it", ["python3", "-I", check], False),
         ("the check, by its first line", [check], False),
@@ -334,24 +462,336 @@ def planted_changes_nothing(scratch):
         ("control: prove-guard without -I", ["python3", guard, "planted"], True),
     ]
     lines = []
+    others = [name for name in OTHER_SCRIPTS if os.path.lexists(os.path.join(SPIKE, name))]
+    for name in others:
+        copy = os.path.join(spike, name)
+        shutil.copy(os.path.join(SPIKE, name), copy)
+        runs.extend([
+            ("{}, as Scripts/check runs it".format(name), ["python3", "-I", copy, "--planted"], False),
+            ("{}, by its first line".format(name), [copy, "--planted"], False),
+            ("control: {} without -I".format(name), ["python3", copy, "--planted"], True),
+        ])
     for name, command, imports in runs:
         status = subprocess.run(command, capture_output=True, cwd=spike, timeout=120).returncode
         if (status == PLANTED_STATUS) != imports:
             lines.append("NOT isolated: {} {} the planted module (status {}).".format(
                 name, "did not import" if imports else "imported", status))
+    # Each script starts in isolated mode, and Scripts/check runs each with `python3 -I`.
+    for name in [CHECK_PLACE, OWN_PLACE] + [IN_REPOSITORY + "/" + other for other in others]:
+        with open(os.path.join(ROOT, name), "r", encoding="utf-8") as handle:
+            if handle.readline().rstrip("\n") != FIRST_LINE:
+                lines.append("NOT isolated: {} does not start with {}.".format(name, FIRST_LINE))
+    with open(os.path.join(ROOT, "Scripts", "check"), "r", encoding="utf-8") as handle:
+        runner = handle.read().splitlines()
+    for name in [CHECK_PLACE, OWN_PLACE] + [IN_REPOSITORY + "/" + other for other in others]:
+        uses = [line for line in runner if not line.lstrip().startswith("#") and re.search(
+            r"(?<![\w/.-])" + re.escape(name) + r"(?![\w.-])", line)]
+        if not uses:
+            lines.append("NOT isolated: Scripts/check does not run {}.".format(name))
+        for line in uses:
+            if not re.search(r"(?:^|[\s;&|(])python3 -I " + re.escape(name) + r"(?![\w.-])", line):
+                lines.append("NOT isolated: a line of Scripts/check names {} but does not run it with python3 -I."
+                             .format(name))
     if lines:
         return 1, lines
-    return 0, ["Isolated: a hashlib.py and a tempfile.py planted beside either script change nothing when run as "
-               "Scripts/check runs it or by its first line, and are imported without -I."]
+    return 0, ["Isolated: a hashlib.py and a tempfile.py planted beside the check, prove-guard{} change nothing when "
+               "run as Scripts/check runs them or by their first lines, and are imported without -I; Scripts/check "
+               "runs each with python3 -I.".format("".join(", " + name for name in others))]
 
 
-def prove(check, scratch):
+def xcodegen(spike, name, prefix):
+    """XcodeGen's exit status and output, generating the project from the copy's project.yml with the repository's two
+    values in its environment, as the build script does. Nothing is built."""
+    environment = dict(os.environ, NO_COLOR="1", SIGHT_PRODUCT_NAME=name, SIGHT_BUNDLE_ID_PREFIX=prefix)
+    result = subprocess.run(["xcodegen", "generate", "--quiet", "--spec", os.path.join(spike, "project.yml")],
+                            capture_output=True, cwd=spike, env=environment, timeout=300)
+    return result.returncode, (result.stdout + result.stderr).decode("utf-8", errors="replace")
+
+
+def project_of(spike):
+    """The generated project.pbxproj, read as JSON through plutil, and its text."""
+    path = os.path.join(spike, PROJECT, "project.pbxproj")
+    result = subprocess.run(["plutil", "-convert", "json", "-o", "-", "--", path], capture_output=True, timeout=120)
+    if result.returncode != 0:
+        raise OSError("plutil could not read the generated project")
+    with open(path, "r", encoding="utf-8") as handle:
+        return json.loads(result.stdout), handle.read()
+
+
+def file_paths(objects, main_group):
+    """{file reference: its path from the project's folder}, walking the groups from the main group. A path relative to
+    its group is joined to the group's; one relative to the project's folder stands as it is; any other is refused by
+    giving it no path."""
+    paths = {}
+
+    def walk(identifier, base):
+        item = objects[identifier]
+        tree = item.get("sourceTree")
+        if tree == "<group>":
+            here = os.path.normpath(os.path.join(base, item.get("path", "")))
+        elif tree == "SOURCE_ROOT":
+            here = os.path.normpath(item.get("path", "."))
+        else:
+            here = None
+        if item.get("isa") in ("PBXGroup", "PBXVariantGroup"):
+            for child in item.get("children", []):
+                walk(child, here if here is not None else "\0")
+        elif here is not None and "\0" not in here:
+            paths[identifier] = here
+
+    walk(main_group, ".")
+    return paths
+
+
+def sources_problems(check, data, text):
+    """Lines for every way the generated project is not the one the client may be built from (the sources proof): it
+    only refuses, and is only as true as its reading of the project file."""
+    problems = []
+    objects = data["objects"]
+    root = objects[data["rootObject"]]
+    if root.get("packageReferences"):
+        problems.append("the project names a package")
+    targets = {objects[identifier]["name"]: objects[identifier] for identifier in root.get("targets", [])}
+    if set(targets) != TARGETS:
+        problems.append("the project's targets are {}, not {}".format(", ".join(sorted(targets)),
+                                                                     ", ".join(sorted(TARGETS))))
+    lists = [(name, target["buildConfigurationList"]) for name, target in targets.items()]
+    lists.append(("the project", root["buildConfigurationList"]))
+    for name, identifier in lists:
+        for configuration in objects[identifier]["buildConfigurations"]:
+            settings = objects[configuration].get("buildSettings", {})
+            for key in sorted(settings):
+                if key in REFUSED_SETTINGS or "[" in key:
+                    problems.append("{} sets {}".format(name, key))
+            if name == CLIENT:
+                conditions = settings.get("SWIFT_ACTIVE_COMPILATION_CONDITIONS", "")
+                conditions = conditions.split() if isinstance(conditions, str) else list(conditions)
+                if "SIGHT_NOTIFY_ONLY" not in conditions:
+                    problems.append("the client is not built with SIGHT_NOTIFY_ONLY")
+                if settings.get("OTHER_LDFLAGS") != CLIENT_LINKS:
+                    problems.append("the client does not link exactly -lbsm and -lEndpointSecurity")
+                if "SWIFT_OBJC_BRIDGING_HEADER" in settings:
+                    problems.append("the client bridges a header into Swift")
+    for name, target in sorted(targets.items()):
+        if target.get("buildRules"):
+            problems.append("{} has a build rule".format(name))
+        if target.get("packageProductDependencies"):
+            problems.append("{} depends on a package".format(name))
+        for phase in target.get("buildPhases", []):
+            if objects[phase]["isa"] == "PBXShellScriptBuildPhase":
+                problems.append("{} has a script phase".format(name))
+    if check.PLIST_KEY.search(text):
+        problems.append("the project names a key of Endpoint Security's own")
+    client = targets.get(CLIENT)
+    if client is None:
+        return problems
+    phases = [objects[phase] for phase in client.get("buildPhases", [])]
+    if [phase["isa"] for phase in phases] != ["PBXSourcesBuildPhase"]:
+        problems.append("the client has a phase but its sources: {}".format(
+            ", ".join(phase["isa"] for phase in phases)))
+    paths = file_paths(objects, root["mainGroup"])
+    found = set()
+    for phase in phases:
+        if phase["isa"] != "PBXSourcesBuildPhase":
+            continue
+        for identifier in phase.get("files", []):
+            reference = objects[identifier].get("fileRef")
+            found.add(paths.get(reference, "an entry with no path from the project's folder"))
+    expected = {path for path in check.AUDITED if check.pinned_folder(path) and path.endswith(".swift")
+                and path != check.BUILD_VALUES} | {GENERATED_FROM_SPIKE}
+    for path in sorted(found - expected):
+        problems.append("the client compiles {}, which is not among the pinned sources".format(path))
+    for path in sorted(expected - found):
+        problems.append("the client does not compile {}".format(path))
+    for path in sorted(found):
+        if path.split("/", 1)[0].casefold() in ("host", "lab", "tests", "config"):
+            problems.append("the client compiles {}, a file of the host, the lab tool, the tests or Config/".format(
+                path))
+    return problems
+
+
+def client_sources(data):
+    """The client's sources as the generated project lists them, as paths from the copy's repository top, sorted."""
+    objects = data["objects"]
+    root = objects[data["rootObject"]]
+    paths = file_paths(objects, root["mainGroup"])
+    client = [objects[identifier] for identifier in root["targets"] if objects[identifier]["name"] == CLIENT][0]
+    found = []
+    for phase in client["buildPhases"]:
+        for identifier in objects[phase].get("files", []):
+            found.append(os.path.normpath(os.path.join(IN_REPOSITORY, paths[objects[identifier]["fileRef"]])))
+    return sorted(found)
+
+
+def project_proof(check, generator, scratch):
+    """(status, lines, the client's sources in the first copy) for proof P."""
+    lines = []
+    try:
+        version = subprocess.run(["xcodegen", "--version"], capture_output=True, text=True, timeout=120).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        raise OSError("xcodegen could not be run")
+    if version != "Version: " + check.XCODEGEN_VERSION:
+        return 1, ["NOT proved: XcodeGen is not version {}, which GENERATED was made with; the project is refused, "
+                   "never passed.".format(check.XCODEGEN_VERSION)], None
+    with open(os.path.join(ROOT, "project.yml"), "r", encoding="utf-8") as handle:
+        try:
+            name, prefix = generator.product_values(handle.read())
+        except ValueError as error:
+            return 1, ["NOT proved: the repository's project.yml: {}.".format(error)], None
+    roots = [os.path.join(scratch, "project-a"), os.path.join(scratch, "project-b", "a different", "depth")]
+    projects = []
+    for root in roots:
+        spike = copy_spike(root)
+        status, output = xcodegen(spike, name, prefix)
+        if status != 0:
+            return 2, ["The project could not be generated: XcodeGen ended with status {}.".format(status)] + [
+                "  " + line for line in output.splitlines()[-10:]], None
+        projects.append(spike)
+    first, second = (os.path.join(spike, PROJECT) for spike in projects)
+    for relative in sorted(check.GENERATED):
+        with open(os.path.join(first, relative), "rb") as one, open(os.path.join(second, relative), "rb") as other:
+            if one.read() != other.read():
+                lines.append("NOT the same bytes in two roots: {} (ruling 1's fallback applies).".format(relative))
+    for relative, rule, what in check.generated_findings(first) + check.generated_findings(second):
+        lines.append("NOT as pinned: {}: {} ({}).".format(relative, rule, what))
+    if lines:
+        return 1, lines, None
+    lines.append("The project XcodeGen {} generates from the pinned project.yml is the same bytes in two roots, and "
+                 "exactly the files GENERATED pins.".format(check.XCODEGEN_VERSION))
+    data, text = project_of(projects[0])
+    problems = sources_problems(check, data, text)
+    if problems:
+        return 1, lines + ["NOT the client's sources: " + problem + "." for problem in problems], None
+    files = client_sources(data)
+    lines.append("The client's sources, read back from the generated project, are the {} pinned Swift files of "
+                 "Client/ and Shared/ but BuildValues.swift, with main.swift, and the one generated BuildValues.swift; "
+                 "no target has a script, a rule or a package, and the client has a sources phase alone.".format(
+                     len(files) - 1))
+    return 0, lines, (roots[0], files)
+
+
+# Values of the wrong shape for the generator, each of which it must refuse: (prefix, team, stamp).
+GOOD = ("org.example.made-up", "ABCDE12345", "20261216000000")
+BAD_SHAPES = [
+    ('com.x"; let y = 1 //', GOOD[1], GOOD[2]), ("com.x\n", GOOD[1], GOOD[2]), ("com", GOOD[1], GOOD[2]),
+    ("Com.example", GOOD[1], GOOD[2]), ("com..example", GOOD[1], GOOD[2]), ("com.example.", GOOD[1], GOOD[2]),
+    ("com.ex ample", GOOD[1], GOOD[2]), ("com.example\\", GOOD[1], GOOD[2]), ("", GOOD[1], GOOD[2]),
+    ("com.exаmple", GOOD[1], GOOD[2]), (b"com.example", GOOD[1], GOOD[2]),
+    (GOOD[0], 'ABCDE1234"', GOOD[2]), (GOOD[0], "ABCDE1234", GOOD[2]), (GOOD[0], "ABCDE123456", GOOD[2]),
+    (GOOD[0], "abcde12345", GOOD[2]), (GOOD[0], "ABCDE12345\n", GOOD[2]), (GOOD[0], "ABCDE\\2345", GOOD[2]),
+    (GOOD[0], GOOD[1], "2026121600000"), (GOOD[0], GOOD[1], "202612160000000"), (GOOD[0], GOOD[1], "2026121600000a"),
+    (GOOD[0], GOOD[1], "20261216000000\n"), (GOOD[0], GOOD[1], 20261216000000),
+]
+
+
+def generator_proof(check, generator, scratch, files):
+    """(status, lines) for proof G: the generator's two outputs and its refusals."""
+    lines = []
+    with open(os.path.join(SPIKE, BUILD_VALUES), "rb") as handle:
+        template = handle.read()
+    if hashlib.sha256(template).hexdigest() != check.AUDITED[check.BUILD_VALUES][0]:
+        return 1, ["NOT proved: Client/Core/BuildValues.swift is not the pinned file."]
+    if generator.compile_only(template) != template:
+        lines.append("NOT the pinned bytes: the generator's output with signing off is not the pinned file.")
+    signed = generator.signed(template, *GOOD)
+    value_lines = sorted(template.split(b"\n").index(line.rstrip(b"\n")) + 1 for line in generator.VALUE_LINES)
+    if generator.differing_lines(template, signed) != value_lines:
+        lines.append("NOT three lines: the signed output differs from the pinned file on lines {}, not {}.".format(
+            generator.differing_lines(template, signed), value_lines))
+    signed_root = os.path.join(scratch, "signed")
+    copy = copy_spike(signed_root)
+    with open(os.path.join(signed_root, GENERATED_FILE), "wb") as handle:
+        handle.write(signed)
+    compiled, output = typecheck(copy, ["SIGHT_NOTIFY_ONLY"], [os.path.join(signed_root, path) for path in files])
+    if compiled != 0:
+        lines.append("NOT a proof: the signed output with made-up values does not type-check with the client.")
+        lines.extend("  " + line for line in errors(output))
+    tripped = check.scan_text(signed.decode("utf-8"), "client", check.BUILD_VALUES)
+    if tripped:
+        lines.append("NOT clean: the signed output trips the client's rules: {}.".format(
+            ", ".join(sorted({rule for _, rule, _ in tripped}))))
+    accepted = []
+    for prefix, team, stamp in BAD_SHAPES:
+        try:
+            generator.signed(template, prefix, team, stamp)
+            accepted.append(repr((prefix, team, stamp)))
+        except ValueError:
+            pass
+    for bad_template in (template.replace(generator.BUILD_STAMP, b""), template + generator.OWN_IDENTITY,
+                         template.decode("utf-8")):
+        try:
+            generator.signed(bad_template, *GOOD)
+            accepted.append("a template that is not the expected one")
+        except ValueError:
+            pass
+    for spec in ('  SIGHT_PRODUCT_NAME: "16x Sight"\n', '  SIGHT_PRODUCT_NAME: "x"\n  SIGHT_BUNDLE_ID_PREFIX: a.b\n'
+                 '  SIGHT_BUNDLE_ID_PREFIX: c.d\n', '  SIGHT_PRODUCT_NAME: "x"\n  SIGHT_BUNDLE_ID_PREFIX: "a.b\\""\n'):
+        try:
+            generator.product_values(spec)
+            accepted.append("a project.yml whose two values are missing, repeated or of a bad shape")
+        except ValueError:
+            pass
+    if accepted:
+        lines.append("NOT refused by the generator: " + "; ".join(accepted) + ".")
+    if lines:
+        return 1, lines
+    return 0, ["The generator's output with signing off is the pinned BuildValues.swift; with made-up values it "
+               "type-checks with the client, differs on its three value lines alone and trips no rule; {} values of a "
+               "bad shape, three templates and three specs are refused.".format(len(BAD_SHAPES))]
+
+
+def prove_project_edit(check, scratch, index, edit, name, prefix):
+    """(status, lines) for one forbidden edit of the project: 0 when XcodeGen accepts it and the check, the generated
+    project's pins and (where named) the sources proof refuse it; 1 when a verdict is not the one it must be; 2 when
+    the edit no longer applies."""
+    what, changes, files, rules, sources_refuse = edit
+    root = os.path.join(scratch, "project-edit-{}".format(index))
+    spike = copy_spike(root)
+    try:
+        for relative, old, new in changes:
+            apply(spike, relative, old, new)
+        for relative, text in files.items():
+            with open(os.path.join(spike, relative), "x", encoding="utf-8", newline="") as handle:
+                handle.write(text)
+    except (OSError, ValueError) as error:
+        return 2, ["The edit '{}' no longer applies: {}. Make PROJECT_EDITS follow project.yml.".format(what, error)]
+    found = sorted({rule for _, _, rule, _ in check.check_folder(spike)})
+    status, output = xcodegen(spike, name, prefix)
+    lines = []
+    if status != 0:
+        lines.append("NOT a proof: {} (XcodeGen refuses it, so it proves nothing).".format(what))
+        lines.extend("  " + line for line in output.splitlines()[-5:])
+    else:
+        if not check.generated_findings(os.path.join(spike, PROJECT)):
+            lines.append("NOT refused: {} (the generated project is the one GENERATED pins).".format(what))
+        data, text = project_of(spike)
+        problems = sources_problems(check, data, text)
+        if sources_refuse and not problems:
+            lines.append("NOT refused: {} (the sources proof passes the project).".format(what))
+    if not set(rules) <= set(found):
+        lines.append("NOT refused: {} (the check gave {}, not {}).".format(what, ", ".join(found) or "nothing",
+                                                                          ", ".join(rules)))
+    shutil.rmtree(root, ignore_errors=True)
+    if lines:
+        return 1, lines
+    return 0, ["Refused: {} (XcodeGen accepts it; the check: {}; the generated project is not as pinned; the sources "
+               "proof: {}).".format(what, ", ".join(found), problems[0] if problems else "passes")]
+
+
+def prove(check, generator, scratch):
     """The proofs, as (status, lines)."""
     status, lines = planted_changes_nothing(scratch)
     if status:
         return status, lines
-    without, without_output = typecheck(SPIKE, [])
-    with_condition, with_output = typecheck(SPIKE, ["SIGHT_NOTIFY_ONLY"])
+
+    status, project_lines, listed = project_proof(check, generator, scratch)
+    lines.extend(project_lines)
+    if status:
+        return status, lines
+    first_root, files = listed
+    client = [os.path.join(first_root, path) for path in files]
+    without, without_output = typecheck(SPIKE, [], client)
+    with_condition, with_output = typecheck(SPIKE, ["SIGHT_NOTIFY_ONLY"], client)
     if without == 0 or GUARD_MESSAGE not in without_output:
         lines.append("The guard does not hold: the client compiles, or fails for another reason, without "
                      "SIGHT_NOTIFY_ONLY.")
@@ -361,7 +801,13 @@ def prove(check, scratch):
         lines.append("The guard cannot be proved: the client does not compile with SIGHT_NOTIFY_ONLY.")
         lines.extend("  " + line for line in errors(with_output))
         return 1, lines
-    lines.append("The guard holds: the client does not compile without SIGHT_NOTIFY_ONLY, and compiles with it.")
+    lines.append("The guard holds: the client's sources, as the project lists them, do not compile without "
+                 "SIGHT_NOTIFY_ONLY, and compile with it.")
+
+    status, generator_lines = generator_proof(check, generator, scratch, files)
+    lines.extend(generator_lines)
+    if status:
+        return status, lines
 
     as_is = copy_spike(os.path.join(scratch, "as-is"))
     found = check.check_folder(as_is)
@@ -377,6 +823,14 @@ def prove(check, scratch):
         if edit_status == 2:
             return 2, lines
         status = max(status, edit_status)
+    with open(os.path.join(ROOT, "project.yml"), "r", encoding="utf-8") as handle:
+        name, prefix = generator.product_values(handle.read())
+    for index, edit in enumerate(PROJECT_EDITS):
+        edit_status, edit_lines = prove_project_edit(check, scratch, index, edit, name, prefix)
+        lines.extend(edit_lines)
+        if edit_status == 2:
+            return 2, lines
+        status = max(status, edit_status)
     return status, lines
 
 
@@ -384,18 +838,26 @@ def main(arguments):
     if arguments:
         print("usage: Scripts/spikes/s6-es/prove-guard", file=sys.stderr)
         return 2
+    # It refuses to start unless it and the check are where they say they are, before it reads anything else.
+    for path, place in ((__file__, OWN_PLACE), (os.path.join(TOP, CHECK_PLACE), CHECK_PLACE)):
+        if not placed(path, place):
+            print("The guard could not be proved: {} is not where it says it is (its real path from the repository's "
+                  "top is not {}); a symbolic link stands at it or on the way to it.".format(place, place))
+            return 2
     for number in (signal.SIGHUP, signal.SIGTERM):
         signal.signal(number, stop)
     try:
-        check = load_check()
+        check = load("check_notify_only", CHECK)
+        generator = load("build_values", GENERATOR)
     except (OSError, SyntaxError, ImportError) as error:
-        print("The guard could not be proved: Scripts/check-notify-only could not be loaded ({}).".format(error))
+        print("The guard could not be proved: the check or the generator could not be loaded ({}).".format(error))
         return 2
     try:
         with tempfile.TemporaryDirectory(prefix="s6-prove-guard-") as scratch:
-            status, lines = prove(check, scratch)
-    except OSError as error:
-        print("The guard could not be proved: {} (is Xcode the selected toolchain?).".format(error))
+            status, lines = prove(check, generator, scratch)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
+        print("The guard could not be proved: {} (is Xcode the selected toolchain, and XcodeGen installed?).".format(
+            error))
         return 2
     except KeyboardInterrupt:
         print("Interrupted: the temporary copies were removed, and the spike's own files were only read.")
