@@ -27,6 +27,43 @@ struct FilterRoundTripTests {
         #expect(terms > Self.seeds.count * 4)
     }
 
+    /// Every value a term of a closed kind can hold prints as text that reads back: each TLS version with each
+    /// relation and `none`, each verdict, protocol and direction, and `has:` with each key of each subject. No value
+    /// of these types can be made that the printer cannot write.
+    @Test func `every value of a closed kind prints and reads back`() {
+        var terms: [FilterTerm] = [.tls(.notUsed), .direction(.outbound), .direction(.inbound)]
+        for version in FilterTLSVersion.allCases {
+            for relation in FilterRelation.allCases {
+                terms.append(.tls(.version(FilterComparison(relation, version))))
+            }
+        }
+        terms += FilterVerdict.allCases.map { .verdict($0) }
+        terms += FilterProtocol.allCases.map { .protocol($0) }
+        for term in terms {
+            expectRoundTrip(Filter(subject: .connections, root: .term(term)))
+        }
+        for subject in FilterSubject.allCases {
+            for key in FilterKey.allCases where key != .has && key.subjects.contains(subject) {
+                expectRoundTrip(Filter(subject: subject, root: .term(.has(key))))
+            }
+        }
+    }
+
+    @Test func `a TLS version is one the language names, and maps to the version on the wire`() throws {
+        #expect(FilterTLSVersion.allCases.map(\.rawValue) == ["1.0", "1.1", "1.2", "1.3"])
+        let wire: [TLSProtocolVersion] = [.tls10, .tls11, .tls12, .tls13]
+        #expect(FilterTLSVersion.allCases.map(\.protocolVersion) == wire)
+        for version in FilterTLSVersion.allCases {
+            #expect(FilterTLSVersion(version.protocolVersion) == version)
+        }
+        #expect(FilterTLSVersion(.ssl30) == nil)
+        for raw: UInt16 in [0x0305, 0x03FF] {
+            let unnamed = try #require(TLSProtocolVersion(rawValue: raw))
+            #expect(FilterTLSVersion(unnamed) == nil)
+        }
+        #expect(FilterTLSVersion.tls10 < .tls13)
+    }
+
     @Test func `the empty filter prints as nothing and parses back`() throws {
         let empty = Filter(subject: .connections, root: nil)
         #expect(empty.text.isEmpty)
@@ -102,7 +139,7 @@ struct FilterGenerator {
         }
     }
 
-    static let versions: [TLSProtocolVersion] = [.tls10, .tls11, .tls12, .tls13]
+    static let versions = FilterTLSVersion.allCases
     static let sizeUnits: [UInt64] = [1, 1000, 1_000_000, 1_000_000_000, 1_000_000_000_000]
     static let durationUnits: [UInt64] = [1, 1000, 60000, 3_600_000, 86_400_000]
 
