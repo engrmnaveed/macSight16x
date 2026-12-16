@@ -192,6 +192,21 @@ struct ActivityEventRowTests {
         )
     }
 
+    /// A dash is not a cell that can be cut, so it has no help tag: hovering it says nothing. Every cell of a
+    /// connection that can be cut keeps its tag (the fix round's F9).
+    @Test func `the dash in an event's Destination carries no help tag`() throws {
+        for id in [Self.start, Self.read] {
+            let help = try ActivitySpoken.help(Self.row(id))
+            #expect(help.destination == nil, "\(id)")
+            #expect(help.host == nil)
+            let row = try Self.row(id)
+            #expect(help.who == row.who.spoken && help.what == row.what.spoken, "the cells that can be cut keep theirs")
+            #expect(help.verdict == "Not a connection")
+        }
+        let other = try ActivitySpoken.help(Self.row(Self.other))
+        #expect(other.destination == "Another account on this Mac" && other.host == "192.0.2.17")
+    }
+
     // MARK: The strip's fields
 
     @Test func `the strip of an event has Who and its sentence alone`() throws {

@@ -72,12 +72,12 @@ enum ActivitySpoken {
     }
 
     /// The help tags of a 4× row's cells that can be cut: each cell's whole plain reading, never the styled one, the
-    /// same words VoiceOver gets.
+    /// same words VoiceOver gets. The dash in an event's Destination is no cell that can be cut, so it has no tag.
     static func help(_ row: ActivityTableRow) -> ActivityTableHelp {
         ActivityTableHelp(
             who: row.who.spoken,
             what: row.what.spoken,
-            destination: row.destination.spoken,
+            destination: row.isConnection ? row.destination.spoken : nil,
             host: row.destinationDetail?.spoken,
             verdict: row.verdictText
         )
@@ -105,7 +105,7 @@ enum ActivitySpoken {
 struct ActivityTableHelp: Equatable {
     let who: String
     let what: String
-    let destination: String
+    let destination: String?
     let host: String?
     let verdict: String
 }
