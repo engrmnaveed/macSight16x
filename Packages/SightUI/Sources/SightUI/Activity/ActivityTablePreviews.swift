@@ -93,9 +93,14 @@ import SwiftUI
         /// The amount cell of an event that is not a connection.
         static let noAmount = ActivityAmount(kind: .noValue, text: dash, bytes: nil)
 
-        /// The event rows B4 draws, as the sample day gives them at 10:02: the session start at 09:12:20 and the read
-        /// of the credentials file at 09:39:55. Each is the words `SightExplain` makes (`EventRow`), put together from
-        /// parts.
+        /// The event rows B4 draws, as the sample day gives them at 10:02: the session start at 09:12:00 (the day's
+        /// Claude Code process started then; B4 has 09:12:20) and the read of the credentials file at 09:39:55. Each is
+        /// the words `SightExplain` makes (`EventRow`), put together from parts.
+        ///
+        /// These words are the feed's: `ActivityEventRowFeedTests`' "the feed's strings for the rows the references
+        /// draw" (`SightPresentation`) pins what the feed makes for these rows and `anotherAccount`, field by field.
+        /// When it changes, change these, record the `activity-4x-events*` and `activity-4x-other-account*`
+        /// references again, and say so in views.md §13.12.
         static let events: [ActivityTableRow] = [
             Sample(
                 id: 41, actor: .agent, secondsAgo: 1325, who: "Claude Code",
@@ -106,7 +111,7 @@ import SwiftUI
                 sentence: [.name("Claude Code"), .words(" read your AWS credentials file.")]
             ).row,
             Sample(
-                id: 40, actor: .agent, secondsAgo: 2980, who: "Claude Code",
+                id: 40, actor: .agent, secondsAgo: 3000, who: "Claude Code",
                 what: [.words("Started working in "), .name("acme-api")],
                 destination: [.words(dash)], host: nil,
                 sent: noAmount, received: noAmount,
@@ -117,15 +122,16 @@ import SwiftUI
         ]
 
         /// Another account's program, as the sample day gives it: its address and no site name, said to be another
-        /// account's in the row and in its strip (decision 62).
+        /// account's in the row and in its strip (decision 62). Its words are the feed's, pinned as `events` says.
         static let anotherAccount: ActivityTableRow = Sample(
             id: 42, actor: .other, secondsAgo: 830, who: "sync-helper",
-            what: [.words("Sent data to an address")],
+            what: [.words("Exchanged data with an address")],
             destination: [.words("Another account on this Mac")], host: [.name("192.0.2.17")],
             sent: size("12 KB", 12000), received: size("48 KB", 48000),
             verdict: .allowed, verdictText: "Allowed",
             sentence: [
-                .name("sync-helper"), .words(" sent 12 KB to an address Sight doesn't recognize (192.0.2.17)."),
+                .name("sync-helper"),
+                .words(" sent 12 KB to an address Sight doesn't recognize (192.0.2.17) and received 48 KB."),
             ],
             firstSeen: seenBefore, port: "443", account: [.words("Another account on this Mac")]
         ).row

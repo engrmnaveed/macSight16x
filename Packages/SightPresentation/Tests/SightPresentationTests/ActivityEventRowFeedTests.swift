@@ -48,6 +48,54 @@ struct ActivityEventRowFeedTests {
             + row.destination.spoken + " | " + row.sent.text + " | " + row.received.text + " | " + row.verdictText
     }
 
+    // MARK: What the references draw
+
+    /// `ActivityTableSamples` (`SightUI`, `ActivityTablePreviews.swift`) draws the rows the references show, put
+    /// together from parts, since `SightUI` words nothing. This test pins the strings the feed makes for the same three
+    /// rows, field by field, in US English at the sample day's 10:02, so that the previews, the references and
+    /// views.md §13.12 cannot drift from what the app draws: when this changes, change `ActivityTableSamples.events`
+    /// and `.anotherAccount`, record the four `activity-4x-events*` and `activity-4x-other-account*` references
+    /// again, and say so in §13.12.
+    @Test func `the feed's strings for the rows the references draw`() async throws {
+        let table = try await Self.table(Self.feed())
+        let formatter = SightFormatter(
+            locale: Locale(identifier: "en_US"), calendar: Calendar(identifier: .gregorian), timeZone: .gmt
+        )
+        func strings(_ row: ActivityTableRow) -> [String] {
+            let spoken = ActivitySpoken.tableRow(row, now: Demo.scenario.now, formatter: formatter).label
+            return [
+                row.shownTime(formatter: formatter), row.who.spoken, row.what.spoken, row.destination.spoken,
+                row.destinationDetail?.spoken ?? "-", row.sent.text, row.received.text, row.verdictText,
+                row.detail.who.spoken, row.detail.account?.spoken ?? "-", row.detail.host?.spoken ?? "-",
+                row.detail.port ?? "-", row.detail.firstSeen ?? "-", row.detail.sentence.spoken, spoken,
+            ]
+        }
+        let start = try #require(table.rows.first { $0.what.spoken == "Started working in acme-api" })
+        let read = try #require(table.rows.first { $0.what.spoken == "Read your AWS credentials file" })
+        let other = try #require(table.rows.first { $0.who.spoken == "sync-helper" })
+        let nbsp = "\u{202F}"
+        #expect(strings(start) == [
+            "9:12:00\(nbsp)AM", "Claude Code", "Started working in acme-api", "\u{2014}", "-", "\u{2014}", "\u{2014}",
+            "Not a connection", "Claude Code · acme-api", "-", "-", "-", "-",
+            "Claude Code started working in acme-api.",
+            "9:12:00\(nbsp)AM, Claude Code, Started working in acme-api, Not a connection",
+        ])
+        #expect(strings(read) == [
+            "9:39:55\(nbsp)AM", "Claude Code", "Read your AWS credentials file", "\u{2014}", "-", "\u{2014}",
+            "\u{2014}", "Not a connection", "Claude Code", "-", "-", "-", "-",
+            "Claude Code read your AWS credentials file.",
+            "9:39:55\(nbsp)AM, Claude Code, Read your AWS credentials file, Not a connection",
+        ])
+        #expect(strings(other) == [
+            "9:48:10\(nbsp)AM", "sync-helper", "Exchanged data with an address", "Another account on this Mac",
+            "192.0.2.17", "12 KB", "48 KB", "Allowed", "sync-helper", "Another account on this Mac", "192.0.2.17",
+            "443", "Seen before",
+            "sync-helper sent 12 KB to an address Sight doesn't recognize (192.0.2.17) and received 48 KB.",
+            "9:48:10\(nbsp)AM, sync-helper, Exchanged data with an address, Another account on this Mac, 192.0.2.17, "
+                + "Sent 12 KB, Received 48 KB, Allowed",
+        ])
+    }
+
     // MARK: The rows
 
     @Test func `each session start and the read of the credentials file is a row, newest first`() async throws {
