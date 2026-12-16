@@ -37,19 +37,48 @@ struct AgentsInputsTests {
         #expect(throws: AgentsInputRefusal.anotherAccount) { try Agents.run(another) }
     }
 
+    /// A time active today, for an idle run.
+    static func idle(_ active: Observed<Duration>, _ coverage: Coverage = .exact) throws -> AgentRun.Activity {
+        try .idle(since: SampleTime.at(9, 40), activeToday: Figure(active, coverage: coverage))
+    }
+
     @Test func `a run's time active today is never below zero`() throws {
         let codex = try Subjects.registered("Codex")
-        let idle = AgentRun.Activity.idle(since: SampleTime.at(9, 40), activeToday: .known(.seconds(-1)))
-        #expect(throws: AgentsInputRefusal.negativeDuration) { try Agents.run(codex, activity: idle) }
-        _ = try Agents.run(codex, activity: .idle(since: SampleTime.at(9, 40), activeToday: .known(.zero)))
-        _ = try Agents.run(codex, activity: .idle(since: SampleTime.at(9, 40), activeToday: .unknown(.notCovered)))
+        #expect(throws: AgentsInputRefusal.negativeDuration) {
+            try Agents.run(codex, activity: Self.idle(.known(.seconds(-1))))
+        }
+        _ = try Agents.run(codex, activity: Self.idle(.known(.zero)))
+        _ = try Agents.run(codex, activity: Self.idle(.unknown(.notCovered), .unavailable))
+    }
+
+    /// The lead's ruling F6 on the review: no run is active today for longer than a day, or for longer than it had run
+    /// when its quiet began.
+    @Test func `a run's time active today is no longer than a day, nor than it had run`() throws {
+        let codex = try Subjects.registered("Codex")
+        let tooLong: [(AgentRun.Start, Observed<Duration>)] = [
+            (.seenSince(SampleTime.at(-30, 0)), .known(.seconds(24 * 3600 + 1))),
+            (.began(SampleTime.at(9, 12)), .known(.seconds(29 * 60))),
+        ]
+        for (start, active) in tooLong {
+            #expect(throws: AgentsInputRefusal.activeLongerThanPossible) {
+                try Agents.run(codex, start: start, activity: Self.idle(active))
+            }
+        }
+        // Exactly as long as it had run is right, and a run seen only after it began may have run any time before.
+        _ = try Agents.run(codex, start: .began(SampleTime.at(9, 12)), activity: Self.idle(.known(.seconds(28 * 60))))
+        _ = try Agents.run(codex, start: .seenSince(SampleTime.at(9, 12)), activity: Self.idle(.known(.seconds(3600))))
+        // A lower bound is still a time it was active.
+        let lowerBound = try Self.idle(.known(.seconds(3600)), .sampled)
+        #expect(throws: AgentsInputRefusal.activeLongerThanPossible) {
+            try Agents.run(codex, start: .began(SampleTime.at(9, 12)), activity: lowerBound)
+        }
     }
 
     /// An idle run's quiet is counted from its last activity at the earliest (`IdleRule`), so activity after it began
     /// cannot be right.
     @Test func `an idle run was not active after its quiet began`() throws {
         let codex = try Subjects.registered("Codex")
-        let idle = AgentRun.Activity.idle(since: SampleTime.at(9, 40), activeToday: .unknown(.notCovered))
+        let idle = try Self.idle(.unknown(.notReported))
         #expect(throws: AgentsInputRefusal.lastActiveAfterIdle) {
             try Agents.run(codex, activity: idle, lastActive: .known(SampleTime.at(9, 41)))
         }
@@ -144,15 +173,20 @@ struct AgentsInputsTests {
         #expect(alike.tools.count == 2)
     }
 
-    @Test func `the provider is a recognized model provider, or an address the program named a site for`() throws {
+    /// The lead's ruling F2 on the review: a provider is accepted only where the evidence is the address's own or a
+    /// name tied to it, in the model providers' category. A name the program only claimed is refused, whatever it
+    /// claims, until the rule for claims is made (M2-27).
+    @Test func `the provider is a recognized model provider, never an address with a claimed name`() throws {
         _ = try Agents.aider(provider: Agents.anthropic())
-        _ = try Agents.aider(provider: Agents.claimedProvider())
         let notAProvider: [Destination] = try [
             Destinations.github(),
             DestinationTests.service("x", "X", host: nil, category: "analytics"),
             Places.host("api.model.example"),
             Places.address(.ipv4(192, 0, 2, 7)),
             Places.thisMac(11434),
+            Agents.claimedProvider(),
+            Places.address(.ipv4(192, 0, 2, 8), claim: "github.com"),
+            Places.host("api.model.example", claim: "api.anthropic.com"),
         ]
         for destination in notAProvider {
             #expect(throws: AgentsInputRefusal.notAModelProvider) { try Agents.aider(provider: destination) }

@@ -16,7 +16,8 @@ enum AgentStatusKey: WordsKey {
     case agentsAreRunning
     /// "1 agent is running." Proposal (Q23).
     case agentIsRunning
-    /// "1 is idle", a clause after the first sentence (B6).
+    /// "1 is idle", a clause after the first sentence. Part of B6's "2 agents are working. 1 is idle, and 1 bot is
+    /// always on."
     case oneIsIdle
     /// "2 are idle". Proposal.
     case someAreIdle
@@ -24,13 +25,14 @@ enum AgentStatusKey: WordsKey {
     case oneIsRunning
     /// "2 are running". Proposal (Q23).
     case someAreRunning
-    /// "1 bot is always on", a clause (B6).
+    /// "1 bot is always on", a clause. Part of B6's "2 agents are working. 1 is idle, and 1 bot is always on."
     case botIsAlwaysOn
     /// "2 bots are always on". Proposal.
     case botsAreAlwaysOn
     /// "1 bot is always on.": one clause as a sentence. Proposal.
     case oneClause
-    /// "1 is idle, and 1 bot is always on.": two clauses (B6).
+    /// "1 is idle, and 1 bot is always on.": two clauses. Part of B6's "2 agents are working. 1 is idle, and 1 bot is
+    /// always on."
     case twoClauses
     /// "1 is idle, 1 is running, and 1 bot is always on.": three clauses. Proposal.
     case threeClauses

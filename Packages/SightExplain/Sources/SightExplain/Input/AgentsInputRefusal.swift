@@ -24,6 +24,8 @@ public enum AgentsInputRefusal: Error, Sendable, Hashable, CaseIterable {
     case negativeCount
     /// A length of time below zero.
     case negativeDuration
+    /// A time active today longer than a day, or longer than the run had run when its quiet began.
+    case activeLongerThanPossible
     /// An idle run's last activity given as after its quiet began: the quiet is counted from the last activity at the
     /// earliest (`IdleRule`).
     case lastActiveAfterIdle

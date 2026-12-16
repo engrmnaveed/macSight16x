@@ -39,8 +39,10 @@ struct AgentsWordsSourceTests {
             "matchedOf": ["28", "46"], "matchedOfOne": ["1", "1"],
             // AgentRowKey
             "workingFor": ["50 min"], "workingForAtLeast": ["50 min"], "runningFor": ["50 min"],
-            "runningForAtLeast": ["50 min"], "idleFor": ["22 min"], "idleForAtLeast": ["22 min"],
+            "runningForAtLeast": ["50 min"], "idleFor": ["14 min"], "idleForAtLeast": ["22 min"],
             "idleActiveToday": ["22 min", "1 h 35 min"], "idleAtLeastActiveToday": ["22 min", "1 h 35 min"],
+            "idleActiveAtLeastToday": ["22 min", "1 h 35 min"],
+            "idleAtLeastActiveAtLeastToday": ["22 min", "1 h 35 min"],
             "alwaysOnFor": ["19 days"], "alwaysOnForAtLeast": ["19 days"], "lastActive": ["03:10"],
             "projectIn": ["acme-api", "work"], "projectInHomeFolder": ["acme-api"], "servicesNew": ["14", "2"],
             "serviceNew": ["1", "1"], "services": ["6"], "service": ["1"], "withSent": ["6 services", "1.1 MB"],
@@ -50,6 +52,7 @@ struct AgentsWordsSourceTests {
             "isItAnAgent": ["aider"], "talksToProvider": ["Anthropic"], "talkedToProvider": ["Anthropic"],
             "runsTools": ["git, pytest"], "ranTools": ["git, pytest"], "runsTool": ["git"], "ranTool": ["git"],
             "runsToolsAndMore": ["git, pytest, zsh", "2"], "ranToolsAndMore": ["git, pytest, zsh", "2"],
+            "runsToolAndMore": ["git", "1"], "ranToolAndMore": ["git", "1"],
             "twoTools": ["git", "pytest"], "threeTools": ["git", "pytest", "zsh"],
         ]
 
@@ -71,7 +74,7 @@ struct AgentsWordsSourceTests {
         for line in source.split(separator: "\n", omittingEmptySubsequences: false) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("///") {
-                comment.append(trimmed)
+                comment.append(trimmed.dropFirst(3).trimmingCharacters(in: .whitespaces))
             } else if trimmed.hasPrefix("case "), !trimmed.hasSuffix(":") {
                 cases[String(trimmed.dropFirst(5))] = comment.joined(separator: " ")
                 comment = []
@@ -102,20 +105,84 @@ struct AgentsWordsSourceTests {
         }
     }
 
+    /// The whole strings a frame draws: each element's text, between ">" and "<", with no white space at either end.
+    static func frameStrings(_ text: String) -> Set<String> {
+        var strings: Set<String> = []
+        for piece in text.components(separatedBy: "<") {
+            guard let close = piece.firstIndex(of: ">") else { continue }
+            let string = piece[piece.index(after: close)...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !string.isEmpty {
+                strings.insert(string)
+            }
+        }
+        return strings
+    }
+
+    /// The whole strings of the copy guide: every cell of every table, each part of a state sheet's words where the
+    /// guide puts " · " between them (as `AgentsGoldenTests` reads F3's), and every string in straight quotation marks.
+    static func guideStrings() throws -> Set<String> {
+        var strings: Set<String> = []
+        for line in try CopyGuide.lines() where line.hasPrefix("|") {
+            for cell in line.split(separator: "|") {
+                strings.insert(cell.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "`", with: ""))
+            }
+        }
+        for row in try CopyGuide.table(after: "**State sheets.**") {
+            for part in row.last?.components(separatedBy: " · ") ?? [] {
+                strings.insert(part)
+            }
+        }
+        let guide = try ConnectionRowNameTests.file(CopyGuide.path)
+        for match in guide.matches(of: /"([^"\n]+)"/) {
+            strings.insert(String(match.output.1))
+        }
+        return strings
+    }
+
+    /// Every whole string of the copy guide and of B6, C5 and F3.
+    static func wholeStrings() throws -> Set<String> {
+        let frames = try ["B6-Agents.dc.html", "C5-Classify-agent.dc.html", "F3-Agents-states.dc.html"]
+            .map { try frameStrings(Frames.text($0)) }
+        return try frames.reduce(guideStrings()) { $0.union($1) }
+    }
+
+    /// The whole string a key's comment says its words are part of ("Part of B6's "…""), or `nil`.
+    static func whole(of doc: String) -> String? {
+        guard let after = doc.components(separatedBy: "Part of ").dropFirst().first else { return nil }
+        let quoted = after.split(separator: "\"", omittingEmptySubsequences: false)
+        return quoted.count > 2 ? String(quoted[1]) : nil
+    }
+
+    /// The lead's ruling F8 on the review: a word's source holds it as a whole string, never as a fragment of a longer
+    /// one; a fragment of a sentence says which whole string it is part of, and that string is the source's whole; and
+    /// no proposal is a whole string of the guide or a frame.
     @Test(arguments: Key.all)
     func `every word is the guide's or a frame's, or a proposal listed in views.md 14.1`(_ key: Key) throws {
         let doc = try #require(try Self.comments(of: key.file)[key.name], "\(key.name) has no comment")
         let words = key.words
+        let wholes = try Self.wholeStrings()
         if doc.contains("Proposal") {
             #expect(try Self.section().contains("\u{201C}\(words)\u{201D}"), "not listed as a proposal: \(words)")
+            #expect(!wholes.contains(words), "a proposal the guide or a frame already has: \(words)")
             return
         }
         #expect(["copy guide", "§", "B6", "C5", "F3"].contains { doc.contains($0) }, "\(key.name) names no source")
-        let sources = try [
-            ConnectionRowNameTests.file("docs/design/copy-guide.md"),
-            Frames.text("B6-Agents.dc.html"), Frames.text("C5-Classify-agent.dc.html"),
-            Frames.text("F3-Agents-states.dc.html"),
-        ]
-        #expect(sources.contains { ConnectionRowNameTests.hasWhole(words, in: $0) }, "\(key.name): \(words)")
+        if let whole = Self.whole(of: doc) {
+            #expect(wholes.contains(whole), "\(key.name): no source draws \(whole) whole")
+            #expect(ConnectionRowNameTests.hasWhole(words, in: whole), "\(key.name): \(words) is not in \(whole)")
+        } else {
+            #expect(wholes.contains(words), "\(key.name): no source has \(words) as a whole string")
+        }
+    }
+
+    /// The check refuses what F8 found it let through: a proposal relabelled with a frame's name.
+    @Test func `a fragment of a frame's string is not a source`() throws {
+        let wholes = try Self.wholeStrings()
+        #expect(!wholes.contains("Always on"))
+        #expect(wholes.contains("Always on · 19 days"))
+        #expect(!wholes.contains("6 services"))
+        #expect(wholes.contains("6 services · sent 1.1 MB"))
+        let doc = "\"6 services\". Part of B6's \"6 services · sent 1.1 MB\"."
+        #expect(Self.whole(of: doc) == "6 services · sent 1.1 MB")
     }
 }

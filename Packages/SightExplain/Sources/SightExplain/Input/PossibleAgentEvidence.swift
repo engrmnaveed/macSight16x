@@ -8,13 +8,14 @@ import SightNet
 ///
 /// Whether a program is proposed as a possible agent is the rule's (actors-and-agents §5, M2-27), not this value's: it
 /// holds what the rule saw, and says only that. A possible agent is never called an agent (plan part 4.3). The provider
-/// is named only where the destination rests on the address or a name tied to it (the lead's ruling Q22 on M2-12;
-/// `../decisions.md` #50 a): a recognized service, which the adapter makes from that evidence alone. One the program
-/// only claimed is an address with a claim, and reads as "a model provider" with no name.
+/// is accepted only where the evidence is the address's own or a name tied to it, in the model providers' category (the
+/// lead's ruling F2 on the review; `../decisions.md` #50 a): a recognized service, which the adapter makes from that
+/// evidence alone, and which the words name (ruling Q22). A name the program only claimed is no evidence of a model
+/// provider, whatever it claims, and is refused until the rule for claims is made (M2-27).
 ///
 /// `init` refuses a subject that is not a possible agent or runs as another account (`../decisions.md` #62 a: nothing
-/// of another account is offered for classification), a destination that cannot be a model provider, and no tool. It
-/// is not `Codable`: it is made again from the records the rule read.
+/// of another account is offered for classification), a destination that is not a recognized model provider, and no
+/// tool. It is not `Codable`: it is made again from the records the rule read.
 public struct PossibleAgentEvidence: Sendable, Equatable {
     /// The program, named by its program.
     public let program: Subject
@@ -49,23 +50,17 @@ public struct PossibleAgentEvidence: Sendable, Equatable {
         self.tools = kept
     }
 
-    /// Whether a destination can be the model provider the evidence names: a service the knowledge base recognizes in
-    /// the model providers' category, or an address the program named a site for, which may be one. Anything else (a
-    /// service of another category, a host the knowledge base does not recognize, an address with no name, this Mac)
-    /// is not, as far as anything here can tell.
+    /// Whether a destination can be the model provider the evidence names: a service the knowledge base recognizes,
+    /// from the address or a name tied to it, in the model providers' category. Anything else is not: a service of
+    /// another category, a host the knowledge base does not recognize, an address, with or without a name the program
+    /// claimed (ruling F2), and this Mac (a local model server is M2-27's to decide).
     static func canBeAModelProvider(_ destination: Destination) -> Bool {
-        switch destination.naming {
-        case .service:
-            destination.category?.rawValue == DestinationCategory.modelProviders.rawValue
-        case .address:
-            destination.claim != nil
-        case .host, .thisMac:
-            false
-        }
+        guard case .service = destination.naming else { return false }
+        return destination.category?.rawValue == DestinationCategory.modelProviders.rawValue
     }
 
-    /// The provider's name, when the evidence may name it: the service's, recognized from the address or a name tied to
-    /// it. `nil` for one the program only claimed.
+    /// The provider's name: the recognized service's. `nil` only for a destination that is not a service, which `init`
+    /// refuses.
     var providerName: ServiceName? {
         if case let .service(_, name, _) = provider.naming {
             return name

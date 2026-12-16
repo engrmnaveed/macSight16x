@@ -14,8 +14,16 @@ import SightCore
 /// Q23). Times are the caller's, on one clock with the "now" a sentence is given. It holds no `SentenceName`, which is
 /// made when a sentence is built, and it is not `Codable`: it is made again from the session's records.
 ///
-/// `init` refuses a subject that is not an agent or a bot, has no session, or runs as another account, a time active
-/// below zero, and an idle run last active after its quiet began (`AgentsInputRefusal`).
+/// `init` refuses a subject that is not an agent or a bot, has no session, or runs as another account; a time active
+/// below zero, longer than a day, or longer than the run had run when its quiet began; and an idle run last active
+/// after its quiet began (`AgentsInputRefusal`).
+///
+/// **For the pieces that build one** (the lead's ruling F9 on the review): `start` and `lastActive` are on the
+/// stream's clock, the one `IdleRule` reads, and so is the "now" a sentence is given. Dates that go through the store
+/// and back may no longer be exactly equal; the state line then reads "at least", which is the safe direction.
+///
+/// **A limit:** a program the person called an agent (C5's answer) has no session, and `init` refuses a subject with
+/// none, so it cannot be a run; the piece that lists such a program needs a form of its own.
 public struct AgentRun: Sendable, Equatable {
     /// The agent or bot. It has a session, and runs as the person's account.
     public let subject: Subject
@@ -23,13 +31,19 @@ public struct AgentRun: Sendable, Equatable {
     /// Where it works.
     public let project: Project
 
-    /// When it began, or since when Sight has seen it.
+    /// When it began, or since when Sight has seen it: `began` with the session's first sighting only when that
+    /// sighting is its start (`AgentSession.firstSeenIsStart`), and `seenSince` with it otherwise. Never the start time
+    /// in the process key (`AgentSession.rootStarted`), which is the kernel's wall clock and for display only.
     public let start: Start
 
     /// What is known of whether it is working.
     public let activity: Activity
 
-    /// Its latest activity of a kind Sight covers, or why there is none to give.
+    /// Its latest activity of a kind Sight covers, or why there is none to give. It must be the same moment the idle
+    /// rule read: the latest moment the session's `SessionActivity` held when its idleness was worked out. A moment
+    /// merged in afterwards, such as a connection's (M2-07), can fall after an idle run's quiet began, and the run is
+    /// then refused (`lastActiveAfterIdle`); merge before working out the idleness. "Last active" is said only while
+    /// idleness is covered (the lead's ruling F1 on the review).
     public let lastActive: Observed<Date>
 
     /// What suggests that it runs unattended, as the session engine works it out, or `nil` when the registry said
@@ -54,8 +68,8 @@ public struct AgentRun: Sendable, Equatable {
         guard subject.session != nil else { throw .subjectHasNoSession }
         guard subject.account == .person else { throw .anotherAccount }
         if case let .idle(since, active) = activity {
-            if case let .known(length) = active, length < .zero {
-                throw .negativeDuration
+            if case let .known(length) = active.value {
+                try Self.check(active: length, since: since, start: start)
             }
             if case let .known(moment) = lastActive, moment > since {
                 throw .lastActiveAfterIdle
@@ -68,6 +82,22 @@ public struct AgentRun: Sendable, Equatable {
         self.lastActive = lastActive
         self.unattended = unattended
         self.exposure = exposure
+    }
+
+    /// The longest a run can have been active in one day.
+    static let longestDay: Double = 24 * 60 * 60
+
+    /// Refuses a time active today below zero, longer than a day, or longer than the run had run when its quiet began
+    /// (known only when the run's start is). Compared in seconds, so no length is made from a date that cannot be
+    /// right.
+    private static func check(active: Duration, since: Date, start: Start) throws(AgentsInputRefusal) {
+        guard active >= .zero else { throw .negativeDuration }
+        let seconds = Double(active.components.seconds) + Double(active.components.attoseconds) / 1e18
+        guard seconds <= longestDay else { throw .activeLongerThanPossible }
+        if case let .began(began) = start {
+            let ran = since.timeIntervalSince(began)
+            guard !ran.isFinite || seconds <= max(ran, 0) else { throw .activeLongerThanPossible }
+        }
     }
 }
 
@@ -103,12 +133,13 @@ public extension AgentRun {
     ///
     /// The caller maps the session's idleness: `.notCovered` to `notCovered`, `.notIdle` to `working`, and
     /// `.idle(since:)` to `idle(since:activeToday:)`.
-    enum Activity: Sendable, Hashable {
+    enum Activity: Sendable, Equatable {
         /// Idleness is covered, and the run is not idle.
         case working
         /// Idleness is covered, and nothing of a covered kind was seen since `since`, for more than five minutes.
-        /// `activeToday` is how long it was active today, or why that is not known; it is never worked out here.
-        case idle(since: Date, activeToday: Observed<Duration>)
+        /// `activeToday` is how long it was active today, as a figure: exact, a lower bound (sampled), or not known; it
+        /// is never worked out here (the lead's ruling F6 on the review).
+        case idle(since: Date, activeToday: Figure<Duration>)
         /// Idleness is not covered: nothing observed tells a working agent from a waiting one, so neither is said.
         case notCovered
     }
@@ -155,6 +186,24 @@ extension AgentRun: Hashable {
         hasher.combine(lastActive)
         hasher.combine(unattended)
         hasher.combine(exposure)
+    }
+}
+
+extension AgentRun.Activity: Hashable {
+    /// Hashes the case, the moment the quiet began and the time active today's value and coverage, which is all `==`
+    /// compares (`Figure` is not `Hashable`).
+    public func hash(into hasher: inout Hasher) {
+        switch self {
+        case .working:
+            hasher.combine(0)
+        case let .idle(since, activeToday):
+            hasher.combine(1)
+            hasher.combine(since)
+            hasher.combine(activeToday.value)
+            hasher.combine(activeToday.coverage)
+        case .notCovered:
+            hasher.combine(2)
+        }
     }
 }
 

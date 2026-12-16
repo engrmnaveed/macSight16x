@@ -32,14 +32,16 @@ struct PossibleAgentSentenceTests {
     @Test func `the provider is named only when it rests on the address or a name tied to it (ruling Q22)`() throws {
         let named = try Self.evidence(Agents.aider())
         #expect(named.first == "It talks to a model provider (Anthropic).")
-        let claimed = try Self.evidence(Agents.aider(provider: Agents.claimedProvider()))
-        #expect(claimed.first == "It talks to a model provider.")
         #expect(try Self.evidence(Agents.aider(running: .known(false))).first
             == "It talked to a model provider (Anthropic).")
-        #expect(try Self.evidence(Agents.aider(running: .known(false), provider: Agents.claimedProvider())).first
-            == "It talked to a model provider.")
+        // A name the program only claimed is no evidence of a model provider (the lead's ruling F2 on the review).
+        let claimed = try Places.address(.ipv4(192, 0, 2, 8), claim: "github.com")
+        #expect(throws: AgentsInputRefusal.notAModelProvider) { try Agents.aider(provider: claimed) }
+        // A recognized provider whose name has nothing readable left is not named.
         let blank = try DestinationTests.service("blank", "\u{200B}", host: nil, category: "model-providers")
         #expect(try Self.evidence(Agents.aider(provider: blank)).first == "It talks to a model provider.")
+        #expect(try Self.evidence(Agents.aider(running: .known(false), provider: blank)).first
+            == "It talked to a model provider.")
     }
 
     @Test func `the provider's name is a data file's, with its span`() throws {
@@ -74,8 +76,11 @@ struct PossibleAgentSentenceTests {
     /// The lead's ruling N4 on M2-10, kept here: a tool whose name holds a bracket is never named in a list of tools,
     /// and one with nothing readable left is counted, not named.
     @Test func `a tool whose name holds a bracket or has nothing readable left is counted, not named`() throws {
+        // One named and one more: no comma before "and" (the lead's ruling F10 on the review).
         #expect(try Self.evidence(Agents.aider(tools: ["git", "Foo (beta)"])).last
-            == "It runs other tools: git, and 1 more.")
+            == "It runs other tools: git and 1 more.")
+        #expect(try Self.evidence(Agents.aider(running: .known(false), tools: ["git", "(x)", "[y]"])).last
+            == "It ran other tools: git and 2 more.")
         #expect(try Self.evidence(Agents.aider(tools: ["Foo) talked to x (y", "\u{200B}"])).last
             == "It runs other tools.")
         #expect(try Self.evidence(Agents.aider(tools: ["(x)"])).last == "It runs another tool.")
@@ -135,8 +140,8 @@ struct PossibleAgentSentenceTests {
         ])
         #expect(AgentsNotice.allCases.map { $0.detail?.text } == [
             "When you run one, it appears here by itself.", nil, nil,
-            "Sight finds agents by seeing which programs talk to model providers. "
-                + "Turn on network visibility to see the agents on this Mac.",
+            "Sight finds possible agents by seeing which programs talk to model providers. "
+                + "Turn on network visibility to see them.",
         ])
         #expect(AgentsNotice.allCases.map { $0.caption?.text } == [nil, nil, nil, "Vitals keep working without it."])
         #expect(Sentence.agentsListComplete.text == "Bots and other agents appear here when they run.")

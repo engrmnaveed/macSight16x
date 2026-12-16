@@ -52,7 +52,9 @@ public extension Sentence {
     /// Where a run works (B6): "acme-api", with its span; "acme-api in work" or "acme-api in your home folder" when its
     /// name collides with another project's shown beside it (proposals, decision #60 d); "No project", "Project not
     /// known" (proposals), and the copy guide's "No readable name" for a name with nothing readable left. A project is
-    /// a place, not an actor, so its name is shown even when it reads as another's, quoted as a reading quotes it.
+    /// a place, not an actor, so its name is shown even when it reads as another's. It stands alone in its cell, so the
+    /// plain reading, which VoiceOver hears, always quotes it and its parent ("“acme-api”", the lead's ruling F5 on the
+    /// review); the styled reading quotes a name that shows punctuation, as every reading does.
     static func agentProject(_ run: AgentRun, context: SentenceContext) -> Sentence {
         switch run.project {
         case .none:
@@ -60,7 +62,7 @@ public extension Sentence {
         case .notKnown:
             return Sentence(body: AgentRowKey.projectNotKnown.text())
         case let .named(text, parent):
-            guard let name = SentenceName(observed: text, reserved: context.reserved).placed(.project, bracketed: false)
+            guard let name = SentenceName(observed: text, reserved: context.reserved).placedAlone(.project)
             else { return Sentence(body: AgentRowKey.noReadableName.text()) }
             switch parent {
             case nil:
@@ -69,8 +71,7 @@ public extension Sentence {
                 return Sentence(body: AgentRowKey.projectInHomeFolder.text(name))
             case let .named(folder):
                 // A parent with nothing readable left tells nothing apart, so it is left out, as `ProjectLabel` does.
-                guard let placed = SentenceName(observed: folder, reserved: context.reserved)
-                    .placed(.project, bracketed: false)
+                guard let placed = SentenceName(observed: folder, reserved: context.reserved).placedAlone(.project)
                 else { return Sentence(body: name) }
                 return Sentence(body: AgentRowKey.projectIn.text(name, placed))
             }
@@ -91,10 +92,14 @@ public extension Sentence {
 
     /// When a run was last active (F3): "Last active 03:10" earlier today, in the system's time format; "Last active 3
     /// min ago" or "Last active just now" within the hour; "Last active yesterday at 23:58" and "Last active on Dec 9
-    /// at 23:58" before today (proposals, after `WhenPhrase`). `nil` when it is not known, or the formatter cannot show
-    /// the time.
+    /// at 23:58" before today (proposals, after `WhenPhrase`). `nil` when it is not known, while idleness is not
+    /// covered (the lead's ruling F1 on the review: with processes alone the last activity is only the last process
+    /// start or exit, so "Last active" would say how long the agent has been idle), or when the formatter cannot show
+    /// the time. A moment ahead of `now` is read as `now`, as the status sentences and the idle rule read one, so no
+    /// time to come is ever said (ruling F7).
     static func lastActive(_ run: AgentRun, now: Date, context: SentenceContext) -> Sentence? {
-        guard case let .known(moment) = run.lastActive else { return nil }
+        guard run.activity != .notCovered, case let .known(last) = run.lastActive else { return nil }
+        let moment = last > now ? now : last
         let formatter = context.formatter
         let stamp = formatter.timestamp(moment, now: now, context: .middleOfSentence)
         let clock = formatter.clockTime(moment)
@@ -126,11 +131,11 @@ private extension Sentence {
 
     /// An idle agent's state line: "Idle 22 min · active 1 h 35 min today", "Idle 22 min", and "at least" when the
     /// quiet is not counted from its last activity (`IdleRule`), which is the only case in which it is how long the
-    /// agent has been idle.
+    /// agent has been idle. The time active today follows `activeToday(_:since:start:_:)`.
     static func idleState(
         _ run: AgentRun,
         since: Date,
-        activeToday: Observed<Duration>,
+        activeToday: Figure<Duration>,
         now: Date,
         _ formatter: SightFormatter
     ) -> Sentence {
@@ -138,14 +143,38 @@ private extension Sentence {
             return Sentence(body: AgentStatusKey.idle.text())
         }
         let exact = run.lastActive == .known(since)
-        var active: String?
-        if case let .known(duration) = activeToday {
-            active = length(of: duration, formatter)
-        }
-        guard let active else {
+        let said = Self.activeToday(activeToday, since: since, start: run.start, formatter)
+        guard let (active, activeExact) = said else {
             return Sentence(body: (exact ? AgentRowKey.idleFor : .idleForAtLeast).text(idle))
         }
-        return Sentence(body: (exact ? AgentRowKey.idleActiveToday : .idleAtLeastActiveToday).text(idle, active))
+        let key: AgentRowKey = switch (exact, activeExact) {
+        case (true, true): .idleActiveToday
+        case (false, true): .idleAtLeastActiveToday
+        case (true, false): .idleActiveAtLeastToday
+        case (false, false): .idleAtLeastActiveAtLeastToday
+        }
+        return Sentence(body: key.text(idle, active))
+    }
+
+    /// How long an idle run was active today, as the formatter says it, and whether that is the whole of it (the
+    /// lead's ruling F6 on the review), or `nil` when it is not said: not known, worked out from other facts, under a
+    /// second, or longer than the day had gone on when the quiet began (in the formatter's calendar). It is the whole
+    /// of it only when the figure is exact and the run was seen from its start; a lower bound, or a run seen only after
+    /// it began, reads "at least".
+    static func activeToday(
+        _ figure: Figure<Duration>,
+        since: Date,
+        start: AgentRun.Start,
+        _ formatter: SightFormatter
+    ) -> (String, Bool)? {
+        guard case let .known(duration) = figure.value, figure.coverage == .exact || figure.coverage == .sampled,
+              let text = length(of: duration, formatter)
+        else { return nil }
+        let daySoFar = since.timeIntervalSince(formatter.calendar.startOfDay(for: since))
+        let seconds = Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+        guard daySoFar.isFinite, seconds <= daySoFar else { return nil }
+        guard case .began = start else { return (text, false) }
+        return (text, figure.coverage == .exact)
     }
 
     /// A length as the formatter says it, or `nil` when it is under a second or longer than `longestLength`.

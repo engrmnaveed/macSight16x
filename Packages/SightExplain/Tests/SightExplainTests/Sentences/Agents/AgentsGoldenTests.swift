@@ -23,8 +23,9 @@ struct AgentsGoldenTests {
         try Agents.run(Subjects.registered("Claude Code"))
     }
 
-    /// Cursor named by the bundled registry's entry, as the demo names it today (`DemoAttribution`). Named as observed,
-    /// as the lead's ruling Q3 asks, it reads otherwise: see the finding below.
+    /// Cursor named by the bundled registry's entry, as the demo names it (`DemoAttribution`): a subject is named by
+    /// its registry entry whenever its attribution matched that entry (the lead's ruling F4 on the review, amending
+    /// Q3).
     static func cursor() throws -> AgentRun {
         try Agents.run(
             Subjects.registered("Cursor"),
@@ -33,11 +34,10 @@ struct AgentsGoldenTests {
         )
     }
 
-    /// The lead's ruling Q3 on M2-12 says the demo names Cursor as observed, not by the registry's entry. The bundled
-    /// registry lists Cursor as an app, and the name rules mark an observed name that reads as a registry entry it is
-    /// not, so Cursor's row then reads "A program named Cursor" where B6 has "Cursor". Which way the demo names it is
-    /// the sample day's (A1, A3) and the lead's to settle; the words here only follow the name rules.
-    @Test func `finding: Cursor named as observed reads as a program named Cursor beside the registry`() throws {
+    /// The lead's ruling F4 on the review: an observed name that merely equals a registry entry's name stays marked,
+    /// and the marking is never relaxed. The bundled registry lists Cursor, so a program that only calls itself Cursor
+    /// reads "A program named Cursor"; with no registry read, nothing marks it.
+    @Test func `an observed name equal to a registry entry's stays marked (ruling F4)`() throws {
         let observed = try Agents.run(Agents.observed("Cursor"))
         #expect(Sentence.agentName(observed, context: AgentsWords.context).text == "A program named Cursor")
         let withoutRegistry = SentenceContext(
@@ -53,17 +53,19 @@ struct AgentsGoldenTests {
             Subjects.registered("Codex"),
             project: .named(ObservedString("infra-scripts"), parent: nil),
             start: .began(SampleTime.at(8, 5)),
-            activity: .idle(since: SampleTime.at(9, 40), activeToday: .known(.seconds(95 * 60))),
+            activity: .idle(since: SampleTime.at(9, 40), activeToday: Agents.exact(.seconds(95 * 60))),
             lastActive: .known(SampleTime.at(9, 40))
         )
     }
 
+    /// OpenClaw, idle since its 03:10 check, which the sample day's connections at 03:10 make its last activity: "Last
+    /// active" is said only when idleness is covered (the lead's ruling F1 on the review).
     static func openClaw() throws -> AgentRun {
         try Agents.run(
             Agents.observed("OpenClaw", kind: .bot),
             project: .none,
             start: .began(now.addingTimeInterval(-(19 * 86400 + 5 * 3600))),
-            activity: .notCovered,
+            activity: .idle(since: SampleTime.at(3, 10), activeToday: Agents.notKnown(Duration.self)),
             lastActive: .known(SampleTime.at(3, 10)),
             exposure: .known(.anyDeviceOnYourNetwork)
         )
@@ -108,7 +110,11 @@ struct AgentsGoldenTests {
         for ((run, words), totals) in zip(rows, totals) {
             try Self.expect(Sentence.agentName(run, context: context), words[0])
             try Self.expect(Sentence.agentState(run, now: Self.now, context: context), words[1])
-            try Self.expect(Sentence.agentProject(run, context: context), words[2])
+            // The plain reading always quotes a project (the lead's ruling F5 on the review); the styled one is B6's.
+            let project = Sentence.agentProject(run, context: context)
+            #expect(project.reading(.styled).text == words[2])
+            #expect(project.reading(.plain).text == "\u{201C}\(words[2])\u{201D}")
+            #expect(try Frames.draws(words[2], in: Self.listFrame))
             try Self.expect(Sentence.serviceTotals(totals, context: context), words[3])
             #expect(Sentence.agentReach(run) == nil)
         }
@@ -213,10 +219,36 @@ struct AgentsGoldenTests {
         #expect(words.count == 4)
         let notice = AgentsNotice.possibleAgentsNeedNetworkVisibility
         try Self.expect(notice.heading, words[0], frame: Self.statesFrame)
-        try Self.expect(notice.detail, words[1], frame: Self.statesFrame)
         try Self.expect(notice.caption, words[3], frame: Self.statesFrame)
         // "Turn on" (words[2]) is a button, the view's, drawn only when it has something to do.
         #expect(words[2] == "Turn on")
+    }
+
+    /// The lead's re-ruling of Q7 (F3 on the review): once recognized agents show without network visibility, F3's
+    /// detail misstates how Sight finds agents; the detail speaks of possible agents only.
+    @Test func `departure: the F3 unavailable detail speaks of possible agents (Q7 re-ruled)`() throws {
+        let frameWords = try Self.guide("Unavailable")[1]
+        #expect(try Frames.draws(frameWords, in: Self.statesFrame))
+        let words = "Sight finds possible agents by seeing which programs talk to model providers. "
+            + "Turn on network visibility to see them."
+        for kind in SentenceReading.Kind.allCases {
+            #expect(AgentsNotice.possibleAgentsNeedNetworkVisibility.detail?.reading(kind).text == words)
+        }
+        #expect(try !Frames.draws(words, in: Self.statesFrame))
+    }
+
+    /// The lead's ruling F3 on the review: a notice says where it stands. In place of the rows only when there is
+    /// nothing to list; when recognized agents are listed, the possible agents' notice is a line under the list.
+    @Test func `a notice stands in place of the rows only when there is nothing to list`() {
+        #expect(AgentsNotice.possibleAgentsNeedNetworkVisibility.placement(listsRows: true) == .underTheRows)
+        #expect(AgentsNotice.possibleAgentsNeedNetworkVisibility.placement(listsRows: false) == .inPlaceOfRows)
+        #expect(AgentsNotice.registryRefused.placement(listsRows: true) == .underTheRows)
+        #expect(AgentsNotice.registryRefused.placement(listsRows: false) == .inPlaceOfRows)
+        // "No agents found." and "Agents aren't visible yet." are for a page with nothing to list, and only then.
+        for notice in [AgentsNotice.empty, .notVisibleYet] {
+            #expect(notice.placement(listsRows: false) == .inPlaceOfRows)
+            #expect(notice.placement(listsRows: true) == nil)
+        }
     }
 
     /// The lead's ruling Q7 on M2-12: the frame's reason is wrong for sessions, which need no network visibility.
@@ -250,7 +282,7 @@ struct AgentsGoldenTests {
             let since = Self.now.addingTimeInterval(TimeInterval(-minutes * 60))
             let idle = try Agents.run(
                 claude,
-                activity: .idle(since: since, activeToday: .unknown(.notReported)),
+                activity: .idle(since: since, activeToday: Agents.notKnown(Duration.self)),
                 lastActive: .known(since)
             )
             let words = minutes == 125 ? "Idle 2 h 5 min" : "Idle \(minutes) min"

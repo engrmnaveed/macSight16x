@@ -8,8 +8,9 @@ import SightNet
 import Testing
 
 // What the Agents list's tests build from: the copy guide's sample day (§8) at 10:02, as B6, C5 and F3 draw it. Claude
-// Code and Codex are the bundled registry's entries; Cursor, OpenClaw and aider are names as observed (the lead's
-// rulings Q3 and Q4 on M2-12). No team, signing identifier, path or registry key is written here (hard rule 8).
+// Code, Codex and Cursor are the bundled registry's entries, since a subject is named by the entry its attribution
+// matched (the lead's ruling F4 on the review); OpenClaw and aider are names as observed (ruling Q4 on M2-12). No team,
+// signing identifier, path or registry key is written here (hard rule 8).
 
 /// Agents and bots as the Agents list has them.
 enum Agents {

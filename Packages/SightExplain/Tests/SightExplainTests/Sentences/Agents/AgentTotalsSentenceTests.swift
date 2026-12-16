@@ -86,6 +86,9 @@ struct AgentTotalsSentenceTests {
         #expect(try Self.apps(sampled, online: five, totals: all).title == "Apps")
         #expect(try Self.apps(unknown, online: five, totals: all).title == "Apps")
         #expect(try Self.apps(twelve, online: unknown, totals: all).line == "17 services · sent 5.2 MB")
+        // A lower bound from sampling is not said (the lead's ruling F8 on the review).
+        let sampledOnline = try Figure<Int>(.known(5), coverage: .sampled)
+        #expect(try Self.apps(twelve, online: sampledOnline, totals: all).line == "17 services · sent 5.2 MB")
         let noServices = try ServiceTotals(services: unknown, newServices: Self.count(0), sent: Self.bytes(5_200_000))
         #expect(try Self.apps(twelve, online: five, totals: noServices).line == "5 online now · sent 5.2 MB")
         #expect(try Self.apps(twelve, online: unknown, totals: noServices).line == "Sent 5.2 MB")

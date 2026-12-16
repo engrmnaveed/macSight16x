@@ -1,20 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// What the Agents list says in place of its rows (F3), each with a heading and the lines under it.
+/// What the Agents list says of its state (F3), each with a heading and the lines under it, and where it stands.
 ///
 /// The frame's Unavailable state gives the wrong reason for sessions, which come from the process stream and the
-/// registry and need nothing from network visibility (the lead's ruling Q7 on M2-12): its words are kept only for
-/// finding possible agents, which needs the names of model providers. The offline banner is the one every view shares,
-/// and the loading state has no words.
+/// registry and need nothing from network visibility (the lead's ruling Q7 on M2-12): its heading and caption are kept
+/// only for finding possible agents, which needs the names of model providers, and its detail says so (the lead's
+/// re-ruling of Q7, F3 on the review). A notice stands in place of the rows only when the page has nothing to list;
+/// the page maker asks each notice where it stands (`placement(listsRows:)`) by what it has. The offline banner is the
+/// one every view shares, and the loading state has no words.
 public enum AgentsNotice: Sendable, Hashable, CaseIterable {
-    /// No agent or bot has run (F3, Empty).
+    /// No agent or bot has run (F3, Empty): only on a page with nothing to list.
     case empty
-    /// Sight reads no sessions yet: before the app is given a source of them (Q7).
+    /// Sight reads no sessions yet, before the app is given a source of them (Q7): only on a page with nothing to list.
     case notVisibleYet
     /// The list of agents and bots could not be read, so Sight recognizes none (Q7; decision #49 f and g).
     case registryRefused
-    /// Possible agents cannot be found while network visibility is off (F3, Unavailable; Q7).
+    /// Possible agents cannot be found while network visibility is off (F3, Unavailable; Q7 re-ruled): a line under
+    /// the list when recognized agents are listed, in place of the rows when there is nothing to list.
     case possibleAgentsNeedNetworkVisibility
+
+    /// Where a notice stands on the page.
+    public enum Placement: Sendable, Hashable, CaseIterable {
+        /// In place of the rows: the page has nothing to list.
+        case inPlaceOfRows
+        /// A line under the rows the page lists.
+        case underTheRows
+    }
+
+    /// Where the notice stands on a page that lists rows (`listsRows`) or lists none, or `nil` where it is not said:
+    /// "No agents found." and "Agents aren't visible yet." only on a page with nothing to list, the others in place of
+    /// the rows there and under them otherwise.
+    public func placement(listsRows: Bool) -> Placement? {
+        switch (self, listsRows) {
+        case (_, false): .inPlaceOfRows
+        case (.empty, true), (.notVisibleYet, true): nil
+        case (.registryRefused, true), (.possibleAgentsNeedNetworkVisibility, true): .underTheRows
+        }
+    }
 
     /// The notice's first line.
     public var heading: Sentence {
@@ -31,7 +53,7 @@ public enum AgentsNotice: Sendable, Hashable, CaseIterable {
     public var detail: Sentence? {
         switch self {
         case .empty: Sentence(body: AgentsNoticeKey.whenYouRunOne.text())
-        case .possibleAgentsNeedNetworkVisibility: Sentence(body: AgentsNoticeKey.findsAgentsByTheirProviders.text())
+        case .possibleAgentsNeedNetworkVisibility: Sentence(body: AgentsNoticeKey.findsPossibleAgents.text())
         case .notVisibleYet, .registryRefused: nil
         }
     }
