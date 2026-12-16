@@ -11,24 +11,23 @@ import Testing
 extension LiveForkWatchTests {
     @Test func `an exit while the source is suspended comes once the notices are taken, and ends the source`(
     ) async throws {
-        let shell = try ChildProcess("/bin/sh", ["-c", "read x; /usr/bin/true; read y; exit 0"])
-        defer { shell.stop() }
-        try await Task.sleep(for: .milliseconds(100))
-        guard let key = Self.key(shell.pid) else {
-            Issue.record("The shell could not be read")
+        guard let (shell, key) = try await Self.readyShell("read x; /usr/bin/true; read y; exit 0") else {
+            Issue.record("The shell did not start")
             return
         }
+        defer { shell.stop() }
         let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
         guard watch.watch(key).failure == nil else {
             Issue.record("The shell could not be watched")
             return
         }
         shell.send("go")
-        try await Task.sleep(for: .milliseconds(300))
+        await expectQuietly(eventually { watch.eventsHandled >= 1 }, "the fork gave an event")
         expectQuietly(watch.eventsHandled == 1, "the fork gave one event, and the source is suspended")
         // The shell exits while its source is suspended.
         shell.send("bye")
         await expectQuietly(shell.waitUntilExitedNotReaped(), "the shell exited")
+        // Time for a source that was not suspended to hand the watch the exit's event.
         try await Task.sleep(for: .milliseconds(300))
         expectQuietly(watch.eventsHandled == 1, "nothing came while the source was suspended")
         expectQuietly(watch.watchedCount == 1, "the source is still there")
@@ -40,13 +39,11 @@ extension LiveForkWatchTests {
     }
 
     @Test func `a watch let go while one of its sources is suspended releases it safely`() async throws {
-        let shell = try ChildProcess("/bin/sh", ["-c", "read x; /usr/bin/true; read y"])
-        defer { shell.stop() }
-        try await Task.sleep(for: .milliseconds(100))
-        guard let key = Self.key(shell.pid) else {
-            Issue.record("The shell could not be read")
+        guard let (shell, key) = try await Self.readyShell("read x; /usr/bin/true; read y") else {
+            Issue.record("The shell did not start")
             return
         }
+        defer { shell.stop() }
         do {
             let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
             guard watch.watch(key).failure == nil else {
@@ -54,7 +51,7 @@ extension LiveForkWatchTests {
                 return
             }
             shell.send("go")
-            try await Task.sleep(for: .milliseconds(300))
+            await expectQuietly(eventually { watch.eventsHandled >= 1 }, "the fork gave an event")
             expectQuietly(watch.eventsHandled == 1, "the fork gave one event, and the source is suspended")
         }
         // Releasing a suspended source would end the test process: reaching this line is the check.
