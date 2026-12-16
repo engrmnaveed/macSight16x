@@ -16,7 +16,7 @@ public struct WindowPlace: Sendable, Hashable {
     }
 }
 
-/// A way into the main window from somewhere else in the app (docs/engineering/views.md §7.2).
+/// A way into the main window from somewhere else in the app (docs/engineering/views.md §7.10).
 ///
 /// Each is one command a person gives, and `place(from:sections:)` says where it leaves the window, so the rule is
 /// tested without a window. Opening the window never makes a second one: a command given while it is open moves it.

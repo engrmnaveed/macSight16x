@@ -210,7 +210,7 @@ A name read from the system (a volume, an interface, later a process) is shown w
 | CPU no listed process accounts for | "Not in this list" with a percentage, and the help tag "Some processes can't be measured, and some start and end between updates." It names no owner |
 | A7e, while charging | "Until full", where discharging reads "Time left" (A7e) |
 | A7c, the public address | "Hidden until you ask" and "Show" (A7c); if the lookup fails, "Lookup failed" with "Try again" |
-| In Glance | "Back" (Command-[) returns from a dropdown to Glance; "Open System" opens the System section, once it exists (M1-13) |
+| In Glance | "Back" (Command-[) returns from a dropdown to Glance; "Open System", in the footer of a dropdown, opens the main window at System: at its CPU detail from the CPU dropdown, at its overview from the others (M1-13; the footer shows once the dropdowns are swapped into Glance, M1-12's second part) |
 | Energy, in A7e and System's top users | "Power", in watts. Never "Energy impact", Activity Monitor's own score, which has no unit and no documented formula (`../decisions.md` #58) |
 
 VoiceOver reads each of these as one element, its label and then its value, in these words (A7; examples from the sample data). A value that is not read yet, unavailable, without a reading or cannot be right reads as in "A vital without a value" above.
@@ -275,7 +275,7 @@ VoiceOver reads each of these as one element, its label and then its value, in t
 | Where | Words |
 |---|---|
 | The item's menu | The demo mode line above (in demo mode only), then "Open 16x Sight", which opens the main window, then "Quit 16x Sight" |
-| The item, for VoiceOver | "16x Sight, vitals only" (A5), or "16x Sight, demo mode"; its two actions, "Show menu" and "Quit 16x Sight". The meter's rows are not read aloud yet |
+| The item, for VoiceOver | "16x Sight, vitals only" (A5), or "16x Sight, demo mode"; its three actions, "Show menu", "Open 16x Sight" and "Quit 16x Sight" (**proposal**: the action "Open 16x Sight" is new in the same words as the menu item). The meter's rows are not read aloud yet |
 | Glance's footer | "Open 16x Sight" |
 | The window's sidebar | Named "Sections"; each row reads its section's name ("System, selected") |
 | The depth dial | Named "Depth"; its segments "Glance", "Detail" and "Inspect", with artboard 00's help tags: "Glance. Sentences.", "Detail. Rows.", "Inspect. The instrument." |
