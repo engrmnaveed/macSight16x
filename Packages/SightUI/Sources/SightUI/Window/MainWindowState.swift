@@ -60,6 +60,23 @@ public final class MainWindowState {
         systemRoute = .overview
     }
 
+    // MARK: Entry points
+
+    /// Where the window is: the section shown and System's page.
+    public var place: WindowPlace {
+        WindowPlace(section: section, systemRoute: systemRoute)
+    }
+
+    /// Takes a command from outside the window (Glance's "Open 16x Sight" and "Open System", the status item's menu)
+    /// and moves the window to where it leads (`WindowEntry.place(from:sections:)`). Giving the same command again
+    /// changes nothing.
+    public func open(_ entry: WindowEntry) {
+        let target = entry.place(from: place, sections: sections)
+        guard sections.contains(target.section) else { return }
+        section = target.section
+        systemRoute = target.systemRoute
+    }
+
     // MARK: Depth
 
     /// The current section's depth.
@@ -99,7 +116,7 @@ public final class MainWindowState {
 
     // MARK: System's route
 
-    /// Shows the CPU detail (B17), from the CPU panel or from Glance's "Open System".
+    /// Shows the CPU detail (B17), from the CPU panel; Glance's "Open System" goes there through `open(_:)`.
     public func showCPUDetail() {
         guard sections.contains(.system) else { return }
         section = .system

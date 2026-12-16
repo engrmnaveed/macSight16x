@@ -39,12 +39,18 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
         button.sendAction(on: [.leftMouseDown, .rightMouseDown])
         // The label until the first picture comes with its own: the same words.
         button.setAccessibilityLabel(GlanceStatusText.statusItemLabel(isDemo: showsDemoData))
-        // VoiceOver and keyboard users reach the menu's two things without a right-click (a lead's ruling on M1-10).
+        // VoiceOver and keyboard users reach the menu's things without a right-click (a lead's ruling on M1-10), and
+        // "Open 16x Sight" directly (M1-13).
         button.setAccessibilityCustomActions([
             NSAccessibilityCustomAction(
                 name: StatusItemText.showMenu,
                 target: self,
                 selector: #selector(showMenuForAccessibility)
+            ),
+            NSAccessibilityCustomAction(
+                name: StatusItemText.openApp,
+                target: self,
+                selector: #selector(openAppForAccessibility)
             ),
             NSAccessibilityCustomAction(
                 name: StatusItemText.quit,
@@ -127,6 +133,12 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
     @objc private func showMenuForAccessibility() -> Bool {
         // After the action has returned, so VoiceOver is not left waiting while the menu is open.
         Task { @MainActor in self.showMenu() }
+        return true
+    }
+
+    @objc private func openAppForAccessibility() -> Bool {
+        // After the action has returned, so VoiceOver is not left waiting while the window opens.
+        Task { @MainActor in self.onOpenApp?() }
         return true
     }
 
