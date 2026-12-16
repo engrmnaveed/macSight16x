@@ -183,6 +183,7 @@ struct AgentsEntries: View {
             .padding(.trailing, SightSpacing.space3)
             .frame(maxWidth: .infinity, minHeight: SightSize.sizeRowCompact)
             .frameProbe("others.\(place).entry.\(offset)")
+            .help(Text(verbatim: AgentsSpoken.help(entry)))
             .accessibilityElement(children: .ignore)
             .spoken(AgentsSpoken.entry(entry))
         }

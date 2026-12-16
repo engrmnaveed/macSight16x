@@ -57,6 +57,36 @@ struct AgentsSpokenTests {
         #expect(AgentsSpoken.row(hostile, showsScope: false).label == "“Working for 1 min”, Always on · 19 days")
     }
 
+    /// A cut name can be the only thing that tells two rows apart: the help tag of a row (and of an app's entry) is the
+    /// whole plain reading of its name and project, never the styled one, the same words VoiceOver gets, as Activity's
+    /// cut Host has (the lead's close-out, P3). The view gives it as `Text(verbatim:)`, which the source scan holds.
+    @Test func `a row's help tag is its names whole, and tells two cut names apart`() {
+        func row(_ name: String, project: String? = nil, kind: AgentRow.Kind = .agent) -> AgentRow {
+            AgentRow(
+                id: AgentRow.Identity(1),
+                kind: kind,
+                name: AgentsSamples.name(name),
+                project: project.map(AgentsSamples.name)
+            )
+        }
+        let second = AgentsSpoken.help(row("acme-platform-billing-service-v2", project: "storefront-web"))
+        let third = AgentsSpoken.help(row("acme-platform-billing-service-v3", project: "storefront-web"))
+        #expect(second == "acme-platform-billing-service-v2, storefront-web")
+        #expect(third == "acme-platform-billing-service-v3, storefront-web" && second != third)
+        let alone = AgentsSpoken.help(row("acme-platform-billing-service-v2"))
+        #expect(alone == "acme-platform-billing-service-v2")
+        let quoted = AgentRow(
+            id: AgentRow.Identity(2),
+            kind: .bot,
+            name: AgentWords(name: "Idle 3 h", spoken: "“Idle 3 h”"),
+            project: AgentWords(name: "Zed Bob", spoken: "“Zed Bob”")
+        )
+        #expect(AgentsSpoken.help(quoted) == "“Idle 3 h”, “Zed Bob”", "the plain reading, which quotes a name")
+        #expect(AgentsSpoken.help(Samples.aider) == "aider")
+        let entry = Samples.entry(1, "Safari", "8 connections · sent 2.0 MB")
+        #expect(AgentsSpoken.help(entry) == "Safari")
+    }
+
     @Test func `a possible agent reads its name, its chip's word and what Sight saw, and nothing of an agent`() {
         #expect(AgentsSpoken.possibleAgent(Samples.aider).label
             == "aider, Possible agent, Talks to a model provider and runs other tools.")
