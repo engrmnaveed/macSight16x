@@ -55,14 +55,28 @@ struct FilterSnapshot: ReportRecord {
     var newFlowCalls = NewFlowCallStats()
     var usage = UsageRecord()
     var sandbox: [SandboxProbeResult] = []
+    /// Calls of the four data callbacks, all together: zero unless a data mode watched a flow.
     var dataCallbacks: UInt64 = 0
+    /// The data mode in force when the snapshot was taken, its scope, and the milliseconds it had left; and the modes
+    /// the host set since the filter started (piece E1).
+    var dataMode = DataMode.off
+    var dataScope = DataScope.labPort
+    var dataModeMsLeft: UInt64 = 0
+    var modesSet: UInt64 = 0
+    /// The data callbacks' counts, the bytes they were shown by the flow's bucket at flow time (one count per bucket in
+    /// the order of `PathBucket.allCases`, then the flows whose bucket was not known at flow time), and their time,
+    /// from the callback's start to its counts.
+    var data = DataCallbackStats()
+    var dataInboundBytesByBucket = BucketTotals().record
+    var dataOutboundBytesByBucket = BucketTotals().record
+    var dataCallbackNs = HistogramRecord()
     var counterResets: UInt64 = 0
 }
 
 extension FilterSnapshot {
     /// Copies the hot path's counts. Called under the filter's `state` lock: it copies fixed fields and allocates the
-    /// arrays of two histograms, and reads nothing of the flow table, the flow-time cache or its queue but their
-    /// numbers.
+    /// arrays of three histograms and of two counts by bucket, and reads nothing of the flow table, the flow-time cache
+    /// or its queue but their numbers.
     mutating func fill(from state: FilterState) {
         firstFlow = state.firstFlow
         scenario = state.scenario
@@ -75,7 +89,20 @@ extension FilterSnapshot {
         flowTime = state.hot.report
         newFlowCalls = state.calls
         dataCallbacks = state.dataCallbacks
+        data = state.data
+        dataInboundBytesByBucket = state.dataInboundByBucket.record
+        dataOutboundBytesByBucket = state.dataOutboundByBucket.record
+        dataCallbackNs = state.dataCallbackNs.record
         counterResets = state.counterResets
+    }
+
+    /// Copies the data mode in force at `now`, on the continuous clock, and how long it has left.
+    mutating func fill(from modes: ModeState, now: UInt64) {
+        let inForce = modes.current(now: now)
+        dataMode = inForce.mode
+        dataScope = inForce.scope
+        dataModeMsLeft = modes.remaining(now: now) / 1_000_000
+        modesSet = modes.accepted
     }
 
     /// Copies the background identifier's and the background reader's counts.

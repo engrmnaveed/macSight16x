@@ -287,6 +287,34 @@ struct ShortNameOutcomes: ReportRecord {
     var otherError: UInt64 = 0
 }
 
+/// The data callbacks' work in a data mode (piece E1): their calls, the answers they gave, and the bytes they were
+/// shown, by the remote port's class. No byte is read: a chunk is counted by its length. The bytes by bucket are in
+/// `FilterSnapshot.dataInboundBytesByBucket` and `dataOutboundBytesByBucket`.
+struct DataCallbackStats: ReportRecord {
+    /// New flows given a data verdict (`WatchVerdict.watchData`); every other new flow was allowed outright.
+    var newFlowsWatched: UInt64 = 0
+    var inboundCalls: UInt64 = 0
+    var outboundCalls: UInt64 = 0
+    var inboundCompleteCalls: UInt64 = 0
+    var outboundCompleteCalls: UInt64 = 0
+    /// Calls of the first two for a flow the table did not hold (it found the table full): its port class and bucket
+    /// are not known, so its chunk's bytes are in the totals alone, and the rest of the flow is allowed.
+    var flowNotHeld: UInt64 = 0
+    /// Chunks passed whole, with the next bytes asked for (`DataStep.passAll`).
+    var passedAll: UInt64 = 0
+    /// Answers that allowed the rest of a flow (`DataStep.allowRest`): every complete callback's, and a chunk's when
+    /// the mode in force no longer watched it.
+    var allowedRest: UInt64 = 0
+    /// The longest chunk the filter was shown, in bytes.
+    var largestChunk: UInt64 = 0
+    /// Every byte the filter was shown, each way.
+    var inboundBytes: UInt64 = 0
+    var outboundBytes: UInt64 = 0
+    /// The bytes of the flows the table held, by the remote port's class.
+    var inboundBytesByPort = PortClassCounts()
+    var outboundBytesByPort = PortClassCounts()
+}
+
 /// How many calls of `handleNewFlow` ran at once (ruling D8).
 struct NewFlowCallStats: ReportRecord {
     /// The most calls running at the same moment, this one counted. 1 means the calls never overlapped.

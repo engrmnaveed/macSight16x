@@ -17,10 +17,13 @@ protocol ReportEnum: Codable, Sendable, Equatable, CaseIterable, RawRepresentabl
 ///
 /// 2: identification at flow time (`FilterSnapshot.flowTime`) and the background reader (`queuedRead` and its
 /// histograms), the calls of `handleNewFlow` running at once, the `mDNSResponderHelper` bucket, and each bucket's
-/// distinct processes and path shapes; no start is read at flow time, so format 1's start counts are gone. A host and
-/// a filter of different versions cannot read each other's reports: build and install them together.
+/// distinct processes and path shapes; no start is read at flow time, so format 1's start counts are gone.
+///
+/// 3: the data modes (the mode in force, its scope and the time it has left, the modes set), the data callbacks'
+/// counts, bytes by port class and by bucket, and time, and the settings applied again at the host's request. A host
+/// and a filter of different versions cannot read each other's reports: build and install them together.
 enum ReportFormat {
-    static let version = 2
+    static let version = 3
 }
 
 /// One moment, on three clocks.

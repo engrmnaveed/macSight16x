@@ -27,6 +27,8 @@ struct ReportSchemaTests {
             NameLength.allCases.map(\.rawValue),
             LabName.allCases.map(\.rawValue),
             ShortName.allCases.map(\.rawValue),
+            DataMode.allCases.map(\.rawValue),
+            DataScope.allCases.map(\.rawValue),
         ].joined()
     )
 
@@ -42,13 +44,23 @@ struct ReportSchemaTests {
 
     @Test func `a snapshot filled from a working filter state passes the same walk`() {
         var state = FilterState(tableBits: 8, batchCapacity: 64)
-        state.recordNewFlow(Samples.flow(), began: uptimeNanoseconds())
+        state.recordNewFlow(Samples.flow(port: .lab), began: uptimeNanoseconds(), watched: true)
+        let mode = ModeInForce(mode: .both256KiB, scope: .labPort)
+        _ = state.recordData(.inbound, key: Samples.flow().key, shown: 40, mode: mode, began: uptimeNanoseconds())
+        var modes = ModeState()
+        let set = modes.set(.both256KiB, scope: .labPort, now: 1000)
         var identification = IdentificationState(batchCapacity: 64, cacheCapacity: 8)
         swap(&state.batch, &identification.spare)
         identification.identifySpare()
         var snapshot = Samples.snapshot
         snapshot.fill(from: state)
         snapshot.fill(from: identification)
+        snapshot.fill(from: modes, now: 2000)
+        #expect(set)
+        #expect(snapshot.dataMode == .both256KiB)
+        #expect(snapshot.dataModeMsLeft == (ModeState.lifetimeNs - 1000) / 1_000_000)
+        #expect(snapshot.data.inboundBytesByPort.lab == 40)
+        #expect(snapshot.dataInboundBytesByBucket.count == PathBucket.allCases.count + 1)
         let problems = SchemaWalker.problems(in: snapshot, named: "FilterSnapshot")
         #expect(problems.isEmpty, "\(problems)")
     }

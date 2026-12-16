@@ -29,6 +29,9 @@ enum Samples {
         snapshot.newFlowWithMissNs = histogram.record
         snapshot.pathReadNs = histogram.record
         snapshot.flowToReadNs = histogram.record
+        snapshot.dataCallbackNs = histogram.record
+        snapshot.dataMode = .outbound256KiB
+        snapshot.dataScope = .allFlows
         snapshot.sandbox = [SandboxProbeResult(location: .appGroup)]
         return snapshot
     }

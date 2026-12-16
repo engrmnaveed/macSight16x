@@ -17,15 +17,21 @@ struct StartFacts: Sendable {
 
 /// The filter's state and its work off the hot path, shared by the provider, the timers and the XPC service.
 ///
-/// Four locks, nested only in one order (identification, then the path buffer's, then state):
-/// - `state` is the only lock the hot path takes. Every holder of it only copies or adds numbers and makes no system
-///   call, except a snapshot, which allocates the arrays of two histograms while it holds it;
+/// Five locks, nested only in one order (identification, then the path buffer's, then state); `modes` is never held
+/// with another:
+/// - `state` is the lock the hot path counts under. Every holder of it only copies or adds numbers and makes no system
+///   call, except a snapshot, which allocates the arrays of three histograms and of two counts by bucket while it
+///   holds it;
+/// - `modes` holds the data mode the host set. The hot path takes it once per new flow and per data callback, to read
+///   the mode in force; the XPC service, to set one; a snapshot, to copy it. Each holder reads or writes a few numbers;
 /// - `pathBuffer` guards the one path buffer, and is held across the background reader's process reads. Only the
 ///   reader takes it, on `queue`, so it is never waited for;
 /// - `identification` is held by the background reader and the pass once a second, and by snapshots and resets;
 /// - `start` holds what the start learned.
 final class FilterCore: Sendable {
     private let state = Mutex(FilterState())
+    /// The data mode, in memory only: a filter that starts again starts with none (ruling L-4).
+    private let modes = Mutex(ModeState())
     /// The one path buffer, made here, once, when the filter starts (ruling C2), and used by the background reader
     /// alone (ruling G3).
     private let pathBuffer = Mutex(PathBuffer())
@@ -56,16 +62,33 @@ final class FilterCore: Sendable {
     }
 
     /// Counts a new flow. Called from `handleNewFlow`: one lock, held for a few hundred instructions at most.
-    func recordNewFlow(_ flow: NewFlow, inFlight: Int, began: UInt64) {
-        state.withLock { $0.recordNewFlow(flow, inFlight: inFlight, began: began) }
+    func recordNewFlow(_ flow: NewFlow, inFlight: Int, began: UInt64, watched: Bool) {
+        state.withLock { $0.recordNewFlow(flow, inFlight: inFlight, began: began, watched: watched) }
     }
 
     func recordReport(_ report: ReportFacts) {
         state.withLock { $0.recordReport(report) }
     }
 
-    func countDataCallback() {
-        state.withLock { $0.dataCallbacks &+= 1 }
+    /// The data mode in force now. Called from `handleNewFlow` and the data callbacks: the continuous clock, then the
+    /// `modes` lock, held to compare two numbers.
+    func modeNow() -> ModeInForce {
+        let now = continuousNanoseconds()
+        return modes.withLock { $0.current(now: now) }
+    }
+
+    /// Counts a data callback's call and gives its answer in the mode in force (`FilterState.recordData`). Called from
+    /// the data callbacks, with the flow's key and the chunk's length, never a byte of its data: the `modes` lock, then
+    /// the `state` lock once.
+    func recordData(_ callback: DataCallback, key: FlowKey, shown: Int, began: UInt64) -> DataStep {
+        let mode = modeNow()
+        return state.withLock { $0.recordData(callback, key: key, shown: shown, mode: mode, began: began) }
+    }
+
+    /// Sets a data mode for ten minutes from now, or ends one with `off`. Called from the XPC service.
+    func setMode(_ mode: DataMode, scope: DataScope) -> Bool {
+        let now = continuousNanoseconds()
+        return modes.withLock { $0.set(mode, scope: scope, now: now) }
     }
 
     // MARK: Off the hot path
@@ -151,6 +174,8 @@ final class FilterCore: Sendable {
         snapshot.sandbox = facts.sandbox
         state.withLock { snapshot.fill(from: $0) }
         identification.withLock { snapshot.fill(from: $0) }
+        let now = continuousNanoseconds()
+        modes.withLock { snapshot.fill(from: $0, now: now) }
         snapshot.taken = ClockReading.now()
         return try? JSONEncoder().encode(snapshot)
     }
