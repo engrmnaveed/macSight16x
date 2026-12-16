@@ -169,7 +169,11 @@ struct BucketCounters: ReportRecord {
     var outboundUDPWithName: UInt64 = 0
     var outboundWithIPLiteral: UInt64 = 0
     var loopback: UInt64 = 0
+    /// Flows by remote port class, of any transport.
     var ports = PortClassCounts()
+    /// The UDP flows among them, by remote port class (piece E2): with `ports`, the share of the flows to port 443 that
+    /// are UDP, QUIC's, is `udpPorts.https` over `ports.https`. No byte of a flow is read for it.
+    var udpPorts = PortClassCounts()
     /// When the flow's process was not the app, the bucket of that process: one count per bucket, in the order of
     /// `PathBucket.allCases`.
     var viaProcessBucket: [UInt64] = Array(repeating: 0, count: PathBucket.allCases.count)

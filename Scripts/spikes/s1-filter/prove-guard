@@ -95,7 +95,7 @@ RULES = "Filter/FilterRules.swift"
 MANIFEST = "Package.swift"
 # The end of handleNewFlow's branch that allows a flow outright (the other branch, in a data mode, returns its verdict
 # too, so the line that counts the flow makes the text stand once).
-ALLOW_RECORD = "            core.recordNewFlow(facts, inFlight: inFlight, began: began, watched: false)\n"
+ALLOW_RECORD = "            core.recordNewFlow(facts, inFlight: inFlight, began: began, watched: nil)\n"
 RETURN = ALLOW_RECORD + "            return verdict\n"
 SETTINGS = "        return NEFilterSettings(rules: loopback(), defaultAction: .filterData)\n"
 HEADER = "// SPDX-License-Identifier: Apache-2.0\n\n"

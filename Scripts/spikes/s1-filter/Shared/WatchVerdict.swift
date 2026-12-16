@@ -21,10 +21,10 @@ enum WatchVerdict: Sendable, Equatable {
 /// only adds watching its data.
 enum WatchRule {
     /// The verdict for a new flow in the mode in force. A pure function of the two: the facts are taken so that the
-    /// mode's scope can see the flow's port, and so that a test can show that no fact makes the answer anything but a
-    /// way to let the flow go.
+    /// mode and its scope can see the flow's port and transport, and so that a test can show that no fact makes the
+    /// answer anything but a way to let the flow go.
     static func verdict(for flow: NewFlow, in mode: ModeInForce) -> WatchVerdict {
-        guard let plan = mode.plan(for: flow.port) else {
+        guard let plan = mode.plan(for: flow.port, transport: flow.transport) else {
             return .allow
         }
         return .watchData(plan)
@@ -36,8 +36,8 @@ enum WatchRule {
 enum DataStep: Sendable, Equatable {
     /// Pass every byte shown, and show the filter the next `peek` bytes.
     case passAll(peek: PeekSize)
-    /// Allow the rest of the flow, and watch it no more: the answer of the complete callbacks, and of a chunk that the
-    /// mode in force no longer watches.
+    /// Allow the rest of the flow, and watch it no more: the answer of the complete callbacks, of a chunk that the
+    /// mode in force no longer watches, and of the first outbound chunk of a flow watched for that chunk alone.
     case allowRest
 }
 

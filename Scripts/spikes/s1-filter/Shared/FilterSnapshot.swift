@@ -76,13 +76,21 @@ struct FilterSnapshot: ReportRecord {
     var dataInboundBytesByBucket = BucketTotals().record
     var dataOutboundBytesByBucket = BucketTotals().record
     var dataCallbackNs = HistogramRecord()
+    /// The first-bytes mode's counts (piece E2): one record per bucket in the order of `PathBucket.allCases`, then the
+    /// flows whose bucket was not known at flow time.
+    var firstBytes = FirstChunkTotals().report
+    /// The inbound chunks and bytes of the flows to port 53 and 853 (ruling D5), in the same order.
+    var dnsInboundByBucket = DNSInboundTotals().report
+    /// The flows to the lab's port since the last reset, one row each, at most 32, and those that found no row.
+    var labFlows: [LabFlowRow] = []
+    var labFlowsNotKept: UInt64 = 0
     var counterResets: UInt64 = 0
 }
 
 /// What a snapshot copies of the hot path's state while it holds the `state` lock, which the hot path and the data
-/// callbacks take: fixed fields only, with the histograms and the counts by bucket held inline, so that the copy
-/// allocates nothing. The report's arrays are built from it after the lock is let go (`FilterSnapshot.fill`). A test
-/// holds it to a type with no reference in it, whose copy is a plain copy of its bytes.
+/// callbacks take: fixed fields only, with the histograms, the counts by bucket and the lab's rows held inline, so that
+/// the copy allocates nothing. The report's arrays are built from it after the lock is let go (`FilterSnapshot.fill`).
+/// A test holds it to a type with no reference in it, whose copy is a plain copy of its bytes.
 struct HotCounts: Sendable {
     var firstFlow: ClockReading?
     var scenario: Scenario
@@ -99,6 +107,9 @@ struct HotCounts: Sendable {
     var dataInboundByBucket: BucketTotals
     var dataOutboundByBucket: BucketTotals
     var dataCallbackNs: Log2Histogram
+    var firstChunks: FirstChunkTotals
+    var dnsInbound: DNSInboundTotals
+    var labRows: LabRows
     var counterResets: UInt64
 
     /// The copy. Called under the `state` lock, with the state borrowed, never copied whole: it copies fixed fields,
@@ -120,13 +131,17 @@ struct HotCounts: Sendable {
         dataInboundByBucket = state.dataInboundByBucket
         dataOutboundByBucket = state.dataOutboundByBucket
         dataCallbackNs = state.dataCallbackNs
+        firstChunks = state.firstChunks
+        dnsInbound = state.dnsInbound
+        labRows = state.labRows
         counterResets = state.counterResets
     }
 }
 
 extension FilterSnapshot {
     /// Builds the report's part of the hot path's counts from their copy, after the `state` lock is let go: here, and
-    /// not under the lock, the arrays of three histograms and of two counts by bucket are allocated.
+    /// not under the lock, the arrays of three histograms, of two counts by bucket, of the first-bytes and DNS records
+    /// and of the lab's rows are allocated.
     mutating func fill(from counts: HotCounts) {
         firstFlow = counts.firstFlow
         scenario = counts.scenario
@@ -143,6 +158,10 @@ extension FilterSnapshot {
         dataInboundBytesByBucket = counts.dataInboundByBucket.record
         dataOutboundBytesByBucket = counts.dataOutboundByBucket.record
         dataCallbackNs = counts.dataCallbackNs.record
+        firstBytes = counts.firstChunks.report
+        dnsInboundByBucket = counts.dnsInbound.report
+        labFlows = counts.labRows.report
+        labFlowsNotKept = counts.labRows.notKept
         counterResets = counts.counterResets
     }
 

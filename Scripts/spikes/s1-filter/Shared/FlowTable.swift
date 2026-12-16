@@ -16,6 +16,9 @@ struct FlowTable: Sendable {
         /// The bucket the flow-time cache gave the flow (`FilterState.bucketAtFlowTime`), or `nil` when it did not
         /// know the flow's process then. The data callbacks count a chunk's bytes under it.
         var bucket: PathBucket?
+        /// Whether the flow was watched for its first outbound chunk (the first-bytes mode) and that chunk has not
+        /// come yet. Taken by the lookup that counts that chunk, so that a flow's first chunk is counted once.
+        var firstChunk = false
     }
 
     private struct Slot: Sendable {
@@ -102,6 +105,20 @@ struct FlowTable: Sendable {
     /// What the table keeps of a flow it holds, or `nil`. Touches at most `probeLimit + 1` slots and changes nothing.
     func entry(for key: FlowKey) -> Entry? {
         find(key).map { slots[$0].entry }
+    }
+
+    /// What the table keeps of a flow it holds, or `nil`, as `entry(for:)` gives it; with `taking`, the flow's
+    /// first-chunk mark is then cleared in the table, so that a later lookup finds it cleared. Touches at most
+    /// `probeLimit + 1` slots, and writes at most one field of one.
+    mutating func entry(for key: FlowKey, takingFirstChunk taking: Bool) -> Entry? {
+        guard let index = find(key) else {
+            return nil
+        }
+        let entry = slots[index].entry
+        if taking, entry.firstChunk {
+            slots[index].entry.firstChunk = false
+        }
+        return entry
     }
 
     /// Removes a flow and gives back what the table kept of it, or `nil` when it held no such flow.

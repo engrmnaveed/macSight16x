@@ -30,6 +30,11 @@ enum DataMode: String, ReportEnum {
     case outbound1MiB
     /// Each new flow's data in both directions, 256 KiB at a time.
     case both256KiB
+    /// The first-bytes mode (piece E2; ruling Dt2): each new TCP flow to port 443 shows the filter its first outbound
+    /// chunk, up to 16 KiB, which is counted by its length and three of its bytes (`FirstChunk`) and passed with the
+    /// rest of the flow. No other flow is watched, and no other chunk. With the `labPort` scope it watches nothing,
+    /// since the lab's port is not 443: it is set with `allFlows`.
+    case firstBytes
 
     /// What a new flow in this mode asks the system to show the filter, or `nil` when it asks for nothing.
     var plan: PeekPlan? {
@@ -39,6 +44,16 @@ enum DataMode: String, ReportEnum {
         case .outbound256KiB: .outbound(.kib256)
         case .outbound1MiB: .outbound(.mib1)
         case .both256KiB: .both(.kib256)
+        case .firstBytes: .firstOutboundChunk(.kib16)
+        }
+    }
+
+    /// Whether the mode watches a flow of this port class and transport, within its scope: the first-bytes mode only
+    /// TCP flows to port 443; every other mode any flow its scope takes.
+    func admits(port: PortClass, transport: Transport) -> Bool {
+        switch self {
+        case .firstBytes: port == .https && transport == .tcp
+        case .off, .allowOutright, .outbound16KiB, .outbound256KiB, .outbound1MiB, .both256KiB: true
         }
     }
 
@@ -99,13 +114,27 @@ enum PeekPlan: Sendable, Equatable {
     case outbound(PeekSize)
     /// Both directions, this much at a time in each.
     case both(PeekSize)
+    /// The first outbound chunk alone, of at most this many bytes: it is counted (`FirstChunk`) and answered by
+    /// allowing the rest of the flow, so no later chunk is shown.
+    case firstOutboundChunk(PeekSize)
 
-    /// How much the filter sees at a time in a direction, or `nil` when the plan does not watch that direction.
+    /// How much the filter is shown at first in a direction, or `nil` when the plan does not watch that direction. A
+    /// new flow's data verdict asks for these (`DataVerdicts.newFlow`).
     func peek(_ direction: DataDirection) -> PeekSize? {
         switch (self, direction) {
         case let (.outbound(size), .outbound): size
         case (.outbound, .inbound): nil
         case let (.both(size), _): size
+        case let (.firstOutboundChunk(size), .outbound): size
+        case (.firstOutboundChunk, .inbound): nil
+        }
+    }
+
+    /// Whether the plan watches its flow's first outbound chunk and nothing after it.
+    var firstChunkOnly: Bool {
+        switch self {
+        case .firstOutboundChunk: true
+        case .outbound, .both: false
         }
     }
 }
@@ -118,20 +147,26 @@ struct ModeInForce: Sendable, Equatable {
     /// No data mode.
     static let off = ModeInForce(mode: .off, scope: .labPort)
 
-    /// What a new flow to a port of this class is asked for: the mode's plan, when it has one and the scope takes the
-    /// port; otherwise `nil`, and the flow is allowed outright.
-    func plan(for port: PortClass) -> PeekPlan? {
-        guard let plan = mode.plan, scope.admits(port) else {
+    /// What a new flow to a port of this class, over this transport, is asked for: the mode's plan, when it has one,
+    /// the scope takes the port and the mode takes the flow (`DataMode.admits`); otherwise `nil`, and the flow is
+    /// allowed outright.
+    func plan(for port: PortClass, transport: Transport) -> PeekPlan? {
+        guard let plan = mode.plan, scope.admits(port), mode.admits(port: port, transport: transport) else {
             return nil
         }
         return plan
     }
 
     /// The answer to a chunk of a flow's data in one direction: every byte passed and the next ones asked for, while
-    /// this mode watches that direction of flows to the port's class; otherwise the rest of the flow allowed. `port` is
-    /// `nil` when the filter does not know the flow (its table did not keep it), and then the rest is allowed.
-    func step(_ direction: DataDirection, port: PortClass?) -> DataStep {
-        guard let port, let size = plan(for: port)?.peek(direction) else {
+    /// this mode watches every chunk of that direction of flows of the port's class and the transport; otherwise the
+    /// rest of the flow allowed. The first-bytes mode watches no chunk past a flow's first, which the filter counts and
+    /// answers before it asks this (`FilterState.recordData`), so it allows the rest of every flow. `port` and
+    /// `transport` are `nil` when the filter does not know the flow (its table did not keep it), and then the rest is
+    /// allowed.
+    func step(_ direction: DataDirection, port: PortClass?, transport: Transport?) -> DataStep {
+        guard let port, let transport, let plan = plan(for: port, transport: transport), !plan.firstChunkOnly,
+              let size = plan.peek(direction)
+        else {
             return .allowRest
         }
         return .passAll(peek: size)

@@ -33,6 +33,9 @@ enum Samples {
         snapshot.dataMode = .outbound256KiB
         snapshot.dataScope = .allFlows
         snapshot.sandbox = [SandboxProbeResult(location: .appGroup)]
+        snapshot.labFlows = [
+            LabFlowRow(family: .ipv6, transport: .tcp, direction: .outbound, closed: true, bytesIn: 9, bytesOut: 8),
+        ]
         return snapshot
     }
 
@@ -69,6 +72,18 @@ enum Samples {
             port: port,
             hostname: hostname
         )
+    }
+}
+
+extension FilterState {
+    /// Counts a data callback's call as the filter does, for a chunk of `shown` bytes that is never read: a test that
+    /// reads a chunk's bytes gives them to `recordData(_:key:shown:mode:began:firstBytes:)` itself.
+    mutating func recordData(
+        _ callback: DataCallback, key: FlowKey, shown: Int, mode: ModeInForce, began: UInt64
+    ) -> DataStep {
+        recordData(callback, key: key, shown: shown, mode: mode, began: began) {
+            FirstChunk.of(Data(count: shown))
+        }
     }
 }
 

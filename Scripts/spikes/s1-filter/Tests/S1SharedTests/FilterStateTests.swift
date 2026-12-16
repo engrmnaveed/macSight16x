@@ -177,7 +177,7 @@ struct FilterStateTests {
     @Test func `a watched flow's chunks are counted by length, port and bucket, and passed with the mode's peek`() {
         var state = FilterState(tableBits: 8, batchCapacity: 8)
         let key = FlowKey(high: 4, low: 4)
-        state.recordNewFlow(Self.labFlow(key: key), began: uptimeNanoseconds(), watched: true)
+        state.recordNewFlow(Self.labFlow(key: key), began: uptimeNanoseconds(), watched: .outbound(.kib256))
         let mode = ModeInForce(mode: .outbound256KiB, scope: .labPort)
         let out = state.recordData(.outbound, key: key, shown: 1000, mode: mode, began: uptimeNanoseconds())
         let more = state.recordData(.outbound, key: key, shown: 70000, mode: mode, began: uptimeNanoseconds())
@@ -209,7 +209,7 @@ struct FilterStateTests {
     @Test func `a chunk is allowed with the rest of its flow once the mode ends, or when the table does not hold it`() {
         var state = FilterState(tableBits: 8, batchCapacity: 8)
         let key = FlowKey(high: 5, low: 5)
-        state.recordNewFlow(Self.labFlow(key: key), began: uptimeNanoseconds(), watched: true)
+        state.recordNewFlow(Self.labFlow(key: key), began: uptimeNanoseconds(), watched: .outbound(.kib16))
         let ended = state.recordData(.outbound, key: key, shown: 5, mode: .off, began: uptimeNanoseconds())
         let mode = ModeInForce(mode: .both256KiB, scope: .allFlows)
         let unknown = state.recordData(
@@ -227,7 +227,7 @@ struct FilterStateTests {
     @Test func `resetting the counts clears the data callbacks' counts too`() {
         var state = FilterState(tableBits: 8, batchCapacity: 8)
         let key = FlowKey(high: 6, low: 6)
-        state.recordNewFlow(Self.labFlow(key: key), began: uptimeNanoseconds(), watched: true)
+        state.recordNewFlow(Self.labFlow(key: key), began: uptimeNanoseconds(), watched: .outbound(.kib16))
         let mode = ModeInForce(mode: .outbound16KiB, scope: .labPort)
         _ = state.recordData(.outbound, key: key, shown: 9, mode: mode, began: uptimeNanoseconds())
         state.resetCounters()

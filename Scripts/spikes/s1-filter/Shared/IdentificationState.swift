@@ -124,6 +124,9 @@ extension BucketCounters {
             loopback &+= 1
         }
         ports.add(record.port)
+        if record.transport == .udp {
+            udpPorts.add(record.port)
+        }
         if record.direction == .outbound {
             addOutbound(record)
         }

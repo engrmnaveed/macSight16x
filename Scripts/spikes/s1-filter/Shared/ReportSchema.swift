@@ -20,10 +20,14 @@ protocol ReportEnum: Codable, Sendable, Equatable, CaseIterable, RawRepresentabl
 /// distinct processes and path shapes; no start is read at flow time, so format 1's start counts are gone.
 ///
 /// 3: the data modes (the mode in force, its scope and the time it has left, the modes set), the data callbacks'
-/// counts, bytes by port class and by bucket, and time, and the settings applied again at the host's request. A host
-/// and a filter of different versions cannot read each other's reports: build and install them together.
+/// counts, bytes by port class and by bucket, and time, and the settings applied again at the host's request.
+///
+/// 4: the first-bytes mode's counts by bucket, the inbound chunks and bytes of the flows to port 53 and 853 by bucket,
+/// each bucket's UDP flows by port, the lab port's flows one row each, and the host's events for its second snapshot
+/// and for a request with no reply. A host and a filter of different versions cannot read each other's reports: build
+/// and install them together.
 enum ReportFormat {
-    static let version = 3
+    static let version = 4
 }
 
 /// One moment, on three clocks.
