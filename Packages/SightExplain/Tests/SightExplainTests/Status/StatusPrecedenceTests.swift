@@ -201,5 +201,13 @@ struct StatusPrecedenceTests {
             shareOfCPUInUse: 0.9
         )), .glance).0
         #expect(left == "Busy: a program left over from Claude Code's session is using most of the CPU.")
+        // Actors and agents §2: a program that outlived its session is never said to be the agent, in any state.
+        let leftOver = try StatusNames.sentences(actor: Subjects.registered("Claude Code", rootRunning: .known(false)))
+            .map(\.text)
+        #expect(leftOver == [
+            "Busy: a program left over from Claude Code's session is using most of the CPU.",
+            "A program left over from Claude Code's session is held.",
+            "Stopped 2 connections from a program left over from Claude Code's session.",
+        ])
     }
 }
