@@ -61,6 +61,8 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     var settledThrough: Date?
     /// A run under way: the opening, until its marker, or a resync.
     var run: Run? = .opening
+    /// The latest gap in observation the stream reported.
+    var latestGap: ObservationGap?
     /// Whether the news held is only what a change of registry file restated after the moment under way was settled: it
     /// waits for the next moment, to be resolved with that moment's news.
     var restatesAwaitNextMoment = false
@@ -112,11 +114,17 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     }
 
     /// Whether a session going on is idle at the stream's latest moment, or `nil` when that is not asked: the session
-    /// is not kept or has ended, or a run is under way.
+    /// is not kept or has ended, or a run is under way. The quiet is never counted from before the end of the latest
+    /// gap the session may have been going on during.
     public func idleness(of root: SessionRoot) -> SessionIdleness? {
         guard run == nil, let session = sessions[root], !session.life.isEnded,
               let now = table.latest else { return nil }
-        return IdleRule.idleness(of: session.activity, firstSeen: session.firstSeen, latestGapEnd: nil, now: now)
+        return IdleRule.idleness(
+            of: session.activity,
+            firstSeen: session.firstSeen,
+            latestGapEnd: session.gaps.latest?.to,
+            now: now
+        )
     }
 }
 
@@ -160,6 +168,8 @@ extension SessionEngine {
         var isRestated = false
         /// The moment of the latest event about it.
         var moment: Date
+        /// For news a resync gave, the process's last sighting before it: what changed came at some time after.
+        var sightedBefore: Date?
 
         /// Whether it is activity of the process kind: a start, a change of program or an exit, seen live.
         var isActivity: Bool {
