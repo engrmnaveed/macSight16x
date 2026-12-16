@@ -82,7 +82,9 @@ struct BurstGrouperPortTests {
         let first = try Places.service("code-host", host: "api.code.example")
         let second = try Places.service("mail-host", host: "imap.mail.example")
         let bursts = try BurstGrouper.group([
-            .connection(Flow.record(subject: app, destination: first, firstSeen: 0, end: 2, remote: Self.endpoint(443))),
+            .connection(Flow.record(
+                subject: app, destination: first, firstSeen: 0, end: 2, remote: Self.endpoint(443)
+            )),
             .connection(Flow.record(
                 subject: app, destination: second, firstSeen: 1, end: 3, remote: Self.endpoint(993, 8)
             )),

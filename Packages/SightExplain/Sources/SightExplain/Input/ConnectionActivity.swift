@@ -72,11 +72,11 @@ public struct ConnectionActivity: Sendable, Equatable {
     /// open connection is read as "talking" only while its last sighting is within this interval of the watermark.
     public let interval: Duration?
 
-    /// The far end the provider saw: its address and its port (`ObservedConnection.remote`), for the detail strip's Port
-    /// field (B4) and for any view that shows where a connection went. Not known when the provider gives none. A port
-    /// that cannot be one (0) is kept as it was given; the formatter refuses to show it (`SightFormatter.port(_:)`). It
-    /// must agree with the destination: where the destination is an address alone, the same address (`init` refuses
-    /// one that does not).
+    /// The far end the provider saw: its address and its port (`ObservedConnection.remote`), for the detail strip's
+    /// Port field (B4) and for any view that shows where a connection went. Not known when the provider gives none. A
+    /// port that cannot be one (0) is kept as it was given; the formatter refuses to show it
+    /// (`SightFormatter.port(_:)`). It must agree with the destination: where the destination is an address alone, the
+    /// same address (`init` refuses one that does not).
     public let remote: Observed<Endpoint>
 
     /// Makes a connection, or refuses parts that contradict each other.

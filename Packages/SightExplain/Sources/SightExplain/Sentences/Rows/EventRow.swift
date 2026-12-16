@@ -50,7 +50,9 @@ public struct EventRow: Sendable, Hashable {
         what = Sentence.sessionStart(start, depth: .detail, context: context)
         sentence = Sentence.sessionStart(start, depth: .glance, context: context)
         who = Sentence(body: Self.whoText(agent, project: start.project, context: context))
-        (destination, amount, verdict) = Self.noConnection()
+        destination = Sentence(body: RowKey.noValue.text())
+        amount = RowKey.noValue.text()
+        verdict = .notAConnection
     }
 
     /// The row of the read of a thing a person keeps secret.
@@ -60,20 +62,21 @@ public struct EventRow: Sendable, Hashable {
         what = Sentence.sensitiveRead(read, depth: .detail, context: context)
         sentence = Sentence.sensitiveRead(read, depth: .glance, context: context)
         who = Sentence(body: actor)
-        (destination, amount, verdict) = Self.noConnection()
-    }
-
-    /// What every event that is not a connection holds in the columns of a connection.
-    private static func noConnection() -> (destination: Sentence, amount: String, verdict: VerdictWord) {
-        (Sentence(body: RowKey.noValue.text()), RowKey.noValue.text(), .notAConnection)
+        destination = Sentence(body: RowKey.noValue.text())
+        amount = RowKey.noValue.text()
+        verdict = .notAConnection
     }
 
     /// The actor, then the session's project when it is known and has a readable name, as Who says it for a
     /// connection ("Claude Code · acme-api"); the actor alone otherwise.
-    private static func whoText(_ actor: String, project: Observed<ObservedString>, context: SentenceContext) -> String {
-        guard case let .known(text) = project,
-              let placed = SentenceName(observed: text, reserved: context.reserved).placed(.project, bracketed: false)
-        else { return actor }
+    private static func whoText(
+        _ actor: String,
+        project: Observed<ObservedString>,
+        context: SentenceContext
+    ) -> String {
+        guard case let .known(text) = project else { return actor }
+        let name = SentenceName(observed: text, reserved: context.reserved)
+        guard let placed = name.placed(.project, bracketed: false) else { return actor }
         return RowKey.whoInProject.text(actor, placed)
     }
 }

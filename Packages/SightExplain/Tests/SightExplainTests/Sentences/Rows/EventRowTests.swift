@@ -50,7 +50,7 @@ struct EventRowTests {
             "Claude Code", "Started working in acme-api", "Claude Code started working in acme-api.",
             "Claude Code · acme-api", "\u{2014}", "\u{2014}", "Not a connection",
         ])
-        #expect(row.sentence.text == (try CopyGuide.pattern("Session start")))
+        try #expect(row.sentence.text == CopyGuide.pattern("Session start"))
         #expect(row.verdict == .notAConnection)
     }
 
@@ -61,7 +61,7 @@ struct EventRowTests {
             "Claude Code", "Read your AWS credentials file", "Claude Code read your AWS credentials file.",
             "Claude Code", "\u{2014}", "\u{2014}", "Not a connection",
         ])
-        #expect(row.sentence.text == (try CopyGuide.pattern("Sensitive read")))
+        try #expect(row.sentence.text == CopyGuide.pattern("Sensitive read"))
     }
 
     /// A thing read is named by its kind and nothing else: no path, no file name, nothing read (hard rule 5).
@@ -72,7 +72,8 @@ struct EventRowTests {
         for text in Self.cells(row) {
             #expect(!text.contains("/") && !text.contains("~"), "\(text)")
         }
-        #expect(row.what.text == Sentence.sensitiveRead(Self.read(agent, thing), depth: .detail, context: Words.context).text)
+        let pattern = Sentence.sensitiveRead(Self.read(agent, thing), depth: .detail, context: Words.context)
+        #expect(row.what.text == pattern.text)
     }
 
     // MARK: Names
@@ -129,7 +130,8 @@ struct EventRowTests {
 
     // MARK: Nothing else
 
-    /// The row's words never change what a sentence says: its sentence is the pattern's, its phrase the pattern's at 4×.
+    /// The row's words never change what a sentence says: its sentence is the pattern's, its phrase the pattern's at
+    /// 4×.
     @Test func `the row's sentence and phrase are the patterns' own`() throws {
         let agent = try Subjects.registered("Claude Code")
         let begin = try Self.start(agent)

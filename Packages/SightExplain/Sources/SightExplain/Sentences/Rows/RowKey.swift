@@ -125,7 +125,7 @@ enum RowKey: WordsKey {
         case .noValue:
             LocalizedStringResource(
                 "\u{2014}",
-                comment: "A cell (4×) of an event that is not a connection that has no value: no destination, no amount."
+                comment: "A cell (4×) of an event that is not a connection, with no value: no destination, no amount."
             )
         case .andMore:
             LocalizedStringResource(

@@ -38,13 +38,14 @@ struct EndpointSentenceTests {
     @Test func `a port of zero is left out`() {
         #expect(Endpoint(address: .ipv4(203, 0, 113, 77), port: 0).sentenceText(formatter: Self.formatter)
             == "203.0.113.77")
-        let v6 = InternetAddress.ipv6(high: 0x2001_0DB8_0000_0000, low: 7)
-        #expect(Endpoint(address: v6, port: 0).sentenceText(formatter: Self.formatter) == "2001:db8::7")
+        let documentation = InternetAddress.ipv6(high: 0x2001_0DB8_0000_0000, low: 7)
+        #expect(Endpoint(address: documentation, port: 0).sentenceText(formatter: Self.formatter) == "2001:db8::7")
     }
 
     /// The address part is the one every sentence uses.
     @Test func `its address is the sentences' address text`() {
-        for address in [InternetAddress.ipv4(203, 0, 113, 77), Self.mapped, .ipv6(high: 0xFE80_0000_0000_0000, low: 1)] {
+        let linkLocal = InternetAddress.ipv6(high: 0xFE80_0000_0000_0000, low: 1)
+        for address in [InternetAddress.ipv4(203, 0, 113, 77), Self.mapped, linkLocal] {
             let text = Endpoint(address: address, port: 443).sentenceText(formatter: Self.formatter)
             #expect(text.contains(address.sentenceText))
         }

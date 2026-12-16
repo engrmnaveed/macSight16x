@@ -4,8 +4,8 @@ import SightCore
 import SightNet
 
 extension Endpoint {
-    /// The far end as one text: the address as `InternetAddress.sentenceText` writes it from its bytes, then ":" and the
-    /// port through the formatter, an IPv6 address in square brackets before a port ("203.0.113.77:443",
+    /// The far end as one text: the address as `InternetAddress.sentenceText` writes it from its bytes, then ":" and
+    /// the port through the formatter, an IPv6 address in square brackets before a port ("203.0.113.77:443",
     /// "[2001:db8::7]:443"). An IPv4-mapped IPv6 address is written as the IPv4 address it carries, and so is not
     /// bracketed. A port that cannot be right (0) is left out with its colon, never written as ":0".
     ///
