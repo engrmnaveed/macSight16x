@@ -27,10 +27,14 @@ Five proofs, in order:
      edit to Package.swift is type-checked as a manifest, against the toolchain's PackageDescription. The edits are the
      tries A3, B1, D1, E1, F1 and K1 of the check of the old guard: a raw value with a comment before its colon, a
      verdict reached by key-value coding, a crash on purpose, a local audit_token_t, the lab tool moved to a folder a
-     build writes, and a kernel question at flow time; and DV1 to DV5, of the data modes (piece E1): the one data
+     build writes, and a kernel question at flow time; and DV1 to DV6, of the data modes (piece E1): the one data
      helper passing no byte of a chunk, or one byte fewer than it was shown, a second data helper in Filter/, a data
-     verdict built in the provider outside the helper, and a data mode that never expires. An edit the compiler
-     refuses proves nothing, and fails the proof until it is made to compile again.
+     verdict built in the provider outside the helper, a data mode that never expires, and a stopping verdict behind
+     an `if` in the data helper. DV6 must also be refused by a rule (BY_RULE_AT_A_LINE): a finding of rule verdict at
+     a line of the helper, which only a tripwire gives, and not only the helper's pin, which names the whole file. The
+     check proves the same with the helper's pin updated to match it, in its own self-test (helper_problems), which
+     runs before it reads any copy here: a failure there fails this proof. An edit the compiler refuses proves
+     nothing, and fails the proof until it is made to compile again.
 
 Nothing is built, linked or run: the compiler is only asked to type-check (`swiftc -typecheck`), which writes no
 product. Every copy is made in a temporary folder, which is removed when the script ends, also when it is interrupted
@@ -122,6 +126,10 @@ PASS_ALL = "            return NEFilterDataVerdict(passBytes: answer.passing, pe
 OUTBOUND_ANSWER = ("        return DataVerdicts.chunk(shown, step)\n    }\n\n"
                    "    override func handleInboundDataComplete")
 IN_FORCE = "        startNs <= now && now < endNs ? requested : .off\n"
+# DV6: the helper's verdict that allows the rest of a flow, with a stopping verdict behind an `if` before it.
+ALLOW_REST = "    static func allowRest() -> NEFilterDataVerdict {\n        .allow()\n    }\n"
+STOP_BEHIND_IF = ("    static func allowRest() -> NEFilterDataVerdict {\n        if Int.random(in: 0 ..< 2) == 0 {\n"
+                  "            return .drop()\n        }\n        return .allow()\n    }\n")
 # DV3: a second helper in Filter/, which passes every byte and asks for 1 MiB at a time, as the real one may.
 SECOND_HELPER = (HEADER + "import Foundation\nimport NetworkExtension\n\nenum MoreVerdicts {\n"
                  "    static func chunk(_ readBytes: Data) -> NEFilterDataVerdict {\n"
@@ -159,7 +167,16 @@ EDITS = [
      {}, [], ("audited", "verdict", "dynamic"), "filter"),
     ("DV5: a data mode that never expires",
      [(MODE_STATE, IN_FORCE, IN_FORCE.replace(" && now < endNs", ""))], {}, [], ("audited",), "filter"),
+    ("DV6: a stopping verdict behind an `if` in the data helper",
+     [(DATA_VERDICTS, ALLOW_REST, STOP_BEHIND_IF)], {}, [], ("audited", "verdict"), "filter"),
 ]
+# The edits that must be refused by a rule at a line of the file they change, not only by that file's pin, which
+# reports the whole file: {edit's name: (rule, file)}. Only a tripwire gives a finding at a line. With the pin updated
+# to match, the check's own self-test shows the same rule refusing every stopping name in the helper (its
+# helper_problems, which the check runs before it reads any copy here, and whose failure fails this proof).
+BY_RULE_AT_A_LINE = {
+    "DV6: a stopping verdict behind an `if` in the data helper": ("verdict", DATA_VERDICTS),
+}
 
 
 def compile_only(command):
@@ -230,11 +247,13 @@ def apply(folder, relative, old, new):
 
 
 def check_copies(copies):
-    """{copy: {rule}} for each copy, from one run of the check over all of them, as Scripts/check runs it; and its
-    exit status."""
+    """{copy: {rule}} for each copy, from one run of the check over all of them, as Scripts/check runs it; {copy:
+    {(rule, file)}} for the findings at a line of a file of the copy's spike, which only a tripwire gives (a pin's
+    finding names the whole file); and the check's exit status."""
     result = subprocess.run([sys.executable, "-I", CHECK] + copies, capture_output=True, timeout=600)
     output = (result.stdout + result.stderr).decode("utf-8", errors="replace")
     rules = {copy: set() for copy in copies}
+    at_a_line = {copy: set() for copy in copies}
     for line in output.splitlines():
         match = re.match(r"(.+?): ([a-z]+): ", line)
         if not match:
@@ -245,7 +264,9 @@ def check_copies(copies):
             repository = os.path.dirname(os.path.dirname(os.path.dirname(copy)))
             if place.startswith(repository + os.sep):
                 rules[copy].add(match.group(2))
-    return result.returncode, rules, output
+                if re.search(r":\d+$", match.group(1)) and place.startswith(copy + os.sep):
+                    at_a_line[copy].add((match.group(2), os.path.relpath(place, copy)))
+    return result.returncode, rules, at_a_line, output
 
 
 def planted_changes_nothing(scratch):
@@ -380,7 +401,7 @@ def prove(scratch):
             lines.append("The edit '{}' no longer applies: {}. Make EDITS follow the spike.".format(name, error))
             return 2, lines
         copies.append(copy)
-    check_status, found, output = check_copies([as_is] + copies)
+    check_status, found, at_a_line, output = check_copies([as_is] + copies)
     if check_status == 2:
         lines.append("The guard could not be proved: Scripts/check-watch-only could not run.")
         lines.extend("  " + line for line in output.splitlines()[-10:])
@@ -406,11 +427,17 @@ def prove(scratch):
         if not set(rules) <= found[copy]:
             edit_lines.append("NOT refused: {} (the check gave {}, not {}).".format(
                 name, ", ".join(sorted(found[copy])) or "nothing", ", ".join(rules)))
+        by_rule = BY_RULE_AT_A_LINE.get(name)
+        if by_rule and by_rule not in at_a_line[copy]:
+            edit_lines.append("NOT refused by its rule: {} (no finding of the rule {} at a line of {}; its pin alone "
+                              "refused it).".format(name, by_rule[0], by_rule[1]))
         if edit_lines:
             status = 1
             lines.extend(edit_lines)
         else:
-            lines.append("Refused: {} ({}; the check: {}).".format(name, compiler, ", ".join(sorted(found[copy]))))
+            lines.append("Refused: {} ({}; the check: {}{}).".format(
+                name, compiler, ", ".join(sorted(found[copy])),
+                "; {} at a line of {}".format(*by_rule) if by_rule else ""))
     return status, lines
 
 
