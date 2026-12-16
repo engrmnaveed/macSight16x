@@ -1,6 +1,6 @@
 # Metrics store
 
-`Packages/SightStore` keeps vitals history beyond the sampler's hour in memory, so charts can show 1 h, 24 h, 7 d and 30 d (VIT-8), and keeps a year of it (NFR-5). This file is the store's design and its measurements. Ticket M1-09; the decisions behind it are in the M1-09 review (`../decisions.md`, once recorded).
+`Packages/SightStore` keeps vitals history beyond the sampler's hour in memory, so charts can show 1 h, 24 h, 7 d and 30 d (VIT-8), and keeps a year of it (NFR-5). This file is the store's design and its measurements. Ticket M1-09; the decisions behind it are in the M1-09 review (`../decisions.md`, once recorded). The tables of connections that M2-07 adds to the same file are outlined in §15.
 
 **In the app** (M1-10), live only: demo mode opens no store. The app opens the store at launch, off the main actor, at `Sight.sqlite` in a folder named for the app's bundle identifier in Application Support (`VitalsWiring.storeLocation`, from the `SightProduct` constants), feeds it from the sampler with `run(reading:)`, and closes it when the app quits, waiting for it at most two seconds ([architecture.md](architecture.md) §7). If the store cannot be opened, one log line names the failure's case (`StoreError`, which may be logged in the clear) and nothing else, and the app runs without history; the meter and the sampler's hour do not need it. Nothing in the app reads history yet: the meter and Glance read only the sampler's hour in memory. There is no control to erase it (E5).
 
@@ -224,8 +224,8 @@ Every read is one key range per series, so the times depend on the rows of that 
 - **Permissions.** The folder is created for its owner only (0700). The file is created with mode 0600 before SQLite opens it, so SQLite gives its WAL and shared-memory files the same mode. A file that already existed is narrowed to 0600 after it passes its checks. Tested on all three files.
 - **A file that cannot be used.** Before the database is opened, a copy of it and of its WAL is checked, so nothing of the real file changes, not even SQLite's shared-memory index of it, which even a read-only connection rewrites. The copy is made in a folder of its own beside the database, named for it (`Sight check copy` beside `Sight.sqlite`), so it is never taken for the database. On APFS the copy is a clone that shares the file's blocks, so it costs neither time nor space. On a volume without clones it is a full copy, which takes as much free space as the database while the check runs. The folder is removed afterwards; if the app dies during the check it is left behind, and the next open removes it before checking. The check is SQLite's `quick_check`, and whether the file has migrations this version does not know (a newer version wrote it). A file that fails either, or is not a database, or cannot be opened, gives a typed `StoreError`, and the database, its WAL and its shared memory are left exactly as they were, byte for byte. The store never deletes or replaces a database on its own: later tables in the same file will hold things a person cannot get back.
 - **Opening is asynchronous** and runs away from the caller's actor (`@concurrent`), never on the main one, because the check reads the whole file. At full size (250 series for a year, written directly in the order the jobs write it: 188 MB) opening took 1.27 s with a warm file cache. That is too long to keep at every launch. Proposed, and not built: open at once and run the check in the background before the store's first write; the intake waits for it, losing nothing because the sampler keeps an hour, so a damaged file is still never written to.
-- **Migrations** use GRDB's `DatabaseMigrator`. Each is named and its SQL is fixed text in `StoreSQL`. A released migration is never edited; a change is a new migration at the end of `StoreMigrations.identifiers`, with sample rows for it in `MigrationTests.sampleRows` and a new schema snapshot. The database is never erased because its schema changed.
-- **Tests:** an empty database brought to the latest version (integrity, foreign keys, the pragmas); a database at each earlier version, with that version's sample rows, migrated to the latest with every row kept (today the list has one migration); the schema after the last migration compared with the committed snapshot (`Tests/SightStoreTests/Fixtures/schema-after-metrics-1.sql`), so editing a released migration fails; a newer, a damaged and a non-database file each refused and left untouched, the newer one also with a live WAL, all three of its files compared byte for byte. From the first public release on, a fixture database made by each released version is committed and migrated in tests.
+- **Migrations** use GRDB's `DatabaseMigrator`. Each is named and its SQL is fixed text in `StoreSQL`. A released migration is never edited; a change is a new migration at the end of `StoreMigrations.identifiers`, with sample rows for it in `MigrationTests.sampleRows` and a new schema snapshot. The database is never erased because its schema changed. The list today: `metrics-1` (§3), then `flows-1` (§15).
+- **Tests:** an empty database brought to the latest version (integrity, foreign keys, the pragmas); a database at each earlier version, with that version's sample rows, migrated to the latest with every row kept unchanged, value for value; a database migrated from `metrics-1` and a new one ending at the same schema; the schema after each migration compared with its own committed snapshot (`Tests/SightStoreTests/Fixtures/schema-after-<migration>.sql`), so editing a released migration fails even once later ones exist; a newer, a damaged and a non-database file each refused and left untouched, the newer one also with a live WAL, all three of its files compared byte for byte. From the first public release on, a fixture database made by each released version is committed and migrated in tests.
 
 ## 12. Observed text and SQL
 
@@ -268,3 +268,74 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 - Erasing cannot reach blocks an SSD keeps after they are freed (§6).
 - The size figures assume 250 series always awake; a real Mac with dozens of temperature sensors (M1-07, not built) scales them by the per-series figure.
 - The store does not judge a counter's increase per bucket; a reader works it out from `last` (§4).
+
+## 15. Flows
+
+Migration `flows-1` (M2-07, its schema piece) adds the tables of connections to the same file, after `metrics-1`. It is schema only: nothing writes or reads them yet. Its SQL is in `StoreSQL+FlowsSchema.swift`; `schema-after-flows-1.sql` pins it. The enumerations' codes are `SightFlows`' (`FlowCoded` and the types beside it); the tables below list them.
+
+### 15.1 Tables
+
+All times are Unix seconds in store time, REAL. `minute` and `hour` are the Unix seconds of a whole minute or hour, INTEGER.
+
+| Table | Key | Holds |
+|---|---|---|
+| `flow_run` | `id` | One provider run as the pipeline saw it: source, start, how far it was read (`read_through`), the provider's latest completed look (`latest_look`, NULL before the first look and for a provider with exact times), its end, store time less stream time, and the provider's coverage table as it stood, from which a reader rebuilds `ConnectionCoverage` |
+| `actor` | `id`; unique `uuid` (the `ActorID`) and (key kind, key, cut mark) | One row per actor key, with its kind and the name it reads by when no registry entry names it: an actor of any kind may lack one, and macOS and an actor nothing is known about never have one |
+| `session` | `id`; unique `uuid` (the `SessionID`, minted by the store) and the root (pid, start, agent key, rule) | The session history the engine does not keep: actor, kind, outer session, whether its chain is complete, the project (identifier and path, no project, or not known), the host app's name (a name, no host, or not known), first sighting, end |
+| `process` | `id`; unique (pid, start) | Only processes a stored connection or session names: path, name, signature, parent, whose account it is (never its number), the actor and session at first reference, exit. Never arguments, environment or working directory |
+| `destination` | `id`; unique `key` | The evidence key, one kind byte and a payload, and when this Mac first and last contacted it (NET-4). Naming it is done when it is read |
+| `contact` | (actor, destination), `WITHOUT ROWID` | When an actor first and last contacted a destination: first contact for the actor, and M3's "already reached" |
+| `flow` | `id` | One row per connection, updated in place: run, process, actor, session, how the attribution was made and joined, tool, transport, both ends, direction, host name, destination, bytes, first and last sighting, whether the provider's looks still see it (`sighted`), end, first contact, and the revision (`rev`) a reader's cursor follows |
+| `flow_gap` | (source, stream, start, reason), `WITHOUT ROWID` | Each source's gaps on its connection and process streams, the five `GapReason`s, and the two only the store can know |
+| `flow_coverage` | (run, minute), `WITHOUT ROWID` | Each minute the pipeline was reading a run: the interval in force, what the provider was doing, and the latest and highest counts of processes it could not read and records over the limit. A minute with no row was not observed |
+| `flow_minute` | unique (minute, source, actor, session, destination), NULL session and NULL destination each one key | Connections first seen in the minute, how many started exactly, how many have ended, and bytes where known |
+| `flow_hour` | unique (hour, source, actor, session, class, service key) | The same by destination class: 0 unrecognized, 1 this Mac, 2 a service (with its key), 3 not kept, 4 not known. Never a host or an address |
+| `flow_progress` | one row | The next revision, how far roll-ups have reached, retention's place and reference, where first-contact history begins, the last erase |
+
+Indexes on `flow`: `first_seen`; `rev` (unique); `connection` where `end_time IS NULL` (unique: one open row per connection, as the provider never reuses an identifier); (actor, first_seen); (session, first_seen) where `session IS NOT NULL`; (destination, first_seen). The roll-ups' keys are unique indexes on `ifnull(session, -1)` and `ifnull(destination, -1)` (and `ifnull(service_key, '')`), so no session, no destination known, or no service each count as one key; an upsert may name the expression as its target.
+
+### 15.2 Unknowns, and what "not kept" means
+
+- A fact a provider may lack has its value column or columns, NULL when not known, and a reason beside it, `…_unknown`: **1** not covered, **2** not reported, **3** not kept. A CHECK holds exactly one of the two, and for a fact of several columns (an end's address and port, a signature, a parent, bytes sent and received) all of them or none. So an unknown can never be stored as a zero, an empty text or a default.
+- **Not kept** means Sight had the fact and chose not to store it. It is in use for a browser's far end (the owner's ruling on M2-07, "live only"): the remote end and the host are not kept, the connection names the one destination row whose key is `0x04` with no payload, and first contact is not worked out. It is also what retention writes when it clears a session's host name, or a project path that was the project's only trace, after 30 days. A destination is never "not known, not kept": its reason is 1 or 2 only.
+- "There is none" is a plain NULL with no reason (no end yet, no session, no outer session, no team on a signature), except where none and not known must be told apart on one fact: a session's project and host app each have a `…_none` flag, and a CHECK holds exactly one of value, none and reason.
+- Observed text (paths, names, a host, a project path) is a bound argument only, beside a `…_truncated` mark when it may have been cut. No length is held by a CHECK, as in the metrics tables.
+- A destination key's kind byte: `0x01` an address (4 or 16 bytes), `0x02` this Mac (a 2-byte port, the local service's for an inbound connection), `0x03` a bound host (not written in the first tier), `0x04` not kept (no payload). An actor key's kind: 0 a registry agent key, 1 an app's bundle location, 2 a program's path, 3 macOS (no payload), 4 not known (one byte, the reason's code).
+
+### 15.3 Codes
+
+| Column | Codes |
+|---|---|
+| `source` (runs, gaps, roll-ups) | 0 sampling, 1 the content filter, 2 demo (never written) |
+| `flow_run.scope` | 0 the person's own processes, 1 every process |
+| `flow_run.cov_*` | 0 exact, 1 sampled, 2 inferred, 3 unavailable |
+| `flow_run.name_sources` | bits: 1 the flow, 2 DNS answers, 4 TLS ClientHello |
+| `actor.kind` | 0 app, 1 agent, 2 bot, 3 macOS, 4 possible agent, 5 program, 6 not known; each key kind names only the kinds that fit it (`ActorKind.fits`) |
+| `session.kind`, `session.rule` | 0 agent, 1 bot; 0 a code signature, 1 an executable's path |
+| `process.validity`, `process.account` | 0 not checked, 1 invalid, 2 valid without Apple's anchor, 3 anchored to Apple; 0 the person's, 1 another account's |
+| `flow.strength` | 0 observed, 1 remembered, 2 incomplete, 3 none |
+| `flow.join_flags` | bits: 1 provisional, 2 joined inside a process-stream gap, 4 joined after the wait ran out, 8 may have lost a session, 16 revised once |
+| `flow.tool` | 0 the subject itself, 1 named by the process row's name, 2 not known (with its reason) |
+| `flow.transport`, `flow.direction`, `flow.host_source` | 0 TCP, 1 UDP, 2 other; 0 outbound, 1 inbound; 0 the flow, 1 a DNS answer, 2 TLS ClientHello |
+| `flow.sighted` | NULL for a provider with exact times; 1 while its looks still see the open connection; 0 when its holder could not be read whole |
+| `flow_gap.stream`, `flow_gap.reason` | 0 connections, 1 processes; 0 not running, 1 switched off, 2 fell behind, 3 source failed, 4 subscriber fell behind, and room up to 15 so a later reason needs no table rebuilt |
+| `flow_coverage.state` | 0 looking, 1 a look overdue, 2 switched off |
+| `flow_hour.class` | 0 unrecognized, 1 this Mac, 2 a service, 3 not kept, 4 not known |
+
+### 15.4 What the database refuses, and what it cannot
+
+Every CHECK is named, so a refusal names the rule; a test breaks each one once and fails if one has no name or no case. Besides the conventions above they hold: a run read through, looked at and ended no earlier than its start; on `flow`, a last sighting no earlier than the first and an end no earlier than the last sighting, the three end columns set together, an end inside a gap never exact and never with byte counts, never new for this Mac but not for the actor, no first contact and a destination for a far end not kept, the far end and the host not kept together, session facts exactly when there is a session, a remembered attribution only with a session, never provisional and revised at once, "may have lost a session" only without one, a tool named by its process only with a process; counts and bytes not negative; addresses of 4 or 16 bytes, ports 0 to 65535, identifiers of 16 bytes; a service key of 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`, kept exactly for the service class; a coverage count no higher than its minute's highest; a roll-up's exact starts, ended connections and connections with bytes known or not adding up to its connections.
+
+What a CHECK cannot hold, because it needs another row or another table, and the writer must: a connection names the `0x04` destination exactly when its far end was not kept, and no `contact` names that row; an actor keyed by the registry exactly when the connection has a session, and of the session's agent; strength "none" exactly for an actor nothing is known about; a tool named by its process only when the process's name is known; a session's kind its actor's; a revision below `next_rev`; first-contact columns never in an UPDATE. Nor do the CHECKs hold the column types the way `STRICT` would (3.37): a REAL time column would take text, and a count would take a fraction; the writer binds `Double` and `Int64`. Nor whether a key's bytes are UTF-8, or an address is in the form `SightFlows` writes (an IPv4-mapped address as IPv4).
+
+### 15.5 References, retention and erase
+
+Every reference is declared with no action on delete or update, checked at the end of each statement: a row still named cannot be deleted. Retention and erasing therefore delete the rows that name a row first. The retention the jobs will run (a later piece of M2-07): flows 30 days after their end, never while open; processes when nothing names them and they are older than 30 days; contacts 30 days after their last sighting; minute roll-ups 31 days; hour roll-ups, coverage and gaps a year; session project paths and host names cleared at 30 days; actors, destinations, sessions and runs when nothing names them. Erasing deletes every activity row in the order roll-ups, coverage, gaps, flows, contacts, destinations, processes, sessions, actors, runs, resets `flow_progress`, and vacuums, as `eraseAll()` does for vitals.
+
+A reference with no index of its own (`flow.process`, `flow.run`, `process.actor`, `process.session`, `session.actor`, `session.outer`, `contact.destination`, the roll-ups' references) makes deleting its parent scan the child table. Retention's cost is measured when it is built; an index can be added by a later migration without rebuilding a table.
+
+### 15.6 SQLite, and what comes later
+
+The schema uses partial indexes (SQLite 3.8.0), `WITHOUT ROWID` (3.8.2) and indexes on expressions (3.9.0); the store's statements use UPSERT (3.24.0). It does not use `STRICT` tables. The system SQLite on macOS 27.2 is 3.54.0; a test reads the version and the features the schema uses. **Verify** macOS 26's version on the test Mac.
+
+Later pieces of M2-07 add the writer and reads (`FlowStore`), the jobs (roll-ups by revision, retention, erase), one store time for the whole database, and the live wiring. M3-07 and M4-09 add their migrations after `flows-1`.
