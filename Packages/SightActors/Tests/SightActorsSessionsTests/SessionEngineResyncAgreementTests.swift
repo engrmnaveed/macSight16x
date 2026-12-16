@@ -12,8 +12,9 @@ import Testing
 /// all of it.
 ///
 /// Both sides are this engine: it is held to itself on a second stream, not to an independent statement of the rules
-/// (the property test's reference model is that), so a mistake both runs share passes. Every lost moment is the gap's
-/// end, so a window whose start is wrong passes too: the table tests hold those (`SessionEngineResyncTests`).
+/// (the property test's reference model is that, though it runs on the same table, memory, resolver and
+/// `AgentSession.Gaps`), so a mistake both runs share passes. Every lost moment is the gap's end, so a window whose
+/// start is wrong passes too: the table tests hold those (`SessionEngineResyncTests`).
 ///
 /// They agree on every session, its life, members, project, host and nesting, and on every answer. Where the resync
 /// cannot tell, the engine that fell behind says less, never more: no start where the other saw one, a chain that may
