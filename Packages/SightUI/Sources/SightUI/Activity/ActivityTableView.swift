@@ -84,14 +84,17 @@ public struct ActivityTableView: View {
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                         }
                         .scrollBounceBehavior(.basedOnSize)
-                        .frame(maxHeight: contentHeight ?? .infinity)
+                        .frame(minHeight: leastHeight, maxHeight: contentHeight ?? .infinity)
                     }
                 } else {
                     fitted(isStripShown: selected != nil, proxy: nil)
                 }
                 if let selected {
+                    // Laid out before the table, which has its least height kept: a stack that lays out its children by
+                    // how flexible they are would offer the strip half of the room first, not the cap's.
                     ActivityDetailStrip(row: selected, available: room.size.height, isExplaining: $isExplaining)
                         .padding(ActivityLayout.aroundStrip)
+                        .layoutPriority(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -115,6 +118,12 @@ public struct ActivityTableView: View {
                 apply(closed)
             }
         }
+    }
+
+    /// The least height the scrolling table is given: its header and five rows (`ActivityLayout.tableMinimum`), or all
+    /// it has where that is less. The strip, which the room is offered to first, takes what is left.
+    private var leastHeight: CGFloat {
+        min(ActivityLayout.tableMinimum, contentHeight ?? ActivityLayout.tableMinimum)
     }
 
     /// The table with Sent and Received where the width it is given has room for them, and without them otherwise
