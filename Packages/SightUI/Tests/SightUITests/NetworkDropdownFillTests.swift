@@ -83,6 +83,53 @@ struct NetworkDropdownFillTests {
         expectFill(pixels, at: CGPoint(x: value.midX, y: value.midY), over(.surface3, .surface1, scheme), "the block")
     }
 
+    /// Facts that cannot be read here are a quiet word in `ink-3`, in the address's place: never "None", which is the
+    /// address's own `data-small` in `ink` and says the facts were read and hold none.
+    @Test(arguments: [ColorScheme.light, .dark])
+    func `facts that cannot be read are a quiet word and not None`(scheme: ColorScheme) throws {
+        let (rects, pixels) = try drawn(NetworkDropdownPreviewContent.other(NetworkDropdownSamples.unavailable), scheme)
+        let value = try #require(rects["privateAddress.value"])
+        let inked = mostInked(pixels, in: value, background: rgba(.surface1, scheme))
+        expectPixel(pixels, column: inked.column, row: inked.row, over(.ink3, .surface1, scheme), "Unavailable")
+    }
+
+    // MARK: A rate with no value is never a zero
+
+    /// The width of a run of text in a type style, at 1×.
+    private func width(_ view: some View) -> CGFloat {
+        let renderer = ImageRenderer(content: view.fixedSize().modifier(FixedRendering(scheme: .light)))
+        renderer.scale = 1
+        return CGFloat(renderer.cgImage?.width ?? .max)
+    }
+
+    /// Received not read yet is a block after its arrow, and sent unavailable is a word in `micro`, `ink-3`: neither is
+    /// "0 bytes/s". After its arrow the received line is the block's 36 pt in `surface-3` and nothing else; after its
+    /// arrow the sent line holds only `ink-3`, where a number would be in `ink`.
+    @Test(arguments: [ColorScheme.light, .dark])
+    func `a rate with no value is not drawn as zero`(scheme: ColorScheme) throws {
+        let model = NetworkDropdownSamples.rateStates
+        #expect(model.received.state(at: model.now) == .notReadYet)
+        #expect(model.sent.state(at: model.now) == .unavailable(.notOnThisMac))
+        let (rects, pixels) = try drawn(NetworkDropdownPreviewContent.other(model), scheme)
+        let received = try #require(rects["header.received"])
+        let sent = try #require(rects["header.sent"])
+        let arrow = width(Text(verbatim: "\u{2193} ").sightType(.bodyStrong))
+
+        expectRect(rects, "header.received", width: arrow + GlanceLayout.placeholderBlock.width, tolerance: 1)
+        let block = CGPoint(x: received.maxX - GlanceLayout.placeholderBlock.width / 2, y: received.midY)
+        expectFill(pixels, at: block, over(.surface3, .surface0, scheme), "the block")
+
+        let afterArrow = CGRect(
+            x: sent.minX + arrow + 1,
+            y: sent.minY,
+            width: sent.width - arrow - 1,
+            height: sent.height
+        )
+        let inked = mostInked(pixels, in: afterArrow, background: rgba(.surface0, scheme))
+        expectPixel(pixels, column: inked.column, row: inked.row, over(.ink3, .surface0, scheme), "the word")
+        #expect(abs(sent.width - arrow - width(Text(verbatim: "Unavailable").sightType(.micro))) <= 1.5, "the word")
+    }
+
     // MARK: The chart's two lines
 
     /// A metric read every five seconds over the hour, always at one value.

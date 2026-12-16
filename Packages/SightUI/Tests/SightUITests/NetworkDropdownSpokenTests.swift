@@ -3,6 +3,7 @@
 import Foundation
 import SightCore
 @testable import SightUI
+import SwiftUI
 import Testing
 
 /// What VoiceOver reads for the parts of the network dropdown that are put together from more than one piece (copy
@@ -95,6 +96,36 @@ struct NetworkDropdownSpokenTests {
         #expect(help(access, rate(0)) == "Not available without more access.")
         #expect(help(rate(0), rate(0)) == nil)
         #expect(help(rate(-1), rate(0)) == nil, "a value that cannot be right has no cause to give")
+    }
+
+    /// The scaffold gives the header the help tag and the spoken words of its value, whether that is one figure in
+    /// `stat` (A7a, A7b) or the pair of rates: a change of the scaffold that drops one of them fails here.
+    @Test func `the scaffold's header keeps the help tag and the words of its value`() {
+        let noHardware = VitalMetric(unit: .fraction, availability: .unavailable(.notOnThisMac), series: .empty)
+        let readout = { (metric: VitalMetric) in
+            VitalReadout(metric: metric, window: VitalsFixture.window, scale: .fraction, formatter: formatter)
+        }
+        let (without, with) = (readout(VitalsFixture.metric(.fraction, VitalsFixture.flat(0.23))), readout(noHardware))
+        #expect(with.help == "Not available on this Mac.")
+        #expect(without.help == nil)
+
+        for value in [without, with] {
+            let stat = DropdownScaffold(title: "CPU", detail: nil, readout: value, onBack: nil, onOpenSystem: nil) {
+                EmptyView()
+            }
+            #expect(stat.headerHelp == value.help)
+            #expect(stat.headerSpoken == DropdownSpoken.header("CPU", readout: value, detail: nil))
+            let rates = DropdownRates(received: value, sent: without)
+            let pair = DropdownScaffold(title: "Network", detail: nil, rates: rates, onBack: nil, onOpenSystem: nil) {
+                EmptyView()
+            }
+            #expect(pair.headerHelp == value.help)
+            #expect(pair.headerSpoken == NetworkDropdownSpoken.header("Network", rates: rates, detail: nil))
+        }
+        let stat = DropdownScaffold(title: "CPU", detail: nil, readout: with, onBack: nil, onOpenSystem: nil) {
+            EmptyView()
+        }
+        #expect(stat.headerSpoken == SpokenElement(label: "CPU", value: "not available on this Mac"))
     }
 
     // MARK: The chart
