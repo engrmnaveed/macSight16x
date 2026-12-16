@@ -1521,7 +1521,7 @@ The Agents list (B6), an agent's session at 1× and 4× (B7, B8), the sheet that
 | The status line | `Sentence.agentsStatus(_:context:)` | "2 agents are working. 1 is idle, and 1 bot is always on." |
 | A run's name | `Sentence.agentName(_:context:)` | "Claude Code" |
 | Its state | `Sentence.agentState(_:now:context:)` | "Working for 50 min", "Idle 22 min · active 1 h 35 min today", "Always on · 19 days" |
-| Its project | `Sentence.agentProject(_:context:)` | "acme-api" |
+| Its project (an agent's; a bot's row has its totals there, as B6 draws OpenClaw's) | `Sentence.agentProject(_:context:)` | "acme-api" |
 | Its totals | `Sentence.serviceTotals(_:context:)` | "14 services, 2 new · sent 3.4 MB" |
 | Its reach | `Sentence.agentReach(_:)` | "Reachable from your network" |
 | When it was last active | `Sentence.lastActive(_:now:context:)` | "Last active 03:10" (F3) |
