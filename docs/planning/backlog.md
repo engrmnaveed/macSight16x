@@ -285,7 +285,7 @@ From the Glance popover (M1-11, `../decisions.md` #37): the popover takes its st
 Settle first (#52, #61): the copy guide's lines for what the sampling tier covers, and its word for a subscriber that fell behind (`subscriberFellBehind`, architecture §16.8). The reasons a name is hidden are in the copy guide as proposals.
 State: merged: the safe name and the `Sentence` type; the input model for sentences; and burst grouping (`Packages/SightExplain`), with `Depth` and `HoldID` in `SightCore`. In work: the connection templates, which first keep a burst's first-contact flags when a connection moves with its destination unchanged, count in a held line what the connection sent before the hold, and may join two lines that share a hold. What a hold must keep fixed for the grouper is in policy-engine §11.
 State (`../decisions.md` #71, #72): merged since: the connection templates and the golden test (views.md §12), which reproduces the guide's timeline but for the read of the credentials file. Next: the names that can still read as one of these sentences (M2-25), then the other patterns of section 3 and the status sentences. For that last part: the read's row, at 09:39, waits for it, its known issue in the golden test then passing; and two doc comments whose lines are wrapped wrongly, in `Burst.swift` and `ConnectionForm.swift`.
-State (16 Dec 2026): parts A to D are merged. In review: E, the remaining patterns of section 3 and the status sentences.
+State (16 Dec 2026): parts A to E are merged. E brought the remaining patterns of section 3 and the status sentences (`../engineering/views.md` §12.8).
 
 **M2-11 Activity.** B3, B4 and the B5 table (no capture yet). Depth dial with ⌘+ and ⌘−. Filter chips.
 Refs: EXP-3.
