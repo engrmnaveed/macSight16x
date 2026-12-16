@@ -172,6 +172,8 @@ private struct CrossStripes: Shape {
 
 /// How a chart series is drawn: its color and its dash, so two series differ by more than color (screen-spec A7).
 enum ChartLine: Hashable, CaseIterable {
+    /// `ink-3`, solid: a whole-Mac line, neutral, as the battery's charge (screen-spec A7; the frames' `.sn`).
+    case neutral
     /// `viz-1`, solid.
     case solid
     /// `viz-2`, dashed with the stroke tokens.
@@ -181,6 +183,7 @@ enum ChartLine: Hashable, CaseIterable {
 
     var color: Color {
         switch self {
+        case .neutral: SightColor.ink3
         case .solid: SightColor.viz1
         case .dashed: SightColor.viz2
         case .dotted: SightColor.viz3
@@ -189,7 +192,7 @@ enum ChartLine: Hashable, CaseIterable {
 
     var dash: [CGFloat] {
         switch self {
-        case .solid: []
+        case .neutral, .solid: []
         case .dashed: Sparkline.Stroke.dash
         case .dotted: DropdownLayout.dots
         }
@@ -203,6 +206,7 @@ enum ChartLine: Hashable, CaseIterable {
     /// The part of a bar drawn in the same color and pattern.
     var barFill: BarFill {
         switch self {
+        case .neutral: .neutral
         case .solid: .first
         case .dashed: .second
         case .dotted: .third

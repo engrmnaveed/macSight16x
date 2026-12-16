@@ -71,8 +71,21 @@ struct BatteryDropdownFillTests {
         let inked = mostInked(pixels, in: window, background: rgba(.surface1, scheme))
         let row = CGFloat(inked.row) / 2
         #expect(abs(row - expected) <= 1, "the line is at \(row) pt, a share of \(share) is at \(expected)")
-        // `viz-1`, solid, over the chart's surface.
-        expectPixel(pixels, column: inked.column, row: inked.row, over(.viz1, .surface1, scheme), "the charge's line")
+        // `ink-3`, solid, over the chart's surface: a whole-Mac line is neutral (screen-spec A7; the frame's `.sn`).
+        expectPixel(pixels, column: inked.column, row: inked.row, over(.ink3, .surface1, scheme), "the charge's line")
+    }
+
+    /// The legend's key draws the charge's line as the chart does: neutral, in `ink-3`, solid.
+    @Test(arguments: [ColorScheme.light, .dark])
+    func `the charge's key is the neutral line`(scheme: ColorScheme) throws {
+        #expect(ChartLine.neutral.color == SightColor.ink3)
+        #expect(ChartLine.neutral.dash.isEmpty)
+        #expect(ChartLine.neutral.barFill == .neutral)
+        let (rects, pixels) = try drawn(BatteryPreviewContent.battery(), scheme)
+        let key = try #require(rects["chart.key.0"])
+        let line = CGRect(x: key.minX + 2, y: key.midY - 2, width: DropdownLayout.keyLine.width - 4, height: 4)
+        let inked = mostInked(pixels, in: line, background: rgba(.surface1, scheme))
+        expectPixel(pixels, column: inked.column, row: inked.row, over(.ink3, .surface1, scheme), "the key's line")
     }
 
     /// The line is the whole hour: it starts at the plot's left edge, at the 94% the hour began with, and reaches its
@@ -88,7 +101,7 @@ struct BatteryDropdownFillTests {
                 in: CGRect(x: across, y: down - 3, width: 2, height: 6),
                 background: rgba(.surface1, scheme)
             )
-            let color = over(.viz1, .surface1, scheme)
+            let color = over(.ink3, .surface1, scheme)
             expectPixel(pixels, column: inked.column, row: inked.row, color, "the line at \(across)")
             #expect(abs(CGFloat(inked.row) / 2 - down) <= 1.5, "the line at \(across) is where \(share) puts it")
         }
