@@ -4,7 +4,7 @@ import Foundation
 
 /// The fixed words of the disk dropdown (A7d), in US English, the base localization, from the frame and
 /// `docs/design/copy-guide.md` §5 and §7. A figure stands beside a fixed label, so nothing here says what is
-/// happening. The words the copy guide lacks are proposed in `docs/engineering/views.md` §6.6, never added to the
+/// happening. The words the copy guide lacks are proposed in `docs/engineering/views.md` §6.8, never added to the
 /// guide by a builder. A volume's name is never one of these: it is observed text.
 enum DiskDropdownText {
     static let disk = String(localized: "Disk", bundle: .module, comment: "Name of the disk dropdown (A7d).")

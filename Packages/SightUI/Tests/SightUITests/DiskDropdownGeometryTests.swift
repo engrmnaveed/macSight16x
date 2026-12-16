@@ -11,7 +11,7 @@ import Testing
 /// From the frame: the content is 348 wide, as Glance's; the header is 56 with a 1 pt line under it; the chart is 72
 /// tall beside a 30 pt column of axis labels (126 with its title and time axis); a volume is a row with 8 above and
 /// below and 12 at the sides, its line 18 tall, 4 between the line and its 10 pt bar, and a 1 pt line between two
-/// volumes; the read and write row is 28 with its top line inside it (`.tr`). Departures (views.md §6.6): without the
+/// volumes; the read and write row is 28 with its top line inside it (`.tr`). Departures (views.md §6.8): without the
 /// range switch the chart's title row is 14, not 34; the gaps of 6 under the title and beside the axis are 8 and 4;
 /// the back button, which no frame draws, leads the header 8 in; the health row is left out; what a list covers takes
 /// a row a line, and a row of top users has no bar. Sizes the frame fixes are checked to half a point; sizes text
