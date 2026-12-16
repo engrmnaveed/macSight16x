@@ -11,16 +11,19 @@ public extension SessionEngine {
     /// opening, nothing is resolved until the marker; inside a resync, the table holds the run whole until the marker,
     /// and then every process the engine held and every process running is resolved again.
     mutating func apply(_ event: ProcessEvent) {
+        if case let .reopening(reason) = run {
+            if event == .resynchronized {
+                finishReopening(after: reason)
+            } else {
+                heldOpening.append(event)
+            }
+            return
+        }
         switch event {
         case let .appeared(process), let .changed(process), let .exited(process):
             take(process, from: event)
         case let .gap(gap):
-            settle()
-            released += table.apply(event)
-            count(gap)
-            if gap.reason.startsResync {
-                run = .resync
-            }
+            take(gap, countedAs: gap)
         case .resynchronized:
             // What the subscriber held running before the resync: each was reported again, ended, or left out.
             var held: [ProcessKey: ObservedProcess] = [:]
@@ -48,6 +51,23 @@ public extension SessionEngine {
             settledThrough = max(settledThrough ?? moment, moment)
         }
         resolveMoment()
+    }
+
+    /// Tells the engine that the next events are a new stream's, from its opening on, as when its owner subscribes to
+    /// the provider again. The opening is held until its marker and then read as a resync after a gap of `reason`, from
+    /// the latest moment the engine had to the latest the opening carries: what it restates is resolved as news of that
+    /// moment, and a process running before that it leaves out exited inside the gap. The new stream comes from the same
+    /// provider, on the same clock; a stream from another one needs a new engine.
+    ///
+    /// It settles the moment under way first, so call it only when no event of that moment can still come. An opening
+    /// that has not reached its marker is taken as far as it went.
+    mutating func beginOpening(after reason: GapReason) {
+        if run == .opening {
+            finishRun()
+        }
+        settle()
+        heldOpening = []
+        run = .reopening(reason)
     }
 
     /// Changes the recognizer. When it reads another registry file, the memory keeps what it holds and is told of the
@@ -192,6 +212,42 @@ extension SessionEngine {
             restate(changed, sightedBefore: held)
         }
         resolveMoment()
+    }
+
+    /// Takes a gap: it ends the moment under way, goes into the table, counts against the sessions going on as
+    /// `counted`, and starts a resync if its reason does.
+    mutating func take(_ gap: ObservationGap, countedAs counted: ObservationGap) {
+        settle()
+        released += table.apply(.gap(gap))
+        count(counted)
+        if gap.reason.startsResync {
+            run = .resync
+        }
+    }
+
+    /// Reads a second opening, at its marker, as a resync after a gap of `reason`: a gap that starts one in the table,
+    /// counted with the owner's reason, then the opening's records, then the marker.
+    mutating func finishReopening(after reason: GapReason) {
+        let held = heldOpening
+        heldOpening = []
+        run = nil
+        let carried = held.compactMap { event -> Date? in
+            switch event {
+            case let .appeared(process), let .changed(process): process.lastSeen
+            case let .exited(process): process.exit?.time ?? process.lastSeen
+            case let .gap(gap): gap.to
+            case .resynchronized: nil
+            }
+        }.max()
+        let from = table.latest ?? carried ?? Date(timeIntervalSince1970: 0)
+        let to = max(from, carried ?? from)
+        guard let fellBehind = ObservationGap(from: from, to: to, reason: .subscriberFellBehind),
+              let counted = ObservationGap(from: from, to: to, reason: reason) else { return }
+        take(fellBehind, countedAs: counted)
+        for event in held {
+            apply(event)
+        }
+        apply(.resynchronized)
     }
 
     /// Counts a gap against every session going on: it may have been going on while nothing was observed. A gap ends

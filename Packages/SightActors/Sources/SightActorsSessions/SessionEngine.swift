@@ -63,6 +63,8 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     var run: Run? = .opening
     /// The latest gap in observation the stream reported.
     var latestGap: ObservationGap?
+    /// The events of a second opening, held until its marker.
+    var heldOpening: [ProcessEvent] = []
     /// Whether the news held is only what a change of registry file restated after the moment under way was settled: it
     /// waits for the next moment, to be resolved with that moment's news.
     var restatesAwaitNextMoment = false
@@ -151,6 +153,8 @@ extension SessionEngine {
     enum Run: Sendable, Hashable {
         case opening
         case resync
+        /// The opening of a new stream, after a gap of this reason: held whole until its marker, then read as a resync.
+        case reopening(GapReason)
     }
 
     /// What happened to a process at the moment not yet resolved.
