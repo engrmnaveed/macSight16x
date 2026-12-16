@@ -71,10 +71,24 @@ struct SessionSummarySentenceTests {
     }
 
     /// A count made under sampled coverage is only a lower bound, and an inferred one may be wrong: neither is shown
-    /// as the count.
+    /// as the count. Each of the five figures, under each coverage that is not exact.
     @Test func `a figure that is not exact is left out`() throws {
         #expect(try Self.text(Self.summary(services: Self.figure(14, .sampled), commands: Self.figure(212, .inferred)))
             == "In this session Claude Code sent 3.4 MB and received 61 MB.")
+        #expect(try Self.text(Self.summary(services: Self.figure(14, .inferred), commands: Self.figure(212, .sampled)))
+            == "In this session Claude Code sent 3.4 MB and received 61 MB.")
+        for coverage in [Coverage.sampled, .inferred] {
+            #expect(try Self.text(Self.summary(
+                sent: Self.figure(3_400_000, coverage),
+                received: Self.figure(61_000_000, coverage)
+            )) == "In this session Claude Code talked to 14 services (2 new) and ran 212 commands.")
+            #expect(try Self.text(Self.summary(sent: Self.figure(3_400_000, coverage)))
+                == "In this session Claude Code talked to 14 services (2 new), received 61 MB, and ran 212 commands.")
+            #expect(try Self.text(Self.summary(received: Self.figure(61_000_000, coverage)))
+                == "In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, and ran 212 commands.")
+            #expect(try Self.text(Self.summary(new: Self.figure(2, coverage)))
+                == Self.text(Self.summary(new: Self.figure(0))))
+        }
     }
 
     @Test func `with no figure known there is no sentence`() throws {
