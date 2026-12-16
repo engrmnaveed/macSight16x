@@ -30,6 +30,19 @@ enum AgentsSpoken {
         return SpokenElement(label: VitalsText.listing(parts))
     }
 
+    /// The help tag of a row: its name and, where it has one, its project, each whole as its plain reading, since a
+    /// name and a project are cut at their end and a cut name can be the only thing that tells two rows apart (the
+    /// lead's close-out, P3). Never the styled reading. The view gives it as `Text(verbatim:)`, so observed text is
+    /// never read as a format or a key.
+    static func help(_ row: AgentRow) -> String {
+        VitalsText.listing([row.name.spoken] + [row.project].compactMap { $0?.spoken })
+    }
+
+    /// The help tag of an app's entry in an open Apps row: its name, whole.
+    static func help(_ entry: AgentsGroup.Entry) -> String {
+        entry.name.spoken
+    }
+
     /// The crowded form's card: "Agents and bots, filtered" only while a filter is in force, "Agents and bots"
     /// otherwise (the lead's ruling G7).
     static func crowdCard(_ crowd: AgentsCrowd) -> String {

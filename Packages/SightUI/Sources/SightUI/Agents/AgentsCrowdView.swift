@@ -222,7 +222,12 @@ struct AgentsCrowdRowView: View {
     var body: some View {
         let open = AgentsRowCommands(row: row, actions: actions).open
         let opens = open != nil
-        AgentsRowSurface(spoken: AgentsSpoken.compact(row), open: open, minHeight: SightSize.sizeRowCompact) {
+        AgentsRowSurface(
+            spoken: AgentsSpoken.compact(row),
+            open: open,
+            minHeight: SightSize.sizeRowCompact,
+            help: AgentsSpoken.help(row)
+        ) {
             AgentsCrowdLayout {
                 AgentTile(kind: row.kind.tile, size: .small)
                     .frameProbe("crow.\(place).tile")

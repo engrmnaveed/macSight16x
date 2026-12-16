@@ -11,12 +11,21 @@ struct AgentsRowSurface<Content: View>: View {
     let spoken: SpokenElement
     let open: (@MainActor () -> Void)?
     var minHeight: CGFloat = SightSize.sizeRow2
+    /// The help tag over the row: the names it shows, whole (`AgentsSpoken.help`), since a name is cut at its end. It
+    /// stands on the surface behind the cells, which take no hit where the row opens, so it never changes a click.
+    var help: String?
     @ViewBuilder let content: Content
 
     var body: some View {
         content
             .frame(maxWidth: .infinity, minHeight: minHeight)
-            .background { element }
+            .background {
+                if let help {
+                    element.help(Text(verbatim: help))
+                } else {
+                    element
+                }
+            }
     }
 
     @ViewBuilder private var element: some View {
@@ -66,7 +75,11 @@ struct AgentRowView: View {
     var body: some View {
         let commands = AgentsRowCommands(row: row, actions: actions)
         let opens = commands.open != nil
-        AgentsRowSurface(spoken: AgentsSpoken.row(row, showsScope: variant.hasScope), open: commands.open) {
+        AgentsRowSurface(
+            spoken: AgentsSpoken.row(row, showsScope: variant.hasScope),
+            open: commands.open,
+            help: AgentsSpoken.help(row)
+        ) {
             AgentsColumnsLayout(variant: variant) {
                 AgentTile(kind: row.kind.tile, size: .row)
                     .frameProbe("row.\(place).tile")
@@ -221,7 +234,11 @@ struct AgentPossibleRowView: View {
 
     var body: some View {
         let commands = AgentsRowCommands(row: row, actions: actions)
-        AgentsRowSurface(spoken: AgentsSpoken.possibleAgent(row), open: commands.open) {
+        AgentsRowSurface(
+            spoken: AgentsSpoken.possibleAgent(row),
+            open: commands.open,
+            help: AgentsSpoken.help(row)
+        ) {
             HStack(spacing: AgentsLayout.columnGap) {
                 AgentTile(kind: .neutral, size: .row)
                     .frameProbe("row.\(place).tile")
