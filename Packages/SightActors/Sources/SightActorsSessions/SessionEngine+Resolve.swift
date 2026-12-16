@@ -17,12 +17,12 @@ extension SessionEngine {
     mutating func resolve(_ key: ProcessKey, _ item: News, touched: inout Set<SessionRoot>) {
         guard let record = table.process(key) else { return }
         let previous = tracked[key]
-        var answer = resolver.resolve(key, in: table, memory: &memory)
+        var (answer, mayHaveLostSession) = resolver.resolveNotingLoss(key, in: table, memory: &memory)
         if let found = answer.session, found.process != key, !goesOn(found), !memory.hasEnded(found),
            SessionMember.Role(match: recognizer.sessionRoot(record), in: found) == .runsTheAgent
         {
             memory.markEnded(found)
-            answer = resolver.resolve(key, in: table, memory: &memory)
+            (answer, mayHaveLostSession) = resolver.resolveNotingLoss(key, in: table, memory: &memory)
         }
         let named = answer.session
         if let named, !keeps(named), table.isRunning(named.process) || (named.process == key && item.started) {
@@ -45,7 +45,7 @@ extension SessionEngine {
             answer: answer,
             member: member,
             runsTheAgent: runsTheAgent,
-            mayHaveLostSession: named == nil && memory.mayHaveLostSessions
+            mayHaveLostSession: named == nil && mayHaveLostSession
         )
         if let held {
             touched.insert(held)
