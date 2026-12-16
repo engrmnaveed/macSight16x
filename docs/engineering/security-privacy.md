@@ -93,7 +93,7 @@ Product code logs only through `SightLog` in `SightCore`, a thin wrapper over th
 | Notifications | User Notifications | Needs-you and digest | The person | First time something would be sent |
 | Privileged helper | `SMAppService` daemon | Capture, root-only sensors | The person, in Login Items | First capture (D7) |
 | Full Disk Access | System Settings | Endpoint Security client; reading some agent configuration | The person | When turning on file insights (D8) |
-| Endpoint Security | Entitlement issued by Apple on request | ACC-6, the permission watch (PER), exact lineage | Apple | Not a user prompt. A lead-time risk |
+| Endpoint Security | Entitlement issued by Apple on request | ACC-6, the permission watch (PER), exact lineage | Apple | Not a user prompt. Granted to the project on 15 Dec 2026 (`../decisions.md` #78) |
 | Location | Core Location | Showing the Wi-Fi name | The person | Only if they switch the Wi-Fi name on |
 
 Hardened runtime and notarization apply to every binary. The app is not sandboxed (direct distribution). Whether the filter extension must be is an open question in `architecture.md` §13.
