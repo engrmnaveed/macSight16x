@@ -11,6 +11,7 @@ import Testing
 /// connection"), their place in each order and under each chip, the keys over mixed rows, what VoiceOver reads for
 /// them, and the fields of their strips: Who and the sentence alone, and for another account's connection an Account
 /// field, and a Port where one is known.
+@MainActor
 struct ActivityEventRowTests {
     static let timeline = ActivityTableSamples.withEvents
     static let formatter = FixedRendering.formatter
@@ -20,9 +21,9 @@ struct ActivityEventRowTests {
         try #require(timeline.rows.first { $0.id.rawValue == id }, "no row \(id)")
     }
 
-    static let start = 40 as UInt64
-    static let read = 41 as UInt64
-    static let other = 42 as UInt64
+    nonisolated static let start = 40 as UInt64
+    nonisolated static let read = 41 as UInt64
+    nonisolated static let other = 42 as UInt64
 
     static func ids(_ entries: [ActivityTableEntry]) -> [UInt64] {
         entries.compactMap { $0.row?.id.rawValue }

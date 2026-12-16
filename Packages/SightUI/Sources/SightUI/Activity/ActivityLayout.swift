@@ -140,14 +140,16 @@ enum ActivityLayout {
     /// scroll.
     static let stripFieldRow: CGFloat = 32
 
-    /// The table's least height with `rowsAboveStrip` rows: its header and the rows, each with its hairline.
-    private static var tableMinimum: CGFloat {
+    /// The table's least height with `rowsAboveStrip` rows: its header and the rows, each with its hairline. (On the
+    /// main actor, as the hairline's width is, and so are the cap's members below: the views and the tests that read
+    /// them are.)
+    @MainActor private static var tableMinimum: CGFloat {
         SightSize.sizeRowCompact + CGFloat(rowsAboveStrip) * (SightSize.sizeRow + HairlineDivider.width)
     }
 
     /// The least the strip is allowed, its padding included: what the smallest window leaves under the chips and the
     /// Offline notice, the header and `rowsAboveStrip` rows, the gap above the strip and the content's inset below it.
-    static var stripFloor: CGFloat {
+    @MainActor static var stripFloor: CGFloat {
         let window = WindowLayout.detailSize(window: WindowLayout.minimumSize).height
         let chips = aboveChips.top + WindowLayout.segmentedHeight + aboveChips.bottom
         let notice = SystemLayout.noticeHeight + SightSpacing.space3
@@ -159,12 +161,12 @@ enum ActivityLayout {
     /// gap above the strip and the content's inset below it. So a strip is cut only when the window cannot hold it with
     /// five rows. A strip with more to show scrolls inside this height (views.md §13.12); one that needs less is no
     /// taller than it needs.
-    static func stripMaximum(available: CGFloat) -> CGFloat {
+    @MainActor static func stripMaximum(available: CGFloat) -> CGFloat {
         max(stripFloor, available - tableMinimum - aroundStrip.top - aroundStrip.bottom)
     }
 
     /// The most the strip's own content is high, inside its padding.
-    static func stripContentMaximum(available: CGFloat) -> CGFloat {
+    @MainActor static func stripContentMaximum(available: CGFloat) -> CGFloat {
         stripMaximum(available: available) - stripPadding.top - stripPadding.bottom
     }
 
