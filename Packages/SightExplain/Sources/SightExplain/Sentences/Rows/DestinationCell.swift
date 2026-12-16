@@ -9,12 +9,12 @@ import SightNet
 ///   the first with how many others ("GitHub" over "api.github.com and 2 more"), or nothing beneath when the address
 ///   alone led to the service.
 /// - **An unrecognized host:** "Not recognized" over the host, cut from the left when long, never inside its
-///   registrable domain. "Not recognized" says only that the knowledge base has no entry that names the host's
-///   service; a match through a shared domain reads the same way, since it says who serves the host and not whose
-///   content it is.
+///   registrable domain. A limit, not what is right: a host that matched a shared domain reads "Not recognized" too,
+///   since `Destination` carries the same naming for it as for an unknown host and does not say that it matched (the
+///   lead's ruling 3 on this piece; a ticket for the piece that next changes `Destination`).
 /// - **An address:** "Not recognized" over the address, or "Not named yet" where names are not covered at all.
-/// - **This Mac:** "This Mac" over the name the knowledge base gives what listens there, if any. Its port is not shown:
-///   `SightCore` has no format for a port yet.
+/// - **This Mac:** "This Mac" over the name the knowledge base gives what listens there, if any. Its port, which the
+///   destination carries, is not shown: `SightCore` has no format for a port yet (the table piece's).
 /// - **Another account's connection** (`Subject.Account.another`): "Another account on this Mac" over its address
 ///   alone, never a site name (`../decisions.md` #62 a).
 ///

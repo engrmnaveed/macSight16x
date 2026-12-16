@@ -104,7 +104,8 @@ enum Bursts {
                 passedInScope: connections,
                 passedOtherwise: 0,
                 noted: 0,
-                heldOrStopped: 0,
+                held: 0,
+                stopped: 0,
                 notDecided: 0
             )
         )

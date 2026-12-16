@@ -9,13 +9,17 @@ import SightCore
 ///   of its session when the caller passes that session's start and the project is known: "Claude Code · acme-api".
 ///   A start of another session, or of another actor, is not read.
 /// - **Tool:** the program that made the connections when it is not the actor's own, the first with how many others
-///   ("npx", "npx and 1 more"); "Not known" when no program is known and none is named; `nil` when the actor's own
-///   program made them all. A tool's name that reads as another's reads "A program named …", as an actor's does.
+///   ("npx", "npx and 1 more"); how many connections went through programs counted and not named, when none is named
+///   ("Not named · 3 connections"); "Not known" when no program is known and none was counted; `nil` only when the
+///   actor's own program made them all. A tool's name that reads as another's reads "A program named …", as an
+///   actor's does.
 /// - **Host:** the Destination cell's host or address (`DestinationCell.detail`).
 /// - **First seen:** "New · first seen 09:26" for the actor's first contact, at the time the line was first seen;
-///   "Seen before" when it is known not to be one; "Not known" otherwise.
+///   "Seen before" when it is known not to be one; "Not known" otherwise. It carries which of the three it is beside
+///   its text (`FirstSeenField.Kind`).
 ///
-/// The Port field the frame draws is not made: a burst carries no port, and `SightCore` has no format for one.
+/// The Port field the frame draws is not made: it needs the remote port in the burst, which a burst does not carry, as
+/// well as a format for a port, which `SightCore` does not have.
 public struct DetailFields: Sendable, Hashable {
     /// Who made the connections, and where it works.
     public let who: Sentence
@@ -27,18 +31,14 @@ public struct DetailFields: Sendable, Hashable {
     public let host: Sentence?
 
     /// Whether the line is the actor's first contact, and when.
-    public let firstSeen: String
+    public let firstSeen: FirstSeenField
 
     /// The fields of a burst's row. `session` is the start of the burst's session, if the caller has it.
     public init(_ burst: Burst, session: SessionStart?, context: SentenceContext) {
         who = Sentence(body: Self.who(burst, session: session, context: context))
         tool = Self.tool(burst.tools, context: context)
         host = DestinationCell(burst, context: context).detail
-        firstSeen = switch burst.firstContact.forActor {
-        case .known(true): RowKey.newFirstSeen.text(context.formatter.clockTime(burst.firstSighting.time))
-        case .known(false): RowKey.seenBefore.text()
-        case .unknown: RowKey.notKnown.text()
-        }
+        firstSeen = FirstSeenField(burst, formatter: context.formatter)
     }
 
     private static func who(_ burst: Burst, session: SessionStart?, context: SentenceContext) -> String {
@@ -56,6 +56,10 @@ public struct DetailFields: Sendable, Hashable {
 
     private static func tool(_ tools: Burst.Tools, context: SentenceContext) -> Sentence? {
         guard let first = tools.named.first else {
+            if tools.namedLeftOut > 0 {
+                let key = Plural.key(for: tools.namedLeftOut, one: RowKey.toolNotNamed, other: .toolNotNamedPlural)
+                return Sentence(body: key.text(context.formatter.count(tools.namedLeftOut)))
+            }
             return tools.notKnown > 0 ? Sentence(body: RowKey.notKnown.text()) : nil
         }
         let name = SentenceName(observed: first, reserved: context.reserved).actorPhrase(atStart: true, slot: .tool)

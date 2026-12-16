@@ -6,7 +6,7 @@ import Foundation
 /// the connection templates' (`WordsKey` says how they are looked up).
 ///
 /// Words from the copy guide or a frame say so; the rest are proposals, listed for the guide in
-/// `docs/engineering/views.md` §13.5.
+/// `docs/engineering/views.md` §13.7.
 enum RowKey: WordsKey {
     // The verdict column.
 
@@ -21,6 +21,9 @@ enum RowKey: WordsKey {
     case noted
     /// "Held": waiting for the person's decision (§5; A4, B2).
     case held
+    /// "Held, answer not known": held, and the line closed with no answer known, where the 1× line says no answer
+    /// either. Proposal, after the guide's "Held" and "Owner not known".
+    case heldAnswerNotKnown
     /// "Stopped": stopped by a scope or a rule (§5; B4).
     case stopped
     /// "Stopped by you": held, then kept stopped by the person (§5; B9, B14, X5).
@@ -67,6 +70,11 @@ enum RowKey: WordsKey {
     case newFirstSeen
     /// "Seen before": Sight had seen the actor reach the destination before. Proposal.
     case seenBefore
+    /// "Not named · 1 connection": the tool of a connection that was counted and not named. Proposal, after B4's
+    /// "Installed 38 packages · 41 connections".
+    case toolNotNamed
+    /// "Not named · 3 connections": the tools of connections that were counted and not named. Proposal.
+    case toolNotNamedPlural
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     func resource(_ first: String, _ second: String, _: String, _: String) -> LocalizedStringResource {
@@ -81,6 +89,11 @@ enum RowKey: WordsKey {
             LocalizedStringResource("Noted", comment: "Verdict (4×): noted and waiting in review.")
         case .held:
             LocalizedStringResource("Held", comment: "Verdict (4×): waiting for the person's decision.")
+        case .heldAnswerNotKnown:
+            LocalizedStringResource(
+                "Held, answer not known",
+                comment: "Verdict (4×): held, and the line ended with no answer known."
+            )
         case .stopped:
             LocalizedStringResource("Stopped", comment: "Verdict (4×): stopped by a scope or a rule.")
         case .stoppedByYou:
@@ -136,6 +149,16 @@ enum RowKey: WordsKey {
             )
         case .seenBefore:
             LocalizedStringResource("Seen before", comment: "First seen (4× detail): not a first contact.")
+        case .toolNotNamed:
+            LocalizedStringResource(
+                "Not named · \(first) connection",
+                comment: "Tool (4× detail): the tool of one connection, counted and not named. The argument is 1."
+            )
+        case .toolNotNamedPlural:
+            LocalizedStringResource(
+                "Not named · \(first) connections",
+                comment: "Tool (4× detail): tools counted and not named. The argument is how many connections."
+            )
         }
     }
 }

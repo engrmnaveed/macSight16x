@@ -15,6 +15,10 @@ import Testing
 /// seen open by the sampling provider at its latest look, 10:02. OpenClaw's night is seen by the sampling provider too,
 /// which counts no bytes: the guide's 03:10 row names no amount, and lines are joined only where none is known (the
 /// lead's ruling on M2-10's grouping), so B4's 14 KB and 210 KB for that row are not in the fixture.
+///
+/// Its verdicts are the demo's (`SamplePolicy` in `SightDemo`): the upload is held, then kept stopped; the telemetry a
+/// tool reached is noted as new; every other connection passed in its actor's scope, since every actor here is an agent
+/// or a bot.
 struct SampleDay {
     let claudeCode: Subject
     let cursor: Subject
@@ -69,6 +73,8 @@ struct SampleDay {
                 bytes: .unknown(.notCovered),
                 from: at(10, 1, 12),
                 seen: at(10, 2, 0),
+                verdict: .pass,
+                reason: .inScope,
                 sampled: true
             ),
             upload.record(agent, drop, outcome: .waiting, end: nil),
@@ -78,7 +84,9 @@ struct SampleDay {
                 api,
                 bytes: .known(ByteCounts(sent: 2_100_000, received: 38000)),
                 from: at(9, 31, 18),
-                end: at(9, 31, 30)
+                end: at(9, 31, 30),
+                verdict: .pass,
+                reason: .inScope
             ),
             record(
                 agent,
@@ -104,7 +112,9 @@ struct SampleDay {
                 tool: .named(ObservedString("npm")),
                 bytes: .known(npmBytes(index)),
                 from: at(9, 14, 2 + index),
-                end: at(9, 14, 3 + index)
+                end: at(9, 14, 3 + index),
+                verdict: .pass,
+                reason: .inScope
             )
         }
     }
@@ -137,7 +147,9 @@ struct SampleDay {
                 github,
                 bytes: .known(ByteCounts(sent: 4000, received: 4_100_000)),
                 from: at(9, 58, 40),
-                end: at(9, 58, 52)
+                end: at(9, 58, 52),
+                verdict: .pass,
+                reason: .inScope
             ),
             record(
                 openClaw,
@@ -145,6 +157,8 @@ struct SampleDay {
                 bytes: .unknown(.notCovered),
                 from: at(3, 10, 44),
                 end: at(3, 11, 20),
+                verdict: .pass,
+                reason: .inScope,
                 sampled: true
             ),
             record(
@@ -153,6 +167,8 @@ struct SampleDay {
                 bytes: .unknown(.notCovered),
                 from: at(3, 10, 49),
                 end: at(3, 11, 30),
+                verdict: .pass,
+                reason: .inScope,
                 sampled: true
             ),
         ]
