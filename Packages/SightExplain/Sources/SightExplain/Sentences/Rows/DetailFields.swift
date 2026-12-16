@@ -17,8 +17,8 @@ import SightCore
 /// - **First seen:** "New · first seen 09:26" for the actor's first contact, at the time the line was first seen;
 ///   "Seen before" when it is known not to be one; "Not known" otherwise. It carries which of the three it is beside
 ///   its text (`FirstSeenField.Kind`).
-/// - **Port:** the port on the far end through the formatter ("443"), when it is known; `nil` when it is not, when the
-///   burst's connections did not all use one (`Burst.remotePort`), or when it cannot be right (0). Never "0". B4's
+/// - **Port:** the port of the burst's far end (`Burst.remote`, the opening record's) through the formatter ("443"),
+///   when it is known; `nil` when it is not, or when it cannot be right (0). Never "0". B4's
 ///   "443 · encrypted" is not made: no burst carries a TLS fact, and a port says nothing of encryption. This Mac's
 ///   port, which its destination holds, is the port when the records gave none.
 /// - **Account:** "Another account on this Mac" for a connection another account's program made (`../decisions.md`
@@ -52,12 +52,12 @@ public struct DetailFields: Sendable, Hashable {
         firstSeen = FirstSeenField(burst, formatter: context.formatter)
     }
 
-    /// The burst's port through the formatter, or this Mac's from its destination where the records gave none, and
-    /// `nil` where the formatter says the value cannot be a port.
+    /// The port of the burst's far end through the formatter, or this Mac's from its destination where the opening
+    /// record gave no far end, and `nil` where the formatter says the value cannot be a port.
     private static func port(_ burst: Burst, formatter: SightFormatter) -> String? {
         var known: UInt16?
-        if case let .known(port) = burst.remotePort {
-            known = port
+        if case let .known(endpoint) = burst.remote {
+            known = endpoint.port
         } else if case let .thisMac(_, port) = burst.destination.naming, case let .known(port) = port {
             known = port
         }

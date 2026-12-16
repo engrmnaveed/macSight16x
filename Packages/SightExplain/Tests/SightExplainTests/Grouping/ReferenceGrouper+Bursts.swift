@@ -51,8 +51,7 @@ extension ReferenceGrouper {
             hosts: hosts(item),
             seal: item.seal,
             decisions: decisions(item),
-            // The generated records carry no port; `BurstGrouperPortTests` holds the rule for the port.
-            remotePort: .unknown(.notReported)
+            remote: item.remote
         )
     }
 

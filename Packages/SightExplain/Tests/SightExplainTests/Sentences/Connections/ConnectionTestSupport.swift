@@ -72,7 +72,7 @@ enum Bursts {
         seal: Burst.Seal? = nil,
         unsealed: Bool = false,
         decisions: Burst.Decisions? = nil,
-        remotePort: Observed<UInt16> = .unknown(.notReported)
+        remote: Observed<Endpoint> = .unknown(.notReported)
     ) -> Burst {
         Burst(
             id: BurstID(serial: id),
@@ -109,7 +109,7 @@ enum Bursts {
                 stopped: 0,
                 notDecided: 0
             ),
-            remotePort: remotePort
+            remote: remote
         )
     }
 

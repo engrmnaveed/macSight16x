@@ -56,13 +56,15 @@ struct ConnectionActivityTests {
         reason: ReasonCode? = nil,
         hold: HoldFacts? = nil,
         coverage: ConnectionCoverage = exactCoverage,
-        interval: Duration? = nil
+        interval: Duration? = nil,
+        remote: Observed<Endpoint>? = nil
     ) throws -> ConnectionActivity {
         try ConnectionActivity(
             id: ConnectionID(),
             subject: subject,
             tool: tool,
             destination: destination,
+            remote: remote ?? Flow.remote(of: destination),
             direction: direction,
             bytes: bytes,
             firstSeen: firstSeen,

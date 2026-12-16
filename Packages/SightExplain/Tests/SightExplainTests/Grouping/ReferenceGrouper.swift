@@ -31,6 +31,8 @@ struct ReferenceGrouper {
         let line: String
         let stopReason: ReasonCode?
         let destination: Destination
+        /// The far end of the record that opened the burst, which the burst keeps.
+        let remote: Observed<Endpoint>
         var subjects: [Subject] = []
         var hold: HoldFacts?
         var members: [ConnectionID] = []

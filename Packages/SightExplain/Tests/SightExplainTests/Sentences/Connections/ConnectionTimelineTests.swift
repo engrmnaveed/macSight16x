@@ -35,6 +35,7 @@ struct ConnectionTimelineTests {
                 subject: agent,
                 tool: .subjectItself,
                 destination: anthropic,
+                remote: Flow.remote(of: anthropic),
                 direction: .known(.outbound),
                 bytes: .unknown(.notCovered),
                 firstSeen: time,
