@@ -6,14 +6,16 @@ import SwiftUI
 /// border, the selected one in `accent-soft` with an inset `accent` line, the others `surface-3` while hovered.
 ///
 /// It is drawn from tokens so it looks the same in the toolbar, wherever the toolbar is hosted. Each segment is a
-/// button, so Tab reaches it under full keyboard access and Space chooses it; VoiceOver reads a native segmented
-/// picker in its place, with the control's name and each segment's (`accessibilityRepresentation`), laid out in the
-/// drawn control's bounds. That picker keeps its label's width at the leading edge and gives its segments equal
-/// widths, so a segment's accessibility frame is not yet its drawn frame (views.md 13.8). A segment's
-/// help tag shows on hover. A segment can be disabled (`isEnabled`): it is drawn faded (`.seg>[disabled]`), cannot be
-/// chosen, and VoiceOver reads it as dimmed, with its help tag saying why. Nothing animates.
+/// button, so Tab reaches it under full keyboard access and Space chooses it. Each button is also the segment's
+/// accessibility element, so its frame is the drawn segment's own; the buttons sit in one group that carries the
+/// control's name (`accessibilityElement(children: .contain)`). What each segment says comes from `SegmentSpoken`:
+/// VoiceOver should read the control's name as the group's, then for each segment its name ("Glance"), "button",
+/// "selected" on the chosen one (the selected trait), "dimmed" on one that cannot be chosen, and its help tag as the
+/// hint; pressing it chooses it. **Verify** by ear with VoiceOver (views.md §7.8): that the chosen segment is heard as
+/// selected, and the group's name as the control's. A segment's help tag shows on hover. A segment can be disabled
+/// (`isEnabled`): it is drawn faded (`.seg>[disabled]`) and cannot be chosen. Nothing animates.
 struct SightSegmentedControl<Value: Hashable, Segment: View>: View {
-    /// What VoiceOver calls the control.
+    /// What VoiceOver calls the control: the group's name.
     let label: String
     /// The segments, in order.
     let options: [Value]
@@ -31,18 +33,23 @@ struct SightSegmentedControl<Value: Hashable, Segment: View>: View {
 
     var body: some View {
         let well = RoundedRectangle(cornerRadius: WindowLayout.segmentedRadius, style: .continuous)
+        let spoken = SegmentSpoken.segments(
+            options, selection: selection, name: name, help: help, isEnabled: isEnabled
+        )
         HStack(spacing: WindowLayout.segmentInset) {
-            ForEach(Array(options.enumerated()), id: \.element) { index, value in
-                let isSelected = value == selection
+            ForEach(Array(zip(options, spoken).enumerated()), id: \.element.0) { index, pair in
+                let (value, said) = pair
                 Button {
                     selection = value
                 } label: {
-                    segment(value, isSelected)
+                    segment(value, said.isSelected)
                 }
-                .buttonStyle(SegmentButtonStyle(isSelected: isSelected))
-                .disabled(!isEnabled(value))
-                .opacity(isEnabled(value) ? 1 : WindowLayout.disabledSegmentOpacity)
+                .buttonStyle(SegmentButtonStyle(isSelected: said.isSelected))
+                .disabled(!said.isEnabled)
+                .opacity(said.isEnabled ? 1 : WindowLayout.disabledSegmentOpacity)
                 .helpTag(help(value))
+                .spoken(said.element)
+                .accessibilityAddTraits(said.traits)
                 .frameProbe("\(probe).segment.\(index)")
             }
         }
@@ -52,29 +59,9 @@ struct SightSegmentedControl<Value: Hashable, Segment: View>: View {
         .background(SightColor.surface2, in: well)
         .overlay(well.strokeBorder(SightColor.lineStrong, lineWidth: HairlineDivider.width))
         .fixedSize()
-        .accessibilityHidden(true)
-        // The picker VoiceOver reads is laid out in the size its view is offered, not the size drawn, so it stands on
-        // an overlay, which is offered exactly the drawn control's size. Placed on the control itself, it took what
-        // the control's container offered: in the content area, the whole width and part of the height.
-        .overlay {
-            Color.clear
-                .accessibilityRepresentation { picker }
-                .allowsHitTesting(false)
-        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
         .frameProbe(probe)
-    }
-
-    /// The native segmented picker VoiceOver reads in the control's place.
-    private var picker: some View {
-        Picker(label, selection: $selection) {
-            ForEach(options, id: \.self) { value in
-                Text(verbatim: name(value))
-                    .spoken(WindowSpoken.segment(name(value), help: help(value)))
-                    .disabled(!isEnabled(value))
-                    .tag(value)
-            }
-        }
-        .pickerStyle(.segmented)
     }
 }
 
