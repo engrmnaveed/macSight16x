@@ -44,13 +44,17 @@ struct FlowsSchemaIndexTests {
         #expect(Dictionary(uniqueKeysWithValues: found) == Self.indexes)
     }
 
-    /// The tables a statement reads whole, by name, from SQLite's own program for it (`EXPLAIN`): a table cursor that
-    /// is rewound to its first row, or to its last, walks the table. A search through an index seeks instead, even
-    /// where SQLite also opens the table, as it does for a `WITHOUT ROWID` table.
+    /// The tables a statement reads whole, by name, from SQLite's own program for it (`EXPLAIN`): a cursor that is
+    /// rewound to its first entry, or to its last, walks its b-tree, whether that is the table's own or one of its
+    /// indexes. A search seeks instead, even where SQLite also opens a b-tree it does not walk, as it opens a
+    /// `WITHOUT ROWID` table beside the index it searches.
     static func tablesScanned(by sql: String, _ connection: Database) throws -> Set<String> {
-        let tables = try Row.fetchAll(connection, sql: "SELECT rootpage, name FROM sqlite_schema WHERE type = 'table'")
+        let trees = try Row.fetchAll(
+            connection,
+            sql: "SELECT rootpage, tbl_name FROM sqlite_schema WHERE type IN ('table', 'index') AND rootpage > 0"
+        )
         let byRoot = Dictionary(
-            tables.map { ($0["rootpage"] as Int, $0["name"] as String) },
+            trees.map { ($0["rootpage"] as Int, $0["tbl_name"] as String) },
             uniquingKeysWith: { first, _ in first }
         )
         let program = try Row.fetchAll(connection, sql: "EXPLAIN " + sql)
@@ -81,5 +85,23 @@ struct FlowsSchemaIndexTests {
         for (statement, tables) in zip(statements, scanned) {
             #expect(tables.isDisjoint(with: ["flow", "flow_minute", "contact"]), "\(statement): \(tables.sorted())")
         }
+    }
+
+    /// An index that does not lead with the reference still lets SQLite walk it whole: the test above must count that
+    /// as a scan. Shown with `flow_minute`'s index on `destination` replaced by one on (minute, destination).
+    @Test func `walking a whole index counts as scanning its table`() async throws {
+        let fixture = try await FlowsDatabase.make()
+        let scanned = try await fixture.pool.write { connection in
+            var scanned: Set<String> = []
+            try FlowRows.tryAlone(in: connection) {
+                try connection.execute(sql: """
+                DROP INDEX flow_minute_destination;
+                CREATE INDEX flow_minute_minute_destination ON flow_minute (minute, destination)
+                """)
+                scanned = try Self.tablesScanned(by: "DELETE FROM destination WHERE id = 20", connection)
+            }
+            return scanned
+        }
+        #expect(scanned.contains("flow_minute"), "\(scanned.sorted())")
     }
 }
