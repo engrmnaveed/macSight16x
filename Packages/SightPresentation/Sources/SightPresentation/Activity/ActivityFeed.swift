@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import Observation
+import SightCore
+import SightExplain
+import SightUI
+
+/// Feeds the main window's Activity section (B3 at 1×; docs/engineering/views.md §13.5), in demo mode from the sample
+/// day, and in live mode, which has no source of connections yet (M2-07), with the Unavailable state alone.
+///
+/// **When it works.** Only while Activity can be seen (`setShown(_:)`): each time it is shown, at each change of depth
+/// while shown, and when asked (`refresh()`), it reads the source at the clock's moment and publishes the timeline at
+/// the depth the section shows. Hidden, it reads nothing and keeps what it published; closed (`close()`), it
+/// publishes nothing more.
+///
+/// **Where the words are made.** Grouping and wording run on `ActivityWording`, off the main actor, which also builds
+/// each line's drawn text, so the main actor only compares and publishes a timeline. A burst is worded once per depth
+/// and kept with its lines until it changes (`ActivityWording`); the view takes the lines as they are and cannot word
+/// one. Reads run one after another, and a read made stale by a later one publishes nothing.
+@MainActor
+@Observable
+public final class ActivityFeed {
+    /// What the Activity section shows: `nil` before the first timeline, `.unavailable` with no source.
+    public private(set) var page: ActivityPage?
+
+    @ObservationIgnored private let wording: ActivityWording?
+    @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored private var depth: Depth = .glance
+    @ObservationIgnored private var isShown = false
+    @ObservationIgnored private var isClosed = false
+    @ObservationIgnored private var latest = 0
+    @ObservationIgnored private var reading: Task<Void, Never>?
+
+    /// How many bursts were worded, how many timelines were read, and how many were published (differed from the
+    /// one shown): for tests and measurement.
+    @ObservationIgnored private(set) var burstsWorded = 0
+    @ObservationIgnored private(set) var reads = 0
+    @ObservationIgnored private(set) var published = 0
+
+    /// Makes a feed.
+    ///
+    /// - Parameters:
+    ///   - source: Where the inputs are read, or `nil` when this build has none (live mode before M2-07): the section
+    ///     then shows the Unavailable state.
+    ///   - context: What the sentences are made with. Its reserved names come from the same registry the source named
+    ///     its agents by.
+    ///   - now: The source's clock: the demo clock in demo mode.
+    public init(source: ActivitySource?, context: SentenceContext, now: @escaping @Sendable () -> Date) {
+        wording = source.map { ActivityWording(source: $0, context: context) }
+        self.now = now
+        page = source == nil ? .unavailable : nil
+    }
+
+    /// Whether Activity can be seen: the window is open and shows it.
+    public func setShown(_ shown: Bool) {
+        guard shown != isShown else { return }
+        isShown = shown
+        if shown {
+            read()
+        }
+    }
+
+    /// The depth Activity shows. The lines are worded again at it while Activity can be seen.
+    public func setDepth(_ depth: Depth) {
+        guard depth != self.depth else { return }
+        self.depth = depth
+        if isShown {
+            read()
+        }
+    }
+
+    /// Reads the source again while Activity can be seen.
+    public func refresh() {
+        if isShown {
+            read()
+        }
+    }
+
+    /// The window is closing: nothing more is read or published.
+    public func close() {
+        isClosed = true
+        isShown = false
+        reading?.cancel()
+    }
+
+    /// Returns once every read asked for so far has finished. For tests.
+    func settle() async {
+        await reading?.value
+    }
+
+    private func read() {
+        guard let wording, !isClosed else { return }
+        latest += 1
+        let request = latest
+        let depth = depth
+        let moment = now()
+        let previous = reading
+        reading = Task { [weak self] in
+            await previous?.value
+            let result = await wording.read(through: moment, depth: depth)
+            self?.publish(result, request: request)
+        }
+    }
+
+    private func publish(_ result: ActivityWording.Read, request: Int) {
+        burstsWorded += result.worded
+        reads += 1
+        guard request == latest, !isClosed else { return }
+        let page = ActivityPage.timeline(result.timeline)
+        if page != self.page {
+            self.page = page
+            published += 1
+        }
+    }
+}

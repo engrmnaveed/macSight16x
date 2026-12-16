@@ -30,8 +30,8 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
     /// Whether the section is built in this version, and so offered.
     public var isBuilt: Bool {
         switch self {
-        case .system: true
-        case .now, .activity, .agents, .network, .access, .scopes: false
+        case .activity, .system: true
+        case .now, .agents, .network, .access, .scopes: false
         }
     }
 
