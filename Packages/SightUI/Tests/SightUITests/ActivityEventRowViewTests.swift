@@ -194,6 +194,61 @@ struct ActivityEventRowViewTests {
         #expect(ActivitySelection.offering(State(), isOffered: false) == nil)
     }
 
+    /// What the table keys the closing on is what the strip offers, never the row's identity: a row made again without
+    /// the verdict New under the same identity has the same identity and offers nothing, so the change that closes the
+    /// open explanation is a change of the offer. A table keyed on the identity would never see it (the fix round's
+    /// F6; the view cannot be driven through a change in a test, so the decision is this rule, which the table and the
+    /// strip both call).
+    @Test func `a row made again without New under the same identity offers nothing, and the offer is what changes`() {
+        let selected = ActivityTableSamples.rows.first { $0.id == ActivityTableSamples.selected }
+        guard let selected else {
+            Issue.record("the sample's selected row is gone")
+            return
+        }
+        let again = ActivityTableRow(
+            id: selected.id, actor: selected.actor, time: selected.time, notice: nil, who: selected.who,
+            what: selected.what, destination: selected.destination, destinationDetail: selected.destinationDetail,
+            sent: selected.sent, received: selected.received, verdict: .inScope, verdictText: "In scope",
+            detail: selected.detail
+        )
+        #expect(again.id == selected.id, "the same identity")
+        let before = ActivitySelection.offer(of: selected)
+        let after = ActivitySelection.offer(of: again)
+        #expect(before != nil && after == nil, "New of an agent offers its explanation; the row made again offers none")
+        #expect(before != after, "what the table keys on changes with the row")
+        // The sequence the table applies: open with the question mark, then the row is made again without New.
+        let open = State(selection: selected.id, isExplaining: true)
+        #expect(ActivitySelection.offering(open, isOffered: before != nil) == nil)
+        #expect(ActivitySelection.offering(open, isOffered: after != nil) == State(selection: selected.id))
+        // No row offers nothing, and the strip draws its question mark from the same rule.
+        #expect(ActivitySelection.offer(of: nil) == nil)
+        #expect(before == ActivityText.explanation(selected.verdict, actor: selected.actor))
+    }
+
+    /// Two events a source gave twice have identities of their own (the fix round's F1): one is selected and drawn on
+    /// the selection's fill, the other on a row's, and neither is the other.
+    @Test(arguments: schemes)
+    func `of two twin rows only the selected one is drawn selected`(scheme: ColorScheme) throws {
+        let read = try #require(ActivityTableSamples.events.first { $0.id.rawValue == ActivityEventRowTests.read })
+        let twin = ActivityTableRow(
+            id: ActivityLine.Identity(43), actor: read.actor, time: read.time, notice: nil, who: read.who,
+            what: read.what, destination: read.destination, destinationDetail: nil, sent: read.sent,
+            received: read.received, verdict: read.verdict, verdictText: read.verdictText, detail: read.detail
+        )
+        let timeline = ActivityTimeline(
+            lines: [], rows: [read, twin] + ActivityTableSamples.rows.prefix(1), now: ActivitySamples.now,
+            depth: .detail
+        )
+        let view = ActivityPreviewContent.content(.timeline(timeline), depth: .detail, selection: read.id)
+        let rects = WindowCheck.rects(of: view, scheme: scheme)
+        let pixels = try WindowCheck.pixels(of: view, scheme: scheme)
+        let first = try #require(rects["row.id.\(read.id.rawValue)"])
+        let second = try #require(rects["row.id.43"])
+        #expect(first != second)
+        expectFill(pixels, at: CGPoint(x: first.minX + 4, y: first.minY + 3), rgba(.accentSoft, scheme), "the selected")
+        expectFill(pixels, at: CGPoint(x: second.minX + 4, y: second.minY + 3), rgba(.surface1, scheme), "its twin")
+    }
+
     /// The table leaving the screen closes its explanation, so that it does not open again with the table: the rule the
     /// table applies as it disappears. The selection is the window's and stays until the window clears it.
     @Test func `an explanation open as the table leaves the screen is closed`() {
