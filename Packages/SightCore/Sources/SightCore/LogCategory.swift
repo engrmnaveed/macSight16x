@@ -29,6 +29,8 @@ public enum LogCategory: String, Sendable, CaseIterable {
     case presentation = "SightPresentation"
     /// The `SightSampling` package.
     case sampling = "SightSampling"
+    /// The `SightFlows` package.
+    case flows = "SightFlows"
     /// The app target.
     case app = "App"
     /// The network filter system extension.
