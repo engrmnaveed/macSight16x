@@ -29,29 +29,29 @@ struct MainSectionTests {
         #expect(positions == positions.sorted())
     }
 
-    /// The window opens on the first built section when none was kept: Activity now, Now once it is built.
-    @Test func `the window opens on the first built section`() {
-        #expect(MainSection.opening == .activity)
-        #expect(MainSection.opening == MainSection.built.first)
+    /// The window opens on System when none was kept, though Activity comes first in the frames' order: Activity has
+    /// no live source of connections yet (the lead's ruling on M2-11's review).
+    @Test func `the window opens on System`() {
+        #expect(MainSection.opening == .system)
     }
 
     /// The section kept in the user's defaults comes back only if it is a section that is built; anything else, a
-    /// section not built in this version or a value that is no section, opens the first built one.
+    /// section not built in this version or a value that is no section, opens the one the window opens on.
     @Test(arguments: [
         ("system", MainSection.system),
         ("activity", .activity),
-        ("now", .activity),
-        ("scopes", .activity),
-        ("System", .activity),
-        ("", .activity),
-        ("cpu", .activity),
+        ("now", .system),
+        ("scopes", .system),
+        ("System", .system),
+        ("", .system),
+        ("cpu", .system),
     ])
     func `a kept section comes back only if it is built`(stored: String, expected: MainSection) {
         #expect(MainSection.restored(stored) == expected)
     }
 
-    @Test func `no kept section opens the first built one`() {
-        #expect(MainSection.restored(nil) == .activity)
+    @Test func `no kept section opens System`() {
+        #expect(MainSection.restored(nil) == .system)
     }
 
     /// What is kept is the case's own name, so a stored value survives a change of the section's title.
@@ -61,9 +61,11 @@ struct MainSectionTests {
         ])
     }
 
-    /// Every section offers all three depths (System: a lead's ruling on M1-13, where 16× adds the PID).
-    @Test func `every section offers all three depths`() {
-        for section in MainSection.allCases {
+    /// Activity offers 1× alone until its 4× and 16× are built (the lead's ruling on M2-11's review); every other
+    /// section offers all three depths (System: a lead's ruling on M1-13, where 16× adds the PID).
+    @Test func `the Activity section offers 1× alone, and every other section all three depths`() {
+        #expect(MainSection.activity.depths == [.glance])
+        for section in MainSection.allCases where section != .activity {
             #expect(section.depths == Depth.allCases, "\(section)")
         }
     }

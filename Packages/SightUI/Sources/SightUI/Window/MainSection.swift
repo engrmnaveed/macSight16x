@@ -40,9 +40,11 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
         allCases.filter(\.isBuilt)
     }
 
-    /// The section the window opens on when none was kept: the first built one.
+    /// The section the window opens on when none was kept: System while Activity has no live source of connections
+    /// (the lead's ruling on M2-11's review: live mode would otherwise open on "Connections aren't visible yet."),
+    /// otherwise the first built one.
     public static var opening: MainSection {
-        built.first ?? .system
+        built.contains(.system) ? .system : (built.first ?? .system)
     }
 
     /// The section kept from an earlier run if it is built in this version, otherwise the one the window opens on.
@@ -77,10 +79,15 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
         }
     }
 
-    /// The depths the dial offers in the section. Every section offers all three; System's 16× adds the PID on
-    /// process rows (B17; a lead's ruling on M1-13).
+    /// The depths the dial offers in the section. Activity offers 1× alone until the pieces that build its 4× and 16×
+    /// (the lead's ruling on M2-11's review: a depth that shows a blank area is something shown that does nothing);
+    /// every other section offers all three, and System's 16× adds the PID on process rows (B17; a lead's ruling on
+    /// M1-13).
     public var depths: [Depth] {
-        Depth.allCases
+        switch self {
+        case .activity: [.glance]
+        case .now, .agents, .network, .access, .scopes, .system: Depth.allCases
+        }
     }
 
     /// Whether the toolbar shows System's range control (B16, B17). M2's sections bring their own "Today" menu.
