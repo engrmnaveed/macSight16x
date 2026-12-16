@@ -71,9 +71,19 @@ enum DestinationFileReader {
         /// byte.
         var names: Set<String> = []
         var domainCount = 0
+        /// What the strings read so far would cost the decision table's pool (`DestinationLimits.tablePoolBytes`), and
+        /// the categories already counted, since the pool keeps a category once.
+        var poolBytes = 0
+        var categories: Set<DestinationCategory> = []
 
         init(suffixes: PublicSuffixList) {
             self.suffixes = suffixes
+        }
+
+        /// Counts one string the table would keep, before it is kept, and refuses a file past the limit.
+        private mutating func count(poolString bytes: Int) throws(DestinationRefusal) {
+            poolBytes += bytes + DestinationLimits.poolBytesPerString
+            guard poolBytes <= DestinationLimits.tablePoolBytes else { throw .tooCostlyForTable }
         }
 
         /// One service, in the order of the schema's rules: its fields, key, texts, category, domains and sources, then
@@ -94,6 +104,10 @@ enum DestinationFileReader {
             guard let category: DestinationCategory = try DataFileText.oneOf(fields.string(Field.category)) else {
                 throw .unknownValue
             }
+            try count(poolString: keyText.utf8.count)
+            if categories.insert(category).inserted {
+                try count(poolString: category.rawValue.utf8.count)
+            }
             let (domains, sharedDomains) = try domainLists(fields)
             try Self.checkSources(fields.array(Field.sources))
 
@@ -111,7 +125,8 @@ enum DestinationFileReader {
             )
         }
 
-        /// A service's domains and shared domains: their counts, the file's count so far, then each domain's rules.
+        /// A service's domains and shared domains: their counts, the file's count so far, then each domain's rules and
+        /// what it adds to the table's pool, which is counted before the domain is kept.
         ///
         /// A domain may not be a public suffix under either section, nor have one beneath it: a private-section
         /// suffix, such as one company's ending for its customers' pages, would name every customer under it as the
@@ -142,12 +157,14 @@ enum DestinationFileReader {
                     // `DestinationSuffixBeneathTests`).
                     break
                 }
+                try count(poolString: domain.untrustedBytes.count)
                 domains.append(domain)
             }
             var sharedDomains: [HostName] = []
             for sharedNode in sharedNodes {
                 let domain = try Self.domain(sharedNode)
                 guard suffixes.registrableDomain(of: domain, in: .icann) != .none else { throw .sharedICANNSuffix }
+                try count(poolString: domain.untrustedBytes.count)
                 sharedDomains.append(domain)
             }
             return (domains, sharedDomains)

@@ -38,6 +38,18 @@ public enum DestinationLimits {
     /// The most domains one file may list, shared domains included.
     public static let domainsInFile = 16384
 
+    /// The most bytes the file's strings may cost the decision table's string pool, which holds 1 MiB for every name
+    /// and
+    /// key of the whole table (policy-engine §8.1): 704 KiB. A key and a domain cost their bytes and two more, the
+    /// string's kind and length, and a category costs that once however many services are in it. The stated large
+    /// policy takes about 150 KB of the pool and what each actor has already reached takes the rest, so a file past
+    /// this could leave a pause nowhere to be carried (policy-engine §8.5, §8.7). It is checked as the file is read,
+    /// before the string it counts is kept.
+    public static let tablePoolBytes = 720_896
+
+    /// The bytes the decision table's pool adds to each string it holds: its kind and its length.
+    public static let poolBytesPerString = 2
+
     /// The most domains one service may list, not counting its shared domains. It must list at least one.
     public static let domains = 32
 
