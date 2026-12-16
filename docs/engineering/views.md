@@ -891,7 +891,7 @@ The demo's traffic is re-timed so that the 1× timeline gives the copy guide's r
 | 09:58 Cursor received 4.1 MB from GitHub. | 09:58 | Nothing |
 | 09:40 Stopped: … You kept it stopped. (Held: … Waiting for you. at 09:40:20) | 09:40 | Nothing: held from 09:40:07, kept stopped at 09:40:31, as P1 gave it |
 | 09:39 Claude Code read your AWS credentials file. | — | Not a connection: its words are M2-10's pull request E's. A known issue in `ActivityDemoTests`, as in the golden test |
-| 09:31 Claude Code sent 2.1 MB to GitHub. | 09:31 | Claude Code's other GitHub connections now come every 4 minutes (`github.com`, 09:13 to 09:57), every 7 (`api.github.com`, 09:14 to 09:56) and every 12 (`objects.githubusercontent.com`, 09:22 to 09:46), none within two minutes of the upload, which therefore has a line of its own |
+| 09:31 Claude Code sent 2.1 MB to GitHub. | 09:31 | Claude Code's other GitHub connections now come every 4 minutes (`github.com`, 09:13 to 09:57), every 7 (`api.github.com`, 09:14 to 09:56) and every 12 (`objects.githubusercontent.com`, 09:22 to 09:46), none within a minute of the upload (the nearest starts 94 seconds after it ends), which therefore has a line of its own |
 | 09:26 New: a tool Claude Code ran (npx) contacted Toolchain telemetry for the first time. | 09:26 | Nothing |
 | 09:14 Claude Code downloaded 38 MB from npm. | 09:14 | Nothing |
 | 09:12 and 08:47, the session starts | — | Not lines yet (ruling D12): pull request E words them and P7 adds them. A known issue in `ActivityDemoTests` |

@@ -82,7 +82,7 @@ extension SampleDay {
             first: at(9, 12, 5), last: at(10, 1), count: 118, sent: 940_000, received: 6_200_000, length: 20,
             staysOpen: true
         ),
-        // Its work with GitHub, every 4, 7 and 12 minutes: none of it within two minutes of the 09:31 upload, so the
+        // Its work with GitHub, every 4, 7 and 12 minutes: none of it within a minute of the 09:31 upload, so the
         // upload is a line of its own.
         TrafficRow(
             process: .claudeCode, service: .github, host: "github.com", remote: Remote.githubWeb,
