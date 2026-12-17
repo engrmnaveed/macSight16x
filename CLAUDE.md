@@ -93,7 +93,7 @@ Run `Scripts/check` before every pull request. If Xcode is not the selected tool
 
 ## Human gates
 
-Stop and say which one you need: developer-account capabilities and profiles; approving extensions or the helper in System Settings; on the test Mac: every password; the owner's yes in chat, once at the start of a session, for that session's listed steps that load, enable, replace or remove the filter (an agent there then carries them out, with the owner within reach); his yes each time for a step outside that list, a change to a security setting, or a drill meant to cut the network (`docs/decisions.md`); collecting agent fingerprints; signing and notarization; a product decision from PRD §12; the Endpoint Security entitlement. Full list in `docs/planning/roadmap.md` §4.
+Stop and say which one you need: developer-account capabilities and profiles; approving extensions or the helper in System Settings; on the test Mac: every password; the owner's yes in chat, once at the start of a session, for that session's listed steps that load, enable, replace or remove the filter or the Endpoint Security client (an agent there then carries them out, with the owner within reach); his yes each time for a step outside that list, a change to a security setting, or a drill meant to cut the network (`docs/decisions.md`); collecting agent fingerprints; signing and notarization; a product decision from PRD §12; the Endpoint Security entitlement. Full list in `docs/planning/roadmap.md` §4.
 
 ## Done means
 
