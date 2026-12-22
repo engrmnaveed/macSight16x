@@ -61,7 +61,7 @@ enum ExposureKey: WordsKey {
         case .openToNetwork:
             LocalizedStringResource("Open to network", comment: "A row: listens on every network, port not known (4×).")
         case .thisMacOnlyRow:
-            LocalizedStringResource("This Mac only", comment: "A row: listens only for this Mac, port not known (4×).")
+            LocalizedStringResource("This Mac only", comment: "It listens only for this Mac, or goes no further.")
         case .accepts:
             LocalizedStringResource("Accepts connections", comment: "A row: listens, reach and port not known (4×).")
         }

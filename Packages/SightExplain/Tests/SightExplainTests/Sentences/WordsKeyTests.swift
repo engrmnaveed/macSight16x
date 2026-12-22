@@ -47,6 +47,11 @@ struct WordsKeyTests {
             NounKey.allCases.map { Key(key: $0) },
             StrengthKey.allCases.map { Key(key: $0) },
             DecisionKey.allCases.map { Key(key: $0) },
+            InspectorLabelKey.allCases.map { Key(key: $0) },
+            InspectorKey.allCases.map { Key(key: $0) },
+            SignerKey.allCases.map { Key(key: $0) },
+            CategoryWord.allCases.map { Key(key: $0) },
+            InspectorHelpKey.allCases.map { Key(key: $0) },
         ].flatMap(\.self)
 
         func resource(_ arguments: [String]) -> LocalizedStringResource {
@@ -142,6 +147,11 @@ struct WordsKeyTests {
         #expect(SentenceKey.lookupBundle.bundleURL == NounKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == StrengthKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == DecisionKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == InspectorLabelKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == InspectorKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == SignerKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == CategoryWord.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == InspectorHelpKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == Bundle.main.bundleURL)
     }
 
