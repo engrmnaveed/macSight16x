@@ -133,7 +133,7 @@ enum AgentStatusKey: WordsKey {
         case .shownOf:
             LocalizedStringResource(
                 "\(first) of \(second)",
-                comment: "Agents list: a group's rows shown, of all of them. Args: the rows shown, then all."
+                comment: "A part of a whole: rows shown ('6 of 9'), or what was sent ('0 bytes of 1.2 MB')."
             )
         case .matchedOf:
             LocalizedStringResource(

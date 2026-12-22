@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightNet
+
+/// The facts of Where (B10): the host and how its name was learned, the address and port, who runs the service, what
+/// kind it is, and when it was first seen.
+extension InspectorWording {
+    /// The fields of Where. Name from is there only when there is a name; Owner is not there for this Mac, and neither
+    /// Owner nor Category for another account's connection, of which nothing but the address is looked up.
+    var place: [InspectorField] {
+        let destination = connection.destination
+        var fields = [InspectorField(.host, host)]
+        if !isAnotherAccounts, let bound = destination.boundName {
+            fields.append(InspectorField(.nameFrom, .init(Self.words(for: bound.source).text())))
+        }
+        fields.append(InspectorField(.addressAndPort, farEnd.map { .init($0) } ?? .notKnown()))
+        if !isAnotherAccounts {
+            if !destination.isThisMac {
+                fields.append(InspectorField(.owner, owner))
+            }
+            fields.append(InspectorField(.category, category))
+        }
+        fields.append(InspectorField(.firstSeen, firstSeen))
+        return fields
+    }
+
+    /// The host: only a name tied to the address. An address with none says that its name is hidden, or not available
+    /// yet, and why; a name the program gave stands under it in the claim's own words, never as the host (the lead's
+    /// rulings Q11 and Q12 on M2-13).
+    var host: InspectorField.Line {
+        guard !isAnotherAccounts else {
+            return .init(InspectorKey.notShown.text(), note: InspectorKey.notShownWhy.text(), isKnown: false)
+        }
+        let destination = connection.destination
+        if let bound = destination.boundName {
+            return .init(SentenceName(host: bound.host, suffixes: context.suffixes).destinationPhrase())
+        }
+        let claim = destination.claimSentence(context)
+        switch destination.naming {
+        case .address(_, .notReported):
+            let note = claim ?? InspectorKey.nameHiddenWhy.text()
+            return .init(InspectorKey.nameHidden.text(), note: note, isKnown: false)
+        case .address(_, .notCovered):
+            let note = claim ?? InspectorKey.namesNotCoveredWhy.text()
+            return .init(RowKey.notNamedYet.text(), note: note, isKnown: false)
+        case let .thisMac(name, _):
+            let service = name.flatMap { SentenceName(service: $0).placed(.destination, bracketed: false) }
+            return .init(RowKey.thisMac.text(), note: service)
+        case .service, .host:
+            return .notKnown()
+        }
+    }
+
+    private static func words(for source: NameSource) -> InspectorKey {
+        switch source {
+        case .flow: .nameFromConnection
+        case .dnsAnswer: .nameFromDNSAnswer
+        case .tlsClientHello: .nameFromTLSServerName
+        }
+    }
+
+    private var owner: InspectorField.Line {
+        guard let owner = inspection.owner,
+              let placed = SentenceName(validated: owner.text).placed(.destination, bracketed: false)
+        else { return .notKnown() }
+        return .init(placed)
+    }
+
+    /// The category in the guide's words. A destination with none is unrecognized, but where names are not covered at
+    /// all nothing could be recognized, so it is not known.
+    private var category: InspectorField.Line {
+        let destination = connection.destination
+        if let category = destination.category {
+            return CategoryWord(category).map { .init($0.text()) } ?? .notKnown()
+        }
+        return switch destination.naming {
+        case .thisMac: .init(ExposureKey.thisMacOnlyRow.text())
+        case .address(_, .notCovered), .service: .notKnown()
+        case .address(_, .notReported), .host: .init(CategoryWord.unrecognized.text())
+        }
+    }
+
+    /// When the destination was first seen, for the actor and for this Mac: one line where both say the same, else a
+    /// line each.
+    private var firstSeen: [InspectorField.Line] {
+        let contact = connection.firstContact
+        let forActor = firstSeen(contact.forActor, inspection.firstSightings.forActor)
+        let forMac = firstSeen(contact.forMac, inspection.firstSightings.forMac)
+        guard forActor != forMac else { return [line(forActor, InspectorKey.forActorAndMac.text(noun))] }
+        return [
+            line(forActor, InspectorKey.forActor.text(noun)),
+            line(forMac, InspectorKey.forMac.text()),
+        ]
+    }
+
+    /// Words for one first sighting, or `nil` when it is not known: "New today, 9:40:07 AM" for this connection's own,
+    /// the day and time a source holds, or "Seen before" where no source has a date (the lead's ruling Q16 on M2-13).
+    private func firstSeen(_ isFirst: Observed<Bool>, _ date: Observed<Date>) -> String? {
+        if isFirst == .known(true) {
+            let start = connection.firstSeen
+            return words(isRecentDay(start) ? InspectorKey.newOnDay : .newOnDate, for: start, .middleOfSentence)
+        }
+        if case let .known(date) = date, let dated = words(WhenPhrase.dayAtTime, for: date, .standalone) {
+            return dated
+        }
+        return isFirst == .known(false) ? RowKey.seenBefore.text() : nil
+    }
+
+    private func words(
+        _ key: any WordsKey,
+        for date: Date,
+        _ position: FormatStyleCapitalizationContext
+    ) -> String? {
+        guard let clock = clock(date, seconds: true) else { return nil }
+        return key.text(context.formatter.day(date, now: now, context: position), clock)
+    }
+
+    private func line(_ words: String?, _ whose: String) -> InspectorField.Line {
+        words.map { .init($0, note: whose) } ?? .notKnown(note: whose)
+    }
+
+    /// The kind of actor, as a signal's sentence names it: "this agent". A program that only looks like part of macOS
+    /// is a program (`NounKey`).
+    private var noun: String {
+        let subject = connection.subject
+        let isSurelySystem = subject.kind != .system || subject.basis.strength == .observed
+        return NounKey.words(for: isSurelySystem ? subject.kind : .program)
+    }
+}
+
+extension Destination {
+    /// The host name tied to the address, if there is one. A name the program only claimed is never it.
+    var boundName: BoundName? {
+        switch naming {
+        case let .service(_, _, .known(bound)), let .host(bound): bound
+        case .service, .address, .thisMac: nil
+        }
+    }
+
+    /// Whether the connection stayed on this Mac, by its address alone.
+    var isThisMac: Bool {
+        if case .thisMac = naming {
+            true
+        } else {
+            false
+        }
+    }
+}

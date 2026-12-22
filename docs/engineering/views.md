@@ -2110,7 +2110,7 @@ What makes §14.4's pages, in demo mode from the sample day. Nothing opens it ye
 
 ## 15. Network (M2-13)
 
-The Network section: B9, the destinations by service, at 1× and 4×, and B10, the connection inspector at 16×, built in pieces (N1 to N9), each of which adds here what it built, the sizes that are not tokens, where it departs from the frame, the words it proposes and what is still to verify. §15.1 and §15.2 are the ledger and its words (N1, N2); §15.3 is the first piece that draws, N3: B9's rows at 1×, drawn from samples. Nothing feeds the card yet, and no window shows it: Network is not built (`MainSection.isBuilt`) until N4 wires it.
+The Network section: B9, the destinations by service, at 1× and 4×, and B10, the connection inspector at 16×, built in pieces (N1 to N9), each of which adds here what it built, the sizes that are not tokens, where it departs from the frame, the words it proposes and what is still to verify. §15.1 and §15.2 are the ledger and its words (N1, N2); §15.3 is the first piece that draws, N3: B9's rows at 1×, drawn from samples; §15.7 is N7, what the inspector shows as values and words. Nothing feeds the card yet, and no window shows it: Network is not built (`MainSection.isBuilt`) until N4 wires it.
 
 ### 15.3 B9: the destinations card at 1× (N3)
 
@@ -2218,3 +2218,87 @@ An address that two lines cannot hold at the smallest window takes three: "2001:
 - "Not kept" and another account's row, once the demo has them: no mark beside "Not known" in Used by.
 
 **The fix round** (the independent review's findings; the lead's rulings F1 to F8). **F1**, a number cut in Data today: the column is 100, from the widest form with every unit ("At least 999 bytes", 96), the room taken from the Service column, and the narrow rule's arithmetic and threshold carried through (840; 148 for the Service column at the smallest window). **F2**, a host cut inside its registrable domain: first a host wrapped onto up to four lines before it was cut at its head, on the belief that SightExplain bounds a host at 40 characters; the check of the fix round showed a registrable domain of 68 characters still cut, so (**H1**) a host has no line limit and is never cut, and "Why a host has no line limit" says why and what the height becomes. **F3**, an address cut: an address (`Content.address`, new beside `host`) wraps by character onto the lines it needs and is never cut; three lines hold the longest at the smallest window. **F4**: second lines in words wrap to two lines too, and every place text can still be cut is in the table above and on the Verify list. **F5**, the source scan: rules as functions with fixtures (above), and (**H3**) `localizedString(forKey:)` refused in every file. **F6**, checks that do not depend on a reference image: a status word's weight, a service's line cut at its end, an address cut at neither end. **F7**: the marks are the actors given (another account's row has none), `NetworkLedger.omitted` counts the rows left out, and an empty ledger is not the empty state. **F8**: the static checks and the whole `SightUI` run, and the reference images: all eight of the first round's changed (the Data and Service columns moved) and two are new (`network-1x-long-minimum`, light and dark). **H4**: `network-1x-minimum` was clipped, since the rows grew and another account's row fell below the frame of the smallest window's content (548 high; its card ends at 568). The two images at the smallest width are now 600 and 760 high, as tall as their rows need, a test holds that no reference is clipped, and only these two images changed (light and dark): the first-window, contrast and kinds images are as recorded.
+
+### 15.7 B10: what the inspector shows without capture (N7)
+
+What the connection inspector says of one connection at 16×, as values and words: the path diagram, the one-sentence summary, and the facts of Who, Where and How much. No view draws it yet (N8), nothing live makes one, and How (transport, TLS, certificate), Packets and the Decision section are M4-06's.
+
+**What is built.**
+
+- `SightExplain/Input/ConnectionInspection`: the facts of one connection and nothing worded. Its `ConnectionActivity`, the local end and the transport (carried for M4-06, not worded), the process and the ones above it (`ProcessChain`), the actor's own process, the session's start, the service's owner (`ServiceOwner`, made only from an entry of the knowledge base, as `ServiceName` is), the first sightings a source holds, and the times of the hold. Making one throws an `InspectionRefusal` where two parts contradict each other: a session or an owner of something else, a first sighting that is not earlier than a connection that was not the first, a hold with no times or times with no hold.
+- `SightExplain/Sentences/Inspector/`: `InspectorContent`, made once off any actor from an inspection, a watermark and the sentence context; it holds the actor's kind for the chip, an `InspectorPath` (the four nodes and the verdict's word), the summary, and `InspectorFields` (three sections of `InspectorField`, each a label, a line or more, a note under a line, and the "?" it has). Every value is a `Sentence`, so a name keeps its span and VoiceOver hears the plain reading. `isKnown` on a line or a node says whether it states a fact, so that a view can draw "Not known" quieter without reading it.
+- `SightDemo/DemoInspections`: the sample day's connections to a destination, newest first, and one connection's inspection, each as it stood at a moment.
+- `SightCore`: `SightFormatter.processID(_:)`, a process identifier in digits with no grouping.
+
+The verdict, the amounts, the actor and the summary come from the connection grouped alone (`BurstGrouper`), through the same code as every other line, so the inspector cannot disagree with the row it was opened from.
+
+**What each field says.**
+
+| Field | When it is known | Otherwise |
+|---|---|---|
+| Actor | the name every row gives it | — |
+| Session | the project and the start, "acme-api · started 9:12 AM", with the day when it is not today | "Not known"; no field for an actor that has no session |
+| Process | the program's path, whole | "Not known" (its name, when that is known, is in the path diagram) |
+| PID | the number | "Not known" |
+| Signed by | Apple, or the team, only when the certificates lead to Apple; the program's identifier under it, whole | "Not known"; what an unconfirmed signature names is a claim in the note, never the value; an invalid signature's names are not repeated |
+| Parent chain | a line for each process above, nearest first, up to 16, and how many more | "Not known"; where the chain may go on above the last one, a note says so |
+| Host | a host name tied to the address, and nothing else | "Name hidden" with the guide's reason, "Not named yet" where names are not covered, or "Not known" |
+| Name from | "Connection", "DNS answer" or "TLS server name" | no field when there is no name |
+| Address and port | written from the bytes, whole | the address alone where only that is known; "Not known" |
+| Owner | the knowledge base's | "Not known"; no field for this Mac |
+| Category | the guide's word | "Unrecognized"; "Not known" where names are not covered |
+| First seen | "New today, 9:40:07 AM", or the day and time a source holds, for the actor and for this Mac, on one line when both say the same | "Seen before" with no date; "Not known" |
+| Sent, Received | the amount; "0 bytes of 1.2 MB" and "The upload never left this Mac." only when it is known that nothing was sent, how much was tried, and that the hold ended in a stop | "Not known", or "Not known yet" while it is open; for any other held connection the amount, with what it tried to send as a second fact |
+| Held for | "24 seconds"; so far, while it waits | "Not known"; no field for a connection that was not held |
+
+**Rules it keeps.**
+
+- **A browser's connection is refused** (`InspectionRefusal.browsersConnection`), and `DemoInspections` leaves one out of every list. Nothing in a `ConnectionActivity` marks one, so whoever makes an inspection says whether the connection is a browser's (`isBrowsers`). A browser inside an agent's or a bot's session is that agent's activity and is inspected (`../decisions.md` #98). What a browser's connection shows is a later piece's.
+- **A name the program only claimed is never the host.** It stands in the note under "Name hidden", in the claim's own sentence. A claim beside a name tied to the address is not shown.
+- **Another account's connection** (`../decisions.md` #62 a) shows whose it is, its address, how much it carried and when it was first seen. The inspection refuses to be made with its process, its actor's process or a session. Its program's name, its host, its owner and its category appear in no field, note, node or summary, in either reading.
+- **A process above that runs as another account, or as one that is not known, keeps its number and loses its name, path and signer.** Root's are named: `login` stands between a terminal and its shell.
+- **The chain's walk always ends.** A parent must be in the table under its whole key (the number and the start) and have started before its child; a process already passed ends it; and it follows 256 links at most, after which what is left out is "at least" so many.
+- **A process that takes the actor's name is marked** ("a program named Claude Code"), unless it is the process the actor was recognized by.
+- **A path and a signing identifier are never cut for length** and stand alone in their line; they are still cleaned of what cannot be seen or changes direction, and one longer than Sight keeps (4,096 bytes) shows an ellipsis.
+
+**Where it departs from B10.**
+
+- The host is the copy guide's `files.drop.example`; the frame has an older name.
+- Name from reads "Connection", where the frame has "DNS answer, TLS server name": only a name the connection itself carried is tied to its address.
+- Signed by has no certificate's name ("Apple (Software Signing)"), which no source gives.
+- First seen reads "New today" and to the second, not the millisecond, and Held for is in words ("24 seconds", not "24 s").
+- A "?" stands on the nine fields the frame draws it on. The screen specification says every field has one.
+- In demo mode Process and Signed by read "Not known", since the sample processes have no path and no signature and none is invented; the chain has no `zsh`, and says that what started Terminal is not known.
+
+**Words proposed**, for the owner's batch. None is in the copy guide.
+
+- Who: “Started 09:12” where the project is not known; “← PID 611”; “← launchd 1”; “and 4 more”; “and at least 240 more”; “Sight doesn't know what started the last one.”
+- Signed by: “Apple, as part of macOS”; “Team EXAMPLETM1”; “No one” with “It's signed ad hoc, which names no one.”; “No valid signature”; “Not checked” and “Not confirmed”, each with “Its signature names team EXAMPLETM1, which Sight can't confirm.” or “Its signature names com.example.tool, which Sight can't confirm.”
+- Where: “New today, 09:40:07” and “New on Dec 9, 09:40:07”; “Name not shown” with “Sight shows another account's connection by its address alone.”
+- How much: “It tried to send 1.2 MB.”; “Sight doesn't know how much it tried to send.”; “12 seconds so far”; “Less than a second”.
+- The summary of another account's connection: “This connection belongs to another account on this Mac. Sight shows only its address and how much it carried.”
+- The answers behind the "?" (the questions are B10's own):
+  - Process: “A program that is running, shown by the file it was started from.”
+  - PID: “The number macOS gives a program while it runs. Another program can have the same number later.”
+  - Signed by: “Who the program's signature names. It shows who made the program, not whether it is safe.”
+  - Parent chain: “The program that started this one, then the one that started that, and so on.”
+  - Host: “The name of the computer at the other end. Sight shows only a name tied to the address.”
+  - Name from: “Where Sight read the host's name. Connection means the connection itself carried it.”
+  - Address and port: “The address is the other computer's number on the network. The port is which of its services was asked for.”
+  - Owner: “Who runs the service, from the list of known services that comes with Sight.”
+  - First seen: “The first time Sight saw a connection to this destination. Sight doesn't know what happened before it was running, and doesn't count browsers.”
+
+**Limits, stated.**
+
+- "Name hidden" and its reason are also said of a connection that never named a site: the reasons that tell the two apart are M2-08's second part.
+- A host longer than 40 characters is cut at its head with an ellipsis, as in every sentence, never inside its registrable domain.
+- macOS hands a process whose parent has exited to `launchd`, so a chain that ends there may have had another program above; the inspector cannot tell the two apart and says only that `launchd` is the parent.
+- A program run as root (with `sudo`) shows the person's own shell above it as "← PID 48190": the chain names root's processes and those of the account the program runs as, and does not know which account is the person's.
+- A destination recognized only through a domain that many services share reads "Unrecognized" until it has a naming of its own.
+- The claim's sentence begins "Its first connection sent the name…", which is written for a line of several connections and is read here of one.
+
+**Tests.** `ConnectionInspectionTests`, `ProcessChainTests`, `InspectorFrameTests` (B10's connection word for word, and the frame's own questions), `InspectorWhoTests`, `InspectorPlaceTests`, `InspectorAmountTests`, `InspectorWordsSourceTests` (every word is the frame's, the guide's, or quoted above as a proposal) and `DemoInspectionsTests`.
+
+**Rules broken once, and the tests that caught them** (each change made, the suites run, the change undone): a process passed twice in the chain (`a loop ends where it closes…`); a parent of another account named (`another account's process above keeps its number…` and `a process launchd started says so…`); a claimed name as the host (`a name the program only claimed is a claim, never the host`); "The upload never left this Mac." for a connection that was let through (`a held connection's amount says what left…`); the ordinary summary for another account's connection (`another account's connection shows its address and names nothing`, and the demo's `another account's connection has no process…`); a browser's connections left in the demo's lists (`no list has a browser's connection…`).
+
+**Verify**, when a live source makes one: that a process whose parent is `launchd` carries the parent's whole key (1 and its start), or its chain will read as not known; and which processes above an ordinary app run as root.
