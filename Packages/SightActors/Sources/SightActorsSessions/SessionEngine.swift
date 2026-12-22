@@ -196,6 +196,24 @@ extension SessionEngine {
         var member: SessionRoot?
         var runsTheAgent: Bool
         var mayHaveLostSession: Bool
+
+        /// Says from now on that the answer may have missed a session: its chain may be incomplete, or, when it names
+        /// no session, there may have been one.
+        mutating func takeDoubt() {
+            guard var chain = answer.enclosing else {
+                mayHaveLostSession = true
+                return
+            }
+            chain.isComplete = false
+            answer = Attribution(
+                process: answer.process,
+                actor: answer.actor,
+                enclosing: chain,
+                link: answer.link,
+                walkEnd: answer.walkEnd,
+                responsibility: answer.responsibility
+            )
+        }
     }
 
     /// The running members of a session, its root left out.

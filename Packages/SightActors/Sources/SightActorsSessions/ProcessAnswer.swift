@@ -5,7 +5,8 @@ import SightActorsCore
 /// The resolver's latest answer for a process the session engine holds, and whether an answer of no session is in
 /// doubt.
 public struct ProcessAnswer: Sendable, Hashable {
-    /// The answer when the process was last resolved.
+    /// The answer when the process was last resolved. A process that exited is not resolved again when the registry
+    /// file changes: its answer's chain then says it may be incomplete.
     public let attribution: Attribution
 
     /// Whether the answer names no session while the attribution memory may have lost one above the process: the

@@ -198,6 +198,81 @@ struct SessionEngineChangeDuringRunTests {
     }
 }
 
+@Suite("Session engine: a change of registry file, and processes that exited before it")
+struct SessionEngineChangeAfterExitTests {
+    /// An agent's tool and a tool of no session, both exited and still in the table.
+    struct Exited {
+        var run = ChangedFile(to: nil)
+        let inSession: ProcessKey
+        let inNone: ProcessKey
+
+        init() {
+            inSession = run.world.start(701, .curl, parent: run.agent)
+            inNone = run.world.start(601, .curl, parent: run.shell)
+            run.run()
+            run.world.tick()
+            run.world.exit(inSession)
+            run.world.exit(inNone)
+            run.run()
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func `an answer kept for a process that exited says from a change on that it may have missed a session`(
+        fileChanged: Bool
+    ) throws {
+        var exited = Exited()
+        let before = try #require(exited.run.engine.answer(for: exited.inSession)?.attribution)
+        #expect(before.enclosing == SessionChain.none)
+        #expect(exited.run.engine.answer(for: exited.inNone)?.mayHaveLostSession == false)
+        exited.run.engine.replaceRecognizer(EngineRegistry.matcher(sequence: fileChanged ? 2 : 1))
+
+        // At once, with nothing settled: no news of the process will come.
+        for _ in 0 ..< 2 {
+            let after = try #require(exited.run.engine.answer(for: exited.inSession))
+            #expect(after.attribution.enclosing?.isComplete == !fileChanged)
+            #expect(after.attribution.enclosing?.sessions == [])
+            #expect(after.attribution.session == engineRoot(exited.run.agent))
+            #expect(after.attribution.link == before.link)
+            #expect(!after.mayHaveLostSession)
+            #expect(exited.run.engine.answer(for: exited.inNone)?.mayHaveLostSession == fileChanged)
+            #expect(exited.run.engine.answer(for: exited.inNone)?.attribution.enclosing == nil)
+            exited.run.engine.settle()
+        }
+    }
+
+    @Test func `so does one the table let go of, while the engine still has its answer`() throws {
+        var exited = Exited()
+        // A gap longer than an exited record is kept: the table lets go of it, and the engine forgets it when the
+        // next moment begins.
+        let from = exited.run.world.time
+        exited.run.world.tick(120)
+        let gap = try #require(ObservationGap(from: from, to: exited.run.world.time, reason: .sourceFailed))
+        exited.run.engine.apply(.gap(gap))
+        #expect(exited.run.engine.table.process(exited.inNone) == nil)
+        exited.run.engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
+        #expect(exited.run.engine.answer(for: exited.inNone)?.mayHaveLostSession == true)
+        #expect(exited.run.engine.answer(for: exited.inSession)?.attribution.enclosing?.isComplete == false)
+    }
+
+    @Test func `the seam gives the kept answer with the change's doubt`() {
+        var driver = SeamDriver()
+        let shell = driver.world.start(600, .shell)
+        let tool = driver.world.start(601, .curl, parent: shell)
+        driver.run()
+        driver.world.tick()
+        driver.world.exit(tool)
+        driver.run()
+        driver.seam.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
+        guard case let .answered(answer) = driver.seam.attribution(of: tool) else {
+            Issue.record("A process that exited has no answer after a change of file.")
+            return
+        }
+        #expect(answer.attribution.session == nil)
+        #expect(answer.mayHaveLostSession)
+    }
+}
+
 @Suite("Session engine: what the end of a change's doubt leaves alone")
 struct SessionEngineChangeOtherDoubtTests {
     @Test func `a session first seen at the end of a gap after a change still says its chain may be incomplete`(
