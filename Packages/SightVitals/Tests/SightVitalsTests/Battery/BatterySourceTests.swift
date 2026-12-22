@@ -291,6 +291,8 @@ struct BatterySourceTests {
             BatteryHealth(rawValue: Int(value)) != nil && value.rounded() == value
         case BatteryMetric.timeToEmpty, BatteryMetric.timeToFull:
             value >= 0
+        case BatteryMetric.cycles:
+            value >= 0 && value.rounded() == value
         case BatteryMetric.voltage:
             value > 0
         case BatteryMetric.current:

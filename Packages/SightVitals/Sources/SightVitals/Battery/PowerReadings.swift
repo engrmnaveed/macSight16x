@@ -17,6 +17,7 @@ enum PowerReadings {
 
         record(PowerMetric.supply, snapshot.supply.map { .known(Double($0.rawValue)) } ?? .unknown(.notReported))
         record(PowerMetric.adapterRating, snapshot.adapter?.ratedPower ?? .unknown(.notReported))
+        record(PowerMetric.draw, draw(milliwatts: snapshot.batteryRegistry?.systemLoadMilliwatts))
         let lowPowerMode: LowPowerMode = snapshot.isLowPowerModeEnabled ? .enabled : .disabled
         record(PowerMetric.lowPowerMode, .known(Double(lowPowerMode.rawValue)))
 
@@ -29,5 +30,14 @@ enum PowerReadings {
             record(PowerMetric.upsCharge, ups.charge, instance: .named(name))
         }
         return readings
+    }
+
+    /// The power drawn, in watts. A Mac that is on draws something, so none is a missing figure, not a reading, as is
+    /// one too large for the formatters to show: the key is undocumented, and its unit is the one spike S2 saw in
+    /// the same dictionary.
+    private static func draw(milliwatts: Int?) -> Observed<Double> {
+        guard let milliwatts, milliwatts > 0 else { return .unknown(.notReported) }
+        let watts = Double(milliwatts) / 1000
+        return SightFormatter.isPlausiblePower(watts) ? .known(watts) : .unknown(.notReported)
     }
 }

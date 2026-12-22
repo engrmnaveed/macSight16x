@@ -67,6 +67,31 @@ struct PowerReadingsTests {
         #expect(Self.reading(PowerMetric.lowPowerMode, in: readings) == .known(Double(expected.rawValue)))
     }
 
+    // MARK: - The power drawn
+
+    /// The reading for a system load the registry entry gives.
+    static func draw(systemLoad: Any) -> Observed<Double>? {
+        let registry = BatteryFixtures.registry.with(["PowerTelemetryData": ["SystemLoad": systemLoad]])
+        let snapshot = BatteryFixtures.snapshot([BatteryFixtures.onBattery], registry: registry)
+        return reading(PowerMetric.draw, in: readings(snapshot))
+    }
+
+    @Test func `the power drawn is the system load in watts`() {
+        #expect(Self.draw(systemLoad: 11300) == .known(11.3))
+        #expect(Self.draw(systemLoad: 1) == .known(0.001))
+        #expect(Self.draw(systemLoad: 999_949) == .known(999.949))
+    }
+
+    @Test(arguments: [0, -11300, 999_950, 4_294_956_000, Int.max])
+    func `a system load that cannot be right is not reported`(milliwatts: Int) {
+        #expect(Self.draw(systemLoad: milliwatts) == .unknown(.notReported))
+    }
+
+    @Test func `a system load of the wrong type is not covered`() {
+        #expect(Self.draw(systemLoad: "11300") == nil)
+        #expect(Self.draw(systemLoad: 11300.5) == nil)
+    }
+
     // MARK: - A Mac without a battery
 
     @Test func `a desktop reads its supply and Low Power Mode, and has no adapter rating`() {

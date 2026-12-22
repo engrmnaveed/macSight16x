@@ -85,6 +85,37 @@ struct BatteryHistoryTests {
         }
     }
 
+    @Test func `the voltage follows the charge, is higher on the charger, and meets the hour`() {
+        #expect(BatteryHistory.voltage(secondsBeforeNow: 3601) == 12.514)
+        #expect(SampleVitals.batteryVoltage.value(secondsBeforeNow: 0) == 12.27)
+        // The hour's own ripple is at most 8 mV.
+        #expect(abs(SampleVitals.batteryVoltage.value(secondsBeforeNow: 3600) - 12.514) < 0.009)
+        // Full on the charger, and just off it.
+        #expect(BatteryHistory.voltage(secondsBeforeNow: Self.seconds(8, 38)) == 12.85)
+        #expect(BatteryHistory.voltage(secondsBeforeNow: Self.seconds(8, 39)) == 12.6)
+        for seconds in stride(from: 3601, to: 31 * 86400, by: 900) {
+            #expect((11.4 ... 12.85).contains(BatteryHistory.voltage(secondsBeforeNow: seconds)))
+        }
+    }
+
+    @Test func `the cycles never fall, meet the hour's count, and are about what the days used`() {
+        var later = SampleVitals.batteryCycles
+        for seconds in stride(from: 3601, to: 31 * 86400, by: 60) {
+            let cycles = BatteryHistory.cycles(secondsBeforeNow: seconds)
+            #expect(cycles == later || cycles == later - 1)
+            // A cycle is completed as the Mac is plugged in, never while it sits on the charger or runs down.
+            if cycles < later {
+                #expect(BatteryHistory.state(secondsBeforeNow: seconds) == .onBattery)
+                #expect(BatteryHistory.state(secondsBeforeNow: seconds - 60) == .charging)
+            }
+            later = cycles
+        }
+        #expect(BatteryHistory.cycles(secondsBeforeNow: 3601) == SampleVitals.batteryCycles)
+        let used = (-31 ... -1).reduce(0) { $0 + 1 - BatteryHistory.day($1).low }
+        let counted = SampleVitals.batteryCycles - BatteryHistory.cycles(secondsBeforeNow: 31 * 86400)
+        #expect(abs(Double(counted) - used) < 2, "\(counted) cycles for \(used) batteries used")
+    }
+
     @Test func `the sample hour's battery is unchanged: on the battery all hour, and no time to full`() {
         let source = SampleVitals.battery()
         let state = source.series.first { $0.id.name == BatteryMetric.state }

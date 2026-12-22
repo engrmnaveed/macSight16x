@@ -22,13 +22,17 @@ public enum BatteryMetric {
     /// The battery's health or condition, as a `BatteryHealth` raw value. Only where the power source publishes it.
     public static let health: MetricName = "battery.health"
 
-    /// The battery's full charge capacity as a share of its design capacity, from 0 to 1. Only where the power
-    /// source publishes both.
+    /// The battery's full charge capacity as a share of its design capacity, from 0 to 1. Only where the power source,
+    /// or else the battery's registry entry, publishes both.
     public static let maximumCapacity: MetricName = "battery.capacity.maximum"
+
+    /// How many charge cycles the battery has been through. Only where the battery's registry entry publishes it.
+    public static let cycles: MetricName = "battery.cycles"
 
     /// The battery's current, in amperes, signed as the power source reports it. Only where it publishes it.
     public static let current: MetricName = "battery.current"
 
-    /// The battery's voltage, in volts. Only where the power source publishes it.
+    /// The battery's voltage, in volts. Only where the power source, or else the battery's registry entry, publishes
+    /// it.
     public static let voltage: MetricName = "battery.voltage"
 }

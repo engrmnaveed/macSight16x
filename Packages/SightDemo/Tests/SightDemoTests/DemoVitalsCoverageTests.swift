@@ -28,14 +28,27 @@ struct DemoVitalsCoverageTests {
         ]
     }
 
+    /// What such a battery's registry entry publishes under the keys the project reads, as vitals/battery.md records
+    /// it. Again the keys decide, not the values.
+    static var registry: [String: Any] {
+        [
+            "CycleCount": 1,
+            "Voltage": 1,
+            "BatteryData": ["NominalChargeCapacity": 1, "DesignCapacity": 1],
+            "PowerTelemetryData": ["SystemLoad": 1],
+        ]
+    }
+
     /// The table each live source gives on that Mac.
     static var liveTables: [MetricSourceID: SourceCapabilities] {
         let battery = PowerSourceDescription(PowerSourceValues { Self.battery[$0] })
+        let registry = BatteryRegistrySnapshot(PowerSourceValues { Self.registry[$0] })
         let snapshot = PowerSourcesSnapshot(
             sources: [battery],
             supply: .battery,
             adapter: nil,
-            isLowPowerModeEnabled: false
+            isLowPowerModeEnabled: false,
+            batteryRegistry: registry
         )
         return [
             "cpu": CPUSource.capabilities(givesLevels: CoreLayout.isDocumented(levelCount: 2)),
@@ -43,7 +56,10 @@ struct DemoVitalsCoverageTests {
             "network": NetworkSource.available,
             "disk.space": SourceCapabilities(coverage: DiskSpaceMetrics.coverage, rule: DiskSpaceMetrics.rule),
             "disk.io": SourceCapabilities(coverage: DiskIOMetrics.coverage),
-            "battery": SourceCapabilities(coverage: BatteryCoverage.coverage(of: battery), rule: PowerSourcesRead.rule),
+            "battery": SourceCapabilities(
+                coverage: BatteryCoverage.coverage(of: battery, registry: registry),
+                rule: PowerSourcesRead.rule
+            ),
             "power": SourceCapabilities(coverage: PowerCoverage.coverage(of: snapshot), rule: PowerSourcesRead.rule),
         ]
     }

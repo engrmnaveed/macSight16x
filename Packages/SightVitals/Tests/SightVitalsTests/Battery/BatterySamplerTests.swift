@@ -15,7 +15,7 @@ struct BatterySamplerTests {
 
     static func capabilities(_ fixture: [String: Any]) -> SourceCapabilities {
         SourceCapabilities(
-            coverage: BatteryCoverage.coverage(of: BatteryFixtures.battery(fixture)),
+            coverage: BatteryCoverageTests.coverage(fixture),
             rule: PowerSourcesRead.rule
         )
     }

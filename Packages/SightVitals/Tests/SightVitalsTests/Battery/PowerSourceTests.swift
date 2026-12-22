@@ -36,6 +36,22 @@ struct PowerSourceTests {
         #expect(facts.adapter?.ratedPower == .known(65))
     }
 
+    @Test func `a laptop whose registry entry publishes it reads the power it draws, until the entry is gone`(
+    ) async throws {
+        let whole = BatteryFixtures.snapshot([BatteryFixtures.onBattery], registry: BatteryFixtures.registry)
+        let source = Self.source(ScriptedPowerSources(
+            whole,
+            whole,
+            BatteryFixtures.snapshot([BatteryFixtures.onBattery])
+        ))
+        let capabilities = await source.capabilities()
+        #expect(capabilities.coverage(of: PowerMetric.draw) == .exact)
+        #expect(try await source.sample(context: Self.context)[MetricID(PowerMetric.draw)] == .known(11.3))
+        let later = try await source.sample(context: Self.context)
+        #expect(later[MetricID(PowerMetric.draw)] == .unknown(.notReported))
+        #expect(capabilities.contradictions(in: later).isEmpty)
+    }
+
     @Test func `readings never claim more than the reported coverage, even when an adapter appears later`(
     ) async throws {
         let source = Self.source(ScriptedPowerSources(
@@ -151,6 +167,8 @@ struct PowerSourceTests {
             LowPowerMode(rawValue: Int(value)) != nil && value.rounded() == value
         case PowerMetric.adapterRating:
             value > 0
+        case PowerMetric.draw:
+            value > 0 && SightFormatter.isPlausiblePower(value)
         case PowerMetric.upsCharge:
             (0 ... 1).contains(value)
         default:

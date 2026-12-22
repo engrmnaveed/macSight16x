@@ -27,4 +27,20 @@ struct PowerCoverageTests {
         let coverage = PowerCoverage.coverage(of: BatteryFixtures.snapshot([]))
         #expect(coverage[PowerMetric.adapterRating] == .exact)
     }
+
+    @Test func `the power drawn is covered where the battery's registry entry publishes it`() {
+        func covered(_ battery: [String: Any], _ registry: [String: Any]?) -> Coverage? {
+            PowerCoverage.coverage(of: BatteryFixtures.snapshot([battery], registry: registry))[PowerMetric.draw]
+        }
+        #expect(covered(BatteryFixtures.full, BatteryFixtures.registry) == .exact)
+        #expect(covered(BatteryFixtures.full, nil) == nil)
+        #expect(covered(BatteryFixtures.full, BatteryFixtures.registry.without("PowerTelemetryData")) == nil)
+        // The other figures of the same dictionary do not stand in for it.
+        let others = BatteryFixtures.registry.with([
+            "PowerTelemetryData": ["BatteryPower": 11900, "SystemPowerIn": 12000],
+        ])
+        #expect(covered(BatteryFixtures.full, others) == nil)
+        // A desktop with only a UPS has no battery entry to ask.
+        #expect(covered(BatteryFixtures.ups, BatteryFixtures.registry) == nil)
+    }
 }

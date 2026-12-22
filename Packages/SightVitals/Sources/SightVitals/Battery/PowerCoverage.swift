@@ -16,12 +16,15 @@ enum PowerCoverage {
     /// The coverage of each metric for a Mac whose power sources look like this.
     ///
     /// Every Mac reports its supply and Low Power Mode. The adapter's rating is covered on a Mac with a battery, which
-    /// runs from an adapter, or one that has an adapter connected when asked; a desktop has neither. A UPS comes and
-    /// goes, so its charge is sampled.
+    /// runs from an adapter, or one that has an adapter connected when asked; a desktop has neither. The power drawn is
+    /// covered where the battery's registry entry publishes it. A UPS comes and goes, so its charge is sampled.
     static func coverage(of snapshot: PowerSourcesSnapshot) -> [MetricName: Coverage] {
         var coverage = promised
         if snapshot.battery != nil || snapshot.adapter != nil {
             coverage[PowerMetric.adapterRating] = .exact
+        }
+        if snapshot.batteryRegistry?.systemLoadMilliwatts != nil {
+            coverage[PowerMetric.draw] = .exact
         }
         return coverage
     }

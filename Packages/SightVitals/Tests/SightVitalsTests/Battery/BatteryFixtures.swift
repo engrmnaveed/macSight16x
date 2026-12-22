@@ -118,12 +118,42 @@ enum BatteryFixtures {
         ]
     }
 
-    /// A snapshot of these dictionaries, read through the same code as the system's.
+    /// A battery's registry entry, in the shape spike S2 recorded and with made-up values: the keys the project allows,
+    /// and beside them some it does not, which nothing may ask for.
+    static var registry: [String: Any] {
+        [
+            "Amperage": -1100,
+            "BatteryData": [
+                "DesignCapacity": 5000,
+                "NominalChargeCapacity": 4600,
+                "Serial": "MADE-UP-SERIAL",
+            ] as [String: Any],
+            "CycleCount": 37,
+            "MaxCapacity": 100,
+            "PowerTelemetryData": [
+                "BatteryPower": 11900,
+                "SystemLoad": 11300,
+                "SystemPowerIn": 0,
+            ],
+            "Serial": "MADE-UP-SERIAL",
+            "Temperature": 3010,
+            "Voltage": 12810,
+        ]
+    }
+
+    /// What is read from a registry entry's fixture.
+    static func registrySnapshot(_ entry: [String: Any]) -> BatteryRegistrySnapshot {
+        BatteryRegistrySnapshot(values(entry))
+    }
+
+    /// A snapshot of these dictionaries, read through the same code as the system's. The registry entry, when there is
+    /// one, is added as the live read adds it.
     static func snapshot(
         _ sources: [[String: Any]],
         providing: String? = "AC Power",
         adapter: [String: Any]? = adapter,
-        lowPowerMode: Bool = false
+        lowPowerMode: Bool = false,
+        registry: [String: Any]? = nil
     ) -> PowerSourcesSnapshot {
         PowerSourcesSnapshot(
             sources: sources.map { PowerSourceDescription(values($0)) },
@@ -131,6 +161,7 @@ enum BatteryFixtures {
             adapter: adapter.map { PowerAdapterFacts(values($0)) },
             isLowPowerModeEnabled: lowPowerMode
         )
+        .addingRegistry { registry.map(registrySnapshot) }
     }
 
     /// Typed reads of a fixture dictionary.
