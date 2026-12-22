@@ -40,6 +40,8 @@ struct EndKey: Hashable {
 
 /// What is kept of a flow: counts, in a value of fixed size.
 struct Flow {
+    /// How many flows the table had when this one came.
+    let number: UInt32
     var packets: UInt64 = 0
     var bytes: UInt64 = 0
     var openings: UInt64 = 0
@@ -73,12 +75,17 @@ struct FlowTable {
         flows.reserveCapacity(Self.limit)
     }
 
-    mutating func count(_ key: FlowKey, _ ends: PacketHeaders.Ends, wireLength: Int, labels: PacketLabels) {
-        guard flows.count < Self.limit || flows[key] != nil else {
+    /// Counts a packet of a flow, and gives the flow's number; nil when it did not fit.
+    @discardableResult
+    mutating func count(
+        _ key: FlowKey, _ ends: PacketHeaders.Ends, wireLength: Int, labels: PacketLabels
+    ) -> UInt32? {
+        guard let number = flows[key]?.number ?? (flows.count < Self.limit ? UInt32(flows.count) : nil) else {
             packetsNotFollowed += 1
-            return
+            return nil
         }
-        flows[key, default: Flow()].count(ends, wireLength: wireLength, labels: labels)
+        flows[key, default: Flow(number: number)].count(ends, wireLength: wireLength, labels: labels)
+        return number
     }
 }
 

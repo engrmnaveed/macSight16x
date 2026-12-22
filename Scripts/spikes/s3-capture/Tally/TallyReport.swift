@@ -21,6 +21,7 @@ struct TallyReport: ReportRecord {
     var sources: [SourceRecord] = []
     var directions: [DirectionRecord] = []
     var localBlocks = LocalBlocksRecord()
+    var labOptions = LabOptionsRecord()
     var groups: [GroupRecord] = []
     var others = OthersRecord()
     var sample: SampleRecord?
@@ -113,9 +114,9 @@ struct SourceRecord: ReportRecord {
 /// The capture tool's own blocks: those of the types the pcapng draft leaves for local use (`LocalBlocks`).
 ///
 /// What is in them has no published description this spike may use, so the tally cannot say which program such a block
-/// describes, or which packets it goes with. It says only where in them one of the lab's own process numbers stands.
-/// A place that comes about as often as the lab has processes, and with as many different numbers, is where the tool
-/// writes the process number. One that comes once is likely chance.
+/// describes, or which packets it goes with. It says only where in them one of the lab's own process numbers, or its
+/// program name, stands. A place that comes about as often as the lab has processes, and with as many different
+/// numbers, is where the tool writes the process number. One that comes once is likely chance.
 struct LocalBlocksRecord: ReportRecord {
     var blocks: UInt64 = 0
     /// Blocks there was no room to hold, and held blocks of which only the first `LocalBlocks.headBytes` were.
@@ -129,17 +130,64 @@ struct LocalBlocksRecord: ReportRecord {
     var matchesPastLimit: UInt64 = 0
 }
 
-/// One place at which a process number of the lab's stood, in blocks of one type and length.
+/// One place at which a process number of the lab's, or its program name, stood in blocks of one type and length.
 struct LocalPlaceRecord: ReportRecord {
     var blockType: UInt64
-    /// How long the body is, without the block's type and lengths, and how far into it the number starts.
+    /// How long the body is, without the block's type and lengths, and how far into it the number or name starts.
     var bodyBytes: UInt64
     var offset: UInt64
-    /// Whether the number is in the byte order of the capture's section, or in the other one.
-    var isInSectionOrder: Bool
-    /// How often a number stood there, and how many different ones did.
+    var form: LocalPlaceForm
+    /// How often one stood there, and how many different numbers did: 0 for the name.
     var count: UInt64
     var differentNumbers: UInt64
+}
+
+enum LocalPlaceForm: String, ReportEnum {
+    /// A process number in the byte order of the capture's section, or in the other one.
+    case numberInSectionOrder, numberInOtherOrder
+    /// The lab's program name (`Fixed.labName`), whatever follows it.
+    case labName
+}
+
+/// The options in the packets' blocks on the connections the truth lists, the draft's own among them
+/// (`PacketOptions`).
+struct LabOptionsRecord: ReportRecord {
+    var options: [LabOptionRecord] = []
+    /// Options of any followed flow for which there was no room, and options of the lab's packets with a code and
+    /// length past `PacketOptions.rowLimit`.
+    var notHeld: UInt64 = 0
+    var pastLimit: UInt64 = 0
+}
+
+/// The options of one code and length.
+struct LabOptionRecord: ReportRecord {
+    var code: UInt64
+    var bytes: UInt64
+    var count: UInt64 = 0
+    /// For an option of four bytes that the draft does not define: what it leads to when it is read as the position
+    /// of a block. The way of counting for which `ofOwner` is near `count` is the one the tool uses.
+    var positions: [LabPositionRecord] = []
+    /// Options not tried so: their flow had four other numbers already.
+    var numbersNotTried: UInt64 = 0
+}
+
+/// One way of reading a number as the position of a block in its section.
+struct LabPositionRecord: ReportRecord {
+    var counting: BlockCounting
+    /// The number the first block has: 0 or 1.
+    var firstIs: UInt64
+    /// How often the block at that position is for local use and holds a process number of the lab's, and how often
+    /// it holds the one that had this packet's end of the connection.
+    var ofLab: UInt64 = 0
+    var ofOwner: UInt64 = 0
+}
+
+enum BlockCounting: String, ReportEnum {
+    /// Among the section's blocks of the same type.
+    case amongItsType
+    /// Among all blocks of the section after its header. Blocks of decryption secrets are not counted: they are
+    /// dropped before.
+    case amongAll
 }
 
 /// Every TCP and UDP packet of the run that went one way, and how many of them any source named a program for.

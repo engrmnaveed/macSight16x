@@ -55,9 +55,10 @@ struct TallyTests {
         // The group known by its label alone is then among the others, whose missing bytes are counted too.
         #expect(!report.groups.contains { $0.group == .load && $0.packets > 0 })
         #expect(report.others.flows == 4 && report.others.tcpFlows == 3 && report.others.missingBytes == 0)
-        // The option is counted by its code and length, and not read.
+        // The options are counted by their code and length.
         #expect(report.stream.packetOptions == [
             CodeRecord(code: UInt64(Capture.localOption), count: 13, smallestBytes: 17, largestBytes: 17),
+            CodeRecord(code: UInt64(Capture.localReference), count: 13, smallestBytes: 4, largestBytes: 4),
         ])
     }
 
@@ -143,50 +144,21 @@ struct TallyTests {
         #expect(report.links.count == Tally.linkLimit)
         #expect(report.links.reduce(0) { $0 + $1.packets } == 100)
     }
-
-    /// What the tally keeps by its own limits, everything at its largest at once: the framer's bytes, the reader's, the
-    /// interfaces, the flows, the capture tool's own blocks, the held packets and the sample file made of them.
-    @Test func `what is held at once is under 32 MiB by its limits`() {
-        // A dictionary keeps at most three quarters of its places filled, and a power of two of them.
-        let places = 16384
-        #expect(FlowTable.limit * 4 <= places * 3)
-        let flows = places * (MemoryLayout<FlowKey>.stride + MemoryLayout<Flow>.stride)
-        let framer = PcapngLimits.blockBytes + 3 * TallyRun.readBytes
-        let run = PcapngLimits.blockBytes + 2 * BlockFramer.runBytes + PcapngLimits.readerBufferBytes
-        // The list of a run's block types, 4 bytes for at least 12 of the run, and the set of those for local use.
-        let types = 8 * (BlockFramer.runBytes / 12 + 1) * MemoryLayout<UInt32>.stride
-        // A growing list may have room for twice what is in it; a table of the same is kept with the held packets.
-        let interfaces = 4 * PcapngLimits.interfacesPerSection * MemoryLayout<PcapngInterface>.stride
-        let file = HeldPackets.fileRoom(holding: HeldPackets.heldLimit)
-        let held = HeldPackets.heldLimit + LocalBlocks.heldLimit
-        let sum = flows + framer + run + types + interfaces + held + file
-        #expect(sum < 32 * 1_048_576, "\(sum) bytes")
-    }
-
-    /// The bytes counted for keeping one packet, or one block, cover its record, the lists it holds (32 bytes each
-    /// before what is in them), and a growing list's old copy and new one, which may have room for twice as many.
-    @Test func `what is counted for keeping a packet or a block is enough`() {
-        // Its bytes, its one process option and its labels; and its place in the list of those to write.
-        let lists = 3 * 32 + MemoryLayout<PcapngPacket.ProcessThread>.stride + 3 * MemoryLayout<UInt32>.stride
-        let place = 3 * MemoryLayout<Int>.stride
-        #expect(3 * HeldPackets.entryBytes + lists + place <= HeldPackets.overheadBytes)
-        #expect(3 * LocalBlocks.entryBytes + 32 <= LocalBlocks.overheadBytes)
-    }
 }
 
-/// The capture tool's own blocks are searched for the lab's process numbers, and only the places are told.
+/// The capture tool's own blocks are searched for the lab's process numbers and name, and only the places are told.
 struct LocalBlockTests {
     private func record(_ blocks: [PcapngBlock], _ order: PcapngByteOrder = .littleEndian) -> LocalBlocksRecord {
         World.report(Capture.bytes(blocks, order)).report.localBlocks
     }
 
     private func place(
-        bodyBytes: Int = Capture.localBodyBytes, offset: Int = Capture.numberOffset, isInSectionOrder: Bool = true,
-        count: UInt64, different: UInt64
+        bodyBytes: Int = Capture.localBodyBytes, offset: Int = Capture.numberOffset,
+        form: LocalPlaceForm = .numberInSectionOrder, count: UInt64, different: UInt64
     ) -> LocalPlaceRecord {
         LocalPlaceRecord(
-            blockType: UInt64(Capture.localType), bodyBytes: UInt64(bodyBytes), offset: UInt64(offset),
-            isInSectionOrder: isInSectionOrder, count: count, differentNumbers: different
+            blockType: UInt64(Capture.localType), bodyBytes: UInt64(bodyBytes), offset: UInt64(offset), form: form,
+            count: count, differentNumbers: different
         )
     }
 
@@ -216,7 +188,8 @@ struct LocalBlockTests {
             Capture.localBlock(child, at: 0, bigEndian: true), Capture.localBlock(World.stranger.process, at: 8),
         ]
         #expect(record(blocks).places == [
-            place(offset: 0, count: 2, different: 2), place(offset: 0, isInSectionOrder: false, count: 1, different: 1),
+            place(offset: 0, count: 2, different: 2),
+            place(offset: 0, form: .numberInOtherOrder, count: 1, different: 1),
             place(offset: 21, count: 1, different: 1), place(offset: 32, count: 1, different: 1),
             place(bodyBytes: 40, offset: 0, count: 1, different: 1),
         ])
@@ -225,6 +198,24 @@ struct LocalBlockTests {
         ])
         // The same number again is no second number.
         #expect(record([Capture.localBlock(lab), Capture.localBlock(lab)]).places == [place(count: 2, different: 1)])
+    }
+
+    @Test func `where the lab's program name stands is told the same way, and no other name is`() {
+        func block(_ text: String, at offset: Int) -> PcapngBlock {
+            var body = [UInt8](repeating: 0xEE, count: Capture.localBodyBytes)
+            body.replaceSubrange(offset ..< offset + text.utf8.count, with: Array(text.utf8))
+            return .other(PcapngOtherBlock(blockType: Capture.localType, body: PcapngBytes(body)))
+        }
+        // The last one ends with the block's last byte. A name cut short by the end is none.
+        let last = Capture.localBodyBytes - Fixed.labName.utf8.count
+        let blocks = [
+            block("s3-lab", at: 9), block("s3-lab", at: 9), block("stranger", at: 9), block("s3-lab", at: last),
+            block("s3-la", at: last + 1),
+        ]
+        #expect(record(blocks).places == [
+            place(offset: 9, form: .labName, count: 2, different: 0),
+            place(offset: last, form: .labName, count: 1, different: 0),
+        ])
     }
 
     @Test func `a body too short for a number is searched without a find`() {

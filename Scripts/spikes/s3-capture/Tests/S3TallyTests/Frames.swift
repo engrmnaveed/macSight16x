@@ -159,10 +159,12 @@ enum Capture {
         ))
     }
 
-    /// A block type and an option code from the ranges the draft leaves for local use, picked for these tests. No tool
-    /// is known to write them.
+    /// A block type and two option codes from the ranges the draft leaves for local use, picked for these tests. No
+    /// tool is known to write them.
     static let localType: UInt32 = 0x8ABC_DEF0
     static let localOption: UInt16 = 0x8F01
+    /// The option that says which of the blocks a packet goes with.
+    static let localReference: UInt16 = 0x8F02
     /// Where these tests put a process number in such a block, and how long they make its body. Both are invented.
     static let numberOffset = 21
     static let localBodyBytes = 36
@@ -175,5 +177,13 @@ enum Capture {
         let number = Frames.big32(process)
         body.replaceSubrange(offset ..< offset + 4, with: bigEndian ? number : number.reversed())
         return .other(PcapngOtherBlock(blockType: localType, body: PcapngBytes(body)))
+    }
+
+    /// A packet's option that refers to a block by a number.
+    static func reference(_ value: UInt32, _ order: PcapngByteOrder = .littleEndian) -> PcapngOption {
+        let number = Frames.big32(value)
+        return PcapngOption(
+            code: localReference, value: PcapngBytes(order == .bigEndian ? number : number.reversed())
+        )
     }
 }

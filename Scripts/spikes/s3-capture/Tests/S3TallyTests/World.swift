@@ -82,8 +82,19 @@ enum World {
         ]
     }
 
+    /// One way a tool could number its blocks.
+    struct Numbering: CaseIterable {
+        var counting: BlockCounting
+        var firstIs: UInt32
+
+        static let allCases = BlockCounting.allCases.flatMap { counting in
+            [0, 1].map { Numbering(counting: counting, firstIs: $0) }
+        }
+    }
+
     /// How a capture names programs. With `localBlocks` it only holds a block of the tool's own for each program, and
-    /// an option of the tool's own in each packet: nothing the tally can tie to a packet.
+    /// two options of the tool's own in each packet, one of which has the number of the program's block: nothing the
+    /// tally ties to a packet.
     enum Labeling: CaseIterable {
         case tapOne, tapTwo, standardOption, localBlocks
 
@@ -91,11 +102,22 @@ enum World {
         static let read: [Labeling] = [.tapOne, .tapTwo, .standardOption]
     }
 
-    static func capture(_ seen: [Seen], _ labeling: Labeling) -> [UInt8] {
+    /// A capture of the packets. `numbering` is how the tool's own blocks are numbered, if it has any: invented, as
+    /// everything about these blocks is.
+    static func capture(
+        _ seen: [Seen], _ labeling: Labeling, numbering: Numbering = Numbering(counting: .amongAll, firstIs: 1)
+    ) -> [UInt8] {
+        Capture.bytes(blocks(seen, labeling, numbering))
+    }
+
+    /// The blocks of a capture's one section, without its header.
+    static func blocks(
+        _ seen: [Seen], _ labeling: Labeling, _ numbering: Numbering, _ order: PcapngByteOrder = .littleEndian
+    ) -> [PcapngBlock] {
         var blocks: [PcapngBlock] = labeling == .tapOne || labeling == .tapTwo
             ? [Capture.interface(.pktap), Capture.interface(.pktap)]
             : [Capture.interface(.ethernet, "en0"), Capture.interface(.null, "lo0")]
-        var described: Set<UInt32> = []
+        var described: [UInt32: UInt32] = [:]
         for one in seen {
             let frame = one.isLoopback ? Frames.null(one.packet) : Frames.ethernet(one.packet)
             let interface: UInt32 = one.isLoopback ? 1 : 0
@@ -109,16 +131,21 @@ enum World {
             case .standardOption:
                 blocks.append(Capture.packet(frame, on: interface, sent: one.sent, process: program.process))
             case .localBlocks:
-                if program.process != 0, described.insert(program.process).inserted {
-                    blocks.append(Capture.localBlock(program.process))
+                if program.process != 0, described[program.process] == nil {
+                    let place = numbering.counting == .amongAll ? blocks.count : described.count
+                    described[program.process] = UInt32(place) + numbering.firstIs
+                    blocks.append(Capture.localBlock(program.process, bigEndian: order == .bigEndian))
                 }
-                let option = PcapngOption(
+                let text = PcapngOption(
                     code: Capture.localOption, value: PcapngBytes(Array("nobody reads this".utf8))
                 )
-                blocks.append(Capture.packet(frame, on: interface, sent: one.sent, options: [option]))
+                let number = described[program.process].map { Capture.reference($0, order) }
+                blocks.append(Capture.packet(
+                    frame, on: interface, sent: one.sent, options: [text] + (number.map { [$0] } ?? [])
+                ))
             }
         }
-        return Capture.bytes(blocks)
+        return blocks
     }
 
     /// The report on a capture, with the truth compared.
