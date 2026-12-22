@@ -41,7 +41,8 @@ public struct FilterError: Error, Sendable, Hashable {
         case dashForNot
         /// The text before a colon is not a key name: not ASCII letters, or nothing.
         case notAKeyName
-        /// The text before a colon is no key, with the key it most likely means.
+        /// The text before a colon is no key, with the key it most likely means: always one that belongs to what the
+        /// filter picks from.
         case unknownKey(suggestion: FilterKey?)
         /// A key that does not belong to what the filter picks from.
         case keyNotForSubject(FilterKey)
@@ -49,7 +50,8 @@ public struct FilterError: Error, Sendable, Hashable {
         case missingValue(FilterKey)
         /// Quotes with nothing between them.
         case emptyValue
-        /// A comparison written apart from its key or without a colon: `sent > 1MB`, `sent:> 1MB`, `bytes>1MB`.
+        /// A comparison written apart from its key or without a colon: `sent > 1MB`, `sent:> 1MB`, `bytes>1MB`. Also a
+        /// colon standing apart from its key, whatever the key: `sent :>1MB`, `actor :x`.
         case looseComparison(FilterKey)
         /// `<`, `<=`, `>` or `>=` after a key that is not compared that way.
         case operatorNotAllowed(FilterKey)
