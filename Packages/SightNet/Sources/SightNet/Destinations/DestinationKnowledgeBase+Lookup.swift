@@ -37,9 +37,9 @@ public extension DestinationKnowledgeBase {
         return lookUp(name)
     }
 
-    /// The services the file places in one category, in the file's order, for screens. A scope on the category is
-    /// expanded only through `scopeDomains(in:)`, which leaves out shared domains, and every domain when `suffixCheck`
-    /// is not `.checked`.
+    /// The services the file places in one category, in the file's order, for screens. The domains a scope on the
+    /// category reaches with every name under them are `scopeDomains(in:)`, which leaves out shared domains, and every
+    /// domain when `suffixCheck` is not `.checked`.
     func services(in category: DestinationCategory) -> [DestinationService] {
         services.filter { $0.category == category }
     }
