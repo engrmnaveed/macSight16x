@@ -20,8 +20,13 @@ extension AttributionMemory {
     /// The chain of the session remembered for a process, as that process's answer gives it: while the process is in
     /// doubt in the session (`isInDoubt(_:in:)`), the chain says it may be incomplete.
     func chain(of session: SessionRoot, rememberedFor process: ProcessKey) -> SessionChain {
+        chain(of: session, inDoubt: isInDoubt(process, in: session))
+    }
+
+    /// The same chain, when the process's own doubt is known already.
+    func chain(of session: SessionRoot, inDoubt: Bool) -> SessionChain {
         var held = chain(of: session) ?? .notKnown
-        if isInDoubt(process, in: session) {
+        if inDoubt {
             held.isComplete = false
         }
         return held
