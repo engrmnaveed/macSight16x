@@ -34,7 +34,29 @@ func writeNames() {
     _ = copyMemory // expect: writes
 }
 
+// Names that read bytes through a raw pointer, allowed only in the same three pinned files.
+func readNames() {
+    _ = withUnsafeBytes // expect: reads
+}
+
+// Names that log, allowed only in the one pinned file that needs them.
+func logNames() {
+    _ = Logger // expect: logs
+}
+
 // Spellings that are not names.
 func forgeSpellings() {
     _ = .init() // expect: forge
+    _ = Made.self.init() // expect: forge
+    _ = (Made.self).init() // expect: forge
+    _ = type(of: made).init() // expect: forge
+}
+
+// State that no lock guards.
+enum Held {
+    nonisolated(unsafe) static let table = 1 // expect: statics
+    static var count = 0 // expect: statics
+    private static var hidden = 0 // expect: statics
+    static private(set) var shown = 0 // expect: statics
+    static @MainActor var isolated = 0 // expect: statics
 }

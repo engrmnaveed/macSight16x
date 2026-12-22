@@ -405,11 +405,14 @@ root = os.path.dirname(os.path.dirname(os.path.realpath(sys.argv[0])))
 edits = [folder for folder in sys.argv[1:] if os.sep + "edit-" in folder]
 for folder in edits:
     for rule in ("audited", "manifest", "project", "build", "signing", "verdict", "dynamic", "shadow", "value",
-                 "import", "tests", "place"):
+                 "import", "tests", "place", "forge", "reads", "statics", "logs"):
         print("{}: {}: a stand-in finding".format(os.path.relpath(folder, root), rule))
-    # A tripwire's finding at a line of the data helper, as the real check gives one for a stopping verdict there.
-    print("{}:1: verdict: a stand-in finding".format(os.path.relpath(os.path.join(folder, "Filter",
-                                                                                   "DataVerdicts.swift"), root)))
+    # Tripwires' findings at a line of the file an edit changes, as the real check gives them there.
+    for relative, rules in (("Filter/DataVerdicts.swift", ("verdict", "dynamic")),
+                            ("Filter/FilterDataProvider.swift", ("forge",)),
+                            ("Shared/DataCallbacks.swift", ("reads", "statics", "logs"))):
+        for rule in rules:
+            print("{}:1: {}: a stand-in finding".format(os.path.relpath(os.path.join(folder, relative), root), rule))
 if edits:
     sys.exit(1)
 print("watch-only: " + ("a finding" if os.environ.get("STUB_WATCH_ONLY_FAILS") == "1" else "nothing found"))

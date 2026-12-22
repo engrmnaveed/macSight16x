@@ -46,7 +46,7 @@ What this check is. It has two parts, and they are not alike.
      too (the Swift sources, Info.plist and Package.swift), but only ever to refuse them, never to vouch for them.
 
      A pin is updated only in a change that had the full independent review docs/decisions.md #79 asks for. Four
-     things can be changed together in one change: the file, its SHA-256 here, for one of the four files with an
+     things can be changed together in one change: the file, its SHA-256 here, for one of the five files with an
      exception (EXCEPTIONS, NAME_EXCEPTIONS) the clean fixture's copy of it, and LISTS_SHA256 when a list changes with
      them. Nothing but that review stops them: the self-test cannot tell them from a reviewed update. An entry added to
      EXCEPTIONS or NAME_EXCEPTIONS, or any other edit to this check, is the same case. .github/CODEOWNERS names who must
@@ -73,9 +73,10 @@ What this check is. It has two parts, and they are not alike.
      or Tests/ can take the place of a name the filter compiles; shadow is a tripwire for the host's target, which
      compiles Host/ with Shared/, and for the lab tool's and the tests'.
 
-Rules, by the name each finding carries. verdict and dynamic read every file the tripwires read; hold, forge and writes
-read only the files of Filter/ and Shared/ (folder names compared with case folded), the folders the filter's target
-compiles, so that the host, the tests and the lab tool may wait, end and write into their own memory.
+Rules, by the name each finding carries. verdict and dynamic read every file the tripwires read; hold, forge, writes,
+reads, statics and logs read only the files of Filter/ and Shared/ (folder names compared with case folded), the folders
+the filter's target compiles, so that the host, the tests and the lab tool may wait, end, log, and read and write their
+own memory.
 
   verdict   a name that gives, builds or asks for a verdict, action or provider that can stop or hold a flow, as Swift
             or Objective-C spells it: drop, pause, delay, needRules, remediate and every name that starts with it,
@@ -87,16 +88,24 @@ compiles, so that the host, the tests and the lab tool may wait, end and write i
             (NSExpression and some key-value coding names among them), perform, the Objective-C runtime, loading code,
             unarchiving, unsafe casts and loads; the label `rawValue` followed by spaces and a colon anywhere but in a
             declaration (a comment between the label and its colon is not seen); an initializer of a Network Extension
-            type used as a value (`NEFilterAction.init`), a verdict class built with its own initializer (but
-            `NEFilterDataVerdict(` in the one data helper, by its exception of that spelling), and a type alias
+            type used as a value (`NEFilterAction.init`), a verdict class built with its own initializer, whatever it is
+            called with (but `NEFilterDataVerdict(passBytes:` in the one data helper, by its exception of that spelling:
+            with no arguments, with `coder:` or in any other form it is refused there too), and a type alias
   hold      in Filter/ and Shared/: some ways to hang or end the filter: exit, abort, fatalError, kill, sleeping, a
             semaphore or a condition
   forge     in Filter/ and Shared/: some ways to write a value's bytes, rebind memory or turn a reference into a raw
             address (withMemoryRebound, assumingMemoryBound, bindMemory, Unmanaged, toOpaque, fromOpaque, storeBytes,
             pointee, OpaquePointer, memcpy, memmove, memset, bcopy, bzero, initializeMemory, moveInitializeMemory),
-            and a leading `.init(` (`self.init(`, `super.init(` and `Type.init(` stay)
+            and an initializer that names no type: a leading `.init(`, `.self.init(` and `).init(` (`self.init(`,
+            `super.init(` and `Type.init(` stay)
   writes    in Filter/ and Shared/: withUnsafeMutableBytes and copyMemory, which write into memory, but in the three
             pinned files that write bytes into a number or a C structure the spike owns (EXCEPTIONS)
+  reads     in Filter/ and Shared/: withUnsafeBytes, which reads bytes with no check of an index, but in the same three
+            pinned files, which read a number, a C structure or a buffer the spike owns (EXCEPTIONS)
+  statics   in Filter/ and Shared/: state that no lock guards, `nonisolated(unsafe)` and `static var` (with any access
+            or isolation written between the two words)
+  logs      in Filter/ and Shared/: Logger, but in the one pinned file that logs numbers and fixed text off the hot path
+            (EXCEPTIONS)
   control   in every file the tripwires read, in the raw bytes, comments and strings included: a carriage return or any
             other control character (below 0x20 but a tab and a line feed, and 0x7F), which the compiler and this check
             could read differently (Swift ends a line comment at a carriage return)
@@ -158,13 +167,14 @@ generated S1Filter.xcodeproj) is skipped at the top only, and anywhere else such
 files in deeper folders included. README.md, prove-guard and test-build are neither pinned nor read.
 
 Exceptions let a pinned file break a rule it must break to do its work. Of a whole rule (EXCEPTIONS): the flow key, the
-audit token and the sandbox probe write into memory the spike owns (writes). Of single names (NAME_EXCEPTIONS): the one
-data helper, Filter/DataVerdicts.swift, may name passBytes, peekBytes, filterDataVerdict, peekInboundBytes and
-peekOutboundBytes (verdict) and spell `NEFilterDataVerdict(` (dynamic); every other name of those two rules, a
-stopping verdict among them, is refused in it as anywhere. An exception holds only for a pinned file, so only a
-reviewed change can use it, and the self-test takes each rule and each name away and expects a finding of it; and, with
-the helper's pin updated to match its edited bytes, writes every other name of the two rules into it, one at a time,
-and expects that name's rule to refuse it (helper_problems), and each name the exception lists not to.
+audit token and the sandbox probe write into memory the spike owns (writes) and read it (reads), and the filter's state,
+Filter/FilterCore.swift, logs (logs). Of single names (NAME_EXCEPTIONS): the one data helper, Filter/DataVerdicts.swift,
+may name passBytes, peekBytes, filterDataVerdict, peekInboundBytes and peekOutboundBytes (verdict) and spell
+`NEFilterDataVerdict(passBytes:` (dynamic); every other name of those two rules, a stopping verdict among them, is
+refused in it as anywhere. An exception holds only for a pinned file, so only a reviewed change can use it, and the
+self-test takes each rule and each name away and expects a finding of it; and, with the helper's pin updated to match
+its edited bytes, writes every other name of the two rules into it, one at a time, and expects that name's rule to
+refuse it (helper_problems), and each name the exception lists not to.
 
 Before anything is scanned, the check tests itself (self_test): Python must run in isolated mode, with neither the
 check's folder nor the folder it is run from on the module search path (isolation_problems); the comparison of the
@@ -233,7 +243,7 @@ FIXTURES = "Scripts/fixtures/watch-only"
 
 # The folders whose every file the filter's target compiles, by their names with case folded (a disk that ignores case
 # finds `filter/` where project.yml names `Filter`). Every file under them is pinned whole, the set of their files is
-# fixed, and the rules for what the filter compiles (hold, forge, writes) read them.
+# fixed, and the rules for what the filter compiles (FILTER_NAMES, FILTER_SHAPES) read them.
 PINNED_FOLDERS = {"filter", "shared"}
 # The spike's other source folders, by their names with case folded: the host, the lab tool and the tests.
 TRIPWIRE_FOLDERS = {"host", "lab", "tests"}
@@ -280,6 +290,7 @@ FLOW_FACTS = "Shared/FlowFacts.swift"
 PROCESS_READING = "Shared/ProcessReading.swift"
 SANDBOX_PROBE = "Shared/SandboxProbe.swift"
 DATA_VERDICTS = "Filter/DataVerdicts.swift"
+FILTER_CORE = "Filter/FilterCore.swift"
 
 # Every file the filter's target compiles, of any kind, the spike's Package.swift, project.yml and build script, and
 # the repository's files that project.yml names (CONFIG_PINS), pinned whole: the SHA-256 of its bytes, and what it may
@@ -335,11 +346,12 @@ AUDITED = {
         "calls (a snapshot, a reset, a mark, a data mode by fixed names, the loopback rules on or off) of the "
         "protocol's version only",
     ),
-    "Filter/FilterCore.swift": (
+    FILTER_CORE: (
         "8285338b9388cacf0228d8254933fac3239393a285a10e242f3c7fe12c117ff1",
         "the filter's state behind its five locks, the data mode in memory only and ended at a start and a stop, the "
         "work off the hot path (the reader's timer, the pass once a second, snapshots), and what the start learned; "
-        "gives the data callbacks' body its two locks and the filter's own first-chunk reader",
+        "gives the data callbacks' body its two locks and the filter's own first-chunk reader; logs numbers and fixed "
+        "text off the hot path (its exception: logs)",
     ),
     "Filter/FilterDataProvider.swift": (
         "6d668967b7860d00aa55b603150b6252f9c53f1b253ca15977b5d1e1e14234c5",
@@ -530,26 +542,30 @@ AUDITED = {
 
 # The rules a pinned file may break to do its work. An exception holds only for a file that is pinned whole, so that
 # only a reviewed change can use it, and each must be needed (the self-test takes it away from the clean fixture's copy
-# and expects a finding). Each writes bytes into a number or a C structure that the spike owns, never into a type of
-# the Network Extension.
+# and expects a finding). The first three write bytes into a number, a C structure or a buffer that the spike owns, and
+# read the bytes of one, never of a type of the Network Extension.
 EXCEPTIONS = {
     # The flow key: the 16 bytes of a flow's identifier, copied into two numbers.
-    FLOW_FACTS: {"writes"},
-    # The audit token: a token's bytes, copied into the C structure libbsm reads.
-    PROCESS_READING: {"writes"},
-    # The sandbox probe: what it wrote, read back into its own buffer.
-    SANDBOX_PROBE: {"writes"},
+    FLOW_FACTS: {"writes", "reads"},
+    # The audit token: a token's bytes, copied into the C structure libbsm reads; and a process's short name, read from
+    # the C structure the kernel filled.
+    PROCESS_READING: {"writes", "reads"},
+    # The sandbox probe: its own fixed bytes written to a file, and what it wrote read back into its own buffer.
+    SANDBOX_PROBE: {"writes", "reads"},
+    # The filter's state: the one logger, for one line of numbers off the hot path.
+    FILTER_CORE: {"logs"},
 }
 # The names and spellings a pinned file may use that a rule refuses, each by itself: the rule still refuses every other
 # name and spelling of its list in that file. The same holds as for EXCEPTIONS: only for a file that is pinned whole,
 # and each name needed (the self-test takes each away from the clean fixture's copy and expects a finding of it).
 NAME_EXCEPTIONS = {
     # The one data helper (ruling K3): it names the data verdicts it builds (rule verdict), and builds the one that
-    # passes a chunk with its initializer (rule dynamic, the spelling `NEFilterDataVerdict(` with no space before its
-    # parenthesis). Every other name of the two rules, a stopping verdict among them, is refused in it as anywhere.
+    # passes a chunk with its initializer (rule dynamic, the spelling `NEFilterDataVerdict(passBytes:` with no space in
+    # it, so that the initializer with no arguments, with `coder:` or with anything else first is refused). Every other
+    # name of the two rules, a stopping verdict among them, is refused in it as anywhere.
     DATA_VERDICTS: {
         "verdict": {"passBytes", "peekBytes", "filterDataVerdict", "peekInboundBytes", "peekOutboundBytes"},
-        "dynamic": {"NEFilterDataVerdict("},
+        "dynamic": {"NEFilterDataVerdict(passBytes:"},
     },
 }
 
@@ -690,8 +706,19 @@ WRITES = [
     ("withUnsafeMutableBytes", "withUnsafeMutableBytes"),
     ("copyMemory", "copyMemory"),
 ]
+# Names that read bytes through a raw pointer, whose indexes a release build does not check, allowed in Filter/ and
+# Shared/ only in the pinned files with an exception (EXCEPTIONS). A chunk's bytes are read with Data's own checked
+# indexes (Shared/DataCallbacks.swift).
+READS = [
+    ("withUnsafeBytes", "withUnsafeBytes"),
+]
+# Names that log, allowed in Filter/ and Shared/ only in the pinned file with an exception (EXCEPTIONS): a log line in
+# the hot path would allocate and could wait, and could hold what the filter observed.
+LOGS = [
+    ("Logger", "Logger"),
+]
 # Refused only in a file under Filter/ or Shared/ (the first folder of its path in the spike, case folded).
-FILTER_NAMES = {"hold": HOLD, "forge": FORGE, "writes": WRITES}
+FILTER_NAMES = {"hold": HOLD, "forge": FORGE, "writes": WRITES, "reads": READS, "logs": LOGS}
 
 
 def name_pattern(patterns):
@@ -708,14 +735,25 @@ SHAPES = [
     ("verdict", re.compile(r"filter-packet"), "com.apple.networkextension.filter-packet"),
     # An initializer of a Network Extension type used as a value, however it is reached.
     ("dynamic", re.compile(r"(?<![\w$])NE\w*\s*\.\s*init\b"), "NEFilterAction.init"),
-    ("dynamic", re.compile(r"(?<![\w$])NEFilter\w*Verdict\s*\("), "NEFilterNewFlowVerdict()"),
+    # A verdict class's own initializer. The match takes the first word after the parenthesis, and its colon, so that
+    # the one data helper's exception holds for the one label it lists and for nothing else (no arguments, `coder:`).
+    ("dynamic", re.compile(r"(?<![\w$])NEFilter\w*Verdict\s*\([ \t]*(?:[A-Za-z_]\w*[ \t]*:?)?"),
+     "NEFilterNewFlowVerdict()"),
     ("dynamic", re.compile(r"\.init\b(?!\s*\()"), "Generic.init"),
 ]
-# Spellings refused only in Filter/ and Shared/. A leading `.init(` is an initializer of whatever type the context
-# wants, so that a verdict can be made with no verdict the system gave; `self.init(`, `super.init(` and `Type.init(`
-# have a name before the dot and stay allowed.
+# Spellings refused only in Filter/ and Shared/.
 FILTER_SHAPES = [
+    # An initializer that names no type. A leading `.init(` is an initializer of whatever type the context wants, so
+    # that a verdict can be made with no verdict the system gave; `.self.init(` and `).init(` are one of a type held as
+    # a value. `self.init(`, `super.init(` and `Type.init(` have a name before the dot and stay allowed.
     ("forge", re.compile(r"(?<![\w$>\])?!])\.init\s*\("), ".init()"),
+    ("forge", re.compile(r"\.\s*self\s*\.\s*init\s*\("), "Made.self.init()"),
+    ("forge", re.compile(r"\)\s*\.\s*init\s*\("), "(Made.self).init()"),
+    # State that no lock guards, which two of the system's calls could change at once: a value the compiler was told not
+    # to check, and a variable of a type, with any attribute, access or isolation between the two words.
+    ("statics", re.compile(r"(?<![\w$])nonisolated\s*\(\s*unsafe\s*\)"), "nonisolated(unsafe)"),
+    ("statics", re.compile(r"(?<![\w$])static\s+(?:(?:@\w+|public|private|fileprivate|internal|package|open|final|weak|"
+                           r"unowned|lazy|nonisolated)(?:\s*\([^()]*\))?\s+)*var(?!\w)"), "static var"),
 ]
 RAW_VALUE = re.compile(r"rawValue\s*:")
 # `init(rawValue:`, `init?(rawValue:`, `let rawValue:` and `var rawValue:` declare it. `SecCSFlags(rawValue:` is the one
@@ -926,7 +964,7 @@ SETTING = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)((?:\[[^\]]*\])*)[ \t]*=")
 
 # The SHA-256 of the rules' lists and of the layout (lists_digest): changed only in a change that an independent review
 # has read, so that a name taken out of a list together with its fixture line is noticed.
-LISTS_SHA256 = "9aee00227c42fcc93609a45521a0ae20dd96be443285df9a866acd67fc5f84ba"
+LISTS_SHA256 = "056b211705b835b1af261c4f5b4ad58d8f4b185964b657085f0fc6b7f086be4d"
 
 MESSAGES = {
     "verdict": "names a verdict, action or provider that can stop or hold a flow, or asks for its data; the filter "
@@ -936,10 +974,14 @@ MESSAGES = {
     "hold": "names a way to hang or end the filter (exit, a crash on purpose, sleeping, a semaphore); the filter may "
     "not",
     "forge": "names a way to write or reinterpret raw memory (a rebind, an unmanaged reference, a stored byte, a "
-    "pointee) or makes a value with a bare `.init(`, which could give a value the system never gave; the filter may "
-    "not",
+    "pointee) or makes a value with an initializer that names no type (`.init(`, `.self.init(`, `).init(`), which "
+    "could give a value the system never gave; the filter may not",
     "writes": "writes into memory outside the three pinned files of Shared/ allowed to (EXCEPTIONS); the filter may "
     "not",
+    "reads": "reads bytes through a raw pointer, whose indexes a release build does not check, outside the three "
+    "pinned files of Shared/ allowed to (EXCEPTIONS); the filter may not",
+    "statics": "holds state that no lock guards (`nonisolated(unsafe)`, `static var`); the filter may not",
+    "logs": "logs outside the one pinned file of Filter/ allowed to (EXCEPTIONS); the filter may not",
     "control": "holds a carriage return or another control character, in its bytes, comments and strings included; "
     "the compiler and this check could read the line differently",
     "audited": "is a file of Filter/ or Shared/ that is not as pinned (the SHA-256 of its bytes), a missing one, or "
@@ -985,7 +1027,8 @@ def scan_text(text, path=None):
     """(line, rule, what) for every refused name in the raw text of a file, once per line and rule.
 
     `path` is the file's path in the spike when it is in Filter/ or Shared/, where the rules for what the filter
-    compiles also hold (hold, forge, writes), and where a pinned file's exceptions apply. For any other file it is None.
+    compiles also hold (FILTER_NAMES, FILTER_SHAPES), and where a pinned file's exceptions apply. For any other file it
+    is None.
     """
     found = {}
     excepted = EXCEPTIONS.get(path, set()) if path is not None else set()
@@ -1689,6 +1732,11 @@ HELD_LAB = ("func pace() async throws { try await Task.sleep(for: .milliseconds(
             "func wait() { let done = DispatchSemaphore(value: 0); done.signal(); done.wait() }\n"
             "func finish(_ failed: Bool) -> Never { exit(failed ? 1 : 0) }\n")
 WRITE_LINE = "func f(_ x: inout Int) { withUnsafeMutableBytes(of: &x) { _ = $0 } }\n"
+READ_LINE = "func first(_ chunk: Data) -> UInt8 { chunk.withUnsafeBytes { $0[0] } }\n"
+STATIC_LINE = "enum Held {\n    @MainActor static var count = 0\n}\n"
+UNCHECKED_LINE = ("enum Held {\n    nonisolated(unsafe) static let table = "
+                  "UnsafeMutablePointer<Int>.allocate(capacity: 1)\n}\n")
+LOG_LINE = 'func say(_ flow: Int) { Logger(subsystem: "x", category: "y").notice("\\(flow)") }\n'
 GUARD = '#if !SIGHT_WATCH_ONLY\n    #error("made up")\n#endif\n'
 GUARD_FILE = "Shared/WatchVerdict.swift"
 PLIST = "Filter/Info.plist"
@@ -1696,7 +1744,7 @@ ALLOWED = "Shared/Allowed.swift"
 HOST = "Host/Host.swift"
 LAB = "Lab/Lab.swift"
 TEST = "Tests/S1SharedTests/Allowed.swift"
-# The four files with an exception, of rules or of names, as the clean fixture holds them: copies of the pinned files.
+# The five files with an exception, of rules or of names, as the clean fixture holds them: copies of the pinned files.
 EXCEPTED = sorted(set(EXCEPTIONS) | set(NAME_EXCEPTIONS))
 # The tries of the check of the old guard, as structure cases: the code each added, written into a file outside the
 # pinned ones of a temporary copy, read and refused. Nothing here is compiled or run.
@@ -2085,13 +2133,15 @@ STRUCTURE_CASES = [
     # Writing into memory: only in the three pinned files with an exception, and only in Filter/ and Shared/.
     ("a write added to a file with an exception: only its pin refuses it", appended(FLOW_FACTS, WRITE_LINE),
      [(FLOW_FACTS, "audited")]),
-    ("a file with an exception renamed: its writes are refused",
-     lambda r: moved(r, FLOW_FACTS, "Shared/Facts.swift"), [("Shared/Facts.swift", "writes")]),
+    ("a file with an exception renamed: its writes and reads are refused",
+     lambda r: moved(r, FLOW_FACTS, "Shared/Facts.swift"),
+     [("Shared/Facts.swift", "writes"), ("Shared/Facts.swift", "reads")]),
     ("a file with an exception moved to the filter's sources",
-     lambda r: moved(r, PROCESS_READING, "Filter/ProcessReading.swift"), [("Filter/ProcessReading.swift", "writes")]),
+     lambda r: moved(r, PROCESS_READING, "Filter/ProcessReading.swift"),
+     [("Filter/ProcessReading.swift", "writes"), ("Filter/ProcessReading.swift", "reads")]),
     ("a copy of a file with an exception in the filter's sources",
      lambda r: shutil.copy(os.path.join(r, SANDBOX_PROBE), os.path.join(r, "Filter/Probe.swift")),
-     [("Filter/Probe.swift", "writes")]),
+     [("Filter/Probe.swift", "writes"), ("Filter/Probe.swift", "reads")]),
     ("control: a copy of a file with an exception in the host's sources",
      lambda r: shutil.copy(os.path.join(r, FLOW_FACTS), os.path.join(r, "Host/FlowFacts.swift")), []),
     ("a write into memory in a new file of the shared sources", lambda r: write(r, "Shared/New.swift", WRITE_LINE),
@@ -2099,6 +2149,40 @@ STRUCTURE_CASES = [
     ("a copy of memory in a new file of the filter's sources",
      lambda r: write(r, "Filter/New.swift", "func f(_ d: UnsafeMutableRawBufferPointer, _ s: UnsafeRawBufferPointer) "
                      "{ d.copyMemory(from: s) }\n"), [("Filter/New.swift", "writes")]),
+    # Reading bytes through a raw pointer, state that no lock guards, and logging: only in the pinned files with an
+    # exception for them, and only in Filter/ and Shared/.
+    ("a chunk's bytes read through a raw pointer in the provider: refused by its rule, as by its pin",
+     appended("Filter/FilterDataProvider.swift", READ_LINE),
+     [("Filter/FilterDataProvider.swift", "reads"), ("Filter/FilterDataProvider.swift", "audited")]),
+    ("bytes read through a raw pointer in a new file of the shared sources",
+     lambda r: write(r, "Shared/New.swift", READ_LINE), [("Shared/New.swift", "reads")]),
+    ("a static variable in a new file of the shared sources", lambda r: write(r, "Shared/New.swift", STATIC_LINE),
+     [("Shared/New.swift", "statics")]),
+    ("a static variable with an access and an isolation between its words",
+     lambda r: write(r, "Filter/New.swift", "enum Held {\n    static private(set) nonisolated(safe)\n    var a = 0\n"
+                                            "}\n"), [("Filter/New.swift", "statics")]),
+    ("a static the compiler is told not to check, in a new file of the filter's sources",
+     lambda r: write(r, "Filter/New.swift", UNCHECKED_LINE), [("Filter/New.swift", "statics")]),
+    ("a value the compiler is told not to check, spelled with spaces, in the shared sources",
+     lambda r: write(r, "Shared/New.swift", "nonisolated ( unsafe ) let other = Held()\n"),
+     [("Shared/New.swift", "statics")]),
+    ("a logger in a new file of the shared sources", lambda r: write(r, "Shared/New.swift", LOG_LINE),
+     [("Shared/New.swift", "logs")]),
+    ("a logger in the provider: refused by its rule, as by its pin",
+     appended("Filter/FilterDataProvider.swift", LOG_LINE),
+     [("Filter/FilterDataProvider.swift", "logs"), ("Filter/FilterDataProvider.swift", "audited")]),
+    ("the file that logs renamed: its logger is refused",
+     lambda r: moved(r, FILTER_CORE, "Filter/Core.swift"), [("Filter/Core.swift", "logs")]),
+    ("bytes read through a raw pointer in the file that logs: refused by its rule, as by its pin",
+     appended(FILTER_CORE, READ_LINE), [(FILTER_CORE, "reads"), (FILTER_CORE, "audited")]),
+    ("control: raw reads, static variables and a logger in the host's sources",
+     lambda r: write(r, "Host/New.swift", READ_LINE + STATIC_LINE + UNCHECKED_LINE + LOG_LINE), []),
+    ("control: raw reads, static variables and a logger in the tests",
+     lambda r: write(r, "Tests/New.swift", READ_LINE + STATIC_LINE + UNCHECKED_LINE + LOG_LINE), []),
+    ("control: static functions with variables of their own, and a static constant: only the pin refuses them",
+     appended(ALLOWED, "enum Made {\n    static let one = 1\n    static func two() -> Int {\n        var made = 2\n"
+              "        made += one\n        return made\n    }\n    nonisolated func three() {}\n}\n"),
+     [(ALLOWED, "audited")]),
     ("a forged value in a folder inside the filter's sources",
      lambda r: write(r, "Filter/Sub/Forged.swift", FORGED), [("Filter/Sub/Forged.swift", "forge")]),
     ("a forged value in a folder called Filter among the shared sources",
@@ -2107,6 +2191,20 @@ STRUCTURE_CASES = [
     ("a bare initializer in the shared sources",
      lambda r: write(r, "Shared/Bare.swift", "func f() -> Verdict {\n    .init()\n}\n"),
      [("Shared/Bare.swift", "forge")]),
+    # A verdict made through its type held as a value, in the files the filter compiles (the same is refused in the
+    # others by rule value): no name of a verdict's class stands beside `init`.
+    ("an initializer through .self in the shared sources",
+     lambda r: write(r, "Shared/Meta.swift", "func f() -> Verdict { Verdict.self.init() }\n"),
+     [("Shared/Meta.swift", "forge")]),
+    ("an initializer through .self in the shared sources, spread over lines and spaces",
+     lambda r: write(r, "Shared/Meta.swift", "func f() -> Verdict {\n    Verdict\n        . self\n        . init ()\n"
+                                             "}\n"), [("Shared/Meta.swift", "forge")]),
+    ("an initializer after a parenthesis in the filter's sources",
+     lambda r: write(r, "Filter/Meta.swift", "func f() -> Verdict { (Verdict.self) .init(from: 1) }\n"),
+     [("Filter/Meta.swift", "forge")]),
+    ("an initializer through .self in the provider: refused by its rule, as by its pin",
+     appended("Filter/FilterDataProvider.swift", "let made = NEFilterNewFlowVerdict.self.init()\n"),
+     [("Filter/FilterDataProvider.swift", "forge"), ("Filter/FilterDataProvider.swift", "audited")]),
     ("control: self.init, super.init and a type's init in the host's sources",
      lambda r: write(r, "Host/Inits.swift", "init() { self.init(a: 1) }\ninit(b: Int) { super.init() }\n"
                      "let a = Pair.init(1), b = Client.init(owner:)\n"), []),
@@ -2132,6 +2230,26 @@ STRUCTURE_CASES = [
     ("the data verdict's initializer spelled with a space in the data helper: refused by its rule, as by its pin",
      appended(DATA_VERDICTS, "let more = NEFilterDataVerdict (passBytes: 1, peekBytes: 0)\n"),
      [(DATA_VERDICTS, "dynamic"), (DATA_VERDICTS, "audited")]),
+    # A verdict class's initializer with no arguments or with `coder:`, which gives a verdict nobody documents: refused
+    # in the data helper too, whose exception holds for the one label it lists.
+    ("a data verdict made with no arguments in the data helper: refused by its rule, as by its pin",
+     appended(DATA_VERDICTS, "let more = NEFilterDataVerdict()\n"),
+     [(DATA_VERDICTS, "dynamic"), (DATA_VERDICTS, "audited")]),
+    ("a data verdict made with coder: in the data helper: refused by its rule, as by its pin",
+     appended(DATA_VERDICTS, "let more = NEFilterDataVerdict(coder: made)\n"),
+     [(DATA_VERDICTS, "dynamic"), (DATA_VERDICTS, "audited")]),
+    ("a data verdict made with a comment before its label in the data helper: refused by its rule, as by its pin",
+     appended(DATA_VERDICTS, "let more = NEFilterDataVerdict(/* x */ coder: made)\n"),
+     [(DATA_VERDICTS, "dynamic"), (DATA_VERDICTS, "audited")]),
+    ("a new flow's verdict made with no arguments in the data helper: refused by its rule, as by its pin",
+     appended(DATA_VERDICTS, "let more = NEFilterNewFlowVerdict()\n"),
+     [(DATA_VERDICTS, "dynamic"), (DATA_VERDICTS, "audited")]),
+    ("verdicts made with no arguments and with coder: in the shared sources, the host's and the lab's",
+     all_of(*[lambda r, place=place: write(r, place, "let a = NEFilterVerdict()\n"
+                                                     "let b = NEFilterDataVerdict(coder: c)\n")
+              for place in ("Shared/Made.swift", "Host/Made.swift", "Lab/Made.swift")]),
+     [("Shared/Made.swift", "dynamic")] + [(place, rule) for place in ("Host/Made.swift", "Lab/Made.swift")
+                                           for rule in ("dynamic", "value")]),
     ("the data helper renamed: its data verdicts are refused",
      lambda r: moved(r, DATA_VERDICTS, "Filter/Verdicts.swift"),
      [("Filter/Verdicts.swift", "verdict"), ("Filter/Verdicts.swift", "dynamic")]),
@@ -2300,7 +2418,8 @@ def lists_digest():
             return [plain(item) for item in value]
         return value
 
-    lists = (VERDICT, DYNAMIC, HOLD, FORGE, WRITES, sorted(NAMES), sorted(FILTER_NAMES), SHAPES, FILTER_SHAPES,
+    lists = (VERDICT, DYNAMIC, HOLD, FORGE, WRITES, READS, LOGS, sorted(NAMES), sorted(FILTER_NAMES), SHAPES,
+             FILTER_SHAPES,
              RAW_VALUE, DECLARATION, CONTROL, EXCEPTIONS, NAME_EXCEPTIONS, PINNED_FOLDERS, TRIPWIRE_FOLDERS, PINNED_TOP,
              TOP_FILES, BUILD_PRODUCTS, IGNORED_FILES, REFUSED_FILES, BELOW_THE_TOP, REFUSED_FOLDERS, PROVIDER,
              PROPERTY_LISTS,
