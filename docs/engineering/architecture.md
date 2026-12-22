@@ -319,7 +319,7 @@ SIGHT_MEASURE=sampler swift test -c release -Xswiftc -enable-testing \
 
 ## 8. Storage
 
-SQLite through GRDB, WAL mode, in the user's Application Support folder. One writer (a store actor), many readers.
+SQLite through GRDB, WAL mode, in the user's Application Support folder. One file, and one writer for each group of tables, a store actor (`MetricsStore` for vitals, `FlowStore` for connections); many readers.
 
 | Table | Purpose |
 |---|---|
