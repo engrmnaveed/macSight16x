@@ -68,4 +68,8 @@ public enum FlowValueRefusal: Error, Sendable, Hashable, CaseIterable {
     /// An end inside a gap whose counts are "not kept": they are not known because nobody counted them, never because
     /// Sight dropped them.
     case bytesReasonDoesNotFit
+    /// A session said to have been started inside itself.
+    case sessionInsideItself
+    /// A session's project with neither an identifier nor a path.
+    case projectIsEmpty
 }

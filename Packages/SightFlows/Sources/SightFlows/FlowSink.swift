@@ -7,14 +7,15 @@ public enum FlowSinkError: Error, Sendable, Hashable {
     /// The write failed, as on a full disk. Nothing of the batch was written; the pipeline's fall-behind path applies.
     case writeFailed
     /// The store refused a change its tables cannot hold, such as an update of a connection it has no open row for.
-    /// Nothing of the batch was written.
+    /// Nothing of the batch was written, and the same batch is refused again.
     case refused
 }
 
-/// Where the pipeline writes: the store implements it (M2-07's store pieces), and tests fake it.
+/// Where the pipeline writes: the store implements it (`FlowStore`, store.md §15.7), and tests fake it.
 ///
-/// It may change when the store's writes are planned in full. What it does not hold yet: session rows, which the
-/// pipeline reads from the session events and the store mints `SessionID`s for (the lead's rulings on M2-07).
+/// The store mints every identifier: an `ActorID` for an actor's key, a `SessionID` for a session's root. A session
+/// comes with its facts (`FlowBatch.sessions`), or is made from the first connection that names it, its project and
+/// host then not reported until its facts come.
 public protocol FlowSink: Sendable {
     /// Records a run the pipeline has begun reading, and returns the identifier the store minted for it.
     func openRun(_ run: FlowRun) async throws(FlowSinkError) -> FlowRunID
