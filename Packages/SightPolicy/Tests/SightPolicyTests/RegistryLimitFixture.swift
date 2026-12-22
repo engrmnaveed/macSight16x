@@ -67,6 +67,26 @@ enum RegistryLimitFile {
         }
     }
 
+    /// The registry that takes the most of the table: as many agents as a file may list, each with a key of 64 bytes
+    /// and 16 model hosts, all on one preset, that cost the pool the registry's whole share. Most of the hosts are
+    /// short and listed by every agent, since the file's own size does not let every agent list long ones.
+    static func most(on preset: RegistryEntry.ScopePreset) -> [Entry] {
+        let count = RegistryLimits.entries
+        let short = (0 ..< RegistryLimits.modelHosts).map { "m\($0).example" }
+        let left = RegistryLimits.tablePoolBytes - count * (RegistryLimits.keyBytes + 2)
+            - short.reduce(0) { $0 + $1.utf8.count + 2 }
+        let long = PolicyLimit.parts(of: left, most: HostName.maximumBytes + 2).enumerated().map { place, part in
+            KnowledgeBaseLimitFile.name("q\(place)", length: part - 2)
+        }
+        return (0 ..< count).map { place in
+            Entry(
+                key: key("zq\(place)-", length: RegistryLimits.keyBytes),
+                hosts: place < long.count ? [long[place]] + short.dropLast() : short,
+                defaultScope: preset.rawValue
+            )
+        }
+    }
+
     /// A registry drawn from a seed: up to 24 agents, bots and apps on any preset, with keys of 3 to 64 bytes and up
     /// to 16 hosts each, drawn from 32 so that entries often share one.
     static func random(seed: UInt64) -> [Entry] {

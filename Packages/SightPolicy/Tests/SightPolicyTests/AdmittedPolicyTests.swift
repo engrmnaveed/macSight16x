@@ -33,12 +33,32 @@ struct AdmittedPolicyTests {
     @Test func `pauses are admitted at their share and refused one byte past it, with what they would cost`() {
         #expect(TablePoolBudget.pausesBytes == 32 * 1024)
         let full = TablePoolBudget.pausesBytes
-        for paused in [PolicyLimit.apps(costing: full), PolicyLimit.agents(costing: full)] {
+        for paused in [PolicyLimit.apps(costing: full), PolicyLimit.pauses(costing: full)] {
             #expect(Self.refusal(CompileCase.policy(paused: paused)) == nil)
         }
-        for paused in [PolicyLimit.apps(costing: full + 1), PolicyLimit.agents(costing: full + 1)] {
+        for paused in [PolicyLimit.apps(costing: full + 1), PolicyLimit.pauses(costing: full + 1)] {
             #expect(Self.refusal(CompileCase.policy(paused: paused)) == .pausesTooCostlyForTable(bytes: full + 1))
         }
+    }
+
+    @Test func `one actor past the 320 that may be paused one by one is refused, with the count and the limit`() {
+        #expect(TableBudget.pausedActors == 320)
+        let agents = (0 ... 320).map { try! ActorRef.agent(key: AgentKey(rawValue: "p\($0)")) }
+        var policy = CompileCase.policy(paused: Array(agents.prefix(320)))
+        #expect(Self.refusal(policy) == nil)
+        // One of them again is no more.
+        policy.paused.actors.append(agents[0])
+        #expect(Self.refusal(policy) == nil)
+        policy.paused.actors.append(agents[320])
+        #expect(Self.refusal(policy) == .tooManyPausedActors(count: 321, limit: 320))
+        // An actor that costs no string counts too.
+        policy.paused.actors = agents.prefix(320) + [.system]
+        #expect(Self.refusal(policy) == .tooManyPausedActors(count: 321, limit: 320))
+        // Pausing every agent at once is never refused: not beside as many pauses as there may be, nor alone.
+        policy.paused = Policy.Paused(actors: Array(agents.prefix(320)), allAgents: true)
+        #expect(Self.refusal(policy) == nil)
+        policy.paused = Policy.Paused(actors: [], allAgents: true)
+        #expect(Self.refusal(policy) == nil)
     }
 
     @Test func `the pauses' share holds every agent a registry can list and 59 apps, all at their longest`() {
@@ -74,9 +94,11 @@ struct AdmittedPolicyTests {
         var alone = CompileCase.policy()
         alone.paused = pausing.paused
         #expect(Self.refusal(alone) == .pausesTooCostlyForTable(bytes: cost))
-        // With both past their shares, the pauses are named first.
+        // With both past their shares, the pauses are named first, and too many of them before what they cost.
         pausing.scopes = PolicyLimit.policy(.longestNames, costing: TablePoolBudget.policyBytes + 1).scopes
         #expect(Self.refusal(pausing) == .pausesTooCostlyForTable(bytes: cost))
+        pausing.paused.actors = PolicyLimit.agents(costing: TablePoolBudget.pausesBytes + 1)
+        #expect(Self.refusal(pausing) == .tooManyPausedActors(count: 497, limit: 320))
     }
 
     @Test func `what the policy alone shows to be wrong is refused before it is saved`() throws {
@@ -101,6 +123,31 @@ struct AdmittedPolicyTests {
             == .twoScopesForOneActorAndProject)
         let project = CompileCase.scope(1, owner: TableFixture.appActor, project: Fixture.project)
         #expect(Self.refusal(CompileCase.policy(scopes: [project])) == .projectScopeWithoutAgent)
+    }
+
+    /// Taking a scope out must never make the pauses too many or too costly, so a paused actor counts in the pauses'
+    /// shares whether or not the policy names it elsewhere.
+    @Test func `a paused actor with a scope of its own counts among the pauses`() {
+        let full = TablePoolBudget.pausesBytes
+        let costly = PolicyLimit.apps(costing: full + 1)
+        #expect(Self.refusal(CompileCase.policy(
+            scopes: [CompileCase.scope(1, owner: costly[0])],
+            paused: costly
+        )) == .pausesTooCostlyForTable(bytes: full + 1))
+        let many = PolicyLimit.apps(costing: full, count: TableBudget.pausedActors + 1)
+        #expect(Self.refusal(CompileCase.policy(
+            scopes: [CompileCase.scope(1, owner: many[0])],
+            paused: many
+        )) == .tooManyPausedActors(count: 321, limit: 320))
+    }
+
+    @Test func `what is wrong with the policy itself is named before any share`() {
+        let costly = PolicyLimit.apps(costing: TablePoolBudget.pausesBytes + 1)
+        var policy = PolicyLimit.policy(.longestNames, costing: TablePoolBudget.policyBytes + 1, paused: costly)
+        policy.scopes.append(policy.scopes[0])
+        #expect(Self.refusal(policy) == .repeatedScopeID)
+        policy.scopes.removeLast()
+        #expect(Self.refusal(policy) == .pausesTooCostlyForTable(bytes: TablePoolBudget.pausesBytes + 1))
     }
 
     @Test func `an admitted policy compiles to the table its policy compiles to, at the generation given`() throws {

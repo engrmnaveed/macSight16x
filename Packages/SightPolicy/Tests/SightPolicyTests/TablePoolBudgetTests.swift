@@ -42,7 +42,7 @@ struct TablePoolBudgetTests {
         let pauses = TablePoolBudget.pausesBytes
         let inputs: [(PolicyLimit.Shape, [ActorRef])] = [
             (.longestNames, PolicyLimit.apps(costing: pauses)),
-            (.shortNames, PolicyLimit.agents(costing: pauses)),
+            (.shortNames, PolicyLimit.pauses(costing: pauses)),
         ]
         for (shape, paused) in inputs {
             let policy = PolicyLimit.policy(shape, costing: TablePoolBudget.policyBytes, paused: paused)
@@ -79,33 +79,39 @@ struct TablePoolBudgetTests {
         }
     }
 
-    /// The shares bound the pool and no other section, and the table holds 1,024 actors in all. So the compile of an
-    /// admitted policy can still refuse for them, and the pauses are lost with it, from either side:
+    /// The two shares of the pool alone would let a compile refuse for the table's 1,024 actors, and lose the pauses
+    /// with it, from either side:
     /// - the pauses' share holds 1,024 agents with keys of 30 bytes, and the registry adds agents of its own;
     /// - scopes for 1,021 agents beside the registry's three fill the actors and compile, and one app paused after that
     ///   is one actor more.
     ///
-    /// Piece 22b-3 of M3-22 divides the actors between the inputs, as the pool is divided.
+    /// Both are refused where they are saved, by the shares of the actors (`TableBudget`), and what those hold compiles
+    /// with every pause.
     @Test func `a policy is refused where it is saved, or compiles with every pause, whatever the actors`() throws {
         let paused = PolicyLimit.agents(costing: TablePoolBudget.pausesBytes, keyBytes: 30)
         #expect(paused.count == TableSection.actors.maximumCount)
         let pauses = CompileCase.policy(paused: paused)
         #expect(pauses.paused.tablePoolBytes == TablePoolBudget.pausesBytes)
+        #expect(CompileCase.refusal(pauses) == .tooManyRecords(.actors))
+        #expect(AdmittedPolicyTests.refusal(pauses) == .tooManyPausedActors(count: 1024, limit: 320))
 
-        let owners = PolicyLimit.agents(costing: 1021 * 32, keyBytes: 30)
-        var scopes = CompileCase.policy(scopes: owners.enumerated().map { CompileCase.scope($0, owner: $1) })
-        let inForce = try TableFixture.compiler.compile(AdmittedPolicy(scopes), generation: 1)
-        #expect(inForce.actors.count == TableSection.actors.maximumCount)
-        scopes.paused.actors = [TableFixture.appActor]
-
-        for policy in [pauses, scopes] {
-            try withKnownIssue("M3-22, piece 22b-3: the actors have no shares yet, so the compile refuses for them") {
-                guard let admitted = try? AdmittedPolicy(policy) else { return }
-                let table = try TableFixture.compiler.compile(admitted, generation: 2)
-                #expect(PolicyLimit.paused(table) == Set(policy.paused.actors.map(ActorName.init)))
-            } matching: { issue in
-                issue.error as? CompileRefusal == .tooManyRecords(.actors)
-            }
+        let owners = PolicyLimit.agents(costing: 1021 * 32, keyBytes: 30).enumerated().map { place, owner in
+            CompileCase.scope(place, owner: owner)
         }
+        #expect(CompileCase.refusal(CompileCase.policy(scopes: owners)) == nil)
+        #expect(CompileCase.refusal(CompileCase.policy(scopes: owners, paused: [TableFixture.appActor]))
+            == .tooManyRecords(.actors))
+        #expect(AdmittedPolicyTests.refusal(CompileCase.policy(scopes: owners))
+            == .tooManyInPolicy(.actors, count: 1021, limit: 384))
+
+        // The most of each side at once, every actor a different one.
+        let apps = PolicyLimit.apps(costing: TablePoolBudget.pausesBytes, count: TableBudget.pausedActors)
+        let most = CompileCase.policy(
+            scopes: Array(owners.prefix(TableBudget.mostInPolicy(.actors))),
+            paused: apps
+        )
+        let table = try TableFixture.compiler.compile(AdmittedPolicy(most), generation: 1)
+        #expect(table.actors.count == 384 + 320 + 3)
+        #expect(PolicyLimit.paused(table) == Set(apps.map(ActorName.init)))
     }
 }

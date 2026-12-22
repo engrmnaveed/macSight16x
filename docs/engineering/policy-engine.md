@@ -162,6 +162,7 @@ Constraints:
 - **Pause an actor** or **pause all agents:** new flows are stopped; observed flows are stopped at their next callback.
 - **Freeze** (optional): also suspend the session's processes so nothing continues on disk. Same-user processes can be suspended by the app; the helper is only needed for other users'.
 - Pause is instant and needs no confirmation. Resume is one click. A paused state survives restart and is shown in the menu bar until cleared.
+- **At most 320 actors are paused one by one** (M3-22, §8.5): every agent and bot a registry can list, and 64 more. The next is refused with the count and the limit, and nothing changes. The names of very many apps can reach the pauses' share of the string pool first. **Pausing all agents is never refused**, whatever is paused already and however large the policy is: it is one bit of the table. So **a view that shows that a single pause was refused must offer "Pause all agents" there.** It pauses every confirmed agent and bot, and no app.
 
 ## 8. The decision table
 
