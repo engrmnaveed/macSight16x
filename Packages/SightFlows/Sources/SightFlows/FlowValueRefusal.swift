@@ -72,4 +72,7 @@ public enum FlowValueRefusal: Error, Sendable, Hashable, CaseIterable {
     case sessionInsideItself
     /// A session's project with neither an identifier nor a path.
     case projectIsEmpty
+    /// The name of a session's host that may have been cut. The store keeps no mark beside it, and a cut name would
+    /// read as the whole one, so it is not known instead.
+    case hostNameCut
 }

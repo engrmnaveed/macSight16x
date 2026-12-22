@@ -99,6 +99,15 @@ struct FlowSessionTests {
         })
     }
 
+    @Test func `a host's name that was cut is refused, since the store keeps no mark beside it`() throws {
+        let whole = ObservedString(String(repeating: "n", count: ObservedString.byteLimit))
+        _ = try Fixture.session(hostName: .known(whole))
+        let cut = ObservedString(String(repeating: "n", count: ObservedString.byteLimit + 1))
+        #expect(Fixture.refuses(.hostNameCut) { () throws(FlowValueRefusal) in
+            try Fixture.session(hostName: .known(cut))
+        })
+    }
+
     @Test func `a session is found gone no earlier than it was last seen`() throws {
         let end = try FlowSessionEnd(lastSeen: Fixture.time(5), foundGone: Fixture.time(5), isExact: true)
         _ = try Fixture.session(firstSeen: Fixture.time(9), end: end)
