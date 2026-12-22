@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// A rule of the flow tables that no CHECK can hold, because it needs another row or a row's history, and that a change
+/// broke (store.md §15.4 and §15.7). The whole batch is then refused, as when a CHECK refuses it.
+///
+/// Each case is one of the store's own fixed words, with nothing observed in it, so the log can name it in the clear.
+enum FlowRefusal: Error, PubliclyLoggable, Hashable, CaseIterable {
+    /// Demo mode's records are never stored.
+    case demoSource
+    /// The batch names a run the store does not have.
+    case unknownRun
+    /// A latest look for a provider with exact times, which has none.
+    case lookWithExactTimes
+    /// A fact the run's coverage table does not allow.
+    case outsideCoverage
+    /// A record that says it ended inside a gap: only `FlowChange.endedInsideGap`, which names the gap, may say so.
+    case endInsideGapWithoutGap
+    /// A change of a connection the store has no open row for.
+    case noOpenRow
+    /// A record that would change what a row's first write fixed: either end or the host, or whether they are kept.
+    case farEndWouldChange
+    /// Counts unknown for another reason than the run's coverage gives.
+    case bytesReasonOutsideCoverage
+    /// A revision of an answer that is not provisional.
+    case notProvisional
+    /// A revision about another process than the connection's.
+    case otherProcess
+    /// A scrub of an actor that is neither an app nor a program.
+    case notABrowserKey
+}

@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+
+extension StoreSQL {
+    // MARK: - Writing connections
+
+    static let flowInsert = """
+    INSERT INTO flow (connection, run, process, process_unknown, actor, session, strength, chain_complete,
+      root_running, root_running_unknown, join_flags, tool, tool_unknown, transport,
+      local_address, local_port, local_unknown, remote_address, remote_port, remote_unknown,
+      direction, direction_unknown, host, host_truncated, host_source, host_unknown,
+      destination, destination_unknown, bytes_sent, bytes_received, bytes_unknown,
+      first_seen, first_seen_is_start, last_seen, end_time, end_exact, end_in_gap,
+      new_for_actor, new_for_actor_unknown, new_for_mac, new_for_mac_unknown, sighted, rev)
+    VALUES (:connection, :run, :process, :process_unknown, :actor, :session, :strength, :chain_complete,
+      :root_running, :root_running_unknown, :join_flags, :tool, :tool_unknown, :transport,
+      :local_address, :local_port, :local_unknown, :remote_address, :remote_port, :remote_unknown,
+      :direction, :direction_unknown, :host, :host_truncated, :host_source, :host_unknown,
+      :destination, :destination_unknown, :bytes_sent, :bytes_received, :bytes_unknown,
+      :first_seen, :first_seen_is_start, :last_seen, :end_time, :end_exact, :end_in_gap,
+      :new_for_actor, :new_for_actor_unknown, :new_for_mac, :new_for_mac_unknown, :sighted, :rev)
+    """
+
+    /// What a later change needs to know of the open row it changes.
+    static let flowOpenRow = """
+    SELECT id, run, actor, process, destination, first_seen, last_seen, join_flags FROM flow
+    WHERE connection = :connection AND end_time IS NULL
+    """
+
+    /// A later record's facts. The two ends and the host are only compared: a record that would change them changes no
+    /// row, and the store refuses it. An end held at a later last sighting than its own is no longer exact.
+    static let flowUpdate = """
+    UPDATE flow SET
+      bytes_sent = :bytes_sent, bytes_received = :bytes_received, bytes_unknown = :bytes_unknown,
+      last_seen = max(last_seen, :last_seen),
+      end_time = max(:end_time, last_seen),
+      end_exact = CASE WHEN :end_time < last_seen THEN 0 ELSE :end_exact END,
+      end_in_gap = :end_in_gap, sighted = :sighted, rev = :rev
+    WHERE id = :id AND end_time IS NULL
+      AND local_address IS :local_address AND local_port IS :local_port AND local_unknown IS :local_unknown
+      AND remote_address IS :remote_address AND remote_port IS :remote_port AND remote_unknown IS :remote_unknown
+      AND host IS :host AND host_truncated = :host_truncated AND host_source IS :host_source
+      AND host_unknown IS :host_unknown
+    """
+
+    /// An end inside a gap: not exact, with no counts. The last sighting moves to the given look only on a row the
+    /// looks still saw, and the end is never before it.
+    static let flowEndInsideGap = """
+    UPDATE flow SET
+      last_seen = CASE WHEN sighted = 1 THEN max(last_seen, ifnull(:last_seen, last_seen)) ELSE last_seen END,
+      end_time = max(:end_time,
+        CASE WHEN sighted = 1 THEN max(last_seen, ifnull(:last_seen, last_seen)) ELSE last_seen END),
+      end_exact = 0, end_in_gap = 1,
+      bytes_sent = NULL, bytes_received = NULL, bytes_unknown = :bytes_unknown, rev = :rev
+    WHERE id = :id AND end_time IS NULL
+    """
+
+    /// The one revision of a provisional answer (join flag 1). First contact stays as first written.
+    static let flowRevise = """
+    UPDATE flow SET actor = :actor, session = :session, strength = :strength, chain_complete = :chain_complete,
+      root_running = :root_running, root_running_unknown = :root_running_unknown, join_flags = :join_flags,
+      tool = :tool, tool_unknown = :tool_unknown, rev = :rev
+    WHERE id = :id AND end_time IS NULL AND (join_flags & 1) = 1
+    """
+
+    static let flowLastSeen = "SELECT last_seen FROM flow WHERE id = :id"
+
+    // MARK: - The browser scrub
+
+    /// Every destination an actor's stored rows name, but the one that stands for what is not kept.
+    static let scrubCandidates = """
+    SELECT destination FROM contact WHERE actor = :actor
+    UNION SELECT destination FROM flow WHERE actor = :actor AND destination > 1
+    UNION SELECT destination FROM flow_minute WHERE actor = :actor AND destination > 1
+    """
+
+    /// The scrub itself (store.md §15.8): neither end, no host, no first contact, and the destination not kept, each
+    /// row with a revision of its own so that a reader's cursor meets it again.
+    static let scrubFlows = """
+    UPDATE flow SET
+      local_address = NULL, local_port = NULL, local_unknown = 3,
+      remote_address = NULL, remote_port = NULL, remote_unknown = 3,
+      host = NULL, host_truncated = 0, host_source = NULL, host_unknown = 3,
+      new_for_actor = NULL, new_for_actor_unknown = 3, new_for_mac = NULL, new_for_mac_unknown = 3,
+      destination = 1, destination_unknown = NULL, rev = numbered.revision
+    FROM (SELECT id, :next + row_number() OVER (ORDER BY rev) - 1 AS revision FROM flow
+      WHERE actor = :actor AND remote_unknown IS NOT 3) AS numbered
+    WHERE flow.id = numbered.id
+    """
+
+    static let scrubContacts = "DELETE FROM contact WHERE actor = :actor"
+
+    /// An actor's minutes that name a destination, each with every row of the same minute, source and session folded
+    /// into one. The byte sums come in two halves, so that no sum of theirs can overflow.
+    static let scrubMinuteTotals = """
+    SELECT minute AS start, source, session, sum(connections) AS connections, sum(exact_starts) AS exact_starts,
+      sum(ended) AS ended, sum(bytes_known) AS bytes_known, sum(bytes_unknown) AS bytes_unknown,
+      sum(bytes_sent >> 32) AS sent_high, sum(bytes_sent & 4294967295) AS sent_low,
+      sum(bytes_received >> 32) AS received_high, sum(bytes_received & 4294967295) AS received_low
+    FROM flow_minute WHERE actor = :actor
+    GROUP BY minute, source, session HAVING max(destination IS NOT 1) = 1
+    """
+
+    static let scrubMinuteDelete = """
+    DELETE FROM flow_minute WHERE minute = :start AND source = :source AND actor = :actor
+      AND ifnull(session, -1) = ifnull(:session, -1)
+    """
+
+    static let scrubMinuteInsert = """
+    INSERT INTO flow_minute (minute, source, actor, session, destination, connections, exact_starts, ended,
+      bytes_sent, bytes_received, bytes_known, bytes_unknown)
+    VALUES (:start, :source, :actor, :session, 1, :connections, :exact_starts, :ended,
+      :bytes_sent, :bytes_received, :bytes_known, :bytes_unknown)
+    """
+
+    /// The same for an actor's hours, into class 3, not kept.
+    static let scrubHourTotals = """
+    SELECT hour AS start, source, session, sum(connections) AS connections, sum(exact_starts) AS exact_starts,
+      sum(ended) AS ended, sum(bytes_known) AS bytes_known, sum(bytes_unknown) AS bytes_unknown,
+      sum(bytes_sent >> 32) AS sent_high, sum(bytes_sent & 4294967295) AS sent_low,
+      sum(bytes_received >> 32) AS received_high, sum(bytes_received & 4294967295) AS received_low
+    FROM flow_hour WHERE actor = :actor
+    GROUP BY hour, source, session HAVING max(class <> 3) = 1
+    """
+
+    static let scrubHourDelete = """
+    DELETE FROM flow_hour WHERE hour = :start AND source = :source AND actor = :actor
+      AND ifnull(session, -1) = ifnull(:session, -1)
+    """
+
+    static let scrubHourInsert = """
+    INSERT INTO flow_hour (hour, source, actor, session, class, service_key, connections, exact_starts, ended,
+      bytes_sent, bytes_received, bytes_known, bytes_unknown)
+    VALUES (:start, :source, :actor, :session, 3, NULL, :connections, :exact_starts, :ended,
+      :bytes_sent, :bytes_received, :bytes_known, :bytes_unknown)
+    """
+
+    static let destinationDeleteUnnamed = """
+    DELETE FROM destination WHERE id = :id AND id <> 1
+      AND NOT EXISTS (SELECT 1 FROM flow WHERE flow.destination = destination.id)
+      AND NOT EXISTS (SELECT 1 FROM flow_minute WHERE flow_minute.destination = destination.id)
+      AND NOT EXISTS (SELECT 1 FROM contact WHERE contact.destination = destination.id)
+    """
+
+    /// A destination others still name, with its times taken again from what is left, so that none of the scrubbed
+    /// actor's stays: from the contacts and the connections, or, where neither is left, from the minutes.
+    static let destinationRecount = """
+    UPDATE destination SET (first_seen, last_seen) = (
+      SELECT ifnull(min(first_seen), (SELECT min(minute) FROM flow_minute WHERE destination = :id)),
+        ifnull(max(last_seen), (SELECT max(minute) FROM flow_minute WHERE destination = :id))
+      FROM (SELECT first_seen, last_seen FROM contact WHERE destination = :id
+        UNION ALL SELECT first_seen, last_seen FROM flow WHERE destination = :id))
+    WHERE id = :id AND id <> 1
+    """
+}
