@@ -17,8 +17,8 @@ func expectQuietly(_ holds: Bool, _ what: Comment, sourceLocation: SourceLocatio
 
 /// The live process reader on this Mac. It looks only at the test process, its parent chain and processes the test
 /// starts, and asserts shapes and relations; a failure names what was checked, never what was read. Each test that
-/// starts a process stops it.
-@Suite(.tags(.live))
+/// starts a process stops it. The time limit only ends a wait for what never comes.
+@Suite(.tags(.live), .timeLimit(.minutes(3)))
 struct LiveProcessReaderTests {
     static let person = LiveProcessReader.currentUserID
     static let reader = LiveProcessReader(personUserID: person)
@@ -183,7 +183,7 @@ struct LiveProcessReaderTests {
         expectQuietly(LiveProcessCalls().workingDirectory(of: 1) == .failure(.refused), "EPERM reads as refused")
     }
 
-    /// The key of a process the test started, once it can be read, or `nil` after five seconds.
+    /// The key of a process the test started, once it can be read, or `nil` if it never can.
     static func readable(_ pid: Int32) async -> ProcessKey? {
         var key: ProcessKey?
         _ = await eventually {

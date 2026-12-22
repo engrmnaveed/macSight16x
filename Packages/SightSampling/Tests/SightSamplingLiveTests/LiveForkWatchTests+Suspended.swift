@@ -33,7 +33,7 @@ extension LiveForkWatchTests {
         expectQuietly(watch.watchedCount == 1, "the source is still there")
         let first = watch.takeNotices().notices
         expectQuietly(first.contains(.forked(key)), "the event said the shell forked")
-        let rest = await Self.notices(from: watch, for: .seconds(2)) { $0.contains(.exited(key)) }
+        let rest = await Self.notices(from: watch) { $0.contains(.exited(key)) }
         expectQuietly(rest.contains(.exited(key)), "the exit came once the notices were taken")
         expectQuietly(watch.watchedCount == 0, "the exit ended the source")
     }
