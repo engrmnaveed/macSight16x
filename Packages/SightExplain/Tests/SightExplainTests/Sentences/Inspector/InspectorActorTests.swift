@@ -75,14 +75,14 @@ struct InspectorActorTests {
     // MARK: Which process is the actor's own
 
     /// The process's title in the path, for a connection of Claude Code's made by a process that has its name.
-    static func title(tool: ConnectionActivity.Tool, actorProcess: ProcessKey? = nil) throws -> String? {
+    static func title(tool: ConnectionActivity.Tool) throws -> String? {
         let connection = try ConnectionActivityTests.activity(
             subject: Subjects.registered("Claude Code"),
             tool: tool,
             destination: Places.host("api.code.example")
         )
         let chain = try Processes.alone(name: "Claude Code")
-        let inspection = try Inspections.make(connection, processes: .known(chain), actorProcess: actorProcess)
+        let inspection = try Inspections.make(connection, processes: .known(chain))
         return try Inspections.content(inspection).path.process?.title.reading(.styled).text
     }
 
@@ -94,7 +94,6 @@ struct InspectorActorTests {
         #expect(try Self.title(tool: .notKnown(.notReported)) == "A program named Claude Code")
         let named = ConnectionActivity.Tool.named(ObservedString("Claude Code"))
         #expect(try Self.title(tool: named) == "A program named Claude Code")
-        #expect(try Self.title(tool: named, actorProcess: Processes.curl) == "Claude Code")
     }
 
     /// Only the process that made it: one above that has the same name is not the subject's own program for that.

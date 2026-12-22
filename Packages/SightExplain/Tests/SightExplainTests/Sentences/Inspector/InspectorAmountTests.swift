@@ -82,9 +82,11 @@ struct InspectorAmountTests {
         (0, "Less than a second"), (300, "5 min"), (3e10, "Not known"),
     ])
     func `a hold's length is in words, and never zero`(seconds: Double, expected: String) throws {
-        let held = Held(outcome: .keptStoppedByYou, line: "")
+        // Still open, so that its own end bounds none of the lengths.
+        let held = Held(outcome: .allowedOnce, line: "")
         let end = Inspections.heldFrom.addingTimeInterval(seconds)
-        #expect(try Inspections.content(Self.held(held, end: .known(end))).lines(.heldFor) == [expected])
+        let inspection = try Self.held(held, end: .known(end), ended: false)
+        #expect(try Inspections.content(inspection).lines(.heldFor) == [expected])
     }
 
     @Test func `a hold that waits has a length so far, and one with an end or an answer not known has none`() throws {

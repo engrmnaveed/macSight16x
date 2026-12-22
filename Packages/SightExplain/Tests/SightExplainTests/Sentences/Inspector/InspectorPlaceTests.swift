@@ -142,6 +142,9 @@ struct InspectorPlaceTests {
         #expect(!host.path.address.isKnown)
         let address = try Self.content(Places.address(.ipv4(203, 0, 113, 42)), remote: .unknown(.notReported))
         #expect(try address.lines(.addressAndPort) == ["203.0.113.42"])
+        // A port with no address is not said alone.
+        let port = try Self.content(Places.thisMac(5432), remote: .unknown(.notReported))
+        #expect(try port.lines(.addressAndPort) == ["Not known"])
     }
 
     // MARK: First seen

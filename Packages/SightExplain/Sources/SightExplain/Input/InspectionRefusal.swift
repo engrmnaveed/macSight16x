@@ -9,6 +9,8 @@ public enum InspectionRefusal: Error, Sendable, Hashable, CaseIterable {
     /// Another account's connection was given with its program or its session. Such a connection is shown by its
     /// address alone (`../decisions.md` #62 a).
     case detailOfAnotherAccount
+    /// The process given has another name than the program the connection says made it.
+    case processDisagrees
     /// A session was given for a subject that has none, or none for a subject that has one, or another subject's.
     case sessionDisagrees
     /// An owner was given that the destination does not have, or the destination's was left out.
@@ -20,4 +22,6 @@ public enum InspectionRefusal: Error, Sendable, Hashable, CaseIterable {
     case holdDisagrees
     /// A hold that ended before it started.
     case holdEndsBeforeItStarts
+    /// A hold that started or ended before Sight first saw the connection, or after the connection was over.
+    case holdOutsideConnection
 }
