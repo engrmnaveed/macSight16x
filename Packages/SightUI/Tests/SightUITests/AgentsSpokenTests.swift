@@ -103,10 +103,10 @@ struct AgentsSpokenTests {
 
     @Test func `a disclosure row reads its title, its summary and whether it is open`() {
         #expect(AgentsSpoken.disclosure(Samples.apps, isOpen: false) == SpokenElement(
-            label: "Apps (12)", value: "5 online now · 17 services · sent 5.2 MB, Collapsed"
+            label: "Apps (12)", value: "5 online now · 9 services · sent 5.2 MB, Collapsed"
         ))
         #expect(AgentsSpoken.disclosure(Samples.apps, isOpen: true).value
-            == "5 online now · 17 services · sent 5.2 MB, Expanded")
+            == "5 online now · 9 services · sent 5.2 MB, Expanded")
         // A row that does not open says nothing of being open.
         #expect(AgentsSpoken.disclosure(Samples.system, isOpen: false) == SpokenElement(
             label: "macOS", value: "12 services · sent 1.4 MB"

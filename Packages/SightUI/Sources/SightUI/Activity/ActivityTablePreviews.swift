@@ -215,15 +215,12 @@ import SwiftUI
             ).row,
             Sample(
                 id: 10, actor: .other, secondsAgo: 1920, who: "Safari",
-                what: [.words("Received data from "), .name("video.stream-host.example")],
-                destination: [.words("Not recognized")], host: [.name("video.stream-host.example")],
-                sent: size("310 KB", 310_000), received: size("11 MB", 11_000_000),
+                what: [.words("Received data")],
+                destination: [.words("Not kept")], host: nil,
+                sent: size("250 KB", 250_000), received: size("11 MB", 11_250_000),
                 verdict: .allowed, verdictText: "Allowed",
-                sentence: [
-                    .name("Safari"), .words(" received 11 MB from "), .name("video.stream-host.example"),
-                    .words("."),
-                ],
-                firstSeen: seenBefore
+                sentence: [.name("Safari"), .words(" received 11 MB.")],
+                firstSeen: "Not kept"
             ).row,
             Sample(
                 id: 9, actor: .bot, secondsAgo: 24676, who: "OpenClaw",

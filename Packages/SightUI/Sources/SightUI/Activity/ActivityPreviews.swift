@@ -89,9 +89,7 @@ import SwiftUI
             ]),
             line(5, .other, minutesAgo: 32, [
                 .name("Safari"),
-                .words(" received 11 MB from "),
-                .name("video.stream-host.example"),
-                .words("."),
+                .words(" received 11 MB."),
             ]),
             line(4, .agent, minutesAgo: 36, [
                 .lead("New:", .new),

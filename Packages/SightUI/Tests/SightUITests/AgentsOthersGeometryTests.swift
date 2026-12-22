@@ -42,7 +42,7 @@ struct AgentsOthersGeometryTests {
         #expect(abs(first.minX - second.minX) <= 0.5, "the titles line up")
         #expect(abs(first.minX - (apps.minX + 12 + 12 + 12)) <= 0.5)
         let summary = try part(rects, "others.0.summary")
-        let widest = AgentsGeometryTests.ideal([("5 online now · 17 services · sent 5.2 MB", .caption)])[0]
+        let widest = AgentsGeometryTests.ideal([("5 online now · 9 services · sent 5.2 MB", .caption)])[0]
         #expect(summary.width >= widest - 0.5)
     }
 

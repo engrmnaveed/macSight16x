@@ -1850,6 +1850,7 @@ The Agents list (B6), an agent's session at 1× and 4× (B7, B8), the sheet that
 
 - **C5's Agent consequence** reads "Sight shows it with your agents." (ruling Q6), where C5 has "Sight gives it a scope and shows its sessions.": no scope is given until A9.
 - **F3's Unavailable** keeps its heading and caption only for finding possible agents (ruling Q7), which needs the names of model providers; its detail reads "Sight finds possible agents by seeing which programs talk to model providers. Turn on network visibility to see them." (the lead's re-ruling of Q7, F3 on the review), where F3's misstated how Sight finds agents once recognized agents show without network visibility. It is a line under the list when recognized agents are listed, and stands in place of the rows only when there is nothing to list. Sessions read "Agents aren't visible yet." before the app reads them and "Sight couldn't read its list of agents, so it recognizes none." when the registry was refused.
+- **The Apps row counts 9 services** at 10:02, as the guide's §8 does, where B6 has 17: where a browser connected is not kept (decision #98, §12.10), so Safari's eight are not counted. The words are B6's; `AgentsSamples` (§14.4) says 9 too.
 - **"Last active 03:10"** follows the system's time format (guide §7): "Last active 3:10 AM" on a US English Mac. The golden test reads it in a 24-hour format, as F3 draws it.
 - **No sparkline, scope cell or Pause** (rulings Q12 to Q14): they are not words of this piece.
 
