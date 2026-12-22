@@ -38,11 +38,6 @@ struct FileSource: ByteSource {
         (aheadStart, Array(storage.bytes[0 ..< aheadCount]))
     }
 
-    /// The bytes the read-ahead buffer takes. A seam for tests only.
-    var heldBytes: Int {
-        storage.bytes.capacity
-    }
-
     mutating func read(_ count: Int, appendingTo buffer: inout [UInt8]) throws(PcapngReadError) {
         guard count >= 0, count <= remaining else { throw .truncated }
         var needed = count
@@ -58,6 +53,20 @@ struct FileSource: ByteSource {
             position += taken
             needed -= taken
         }
+    }
+
+    mutating func readWord() throws(PcapngReadError) -> UInt32 {
+        guard remaining >= 4 else { throw .truncated }
+        var word: UInt32 = 0
+        for _ in 0 ..< 4 {
+            // A fill reads from `position` and gives at least one byte, so the byte is in the buffer after it.
+            if position < aheadStart || position >= aheadStart + aheadCount {
+                try fill()
+            }
+            word = word << 8 | UInt32(storage.bytes[position - aheadStart])
+            position += 1
+        }
+        return word
     }
 
     mutating func skip(_ count: Int) throws(PcapngReadError) {

@@ -23,7 +23,7 @@ private enum Measure {
 ///     SIGHT_MEASURE=pcapng-memory SIGHT_MEASURE_DIR=/path/to/folder SIGHT_MEASURE_FILE=largest.pcapng \
 ///         swift test -c release -Xswiftc -enable-testing --package-path Packages/SightCapture --filter PcapngCostTests
 ///
-/// and the second again with each of the other files named below; §10.1's figures take ten such runs a file. The first
+/// and the second again with each of the other files named below; §10.1's figures take five such runs a file. The first
 /// writes about 1.9 GB. The memory test reads its file once as a fresh process, then ten more times, each read
 /// measured on its own, and fails if any passes `PcapngLimits.readerMemoryBytes`. The results are printed; the
 /// figures in docs/engineering/architecture.md §10.1 come from these tests.
@@ -39,13 +39,6 @@ struct PcapngCostTests {
     struct Writing {
         var encoding = Duration.zero
         var total = Duration.zero
-    }
-
-    /// The bytes of the heap in use now.
-    static func heapInUse() -> Int {
-        var statistics = malloc_statistics_t()
-        malloc_zone_statistics(nil, &statistics)
-        return Int(statistics.size_in_use)
     }
 
     /// The process's memory footprint now, and the most it has been since the process started, in bytes.
@@ -251,6 +244,34 @@ struct PcapngCostTests {
             print("16 sections of \(PcapngLimits.interfacesPerSection) interfaces and a largest packet, \(bytes) bytes")
             print("  read \(Self.mebibytesPerSecond(bytes, reading.took))")
             #expect(reading.packets == 16)
+        }
+    }
+
+    /// The smallest blocks there are: a type the reader skips, with no body, twelve bytes each. What each block costs
+    /// apart from its bytes shows here and nowhere else.
+    @Test(.enabled(if: Measure.mode == "pcapng"))
+    func `reading the smallest blocks`() throws {
+        try Self.withFolder { folder in
+            let url = folder.appending(path: "smallest.pcapng")
+            let count = 8_388_608
+            let block = Raw.block(0x0000_0005, [])
+            let piece = [UInt8]((0 ..< 65536).map { _ in block }.joined())
+            FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil)
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.write(contentsOf: Raw.headerAndInterface)
+            for _ in 0 ..< count / 65536 {
+                try handle.write(contentsOf: piece)
+            }
+            try handle.close()
+
+            var took: [Double] = []
+            for _ in 0 ..< 5 {
+                var reader = try PcapngReader(fileHandle: FileHandle(forReadingFrom: url))
+                try took.append(Self.seconds(processorTime { while try reader.next() != nil {} }))
+                #expect(reader.report.skipped.total == count)
+            }
+            print("\(count) blocks of \(block.count) bytes, skipped")
+            print("  read, processor time of five reads: \(took.map { String(format: "%.3f s", $0) })")
         }
     }
 
