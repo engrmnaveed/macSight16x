@@ -142,7 +142,9 @@ enum AgentsDay {
                 ),
                 running: aider.running,
                 provider: aider.provider,
-                tools: aider.tools
+                tools: aider.tools,
+                moreTools: aider.moreTools,
+                knownBy: aider.knownBy
             )
         }
     }

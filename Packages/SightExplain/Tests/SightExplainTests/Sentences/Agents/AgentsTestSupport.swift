@@ -2,6 +2,7 @@
 
 import Foundation
 import SightActorsCore
+import SightActorsSessions
 import SightCore
 @testable import SightExplain
 import SightNet
@@ -91,13 +92,17 @@ enum Agents {
         running: Observed<Bool> = .known(true),
         provider: Destination? = nil,
         tools: [String] = ["git", "pytest"],
-        name: String = "aider"
+        moreTools: Int = 0,
+        name: String = "aider",
+        knownBy: PossibleAgentProposal.KnownBy = .signature
     ) throws -> PossibleAgentEvidence {
         try PossibleAgentEvidence(
             program: possible(name),
             running: running,
             provider: provider ?? anthropic(),
-            tools: tools.map(ObservedString.init)
+            tools: tools.map(ObservedString.init),
+            moreTools: moreTools,
+            knownBy: knownBy
         )
     }
 }

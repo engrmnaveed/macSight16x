@@ -24,7 +24,8 @@ import SightNet
 ///   known, and nothing says it.
 /// - **What each can be reached from** is the day's listeners (`SampleDay.listeners`).
 /// - **The possible agent** is aider, once it had reached its model provider and started every program the day says it
-///   ran. It is never called an agent.
+///   ran. It is never called an agent. That it could be known by its signature, so that all four of C5's answers are
+///   offered, is stated here and not read from the day, which does not say who signed it.
 ///
 /// It reads nothing of the Mac and no clock: the caller passes the moment.
 public struct DemoAgents: Sendable {
@@ -168,7 +169,11 @@ public struct DemoAgents: Sendable {
                 program: program.subject,
                 running: .known(DemoAttribution.isRunning(program.root, at: moment)),
                 provider: provider,
-                tools: names
+                tools: names,
+                // Every program the day says it ran is named above, each by a name of its own.
+                moreTools: 0,
+                // Stated for the demo: the day's streams say nothing of who signed a program.
+                knownBy: .signature
             )
         } catch {
             throw .agents(error)

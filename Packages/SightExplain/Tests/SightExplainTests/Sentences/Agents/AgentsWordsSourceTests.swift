@@ -55,7 +55,7 @@ struct AgentsWordsSourceTests {
             "runsTools": ["git, pytest"], "ranTools": ["git, pytest"], "runsTool": ["git"], "ranTool": ["git"],
             "runsToolsAndMore": ["git, pytest, zsh", "2"], "ranToolsAndMore": ["git, pytest, zsh", "2"],
             "runsToolAndMore": ["git", "1"], "ranToolAndMore": ["git", "1"],
-            "twoTools": ["git", "pytest"], "threeTools": ["git", "pytest", "zsh"],
+            "twoTools": ["git", "pytest"], "threeTools": ["git", "pytest", "zsh"], "sharedInterpreter": ["python3"],
             // AgentsListKey
             "connection": ["1"], "anotherAccountAnd": ["1 connection · sent 12 KB"], "rowsNotShown": ["3"],
             "rowNotShown": ["1"], "programsMayBeAgents": ["2"], "programMayBeAnAgent": ["1"],

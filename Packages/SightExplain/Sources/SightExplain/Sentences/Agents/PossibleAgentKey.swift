@@ -56,6 +56,9 @@ enum PossibleAgentKey: WordsKey {
     case twoTools
     /// "git, pytest, zsh": three tools. Proposal.
     case threeTools
+    /// "Sight can't tell apart the programs that python3 runs, so it can't call one of them an agent." Proposal: why
+    /// the sheet offers no Agent and no Bot for an interpreter (M2-27).
+    case sharedInterpreter
     /// "Agent", a choice (C5; copy guide §9, D5).
     case agent
     /// "Bot", a choice (C5; copy guide §9, D5).
@@ -186,6 +189,11 @@ enum PossibleAgentKey: WordsKey {
             LocalizedStringResource("\(first), \(second)", comment: "Two programs in a list of evidence.")
         case .threeTools:
             LocalizedStringResource("\(first), \(second), \(third)", comment: "Three programs in a list of evidence.")
+        case .sharedInterpreter:
+            LocalizedStringResource(
+                "Sight can't tell apart the programs that \(first) runs, so it can't call one of them an agent.",
+                comment: "Why a program can't be called an agent. The argument is an interpreter, such as python3."
+            )
         case .agent:
             LocalizedStringResource("Agent", comment: "A choice: the program is an agent.")
         case .bot:

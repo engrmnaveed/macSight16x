@@ -11,7 +11,7 @@ public extension Sentence {
     /// is known to run, and "Talked to a model provider and ran other tools." once it is not, or when that is not
     /// known (a proposal, the lead's ruling Q22 on M2-12); "another tool" for one. It names no provider and no tool.
     static func possibleAgentCaption(_ evidence: PossibleAgentEvidence) -> Sentence {
-        let one = evidence.tools.count == 1
+        let one = evidence.toolCount == 1
         let key: PossibleAgentKey = switch (evidence.isRunning, one) {
         case (true, false): .talksAndRunsTools
         case (true, true): .talksAndRunsTool
@@ -42,6 +42,15 @@ public extension Sentence {
     static func classifyEvidence(_ evidence: PossibleAgentEvidence, context: SentenceContext) -> [Sentence] {
         [providerLine(evidence), toolsLine(evidence, context: context)]
     }
+
+    /// Why the sheet offers no Agent and no Bot, for a shell, an interpreter or a launcher: "Sight can't tell apart the
+    /// programs that python3 runs, so it can't call one of them an agent." (a proposal), the program named as in the
+    /// title. `nil` for any other program.
+    static func classifyLimit(_ evidence: PossibleAgentEvidence, context: SentenceContext) -> Sentence? {
+        guard evidence.knownBy == .sharedInterpreter else { return nil }
+        let program = evidence.program.actorPhrase(atStart: false, tool: nil, context: context)
+        return Sentence(body: PossibleAgentKey.sharedInterpreter.text(program))
+    }
 }
 
 private extension Sentence {
@@ -62,9 +71,9 @@ private extension Sentence {
     static func toolsLine(_ evidence: PossibleAgentEvidence, context: SentenceContext) -> Sentence {
         let running = evidence.isRunning
         let shown = Array(namedTools(evidence, context: context).prefix(toolsNamed))
-        let more = evidence.tools.count - shown.count
+        let more = evidence.toolCount - shown.count
         guard let list = toolList(shown) else {
-            return Sentence(body: unnamedToolsKey(running: running, one: evidence.tools.count == 1).text())
+            return Sentence(body: unnamedToolsKey(running: running, one: evidence.toolCount == 1).text())
         }
         if more > 0 {
             // One tool and a count are two items, with no comma between them (the lead's ruling F10 on the review).

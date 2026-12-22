@@ -132,8 +132,9 @@ struct SampleDayPossibleAgentTests {
         #expect(last.timeIntervalSince(first) <= 600)
     }
 
-    /// The evidence as B6 and C5 word it, made from the two streams alone. C5 draws two tools, git and pytest; the
-    /// shell is the third here.
+    /// The evidence as B6 and C5 word it, made from the two streams. They do not say what the program could be known
+    /// by, so that is stated: its signature, for which C5 offers its four answers. C5 draws two tools, git and pytest;
+    /// the shell is the third here.
     @Test func `its evidence, read from the streams, is accepted and reads as the frames`() throws {
         let record = try #require(Self.records().last)
         let program = try Self.program()
@@ -141,7 +142,9 @@ struct SampleDayPossibleAgentTests {
             program: record.subject,
             running: .known(program.exit == nil),
             provider: record.destination,
-            tools: Self.started().compactMap(\.name.knownValue)
+            tools: Self.started().compactMap(\.name.knownValue),
+            moreTools: 0,
+            knownBy: .signature
         )
         let context = Activity.context
         #expect(Sentence.possibleAgentName(evidence, context: context).text == "aider")

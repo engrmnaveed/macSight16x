@@ -37,6 +37,7 @@ struct AgentsNameRulePropertyTests {
         "is working", "are working", "is running", "are running", "at least", "active", "today",
         "reachable from your network", "may be reachable", "online now", "last active", "no project",
         "project not known", "in your home folder", "no readable name", "and 1 more", "sight shows it",
+        "tell apart the programs", "call one of them",
     ]
 
     /// Fragments of the Agents list's own sentences, which generated names carry beside the package's.
@@ -46,6 +47,7 @@ struct AgentsNameRulePropertyTests {
         "It talks to a model provider (Anthropic)", "It runs other tools: git, pytest",
         "Talks to a model provider and runs other tools", "Reachable from your network",
         "14 services, 2 new · sent 3.4 MB", "Last active 03:10", "No project", "Sight shows it with your agents",
+        "runs, so it can't call one of them an agent",
     ] + NameRulePropertyTests.fragments
 
     /// The names the reviews found, and the shapes the Agents list's slots invite, each in a slot.
@@ -140,11 +142,12 @@ struct AgentsNameRulePropertyTests {
         case .program:
             var sentences: [Sentence] = []
             for running in [Observed<Bool>.known(true), .known(false)] {
-                let evidence = try Agents.aider(running: running, name: name)
+                let evidence = try Agents.aider(running: running, name: name, knownBy: .sharedInterpreter)
                 sentences += [
                     Sentence.classifyTitle(evidence, context: context),
                     Sentence.possibleAgentName(evidence, context: context),
-                ]
+                    Sentence.classifyLimit(evidence, context: context),
+                ].compactMap(\.self)
             }
             return sentences
         case .tool:

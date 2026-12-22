@@ -6,8 +6,9 @@ import SightCore
 import Testing
 
 /// The name rules (`docs/engineering/views.md` §12.2) in every slot of the Agents list's words that takes an observed
-/// name: the sheet's title, a row's name, a possible agent's row, the tools it ran, a project and its parent folder.
-/// Each example holds in both readings; `AgentsNameRulePropertyTests` holds the rules over generated names.
+/// name: the sheet's title and its line for an interpreter, a row's name, a possible agent's row, the tools it ran, a
+/// project and its parent folder. Each example holds in both readings; `AgentsNameRulePropertyTests` holds the rules
+/// over generated names.
 struct AgentsNameRuleTests {
     static let context = AgentsWords.context
 
@@ -27,6 +28,9 @@ struct AgentsNameRuleTests {
         )
         return try [
             ("title", Sentence.classifyTitle(evidence, context: context)),
+            ("limit", #require(Sentence.classifyLimit(
+                Agents.aider(name: name, knownBy: .sharedInterpreter), context: context
+            ))),
             ("possible agent", Sentence.possibleAgentName(evidence, context: context)),
             ("tools", #require(Sentence.classifyEvidence(tools, context: context).last)),
             ("agent", Sentence.agentName(agent, context: context)),
@@ -135,6 +139,19 @@ struct AgentsNameRuleTests {
         // An actor whose name holds a bracket stands whole, as in a connection's sentence.
         #expect(try Self.text("aider (beta)", "title", .styled) == "Is aider (beta) an AI agent?")
         #expect(try Self.text("aider (beta)", "title") == "Is \u{201C}aider (beta)\u{201D} an AI agent?")
+    }
+
+    @Test func `the line for an interpreter keeps the name rules in the middle of a sentence`() throws {
+        func line(_ name: String) -> String {
+            "Sight can't tell apart the programs that \(name) runs, so it can't call one of them an agent."
+        }
+        for kind in SentenceReading.Kind.allCases {
+            #expect(try Self.text("You", "limit", kind) == line("a program named You"))
+            #expect(try Self.text("x runs. Held: y", "limit", kind) == line("\u{201C}x runs. Held: y\u{201D}"))
+            #expect(try Self.text("\u{200B}", "limit", kind) == line("a program with no readable name"))
+        }
+        #expect(try Self.text("my python", "limit", .styled) == line("my python"))
+        #expect(try Self.text("my python", "limit") == line("\u{201C}my python\u{201D}"))
     }
 
     @Test func `a name with nothing readable left has words of its own`() throws {
