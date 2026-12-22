@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+@testable import SightCapture
+import Testing
+
+/// Measures what decoding one packet costs: ordinary ones, and the ones made to cost the most. It is only meaningful in
+/// a release build, so it runs only when asked for:
+///
+///     SIGHT_MEASURE=layers swift test -c release -Xswiftc -enable-testing --package-path Packages/SightCapture \
+///         --filter LayerCostTests
+///
+/// The results are printed; the figures in docs/engineering/architecture.md §10.2 come from it.
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "layers"))
+struct LayerCostTests {
+    static let ordinary = [
+        PacketCase(
+            "a TCP segment of 1,000 bytes with timestamps, in IPv4",
+            Packet.ipv4(6, Packet.tcp(
+                [UInt8](repeating: 7, count: 1000),
+                options: hex("0101 080a 00000001 00000002")
+            )),
+            "ipv4, tcp, data (noDecoder)"
+        ).framed(0x0800),
+        PacketCase(
+            "a UDP datagram of 100 bytes in IPv6",
+            Packet.ipv6(17, Packet.udp([UInt8](repeating: 7, count: 100))),
+            "ipv6, udp, data (noDecoder)"
+        ).framed(0x86DD),
+        PacketCase(
+            "an ICMP error that quotes a UDP datagram",
+            Packet.ipv4(1, Packet.icmp(3, 3, hex("00000000") + ICMPReaderTests.quoted4)),
+            "ipv4, icmp, ipv4, udp"
+        ).framed(0x0800),
+    ]
+
+    static let hostile = [
+        PacketCase("sixteen IPv6 packets inside one another, each with sixteen headers", HostilePackets.nested, "")
+            .framed(0x86DD),
+        PacketCase("a router advertisement of 2,000 options, 256 of them read", HostilePackets.options, "")
+            .framed(0x86DD),
+    ]
+
+    @Test func `decoding an ordinary packet`() {
+        for packet in Self.ordinary {
+            #expect(decode(packet.packet).summary == packet.summary)
+            Self.measure(packet, times: 200_000)
+        }
+        print("a field takes \(MemoryLayout<LayerField>.stride) bytes, a layer \(MemoryLayout<Layer>.stride)")
+    }
+
+    @Test func `decoding a hostile packet`() {
+        for packet in Self.hostile {
+            Self.measure(packet, times: 2000)
+        }
+    }
+
+    /// Decodes a packet many times, in five runs to show how far the machine moves the figure, and prints what one
+    /// decoding took in each.
+    private static func measure(_ packet: PacketCase, times count: Int) {
+        let bytes = PcapngBytes(packet.packet)
+        var layers = 0
+        let runs = (0 ..< 5).map { _ in
+            processorTime {
+                for _ in 0 ..< count {
+                    let tree = LayerTree(decoding: bytes, originalLength: bytes.count, linkType: .ethernet)
+                    layers += tree.layers.count
+                }
+            }
+        }
+        #expect(layers >= count * 5)
+        let each = runs.map { String(format: "%.2f", $0 / .microseconds(1) / Double(count)) }
+        let fields = decode(packet.packet).everyLeaf.count
+        print("\(packet.testDescription), \(bytes.count) bytes, \(fields) fields: \(each) microseconds")
+    }
+}
