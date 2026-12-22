@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsSessions
 import SightCore
 @testable import SightExplain
 import Testing
@@ -73,6 +74,23 @@ struct PossibleAgentSentenceTests {
             == "It ran other tools: a, b, c, and 1 more.")
     }
 
+    /// Programs the evidence counts and does not name (`PossibleAgentEvidence.moreTools`), in both tenses and in the
+    /// caption.
+    @Test func `tools that are only counted are in the count, and decide between one tool and several`() throws {
+        #expect(try Self.evidence(Agents.aider(tools: ["git"], moreTools: 2)).last
+            == "It runs other tools: git and 2 more.")
+        #expect(try Self.evidence(Agents.aider(tools: ["git", "pytest", "zsh"], moreTools: 97)).last
+            == "It runs other tools: git, pytest, zsh, and 97 more.")
+        #expect(try Self.evidence(Agents.aider(running: .known(false), tools: ["git", "npm"], moreTools: 1)).last
+            == "It ran other tools: git, npm, and 1 more.")
+        #expect(try Self.evidence(Agents.aider(tools: [], moreTools: 3)).last == "It runs other tools.")
+        #expect(try Self.evidence(Agents.aider(tools: [], moreTools: 1)).last == "It runs another tool.")
+        #expect(try Sentence.possibleAgentCaption(Agents.aider(tools: ["git"], moreTools: 1)).text
+            == "Talks to a model provider and runs other tools.")
+        #expect(try Sentence.possibleAgentCaption(Agents.aider(tools: [], moreTools: 1)).text
+            == "Talks to a model provider and runs another tool.")
+    }
+
     /// The lead's ruling N4 on M2-10, kept here: a tool whose name holds a bracket is never named in a list of tools,
     /// and one with nothing readable left is counted, not named.
     @Test func `a tool whose name holds a bracket or has nothing readable left is counted, not named`() throws {
@@ -131,6 +149,37 @@ struct PossibleAgentSentenceTests {
             #expect(answer.label.reading(.plain).names.isEmpty && answer.consequence.reading(.plain).names.isEmpty)
             #expect(!answer.consequence.text.contains("scope"), "no consequence promises a scope until A9")
         }
+    }
+
+    /// What a person may say rests on what an answer could be kept by (actors-and-agents §5).
+    @Test func `only a program known by its signature may be called an agent or a bot`() {
+        #expect(PossibleAgentAnswer.offered(for: .signature) == [.agent, .bot, .justAnApp, .askMeLater])
+        #expect(PossibleAgentAnswer.offered(for: .sharedInterpreter) == [.justAnApp, .askMeLater])
+        #expect(PossibleAgentAnswer.offered(for: .noTrustedSignature) == [.justAnApp, .askMeLater])
+        for knownBy in PossibleAgentProposal.KnownBy.allCases {
+            #expect(PossibleAgentAnswer.offered(for: knownBy).last == .askMeLater, "Escape always has an answer")
+        }
+    }
+
+    @Test func `an interpreter's sheet says why it can't be called an agent, and no other's does`() throws {
+        let context = AgentsWords.context
+        let line = try #require(try Sentence.classifyLimit(
+            Agents.aider(name: "python3", knownBy: .sharedInterpreter), context: context
+        ))
+        for kind in SentenceReading.Kind.allCases {
+            let reading = line.reading(kind)
+            #expect(reading.text
+                == "Sight can't tell apart the programs that python3 runs, so it can't call one of them an agent.")
+            #expect(reading.names.map(\.slot) == [.actor])
+            #expect(reading.names.map(\.origin) == [.observed])
+            #expect(reading.names.map { String(reading.text[$0.range]) } == ["python3"])
+        }
+        #expect(try Sentence.classifyLimit(
+            Agents.aider(name: "You", knownBy: .sharedInterpreter), context: context
+        )?.text == "Sight can't tell apart the programs that a program named You runs, "
+            + "so it can't call one of them an agent.")
+        #expect(try Sentence.classifyLimit(Agents.aider(), context: context) == nil)
+        #expect(try Sentence.classifyLimit(Agents.aider(knownBy: .noTrustedSignature), context: context) == nil)
     }
 
     @Test func `the list's notices and lines`() {

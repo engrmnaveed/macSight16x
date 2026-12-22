@@ -127,6 +127,16 @@ struct DemoAgentsTests {
         #expect(try !Self.names(at: Day.now).contains("aider"))
     }
 
+    /// The evidence names every program the day says aider ran, so none is only counted, and says that its signature is
+    /// what it could be known by, so the sheet offers C5's four answers.
+    @Test func `every program aider ran is named, and all four answers are offered`() throws {
+        let evidence = try #require(Self.reading(at: Day.now).possibleAgents.first)
+        #expect(try evidence.tools.count == SampleDayPossibleAgentTests.started().count)
+        #expect(evidence.moreTools == 0)
+        #expect(PossibleAgentAnswer.offered(for: evidence.knownBy) == PossibleAgentAnswer.allCases)
+        #expect(Sentence.classifyLimit(evidence, context: Activity.context) == nil)
+    }
+
     // MARK: - Everything else
 
     /// The guide's figures, each said with "at least": these rows are of the whole day, and Sight was not running from

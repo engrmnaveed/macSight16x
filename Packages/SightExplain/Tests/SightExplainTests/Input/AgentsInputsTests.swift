@@ -2,6 +2,7 @@
 
 import Foundation
 import SightActorsCore
+import SightActorsSessions
 import SightCore
 @testable import SightExplain
 import SightNet
@@ -135,37 +136,32 @@ struct AgentsInputsTests {
     }
 
     @Test func `a possible agent's evidence is of a possible agent of the person's account`() throws {
-        let provider = try Agents.anthropic()
-        let tools = [ObservedString("git")]
-        _ = try Agents.aider()
-        #expect(throws: AgentsInputRefusal.notAPossibleAgent) {
+        func evidence(_ program: Subject) throws -> PossibleAgentEvidence {
             try PossibleAgentEvidence(
-                program: Subjects.observed("aider", kind: .program),
+                program: program,
                 running: .known(true),
-                provider: provider,
-                tools: tools
+                provider: Agents.anthropic(),
+                tools: [ObservedString("git")],
+                moreTools: 0,
+                knownBy: .signature
             )
         }
+        _ = try evidence(Agents.possible("aider"))
         #expect(throws: AgentsInputRefusal.notAPossibleAgent) {
-            try PossibleAgentEvidence(
-                program: Agents.observed("aider"),
-                running: .known(true),
-                provider: provider,
-                tools: tools
-            )
+            try evidence(Subjects.observed("aider", kind: .program))
         }
+        #expect(throws: AgentsInputRefusal.notAPossibleAgent) { try evidence(Agents.observed("aider")) }
         #expect(throws: AgentsInputRefusal.anotherAccount) {
-            try PossibleAgentEvidence(
-                program: Agents.possible("aider", account: .another),
-                running: .known(true),
-                provider: provider,
-                tools: tools
-            )
+            try evidence(Agents.possible("aider", account: .another))
         }
     }
 
     @Test func `a possible agent ran at least one tool, and a tool given twice is kept once`() throws {
         #expect(throws: AgentsInputRefusal.noToolRun) { try Agents.aider(tools: []) }
+        #expect(throws: AgentsInputRefusal.negativeCount) { try Agents.aider(moreTools: -1) }
+        // Tools it ran with no name to give: they are counted, so there is something it ran.
+        #expect(try Agents.aider(tools: [], moreTools: 1).toolCount == 1)
+        #expect(try Agents.aider(moreTools: 3).toolCount == 5)
         let twice = try Agents.aider(tools: ["git", "pytest", "git", "pytest", "zsh"])
         #expect(twice.tools == ["git", "pytest", "zsh"].map(ObservedString.init))
         // Names that only look alike are different programs.
@@ -175,7 +171,7 @@ struct AgentsInputsTests {
 
     /// The lead's ruling F2 on the review: a provider is accepted only where the evidence is the address's own or a
     /// name tied to it, in the model providers' category. A name the program only claimed is refused, whatever it
-    /// claims, until the rule for claims is made (M2-27).
+    /// claims: the rule for possible agents never reads one (M2-27).
     @Test func `the provider is a recognized model provider, never an address with a claimed name`() throws {
         _ = try Agents.aider(provider: Agents.anthropic())
         let notAProvider: [Destination] = try [
@@ -213,18 +209,20 @@ struct AgentsInputsTests {
         let totals = try Agents.totals(14, new: 2, sent: 3_400_000)
         #expect(try totals.hashValue == Agents.totals(14, new: 2, sent: 3_400_000).hashValue)
         let program = try Agents.possible("aider")
-        let evidence = try PossibleAgentEvidence(
-            program: program,
-            running: .known(true),
-            provider: Agents.anthropic(),
-            tools: [ObservedString("git")]
-        )
-        let again = try PossibleAgentEvidence(
-            program: program,
-            running: .known(true),
-            provider: Agents.anthropic(),
-            tools: [ObservedString("git")]
-        )
-        #expect(evidence == again && evidence.hashValue == again.hashValue)
+        func evidence(more: Int = 0, _ knownBy: PossibleAgentProposal.KnownBy = .signature) throws
+            -> PossibleAgentEvidence
+        {
+            try PossibleAgentEvidence(
+                program: program,
+                running: .known(true),
+                provider: Agents.anthropic(),
+                tools: [ObservedString("git")],
+                moreTools: more,
+                knownBy: knownBy
+            )
+        }
+        #expect(try evidence() == evidence() && evidence().hashValue == evidence().hashValue)
+        #expect(try evidence() != evidence(more: 1))
+        #expect(try evidence() != evidence(.sharedInterpreter))
     }
 }

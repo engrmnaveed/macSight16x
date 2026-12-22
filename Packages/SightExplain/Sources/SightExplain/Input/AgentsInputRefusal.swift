@@ -17,9 +17,12 @@ public enum AgentsInputRefusal: Error, Sendable, Hashable, CaseIterable {
     case notAPossibleAgent
     /// Evidence of a possible agent with no tool it ran: "runs other tools" would not be true.
     case noToolRun
-    /// The model provider given is a service the knowledge base puts in another category, or a destination that is
-    /// neither a recognized service nor an address the program named a site for.
+    /// The model provider given is a service the knowledge base puts in another category, or a destination that is not
+    /// a recognized service.
     case notAModelProvider
+    /// The model provider given is not one the rule's proposal lists: the words would name a provider the program was
+    /// not seen to reach itself.
+    case providerNotProposed
     /// A count below zero.
     case negativeCount
     /// A length of time below zero.
