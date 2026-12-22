@@ -197,7 +197,7 @@ struct HoldQueueTimeTests {
     @Test func `losing the app ends everything that waits, each by its own default`() throws {
         var bench = HoldBench()
         let agent = try bench.wait(bench.flow())
-        let app = try bench.wait(bench.flow(.app(signature: Holder.app), reason: .rule))
+        let app = try bench.wait(bench.flow(.app(signature: Holder.app)))
         bench.clock.advance(seconds: 3)
         let ends = bench.queue.setApp(connected: false, at: bench.clock.now)
         #expect(ends.map(\.hold) == [agent, app])
@@ -208,17 +208,33 @@ struct HoldQueueTimeTests {
         #expect(bench.hold(bench.flow()).request != nil)
     }
 
-    @Test func `the 65th hold does not wait, and the 64 that do are not disturbed`() {
+    // MARK: What was due ends first, whatever the call is for
+
+    @Test func `a flow that closes after its hold was due got the hold's verdict`() throws {
         var bench = HoldBench()
-        for index in 0 ..< HoldQueue.mostWaiting {
-            #expect(bench.hold(bench.flow(to: Fixture.named("h\(index).example"))).request != nil)
-        }
-        let agent = bench.hold(bench.flow(to: Fixture.named("more.example")))
-        #expect(agent.ends.map(\.ending) == [.noRoom(.stop)])
-        let app = bench.hold(bench.flow(.app(signature: Holder.app)))
-        #expect(app.ends.map(\.ending) == [.noRoom(.pass)])
-        #expect(bench.queue.count == HoldQueue.mostWaiting)
-        // A flow to a destination that is held already still joins.
-        #expect(bench.hold(bench.flow(to: Fixture.named("h7.example"))).request != nil)
+        let held = bench.flow()
+        let hold = try bench.wait(held)
+        bench.clock.advance(seconds: 31)
+        let ends = bench.queue.flowClosed(held.flow, at: bench.clock.now)
+        #expect(ends.map(\.hold) == [hold])
+        #expect(ends.first?.flows == [held.flow])
+    }
+
+    @Test func `a pause after a hold was due does not claim it`() {
+        var bench = HoldBench()
+        bench.hold(bench.flow())
+        bench.clock.advance(seconds: 31)
+        #expect(bench.queue.pause(nil, at: bench.clock.now).map(\.ending) == [.timedOut(.stop)])
+    }
+
+    /// Calls can come with moments out of order: an answer read before a flow was paused, and taken after.
+    @Test func `a countdown never starts before the hold's own pause`() throws {
+        var bench = HoldBench()
+        let early = bench.clock.now
+        let first = try bench.wait(bench.flow(to: Fixture.named("a.example")))
+        bench.clock.advance(seconds: 10)
+        bench.hold(bench.flow(to: Fixture.named("b.example")))
+        _ = bench.queue.resolve(HoldResolution(hold: first, answer: .allowOnce), at: early)
+        #expect(bench.queue.prompt?.deadline == bench.clock.now.steady + 30_000_000)
     }
 }

@@ -9,8 +9,12 @@ public struct HoldTerms: Sendable, Hashable, Codable {
     /// The steady reading it ends at whether it was shown or not: the cap, counted from the pause.
     public let latest: Int64
 
-    /// What its flows become when nobody answers.
+    /// What its flows become when it was shown and nobody answered.
     public let onTimeout: PolicySettings.TimeoutVerdict
+
+    /// What its flows become when it ends without ever having been shown: Stop where the person asked to be asked, by a
+    /// rule or an Always ask entry, since that is never passed over unasked; else as `onTimeout`.
+    public let onTimeoutUnshown: PolicySettings.TimeoutVerdict
 
     /// The terms for a flow held now: an agent's or a bot's session takes the default for agents, anything else the
     /// default for apps.
@@ -22,6 +26,12 @@ public struct HoldTerms: Sendable, Hashable, Codable {
         } else {
             settings.appTimeout
         }
+        onTimeoutUnshown = HoldKind(held.reason).isAskedFor ? .stop : onTimeout
+    }
+
+    /// What its flows become when nobody answered.
+    func unanswered(wasShown: Bool) -> PolicySettings.TimeoutVerdict {
+        wasShown ? onTimeout : onTimeoutUnshown
     }
 
     /// The steady reading the hold ends at: its countdown from when it was shown, or the cap if that comes first or it

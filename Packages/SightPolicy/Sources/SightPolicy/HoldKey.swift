@@ -1,79 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import SightActorsCore
-import SightCore
-import SightNet
-
-/// What binds a hold: one subject, one account and one target, fixed by its first flow (policy-engine §6, §11).
-/// Flows join a hold, and Keep stopped covers a retry, only when all three are equal.
+/// What binds a hold: one actor, one target, one kind of reason, and whether where it goes may be stored, fixed by its
+/// first flow (policy-engine §6, §11). A flow joins a hold only when all of them are equal, so what is offered, stored
+/// and answered for the first flow is right for every other.
 struct HoldKey: Sendable, Hashable {
-    /// Who opened the flow, as narrowly as it is known. A program nothing names is told apart by its process and by the
-    /// kind of actor it was taken for, and with no process either, each flow is alone: two of them are never taken for
-    /// one program.
-    enum Subject: Hashable {
-        case session(SessionRoot)
-        case app(AppSignature)
-        case possibleAgent(AppSignature)
-        case system
-        case process(ProcessKey, Unnamed)
-        case flow(ConnectionID)
-    }
+    /// Who opened the flow, whole. Two flows of a session whose project was learned in between are judged by different
+    /// scopes, so they are not one hold.
+    let actor: FlowActor
 
-    /// The kinds of actor that nothing the policy trusts names. One process taken first for one and then for another
-    /// has a hold for each, so that a hold has one actor.
-    enum Unnamed: Hashable {
-        case app, possibleAgent, system, program, notKnown
-    }
+    /// What a retry of the flow would share with it.
+    let retry: RetryKey
 
-    /// Who opened the flow.
-    let subject: Subject
-
-    /// Whether the program runs as another account on this Mac.
-    let isOtherAccount: Bool
-
-    /// Where the flow goes.
-    let target: HoldTarget
+    /// The kind of reason it was held for.
+    let kind: HoldKind
 
     /// Reads the key of a held flow.
     init(_ held: HeldFlow) {
-        func unnamed(_ kind: Unnamed) -> Subject {
-            if case let .known(process) = held.process {
-                .process(process, kind)
-            } else {
-                .flow(held.flow)
-            }
-        }
-        subject = switch held.key.actor {
-        case let .session(session): .session(session.root)
-        case let .app(signature): signature.map(Subject.app) ?? unnamed(.app)
-        case let .possibleAgent(signature): signature.map(Subject.possibleAgent) ?? unnamed(.possibleAgent)
-        case .system(.observed): .system
-        case .system: unnamed(.system)
-        case .program: unnamed(.program)
-        case .notKnown: unnamed(.notKnown)
-        }
-        isOtherAccount = held.isOtherAccount
-        target = HoldTarget(held.key.destination, flow: held.flow)
+        actor = held.key.actor
+        retry = RetryKey(held)
+        kind = HoldKind(held.reason)
     }
 
-    /// Whether another flow could ever have this key. One that names the flow itself is that flow's alone.
-    var canRepeat: Bool {
-        if case .flow = subject {
-            return false
-        }
-        if case .notKnown = target.place {
-            return false
-        }
-        return true
-    }
-
-    /// Whether two holds share a prompt: the same actor, account and destination. The sessions of one agent share one;
-    /// each still has a hold of its own.
+    /// Whether two holds share a prompt: the same actor and target. The sessions of one agent share one, and so do the
+    /// holds of one session for different kinds of reason; each still is a hold of its own.
     func sharesPrompt(with other: HoldKey) -> Bool {
-        guard isOtherAccount == other.isOtherAccount, target == other.target else { return false }
-        if case let .session(root) = subject, case let .session(otherRoot) = other.subject {
-            return PolicyText.same(root.agent.rawValue, otherRoot.agent.rawValue)
-        }
-        return subject == other.subject
+        retry.target == other.retry.target && retry.subject.isSameActor(as: other.retry.subject)
     }
 }

@@ -85,4 +85,30 @@ struct PolicyChangeTests {
         // In effect for the project already, through the default scope.
         #expect(policy.applying(Self.addition()) == policy)
     }
+
+    /// A grant from `start` to `end`, in seconds from a fixed time.
+    static func grant(_ id: Int, from start: Int64, until end: Int64) -> Grant {
+        let now = ManualClock().now.wall
+        return try! Grant(
+            id: GrantID(rawValue: Fixture.id(id)), subject: .actor(Fixture.agentActor),
+            destination: .host(Fixture.domain("a.example")), kind: .untilTime,
+            issued: now.adding(microseconds: start * 1_000_000), expires: now.adding(microseconds: end * 1_000_000)
+        )
+    }
+
+    /// Nothing else removes them, and the table takes 4,096 grants.
+    @Test func `a grant that is added takes the place of those that had run out by then`() {
+        var policy = Self.policy([])
+        policy.grants = [
+            Self.grant(1, from: 0, until: 3599), Self.grant(2, from: 0, until: 3600), Self.grant(
+                3,
+                from: 1,
+                until: 3601
+            ),
+        ]
+        let added = Self.grant(4, from: 3600, until: 7200)
+        #expect(policy.applying(.grant(added)).grants == [policy.grants[2], added])
+        // One that is there already changes nothing, whatever else has run out.
+        #expect(policy.applying(.grant(policy.grants[2])) == policy)
+    }
 }

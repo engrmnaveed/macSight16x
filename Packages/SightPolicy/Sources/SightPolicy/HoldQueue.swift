@@ -13,8 +13,12 @@ import SightNet
 /// The filter calls `hold` for a flow the evaluator answered Hold for, and acts on every `HoldEnd` it is given. The app
 /// follows the filter's messages with a queue of its own (`follow`), for the prompt. In demo mode one queue does both.
 public struct HoldQueue: Sendable, Equatable {
-    /// The most holds that wait. Past it, the default applies at once.
+    /// The most holds that wait. Past it, a flow is not asked about.
     public static let mostWaiting = 64
+
+    /// The most holds of one actor that wait, in all its sessions, so that one cannot take up the whole queue. Past
+    /// it, its flows are not asked about.
+    public static let mostForOneActor = 16
 
     /// The settings the terms of a new hold are taken from.
     public var settings: PolicySettings
@@ -40,12 +44,8 @@ public struct HoldQueue: Sendable, Equatable {
     public var prompt: HoldPrompt? {
         guard let first = waiting.first else { return nil }
         return HoldPrompt(
-            hold: first.id,
-            first: first.first,
-            flowsWaiting: first.flows.count,
-            alsoWaiting: waiting.dropFirst().filter { $0.key.sharesPrompt(with: first.key) }.map(\.id),
-            deadline: first.deadline,
-            choices: first.choices
+            first,
+            alsoWaiting: waiting.dropFirst().filter { $0.key.sharesPrompt(with: first.key) }.map(\.id)
         )
     }
 
@@ -59,20 +59,22 @@ public struct HoldQueue: Sendable, Equatable {
 // MARK: Holding a flow
 
 public extension HoldQueue {
-    /// Takes in a flow the evaluator answered Hold for, at the moment it was paused.
+    /// Takes in a flow the evaluator answered Hold for, at the moment it was paused. A flow that waits already stays on
+    /// its hold, whatever is said of it now: it gets one verdict.
     ///
     /// - Parameters:
     ///   - held: The flow.
     ///   - newHold: The identifier its hold gets if it opens one.
     mutating func hold(_ held: HeldFlow, newHold: HoldID) -> HoldAdmission {
         var ends = advance(to: held.paused)
-        let key = HoldKey(held)
-        switch placement(of: held, key: key) {
+        switch placement(of: held, key: HoldKey(held)) {
+        case .notHeld:
+            return HoldAdmission(outcome: .notHeld, ends: ends)
         case let .keptStopped(hold):
             let stop = KeptStop(hold: hold, flow: held.flow, stopped: held.paused)
             return HoldAdmission(outcome: .keptStopped(stop), ends: ends)
         case let .joins(index):
-            waiting[index].join(held.flow)
+            waiting[index].join(held)
             let request = HoldRequest(hold: waiting[index].id, flow: held, terms: waiting[index].terms)
             return HoldAdmission(outcome: .waits(request), ends: ends)
         case .opens:
@@ -87,12 +89,10 @@ public extension HoldQueue {
     }
 
     /// Takes a flow off its hold when the program closes it. The hold waits on to its deadline, so that a retry can
-    /// join it.
+    /// join it. The app is told, so that its prompt counts what still waits (`follow(closed:)`).
     mutating func flowClosed(_ flow: ConnectionID, at now: HoldMoment) -> [HoldEnd] {
         let ends = advance(to: now)
-        for index in waiting.indices {
-            waiting[index].leave(flow)
-        }
+        follow(closed: flow)
         return ends
     }
 }
@@ -100,33 +100,39 @@ public extension HoldQueue {
 extension HoldQueue {
     /// What becomes of a flow the evaluator answered Hold for.
     enum Placement: Equatable {
+        /// It goes through and nothing is left of it: it is another person's (`HeldFlow.isOtherAccount`).
+        case notHeld
         /// The person kept the same subject and target stopped, by answering this hold: it is stopped.
         case keptStopped(HoldID)
-        /// It joins the waiting hold at this index.
+        /// It joins the waiting hold at this index, or waits on it already.
         case joins(Int)
         /// It opens a hold of its own.
         case opens
-        /// Its hold ends as it opens, with the default.
+        /// Its hold ends as it opens, with nobody asked.
         case endsAtOnce(HoldEnding)
     }
 
     /// The one place that decides whether a new flow gets an earlier answer, joins a hold, opens one, or is not asked
     /// about at all.
     ///
-    /// The earlier answer comes first: it stands with no app connected, where the default could let the flow pass.
+    /// The earlier answer comes before the app's absence: it stands with no app connected, where the default could let
+    /// the flow pass.
     func placement(of held: HeldFlow, key: HoldKey) -> Placement {
-        if let hold = keptStops.hold(for: key, at: held.paused.steady) {
-            return .keptStopped(hold)
-        }
-        let onTimeout = HoldTerms(settings: settings, for: held).onTimeout
-        guard hasApp else { return .endsAtOnce(.noApp(onTimeout)) }
-        let same = waiting.indices.filter { waiting[$0].key == key }
-        if let index = same.first(where: { waiting[$0].flows.contains(held.flow) })
-            ?? same.first(where: { waiting[$0].hasRoom })
-        {
+        if let index = waiting.firstIndex(where: { $0.holds(held.flow) }) {
             return .joins(index)
         }
-        return waiting.count < Self.mostWaiting ? .opens : .endsAtOnce(.noRoom(onTimeout))
+        guard !held.isOtherAccount else { return .notHeld }
+        if let hold = keptStops.hold(for: key.retry, at: held.paused.steady) {
+            return .keptStopped(hold)
+        }
+        let unasked = HoldTerms(settings: settings, for: held).unanswered(wasShown: false)
+        guard hasApp else { return .endsAtOnce(.noApp(unasked)) }
+        if let index = waiting.firstIndex(where: { $0.key == key && $0.hasRoom }) {
+            return .joins(index)
+        }
+        let ofActor = waiting.count { $0.key.retry.subject.countsWith(key.retry.subject) }
+        return waiting.count < Self.mostWaiting && ofActor < Self.mostForOneActor
+            ? .opens : .endsAtOnce(.noRoom(unasked))
     }
 }
 
@@ -139,7 +145,7 @@ public extension HoldQueue {
         while let index = nextDue(by: now.steady) {
             let due = waiting[index]
             let moment = due.first.paused.moved(toSteady: due.deadline)
-            ends += end(at: moment) { hold in hold.id == due.id ? .timedOut(due.terms.onTimeout) : nil }
+            ends += end(at: moment) { hold in hold.id == due.id ? .timedOut(due.unanswered) : nil }
         }
         keptStops.expire(at: now.steady)
         return ends
@@ -148,13 +154,15 @@ public extension HoldQueue {
     /// Takes the person's answer to a hold.
     ///
     /// Keep stopped covers every hold on the prompt, and is remembered for the program's retries. An allowing answer
-    /// covers this hold alone, or, for a session grant or a scope entry, this session's holds for the same destination.
+    /// covers this hold alone, or, for a session grant or a scope entry, this session's holds for the same destination
+    /// that offer it too. None ends what the person kept stopped at another destination.
     mutating func resolve(_ resolution: HoldResolution, at now: HoldMoment) -> HoldReply {
         var ends = advance(to: now)
         guard let named = waiting.first(where: { $0.id == resolution.hold }) else {
             return HoldReply(result: .notWaiting, ends: ends)
         }
-        guard named.choices.contains(resolution.answer.choice) else {
+        let choice = resolution.answer.choice
+        guard named.choices.contains(choice) else {
             return HoldReply(result: .choiceNotOffered, ends: ends)
         }
         switch resolution.answer {
@@ -168,11 +176,10 @@ public extension HoldQueue {
         case let .allowForSession(grant):
             guard grant.kind == .session, grant.isLive(at: now.wall), named.first.reach.isAllowed(by: .grant(grant))
             else { return HoldReply(result: .grantDoesNotFit, ends: ends) }
-            allow(.grant(grant))
-            ends += end(at: now) { $0.key == named.key ? .allowedForSession(grant.id) : nil }
+            ends += end(at: now) { $0.isCovered(by: choice, to: named) ? .allowedForSession(grant.id) : nil }
         case .addToScope:
             keptStops.forget { $0.sharesEntry(with: named.first.reach) }
-            ends += end(at: now) { $0.key == named.key && $0.choices.contains(.addToScope) ? .addedToScope : nil }
+            ends += end(at: now) { $0.isCovered(by: choice, to: named) ? .addedToScope : nil }
         }
         return HoldReply(result: .taken, ends: ends)
     }
@@ -183,12 +190,12 @@ public extension HoldQueue {
         advance(to: now) + end(at: now) { $0.isPaused(by: actor) ? .stoppedByPause : nil }
     }
 
-    /// Notes whether the app is connected. When it is not there is nobody to ask, so the default applies at once to
-    /// everything that waits.
+    /// Notes whether the app is connected. When it is not there is nobody to ask, so everything that waits ends at
+    /// once, as if its time were up.
     mutating func setApp(connected: Bool, at now: HoldMoment) -> [HoldEnd] {
         let ends = advance(to: now)
         hasApp = connected
-        return connected ? ends : ends + end(at: now) { .noApp($0.terms.onTimeout) }
+        return connected ? ends : ends + end(at: now) { .noApp($0.unanswered) }
     }
 
     /// The index of the hold due first by a steady reading, or `nil` if none is. Of two due together, the one that
@@ -217,11 +224,13 @@ public extension HoldQueue {
     /// flow is given as it would be if it were held at its start.
     ///
     /// An upload is held only once it is under way, so without this every retry would send as much again before it was
-    /// held. What the person let through themselves, by a rule, a grant or a scope entry, is not stopped. Nor is
-    /// anything in Watch, which stops only for a pause and the person's Stop rules (`docs/decisions.md` #51).
+    /// held. What a rule or a scope entry lets through is not stopped, and nor is anything in Watch, which stops only
+    /// for a pause and the person's Stop rules (`docs/decisions.md` #51). What a grant lets through is stopped: one
+    /// for this very destination ended the memory when it was given, so while the memory stands the grant is for
+    /// another, such as the address this host is at.
     func keptStop(letThrough flow: HeldFlow) -> KeptStop? {
-        guard !keptStops.isEmpty, !flow.reason.isPersonsWord,
-              let hold = keptStops.hold(for: HoldKey(flow), at: flow.paused.steady)
+        guard !keptStops.isEmpty, !flow.isOtherAccount, !flow.reason.isPersonsWord,
+              let hold = keptStops.hold(for: RetryKey(flow), at: flow.paused.steady)
         else { return nil }
         return KeptStop(hold: hold, flow: flow.flow, stopped: flow.paused)
     }
@@ -232,9 +241,10 @@ public extension HoldQueue {
         keptStops.forget { $0.isAllowed(by: change) }
     }
 
-    /// Ends what the person kept stopped for a session that ended. A hold of that session waits on.
+    /// Ends what the person kept stopped for a session that ended. A hold of that session waits on, and an answer to
+    /// it lasts an hour, as for a program with no session.
     mutating func sessionEnded(_ root: SessionRoot) {
-        keptStops.forget { $0.session?.root == root }
+        keptStops.sessionEnded(root)
     }
 
     /// How many answers of Keep stopped are remembered, at most `KeptStops.most`.
@@ -244,12 +254,13 @@ public extension HoldQueue {
 }
 
 private extension ReasonCode {
-    /// Whether a flow let through for this reason was let through by the person: by their rule, grant or scope entry,
-    /// or by putting Sight in Watch. The score and the settings are not their word on one destination.
+    /// Whether a flow let through for this reason was let through by the person's standing word: their rule or scope
+    /// entry, or putting Sight in Watch. The score and the settings are not their word on one destination, and a grant
+    /// is their word on its own destination only.
     var isPersonsWord: Bool {
         switch self {
-        case .rule, .grant, .inScope, .watch: true
-        case .scored, .noScope, .inScopeNew, .onNewFloor, .outerSession: false
+        case .rule, .inScope, .watch: true
+        case .grant, .scored, .noScope, .inScopeNew, .onNewFloor, .outerSession: false
         // None of these lets a flow through, so there is nothing to stop.
         case .pausedActor, .pausedAllAgents, .alwaysAsk, .never, .lockdown: true
         }
@@ -260,10 +271,11 @@ private extension ReasonCode {
 
 public extension HoldQueue {
     /// Takes in a request from the filter: its flow joins the hold it names, or opens it on the request's terms. One
-    /// past what may wait is dropped; the filter's default then applies to it.
+    /// past what may wait is dropped, since the filter does not hold it either. So is another person's.
     mutating func follow(_ request: HoldRequest) {
+        guard !request.flow.isOtherAccount else { return }
         if let index = waiting.firstIndex(where: { $0.id == request.hold }) {
-            waiting[index].join(request.flow.flow)
+            waiting[index].join(request.flow)
         } else if waiting.count < Self.mostWaiting {
             open(WaitingHold(id: request.hold, first: request.flow, terms: request.terms))
         }
@@ -274,6 +286,13 @@ public extension HoldQueue {
         for end in ends {
             waiting.removeAll { $0.id == end.hold }
             showFirst(at: end.ended.steady)
+        }
+    }
+
+    /// Takes in that a held flow closed: the program gave up on it. Its hold waits on.
+    mutating func follow(closed flow: ConnectionID) {
+        for index in waiting.indices {
+            waiting[index].leave(flow)
         }
     }
 

@@ -56,7 +56,18 @@ struct HoldQueueRefusalTests {
         Offer("an app with a scope", by: app, offers: withoutSession),
         Offer("an app and a rule", by: app, for: .rule, offers: neither),
         Offer("an unsigned program", by: .program, for: .rule, offers: neither),
-        Offer("no name and no address", to: Fixture.destination(address: nil), offers: neither),
+        Offer("no name and no address", to: Places.nowhere, offers: neither),
+        // A grant names no port, so one here would let through every other service on this Mac. An entry has the port.
+        Offer("a port of this Mac", to: Places.database, offers: withoutSession),
+        Offer("a port of this Mac and a rule", to: Places.database, for: .rule, offers: neither),
+        Offer(
+            "a named port of this Mac",
+            to: Fixture.destination(named, address: Address.v4("127.0.0.1"), port: 5432),
+            offers: withoutSession
+        ),
+        // The policy could name only the address, and so every other host there.
+        Offer("a host the policy cannot name", to: Places.unheld, offers: neither),
+        Offer("a host with a single label", to: Fixture.named("printer"), offers: neither),
     ]
 
     @Test(arguments: offers)

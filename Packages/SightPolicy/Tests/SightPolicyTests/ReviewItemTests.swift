@@ -10,13 +10,13 @@ import Testing
 /// Every hold that ends leaves an item that offers the other choice, and holds only what may be stored.
 @Suite("Review items")
 struct ReviewItemTests {
-    static func item(_ held: HeldFlow, _ ending: HoldEnding) -> ReviewItem {
+    static func item(_ held: HeldFlow, _ ending: HoldEnding, at moment: HoldMoment? = nil) -> ReviewItem {
         let hold = WaitingHold(
             id: HoldID(rawValue: Fixture.id(1)),
             first: held,
             terms: HoldTerms(settings: .standard, for: held)
         )
-        let end = HoldEnd(hold, ending, at: held.paused.moved(toSteady: held.paused.steady + 30_000_000))
+        let end = HoldEnd(hold, ending, at: moment ?? held.paused.moved(toSteady: held.paused.steady + 30_000_000))
         return ReviewItem(id: ReviewItemID(rawValue: Fixture.id(2)), end)
     }
 
@@ -62,6 +62,50 @@ struct ReviewItemTests {
         let app = Self.held(.app(signature: Holder.app))
         #expect(Self.item(app, .timedOut(.pass)).offers == [.addToScope, .allowForOneHour, .stop])
         #expect(Self.item(Self.held(.program), .timedOut(.pass)).offers.isEmpty)
+        // Only a grant that names the session stands against an enclosing session's limits.
+        #expect(Self.item(Self.held(reason: .outerSession), .timedOut(.stop)).offers == [.allowForSession])
+        #expect(Self.item(Self.held(.system(strength: .observed), reason: .outerSession), .timedOut(.stop))
+            .offers == [])
+    }
+
+    static let destinations: [(FlowDestination, [ReviewAction])] = [
+        (Places.database, [.addToScope]), (Places.unheld, []), (Places.nowhere, []),
+        (Fixture.at(Fixture.documentationAddress), [.addToScope, .allowForSession, .allowForOneHour]),
+    ]
+
+    @Test(arguments: destinations)
+    func `an item offers nothing that would reach wider than its destination`(
+        _ destination: FlowDestination,
+        offers: [ReviewAction]
+    ) {
+        var bench = HoldBench()
+        #expect(Self.item(bench.flow(to: destination), .timedOut(.stop)).offers == offers)
+    }
+
+    @Test func `an item says whether the person was ever shown its hold`() throws {
+        var bench = HoldBench()
+        bench.hold(bench.flow(to: Fixture.named("a.example")))
+        bench.hold(bench.flow(to: Fixture.named("b.example")))
+        bench.hold(bench.flow(reason: .rule))
+        bench.clock.advance(seconds: 60)
+        let items = bench.look().map { ReviewItem(id: ReviewItemID(rawValue: Fixture.id(2)), $0) }
+        #expect(items.map(\.wasShown) == [true, true, false])
+        var alone = HoldBench(hasApp: false)
+        let end = try #require(alone.hold(alone.flow()).ends.first)
+        #expect(!ReviewItem(id: ReviewItemID(rawValue: Fixture.id(2)), end).wasShown)
+    }
+
+    @Test(arguments: [-86400, -1, 0, 86400])
+    func `an item's last time is never before its first`(_ seconds: Int64) {
+        var bench = HoldBench()
+        let held = bench.flow()
+        bench.clock.setWall(bySeconds: seconds)
+        var item = Self.item(held, .keptStopped, at: bench.clock.now)
+        let expected = held.paused.wall.adding(microseconds: max(seconds, 0) * 1_000_000)
+        #expect(item.firstSeen == held.paused.wall)
+        #expect(item.lastSeen == expected)
+        item.count(KeptStop(hold: item.hold, flow: held.flow, stopped: bench.clock.now))
+        #expect(item.lastSeen == expected)
     }
 
     @Test(arguments: HoldEnding.samples)
@@ -107,16 +151,14 @@ struct ReviewItemTests {
 
     static let ruleID = RuleID(rawValue: Fixture.id(0xABCDE))
 
-    static func site(_ actor: FlowActor, isBrowser: Bool, isOtherAccount: Bool = false) -> HeldFlow {
+    static func site(_ actor: FlowActor, isBrowser: Bool) -> HeldFlow {
         var bench = HoldBench()
         let site = Fixture.destination(
             [Fixture.name("site.example"), Fixture.name("claimed.example", .tlsClientHello)],
             address: Address.v4("198.51.100.77"),
             port: 8443
         )
-        return bench.flow(
-            actor, to: site, isOtherAccount: isOtherAccount, isBrowser: isBrowser, reason: .rule, rule: ruleID
-        )
+        return bench.flow(actor, to: site, isBrowser: isBrowser, reason: .rule, rule: ruleID)
     }
 
     @Test func `nothing stored about a browser's hold says where it went or which rule held it`() throws {
@@ -143,19 +185,34 @@ struct ReviewItemTests {
         #expect(HoldRecord(inside).place == .kept(inside.key.destination, rule: Self.ruleID))
     }
 
-    /// Its address is kept, with no name and no rule that would give the name away (`docs/decisions.md` #62 a).
-    @Test func `another account's hold is stored with its address and no name`() throws {
-        let other = Self.site(Holder.session(), isBrowser: false, isOtherAccount: true)
-        let coded = try Self.stored(other)
-        for trace in ["site.example", "claimed.example", Self.ruleID.rawValue.uuidString] {
-            #expect(!coded.contains(trace), "\(trace)")
+    /// No record is made of another person's program. Were one made by mistake, it would say nothing of where.
+    @Test(arguments: [false, true])
+    func `a record of another person's program would name no place`(_ isBrowser: Bool) {
+        var bench = HoldBench()
+        #expect(HoldRecord(bench.flow(isOtherAccount: true, isBrowser: isBrowser)).place == .notKept)
+    }
+
+    /// A web view's flows have its app's subject. The app's own record says where the app went, so the view's flow is
+    /// never among what is stored beside it, whichever came first and whatever happens to the hold.
+    @Test(arguments: [Holder.signedApp, .possibleAgent(signature: Holder.app), .system(strength: .observed)], [
+        true, false,
+    ])
+    func `a web view's flow is never stored beside where its app went`(_ actor: FlowActor, viewFirst: Bool) throws {
+        var bench = HoldBench()
+        let view = bench.flow(actor, isBrowser: true, reason: .rule, rule: Self.ruleID)
+        let app = bench.flow(actor, reason: .rule, rule: Self.ruleID)
+        let hold = try bench.wait(viewFirst ? view : app)
+        _ = try bench.wait(viewFirst ? app : view)
+        let ends = bench.answer(hold, .keepStopped).ends
+        #expect(ends.count == 2)
+        let retry = bench.flow(actor, isBrowser: true, reason: .rule, rule: Self.ruleID)
+        let stop = try #require(bench.hold(retry).keptStop)
+        for end in ends {
+            let coded = try Self.coded(end)
+            #expect(coded.contains("drop.example") == !end.flows.contains(view.flow))
+            #expect(coded.contains(view.flow.rawValue.uuidString) == !coded.contains("drop.example"))
+            #expect(end.record.place == .notKept || end.hold != stop.hold)
         }
-        let bare = Fixture.destination(address: Address.v4("198.51.100.77"), port: 8443)
-        #expect(HoldRecord(other).place == .withoutName(bare))
-        #expect(Self.item(other, .timedOut(.stop)).offers == [.allowForSession, .allowForOneHour])
-        // A browser's says nothing of where, whoever runs it.
-        let browser = Self.site(.app(signature: Holder.app), isBrowser: true, isOtherAccount: true)
-        #expect(HoldRecord(browser).place == .notKept)
     }
 
     @Test func `the live prompt of a browser's hold names the site`() {

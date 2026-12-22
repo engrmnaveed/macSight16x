@@ -86,6 +86,9 @@ public struct HoldReply: Sendable, Equatable, Codable {
 public struct HoldAdmission: Sendable, Equatable {
     /// What became of the flow.
     public enum Outcome: Sendable, Equatable {
+        /// It is not held. It goes through, no hold ends and nothing is recorded: it is another person's
+        /// (`HeldFlow.isOtherAccount`).
+        case notHeld
         /// It waits. The request is for the app.
         case waits(HoldRequest)
         /// It is stopped: the person kept the same program and destination stopped.

@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import SightCore
+import SightNet
+@testable import SightPolicy
+import Testing
+
+/// What the prompt says of all the flows it asks about, and where each of its choices reaches (policy-engine §6).
+@Suite("Hold prompt")
+struct HoldPromptTests {
+    // MARK: All its flows
+
+    @Test func `it gives the ports of every flow that waits, and not of one that closed`() {
+        var bench = HoldBench()
+        bench.hold(bench.flow(to: Places.host("drop.example", port: 443)))
+        let ssh = bench.flow(to: Places.host("drop.example", port: 22))
+        bench.hold(ssh)
+        bench.hold(bench.flow(to: Places.host("drop.example", port: 443)))
+        #expect(bench.queue.prompt?.flowsWaiting == 3)
+        #expect(bench.queue.prompt?.ports == [22, 443])
+        #expect(bench.queue.prompt?.hasPortNotKnown == false)
+        bench.hold(bench.flow(to: Fixture.destination([Fixture.name("drop.example")], address: nil)))
+        #expect(bench.queue.prompt?.ports == [22, 443])
+        #expect(bench.queue.prompt?.hasPortNotKnown == true)
+        _ = bench.queue.flowClosed(ssh.flow, at: bench.clock.now)
+        #expect(bench.queue.prompt?.ports == [443])
+    }
+
+    @Test func `the ports are at most one for each flow that waits`() {
+        var bench = HoldBench()
+        for port in 1 ... 40 {
+            bench.hold(bench.flow(to: Places.host("drop.example", port: UInt16(port))))
+        }
+        #expect(bench.queue.prompt?.flowsWaiting == 32)
+        #expect(bench.queue.prompt?.ports == Array(1 ... 32))
+    }
+
+    @Test func `the port of an inbound flow's caller is not given as one it reaches`() {
+        var bench = HoldBench()
+        bench.hold(bench.flow(to: Places.onThisMac(50001, .known(.inbound))))
+        #expect(bench.queue.prompt?.ports == [])
+        #expect(bench.queue.prompt?.hasPortNotKnown == true)
+    }
+
+    // MARK: Where a choice reaches
+
+    static let serviceKey = try! ServiceKey("example-files")
+    static let service = KnowledgeService(
+        "example-files", .codeHosting, domains: ["files.example"], shared: ["pages.example"]
+    )
+
+    /// A destination, where Add to scope reaches with the entry it adds, and where any other choice reaches.
+    struct Reach: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        let destination: FlowDestination
+        let scope: AnswerTarget?
+        let entry: ScopeEntry?
+        let other: AnswerTarget
+    }
+
+    static func host(_ name: String) -> AnswerTarget {
+        .host(Fixture.domain(name).host, address: nil)
+    }
+
+    static let database = AnswerTarget.thisMac(Address.v4("127.0.0.1"), port: 5432)
+    static let address = AnswerTarget.address(Fixture.documentationAddress)
+
+    static let reaches: [Reach] = [
+        Reach(
+            testDescription: "a host on a service's own domain",
+            destination: Fixture.named("api.files.example"),
+            scope: .service(serviceKey),
+            entry: ScopeEntry(.service(serviceKey)),
+            other: host("api.files.example")
+        ),
+        Reach(
+            testDescription: "a host on a domain many customers share",
+            destination: Fixture.named("user.pages.example"),
+            scope: host("user.pages.example"),
+            entry: ScopeEntry(.host(Fixture.domain("user.pages.example"))),
+            other: host("user.pages.example")
+        ),
+        Reach(
+            testDescription: "a host on no service that is known",
+            destination: Fixture.named("drop.example"),
+            scope: host("drop.example"),
+            entry: ScopeEntry(.host(Fixture.domain("drop.example"))),
+            other: host("drop.example")
+        ),
+        Reach(
+            testDescription: "a claimed name on a service's domain",
+            destination: Fixture.destination([Fixture.name("api.files.example", .tlsClientHello)]),
+            scope: address,
+            entry: ScopeEntry(.address(Fixture.documentationAddress)),
+            other: address
+        ),
+        Reach(
+            testDescription: "a port of this Mac",
+            destination: Places.database,
+            scope: database,
+            entry: ScopeEntry(.address(Address.v4("127.0.0.1")), ports: PortRange(5432)),
+            other: database
+        ),
+        Reach(
+            testDescription: "a host the policy cannot name",
+            destination: Places.unheld,
+            scope: nil,
+            entry: nil,
+            other: .host(
+                HostName(ObservedString("cdn_1.shared.example"))!, address: Fixture.documentationAddress
+            )
+        ),
+        Reach(
+            testDescription: "nothing known",
+            destination: Places.nowhere,
+            scope: nil,
+            entry: nil,
+            other: .notKnown
+        ),
+    ]
+
+    @Test(arguments: reaches)
+    func `it says where each choice reaches, and that is what the change names`(_ reach: Reach) throws {
+        let classes = try KnowledgeBaseFixture.classes([Self.service])
+        var bench = HoldBench()
+        bench.hold(bench.flow(to: reach.destination))
+        let prompt = try #require(bench.queue.prompt)
+        for choice in HoldChoice.allCases where choice != .addToScope {
+            let expected = prompt.choices.contains(choice) ? reach.other : nil
+            #expect(prompt.reach(of: choice, in: classes) == expected)
+        }
+        #expect(prompt.reach(of: .addToScope, in: classes) == reach.scope)
+        // With no knowledge base every host stands for itself.
+        #expect(prompt.reach(of: .addToScope, in: .none) == (reach.scope == nil ? nil : reach.other))
+        if let entry = reach.entry {
+            #expect(try bench.addition(in: classes).entry == entry)
+        } else {
+            #expect(bench.change(.addToScope, in: classes) == nil)
+        }
+    }
+
+    /// The person is asked about each host that waits; the entry they gave is for the flows to come.
+    @Test func `an entry for a whole service leaves the holds for its other hosts waiting`() throws {
+        let classes = try KnowledgeBaseFixture.classes([Self.service])
+        var bench = HoldBench()
+        let named = try bench.wait(bench.flow(to: Fixture.named("api.files.example")))
+        let other = try bench.wait(bench.flow(to: Fixture.named("cdn.files.example")))
+        #expect(try bench.addition(in: classes).entry == ScopeEntry(.service(Self.serviceKey)))
+        #expect(bench.answer(named, .addToScope).ends.map(\.hold) == [named])
+        #expect(bench.queue.prompt?.hold == other)
+    }
+}
