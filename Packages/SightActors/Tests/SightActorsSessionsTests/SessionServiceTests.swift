@@ -7,8 +7,7 @@ import SightCore
 import Testing
 
 /// The session service over a provider and a clock the test drives. Every wait is on something the service, the
-/// provider or the clock does, never on time. The waits on the provider, the clock and a task end when the test's task
-/// is cancelled, as its time limit does; the waits on the service itself do not yet.
+/// provider or the clock does, never on time, and ends when the test's task is cancelled, as its time limit does.
 @Suite("Session service", .timeLimit(.minutes(1)))
 struct SessionServiceTests {
     typealias Service = SessionService<AgentMatcher>

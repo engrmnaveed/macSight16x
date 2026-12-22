@@ -7,8 +7,8 @@ import SightCore
 import Testing
 
 /// When the service settles, and in what order it sends attention and serves a stream, on a provider and a clock the
-/// test drives. Every wait is on something the service, the provider or the clock does; the time limit only turns a
-/// broken service into a failure rather than a run that never ends.
+/// test drives. Every wait is on something the service, the provider or the clock does, and ends when the test's task
+/// is cancelled, as its time limit does: a broken service is a failure, never a run that does not end.
 @Suite("Session service: settling, attention and readers", .timeLimit(.minutes(1)))
 struct SessionServiceOrderTests {
     typealias Harness = SessionServiceTests.Harness

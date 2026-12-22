@@ -58,7 +58,7 @@ extension SessionService {
                 } else {
                     // Queued beside any other task that waits on the same stream, never in its place.
                     waiters[id, default: []].append(continuation)
-                    resume(readerWaits.increment())
+                    resume(counters.readerWaits.increment())
                 }
             }
         } onCancel: {
