@@ -359,6 +359,8 @@ All XPC. Both ends verify the other's code signature (team ID and signing identi
 | `FilterEvents` | Filter → app | `flowsStarted([FlowStart])`, `flowsClosed([FlowClose])`, `holdRequested(Hold)`, `health(Health)` |
 | `HelperControl` (M4) | App → helper | `startCapture(spec)`, `updateProcessSet`, `stopCapture`, `readSensors`, `freeze(pids)`, `unfreeze(pids)` |
 
+A pause reaches the filter in a decision table, which carries every pause. If a compile refuses, the app sends the last table with the current pauses instead, so that a refusal never costs one ([policy-engine.md](policy-engine.md) §8.3). `setPaused` could only bring a pause to the filter sooner; the same section says what it must hold if M3-14 builds it.
+
 ## 10. Capture (M4)
 
 Decision for spike S3. Two candidate paths:
