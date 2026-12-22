@@ -79,12 +79,12 @@ is text and hides nothing). Where a file sits says which rules read it (folder n
   lab       Lab/, the lab tool's Swift and its few lines of C: the rules marked for the lab tool
   config    every file of Config/, project.yml and the repository's signing settings: pinned whole, and read for
             ascii, plist, entitlement and settings
-  script    test-build, and test-lab once part 3c brings it, at the top: not pinned, but read by the rules marked
-            "everywhere" and by tools (a call read as a call or a module's, `os.fork`, never as a bare name, since
-            Python's `raise` stands alone) and refused unless they start with `#!/usr/bin/env -S python3 -I`
-            (interpreter). A tripwire for plain names only: a name built from parts or taken from another module
-            (test-build takes the names of the tools it stands in for from the build script), code read from a file
-            and run, or a library reached through ctypes passes it; what these scripts run rests on review
+  script    test-build and test-lab, at the top: not pinned, but read by the rules marked "everywhere" and by tools (a
+            call read as a call or a module's, `os.fork`, never as a bare name, since Python's `raise` stands alone)
+            and refused unless they start with `#!/usr/bin/env -S python3 -I` (interpreter). A tripwire for plain names
+            only: a name built from parts or taken from another module (test-build takes the names of the tools it
+            stands in for from the build script), code read from a file and run, or a library reached through ctypes
+            passes it; what these scripts run rests on review
 
 "Everywhere" is the client, the tests, the manifest and the test scripts. Every file it reads, in each of these
 places, and build-values and the build script, is also read as raw bytes for control characters (control).
@@ -300,9 +300,10 @@ PINNED_TOP = (MANIFEST, SPEC, GENERATOR, BUILD)
 # of the guard.
 TOP_FILES = {"README.md", "prove-guard"}
 
-# The tests of the build script and, from part 3c, of the lab tool, which Scripts/check and prove-guard run: not pinned,
-# but read, where they stand, by the rules marked "everywhere" (scope script), and refused unless their first line is
-# FIRST_LINE (rule interpreter), so that nothing runs them in another interpreter or out of isolated mode.
+# The tests of the build script, and those of the host, the lab tool and the runbook, which Scripts/check and
+# prove-guard run: not pinned, but read, where they stand, by the rules marked "everywhere" (scope script), and refused
+# unless their first line is FIRST_LINE (rule interpreter), so that nothing runs them in another interpreter or out of
+# isolated mode.
 TOP_SCRIPTS = {"test-build", "test-lab"}
 FIRST_LINE = "#!/usr/bin/env -S python3 -I"
 # The project the build script and prove-guard generate from project.yml, at the spike's top, never committed.
@@ -372,7 +373,7 @@ PROPERTY_LIST_EXTENSIONS = (".plist", ".entitlements")
 # it with made-up ones), so these pins hold nothing about them. What they may set is the build script's to check.
 XCODEGEN_VERSION = "2.49.0"
 GENERATED = {
-    "project.pbxproj": "fa8fc893817730bba7209fc9a7052c2e54bc79b67fa5fb2f9951a2217dbf1018",
+    "project.pbxproj": "cc6a163830eafe30b25053225cfc8fc25b1c0c2dd08e267958d38e798452298d",
     "project.xcworkspace/contents.xcworkspacedata": "7f3b00b5c3fdb45242d7b87e1e5c4e25d1fa8129a16c94295ecc4e8ea2235c5f",
     "xcshareddata/xcschemes/S6Host.xcscheme": "918cff7357bf7d13322bdc81a9aeae04c6abb159635aabb898b922cd7a2aee3e",
 }
@@ -653,8 +654,8 @@ IMPORTS = {
     "client": {"EndpointSecurity", "Darwin", "Synchronization", "Dispatch"},
     "tests": {"Testing", "Foundation", "Darwin", "Dispatch", "Synchronization", "EndpointSecurity", "Security"},
     "manifest": {"PackageDescription"},
-    # The host: its window, the system extension's requests, and the frameworks whose prompts part 3c asks for (the
-    # capture rule refuses what would read through them). Never EndpointSecurity.
+    # The host: its window, the system extension's requests, and the frameworks whose prompts it asks for (the capture
+    # rule refuses what would read through them). Never EndpointSecurity.
     "host": {"AVFoundation", "AppKit", "ApplicationServices", "Contacts", "CoreGraphics", "Darwin", "EventKit",
              "Foundation", "IOKit", "Observation", "Photos", "ServiceManagement", "SwiftUI", "SystemExtensions"},
     "lab": {"Darwin", "Foundation"},
@@ -2248,8 +2249,8 @@ STRUCTURE_CASES = [
     ("a file at the top the spike does not hold", lambda r: write(r, "notes.txt", "x\n"), [("notes.txt", "place")]),
     ("control: the files the top may hold and no one reads",
      all_of(lambda r: write(r, "prove-guard", "x\n"), lambda r: write(r, "README.md", "open exit\n")), []),
-    # The test scripts (parts 3b and 3c): read by the rules marked everywhere, and refused unless they start in
-    # isolated mode (G1), so that nothing runs them before they are checked.
+    # The test scripts: read by the rules marked everywhere, and refused unless they start in isolated mode (G1), so
+    # that nothing runs them before they are checked.
     ("control: test scripts in isolated mode that start programs by Python's own means and re-raise",
      all_of(lambda r: write(r, "test-build", SCRIPT), lambda r: write(r, "test-lab", SCRIPT)), []),
     ("a test-lab that is a shell script", lambda r: write(r, "test-lab", "#!/bin/sh\n: > made\n"),
