@@ -195,6 +195,9 @@ struct FlowSignalsTests {
             == LargeUpload(bytes: 1, isOverKnownUsual: false, isOverSizeLimit: false))
         #expect(Self.upload(.known(0), shed: true) == nil)
         #expect(Self.upload(.known(1), to: Fixture.named("reached.example"), shed: true) == nil)
+        // The bytes are kept as measured even where they do not count.
+        let quiet = Case.signals(Fixture.named("reached.example"), facts: Case.nothingKnown)
+        #expect(quiet.sentBytes == .unknown(.notReported) && quiet.upload == nil)
         // One the table still holds is compared as usual.
         #expect(Self.upload(.known(5000), usual: 1000, shed: true) == nil)
         #expect(Self.upload(.known(5001), usual: 1000, shed: true)?.isOverKnownUsual == true)

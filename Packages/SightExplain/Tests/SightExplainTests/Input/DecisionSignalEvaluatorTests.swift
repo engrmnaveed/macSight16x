@@ -12,7 +12,7 @@ struct DecisionSignalEvaluatorTests {
     static func flowSignals(_ values: [String: Any] = [:]) throws -> FlowSignals {
         var coded: [String: Any] = [
             "newForActor": "notNew", "newForMac": "notNew", "historyIsWhole": true, "movesDataOut": false,
-            "isNotRecognized": false, "isAway": false,
+            "isNotRecognized": false, "sentBytes": ["known": 0], "isAway": false,
         ]
         coded.merge(values) { $1 }
         return try JSONDecoder().decode(FlowSignals.self, from: JSONSerialization.data(withJSONObject: coded))

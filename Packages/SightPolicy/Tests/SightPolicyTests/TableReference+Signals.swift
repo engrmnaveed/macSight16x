@@ -243,6 +243,7 @@ extension TableReference {
             movesDataOut: anything.contains { $0.scoring & 1 != 0 },
             bareAddress: bareAddress,
             isNotRecognized: isKnown && !place.isThisMac && own.contains { $0 == nil },
+            sentBytes: facts.sentBytes,
             upload: upload(facts, flow.actor, isNew: newness.forActor == .new),
             unusualPort: unusualPort(place, flow.destination, own),
             localDevices: devices,
