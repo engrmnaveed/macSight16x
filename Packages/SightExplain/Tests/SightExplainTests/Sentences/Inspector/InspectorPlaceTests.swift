@@ -109,6 +109,27 @@ struct InspectorPlaceTests {
         #expect(try CategoryWord(CategoryKey("file-drop")) == nil)
     }
 
+    /// The mark beside the category is given with the content, so a view draws it without reading the word: it is there
+    /// exactly where the category reads "Unrecognized".
+    @Test func `the mark for an unrecognized destination is there exactly where the word is`() throws {
+        let owner = try ServiceOwner(validated: ObservedString("Example Owner"), of: ServiceKey("github"))
+        let service = try Inspections.make(Inspections.connection(Destinations.github()), owner: owner)
+        let cases: [(content: InspectorContent, isUnrecognized: Bool)] = try [
+            (Self.content(Places.host("files.drop.example")), true),
+            (Self.content(Places.address(.ipv4(203, 0, 113, 42))), true),
+            (Self.content(Places.address(.ipv4(198, 51, 100, 10), .notCovered)), false),
+            (Inspections.content(service), false),
+            (Self.content(Places.thisMac(5432)), false),
+        ]
+        for item in cases {
+            let word = try item.content.lines(.category)
+            #expect(item.content.isUnrecognized == item.isUnrecognized, "\(word)")
+            #expect((word == ["Unrecognized"]) == item.isUnrecognized, "\(word)")
+        }
+        let another = try Inspections.content(Inspections.make(ConnectionInspectionTests.anotherAccounts()))
+        #expect(!another.isUnrecognized && !another.fields.place.contains { $0.id == .category })
+    }
+
     // MARK: This Mac
 
     @Test func `this Mac is named from the address alone, with its port and no owner`() throws {
