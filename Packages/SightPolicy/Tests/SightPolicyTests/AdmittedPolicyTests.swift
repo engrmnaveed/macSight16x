@@ -103,19 +103,45 @@ struct AdmittedPolicyTests {
         #expect(Self.refusal(CompileCase.policy(scopes: [project])) == .projectScopeWithoutAgent)
     }
 
-    @Test func `an admitted policy compiles to the table its policy compiles to`() throws {
-        let admitted = try AdmittedPolicy(TableFixture.policy)
+    @Test func `an admitted policy compiles to the table its policy compiles to, at the generation given`() throws {
         let table = try TableFixture.compiler.compile(
-            admitted,
-            generation: 1,
+            AdmittedPolicy(TableFixture.policy),
+            generation: TableFixture.generation,
             sessions: TableFixture.sessions,
             history: TableFixture.history
         )
-        let same = try TableFixture.compiler.compile(
-            TableFixture.policy,
-            sessions: TableFixture.sessions,
-            history: TableFixture.history
-        )
-        #expect(table == same)
+        #expect(table == TableFixture.table)
+    }
+
+    /// Bytes would come in without admission, or a policy be changed after it.
+    @Test func `an admitted policy cannot be decoded, and its policy cannot be set`() {
+        #expect(!(AdmittedPolicy.self is any Decodable.Type))
+        let policy: AnyKeyPath = \AdmittedPolicy.policy
+        #expect(!(policy is WritableKeyPath<AdmittedPolicy, Policy>))
+    }
+
+    /// What a call of `compile` with a policy that was not admitted resolves to, from a file that sees only what the
+    /// package makes public. A public overload for a bare `Policy` would be chosen before the stand-in below.
+    @Test func `the package offers no compile of a policy that was not admitted`() throws {
+        let admitted = try AdmittedPolicy(TableFixture.policy)
+        let door: Any = try TableFixture.compiler.compile(admitted, generation: 1, sessions: [], history: .none)
+        #expect(door is DecisionTable)
+        let bare: Any = try TableFixture.compiler.compile(admitted.policy, generation: 1, sessions: [], history: .none)
+        #expect(bare is NotOffered)
+    }
+}
+
+/// Says that the package has no public `compile` for what was given.
+private struct NotOffered {}
+
+private extension PolicyCompiler {
+    /// The least specific `compile` there can be, chosen only if the package offers no other for what is given.
+    func compile(
+        _: some Any,
+        generation _: UInt64,
+        sessions _: [FlowSession],
+        history _: DestinationHistory
+    ) throws -> NotOffered {
+        NotOffered()
     }
 }
