@@ -51,12 +51,13 @@
 #  14. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
 #                       no profile, as a fresh clone builds it; and the tests of that check and of the --signed option
 #                       of Scripts/build-app
-#  15. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/ and
-#                       in the probe tool (Scripts/probe), a few packages side by side (Scripts/check-packages, and its
-#                       own tests: Scripts/test-check-packages). They start before step 1 and run beside steps 1 to 14;
-#                       what they print waits for this step, each package's lines whole and in this order. A package
-#                       that fails has its log's lines with errors and its last lines printed, marked with its name.
-#                       SIGHT_CHECK_JOBS sets how many run at once.
+#  15. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
+#                       in the probe tool (Scripts/probe) and in spike S3's tools (Scripts/spikes/s3-capture; neither
+#                       tool is run and nothing is captured), a few packages side by side (Scripts/check-packages, and
+#                       its own tests: Scripts/test-check-packages). They start before step 1 and run beside steps 1 to
+#                       14; what they print waits for this step, each package's lines whole and in this order. A
+#                       package that fails has its log's lines with errors and its last lines printed, marked with its
+#                       name. SIGHT_CHECK_JOBS sets how many run at once.
 #
 # Every step runs even if an earlier one fails (the build is skipped if generating the
 # project failed). Exits with status 1 if any step failed. CI runs this script.
@@ -123,7 +124,7 @@ package_output="$log_dir/check-packages.out"
 package_failures="$log_dir/package-failures.txt"
 rm -f "$package_output" "$package_failures"
 Scripts/check-packages --log-dir "$log_dir" --scratch-dir "$build_dir/check-packages" --failures "$package_failures" \
-    Packages/*/ Scripts/probe >"$package_output" 2>&1 &
+    Packages/*/ Scripts/probe Scripts/spikes/s3-capture >"$package_output" 2>&1 &
 packages_pid=$!
 trap 'kill "$packages_pid" 2>/dev/null' EXIT
 trap 'exit 130' INT
@@ -271,7 +272,7 @@ else
     echo "Skipped: there is no built app to look at."
 fi
 
-step "Package tests (Packages/ and the probe tool, side by side)"
+step "Package tests (Packages/, the probe tool and spike S3's tools, side by side)"
 check_packages_log="$log_dir/test-check-packages.log"
 Scripts/test-check-packages >"$check_packages_log" 2>&1 \
     || { grep -E '^FAIL' "$check_packages_log" || tail -n 20 "$check_packages_log"
