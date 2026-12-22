@@ -6,17 +6,18 @@ import SightActorsCore
 import SightCore
 
 extension SessionReferenceModel {
-    /// A gap ends the moment before the table takes it, as a settle does, and counts against every session going on.
-    mutating func take(_ gap: ObservationGap) {
+    /// A gap ends the moment before the table takes it, as a settle does, and counts against every session going on, as
+    /// `counted` when its owner gave another reason for it.
+    mutating func take(_ gap: ObservationGap, countedAs counted: ObservationGap? = nil) {
         settle()
         released += table.apply(.gap(gap))
         if gap.reason.startsResync {
             inResync = true
             seenInRun = []
         }
-        latestGap = gap
+        latestGap = counted ?? gap
         for (root, expected) in sessions where !expected.life.isEnded {
-            sessions[root]?.gaps.count(gap)
+            sessions[root]?.gaps.count(counted ?? gap)
         }
     }
 

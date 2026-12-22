@@ -24,7 +24,11 @@ struct SessionEngineResyncAgreementTests {
     @Test func `after every resync's marker, the engine agrees with the same world that did not fall behind`() {
         var differences: [String] = []
         var compared = 0
-        for history in SessionEnginePropertyTests.histories {
+        for drawn in SessionEnginePropertyTests.histories {
+            // The world without falling behind is one stream, never opened again: a seed's streams without second
+            // openings.
+            let history = drawn.hasSecondOpenings
+                ? SessionStreamHistory(seed: drawn.seed, secondOpenings: false) : drawn
             // With room for every process, so that none is dropped: the two engines need not use the memory in the same
             // order, so a full memory could drop different ones.
             var limits = history.limits

@@ -25,8 +25,13 @@ struct SessionEngineFilePlaceTests {
         var early: [Int: [AgentMatcher]] = [:]
         var late: [Int: [AgentMatcher]] = [:]
         var moved: Set<Int> = []
-        let opening = events.firstIndex(of: .resynchronized) ?? events.count
-        for moment in Self.moments(of: events, after: opening) {
+        let markers = history.secondOpeningMarkers
+        for moment in Self.moments(of: history) {
+            // A second opening is read at the first event after it, under the file of that time. A file that came
+            // before that event would read the opening too, which is another stream.
+            if place == .beforeTheMoment, markers.contains(moment.lowerBound - 1) {
+                continue
+            }
             for index in moment where index != moment.upperBound - 1 {
                 guard let change = history.registryChanges[index] else { continue }
                 moved.insert(index)
@@ -64,14 +69,17 @@ struct SessionEngineFilePlaceTests {
     }
 
     /// The ranges of event indices that share one moment, after the opening's marker. A gap has no moment and is a
-    /// moment of its own: it settles what came before it, so a change is never moved across one.
-    static func moments(of events: [ProcessEvent], after opening: Int) -> [Range<Int>] {
+    /// moment of its own: it settles what came before it, so a change is never moved across one, nor from one stream to
+    /// the next.
+    static func moments(of history: SessionStreamHistory) -> [Range<Int>] {
+        let events = history.events
+        let opening = events.firstIndex(of: .resynchronized) ?? events.count
         var moments: [Range<Int>] = []
         var first = opening + 1
         for index in events.indices.dropFirst(opening + 1) where index > first {
             let moment = SessionStreamHistory.moment(of: events[index])
             let before = SessionStreamHistory.moment(of: events[index - 1])
-            if moment == nil || before == nil || moment != before {
+            if moment == nil || before == nil || moment != before || history.streamEnds.contains(index - 1) {
                 moments.append(first ..< index)
                 first = index
             }
