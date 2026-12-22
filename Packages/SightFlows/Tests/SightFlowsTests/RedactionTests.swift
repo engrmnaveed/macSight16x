@@ -71,9 +71,9 @@ struct RedactionTests {
             destination: facts.destination,
             firstContact: FlowFirstContact(forActor: .known(true), forMac: .known(true))
         )
-        let batch = FlowBatch(runs: [], changes: [.opened(opening), .updated(facts)], gaps: [], coverage: [])
+        let batch = FlowBatch(changes: [.opened(opening), .updated(facts)])
         let name = try #require(actor.fallbackName)
-        let values: [(Any, String)] = [
+        Self.expectPlaceholders([
             (ActorKey(of: .program(path: Self.path)), "<actor key>"),
             (actor, "<actor>"),
             (name, "<actor name>"),
@@ -86,10 +86,31 @@ struct RedactionTests {
             (record, "<flow record>"),
             (FlowChange.updated(facts), "<flow change>"),
             (batch, "<flow batch>"),
-        ]
+        ])
+    }
+
+    @Test func `a session's project and host print as placeholders`() throws {
+        let project = try FlowProject(id: nil, path: Self.path)
+        let session = try Fixture.session(project: .known(project), hostName: .known(ObservedString(Self.marker)))
+        let identifier = try #require(UUID(uuidString: "00000000-0000-4000-8000-00000000000C"))
+        let record = try FlowSessionRecord(
+            id: SessionID(rawValue: identifier),
+            actorID: ActorID(rawValue: identifier),
+            outerID: nil,
+            session: session
+        )
+        Self.expectPlaceholders([
+            (project, "<project>"),
+            (session, "<session>"),
+            (record, "<session record>"),
+            (FlowBatch(sessions: [session]), "<flow batch>"),
+        ])
+    }
+
+    static func expectPlaceholders(_ values: [(Any, String)]) {
         for (value, placeholder) in values {
-            for form in Self.printed(value) {
-                #expect(!Self.shows(form), "\(placeholder) printed observed text")
+            for form in printed(value) {
+                #expect(!shows(form), "\(placeholder) printed observed text")
                 #expect(form.contains(placeholder))
             }
             #expect(String(describing: value) == placeholder)
@@ -103,5 +124,12 @@ struct RedactionTests {
         }
         #expect(String(describing: known) == "known(<value>)")
         #expect(String(describing: FlowFact<Endpoint>.unknown(.notKept)) == "unknown(notKept)")
+        let host = FlowSessionFact<ObservedString>.known(ObservedString(Self.marker))
+        for form in Self.printed(host) {
+            #expect(!Self.shows(form))
+        }
+        #expect(String(describing: host) == "known(<value>)")
+        #expect(String(describing: FlowSessionFact<ObservedString>.absent) == "absent")
+        #expect(String(describing: FlowSessionFact<ObservedString>.unknown(.notKept)) == "unknown(notKept)")
     }
 }

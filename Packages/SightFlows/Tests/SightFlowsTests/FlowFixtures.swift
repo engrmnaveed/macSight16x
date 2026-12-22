@@ -124,6 +124,29 @@ enum Fixture {
         )
     }
 
+    /// A session of the example agent, going on, with the fields a test does not name filled in.
+    static func session(
+        root: SessionRoot = Fixture.root,
+        actor: FlowActor? = nil,
+        outer: SessionRoot? = nil,
+        project: FlowSessionFact<FlowProject> = .absent,
+        hostName: FlowSessionFact<ObservedString> = .absent,
+        firstSeen: Date = time(0),
+        end: FlowSessionEnd? = nil
+    ) throws(FlowValueRefusal) -> FlowSession {
+        try FlowSession(
+            root: root,
+            actor: actor ?? FlowActor(of: .session(root), sessionKind: .agent),
+            outer: outer,
+            isChainComplete: true,
+            project: project,
+            hostName: hostName,
+            firstSeen: firstSeen,
+            firstSeenIsStart: false,
+            end: end
+        )
+    }
+
     /// A first contact that was not worked out because the far end was not kept.
     static let notKeptContact = try! FlowFirstContact(forActor: .unknown(.notKept), forMac: .unknown(.notKept))
 
