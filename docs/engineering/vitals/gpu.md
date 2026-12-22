@@ -33,7 +33,7 @@ One entry of the I/O registry: the GPU driver's. The call that reads it is publi
 
 - `GPUSourceTests` runs the source through its whole life (found, lost, found again) on a registry that notes every class and every key, at both levels. It meets each key present, zero, of the wrong type and missing, in every combination, so a key asked for only when another is missing is seen too. Any other class or key fails it, and so does listing an entry's keys.
 - That registry stands in for `DeviceRegistry.swift`, the file that makes the calls, so the test cannot see what that file might ask for by itself. The file holds no class and no key: `DeviceRegistryTests` reads its code and fails if it holds any text, any system constant but the port and the allocator, or any registry call that reads more than one key.
-- The same tests fail if another file of the package calls the registry, apart from the readers of drives and of the battery's entry.
+- The same tests fail if another file of the package calls the registry, apart from the reader of drives, which uses documented keys only ([disk.md](disk.md)).
 
 The registry hands over the dictionary under `PerformanceStatistics` whole. It holds the GPU's own counters. Only the two keys are taken from it, and the rest is dropped at the end of the read.
 
