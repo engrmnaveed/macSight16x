@@ -23,12 +23,17 @@ public extension ConnectionInspection {
         }
     }
 
-    /// When a hold started and ended.
+    /// When a hold started and ended for this connection.
+    ///
+    /// Several connections can wait in one hold, each from its own moment, and one can close before the hold is
+    /// answered. The times are this connection's own: from when it was held, to when the hold let go of it or it was
+    /// over. An inspection refuses times outside the connection's life
+    /// (`InspectionRefusal.holdOutsideConnection`).
     struct HoldSpan: Sendable, Equatable {
         /// When Sight held the connection.
         public let start: Observed<Date>
 
-        /// When the hold ended, or `nil` while it waits.
+        /// When the hold ended for the connection, or `nil` while it waits.
         public let end: Observed<Date>?
 
         /// Makes a hold's span, or refuses one that ends before it starts
@@ -40,6 +45,19 @@ public extension ConnectionInspection {
             }
             self.start = start
             self.end = end
+        }
+    }
+}
+
+extension ConnectionInspection.HoldSpan {
+    /// Whether the times that are known fall in the connection's own life: none before Sight first saw it, and none
+    /// after it was over. One still open has no last moment, and its last sighting can be older than its hold.
+    func isWithin(_ connection: ConnectionActivity) -> Bool {
+        let last = connection.end == nil ? Date.distantFuture : connection.latestActivity
+        return [start, end].allSatisfy { time in
+            guard case let .known(time) = time else { return true }
+            // Written so that a time that is not a number is refused as well.
+            return time >= connection.firstSeen && time <= last
         }
     }
 }

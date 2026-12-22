@@ -199,10 +199,121 @@ struct ConnectionInspectionTests {
         }
     }
 
+    /// A hold's times are this connection's own part in it, so none falls outside the time it was open.
+    @Test func `a hold outside its connection's own life is refused`() throws {
+        let stopped = try Inspections.keptStopped()
+        let (from, until) = (Inspections.heldFrom, Inspections.heldUntil)
+        let nan = Observed.known(Date(timeIntervalSinceReferenceDate: .nan))
+        let good = try [
+            Self.span(),
+            Span(start: .known(from.addingTimeInterval(1)), end: .known(until.addingTimeInterval(-1))),
+            Span(start: .known(until), end: .known(until)),
+            Span(start: Self.notKnown, end: .known(until)),
+            Span(start: Self.notKnown, end: Self.notKnown),
+        ]
+        for span in good {
+            #expect(throws: Never.self) { try Inspections.make(stopped, hold: span) }
+        }
+        let bad = try [
+            // Hours before the connection, and hours after: the review's own case.
+            Span(start: .known(SampleTime.at(3, 0)), end: .known(SampleTime.at(11, 0))),
+            Span(start: .known(from.addingTimeInterval(-0.001)), end: .known(until)),
+            Span(start: .known(from), end: .known(until.addingTimeInterval(0.001))),
+            Span(start: .known(until.addingTimeInterval(1)), end: Self.notKnown),
+            Span(start: Self.notKnown, end: .known(from.addingTimeInterval(-1))),
+            Span(start: nan, end: Self.notKnown),
+            Span(start: Self.notKnown, end: nan),
+        ]
+        for span in bad {
+            #expect(throws: InspectionRefusal.holdOutsideConnection) { try Inspections.make(stopped, hold: span) }
+        }
+    }
+
+    /// A connection still open has no last moment yet: its last sighting can be older than its hold.
+    @Test func `an open connection's hold may be later than its last sighting, never earlier than its first`() throws {
+        let host = try Places.host("files.drop.example")
+        let answered = HoldFacts(id: HoldID(), attempted: .known(1_200_000), outcome: .allowedOnce)
+        let open = try Inspections.connection(host, hold: answered, ended: false)
+        #expect(open.lastSeen == Inspections.heldFrom)
+        #expect(throws: Never.self) { try Inspections.make(open, hold: Self.span()) }
+        let before = Observed.known(Inspections.heldFrom.addingTimeInterval(-1))
+        #expect(throws: InspectionRefusal.holdOutsideConnection) {
+            try Inspections.make(open, hold: Span(start: before, end: .known(Inspections.heldUntil)))
+        }
+    }
+
     @Test func `an inspection prints as a placeholder and is not coded`() throws {
         let inspection = try Inspections.make(Inspections.keptStopped(), hold: Self.span())
         #expect("\(inspection)" == "<connection inspection>")
         #expect(Mirror(reflecting: inspection).children.isEmpty)
         #expect(!(ConnectionInspection.self is any Encodable.Type))
+    }
+}
+
+// MARK: - The process
+
+extension ConnectionInspectionTests {
+    struct Pair: Sendable, CustomTestStringConvertible {
+        let tool: ConnectionActivity.Tool
+        let process: String?
+        var isRefused = false
+        let testDescription: String
+    }
+
+    /// The path would name one program and the summary another. A short name is what the system keeps of a program's
+    /// name, 15 bytes at most and up to 3 fewer where that would split a character.
+    @Test(arguments: [
+        Pair(tool: .named(ObservedString("curl")), process: "curl", testDescription: "the same"),
+        Pair(tool: .named(ObservedString("curl")), process: "wget", isRefused: true, testDescription: "another"),
+        Pair(tool: .named(ObservedString("curl")), process: "curlie", isRefused: true, testDescription: "longer"),
+        Pair(tool: .named(ObservedString("curlie")), process: "curl", isRefused: true, testDescription: "shorter"),
+        Pair(tool: .named(ObservedString("curl")), process: "", isRefused: true, testDescription: "empty"),
+        Pair(tool: .named(ObservedString("curl")), process: nil, testDescription: "a process with no name"),
+        Pair(tool: .subjectItself, process: "wget", testDescription: "the subject's own program"),
+        Pair(tool: .notKnown(.notReported), process: "wget", testDescription: "a tool not known"),
+        Pair(
+            tool: .named(ObservedString("example-long-tool-name")), process: "example-long-to",
+            testDescription: "cut to 15 bytes"
+        ),
+        Pair(
+            tool: .named(ObservedString("example-long-to")), process: "example-long-tool-name",
+            testDescription: "the tool cut to 15 bytes"
+        ),
+        Pair(
+            tool: .named(ObservedString("example-long\u{1F527}tool")), process: "example-long",
+            testDescription: "cut to 12, before a character of 4 bytes"
+        ),
+        Pair(
+            tool: .named(ObservedString("example-long-tool-name")), process: "example-lon", isRefused: true,
+            testDescription: "cut to 11, which no cut leaves"
+        ),
+        Pair(
+            tool: .named(ObservedString("example-long-tool-name")), process: "example-long-too", isRefused: true,
+            testDescription: "cut to 16, which no cut leaves"
+        ),
+        Pair(
+            tool: .named(ObservedString("example-long-tool-name")), process: "example-long-xx", isRefused: true,
+            testDescription: "as long as a cut, and another"
+        ),
+        // Two ways to write one letter, which Swift's own comparison takes for the same text.
+        Pair(
+            tool: .named(ObservedString("caf\u{E9}")), process: "cafe\u{301}", isRefused: true,
+            testDescription: "other bytes that read the same"
+        ),
+    ])
+    func `a process that is not the program the connection names is refused`(_ pair: Pair) throws {
+        let connection = try ConnectionActivityTests.activity(
+            subject: Subjects.registered("Claude Code"),
+            tool: pair.tool,
+            destination: Places.host("api.code.example")
+        )
+        let chain = try Processes.alone(name: pair.process)
+        if pair.isRefused {
+            #expect(throws: InspectionRefusal.processDisagrees) {
+                try Inspections.make(connection, processes: .known(chain))
+            }
+        } else {
+            #expect(throws: Never.self) { try Inspections.make(connection, processes: .known(chain)) }
+        }
     }
 }

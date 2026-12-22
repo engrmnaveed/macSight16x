@@ -11,9 +11,15 @@ import SightNet
 /// process and the ones above it, the session's start, the service's owner, the first sightings and the hold's times.
 /// The near end and the transport are carried for M4-06, which words them.
 ///
-/// A fact that may not be known is `Observed`, never empty or zero; `Optional` means there is none. The parts must
-/// agree with each other, and `init` refuses any that do not (`InspectionRefusal`). Two connections are refused or
-/// bounded for whose they are:
+/// A fact that may not be known is `Observed`, never empty or zero; `Optional` means there is none.
+///
+/// `init` refuses parts that contradict each other (`InspectionRefusal`): a process with another name than the program
+/// the connection says made it, a session or an owner of something else, a first sighting that cannot be right beside
+/// the connection's times, and a hold's times that are missing, are there without a hold, or fall outside the
+/// connection's own life. It checks nothing else: whether `local`, `transport` and `actorProcess` are the connection's
+/// is the caller's to know. A process whose program was replaced by another since (a shell that ran `curl` in its own
+/// place) has another name by then, and is given as not known. Two connections are refused or bounded for whose they
+/// are:
 ///
 /// - **A browser's own connection is refused** (`../decisions.md` #98). Nothing in a connection says that a browser
 ///   made it, so the caller, which holds the list of browsers, must say. One inside an agent's or a bot's session is
@@ -72,12 +78,14 @@ public struct ConnectionInspection: Sendable, Equatable {
                 throw .detailOfAnotherAccount
             }
         }
+        guard Self.isMaker(processes, by: connection.tool) else { throw .processDisagrees }
         guard Self.isSession(session, of: subject) else { throw .sessionDisagrees }
         guard owner?.isOwner(of: connection.destination) ?? !connection.destination.ownerKnown else {
             throw .ownerDisagrees
         }
         guard firstSightings.agree(with: connection) else { throw .firstSightingDisagrees }
         guard Self.isSpan(hold, of: connection.hold) else { throw .holdDisagrees }
+        guard hold?.isWithin(connection) != false else { throw .holdOutsideConnection }
         self.connection = connection
         self.local = local
         self.transport = transport
@@ -88,6 +96,20 @@ public struct ConnectionInspection: Sendable, Equatable {
         self.firstSightings = firstSightings
         self.hold = hold
     }
+
+    /// Whether the process can be the program the connection names as the tool that made it, where both have a name:
+    /// the same bytes, or one the start of the other where the system may have cut it.
+    private static func isMaker(_ processes: Observed<ProcessChain>, by tool: ConnectionActivity.Tool) -> Bool {
+        guard case let .known(chain) = processes, case let .known(name) = chain.process.name,
+              case let .named(tool) = tool
+        else { return true }
+        let names = [Array(name.untrusted.utf8), Array(tool.untrusted.utf8)].sorted { $0.count < $1.count }
+        return names[0] == names[1] || (cutNameBytes.contains(names[0].count) && names[1].starts(with: names[0]))
+    }
+
+    /// How many bytes are left of a name that was cut: the system keeps 15 of a short name, and up to 3 at the end are
+    /// dropped where that fell inside a character.
+    private static let cutNameBytes = 12 ... 15
 
     /// Whether a session start is the subject's: there is one, known or not, exactly when the subject has a session,
     /// and a known one is that session's and that actor's.
