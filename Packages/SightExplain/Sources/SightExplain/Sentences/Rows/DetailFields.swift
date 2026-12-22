@@ -13,12 +13,14 @@ import SightCore
 ///   ("Not named · 3 connections"); "Not known" when no program is known and none was counted; `nil` only when the
 ///   actor's own program made them all. A tool's name that reads as another's reads "A program named …", as an
 ///   actor's does.
-/// - **Host:** the Destination cell's host or address (`DestinationCell.detail`).
+/// - **Host:** the Destination cell's host or address (`DestinationCell.detail`); `nil` when the destination is not
+///   kept.
 /// - **First seen:** "New · first seen 09:26" for the actor's first contact, at the time the line was first seen;
-///   "Seen before" when it is known not to be one; "Not known" otherwise. It carries which of the three it is beside
-///   its text (`FirstSeenField.Kind`).
+///   "Seen before" when it is known not to be one; "Not kept" when the destination is not kept; "Not known" otherwise.
+///   It carries which of the four it is beside its text (`FirstSeenField.Kind`).
 /// - **Port:** the port of the burst's far end (`Burst.remote`, the opening record's) through the formatter ("443"),
-///   when it is known; `nil` when it is not, or when it cannot be right (0). Never "0". B4's
+///   when it is known; `nil` when it is not (as for a destination not kept), or when it cannot be right (0). Never
+///   "0". B4's
 ///   "443 · encrypted" is not made: no burst carries a TLS fact, and a port says nothing of encryption. This Mac's
 ///   port, which its destination holds, is the port when the records gave none.
 /// - **Account:** "Another account on this Mac" for a connection another account's program made (`../decisions.md`

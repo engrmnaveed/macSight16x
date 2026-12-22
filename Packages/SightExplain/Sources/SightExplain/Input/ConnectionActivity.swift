@@ -17,8 +17,9 @@ import SightPolicy
 /// The parts must agree with each other, and `init` refuses any that do not (`InputRefusal`): a connection is not last
 /// seen before it is first seen; a direction or a byte count is known exactly where the provider's coverage of it
 /// says it can be (`Coverage.allows(_:)`); a reason has a verdict; a first contact for the Mac is one for the actor;
-/// another account's connection names no site, only its address (`../decisions.md` #62 a); and the far end it carries
-/// is the address a destination that is an address alone names (`Destination.agrees(with:)`).
+/// another account's connection names no site, only its address (`../decisions.md` #62 a); the far end it carries is
+/// the address a destination that is an address alone names (`Destination.agrees(with:)`); and a connection whose
+/// destination is not kept carries nothing else that is not kept (`Destination.keepsNothing(remote:firstContact:)`).
 ///
 /// It is not `Codable`: it is made again from each ticket's own records and is neither stored nor sent.
 public struct ConnectionActivity: Sendable, Equatable {
@@ -76,7 +77,7 @@ public struct ConnectionActivity: Sendable, Equatable {
     /// Port field (B4) and for any view that shows where a connection went. Not known when the provider gives none. A
     /// port that cannot be one (0) is kept as it was given; the formatter refuses to show it
     /// (`SightFormatter.port(_:)`). It must agree with the destination: where the destination is an address alone, the
-    /// same address (`init` refuses one that does not).
+    /// same address, and where it is not kept, not known (`init` refuses one that does not).
     public let remote: Observed<Endpoint>
 
     /// Makes a connection, or refuses parts that contradict each other.
@@ -105,6 +106,8 @@ public struct ConnectionActivity: Sendable, Equatable {
             throw .factDisagreesWithCoverage
         }
         guard reason == nil || verdict != nil else { throw .reasonWithoutVerdict }
+        guard destination.naming != .notKept || destination.keepsNothing(remote: remote, firstContact: firstContact)
+        else { throw .factGivenForDestinationNotKept }
         guard subject.account == .person || destination.namesNoSite else { throw .siteNamedForAnotherAccount }
         guard destination.agrees(with: remote) else { throw .remoteDisagreesWithDestination }
         self.id = id
@@ -134,13 +137,21 @@ extension ConnectionActivity: PlaceholderPrinting {
 
 extension Destination {
     /// Whether the destination is an address alone, of this Mac or not, with no name a program gave for it: how another
-    /// account's connection is recorded (`../decisions.md` #62 a).
+    /// account's connection is recorded (`../decisions.md` #62 a). One that is not kept names no site either.
     var namesNoSite: Bool {
         guard claim == nil else { return false }
         switch naming {
-        case .address, .thisMac: return true
+        case .address, .thisMac, .notKept: return true
         case .service, .host: return false
         }
+    }
+
+    /// Whether a connection to a destination that is not kept holds nothing of where it went: no far end, no first
+    /// contact worked out, no name the program gave, no category and no owner (`../decisions.md` #98). Either reason
+    /// for not knowing them is taken: the destination itself says that they are not kept.
+    func keepsNothing(remote: Observed<Endpoint>, firstContact: ConnectionActivity.FirstContact) -> Bool {
+        claim == nil && category == nil && !ownerKnown && !remote.isKnown
+            && !firstContact.forActor.isKnown && !firstContact.forMac.isKnown
     }
 
     /// Whether the far end a provider reported is where the destination says the connection went: where the

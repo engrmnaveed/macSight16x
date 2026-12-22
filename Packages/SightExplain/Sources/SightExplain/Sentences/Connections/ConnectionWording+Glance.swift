@@ -23,6 +23,9 @@ extension ConnectionWording {
 
     private func flowingBody(_ flowing: ConnectionForm.Flowing, through: Bool) -> String {
         let actor = actor(atStart: true, through: through)
+        if let body = notKeptBody(flowing, actor: actor) {
+            return body
+        }
         switch flowing {
         case .new:
             return contact(isNew: true, through: through)

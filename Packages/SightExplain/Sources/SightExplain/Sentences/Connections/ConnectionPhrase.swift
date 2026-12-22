@@ -19,7 +19,9 @@ enum ConnectionPhrase: WordsKey {
     /// "an address Sight can't name yet (198.51.100.10)": an address where names are not covered at all. Proposal
     /// (plan part 5).
     case addressNotNamedYet
-    /// "an address", at 4×, where the row's Destination column shows it (B4).
+    /// "an address", at 4×, where the row's Destination column shows it (B4). Also, at every depth, a destination that
+    /// is not kept (`../decisions.md` #98), where the words cannot stand without one: a stand-in until the guide has a
+    /// sentence for it (`docs/engineering/views.md` §12.10).
     case anAddress
     /// "Postgres on this Mac" (copy guide §8, Claude Code's services).
     case onThisMac
@@ -50,7 +52,10 @@ enum ConnectionPhrase: WordsKey {
                 comment: "Where a connection went, when names are not available at all. The argument is the address."
             )
         case .anAddress:
-            LocalizedStringResource("an address", comment: "Where a connection went, in a row that shows the address.")
+            LocalizedStringResource(
+                "an address",
+                comment: "Where a connection went, in a row that shows the address, or when Sight doesn't keep where."
+            )
         case .onThisMac:
             LocalizedStringResource(
                 "\(first) on this Mac",

@@ -15,8 +15,9 @@ import SightNet
 /// - **An address:** "Not recognized" over the address, or "Not named yet" where names are not covered at all.
 /// - **This Mac:** "This Mac" over the name the knowledge base gives what listens there, if any. Its port is the
 ///   detail strip's Port field's (`DetailFields.port`), not this cell's.
+/// - **Not kept** (`Destination.Naming.notKept`): "Not kept", with nothing beneath (`../decisions.md` #98).
 /// - **Another account's connection** (`Subject.Account.another`): "Another account on this Mac" over its address
-///   alone, never a site name (`../decisions.md` #62 a).
+///   alone, never a site name (`../decisions.md` #62 a), or over nothing when its destination is not kept.
 ///
 /// A name the program supplied (`Destination.claim`) is never shown here: it is not where the connection went (the
 /// lead's ruling L7 on M2-10). Every name is placed with its span, as in a sentence; an address is not a name and has
@@ -60,6 +61,9 @@ public struct DestinationCell: Sendable, Hashable {
             title = Sentence(body: RowKey.thisMac.text())
             detail = name.flatMap { SentenceName(service: $0).placed(.destination, bracketed: false) }
                 .map { Sentence(body: $0) }
+        case .notKept:
+            title = Sentence(body: RowKey.notKept.text())
+            detail = nil
         }
     }
 

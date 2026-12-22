@@ -7,7 +7,8 @@ import SightPolicy
 /// An actor and a destination are separate types, so a host cannot be passed where an actor goes. A destination holds
 /// no `SentenceName`, which is made only when a sentence is built. How it reads follows the copy guide (§2): a
 /// recognized service reads as the service, an unrecognized host with a name tied to its address reads as the host, and
-/// anything else reads as "an address Sight doesn't recognize" with the address.
+/// anything else reads as "an address Sight doesn't recognize" with the address. A browser's destination is not kept
+/// (`Naming.notKept`), and no sentence says where it was.
 ///
 /// A name the connecting program supplied (a TLS server name, a DNS answer, by `NameBinding`) is never the
 /// destination's name, in any class of line: a program can name any service it likes (policy-engine §3.1). It is
@@ -28,6 +29,9 @@ public struct Destination: Sendable, Equatable {
 
     /// Whether the knowledge base names an owner for it. A service with no known owner shows "Owner not known" (B9).
     public let ownerKnown: Bool
+
+    /// The one destination that stands for every one that is not kept: no name, claim, category or owner.
+    public static let notKept = Destination(naming: .notKept, claim: nil, category: nil, ownerKnown: false)
 
     /// Makes a destination.
     public init(naming: Naming, claim: ClaimedName?, category: CategoryKey?, ownerKnown: Bool) {

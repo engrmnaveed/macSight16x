@@ -18,13 +18,15 @@ struct BurstKey: Hashable, Sendable {
         let account: SightExplain.Subject.Account
     }
 
-    /// The destination: a service's key, a bound host's bytes, an address with the reason it has no name, or a port
-    /// of this Mac. An IPv4-mapped IPv6 address is the IPv4 address it carries, as the policy reads it.
+    /// The destination: a service's key, a bound host's bytes, an address with the reason it has no name, a port of
+    /// this Mac, or not kept. An IPv4-mapped IPv6 address is the IPv4 address it carries, as the policy reads it. All
+    /// that is not kept is one key, since nothing says whether it was one place or several.
     enum Destination: Hashable {
         case service(ServiceKey)
         case host(HostName)
         case address(InternetAddress, UnknownReason)
         case thisMac(Observed<UInt16>)
+        case notKept
     }
 
     /// The class of line: flowing, one hold, or stopped for one reason.
@@ -97,6 +99,8 @@ extension BurstKey.Destination {
             self = .address(address.ipv4MappedAsIPv4, reason)
         case let .thisMac(_, port):
             self = .thisMac(port)
+        case .notKept:
+            self = .notKept
         }
     }
 }

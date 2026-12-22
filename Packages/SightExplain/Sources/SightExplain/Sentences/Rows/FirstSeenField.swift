@@ -13,16 +13,24 @@ public struct FirstSeenField: Sendable, Hashable {
         case seenBefore
         /// Not known either way.
         case notKnown
+        /// The destination is not kept, so no first contact is worked out for it (`../decisions.md` #98).
+        case notKept
     }
 
     /// What the field says.
     public let kind: Kind
 
-    /// The field's text: "New · first seen 9:26 AM", at the line's first sighting, "Seen before" or "Not known".
+    /// The field's text: "New · first seen 9:26 AM", at the line's first sighting, "Seen before", "Not known" or "Not
+    /// kept".
     public let text: String
 
     /// The field of a burst's row.
     public init(_ burst: Burst, formatter: SightFormatter) {
+        guard burst.destination.naming != .notKept else {
+            kind = .notKept
+            text = RowKey.notKept.text()
+            return
+        }
         switch burst.firstContact.forActor {
         case .known(true):
             kind = .new

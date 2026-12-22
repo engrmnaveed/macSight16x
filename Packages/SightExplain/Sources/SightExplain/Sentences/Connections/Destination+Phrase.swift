@@ -16,6 +16,8 @@ extension Destination {
     ///   covered at all, "an address Sight can't name yet (198.51.100.10)" (a proposal).
     /// - An address of this Mac reads "Postgres on this Mac", or "a program on this Mac" (a proposal); its port starts
     ///   at 4× and is the row's to show.
+    /// - One that is not kept reads "an address", and only where the words cannot stand without a destination
+    ///   (`ConnectionWording.notKeptBody(_:actor:)`).
     ///
     /// A name only the program gave (`claim`) is never where a connection went, in any class of line (ruling L7): the
     /// type keeps it out of `naming`, so nothing here can read it.
@@ -31,18 +33,21 @@ extension Destination {
             ConnectionPhrase.addressNotNamedYet.text(address.sentenceText)
         case let .thisMac(name, _):
             Self.thisMacPhrase(name)
+        case .notKept:
+            ConnectionPhrase.anAddress.text()
         }
     }
 
     /// Where a connection went, in a row's phrase at 4×: as at 1×, except that an address, and a host that is not a
-    /// name a person could tell an owner by, read "an address", which the row's Destination column shows (B4).
+    /// name a person could tell an owner by, read "an address", which the row's Destination column shows (B4), and
+    /// where that column says "Not kept".
     func rowPhrase(_ context: SentenceContext) -> String {
         switch naming {
         case let .service(_, name, _):
             SentenceName(service: name).destinationPhrase()
         case let .host(bound) where Self.ownsAName(bound.host, context):
             Self.hostPhrase(bound.host, context)
-        case .host, .address:
+        case .host, .address, .notKept:
             ConnectionPhrase.anAddress.text()
         case let .thisMac(name, _):
             Self.thisMacPhrase(name)
