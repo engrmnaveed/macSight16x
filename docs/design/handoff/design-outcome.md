@@ -126,6 +126,7 @@ Light and dark pairs sit side by side inside one artboard, not as two frames.
 - **"Protected folder"** appears on D8 and in the B18 spec as the macOS term. It is not the banned "protected" claim.
 - **Sample hosts.** The frames show `files.drop-example.net` and `telemetry.toolchain-example.io`; the documents and demo mode use `files.drop.example` and `telemetry.toolchain.example`, because sample data should not point at a name a stranger can own (decision #27, M0-18).
 - **The read's time.** Frame B12 shows the read of the credentials file at 09:40. The read happened at 09:39:55, and a clock time drops the seconds, so the documents and the product show 09:39 (copy guide §8). The frames are not edited (decision #27 d).
+- **Filter text.** Frame X4 shows `actor:"Claude Code" and sent > 100KB`; the filter language writes it `actor:"Claude Code" sent:>100KB`. Frame B5's completion list offers `version:`, which is `tls:` in the language (`../../engineering/filter-language.md` §3, M4-03).
 
 ## 7. Open questions
 
