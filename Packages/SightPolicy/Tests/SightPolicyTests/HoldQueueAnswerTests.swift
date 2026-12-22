@@ -52,13 +52,10 @@ struct HoldQueueAnswerTests {
             destination: .host(Fixture.domain("drop.example")),
             issued: bench.clock.now.wall
         ))
-        var policy = Self.empty
-        policy.apply(.grant(grant))
-        #expect(policy.grants == [grant])
-        #expect(policy.generation == 8)
-        policy.grants = []
-        policy.generation = 7
-        #expect(policy == Self.empty)
+        var expected = Self.empty
+        expected.grants = [grant]
+        expected.generation = 8
+        #expect(Self.empty.applying(.grant(grant)) == expected)
         let reply = bench.answer(named, .allowForSession(grant))
         #expect(reply.ends.map(\.hold) == [named])
         #expect(reply.ends.map(\.ending) == [.allowedForSession(grant.id)])
