@@ -2,9 +2,10 @@
 
 /// Reads filter text into tokens, one at a time as the parser asks, and reports the first fault it meets reading from
 /// the left: a term past the limit at its start, a key's relation or quotes before its value, a star in plain text
-/// before the text's length. It reads each scalar a bounded number of times (once to find where a token ends, once to
-/// read it, and once more at most when it looks past spaces after a key's colon), so its work is linear in the text;
-/// it builds no pattern.
+/// before the text's length. A term put together wrongly gets the error it has once it is put together as the hint
+/// says, or else that hint (`FilterJoinedTerm`). It reads each scalar a bounded number of times (once to find where a
+/// token ends, once to read it, and once more at most when it looks past spaces after a key's colon, and again for the
+/// one term an error is chosen for), so its work is linear in the text; it builds no pattern.
 struct FilterLexer {
     /// The token before, for the checks that look one token back.
     private enum Previous {
@@ -80,22 +81,38 @@ struct FilterLexer {
     }
 
     /// A reserved character where a token would start. After a word that names a key, `=` stands where the colon
-    /// goes, and `<` or `>` is a comparison written without the colon. The key comes first, so one that does not
-    /// belong to the subject is refused before either.
+    /// goes, and `<` or `>` is a comparison written without the colon.
     private func reservedError(_ scalar: Unicode.Scalar, at start: Int) -> FilterError {
         guard case let .word(key?, keyStart, keyEnd) = previous, "=<>".unicodeScalars.contains(scalar) else {
             return FilterError(.reserved(scalar), start ..< start + 1)
         }
-        guard key.subjects.contains(subject) else { return FilterError(.keyNotForSubject(key), keyStart ..< keyEnd) }
-        guard scalar != "=" else { return FilterError(.equalsForColon(key), keyStart ..< start + 1) }
-        return apartError(key, from: keyStart, relationAt: start)
+        return joinedError(key, at: keyStart ..< keyEnd)
     }
 
-    /// A relation written apart from its key's colon, or with no colon: loose for a key that is compared, not allowed
-    /// for one that is not. The error runs from the key to the end of the relation, one character or two.
-    private func apartError(_ key: FilterKey, from keyStart: Int, relationAt start: Int) -> FilterError {
-        let end = start + 1 < scalars.count && scalars[start + 1] == "=" ? start + 2 : start + 1
-        return FilterError(key.isOrdered ? .looseComparison(key) : .operatorNotAllowed(key), keyStart ..< end)
+    /// The error for a term whose parts are written apart, or with `=` for the colon: what is wrong with it once they
+    /// are written together, or else how they are written.
+    private func joinedError(_ key: FilterKey, at range: Range<Int>) -> FilterError {
+        FilterJoinedTerm(key, at: range, in: scalars).error(for: subject)
+    }
+
+    /// The error the term at `position` has, read alone up to its end and the character right after it, or `nil`. For
+    /// choosing the error of text that is refused already. The text it is asked about is read as a filter's first
+    /// term, so no limit of terms and nothing before it counts.
+    func refusal(ofTermAt position: Int) -> FilterError? {
+        var lexer = FilterLexer(scalars, subject: subject)
+        lexer.index = position
+        do throws(FilterError) {
+            if case let .keyed(token) = try lexer.next()?.kind {
+                _ = try FilterValueReader.term(token, subject: subject)
+            }
+            // Right after a term, anything but a separator or a parenthesis is refused, where it stands.
+            if lexer.index < scalars.count, !FilterScalars.isSeparator(scalars[lexer.index]) {
+                _ = try lexer.next()
+            }
+            return nil
+        } catch {
+            return error
+        }
     }
 
     /// A bare word: plain text or a keyword, or a key and its value if a colon comes before the word ends. The word is
@@ -107,12 +124,9 @@ struct FilterLexer {
         }
         if end < scalars.count, scalars[end] == ":" {
             // After a word that names a key, a colon is that key's, standing apart from it (`sent :>1MB`). It starts
-            // no term, since the key's word was counted. The key is met first, then the colon, marked alone.
+            // no term, since the key's word was counted.
             if end == start, case let .word(key?, keyStart, keyEnd) = previous {
-                guard key.subjects.contains(subject) else {
-                    throw FilterError(.keyNotForSubject(key), keyStart ..< keyEnd)
-                }
-                throw FilterError(.looseComparison(key), start ..< start + 1)
+                throw joinedError(key, at: keyStart ..< keyEnd)
             }
             try countTerm(start ..< keyedExtent(colon: end))
             return try keyed(from: start, colon: end)
@@ -122,13 +136,22 @@ struct FilterLexer {
             try countTerm(start ..< end)
             // A dash before a group or quotes is "not" as some search boxes write it.
             if word == ["-"], end < scalars.count, scalars[end] == "(" || scalars[end] == "\"" {
-                throw FilterError(.dashForNot, start ..< end)
+                throw dashError(at: start)
             }
             try checkPlainWord(from: start, to: end)
         }
         index = end
         previous = .word(key: FilterKey(named: word), start: start, end: end)
         return FilterToken(kind: .word(word), range: start ..< end)
+    }
+
+    /// The error for a dash before a key, a group or quotes: what is wrong with the term after it, which "not" would
+    /// not mend, or else the dash. A group is not looked into.
+    private func dashError(at dash: Int) -> FilterError {
+        if scalars[dash + 1] != "(", let error = refusal(ofTermAt: dash + 1) {
+            return error
+        }
+        return FilterError(.dashForNot, dash ..< dash + 1)
     }
 
     /// Refuses a star in plain text, where it would only be a star, or plain text past the value limit, whichever
@@ -165,7 +188,10 @@ struct FilterLexer {
             )
             return FilterToken(kind: .keyed(token), range: start ..< index)
         }
-        try checkValueStart(first, key: key, keyStart: start, at: position, relation: relation)
+        if FilterScalars.isSeparator(first) {
+            throw spaceError(key, at: start ..< colon, spaceAt: position, relation: relation)
+        }
+        try checkValueStart(first, key: key, keyStart: start, at: position)
         var end = position
         var size = FilterValueSize(start: position)
         while end < scalars.count, FilterScalars.isBare(scalars[end]) {
@@ -175,8 +201,8 @@ struct FilterLexer {
             try size.add(scalars[end], at: end)
             end += 1
         }
-        if let unitEnd = FilterAmount.unitApart(in: scalars, key: key, value: position ..< end) {
-            throw FilterError(.unitApart(key), position ..< unitEnd)
+        if FilterAmount.unitApart(in: scalars, key: key, value: position ..< end) != nil {
+            throw joinedError(key, at: start ..< colon)
         }
         index = end
         previous = .word(key: nil, start: start, end: end)
@@ -194,7 +220,7 @@ extension FilterLexer {
         let name = scalars[start ..< colon]
         guard !name.isEmpty else { throw FilterError(.notAKeyName, colon ..< colon + 1) }
         if name.first == "-", FilterKey(named: name.dropFirst()) != nil {
-            throw FilterError(.dashForNot, start ..< start + 1)
+            throw dashError(at: start)
         }
         guard name.allSatisfy(FilterScalars.isASCIILetter) else { throw FilterError(.notAKeyName, start ..< colon) }
         guard let key = FilterKey(named: name) else {
@@ -215,29 +241,32 @@ extension FilterLexer {
         return isLess ? .lessOrEqual : .greaterOrEqual
     }
 
+    /// The error for a space right after a key's colon and any relation. With a relation before the space or after it,
+    /// a comparison is written apart; otherwise the value is missing, whatever comes next.
+    private func spaceError(
+        _ key: FilterKey,
+        at keyRange: Range<Int>,
+        spaceAt position: Int,
+        relation: FilterRelation
+    ) -> FilterError {
+        var next = position
+        while next < scalars.count, FilterScalars.isSeparator(scalars[next]) {
+            next += 1
+        }
+        let relationFollows = next < scalars.count && (scalars[next] == "<" || scalars[next] == ">")
+        guard relation != .equal || relationFollows else {
+            return FilterError(.missingValue(key), keyRange.lowerBound ..< position)
+        }
+        return joinedError(key, at: keyRange)
+    }
+
     /// Refuses a bare value that would start with something no value starts with.
     private func checkValueStart(
         _ first: Unicode.Scalar,
         key: FilterKey,
         keyStart: Int,
-        at position: Int,
-        relation: FilterRelation
+        at position: Int
     ) throws(FilterError) {
-        if FilterScalars.isSeparator(first) {
-            var next = position
-            while next < scalars.count, FilterScalars.isSeparator(scalars[next]) {
-                next += 1
-            }
-            // What the spaces lead to: nothing, when the text ends there.
-            let following = next < scalars.count ? scalars[next] : nil
-            if following == "<" || following == ">" {
-                throw apartError(key, from: keyStart, relationAt: next)
-            }
-            // After a relation, a value follows the spaces, apart from it, unless the text or its group ends there or
-            // another group starts.
-            let isMissing = relation == .equal || following == nil || following == "(" || following == ")"
-            throw FilterError(isMissing ? .missingValue(key) : .looseComparison(key), keyStart ..< position)
-        }
         if first == "(" || first == ")" {
             throw FilterError(.missingValue(key), keyStart ..< position)
         }

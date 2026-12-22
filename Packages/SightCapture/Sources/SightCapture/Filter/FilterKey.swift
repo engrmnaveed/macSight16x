@@ -74,11 +74,15 @@ extension FilterKey {
     /// The key of `subject` a mistyped name most likely means: the closest name by edits (a letter added, taken out,
     /// changed, or two beside each other swapped), within one edit for a name of four letters or fewer and two for a
     /// longer one. `nil` when no name is that close, or the word is longer than 16 letters. A key that does not belong
-    /// to the subject is never suggested, however close: the hint would lead to a second refusal.
+    /// to the subject is never suggested, however close: the hint would lead to a second refusal. Nor is another in its
+    /// place when the word is exactly its name: `version` for packets means `tls`, not the `session` two edits away.
     static func suggestion(for scalars: some Collection<Unicode.Scalar>, subject: FilterSubject) -> FilterKey? {
         guard scalars.count <= 16, let typed = FilterScalars.asciiFoldedBytes(scalars) else { return nil }
         let allowed = typed.count <= 4 ? 1 : 2
         let names = allCases.map { ($0.rawValue, $0) } + otherNames
+        if let meant = names.first(where: { $0.0.utf8.elementsEqual(typed) }), !meant.1.subjects.contains(subject) {
+            return nil
+        }
         let candidates = names.filter { $0.1.subjects.contains(subject) }
         var best: (distance: Int, key: FilterKey)?
         for (name, key) in candidates {
