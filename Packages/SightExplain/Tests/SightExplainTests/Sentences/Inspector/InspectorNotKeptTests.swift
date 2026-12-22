@@ -21,6 +21,7 @@ struct InspectorNotKeptTests {
         #expect(content.path.host.title.text == "Not kept")
         #expect(content.path.address.title.text == "Not kept")
         #expect(!content.path.host.isKnown && !content.path.address.isKnown)
+        #expect(!content.isUnrecognized, "it was not looked up, so it is not one Sight does not recognize")
     }
 
     @Test func `its times, its counts and who made it are shown as for any other`() throws {

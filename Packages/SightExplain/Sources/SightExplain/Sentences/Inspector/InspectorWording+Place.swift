@@ -76,18 +76,31 @@ extension InspectorWording {
         return .init(placed)
     }
 
-    /// The category in the guide's words. A destination with none is unrecognized, but where names are not covered at
-    /// all nothing could be recognized, so it is not known.
+    /// Whether the destination is one Sight looked up and does not recognize. Not one of this Mac, nor one where names
+    /// are not covered at all, since nothing could be recognized there; nor another account's or one that is not kept,
+    /// which are not looked up.
+    var isUnrecognized: Bool {
+        let destination = connection.destination
+        guard !isAnotherAccounts, destination.category == nil else { return false }
+        return switch destination.naming {
+        case .thisMac, .address(_, .notCovered), .service, .notKept: false
+        case .address(_, .notReported), .host: true
+        }
+    }
+
+    /// The category in the guide's words. A destination with none is unrecognized, or not known.
     private var category: InspectorField.Line {
         let destination = connection.destination
         if let category = destination.category {
             return CategoryWord(category).map { .init($0.text()) } ?? .notKnown()
         }
+        if isUnrecognized {
+            return .init(CategoryWord.unrecognized.text())
+        }
         return switch destination.naming {
         case .thisMac: .init(ExposureKey.thisMacOnlyRow.text())
         case .notKept: .notKept
-        case .address(_, .notCovered), .service: .notKnown()
-        case .address(_, .notReported), .host: .init(CategoryWord.unrecognized.text())
+        case .address, .service, .host: .notKnown()
         }
     }
 

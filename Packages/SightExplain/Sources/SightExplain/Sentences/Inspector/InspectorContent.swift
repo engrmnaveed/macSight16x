@@ -8,6 +8,10 @@ public struct InspectorContent: Sendable, Hashable {
     /// agent's session, or one that only looks like part of macOS, is a program, whatever the subject's own kind.
     public let actorKind: Subject.Kind?
 
+    /// Whether the category reads "Unrecognized", for the dashed circle beside it, so that a view never compares the
+    /// word. False for another account's connection and for a destination that is not kept, which are not looked up.
+    public let isUnrecognized: Bool
+
     /// The path diagram.
     public let path: InspectorPath
 
@@ -34,6 +38,7 @@ public struct InspectorContent: Sendable, Hashable {
               let sentence = Sentence.connection(wording.burst, at: watermark, depth: .inspect, context: context)
         else { return nil }
         actorKind = wording.isAnotherAccounts ? nil : wording.kind
+        isUnrecognized = wording.isUnrecognized
         self.path = path
         summary = wording.anotherAccountSummary ?? sentence
         fields = InspectorFields(wording)
