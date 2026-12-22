@@ -51,7 +51,9 @@ enum DropdownHeaderValue: Hashable {
 /// and the footer, as Glance's does at its limit (A4).
 ///
 /// In Glance the caller swaps the popover's content for the dropdown and passes `onBack`: a back button then leads
-/// the header, with Command-[ as its key. What Escape does belongs to the popover's window (M1-10).
+/// the header, with Command-[ as its key. As the dropdown opens there, the back button takes the keyboard's focus,
+/// where the system lets a button have it (full keyboard access), and VoiceOver moves to the header, which says what
+/// opened. What Escape does belongs to the popover's window (`GlanceToggle`, docs/engineering/views.md §6.11).
 struct DropdownScaffold<Middle: View>: View {
     let title: String
     let detail: DropdownDetail?
@@ -61,6 +63,8 @@ struct DropdownScaffold<Middle: View>: View {
     @ViewBuilder let middle: Middle
 
     @Environment(\.dropdownHeightLimit) private var heightLimit
+    @FocusState private var backIsFocused: Bool
+    @AccessibilityFocusState private var headerIsRead: Bool
 
     /// A header with one value in `stat`.
     init(
@@ -122,15 +126,16 @@ struct DropdownScaffold<Middle: View>: View {
                 .frameProbe("header")
             HairlineDivider()
             if let middleLimit {
-                ViewThatFits(in: .vertical) {
-                    middle
+                // One copy of the middle, always in the scroll view, which is as tall as the middle until the limit.
+                // While the middle fits, nothing scrolls and nothing bounces.
+                ContentHeightLimit(limit: middleLimit) {
                     ScrollView { middle }
+                        .scrollBounceBehavior(.basedOnSize)
                 }
-                .frame(maxHeight: middleLimit)
                 .frameProbe("middle")
             } else {
-                // With no limit there is nothing to scroll: the middle is drawn as it is, with no second copy for a
-                // scroll view to measure.
+                // With no limit there is nothing to scroll: the middle is drawn as it is, for images, which draw
+                // nothing of a scroll view's content.
                 middle
                     .frameProbe("middle")
             }
@@ -149,6 +154,11 @@ struct DropdownScaffold<Middle: View>: View {
         }
         .frame(maxWidth: .infinity)
         .background(SightColor.surface0)
+        .onAppear {
+            guard onBack != nil else { return }
+            backIsFocused = true
+            headerIsRead = true
+        }
     }
 
     /// The most the middle may take: the limit less the header, the footer and the lines between them.
@@ -171,11 +181,13 @@ struct DropdownScaffold<Middle: View>: View {
                 }
                 .buttonStyle(.sightQuietGlyph)
                 .keyboardShortcut(DropdownKeys.back)
+                .focused($backIsFocused)
                 .spoken(DropdownSpoken.back)
                 .frameProbe("header.back")
             }
             DropdownHeaderContent(title: title, detail: detail, value: value.withoutTrend)
                 .equatable()
+                .accessibilityFocused($headerIsRead)
         }
         .padding(.leading, onBack == nil ? SightSpacing.space3 : SightSpacing.space2)
         .padding(.trailing, SightSpacing.space3)

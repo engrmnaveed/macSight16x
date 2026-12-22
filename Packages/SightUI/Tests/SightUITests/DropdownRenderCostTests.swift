@@ -163,8 +163,8 @@ struct DropdownRenderCostTests {
     }
 
     /// How a dropdown is laid out while it updates: as the references draw it, every part at once with every row
-    /// closed; or as Glance shows it, at most 640 pt tall, with the top users' first row open, so the CPU dropdown's
-    /// middle (697 pt whole) overflows and the scaffold puts it in `ViewThatFits` beside a scroll view.
+    /// closed; or under Glance's limit, at most 640 pt tall with its middle in a scroll view, and the top users' first
+    /// row open, so the CPU dropdown's middle (697 pt whole) overflows.
     enum Arrangement: String, CaseIterable {
         case noLimitRowsClosed = "no height limit, every row closed"
         case glanceRowOpen = "Glance's 640 pt, a top user's row open"
@@ -203,8 +203,8 @@ struct DropdownRenderCostTests {
     }
 
     /// The live models given one a second to one renderer, in each arrangement: the cost of an update, and the parts
-    /// built. In Glance's arrangement the CPU dropdown's middle overflows, and `ViewThatFits` builds each changed
-    /// part of it twice; the renderer does not draw a scroll view's content, so its drawing is not in the figure.
+    /// built, which are the same in both (views.md §6.11). The renderer does not draw a scroll view's content, so in
+    /// Glance's arrangement the middle's drawing is not in the figure: only its building and laying out are.
     @Test(arguments: Arrangement.allCases)
     func `a dropdown updated once a second, measured`(arrangement: Arrangement) throws {
         for name in ["CPU", "memory"] {
