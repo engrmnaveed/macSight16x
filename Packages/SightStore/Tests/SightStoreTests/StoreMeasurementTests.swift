@@ -8,12 +8,13 @@ import SightCore
 import SightVitals
 import Testing
 
-/// Size on disk and read times.
+/// Size on disk, what a read touches, and read times.
 ///
 /// Every run checks a year's history at a tenth of the budget's scale: 25 series, and the budget scaled to them. The
 /// WAL's cap does not grow with the number of series, so it is counted whole and only the rest is scaled. Every run
-/// also records the read times, held only to a loose second; the ticket's 50 ms is asserted in the full run. The full
-/// year, 250 series through the real pipeline, takes about ten minutes and runs only when asked for:
+/// also checks that the four ranges a chart draws read only their own rows, by SQLite's own plan of each statement,
+/// and times nothing. The times, and the ticket's 50 ms, belong to the full run. The full year, 250 series through the
+/// real pipeline, takes about ten minutes and runs only when asked for:
 ///
 ///     SIGHT_MEASURE=store swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightStore --filter StoreMeasurementTests
@@ -36,7 +37,8 @@ struct StoreMeasurementTests {
         print("MEASURE " + text)
     }
 
-    @Test func `a year of 25 series stays within a tenth of the budget, and the four ranges read fast`() async throws {
+    @Test func `a year of 25 series stays within a tenth of the budget, and the four ranges read only their own rows`(
+    ) async throws {
         let series = 25
         let fixture = try await StoreFixture()
         let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(series), interval: 60)
@@ -50,15 +52,22 @@ struct StoreMeasurementTests {
         try await Self.reportSize(fixture, series: series)
         #expect(Double(size) <= budget, "\(size) bytes for \(series) series")
 
-        let times = try await Self.readTimes(fixture, metric: provider.metrics[0], warmRuns: 5)
-        // The times are recorded, not held to the ticket's 50 ms: a shared CI runner can be many times slower than a
-        // laptop and runs other tests beside this one. The full run asserts 50 ms (`SIGHT_MEASURE=store`). The
-        // one-second guard here only catches a read gone wrong by orders of magnitude, such as a lost index.
-        for (range, time) in times {
-            Self.report("\(range): cold \(time.cold), warm median \(time.warmMedian), warm max \(time.warmMaximum)")
-            #expect(time.cold < .seconds(1), "\(range): cold \(time.cold)")
-            #expect(time.warmMaximum < .seconds(1), "\(range): warm at most \(time.warmMaximum)")
+        // What makes a read slow by orders of magnitude, a lost index or a statement more for every bucket, shows in
+        // the statements and their plans, on a busy machine as on a quiet one. The full run times the reads.
+        for chart in Self.chartRanges {
+            let plans = try await Self.plans(ofReading: provider.metrics[0], over: chart, in: fixture)
+            #expect(plans == Self.expectedPlans(of: chart.resolution), "\(chart.name)")
         }
+    }
+
+    /// The check above must tell a statement that lost its index: SQLite then plans a walk of the whole table, not a
+    /// search of one series. Shown with the unary `+` that keeps SQLite from using the column's index.
+    @Test func `a statement that cannot use its index is planned as a scan`() async throws {
+        let fixture = try await StoreFixture()
+        let lost = StoreSQL.quarters.replacing("series = ?", with: "+series = 1").replacing("?", with: "0")
+        let plans = try await fixture.store.database.pool.read { try Self.plan(of: lost, in: $0) }
+        #expect(plans.first == "SCAN metric_15m")
+        #expect(!plans.contains { Self.expectedPlans(of: .quarterHour).contains($0) })
     }
 
     @Test(.enabled(if: Self.fullRunRequested), .timeLimit(.minutes(60)))
@@ -199,7 +208,20 @@ struct StoreMeasurementTests {
         let name: String
         let length: TimeInterval
         let resolution: HistoryResolution
+
+        /// The range, ending at a date.
+        func range(endingAt end: Date) -> DateInterval {
+            DateInterval(start: end.addingTimeInterval(-length), end: end)
+        }
     }
+
+    /// The four ranges a chart draws.
+    static let chartRanges = [
+        ChartRange(name: "1 h", length: 3600, resolution: .minute),
+        ChartRange(name: "24 h", length: day, resolution: .minute),
+        ChartRange(name: "7 d", length: 7 * day, resolution: .quarterHour),
+        ChartRange(name: "30 d", length: 30 * day, resolution: .quarterHour),
+    ]
 
     struct ReadTime {
         let cold: Duration
@@ -214,17 +236,10 @@ struct StoreMeasurementTests {
         metric: MetricID,
         warmRuns: Int
     ) async throws -> [(String, ReadTime)] {
-        let now = fixture.clock.wall
-        let ranges = [
-            ChartRange(name: "1 h", length: 3600, resolution: .minute),
-            ChartRange(name: "24 h", length: day, resolution: .minute),
-            ChartRange(name: "7 d", length: 7 * day, resolution: .quarterHour),
-            ChartRange(name: "30 d", length: 30 * day, resolution: .quarterHour),
-        ]
         var results: [(String, ReadTime)] = []
-        for chart in ranges {
-            let (name, length, resolution) = (chart.name, chart.length, chart.resolution)
-            let range = DateInterval(start: now.addingTimeInterval(-length), end: now)
+        for chart in chartRanges {
+            let (name, resolution) = (chart.name, chart.resolution)
+            let range = chart.range(endingAt: fixture.clock.wall)
             let cold = try await fixture.reopened()
             let clock = ContinuousClock()
             var history: [MetricID: RecordedHistory] = [:]
@@ -272,5 +287,66 @@ struct StoreMeasurementTests {
             let nanoseconds = units * Double(timebase.numer) / Double(timebase.denom)
             return Usage(cpuSeconds: nanoseconds / 1e9, bytesWritten: info.ri_diskio_byteswritten)
         }
+    }
+}
+
+// MARK: - What a read touches
+
+extension StoreMeasurementTests {
+    /// How SQLite plans each statement of one metric's read, in the order the read makes them: where the jobs had
+    /// reached, the series, its source's gaps, then each table by the key that holds only the rows asked for.
+    static func expectedPlans(of resolution: HistoryResolution) -> [String] {
+        let start = [
+            "SEARCH metric_progress USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH metric_series USING INDEX sqlite_autoindex_metric_series_1 (name=? AND instance_kind=? "
+                + "AND instance_index=? AND instance_text=? AND instance_truncated=?)",
+            "SEARCH metric_gap USING PRIMARY KEY (source=? AND start<?)",
+        ]
+        // The minutes not yet downsampled, which a coarser range ends with too: the series' own, and the recent table's
+        // by time, at most six hours of every series.
+        let minutes = [
+            "SEARCH metric_1m USING PRIMARY KEY (series=? AND start>? AND start<?)",
+            "SEARCH metric_1m_recent USING PRIMARY KEY (start>? AND start<?)",
+        ]
+        return switch resolution {
+        case .minute: start + minutes
+        case .quarterHour: start + ["SEARCH metric_15m USING PRIMARY KEY (series=? AND start>? AND start<?)"] + minutes
+        case .hour: start + ["SEARCH metric_1h USING PRIMARY KEY (series=? AND start>? AND start<?)"] + minutes
+        }
+    }
+
+    /// Reads one metric over a chart's range as `MetricsStore.history(of:in:resolution:)` does, on a connection that
+    /// notes each statement it runs, and gives each statement's plan. The read must find history, and the same as the
+    /// store's own read, so the statements noted are the ones a chart's read makes.
+    static func plans(
+        ofReading metric: MetricID,
+        over chart: ChartRange,
+        in fixture: StoreFixture
+    ) async throws -> [String] {
+        let range = chart.range(endingAt: fixture.clock.wall)
+        let (history, plans) = try await fixture.store.database.pool.read { connection in
+            var statements: [String] = []
+            connection.trace { event in
+                if case let .statement(statement) = event {
+                    statements.append(statement.expandedSQL)
+                }
+            }
+            defer { connection.trace() }
+            let reached = try HistoryReader.reached(in: connection)
+            let grid = HistoryReader.grid(for: range, resolution: chart.resolution, skew: reached.skew)
+            let history = try HistoryReader.history(of: metric, grid: grid, reached: reached, in: connection)
+            connection.trace()
+            return try (history, statements.flatMap { try plan(of: $0, in: connection) })
+        }
+        let stored = try await fixture.store.history(of: [metric], in: range, resolution: chart.resolution)
+        #expect(stored[metric] == history, "\(chart.name): the read noted is the store's own")
+        #expect(history.buckets.contains { $0.summary != nil }, "\(chart.name): there is history to read")
+        return plans
+    }
+
+    /// SQLite's plan of a statement with its values in place (`EXPLAIN QUERY PLAN`): a line for each table it reads,
+    /// a `SEARCH` with the columns it seeks by or a `SCAN` of the whole, and one for each sort it needs.
+    static func plan(of statement: String, in connection: Database) throws -> [String] {
+        try Row.fetchAll(connection, sql: "EXPLAIN QUERY PLAN " + statement).map { $0["detail"] }
     }
 }
