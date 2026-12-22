@@ -40,13 +40,14 @@ struct ReportFacts: Sendable, Equatable {
 /// does not know (`FlowTimeIdentification`), and once for `recordNewFlow`: counts and histograms held inline, one
 /// insertion in the fixed flow table, one record into the fixed batch and, for a flow to the lab's port, one row of a
 /// fixed table. A data callback takes it once, in a data mode (`recordData`): one lookup in the table, and counts; for
-/// the first outbound chunk of a flow the first-bytes mode watched, the reading of three of its bytes (`FirstChunk`).
-/// A close report takes it once: counts, one removal from the table and, for a flow to the lab's port, one row found
-/// among at most 32. Nothing here allocates after `init`, makes a system call, does I/O or waits. Off the hot path, the
-/// background reader takes it to swap the queue and to cache each answer it confirmed, the pass once a second to swap
-/// the batch and the queue, and a snapshot to copy its fixed fields (`HotCounts`), which allocates nothing: the
-/// snapshot's arrays (of the histograms, the counts by bucket, the first-bytes and DNS records, the lab's rows) are
-/// built from that copy after the lock is let go (`FilterSnapshot.fill`).
+/// the first outbound chunk of a flow the first-bytes mode watched, a copy of its first five bytes (`ChunkHead`) and
+/// the reading of three of them (`FirstChunk`). A close report takes it once: counts, one removal from the table and,
+/// for a flow to the lab's port, one row found among at most 32. Nothing here allocates after `init`, makes a system
+/// call, does I/O or waits. Off the hot path, the background reader takes it to swap the queue and to cache each answer
+/// it confirmed, the pass once a second to swap the batch and the queue, and a snapshot to copy its fixed fields
+/// (`HotCounts`), which allocates nothing: the snapshot's arrays (of the histograms, the counts by bucket, the
+/// first-bytes and DNS records, the lab's rows) are built from that copy after the lock is let go
+/// (`FilterSnapshot.fill`).
 struct FilterState: Sendable {
     var flows = FlowCounters()
     var reports = ReportCounters()
@@ -166,12 +167,13 @@ struct FilterState: Sendable {
     /// flow time come from the table; a flow the table does not hold has its chunk counted in the totals alone, and the
     /// rest of it allowed. `began` is when the callback began, on `uptimeNanoseconds()`.
     ///
-    /// `firstBytes` reads the chunk (`FirstChunk.of`). It is called at most once, and only for the first outbound chunk
-    /// of a flow the first-bytes mode watched, which is then counted and answered by allowing the rest of the flow. For
-    /// any other chunk, a DNS flow's included, no byte is read: only its length is counted.
+    /// `firstBytes` reads the chunk (`DataCallbacks.record` gives it: the chunk's head, then `FirstChunk.of`). It is
+    /// called at most once, and only for the first outbound chunk of a flow the first-bytes mode watched, which is then
+    /// counted and answered by allowing the rest of the flow. For any other chunk, a DNS flow's included, no byte is
+    /// read: only its length is counted.
     ///
-    /// Bounded work: one lookup in the table, counts and the histograms, and at most the reading of three bytes.
-    /// Nothing allocates.
+    /// Bounded work: one lookup in the table, counts and the histograms, and at most the copy of five bytes and the
+    /// reading of three. Nothing allocates.
     mutating func recordData( // swiftlint:disable:this function_parameter_count
         _ callback: DataCallback,
         key: FlowKey,

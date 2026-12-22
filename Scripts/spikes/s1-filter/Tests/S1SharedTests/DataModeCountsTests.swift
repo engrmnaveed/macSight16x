@@ -7,6 +7,7 @@ import Testing
 /// What sits between a data callback and its answer for the first-bytes mode and the DNS counts (piece E2): a chunk's
 /// bytes are read only for the first outbound chunk of a flow the first-bytes mode watched, once, and that chunk is
 /// answered by allowing the rest of the flow; a DNS flow's chunks are counted by length, and no byte of them is read.
+/// Every test here drives `DataCallbacks.record`, the lines the provider's data callbacks run.
 struct DataModeCountsTests {
     static let first = ModeInForce(mode: .firstBytes, scope: .allFlows)
     static let both = ModeInForce(mode: .both256KiB, scope: .allFlows)
@@ -19,22 +20,11 @@ struct DataModeCountsTests {
         return flow
     }
 
-    /// A filter state, and how often the chunks given to it were read.
-    struct Recorder {
-        var state = FilterState(tableBits: 8, batchCapacity: 8)
-        var reads = 0
-
-        /// Records a chunk as a data callback does, counting a reading of its bytes.
-        mutating func record(_ callback: DataCallback, key: FlowKey, chunk: Data, mode: ModeInForce) -> DataStep {
-            var read = 0
-            let began = uptimeNanoseconds()
-            let step = state.recordData(callback, key: key, shown: chunk.count, mode: mode, began: began) {
-                read += 1
-                return FirstChunk.of(chunk)
-            }
-            reads += read
-            return step
-        }
+    /// A TCP flow to the lab's port, as `s1-lab` makes it, whose app the flow-time cache knew as Safari.
+    static func labFlow(_ key: FlowKey) -> NewFlow {
+        var flow = tlsFlow(key)
+        flow.port = .lab
+        return flow
     }
 
     /// A flow to a port of a class, with the bucket the flow-time cache gave it.
@@ -45,11 +35,11 @@ struct DataModeCountsTests {
     }
 
     @Test func `the first outbound chunk of a flow watched for it is read once, counted, and the rest allowed`() {
-        var recorder = Recorder()
+        let recorder = DataCallbackHarness()
         let key = FlowKey(high: 1, low: 1)
         let plan = WatchRule.verdict(for: Self.tlsFlow(key), in: Self.first)
         #expect(plan == .watchData(.firstOutboundChunk(.kib16)))
-        recorder.state.recordNewFlow(Self.tlsFlow(key), began: 0, watched: .firstOutboundChunk(.kib16))
+        recorder.recordNewFlow(Self.tlsFlow(key), watched: .firstOutboundChunk(.kib16))
         let step = recorder.record(.outbound, key: key, chunk: Self.hello, mode: Self.first)
         #expect(step == .allowRest)
         #expect(recorder.reads == 1)
@@ -78,14 +68,14 @@ struct DataModeCountsTests {
             let mode = ModeInForce(mode: .firstBytes, scope: scope)
             for port in PortClass.allCases {
                 for transport in Transport.allCases {
-                    var recorder = Recorder()
+                    let recorder = DataCallbackHarness()
                     var flow = Samples.flow(key: FlowKey(high: 7, low: 7), transport: transport, port: port)
                     flow.identity = FlowIdentity(app: .cached(PathClass(bucket: .other)))
                     var plan: PeekPlan?
                     if case let .watchData(watched) = WatchRule.verdict(for: flow, in: mode) {
                         plan = watched
                     }
-                    recorder.state.recordNewFlow(flow, began: 0, watched: plan)
+                    recorder.recordNewFlow(flow, watched: plan)
                     let step = recorder.record(.outbound, key: flow.key, chunk: request, mode: mode)
                     let again = recorder.record(.outbound, key: flow.key, chunk: request, mode: mode)
                     let lab = port == .lab && transport == .tcp
@@ -107,9 +97,9 @@ struct DataModeCountsTests {
     @Test func `a flow's first chunk is let go whatever mode is in force when it comes`() {
         for mode in DataMode.allCases {
             for scope in DataScope.allCases {
-                var recorder = Recorder()
+                let recorder = DataCallbackHarness()
                 let key = FlowKey(high: 2, low: 2)
-                recorder.state.recordNewFlow(Self.tlsFlow(key), began: 0, watched: .firstOutboundChunk(.kib16))
+                recorder.recordNewFlow(Self.tlsFlow(key), watched: .firstOutboundChunk(.kib16))
                 let inForce = ModeInForce(mode: mode, scope: scope)
                 let step = recorder.record(.outbound, key: key, chunk: Self.hello, mode: inForce)
                 #expect(step == .allowRest, "\(mode) \(scope)")
@@ -123,9 +113,9 @@ struct DataModeCountsTests {
         for plan in plans {
             for port in PortClass.allCases {
                 for mode in DataMode.allCases {
-                    var recorder = Recorder()
+                    let recorder = DataCallbackHarness()
                     let key = FlowKey(high: 3, low: 3)
-                    recorder.state.recordNewFlow(Samples.flow(key: key, port: port), began: 0, watched: plan)
+                    recorder.recordNewFlow(Samples.flow(key: key, port: port), watched: plan)
                     let inForce = ModeInForce(mode: mode, scope: .allFlows)
                     for callback in DataCallback.allCases {
                         let chunk = callback == .inbound || callback == .outbound ? Self.hello : Data()
@@ -137,24 +127,38 @@ struct DataModeCountsTests {
             }
         }
         // Nor of a flow the table does not hold.
-        var recorder = Recorder()
+        let recorder = DataCallbackHarness()
         _ = recorder.record(.outbound, key: FlowKey(high: 9, low: 9), chunk: Self.hello, mode: Self.first)
         #expect(recorder.reads == 0)
     }
 
-    @Test func `a flow watched for its first chunk shows no inbound chunk read, and its first counts once`() {
-        var recorder = Recorder()
+    /// The two kinds of flow the first-bytes mode takes: to port 443, and to the lab's port, where the mode is tried
+    /// first.
+    @Test(arguments: [PortClass.https, .lab], DataScope.allCases)
+    func `a flow watched for its first chunk shows no inbound chunk read, and its first counts once`(
+        port: PortClass, scope: DataScope
+    ) {
+        let recorder = DataCallbackHarness()
         let key = FlowKey(high: 4, low: 4)
-        recorder.state.recordNewFlow(Self.tlsFlow(key), began: 0, watched: .firstOutboundChunk(.kib16))
-        // The plan watches no inbound data, but were a chunk shown, it is not read and the rest is let go.
-        let back = recorder.record(.inbound, key: key, chunk: Self.hello, mode: Self.first)
+        let mode = ModeInForce(mode: .firstBytes, scope: scope)
+        let flow = port == .lab ? Self.labFlow(key) : Self.tlsFlow(key)
+        #expect(flow.port == port)
+        recorder.recordNewFlow(flow, watched: .firstOutboundChunk(.kib16))
+        // The plan watches no inbound data, but were a chunk shown, before the first outbound chunk or after it, it is
+        // not read and the rest is let go.
+        let back = recorder.record(.inbound, key: key, chunk: Self.hello, mode: mode)
         #expect(back == .allowRest)
         #expect(recorder.reads == 0)
-        _ = recorder.record(.outbound, key: key, chunk: Self.hello, mode: Self.first)
+        _ = recorder.record(.outbound, key: key, chunk: Self.hello, mode: mode)
+        #expect(recorder.reads == 1)
+        let later = recorder.record(.inbound, key: key, chunk: Self.hello, mode: mode)
+        #expect(later == .allowRest)
         #expect(recorder.reads == 1)
         // The table's mark is taken: the flow's entry is kept for its close, without the mark.
         #expect(recorder.state.tableStats.entries == 1)
-        recorder.state.recordReport(ReportFacts(event: .flowClosed, action: .allow, key: key, bytesIn: 1, bytesOut: 9))
+        recorder.change {
+            $0.recordReport(ReportFacts(event: .flowClosed, action: .allow, key: key, bytesIn: 1, bytesOut: 9))
+        }
         #expect(recorder.state.reports.closedMatched == 1)
     }
 
@@ -181,7 +185,7 @@ struct DataModeCountsTests {
     }
 
     @Test func `the inbound chunks of flows to port 53 and 853 are counted by bucket and length, no byte read`() {
-        var recorder = Recorder()
+        let recorder = DataCallbackHarness()
         let resolver = TokenFacts(pid: 50, pidVersion: 1)
         let flows = [
             Made(key: FlowKey(high: 1, low: 0), port: .dns, bucket: .mDNSResponder),
@@ -192,7 +196,7 @@ struct DataModeCountsTests {
         for flow in flows {
             var made = Samples.flow(key: flow.key, transport: .udp, app: .present(resolver), port: flow.port)
             made.identity = FlowIdentity(app: flow.bucket.map { .cached(PathClass(bucket: $0)) } ?? .queued)
-            recorder.state.recordNewFlow(made, began: 0, watched: .both(.kib256))
+            recorder.recordNewFlow(made, watched: .both(.kib256))
         }
         for (index, flow) in flows.enumerated() {
             let chunk = Data(count: 100 + index)
@@ -213,7 +217,7 @@ struct DataModeCountsTests {
         #expect(report.count == PathBucket.allCases.count + 1)
         #expect(report.reduce(0) { $0 + $1.dnsCalls + $1.dnsOverTLSCalls } == 3)
         #expect(report.reduce(0) { $0 + $1.dnsBytes + $1.dnsOverTLSBytes } == 303)
-        recorder.state.resetCounters()
+        recorder.change { $0.resetCounters() }
         #expect(recorder.state.dnsInbound.report.allSatisfy { $0 == DNSInboundRecord() })
         let empty = FirstBytesRecord(chunkLength: .zero, recordLength: .zero)
         #expect(recorder.state.firstChunks.report.allSatisfy { $0 == empty })

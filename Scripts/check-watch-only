@@ -334,16 +334,17 @@ AUDITED = {
         "protocol's version only",
     ),
     "Filter/FilterCore.swift": (
-        "6ef1d751d3b9c5d2f726b63de5949f92ad3e1b3a90f86a7dee205bfbf7a52df5",
+        "8285338b9388cacf0228d8254933fac3239393a285a10e242f3c7fe12c117ff1",
         "the filter's state behind its five locks, the data mode in memory only and ended at a start and a stop, the "
-        "work off the hot path (the reader's timer, the pass once a second, snapshots), and what the start learned",
+        "work off the hot path (the reader's timer, the pass once a second, snapshots), and what the start learned; "
+        "gives the data callbacks' body its two locks and the filter's own first-chunk reader",
     ),
     "Filter/FilterDataProvider.swift": (
-        "46f194b7a245f17212f03164db3a056161aa1b60abe1d73c5f1b941928e902e6",
+        "6d668967b7860d00aa55b603150b6252f9c53f1b253ca15977b5d1e1e14234c5",
         "the provider: applies the rules at start and again at the host's request, lets every new flow go with a "
         "report at its close (allowed, or in a data mode watched through the one helper), and has the data callbacks "
-        "count each chunk by its length and answer through the helper alone; it hands the chunk to the state, which "
-        "reads bytes 0, 3 and 4 of a flow's first outbound chunk in the first-bytes mode and no other byte",
+        "count each chunk by its length and answer through the helper alone; it hands the chunk to the callbacks' "
+        "body (Shared/DataCallbacks.swift) and reads no byte of it itself",
     ),
     "Filter/FilterRules.swift": (
         "903bac63405c42d3d0f42c22a89564ab25bc613c23d48a9155a4b6747d6709ae",
@@ -386,6 +387,13 @@ AUDITED = {
         "a6f90c3f4ef5b4a4892529dc92a9e7b94324959a1a993586ce0d9307f030fc0f",
         "the inbound chunks and bytes of the flows to port 53 and 853, by bucket, held inline; no byte of them read",
     ),
+    "Shared/DataCallbacks.swift": (
+        "a8c1ca816354e83f1769f04fd75c96370e8837d43e820c347540f839569a017a",
+        "the data callbacks' body: the mode in force read, then the chunk counted by its length and answered under the "
+        "state's lock; copies a chunk's length and its first five bytes, or as many as it has, with bounds-checked "
+        "Data indexing, and hands that head alone to the reader, once, for a flow's first outbound chunk in the "
+        "first-bytes mode; the reader is the first-bytes reading, or a test's own",
+    ),
     "Shared/FilterSnapshot.swift": (
         "27fb141a4ba2423ebd6ea9684360e482978bcdbadf2f7249597398f32d37f11d",
         "the report the filter hands the host: numbers and fixed cases copied from its state, the hot path's through a "
@@ -393,15 +401,17 @@ AUDITED = {
         "bucket's program names, within their limits",
     ),
     "Shared/FilterState.swift": (
-        "203d5f099ae4eefcce8b8c4698114031bab06982caee425a74be4f71a5352838",
+        "16d17804aad787dd668868b58faab477c0fddac497cefb13abe4c17dc9329003",
         "the state behind the lock the hot path takes: the counts, the flow table, the flow-time cache and queue, the "
         "data callbacks' counts by length, port class and bucket, the first-bytes, DNS and lab-row counts, and the one "
-        "call that reads a chunk's bytes, for a flow's first outbound chunk in the first-bytes mode, once",
+        "call that reads a chunk's first bytes, for a flow's first outbound chunk in the first-bytes mode, once; it is "
+        "given a chunk's length and never the chunk",
     ),
     "Shared/FirstChunk.swift": (
-        "1e5a55a33264cc219d723fdbfeebcaab160eea8ee2f719b7b86cfb3c43a09d4b",
-        "the first-bytes reading: byte 0 of a chunk and, behind 0x16, bytes 3 and 4, with bounds-checked Data indexing "
-        "after the length is checked and no byte past 4; a fixed histogram of lengths, and the counts by bucket",
+        "50baa1b82ca75733a5699d522f0e1f29c4513749443908c669932292713860fe",
+        "the first-bytes reading, from a chunk's head (its length and a copy of its first five bytes) and never the "
+        "chunk: byte 0 and, behind 0x16 and once the length is checked, bytes 3 and 4; a fixed histogram of lengths, "
+        "and the counts by bucket",
     ),
     "Shared/FlowBatch.swift": (
         "6d0e4a3c6b691c98f6f41bda23fb085c931f702a2ff4f33caf95f7e8f8a57e6e",

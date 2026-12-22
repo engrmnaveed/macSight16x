@@ -144,11 +144,12 @@ final class FilterDataProvider: NEFilterDataProvider {
     }
 
     // The data callbacks, called only for the flows a data mode watched. Each takes the flow's identifier and hands the
-    // chunk on: under the `state` lock, one lookup in the flow table and counts, with the answer of the mode in force
-    // (`FilterState.recordData`). A chunk is counted by its length; its bytes are read only when it is the first
-    // outbound chunk of a flow the first-bytes mode watched, and then only bytes 0, 3 and 4 (`FirstChunk.of`). Every
-    // verdict comes from the one helper, `DataVerdicts`, which is given the chunk's length and never the chunk: every
-    // byte shown passed with the next asked for, or the rest of the flow allowed.
+    // chunk on (`DataCallbacks.record`): under the `state` lock, one lookup in the flow table and counts, with the
+    // answer of the mode in force. A chunk is counted by its length; its bytes are read only when it is the first
+    // outbound chunk of a flow the first-bytes mode watched, and then only its first five (`ChunkHead`), of which the
+    // reading looks at bytes 0, 3 and 4 (`FirstChunk.of`). Every verdict comes from the one helper, `DataVerdicts`,
+    // which is given the chunk's length and never the chunk: every byte shown passed with the next asked for, or the
+    // rest of the flow allowed.
 
     override func handleInboundData(
         from flow: NEFilterFlow, readBytesStartOffset _: Int, readBytes: Data

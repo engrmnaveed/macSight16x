@@ -4,8 +4,8 @@ import Foundation
 @testable import S1Shared
 import Testing
 
-/// The first-bytes mode's reading of a chunk (piece E2): byte 0, and bytes 3 and 4 only behind it; never a byte past 4;
-/// no chunk of any length or content traps. And the fixed histogram of lengths it counts into.
+/// The first-bytes mode's reading of a chunk (piece E2), from its head: byte 0, and bytes 3 and 4 only behind it; never
+/// a byte past 4; no chunk of any length or content traps. And the fixed histogram of lengths it counts into.
 struct FirstChunkTests {
     /// A TLS handshake record's header: type 0x16, version 3.1, then the record's length.
     static func header(length: Int) -> [UInt8] {
@@ -108,7 +108,7 @@ struct FirstChunkTests {
         }
     }
 
-    @Test func `bytes 1 and 2 are not read, and bytes 3 and 4 only behind a handshake's byte 0`() {
+    @Test func `bytes 1 and 2 change nothing, and bytes 3 and 4 only behind a handshake's byte 0`() {
         // Each byte but 0, 3 and 4 changed leaves the facts as they were.
         let base = Self.header(length: 9) + [UInt8](repeating: 0, count: 9)
         let facts = FirstChunk.of(Data(base))
