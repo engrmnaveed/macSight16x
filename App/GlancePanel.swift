@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import SightPresentation
 import SightUI
 
 /// The window Glance opens in: a borderless, non-activating panel under the menu bar item (docs/engineering/views.md
@@ -12,8 +13,11 @@ import SightUI
 /// animates. It only reports what happens to it; `GlanceController` decides.
 @MainActor
 final class GlancePanel: NSPanel {
-    /// Escape while the panel is key.
+    /// Escape while the panel is key, once for each press of the key.
     var onEscape: (() -> Void)?
+
+    /// Which offers of Escape are a new press: in a dropdown one press goes back, and must not close Glance as well.
+    private var escapes = EscapePresses()
 
     /// The panel stopped being the key window: `true` when the click that took key was on the menu bar item.
     var onLostKey: ((_ duringItemClick: Bool) -> Void)?
@@ -57,7 +61,8 @@ final class GlancePanel: NSPanel {
     }
 
     override func cancelOperation(_: Any?) {
-        onEscape?()
+        let event = NSApplication.shared.currentEvent
+        reportEscape(event?.type == .keyDown ? event : nil)
     }
 
     /// Escape reaches the panel here when nothing inside it took the key.
@@ -65,10 +70,16 @@ final class GlancePanel: NSPanel {
         if event.charactersIgnoringModifiers == "\u{1B}",
            event.modifierFlags.isDisjoint(with: .deviceIndependentFlagsMask)
         {
-            onEscape?()
+            reportEscape(event)
         } else {
             super.keyDown(with: event)
         }
+    }
+
+    /// Reports Escape, given the key press behind it, or `nil` when an assistive app asked the panel to cancel.
+    private func reportEscape(_ keyPress: NSEvent?) {
+        guard escapes.isNew(at: keyPress?.timestamp, isRepeat: keyPress?.isARepeat ?? false) else { return }
+        onEscape?()
     }
 
     /// Command-Q quits while the panel is key, though the app is not the active one (a lead's ruling on M1-10). The
