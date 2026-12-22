@@ -32,18 +32,19 @@
 #                       on the way to them, and the sets of files fixed; by the project's rule a pin is updated only
 #                       in a reviewed change, which the check cannot tell; tripwires for the names of anything but
 #                       listening in every file and the tests, and rules of their own for the host, the lab tool, the
-#                       configuration files and the build script's tests; not a proof; run, like the proof, in
-#                       Python's isolated mode), the proof (Scripts/spikes/s6-es/prove-guard, which generates the
-#                       project into a temporary folder with XcodeGen and only type-checks: the project is the one
-#                       pinned, the client's sources are exactly the pinned ones, its guard stops a build made without
-#                       the notify-only condition, the generator holds, and each of a set of forbidden edits compiles or
+#                       configuration files and the two test scripts; not a proof; run, like the proof, in Python's
+#                       isolated mode), the proof (Scripts/spikes/s6-es/prove-guard, which generates the project into a
+#                       temporary folder with XcodeGen and only type-checks: the project is the one pinned, the
+#                       client's sources are exactly the pinned ones, its guard stops a build made without the
+#                       notify-only condition, the generator holds, and each of a set of forbidden edits compiles or
 #                       generates and is refused; it checks the spike first), the tests of the build script
 #                       (Scripts/spikes/s6-es/test-build, with stand-in tools; the build script itself is run by
-#                       hand), and the spike's tests (swift test in Scripts/spikes/s6-es; no Endpoint Security client
-#                       is made, built, signed or loaded). The proof and both sets of tests run only once the check has
-#                       passed; the proof refuses a line of this script that names the spike outside that branch, or
-#                       its build script anywhere, and the rest (a path in a variable, a glob, a sourced script) rests
-#                       on review of this script.
+#                       hand), the tests of the host, the lab tool and the runbook (Scripts/spikes/s6-es/test-lab,
+#                       which starts neither the host nor the lab tool), and the spike's tests (swift test in
+#                       Scripts/spikes/s6-es; no Endpoint Security client is made, built, signed or loaded). The proof
+#                       and all three sets of tests run only once the check has passed; the proof refuses a line of
+#                       this script that names the spike outside that branch, or its build script anywhere, and the
+#                       rest (a path in a variable, a glob, a sourced script) rests on review of this script.
 #  10. data file digests swift Scripts/check-digests.swift
 #  11. design tokens    Scripts/gen-tokens --check
 #  12. generate         xcodegen generate
@@ -195,6 +196,12 @@ if python3 -I Scripts/check-notify-only; then
     python3 -I Scripts/spikes/s6-es/test-build >"$s6_build_log" 2>&1 && echo "s6-es: the build script's tests passed." || {
         grep -E '^FAIL' "$s6_build_log" || tail -n 20 "$s6_build_log"
         fail "notify-only: the tests of the spike's build script (full log: $s6_build_log)"
+    }
+    # The same form, for the same reason.
+    s6_lab_log="$log_dir/s6-test-lab.log"
+    python3 -I Scripts/spikes/s6-es/test-lab >"$s6_lab_log" 2>&1 && echo "s6-es: the tests of the host, the lab tool and the runbook passed." || {
+        grep -E -A 40 '^FAIL' "$s6_lab_log" || tail -n 20 "$s6_lab_log"
+        fail "notify-only: the tests of the spike's host, lab tool and runbook (full log: $s6_lab_log)"
     }
     s6_test_log="$log_dir/s6-tests.log"
     if swift test --package-path Scripts/spikes/s6-es >"$s6_test_log" 2>&1; then

@@ -17,10 +17,10 @@ unless it starts with `#!/usr/bin/env -S python3 -I`.
 The proofs, in order:
 
   0. No script runs with a file planted beside it: a copy of the check, of this script and of each of the spike's
-     other Python scripts that stands (build, test-build, test-lab, from part 3b and 3c), with a hashlib.py and a
-     tempfile.py beside it that end Python with status 97 when imported, is run as Scripts/check runs it
-     (`python3 -I`) and by its first line, and must not end with 97; run without -I, the same copy must (so that the
-     plant is shown to work), but for the build script, which must then refuse to start before it imports anything.
+     other Python scripts that stands (build, test-build, test-lab), with a hashlib.py and a tempfile.py beside it
+     that end Python with status 97 when imported, is run as Scripts/check runs it (`python3 -I`) and by its first
+     line, and must not end with 97; run without -I, the same copy must (so that the plant is shown to work), but for
+     the build script, which must then refuse to start before it imports anything.
      Each must start with `#!/usr/bin/env -S python3 -I`, which is read before anything is run: a script that does not
      is refused and never run. Scripts/check runs the check, this script and each test script that stands; every line of
      Scripts/check that runs one runs it with `python3 -I`, and every line of code in Scripts/check that holds the
@@ -152,7 +152,7 @@ LOCAL_FILES = {
                                      "SIGHT_LOCAL_TEAM = EXAMPLETM1\n",
     "Config/S6Signing.local.xcconfig": "SIGHT_ES_PROFILE = Example profile\nDEVELOPMENT_TEAM = EXAMPLETM2\n",
 }
-# The spike's other Python scripts, from parts 3b and 3c, which proof 0 holds to isolated mode once they stand.
+# The spike's other Python scripts, which proof 0 holds to isolated mode where they stand.
 OTHER_SCRIPTS = ("build", "test-build", "test-lab")
 # The ones of these that Scripts/check may not name (runner_problems): the build script is run by hand, and runs this
 # proof on its own copy of the spike (test-build holds it to that). It refuses to start out of isolated mode, in these
@@ -789,6 +789,8 @@ def nothing_unchecked_runs(scratch):
             for relative, (old, new) in changes.items():
                 apply(spike, relative, old, new)
             for relative, text in files.items():
+                # The copy's own file of that name goes first, so that "x" writes a new one in its place.
+                os.remove(os.path.join(spike, relative))
                 with open(os.path.join(spike, relative), "x", encoding="utf-8") as handle:
                     handle.write(text)
                 os.chmod(os.path.join(spike, relative), 0o755)
