@@ -46,7 +46,12 @@ extension SessionEngine {
         if reopeningWaits {
             // The new stream's first event after the opening: observing had resumed by its moment.
             guard let resumed = Self.resumedBy(event) else { return }
+            let before = moment
             finishReopening(after: reason, resumedAt: resumed)
+            if case .gap = event {
+                // A gap closes the moment before it, never the one it ends at: an event of that very moment may come.
+                moment = before
+            }
             apply(event)
             return
         }
