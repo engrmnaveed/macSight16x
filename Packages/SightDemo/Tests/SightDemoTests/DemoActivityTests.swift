@@ -89,7 +89,7 @@ struct DemoActivityTests {
                 tools.insert(name.untrusted)
             }
         }
-        #expect(tools == ["npx", "curl"])
+        #expect(tools == ["git", "npm", "psql", "curl", "npx"])
     }
 
     @Test func `agents the registry lists are named by its entries, and every other actor as observed`() throws {

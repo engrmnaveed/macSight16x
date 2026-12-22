@@ -114,7 +114,7 @@ struct SampleDayBuilder {
         let record = ObservedConnection(
             id: ConnectionID(rawValue: DemoIdentifier.uuid(.connection, index)),
             source: .demo,
-            process: .known(key(row.process)),
+            process: .known(key(row.process(at: position))),
             transport: .tcp,
             local: .known(Endpoint(address: local, port: UInt16(clamping: 49152 + index))),
             remote: .known(row.remote),

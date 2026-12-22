@@ -126,13 +126,53 @@ struct SampleDayCommandsTests {
         #expect(zip(session, session.dropFirst()).allSatisfy { $0.firstSeen < $1.firstSeen })
     }
 
-    @Test func `only npx and the held curl made connections, as before the commands joined the day`() throws {
+    /// Each connection a command made, with the command, in the order they started.
+    static func connected() throws -> [(command: ObservedProcess, connection: ObservedConnection)] {
         let commands = try Dictionary(uniqueKeysWithValues: Self.commands().map { ($0.key, $0) })
-        let connected = Self.scenario.connections.compactMap { connection -> ObservedProcess? in
-            guard case let .known(key) = connection.process else { return nil }
-            return commands[key]
+        return scenario.connections.compactMap { connection in
+            guard case let .known(key) = connection.process, let command = commands[key] else { return nil }
+            return (command, connection)
+        }.sorted { $0.connection.firstSeen < $1.connection.firstSeen }
+    }
+
+    /// B8's commands reached what it says they did, but for pytest, which reached nothing, and the held curl is B7's.
+    /// No other command did.
+    @Test func `the commands that made connections are B8's and the held curl, each to one service`() throws {
+        let connected = try Dictionary(grouping: Self.connected(), by: \.command.key.pid)
+        let services = try connected.mapValues { made in
+            let reached = Set(made.map { Self.scenario.destination(of: $0.connection.id)?.service })
+            try #require(reached.count == 1)
+            return "\(Self.name(made[0].command)) \(reached.first.flatMap(\.self) ?? "not named"), \(made.count)"
         }
-        #expect(connected.map(\.key.pid) == [48020, 48213])
-        #expect(connected.map(Self.name) == ["npx", "curl"])
+        #expect(services == [
+            47104: "git GitHub, 1",
+            47126: "npm npm, 41",
+            47160: "psql Postgres on this Mac, 1",
+            47252: "curl Acme staging, 1",
+            48020: "npx Toolchain telemetry, 1",
+            48213: "curl not named, 1",
+        ])
+    }
+
+    @Test func `a command's connections start after it does and end by the time it ends`() throws {
+        for (command, connection) in try Self.connected() {
+            let (started, ended) = try (connection.firstSeen, #require(connection.end?.time))
+            #expect(started >= command.firstSeen, "\(Self.name(command))")
+            #expect(try ended <= #require(command.exit?.time), "\(Self.name(command))")
+        }
+    }
+
+    /// Claude Code's own process makes no connection to a command's service at the second the command starts, which
+    /// would read as the command's, seen and given to the wrong program.
+    @Test func `no connection of Claude Code's own starts as one of B8's commands does`() throws {
+        let root = try Self.root()
+        let own = Self.scenario.connections.filter { $0.process == .known(root.key) }
+        for command in try Self.connected().map(\.command) {
+            let service = Self.scenario.connections.first { $0.process == .known(command.key) }
+                .flatMap { Self.scenario.destination(of: $0.id)?.id }
+            let same = own.filter { $0.firstSeen == command.firstSeen }
+                .compactMap { Self.scenario.destination(of: $0.id)?.id }
+            #expect(!same.contains { $0 == service }, "\(Self.name(command))")
+        }
     }
 }

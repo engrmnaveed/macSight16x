@@ -7,7 +7,8 @@ import SightNet
 /// last one is still open at 10:02. `policy` is what the policy did with each of them, and with
 /// `isFirstContact` the run's first connection is the first time Sight saw its actor, or any actor on the
 /// Mac, contact the host's service. With `isSampled`, the timeline reads the run as the sampling provider sees
-/// it, which counts no bytes, so such a run carries none (`DemoActivity`).
+/// it, which counts no bytes, so such a run carries none (`DemoActivity`). `command` gives the run's first
+/// connections to a command its process ran.
 struct TrafficRow {
     let process: SampleProcess
     let service: SampleService
@@ -24,6 +25,20 @@ struct TrafficRow {
     var policy = SamplePolicy.passed
     var isFirstContact = false
     var isSampled = false
+    var command: Command?
+
+    /// The connections of a run that a command made: the first `count` of them, by the first command of `tool`, the one
+    /// the session's frame shows (B8). The rest of the run is its process's own.
+    struct Command {
+        let tool: SampleTool
+        var count = 1
+    }
+
+    /// The process that made one of the run's connections, by its place in the run.
+    func process(at position: Int) -> SampleProcess {
+        guard let command, position < command.count else { return process }
+        return SampleDay.firstRun(of: command.tool) ?? process
+    }
 }
 
 extension SampleDay {
@@ -85,10 +100,11 @@ extension SampleDay {
             staysOpen: true
         ),
         // Its work with GitHub, every 4, 7 and 12 minutes: none of it within a minute of the 09:31 upload, so the
-        // upload is a line of its own.
+        // upload is a line of its own. The first is the git of 09:13's.
         TrafficRow(
             process: .claudeCode, service: .github, host: "github.com", remote: Remote.githubWeb,
-            first: at(9, 13), last: at(9, 57), count: 12, sent: 20000, received: 4_000_000
+            first: at(9, 13), last: at(9, 57), count: 12, sent: 20000, received: 4_000_000,
+            command: .init(tool: .git)
         ),
         TrafficRow(
             process: .claudeCode, service: .github, host: "api.github.com", remote: Remote.githubAPI,
@@ -104,19 +120,24 @@ extension SampleDay {
             process: .claudeCode, service: .github, host: "github.com", remote: Remote.githubWeb,
             first: at(9, 31, 18), sent: 2_060_000, received: 60000, length: 8
         ),
-        // "09:14 Claude Code downloaded 38 MB from npm."
+        // "09:14 Claude Code downloaded 38 MB from npm.": all of it by the npm of 09:14, which runs for 29 seconds, so
+        // the last connection ends as it does.
         TrafficRow(
             process: .claudeCode, service: .npm, host: "registry.npmjs.org", remote: Remote.npm,
-            first: at(9, 14), last: at(9, 14, 29), count: 41, sent: 120_000, received: 38_000_000, length: 1
+            first: at(9, 14), last: at(9, 14, 28), count: 41, sent: 120_000, received: 38_000_000, length: 1,
+            command: .init(tool: .npm, count: 41)
         ),
+        // The first is the psql of 09:16's.
         TrafficRow(
             process: .claudeCode, service: .postgres, host: nil, remote: Remote.postgres,
-            first: at(9, 16), last: at(9, 58), count: 9, sent: 12000, received: 96000, length: 1
+            first: at(9, 16), last: at(9, 58), count: 9, sent: 12000, received: 96000, length: 1,
+            command: .init(tool: .psql)
         ),
+        // The first is the curl of 09:18's.
         TrafficRow(
             process: .claudeCode, service: .acmeStaging, host: "staging.acme-api.example",
             remote: Remote.acmeStaging, first: at(9, 18), last: at(9, 57), count: 12, sent: 180_000,
-            received: 520_000
+            received: 520_000, command: .init(tool: .curl)
         ),
         TrafficRow(
             process: .claudeCode, service: .pypi, host: "pypi.org", remote: Remote.pypi,
