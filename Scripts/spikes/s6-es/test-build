@@ -51,6 +51,7 @@ import json
 import os
 import plistlib
 import pty
+import re
 import select
 import shutil
 import signal
@@ -227,8 +228,9 @@ sys.stderr.flush()
 OWN = {"check": os.path.join(COPY, "Scripts", "check-notify-only"), "proof": os.path.join(SPIKE, "prove-guard")}
 if ROLE in OWN and (fact["script"] != OWN[ROLE] or arguments or not sys.flags.isolated):
     refuse("not the copy's own, or not run as it must be")
-# Changes to the checkout once the copy is made: they must reach nothing that runs or is built.
-if ROLE == "check":
+# Changes to the checkout once the copy is made: they must reach nothing that runs or is built, and, made at git's first
+# call, not the question whether the copy is what git holds.
+if ROLE == CASE.get("checkout changed at", "check") and "ls-tree" not in arguments:
     for place, text in CASE.get("changes the checkout", {}).items():
         with open(os.path.join(REPOSITORY, place), "a", encoding="utf-8") as handle:
             handle.write(text)
@@ -632,12 +634,25 @@ def case(name, mode, status, *, has=(), changes=(), setup=None, judge=None, scri
     CASES.append((name, run_it))
 
 
+# A digest, or most of one: the longest word of these digits the script prints is a version, of 14.
+DIGEST = re.compile(r"[0-9a-fA-F]{15}")
+
+
+def digests_of(data):
+    """The digests a file could be told by: SHA-256, SHA-1, MD5 and the name git gives it."""
+    return [hashlib.new(kind, data).hexdigest() for kind in ("sha256", "sha1", "md5")] + [
+        hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()]
+
+
 def usual_problems(sandbox, output):
-    """What must hold of every run, whatever it was asked: nothing a tool said is printed, no path of this Mac is, the
-    log holds no name, every call was one the build may make, each tool had no input, no terminal, a session of its own
-    and none of the caller's variables but a fixed few, with the path as it was given, and no working copy is left."""
+    """What must hold of every run, whatever it was asked: nothing a tool said is printed, no path of this Mac is, nor
+    any digest, the log holds no name, every call was one the build may make, each tool had no input, no terminal, a
+    session of its own and none of the caller's variables but a fixed few, with the path as it was given, and no working
+    copy is left."""
     problems = ["printed {!r}".format(text) for text in [CANARY, sandbox.base, "Traceback"] + SENSITIVE
                 if text in output]
+    if DIGEST.search(output):
+        problems.append("printed a digest")
     for path in sandbox.logs():
         text = read(path).decode("utf-8")
         problems.extend("the log holds {!r}".format(name) for name in SENSITIVE + [sandbox.base] if name in text)
@@ -873,6 +888,7 @@ def main_cases():
     case("a project, a copy and a derived-data folder left from an earlier run are removed first", "signed", 0,
          setup=left_over, judge=nothing_left)
     # Every file the script reads, runs or loads, changed in the checkout once the copy is made.
+    held_line = "\nThe copy is what git holds at {}: {}\n".format
     flag = "OTHER_LDFLAGS = " + CANARY + "\n"
     meanwhile = {SPIKE + "/Host/HostView.swift": "// changed in the checkout\n",
                  "Scripts/check-notify-only": "\n[][0]\n", SPIKE + "/prove-guard": "\n[][0]\n",
@@ -880,19 +896,26 @@ def main_cases():
                  "project.yml": "    SIGHT_BUNDLE_ID_PREFIX: org.example.other\n", SIGNING_FILE: flag,
                  ES_SIGNING_FILE: flag}
     for mode, good in (("compile-only", good_compile_only), ("signed", good_signed)):
-        case("changes to the checkout while the build runs do not reach it ({})".format(mode), mode, 0,
-             changes_the_checkout=meanwhile, judge=lambda sandbox, output, good=good: good(sandbox, output) + [
-                 "the build read the checkout" for call in sandbox.calls() if call.get("host")])
+        for when, role in (("while the build runs", "check"), ("before git is asked for the commit", "history")):
+            case("changes to the checkout {} do not reach the build ({})".format(when, mode), mode, 0,
+                 changes_the_checkout=meanwhile, checkout_changed_at=role,
+                 has=[held_line("commit " + COMMIT_SHOWN, "yes")],
+                 judge=lambda sandbox, output, good=good: good(sandbox, output) + [
+                     "the build read the checkout" for call in sandbox.calls() if call.get("host")] + (
+                     [] if b"changed in the checkout" in read(os.path.join(sandbox.spike, "Host/HostView.swift"))
+                     else ["the checkout was not changed"]))
 
     # The copy: every file of it is held from when it was made to when the build is over. The log names the file, and
-    # gives neither what it holds nor its digest.
+    # gives neither what it holds nor its digest; nor does the terminal, which gets no digest at all (usual_problems).
     def named(place):
-        def judge(sandbox, _):
+        def judge(sandbox, output):
             log = read(sandbox.logs()[-1]).decode("utf-8")
-            digests = [hashlib.sha256(text.encode("utf-8") + more).hexdigest() for text in LOCAL.values()
-                       for more in (b"", b" ")]
+            digests = [digest for text in LOCAL.values() for more in (b"", b" ")
+                       for digest in digests_of(text.encode("utf-8") + more)]
             return ([] if "\n" + place + "\n" in log else ["the log does not name the file"]) + [
-                "the log holds a signing file's digest" for digest in digests if digest in log]
+                "{} holds a signing file's digest, or the start of one".format(where)
+                for where, text in (("the log", log), ("what it printed", output))
+                for digest in digests if digest[:12] in text]
         return judge
 
     for place, how in ((SPIKE + "/Client/System/main.swift", None), (SPIKE + "/S6ES.xcodeproj/project.pbxproj", None),
@@ -918,12 +941,15 @@ def main_cases():
              has=["FAILED: the copy changed before it was built"])
 
     # What git holds at the current commit: said in both modes, and needed for a signed build.
-    held_line = "\nThe copy is what git holds at {}: {}\n".format
     in_spike = lambda sandbox, place: os.path.join(sandbox.spike, place)
     for what, set_up, commit in (
             ("a changed file", lambda sandbox: write(in_spike(sandbox, "Host/HostView.swift"), "x\n"), COMMIT),
             ("a file git does not have", lambda sandbox: write(in_spike(sandbox, "Lab/More.swift"), "x\n"), COMMIT),
             ("a file missing", lambda sandbox: os.remove(in_spike(sandbox, "Tests/S6SharedTests/Samples.swift")),
+             COMMIT),
+            ("a file made executable", lambda sandbox: os.chmod(in_spike(sandbox, "Host/HostView.swift"), 0o755),
+             COMMIT),
+            ("a script no longer executable", lambda sandbox: os.chmod(in_spike(sandbox, "prove-guard"), 0o644),
              COMMIT),
             ("a link in the commit", lambda sandbox: sandbox.commit(
                 "120000 blob {}\t{}/Lab/Link.swift\0".format("0" * 40, SPIKE).encode("ascii")), COMMIT),
@@ -1025,6 +1051,12 @@ def main_cases():
             ("another certificate for all three", [(("settings", target, "CODE_SIGN_IDENTITY"), "Other")
                                                    for target in ("S6Host", "S6Client", "S6Lab")],
              "the build's certificate is not the one"),
+            ("a certificate whose name only starts with the local one, for all three",
+             [(("settings", target, "CODE_SIGN_IDENTITY"), IDENTITY + " again")
+              for target in ("S6Host", "S6Client", "S6Lab")], "the build's certificate is not the one"),
+            ("a certificate that is only the start of the local one, for all three",
+             [(("settings", target, "CODE_SIGN_IDENTITY"), IDENTITY[:-1])
+              for target in ("S6Host", "S6Client", "S6Lab")], "the build's certificate is not the one"),
             ("another profile for the client",
              [(("settings", "S6Client", "PROVISIONING_PROFILE_SPECIFIER"), APP_PROFILE)], "the profile of S6Client"),
             ("no profile for the host", [(("settings", "S6Host", "PROVISIONING_PROFILE_SPECIFIER"), GONE)],
@@ -1048,6 +1080,10 @@ def main_cases():
          changes=by_default + signed_by, judge=lambda sandbox, output: good_signed(sandbox, output, unnamed))
     case("another certificate than the default is a no", "signed", 1, local=unnamed, changes=by_default,
          has=["\nAll three are signed with one certificate, the one the local settings name: no\n"], never=("packer",))
+    case("one certificate for all three that holds the local name, and does not start with it, is a no", "signed", 1,
+         changes=[(("bundles", bundle, "signature", "certificate"), "Other: " + CERTIFICATE)
+                  for bundle in (HOST_APP, CLIENT_BUNDLE, LAB_BUNDLE)], never=("packer",),
+         has=["\nAll three are signed with one certificate, the one the local settings name: no\n"])
     for says in ("not a list", "[1, 2]", '[{"target": "S6Host"}]'):
         case("signing refuses settings that cannot be read: {}".format(says), "signed", 1, says=says,
              has=["could not report the signing settings"])

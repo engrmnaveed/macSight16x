@@ -417,7 +417,7 @@ AUDITED = {
         "three value lines filled in from values held to their shapes",
     ),
     BUILD: (
-        "0d23a6a91af98f742930497dc6f7e04a5228f1629a661ce7bd39811940bde34a",
+        "64757e1df91fee37d783d842c74711c8c04f8f9d31dca5b610f0c7d9f1b37c64",
         "the build script: copies the spike once, runs this check and prove-guard on the copy, builds from it alone "
         "and holds every file of it until the build is over, holds the local signing files to their own keys, signs "
         "only when asked to, and prints its own fixed lines only",

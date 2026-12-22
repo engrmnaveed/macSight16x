@@ -27,15 +27,18 @@ The proofs, in order:
      spike's name, s6-es, however spelt around it (prove-guard, swift test of its package and tests, any other step or
      argument), stands in the branch where the check has passed, which ends at the first line starting with else, elif
      or fi whatever its indent or what follows it. No line of code there names the build script at all, inside the
-     branch or out of it, with any argument or none: it is run by hand, by rule, since its signed mode uses the owner's
-     key (it runs the check and this proof itself, on its own copy). runner_problems reads the script's shape and runs
-     nothing; RUNNER_CASES are made-up shapes it must judge rightly: the tests' block after the branch, a second step
-     outside it, the tests in the failing branch, the proof before the check, no branch, an else with a comment after
-     it, the tests on an else's own line, an else at another indent, the name spelt with ./ or quoted in halves, the
-     build script named in several ways, and as controls both steps inside and a nested if. Scripts/check itself, with
-     a line that runs the build script added in the branch, must be refused too. It cannot see the spike's path held in
-     a variable or built from parts, a glob, a sourced script, a trap whose path comes from a variable, or an edit
-     inside another script Scripts/check runs: those rest on review.
+     branch or out of it, with any argument or none, or could reach it without its name (it goes into the spike's
+     folder, or a glob, a brace or a variable follows the spike's name in a path): the script is run by hand, by rule,
+     since its signed mode uses the owner's key (it runs the check and this proof itself, on its own copy).
+     runner_problems reads the script's shape, a line that ends in a backslash joined to the next, and runs nothing;
+     RUNNER_CASES are made-up shapes it must judge rightly: the tests' block after the branch, a second step outside
+     it, the tests in the failing branch, the proof before the check, no branch, an else with a comment after it, the
+     tests on an else's own line, an else at another indent, the name spelt with ./ or in capitals, quoted in halves or
+     split over two lines, the build script named or reached in several ways (BUILD_STEPS), and as controls both steps
+     inside, a nested if and a build of the app over several lines. Scripts/check itself, with each of BUILD_STEPS
+     added in the branch, must be refused too. It cannot see the spike's path held in a variable or built from parts, a
+     glob in place of the spike's name, a sourced script, a trap whose path comes from a variable, or an edit inside
+     another script Scripts/check runs: those rest on review.
   P. The project. XcodeGen is the version GENERATED was made with; the project generated from the pinned project.yml,
      with the repository's two values, in two copies of the repository laid out under folders of different names and
      depths, is the same bytes in both, and is exactly the files GENERATED pins, with nothing else (ruling 1); so is
@@ -532,10 +535,42 @@ def prove_edit(check, scratch, index, edit):
 # of code outside that branch may hold.
 BRANCH_END = re.compile(r"^\s*(?:else|elif|fi)\b")
 SPIKE_NAME = "s6-es"
-# The build script in a line of shell, read with its quotes and backslashes taken out: a path that ends in /build, or
-# Python given a file called build. Scripts/check names no other file of that name, so a line that does is refused
-# whichever folder it stands in: `cd` could have gone to the spike's on another line.
-BUILD_NAMED = re.compile(r"(?:/|\bpython3?\s+(?:-\S+\s+)*)build(?![\w./-])")
+# The build script in a line of shell as plain() gives it: a path that ends in /build; Python, of any version and with
+# any options, given a file called build; or build as the command itself, found through PATH, after any variables set
+# for it. Scripts/check names no other file of that name, so a line that does is refused whichever folder it stands in:
+# another line could have gone to the spike's.
+BUILD_NAMED = re.compile(r"/build(?![\w./-])|\bpython[\d.]*\s(?:[^;&|]*\s)?build(?![\w./-])|"
+                         r"(?:^|[;&|(){}`!]|\b(?:if|then|elif|else|do|while|until|exec|command|env|nohup|time)\s)"
+                         r"\s*(?:-\S+\s+|\w+\+?=\S*\s+)*build(?![\w./-])")
+# The ways of reaching a file of the spike's folder with a name the pattern above cannot see: going into the folder, and
+# a glob, a brace or a variable in the path after the spike's name. Scripts/check needs none of them.
+BUILD_REACHED = re.compile(r"(?:\b(?:cd|pushd|chdir)\s|\s-c\s*)[^;&|]*?" + SPIKE_NAME + r"|"
+                           + SPIKE_NAME + r"[^\s;&|]*[*?\[{$`]")
+
+
+def plain(line):
+    """A line of shell with its quotes and backslashes taken out, in lower case: the disk takes Build for build."""
+    return re.sub(r"[\"'\\]", "", line).lower()
+
+
+def goes_on(line):
+    """Whether a line of shell ends in a backslash of its own, which joins the next line to it."""
+    return (len(line) - len(line.rstrip("\\"))) % 2 == 1
+
+
+def code_lines(runner):
+    """(index of its first line, text) of each line of code as the shell reads it, those that go on joined. A line that
+    starts with # is a comment: it is left out, and a backslash at its end joins nothing."""
+    lines, start, text = [], None, ""
+    for index, line in enumerate(runner):
+        if start is None and line.lstrip().startswith("#"):
+            continue
+        start = index if start is None else start
+        text += line[:-1] if goes_on(line) else line
+        if not goes_on(line) or index == len(runner) - 1:
+            lines.append((start, text))
+            start, text = None, ""
+    return lines
 
 
 def runner_problems(runner):
@@ -544,16 +579,23 @@ def runner_problems(runner):
     line of code that holds the spike's name, s6-es, however it is spelt around it (prove-guard, swift test of its
     package, any other step or argument), must stand inside that branch. The branch ends at the first line after the
     `if` that starts with `else`, `elif` or `fi`, whatever its indent or what follows it on the line: a nested `if` ends
-    it early, which only refuses more. And no line of code may name the build script (BUILD_NAMED), in the branch or
-    out of it. The script's shape is read; nothing in it is run. It cannot see the spike's path held in a variable or
-    built from parts, a glob (Scripts/spikes/*/), a script that is sourced, a trap whose path comes from a variable, or
-    an edit inside another script Scripts/check runs (Scripts/check-packages): those rest on review of
-    Scripts/check."""
-    built = [index + 1 for index, line in enumerate(runner) if not line.lstrip().startswith("#")
-             and BUILD_NAMED.search(re.sub(r"[\"'\\]", "", line))]
+    it early, which only refuses more. And no line of code may name the build script (BUILD_NAMED) or reach it unnamed
+    (BUILD_REACHED), in the branch or out of it. A line that ends in a backslash is read joined to the next, and also as
+    it stands; one with a comment in it that ends in a backslash is refused, since the shell joins nothing to it and
+    this reading would. The script's shape is read; nothing in it is run. It cannot see the spike's path held in a
+    variable or built from parts, a glob in place of the spike's name (Scripts/spikes/*/), a script that is sourced, a
+    trap whose path comes from a variable, or an edit inside another script Scripts/check runs (Scripts/check-packages):
+    those rest on review of Scripts/check."""
+    code = code_lines(runner)
+    unclear = [index + 1 for index, line in enumerate(runner) if not line.lstrip().startswith("#") and goes_on(line)
+               and re.search(r"[\s;&|()]#", line)]
+    if unclear:
+        return ["NOT read: Scripts/check has a comment after a command that ends in a backslash (line {}).".format(
+            ", ".join(str(number) for number in unclear))]
+    built = [index + 1 for index, text in code if BUILD_NAMED.search(plain(text)) or BUILD_REACHED.search(plain(text))]
     if built:
-        return ["NOT by hand: Scripts/check names the build script of spike S6, which is run by hand alone (line {})."
-                .format(", ".join(str(number) for number in built))]
+        return ["NOT by hand: Scripts/check names the build script of spike S6, which is run by hand alone, or could "
+                "reach it without its name (line {}).".format(", ".join(str(number) for number in built))]
     opening = [index for index, line in enumerate(runner)
                if re.fullmatch(r"\s*if python3 -I " + re.escape(CHECK_PLACE) + r"; then\s*", line)]
     running = [index for index, line in enumerate(runner) if not line.lstrip().startswith("#")
@@ -563,8 +605,9 @@ def runner_problems(runner):
                 "once.".format(CHECK_PLACE)]
     start = opening[0]
     end = next((index for index in range(start + 1, len(runner)) if BRANCH_END.match(runner[index])), len(runner))
-    naming = [index for index, line in enumerate(runner) if not line.lstrip().startswith("#") and SPIKE_NAME in line]
-    outside = [index + 1 for index in naming if not start < index < end]
+    naming = {index for index, text in code if SPIKE_NAME in plain(text)} | {
+        index for index, line in enumerate(runner) if not line.lstrip().startswith("#") and SPIKE_NAME in plain(line)}
+    outside = [index + 1 for index in sorted(naming) if not start < index < end]
     if outside:
         return ["NOT ordered: Scripts/check runs a step of spike S6 outside the branch where the check has passed "
                 "(line {}).".format(", ".join(str(number) for number in outside))]
@@ -584,17 +627,41 @@ BUILD_STEPS = ["python3 -I Scripts/spikes/s6-es/build --compile-only || fail \"b
                "Scripts/spikes/s6-es/./\"build\" --signed", "Scripts/spikes/\"s6-es\"/bu'il'd --signed",
                "(cd Scripts/spikes/s6-es && ./build --signed)",
                "(cd Scripts/spikes/s6-es && python3 -I build --signed)", "./build --signed",
-               "built=$(Scripts/spikes/s6-es/build)"]
+               "built=$(Scripts/spikes/s6-es/build)",
+               # A path, a command and a word split by a backslash and a line break.
+               "Scripts/spikes/s6-es/\\\nbuild --signed", "python3 -I Scripts/spikes/s6-es/\\\nbuild --signed",
+               "python3 -I \\\n    build --signed", "Scripts/spikes/s6-es/bu\\\nild --signed",
+               # Where an earlier line went into the folder.
+               "python3 -X utf8 build --signed", "python3.13 -I build --signed", "PATH=. build --signed",
+               "if build --signed; then", "true && PATH+=:. exec build", "env -i PATH=. build --signed",
+               # Going there, whatever comes after; and names that are not spelt out.
+               "cd Scripts/spikes/s6-es", "(cd \"Scripts/spikes/s6-es\" && sh -c \"$step\")",
+               "env -C Scripts/spikes/s6-es \"$step\"", "Scripts/spikes/s6-es/Build --signed",
+               "Scripts/spikes/S6-ES/build --signed", "Scripts/spikes/s6-es/buil[d] --signed",
+               "Scripts/spikes/s6-es/b* --signed", "Scripts/spikes/s6-es/{build,} --signed",
+               "Scripts/spikes/s6-es/$step --signed",
+               # A comment that joins nothing, before a command that would be read as part of it.
+               "true # \\\nPATH=. build --signed"]
 RUNNER_CASES = [
     ("control: the proof and the tests inside the branch", GATE + PROOF_STEP + TEST_STEP + OTHERWISE, False),
     ("control: the build script's tests and a message about it in the branch, and a comment that names it",
      GATE + PROOF_STEP + "    # Scripts/spikes/s6-es/build is run by hand.\n"
      "    python3 -I Scripts/spikes/s6-es/test-build && echo \"s6-es: the build script's tests passed.\"\n"
      "    swift build --package-path Scripts/spikes/s6-es\n" + OTHERWISE, False),
+    ("control: a build of the app over several lines after the branch, and a comment that ends in a backslash",
+     GATE + PROOF_STEP + TEST_STEP + OTHERWISE + "# a comment \\\nif xcodebuild -scheme Sight \\\n"
+     "    -derivedDataPath \"$build_dir/DerivedData\" \\\n    build \"${build_settings[@]}\"; then\n"
+     "    echo \"Build succeeded: $build_dir/DerivedData/Build/Products/Debug\"\nfi\n", False),
 ] + [
     ("the build script named in the branch: " + step, GATE + PROOF_STEP + "    " + step + "\n" + OTHERWISE, True)
     for step in BUILD_STEPS
 ] + [
+    ("the spike's name split by a backslash and a line break outside the branch",
+     GATE + PROOF_STEP + OTHERWISE + "swift test --package-path Scripts/spikes/s6\\\n-es\n", True),
+    ("the spike's name in capitals outside the branch",
+     GATE + PROOF_STEP + OTHERWISE + "swift test --package-path Scripts/spikes/S6-ES\n", True),
+    ("an else after a comment that ends in a backslash, then the tests",
+     GATE + PROOF_STEP + "    # \\\nelse\n" + TEST_STEP + "fi\n", True),
     ("the tests' block after the branch's fi", GATE + PROOF_STEP + OTHERWISE + TEST_STEP.lstrip(), True),
     ("a second step of the spike added outside the branch",
      GATE + PROOF_STEP + TEST_STEP + OTHERWISE + "swift build --package-path {}\n".format(IN_REPOSITORY), True),
@@ -626,8 +693,9 @@ def runner_case_problems(runner):
     if proof is None:
         return ["NOT ordered: Scripts/check has no line that runs prove-guard in the branch."]
     for step in BUILD_STEPS:
-        if not runner_problems(runner[:proof + 1] + ["    " + step] + runner[proof + 1:]):
-            problems.append("NOT by hand: the reading of Scripts/check passes it with this line added: " + step)
+        if not runner_problems(runner[:proof + 1] + ("    " + step).splitlines() + runner[proof + 1:]):
+            problems.append("NOT by hand: the reading of Scripts/check passes it with this added: "
+                            + step.replace("\n", " | "))
     for name, text, refused in RUNNER_CASES:
         if bool(runner_problems(text.splitlines())) != refused:
             problems.append("NOT ordered: the reading of Scripts/check {} {}.".format(
