@@ -9,11 +9,13 @@ Each source in `Packages/SightVitals` reads one part of the Mac through the samp
 | `network` | M1-04 | Bytes and rates per interface and in total; connectivity | [network.md](network.md) |
 | `disk.space`, `disk.io` | M1-05 | Space per volume; read and write rates per drive and in total | [disk.md](disk.md) |
 | `battery`, `power` | M1-06, M1-07 | The internal battery, with its cycles and maximum capacity; power supply, the power the Mac draws, the adapter's rating, Low Power Mode, a UPS | [battery.md](battery.md) |
+| `gpu` | M1-07 | How busy the GPU is, and the memory it is using | [gpu.md](gpu.md) |
+| `thermal` | M1-07 | The Mac's thermal level: a state, not a temperature | [thermal.md](thermal.md) |
 | — (`ProcessSampler`) | M1-08 | CPU, memory, disk and energy of each of the person's own processes, grouped by app; not a source (decision #28) | [processes.md](processes.md) |
 
-Temperatures, fans, power rails and the GPU (the rest of M1-07) are not built yet.
+**`gpu` and `thermal` are built and tested, and the app does not read them yet.** They join its list of sources (`VitalsWiring`), and demo mode, in M1-07's last part, with the sources for temperatures, fans and power rails, which are not built yet.
 
-Demo mode serves these sources' metrics from fixtures, and no others: its table for each source is the live table on an Apple silicon laptop on battery, and a test compares the two (`../architecture.md` §15.1). A ticket that adds or removes a metric of a source changes demo mode too.
+Demo mode serves the metrics of the sources the app reads from fixtures, and no others: its table for each source is the live table on an Apple silicon laptop on battery, and a test compares the two (`../architecture.md` §15.1). A ticket that adds or removes a metric of a source changes demo mode too.
 
 ## Rules every source follows
 
@@ -35,7 +37,7 @@ These were settled when the first five sources were reviewed together (`../../de
 
 **Reading**
 
-9. Documented interfaces only: a public header or Apple documentation. Anything else is listed under "needs a decision" in the source's notes and stays out of the code until the project decides (see below). What a decision allows is read key by key, and a test records every key asked for and fails on any other ([battery.md](battery.md) §2).
+9. Documented interfaces only: a public header or Apple documentation. Anything else is listed under "needs a decision" in the source's notes and stays out of the code until the project decides (see below). What a decision allows is read key by key, and a test records every key asked for and fails on any other ([battery.md](battery.md) §2, [gpu.md](gpu.md) §2). A new reader of the I/O registry goes through `DeviceRegistry`, which names nothing itself, so that such a test sees everything the source asks for.
 10. A read that can block runs off Swift's shared pool, answers a cancelled caller at once, and never lets a stuck call hold more than one thread. The framework's `OffPoolReader` gives all three, and every such read goes through one: `disk.space`; `battery` and `power`, which share one; and the network source's request to System Configuration ([disk.md](disk.md) §3). Sources that ask the same service share a reader. A source that starts a request outside the sampler's schedule gives it a limit of its own, counted in the sampler's time ([network.md](network.md) §3).
 11. A source is a reader plus pure functions. The pure functions are tested on fixtures. Tests against the live system assert only what holds on every Mac, because continuous integration runs on a virtual Mac. Comparisons with system tools and cost measurements run only when asked for (`SIGHT_MEASURE`).
 
@@ -51,7 +53,7 @@ These were settled when the first five sources were reviewed together (`../../de
 
 ## Left out until a decision
 
-Decision #42 (`../../decisions.md`) allows four undocumented, read-only interfaces for sensors (spike S2, report §7, A to D). Of the first, the battery's registry entry is read; the sensor sources (the rest of M1-07) will read the others, and this table changes with them. Until then, and for everything the decision does not cover, these are not read, and the screens that would show them show nothing:
+Decision #42 (`../../decisions.md`) allows four undocumented, read-only interfaces for sensors (spike S2, report §7, A to D). Of the first, the battery's registry entry and the GPU's statistics are read; the sensor sources (the rest of M1-07) will read the others, and this table changes with them. Until then, and for everything the decision does not cover, these are not read, and the screens that would show them show nothing:
 
 | What | Why no documented interface gives it | Notes |
 |---|---|---|
@@ -60,7 +62,8 @@ Decision #42 (`../../decisions.md`) allows four undocumented, read-only interfac
 | Battery condition, on Macs whose battery does not publish it | Neither the documented keys nor the registry keys looked at give it there | [battery.md](battery.md) §8 |
 | Bluetooth accessory batteries | The documented power-source list does not include them | [battery.md](battery.md) |
 | Disk health | The NVMe S.M.A.R.T. header ships in the SDK but has no documentation page, and needs a small C module target | [disk.md](disk.md) |
-| Temperatures, fan speeds, power rails, GPU | Spike S2 | `../spikes/` |
+| Temperatures, fan speeds, power rails | Spike S2 | `../spikes/` |
+| GPU time per process, the GPU's power | Spike S2 | [gpu.md](gpu.md) §6 |
 
 ## What the platform does that the headers do not say
 
