@@ -39,12 +39,14 @@ enum Lab {
             report.loopback = await Loopback.run(port: LabFixed.port)
         case let .burst(remote, seconds):
             report.burst = await burst(Burst.Plan.make(remote: remote, seconds: seconds), clock: clock)
+        case let .hold(remote, seconds):
+            report.hold = remote
+                ? await RemoteHold.run(seconds: seconds)
+                : await Hold.run(.make(remote: false, seconds: seconds), port: LabFixed.port)
         case .roundTrips:
             report.roundTrips = await RoundTrips.run(port: LabFixed.port)
         case let .spawn(count):
-            if let runner = SelfRunner.current() {
-                report.spawn = await Spawn.run(count: count, port: LabFixed.port, runner: runner)
-            }
+            report.spawn = await spawn(count)
         case let .networkQuality(runs):
             report.networkQuality = await onThread { NetworkQuality.run(runs: runs, runner: NetworkQualityRunner()) }
         case let .xpcProbe(app):
@@ -56,12 +58,20 @@ enum Lab {
             break
         }
         if report.names != nil || report.loopback != nil || report.burst != nil || report.roundTrips != nil
-            || report.spawn != nil || report.networkQuality != nil
+            || report.spawn != nil || report.networkQuality != nil || report.hold != nil
         {
             report.outcome = .completed
         }
         report.ended = .now()
         return report
+    }
+
+    /// Starts copies of the lab itself; nil when it does not know its own path.
+    static func spawn(_ count: Int) async -> SpawnRecord? {
+        guard let runner = SelfRunner.current() else {
+            return nil
+        }
+        return await Spawn.run(count: count, port: LabFixed.port, runner: runner)
     }
 
     /// A burst on the loopback interface runs the lab's own server beside it; a remote one needs none.
@@ -97,6 +107,7 @@ enum Lab {
         case .spawn, .spawnChild: .spawn
         case .networkQuality: .networkQuality
         case .xpcProbe: .xpcProbe
+        case .hold: .hold
         }
     }
 
