@@ -5,7 +5,8 @@ import Foundation
 import Testing
 
 /// The battery's registry entry is read through undocumented keys, and only through the ones the project allows
-/// (docs/decisions.md #42 A and #59). The first test is the rule: any other key, at either level, fails it.
+/// (docs/decisions.md #42 A and #59). The first test is the rule: any other key, at either level and whatever the entry
+/// holds, fails it.
 struct BatteryRegistrySnapshotTests {
     /// A dictionary that notes every key it is asked for, and whether anything walked the whole of it.
     ///
@@ -37,22 +38,49 @@ struct BatteryRegistrySnapshotTests {
         }
     }
 
-    @Test func `the keys asked for are the allowed ones and no other, at both levels`() throws {
-        let data = try NotingDictionary(noting: #require(BatteryFixtures.registry["BatteryData"] as? [String: Any]))
-        let telemetry = try NotingDictionary(
-            noting: #require(BatteryFixtures.registry["PowerTelemetryData"] as? [String: Any])
-        )
-        let entry = NotingDictionary(
-            noting: BatteryFixtures.registry.with(["BatteryData": data, "PowerTelemetryData": telemetry])
-        )
-        let snapshot = BatteryRegistrySnapshot(PowerSourceValues { entry[$0] })
+    /// A dictionary with each of these keys as it stands, zero, of the wrong type and missing, in every combination,
+    /// and with nothing in it at all.
+    static func variants(of dictionary: [String: Any], _ keys: String...) -> [[String: Any]] {
+        keys.reduce([dictionary]) { variants, key in
+            variants.flatMap { [$0, $0.with([key: 0]), $0.with([key: "text"]), $0.without(key)] }
+        } + [[:]]
+    }
 
-        #expect(entry.asked.sorted() == ["BatteryData", "CycleCount", "PowerTelemetryData", "Voltage"])
-        #expect(data.asked.sorted() == ["DesignCapacity", "NominalChargeCapacity"])
-        #expect(telemetry.asked == ["SystemLoad"])
-        #expect(!entry.wasWalked && !data.wasWalked && !telemetry.wasWalked)
-        // Read through the noting dictionaries, the entry still gives every figure.
-        #expect(snapshot == BatteryFixtures.registrySnapshot(BatteryFixtures.registry))
+    /// A key may be asked for only because another is missing, or holds something odd. So the entry is read with every
+    /// allowed key in every such state, in every combination, and every key asked for on any of those ways is noted.
+    @Test func `whatever the entry holds, the keys asked for are the allowed ones and no other, at both levels`(
+    ) throws {
+        let registry = BatteryFixtures.registry
+        let data = try Self.variants(
+            of: #require(registry["BatteryData"] as? [String: Any]), "NominalChargeCapacity", "DesignCapacity"
+        )
+        let telemetry = try Self.variants(of: #require(registry["PowerTelemetryData"] as? [String: Any]), "SystemLoad")
+        var askedOfEntry: Set<String> = []
+        var askedOfData: Set<String> = []
+        var askedOfTelemetry: Set<String> = []
+        var wasWalked = false
+        for values in Self.variants(of: registry, "CycleCount", "Voltage") {
+            // Each dictionary inside the entry in every variant, then of the wrong type, then missing.
+            for data in data.map(NotingDictionary.init(noting:)) + ["text", nil] as [Any?] {
+                for telemetry in telemetry.map(NotingDictionary.init(noting:)) + ["text", nil] as [Any?] {
+                    var values = values
+                    values["BatteryData"] = data
+                    values["PowerTelemetryData"] = telemetry
+                    let entry = NotingDictionary(noting: values)
+                    _ = BatteryRegistrySnapshot(PowerSourceValues { entry[$0] })
+                    askedOfEntry.formUnion(entry.asked)
+                    askedOfData.formUnion((data as? NotingDictionary)?.asked ?? [])
+                    askedOfTelemetry.formUnion((telemetry as? NotingDictionary)?.asked ?? [])
+                    wasWalked = wasWalked || [entry, data, telemetry].contains {
+                        ($0 as? NotingDictionary)?.wasWalked == true
+                    }
+                }
+            }
+        }
+        #expect(askedOfEntry == ["BatteryData", "CycleCount", "PowerTelemetryData", "Voltage"])
+        #expect(askedOfData == ["DesignCapacity", "NominalChargeCapacity"])
+        #expect(askedOfTelemetry == ["SystemLoad"])
+        #expect(!wasWalked)
     }
 
     @Test func `each figure is read from its own key`() {
@@ -167,7 +195,9 @@ struct BatteryRegistrySnapshotTests {
     @Test func `a live read finds an entry or none, and reads it the same way twice`() {
         let first = BatteryRegistryReader.read()
         let second = BatteryRegistryReader.read()
-        #expect((first == nil) == (second == nil))
-        #expect(first?.designCapacity == second?.designCapacity)
+        // Compared first, so that a failure prints no figure of the Mac it runs on.
+        let bothOrNeither = (first == nil) == (second == nil)
+        let isSameBattery = first?.designCapacity == second?.designCapacity
+        #expect(bothOrNeither && isSameBattery)
     }
 }

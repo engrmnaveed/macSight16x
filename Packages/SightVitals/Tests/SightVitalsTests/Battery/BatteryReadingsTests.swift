@@ -159,17 +159,6 @@ struct BatteryReadingsTests {
         #expect(Self.reading(BatteryMetric.current, in: readings) == .known(0))
     }
 
-    @Test(arguments: [0, -1])
-    func `a voltage that is not above zero is not reported`(millivolts: Int) {
-        let readings = Self.readings(of: BatteryFixtures.everyKey.with(["Voltage": millivolts]))
-        #expect(Self.reading(BatteryMetric.voltage, in: readings) == .unknown(.notReported))
-    }
-
-    @Test func `a maximum capacity above the design capacity reads as the whole of it`() {
-        let readings = Self.readings(of: BatteryFixtures.everyKey.with(["Nominal Capacity": 5100]))
-        #expect(Self.reading(BatteryMetric.maximumCapacity, in: readings) == .known(1))
-    }
-
     @Test func `a key published when asked and missing later is unknown, not left out`() {
         let coverage = BatteryCoverageTests.coverage(BatteryFixtures.everyKey)
         let later = BatteryFixtures.everyKey.without("Voltage", "BatteryHealth")
@@ -202,37 +191,58 @@ struct BatteryReadingsTests {
         #expect(Self.reading(BatteryMetric.maximumCapacity, in: readings) == .known(0.96))
     }
 
-    @Test(arguments: [(0, Observed<Double>.known(0)), (-1, .unknown(.notReported))])
-    func `a new battery has no cycles, and a count below none is not reported`(count: Int, expected: Observed<Double>) {
-        let readings = Self.readings(of: BatteryFixtures.full, registry: BatteryFixtures.registry.with([
-            "CycleCount": count,
-        ]))
-        #expect(Self.reading(BatteryMetric.cycles, in: readings) == expected)
+    // Each range is tested at both bounds and just beyond them, and with figures far outside it. A figure outside is
+    // covered and not reported: never cut to a bound, never left out.
+
+    @Test(arguments: [
+        (5000, Observed<Double>.known(5)), (12810, .known(12.81)), (18000, .known(18)),
+        (4999, .unknown(.notReported)), (18001, .unknown(.notReported)), (0, .unknown(.notReported)),
+        (-12810, .unknown(.notReported)), (4_294_967_295, .unknown(.notReported)), (Int.max, .unknown(.notReported)),
+    ])
+    func `a voltage is reported from 5 to 18 volts, whichever place it comes from`(
+        millivolts: Int, expected: Observed<Double>
+    ) {
+        let documented = Self.readings(of: BatteryFixtures.everyKey.with(["Voltage": millivolts]))
+        #expect(Self.reading(BatteryMetric.voltage, in: documented) == expected)
+        let registry = BatteryFixtures.registry.with(["Voltage": millivolts])
+        let readings = Self.readings(of: BatteryFixtures.full, registry: registry)
+        #expect(Self.reading(BatteryMetric.voltage, in: readings) == expected)
     }
 
-    @Test(arguments: [0, -12810])
-    func `a registry voltage that is not above zero is not reported`(millivolts: Int) {
-        let readings = Self.readings(of: BatteryFixtures.full, registry: BatteryFixtures.registry.with([
-            "Voltage": millivolts,
+    @Test(arguments: [
+        (1000, 5000, Observed<Double>.known(0.2)), (4600, 5000, .known(0.92)), (5000, 5000, .known(1)),
+        // A little more than the design capacity reads as the whole of it.
+        (5150, 5000, .known(1)), (6000, 5000, .known(1)),
+        (999, 5000, .unknown(.notReported)), (6001, 5000, .unknown(.notReported)),
+        // One of the two figures in another unit, or no figure at all.
+        (65535, 5000, .unknown(.notReported)), (4600, 5, .unknown(.notReported)), (Int.max, 1, .unknown(.notReported)),
+        (1, 5000, .unknown(.notReported)), (460, 5000, .unknown(.notReported)), (92, 5000, .unknown(.notReported)),
+        (0, 5000, .unknown(.notReported)), (-4600, 5000, .unknown(.notReported)), (4600, 0, .unknown(.notReported)),
+        (4600, -5000, .unknown(.notReported)), (-4600, -5000, .unknown(.notReported)),
+    ])
+    func `a maximum capacity is reported from a fifth of the design capacity to a fifth more than it`(
+        nominal: Int, design: Int, expected: Observed<Double>
+    ) {
+        let documented = Self.readings(of: BatteryFixtures.everyKey.with([
+            "Nominal Capacity": nominal, "DesignCapacity": design,
         ]))
-        #expect(Self.reading(BatteryMetric.voltage, in: readings) == .unknown(.notReported))
-    }
-
-    @Test(arguments: [(0, 5000), (-1, 5000), (4600, 0), (4600, -5000)])
-    func `a capacity that is not above zero is not reported`(nominal: Int, design: Int) {
+        #expect(Self.reading(BatteryMetric.maximumCapacity, in: documented) == expected)
         let registry = BatteryFixtures.registry.with([
             "BatteryData": ["NominalChargeCapacity": nominal, "DesignCapacity": design],
         ])
         let readings = Self.readings(of: BatteryFixtures.full, registry: registry)
-        #expect(Self.reading(BatteryMetric.maximumCapacity, in: readings) == .unknown(.notReported))
+        #expect(Self.reading(BatteryMetric.maximumCapacity, in: readings) == expected)
     }
 
-    @Test func `a registry capacity above the design capacity reads as the whole of it`() {
-        let registry = BatteryFixtures.registry.with([
-            "BatteryData": ["NominalChargeCapacity": 5150, "DesignCapacity": 5000],
-        ])
+    @Test(arguments: [
+        (0, Observed<Double>.known(0)), (37, .known(37)), (10000, .known(10000)),
+        (-1, .unknown(.notReported)), (10001, .unknown(.notReported)), (65535, .unknown(.notReported)),
+        (4_294_967_295, .unknown(.notReported)),
+    ])
+    func `cycles are reported from none, for a new battery, to 10,000`(count: Int, expected: Observed<Double>) {
+        let registry = BatteryFixtures.registry.with(["CycleCount": count])
         let readings = Self.readings(of: BatteryFixtures.full, registry: registry)
-        #expect(Self.reading(BatteryMetric.maximumCapacity, in: readings) == .known(1))
+        #expect(Self.reading(BatteryMetric.cycles, in: readings) == expected)
     }
 
     @Test func `a registry entry that is gone later leaves its metrics unknown and the rest as read`() {

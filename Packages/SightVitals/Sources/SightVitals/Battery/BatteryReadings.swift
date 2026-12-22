@@ -26,10 +26,10 @@ enum BatteryReadings {
         record(BatteryMetric.health, observed(battery.health.map { Double($0.rawValue) }))
         record(BatteryMetric.maximumCapacity, maximumCapacity(figures.capacities))
         record(BatteryMetric.current, observed(battery.milliamperes.map { Double($0) / 1000 }))
-        // A battery at zero volts would be no battery: zero is a missing figure, not a reading.
-        record(BatteryMetric.voltage, observed(figures.millivolts.flatMap { $0 > 0 ? Double($0) / 1000 : nil }))
-        // A new battery has been through no cycle, so here zero is a reading.
-        record(BatteryMetric.cycles, observed(figures.cycleCount.flatMap { $0 >= 0 ? Double($0) : nil }))
+        let volts = figures.millivolts.map { Double($0) / 1000 }
+        record(BatteryMetric.voltage, observed(volts.flatMap { BatteryRanges.voltage.contains($0) ? $0 : nil }))
+        let cycles = figures.cycleCount.flatMap { BatteryRanges.cycles.contains($0) ? Double($0) : nil }
+        record(BatteryMetric.cycles, observed(cycles))
         return readings
     }
 
@@ -63,13 +63,14 @@ enum BatteryReadings {
 
     /// The full charge capacity as a share of the design capacity.
     ///
-    /// Unlike the charge, a share above 1 is not a fault: a new battery can hold a little more than its design
-    /// capacity. It is reported as 1, as macOS shows such a battery at 100%. The charge drops a share above 1
-    /// (`PowerSourceDescription.charge`), because a charge above the maximum capacity is a fault in the data. A
-    /// capacity of zero is a missing figure: a battery that holds nothing would be no battery.
+    /// Unlike the charge, a share a little above 1 is not a fault: a new battery can hold more than its design
+    /// capacity. Within the range it is reported as 1, as macOS shows such a battery at 100%. The charge drops a share
+    /// above 1 (`PowerSourceDescription.charge`), because a charge above the maximum capacity is a fault in the data.
+    /// Outside the range one of the two figures is not what it is taken for, and the share is not reported at all.
     private static func maximumCapacity(_ capacities: BatteryFigures.Capacities?) -> Observed<Double> {
-        guard let capacities, capacities.design > 0, capacities.nominal > 0 else { return .unknown(.notReported) }
-        return .known(min(Double(capacities.nominal) / Double(capacities.design), 1))
+        guard let capacities, capacities.design > 0 else { return .unknown(.notReported) }
+        let share = Double(capacities.nominal) / Double(capacities.design)
+        return BatteryRanges.maximumCapacity.contains(share) ? .known(min(share, 1)) : .unknown(.notReported)
     }
 
     private static func observed(_ value: Double?) -> Observed<Double> {

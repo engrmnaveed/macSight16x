@@ -118,8 +118,8 @@ enum BatteryFixtures {
         ]
     }
 
-    /// A battery's registry entry, in the shape spike S2 recorded and with made-up values: the keys the project allows,
-    /// and beside them some it does not, which nothing may ask for.
+    /// A battery's registry entry, with made-up values: the keys the project allows (docs/engineering/vitals/battery.md
+    /// §2), and beside them some it does not, which nothing may ask for.
     static var registry: [String: Any] {
         [
             "Amperage": -1100,

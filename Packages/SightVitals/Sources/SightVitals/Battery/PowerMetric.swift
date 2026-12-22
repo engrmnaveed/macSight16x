@@ -14,8 +14,8 @@ public enum PowerMetric {
     /// The connected power adapter's rated power, in watts: what it can give, not what is drawn.
     public static let adapterRating: MetricName = "power.adapter.rating"
 
-    /// The power the whole Mac draws, in watts. Only on a Mac with a battery whose registry entry publishes it; the
-    /// figure there changes about once a minute.
+    /// The power the whole Mac draws, in watts, as far as the key's name says: Apple does not publish its meaning. Only
+    /// on a Mac with a battery whose registry entry publishes it; the figure there changes about once a minute.
     public static let draw: MetricName = "power.draw"
 
     /// Whether Low Power Mode is on, as a `LowPowerMode` raw value.

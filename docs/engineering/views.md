@@ -498,7 +498,7 @@ What feeds A7a and A7b in Glance, built to the plan of M1-12's second part (P1) 
 - **Full** on the adapter: "Fully charged", no time row, the dropdown shorter.
 - **Connected and not charging** (the system holding the charge at its limit): "Connected, not charging".
 - Plugging and unplugging with the dropdown open: the words and the row follow within about a second, with no flash of zero.
-- **Maximum capacity and condition**: present only on a Mac whose battery publishes them (this one, and the demo, do not: `vitals/battery.md` §2), absent otherwise, with no empty row.
+- **Maximum capacity and condition**: each present only where the battery publishes it, absent otherwise, with no empty row. This Mac and the demo have a maximum capacity, from the battery's registry entry, and no condition (`vitals/battery.md` §1 and §8).
 - A **Mac with no battery**: A7e cannot be opened from Glance (ruling 11).
 - **A sentinel time.** Whether the system ever reports a time that is not an estimate, such as 65535 minutes, which would read as a long time left (a little over 45 days; up to a year is accepted). The documented dictionary says only that a negative time is "still estimating" (`vitals/battery.md` §3); compare what a person sees in every state with `pmset -g batt` on the test Mac, and if a sentinel shows up, the source drops it, not this view.
 - **A time has no age of its own.** The model holds a time as a plain figure, with no time it was read, so the feed (P3) must not hand over a time older than the charge it is shown beside, or a stale "5 h 12 min left" would stand next to a fresh charge. The charge and the state age by their series; the time does not.
