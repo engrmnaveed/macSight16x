@@ -360,11 +360,19 @@ All XPC. Both ends verify the other's code signature (team ID and signing identi
 
 | Interface | Direction | Calls |
 |---|---|---|
-| `FilterControl` | App → filter | `setDecisionTable(version, data)`, `setMode`, `resolveHold(flowID, verdict, grant)`, `setPaused(generation, pauses)`, `drainJournal`, `ping` |
-| `FilterEvents` | Filter → app | `flowsStarted([FlowStart])`, `flowsClosed([FlowClose])`, `holdRequested(Hold)`, `health(Health)` |
+| `FilterControl` | App → filter | `setDecisionTable(version, data)`, `setMode`, `resolveHold(hold, answer)` with its reply, `endKeptStops(change or ended session)`, `setPaused(generation, pauses)`, `drainJournal`, `ping` |
+| `FilterEvents` | Filter → app | `flowsStarted([FlowStart])`, `flowsClosed([FlowClose])`, `holdRequested(HoldRequest)`, `holdsEnded([HoldEnd])`, `keptStopped([KeptStop])`, `health(Health)` |
 | `HelperControl` (M4) | App → helper | `startCapture(spec)`, `updateProcessSet`, `stopCapture`, `readSensors`, `freeze(pids)`, `unfreeze(pids)` |
 
 A pause reaches the filter in a decision table, which carries every pause. If a compile refuses, the app instead sends the last table compiled for the stored policy, with the current pauses in it, so that a refusal never costs one ([policy-engine.md](policy-engine.md) §8.3). `setPaused` could only bring a pause to the filter sooner. If M3-14 builds it, it carries the whole current set of pauses and replaces what the filter held; it never adds to it. This takes the place of the earlier ruling that a pause travels both in the table and in this call and counts if either names it. The rest of its rule is in the same section.
+
+**Holds** ([policy-engine.md](policy-engine.md) §6). M3-14 builds these calls. Until then what they carry exists as values only, in `SightPolicy` (M3-03), with no XPC code.
+
+- `holdRequested` is sent for each flow that waits, with the hold it waits on, so flows that share a hold share one identifier.
+- `resolveHold` names a hold and one of the four answers, not a flow and a verdict. An allowing answer for the session carries its grant. The reply (`HoldReply`) says whether the answer was taken and which holds ended; an answer that came too late, or a second one, is `notWaiting` and changes nothing.
+- `holdsEnded` carries every hold that ended without an answer, for its review item. The filter decides when a hold ends; the app's own countdown only shows it.
+- `keptStopped` carries the retries stopped by an earlier Keep stopped, to be counted on that hold's review item. `endKeptStops` ends that memory for a destination the person allowed in review, and for a session that ended.
+- A held flow can name where a browser connected, so `holdRequested` is shown and never stored or journaled. What a `HoldEnd` carries may be stored.
 
 ## 10. Capture (M4)
 
