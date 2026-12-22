@@ -153,18 +153,50 @@ struct BlockMaker {
         return packet
     }
 
+    /// A packet with no time, mostly one that a simple packet block can hold on a first interface of this snapshot
+    /// length: no options, and as many bytes as the interface keeps.
+    mutating func simplePacket(snapLength: UInt32) -> PcapngPacket {
+        let original = UInt32(random.below(400))
+        let kept = Int(snapLength == 0 ? original : min(original, snapLength))
+        var packet = PcapngPacket(
+            interfaceID: random.chance(95) ? 0 : 1,
+            timestamp: nil,
+            originalLength: original,
+            data: random.chance(90) ? bytes(exactly: kept) : bytes(near: kept)
+        )
+        if random.chance(5) {
+            packet.dropCount = 0
+        }
+        return packet
+    }
+
     mutating func other() -> PcapngOtherBlock {
         let types: [UInt32] = [
             BlockType.customCopyable,
             BlockType.customNotCopyable,
             0x8000_0001,
-            BlockType.simplePacket,
+            BlockType.interfaceStatistics,
         ]
-        let refusedTypes: [UInt32] = [0, 1, 2, 6, 10, 0x0A0D_0A42]
+        let refusedTypes: [UInt32] = [0, 1, 2, 3, 6, 10, 0x0A0D_0A42]
         let type = random.chance(15) ? refusedTypes[random.below(refusedTypes.count)] : types[random.below(types.count)]
         guard !random.chance(5) else { return PcapngOtherBlock(blockType: type, content: .skipped(bodyLength: 4)) }
         let count = random.chance(90) ? 4 * random.below(5) : 1 + random.below(15)
         return PcapngOtherBlock(blockType: type, body: bytes(exactly: count))
+    }
+}
+
+extension BlockMaker {
+    /// The next block of a file: a section first, then mostly an interface, then any kind. The section has this many
+    /// interfaces, and the first of them this snapshot length.
+    mutating func block(at index: Int, interfaces: Int, snapLength: UInt32) -> PcapngBlock {
+        let kind = index == 0 ? 0 : interfaces == 0 && random.chance(80) ? 1 : random.below(11)
+        return switch kind {
+        case 0: .section(section())
+        case 1, 2: .interface(interface())
+        case 3, 4, 5, 6: .packet(packet(interfaces: interfaces))
+        case 7: .packet(simplePacket(snapLength: snapLength))
+        default: .other(other())
+        }
     }
 }
 
@@ -181,21 +213,17 @@ struct PcapngWriterPropertyTests {
             var output: [UInt8] = []
             var accepted: [PcapngBlock] = []
             var interfaces = 0
+            var snapLength: UInt32 = 0
             for index in 0 ..< 2 + maker.random.below(12) {
-                let kind = index == 0 ? 0 : interfaces == 0 && maker.random.chance(80) ? 1 : maker.random.below(10)
-                let block: PcapngBlock = switch kind {
-                case 0: .section(maker.section())
-                case 1, 2: .interface(maker.interface())
-                case 3, 4, 5, 6: .packet(maker.packet(interfaces: interfaces))
-                default: .other(maker.other())
-                }
+                let block = maker.block(at: index, interfaces: interfaces, snapLength: snapLength)
                 do {
                     try writer.write(block, into: &output)
                     accepted.append(block)
                     written += 1
                     if case .section = block {
                         interfaces = 0
-                    } else if case .interface = block {
+                    } else if case let .interface(interface) = block {
+                        snapLength = interfaces == 0 ? interface.snapLength : snapLength
                         interfaces += 1
                     }
                 } catch {
@@ -214,6 +242,7 @@ struct PcapngWriterPropertyTests {
         #expect(problems.isEmpty, "\(problems.prefix(5))")
         // Most blocks are written and compared, and every kind of refusal is met now and then.
         #expect(written > 2 * refused && refused > 500)
+        #expect(reasons["notSimplePacket", default: 0] > 0)
     }
 
     /// Whether the writer writes anything for an accepted block: not for an other block read as not to be copied.

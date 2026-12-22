@@ -16,32 +16,30 @@ struct PcapngReadReportTests {
 
         #expect(read.error == nil)
         #expect(read.report.stop == nil)
-        #expect(skipped.simplePackets == 1)
-        #expect(skipped.obsoletePackets == 0)
         #expect(skipped.nameResolution == 1)
         #expect(skipped.interfaceStatistics == 1)
         #expect(skipped.decryptionSecrets == 2)
         #expect(skipped.custom == 2)
         #expect(skipped.localUse == 1)
         #expect(skipped.other == 0)
-        #expect(skipped.total == 8)
+        #expect(skipped.total == 7)
         #expect(read.report.unreadableSections == 2)
         // The walked section's header and its two blocks, and the skipped one's header and stated length.
         #expect(read.report.unreadableSectionBytes == 2 * (28 + BaseFile.inner(order).count))
     }
 
-    @Test func `obsolete packet blocks and other types are counted on their own lines, and kept blocks not at all`() {
-        let bytes = Raw.header + Raw.block(BlockType.obsoletePacket, [0, 0, 0, 0]) + Raw.block(0x99, [])
+    @Test func `other types are counted on their own lines, and kept blocks not at all`() {
+        let bytes = Raw.header + Raw.block(BlockType.decryptionSecrets, []) + Raw.block(0x99, [])
             + Raw.block(0x8000_0002, []) + Raw.block(BlockType.customCopyable, [0, 0, 0, 0])
         let skipped = readAll(bytes).report.skipped
-        #expect(skipped.obsoletePackets == 1)
+        #expect(skipped.decryptionSecrets == 1)
         #expect(skipped.other == 1)
         #expect(skipped.localUse == 1)
         #expect(skipped.custom == 1)
-        let kept = readAll(bytes, keeping: [BlockType.customCopyable, BlockType.obsoletePacket]).report.skipped
+        let kept = readAll(bytes, keeping: [BlockType.customCopyable, BlockType.decryptionSecrets]).report.skipped
         #expect(kept.custom == 0)
-        // The writer may not write an obsolete packet block, so the reader never keeps one.
-        #expect(kept.obsoletePackets == 1)
+        // The writer may not write decryption secrets, so the reader never keeps them.
+        #expect(kept.decryptionSecrets == 1)
     }
 
     @Test func `where and why reading stopped is the start of the block that could not be read`() {

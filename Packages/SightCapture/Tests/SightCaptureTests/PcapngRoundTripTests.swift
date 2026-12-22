@@ -153,7 +153,7 @@ struct PcapngRoundTripTests {
         #expect(context == PcapngPacketContext(interface: interface))
         #expect(context.linkType == .ethernet)
         #expect(context.snapLength == 128)
-        #expect(context.time(of: packet) == .seconds(11) + .milliseconds(500))
+        #expect(context.time(of: packet) == .known(.seconds(11) + .milliseconds(500)))
         #expect(context.timestamp(for: .seconds(11) + .milliseconds(500)) == 1_500_000_000)
         #expect(reader.context(of: PcapngPacket(interfaceID: 1, timestamp: 0, originalLength: 0, data: [])) == nil)
     }

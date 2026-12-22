@@ -81,14 +81,14 @@ struct PcapngTimestampResolutionTests {
     @Test func `the context adds the interface's offset and refuses a time before it`() {
         let context = PcapngPacketContext(interface: PcapngInterface(linkType: .raw, timestampOffset: Int64.max))
         let packet = PcapngPacket(interfaceID: 0, timestamp: .max, originalLength: 0, data: [])
-        #expect(context.time(of: packet) == .seconds(Int64.max) + PcapngTimestampResolution.microseconds
-            .duration(of: .max))
+        let latest = Duration.seconds(Int64.max) + PcapngTimestampResolution.microseconds.duration(of: .max)
+        #expect(context.time(of: packet) == .known(latest))
         #expect(context.timestamp(for: .zero) == nil)
         #expect(context.timestamp(for: Duration(attoseconds: Int128.min)) == nil)
 
         let plain = PcapngPacketContext(interface: PcapngInterface(linkType: .raw, timestampOffset: Int64.min))
         #expect(plain.timestamp(for: Duration(attoseconds: Int128.max)) == nil)
-        #expect(plain
-            .time(of: PcapngPacket(interfaceID: 0, timestamp: 0, originalLength: 0, data: [])) == .seconds(Int64.min))
+        let first = PcapngPacket(interfaceID: 0, timestamp: 0, originalLength: 0, data: [])
+        #expect(plain.time(of: first) == .known(.seconds(Int64.min)))
     }
 }

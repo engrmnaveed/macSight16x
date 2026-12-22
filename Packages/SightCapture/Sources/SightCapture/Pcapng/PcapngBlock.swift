@@ -6,7 +6,7 @@ public enum PcapngBlock: Sendable, Hashable, Codable {
     case section(PcapngSection)
     /// An interface description, numbered from zero in its section.
     case interface(PcapngInterface)
-    /// An enhanced packet.
+    /// A packet, of an enhanced, a simple or an obsolete packet block.
     case packet(PcapngPacket)
     /// Any other block, skipped or kept whole.
     case other(PcapngOtherBlock)

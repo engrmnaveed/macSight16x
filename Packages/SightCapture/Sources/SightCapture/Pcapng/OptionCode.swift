@@ -76,4 +76,12 @@ enum OptionCode {
         /// The codes that may appear once in a block.
         static let once: Set<UInt16> = [flags, dropCount, packetID, queue]
     }
+
+    /// The obsolete packet's options, `pack_flags` and `pack_hash`, which mean what the enhanced packet's do.
+    enum ObsoletePacket {
+        /// The codes read into fields.
+        static let read: Set<UInt16> = [Packet.flags, Packet.hash]
+        /// The codes that may appear once in a block.
+        static let once: Set<UInt16> = [Packet.flags]
+    }
 }

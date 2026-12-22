@@ -58,8 +58,13 @@ enum BaseFile {
         Raw.interface(order) + packet(order)
     }
 
-    /// Every kind of block the reader skips or keeps, secrets among packets, values not to copy, and sections of
-    /// another version with and without a stated length.
+    /// Flags, a hash, and an option that only an enhanced packet has.
+    static func obsoleteOptions(_ order: PcapngByteOrder) -> [UInt8] {
+        Raw.option(2, Raw.u32(1, order), order) + Raw.option(3, [0, 7], order) + Raw.option(5, [1, 2, 3], order)
+    }
+
+    /// Every kind of packet block and of block the reader skips or keeps, secrets among packets, values not to copy,
+    /// and sections of another version with and without a stated length.
     static func mixed(_ order: PcapngByteOrder) -> [UInt8] {
         let secrets = Raw.block(
             BlockType.decryptionSecrets,
@@ -67,7 +72,8 @@ enum BaseFile {
             order
         )
         return Raw.sectionHeader(order) + Raw.interface(order) + packet(order) + secrets
-            + Raw.block(BlockType.simplePacket, Raw.u32(4, order) + [1, 2, 3, 4], order)
+            + Raw.simplePacket(order, data: [1, 2, 3, 4])
+            + Raw.obsoletePacket(order, drops: 2, data: [1, 2, 3], options: obsoleteOptions(order))
             + Raw.block(BlockType.nameResolution, [0, 0, 0, 0], order)
             + Raw.block(BlockType.interfaceStatistics, Raw.u32(0, order) + Raw.u64(0, order), order)
             + Raw.block(0x8000_0001, [1, 2, 3, 4], order)
@@ -77,6 +83,38 @@ enum BaseFile {
             + Raw.sectionHeader(order, major: 2) + inner(order)
             + Raw.sectionHeader(order, minor: 1, sectionLength: UInt64(inner(order).count)) + inner(order)
             + Raw.sectionHeader(order) + Raw.interface(order) + packet(order) + secrets + packet(order)
+    }
+}
+
+extension RandomHostileInputTests {
+    /// A new file of simple and obsolete packets on an interface of a random snapshot length: mostly as long as the
+    /// interface keeps, some a few bytes off, and some with bits flipped.
+    static func olderPackets(using random: inout SeededGenerator) -> [UInt8] {
+        let order = PcapngByteOrder.allCases[random.below(2)]
+        let snapLength = random.below(20)
+        var bytes = Raw.sectionHeader(order) + Raw.interface(order, snapLength: UInt32(snapLength))
+        for _ in 0 ..< 1 + random.below(5) {
+            let original = random.below(30)
+            let kept = snapLength == 0 ? original : min(original, snapLength)
+            let count = random.chance(90) ? kept : max(kept + random.below(9) - 4, 0)
+            let data = [UInt8](repeating: 0x45, count: count)
+            if random.chance(50) {
+                bytes += Raw.simplePacket(order, data: data, originalLength: UInt32(original))
+            } else {
+                let codes: [UInt16] = [1, 3, 4, 5, 8, 9, 0x8001, 19372]
+                let options = (0 ..< random.below(3)).flatMap { _ in
+                    Raw.option(codes[random.below(codes.count)], [0, 0, 0x7E, 0xD9, 5], order)
+                }
+                bytes += Raw.obsoletePacket(
+                    order,
+                    drops: random.chance(30) ? .max : UInt16(random.below(9)),
+                    data: data,
+                    originalLength: UInt32(original),
+                    options: options
+                )
+            }
+        }
+        return random.chance(20) ? flipped(bytes, using: &random) : bytes
     }
 }
 
@@ -92,7 +130,7 @@ struct RandomHostileInputTests {
     ]
 
     /// The shares of inputs the test must reach, as a fraction of all of them: a packet read, and a rewrite compared.
-    /// Seeds 0 to 9,999 reach 0.80 and 0.95; the floors leave room for a change of inputs, not for a test that has
+    /// Seeds 0 to 9,999 reach 0.81 and 0.95; the floors leave room for a change of inputs, not for a test that has
     /// stopped reaching past the first block.
     static let reachedPacketFloor = 0.7
     static let comparedFloor = 0.85
@@ -100,7 +138,7 @@ struct RandomHostileInputTests {
     static func input(seed: UInt64) -> [UInt8] {
         var random = SeededGenerator(state: seed)
         let file = BaseFile.all[random.below(BaseFile.all.count)]
-        switch random.below(8) {
+        switch random.below(9) {
         case 0: return brokenLength(file, using: &random)
         case 1: return flipped(file.bytes, using: &random)
         case 2: return cut(file, using: &random)
@@ -108,6 +146,7 @@ struct RandomHostileInputTests {
         case 4: return textFile(using: &random)
         case 5: return notToCopy(using: &random)
         case 6: return withSecrets(file, using: &random)
+        case 7: return olderPackets(using: &random)
         default: return file.bytes
         }
     }
@@ -340,6 +379,7 @@ struct RandomHostileInputTests {
         let reached: [String] = [
             "read", "truncated", "blockTooShort", "lengthNotMultipleOfFour", "lengthPastEnd", "lengthsDisagree",
             "packetPastBlock", "optionOverrunsBlock", "badOptionLength", "unknownInterface", "unreadableSection",
+            "bytesAfterPacket",
         ]
         for expected in reached {
             #expect(outcomes[expected, default: 0] > 0, "no input was \(expected)")

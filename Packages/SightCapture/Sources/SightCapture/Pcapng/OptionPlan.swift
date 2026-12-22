@@ -5,8 +5,9 @@
 ///
 /// Planning refuses what a reader would refuse or read back differently: a value longer than 65,535 bytes, more than
 /// `PcapngLimits.optionsPerBlock` options, and an option in `others` whose code the block writes from a field or that
-/// repeats a code that may appear once. It leaves out a custom option read from a file that says not to copy it.
-/// A value is held by reference, not copied, until `write` appends it.
+/// repeats a code that may appear once. It leaves out an option the reader marked to be left out of rewrites: a custom
+/// one that says not to copy it, or one of an obsolete packet that would mean something else in an enhanced one. A
+/// value is held by reference, not copied, until `write` appends it.
 struct OptionPlan {
     /// One option: a few bytes made here (a number, an address, an enterprise number), then the caller's bytes.
     private struct Entry {
@@ -67,7 +68,7 @@ struct OptionPlan {
             }
         }
         var seen: Set<UInt16> = []
-        for option in options.others {
+        for option in options.others where !option.isLeftOutOfRewrites {
             guard !OptionCode.common.contains(option.code), !fields.contains(option.code) else {
                 throw .reservedOptionCode
             }

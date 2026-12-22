@@ -8,10 +8,6 @@ public struct PcapngReadReport: Sendable, Hashable, PubliclyLoggable {
     /// Blocks skipped by their length, by kind. A block is counted when, and only when, the reader skipped it unread
     /// and returned it as skipped: a kept block is not counted, nor a block refused before it was skipped.
     public struct SkippedBlocks: Sendable, Hashable, PubliclyLoggable {
-        /// Simple packet blocks (type 3): packets this reader does not show.
-        public internal(set) var simplePackets = 0
-        /// Obsolete packet blocks (type 2): packets this reader does not show.
-        public internal(set) var obsoletePackets = 0
         /// Name resolution blocks (type 4).
         public internal(set) var nameResolution = 0
         /// Interface statistics blocks (type 5).
@@ -27,15 +23,12 @@ public struct PcapngReadReport: Sendable, Hashable, PubliclyLoggable {
 
         /// All of them.
         public var total: Int {
-            simplePackets + obsoletePackets + nameResolution + interfaceStatistics + decryptionSecrets + custom
-                + localUse + other
+            nameResolution + interfaceStatistics + decryptionSecrets + custom + localUse + other
         }
 
         /// Counts one skipped block of this type.
         mutating func count(_ type: UInt32) {
             switch type {
-            case BlockType.simplePacket: simplePackets += 1
-            case BlockType.obsoletePacket: obsoletePackets += 1
             case BlockType.nameResolution: nameResolution += 1
             case BlockType.interfaceStatistics: interfaceStatistics += 1
             case BlockType.decryptionSecrets: decryptionSecrets += 1
