@@ -2,13 +2,12 @@
 
 import Darwin
 
-/// The lab tool's scenarios. Part 3c moves the one list to Lab/Scenario.swift and adds the rest.
-enum LabScenario: String, CaseIterable {
-    /// A mark, run from the test account's home folder, so that the client learns it from the lab tool's start.
-    case home
-}
-
-/// Runs one scenario and prints one JSON line of numbers and fixed names: never a path, a name, an argument or a host.
+/// Runs one scenario and prints one line of JSON (`LabReport`): numbers and fixed names, never a path, a name or an
+/// argument.
+///
+/// Exit status: 0 when the scenario did all it set out to do, 1 when it did not (the line says how far it came, and the
+/// last error number), 2 for a usage error, which runs nothing. A file in Documents that the system does not let the
+/// lab tool open is a measurement, and ends with 0.
 enum LabMain {
     static func run(_ arguments: [String]) -> Int32 {
         if arguments == ["--list"] {
@@ -21,14 +20,17 @@ enum LabMain {
             fputs("usage: s6-lab --list | s6-lab <scenario>\n", stderr)
             return 2
         }
-        let start = wallMilliseconds()
-        switch scenario {
-        case .home:
-            break
-        }
-        let end = wallMilliseconds()
-        print("{\"scenario\":\"\(scenario.rawValue)\",\"startMs\":\(start),\"endMs\":\(end)}")
-        return 0
+        // The system ends the lab tool if a scenario overruns; its children end by themselves.
+        alarm(LabPlan.longestSeconds)
+        let startMs = wallMilliseconds()
+        let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        let outcome = LabWork.run(scenario)
+        let end = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        let report = LabReport(
+            scenario: scenario, startMs: startMs, endMs: wallMilliseconds(), elapsedNs: end - start, outcome: outcome
+        )
+        print(report.line)
+        return outcome.complete ? 0 : 1
     }
 
     /// The wall clock, in milliseconds since 1970.
