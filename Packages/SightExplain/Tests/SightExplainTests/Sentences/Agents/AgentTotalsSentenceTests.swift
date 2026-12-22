@@ -75,20 +75,20 @@ struct AgentTotalsSentenceTests {
     }
 
     @Test func `the Apps row: its count, and online now, services and sent, each left out when not known`() throws {
-        let all = try Agents.totals(17, new: 3, sent: 5_200_000)
+        let all = try Agents.totals(9, new: 3, sent: 5_200_000)
         let twelve = try Self.count(12)
         let five = try Self.count(5)
         let unknown = try Agents.notKnown(Int.self)
         let both = try Self.apps(twelve, online: five, totals: all)
         #expect(both.title == "Apps (12)")
-        #expect(both.line == "5 online now · 17 services · sent 5.2 MB")
+        #expect(both.line == "5 online now · 9 services · sent 5.2 MB")
         let sampled = try Figure<Int>(.known(12), coverage: .sampled)
         #expect(try Self.apps(sampled, online: five, totals: all).title == "Apps")
         #expect(try Self.apps(unknown, online: five, totals: all).title == "Apps")
-        #expect(try Self.apps(twelve, online: unknown, totals: all).line == "17 services · sent 5.2 MB")
+        #expect(try Self.apps(twelve, online: unknown, totals: all).line == "9 services · sent 5.2 MB")
         // A lower bound from sampling is not said (the lead's ruling F8 on the review).
         let sampledOnline = try Figure<Int>(.known(5), coverage: .sampled)
-        #expect(try Self.apps(twelve, online: sampledOnline, totals: all).line == "17 services · sent 5.2 MB")
+        #expect(try Self.apps(twelve, online: sampledOnline, totals: all).line == "9 services · sent 5.2 MB")
         let noServices = try ServiceTotals(services: unknown, newServices: Self.count(0), sent: Self.bytes(5_200_000))
         #expect(try Self.apps(twelve, online: five, totals: noServices).line == "5 online now · sent 5.2 MB")
         #expect(try Self.apps(twelve, online: unknown, totals: noServices).line == "Sent 5.2 MB")

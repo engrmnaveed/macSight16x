@@ -95,11 +95,12 @@ import SwiftUI
         static let status = "2 agents are working. 1 is idle, and 1 bot is always on."
 
         /// The Apps row: twelve apps, five of them online, as B6 says; a browser reads connections where an app reads
-        /// services (the owner's ruling of 16 December), with the browsers' line above the rows.
+        /// services (the owner's ruling of 16 December), with the browsers' line above the rows. The 9 services are the
+        /// sample day's (copy guide §8), where B6 draws 17: a browser's are not kept, so they are not counted.
         static let apps = AgentsGroup(
             kind: .apps,
             title: "Apps (12)",
-            summary: "5 online now · 17 services · sent 5.2 MB",
+            summary: "5 online now · 9 services · sent 5.2 MB",
             note: "Sight doesn't keep where browsers connect.",
             entries: [
                 entry(1, "Safari", "8 connections · sent 2.0 MB"),
@@ -164,7 +165,7 @@ import SwiftUI
             agents: [claudeCode],
             others: [
                 AgentsGroup(
-                    kind: .apps, title: "Apps (12)", summary: "5 online now · 17 services · sent 5.2 MB"
+                    kind: .apps, title: "Apps (12)", summary: "5 online now · 9 services · sent 5.2 MB"
                 ),
                 system,
             ],

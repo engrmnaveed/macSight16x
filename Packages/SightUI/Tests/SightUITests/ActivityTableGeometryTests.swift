@@ -90,18 +90,24 @@ struct ActivityTableGeometryTests {
     }
 
     /// The destination's title over its host: the two lines fit the 36 high row (ruling D7), which B4's spec at 28
-    /// could not hold.
+    /// could not hold. A destination that is not kept (Safari's, decision 98) has no host, so its title is alone.
     @Test func `the destination's two lines fit a row of 36`() throws {
         let rects = rects()
+        var alone = 0
         for place in rowPlaces(rects) {
             let row = try #require(rects["row.\(place)"])
             expectRect(rects, "row.\(place)", height: 36)
             let title = try #require(rects["row.\(place).destination"])
-            let host = try #require(rects["row.\(place).host"])
+            guard let host = rects["row.\(place).host"] else {
+                alone += 1
+                #expect(abs(title.midY - row.midY) <= 0.5, "a title with no host is centred on the row")
+                continue
+            }
             #expect(host.minY >= title.maxY - 0.5, "the host is beneath the title")
             #expect(title.minY >= row.minY && host.maxY <= row.maxY, "both lines inside the row")
             expectRect(rects, "row.\(place).host", height: 14)
         }
+        #expect(alone == 1 && ActivityTableSamples.rows.count { $0.destinationDetail == nil } == 1)
     }
 
     /// The widest words of the amount and verdict cells fit their columns: B4's 60, 68 and 92 fit only its figures and

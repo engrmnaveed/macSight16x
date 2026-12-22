@@ -143,7 +143,7 @@ public struct AgentsGroup: Sendable, Hashable, Identifiable {
     /// The row's title in `body-strong`: "Apps (12)", "macOS".
     public let title: String
 
-    /// Its one-line summary in `caption`: "5 online now · 17 services · sent 5.2 MB".
+    /// Its one-line summary in `caption`: "5 online now · 9 services · sent 5.2 MB".
     public let summary: String
 
     /// A line above the entries when the group is open, in `caption` and `ink-3`, or `nil` (the browsers' line).

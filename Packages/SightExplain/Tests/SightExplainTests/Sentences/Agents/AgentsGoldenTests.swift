@@ -141,13 +141,31 @@ struct AgentsGoldenTests {
         let apps = try AppsSummary(
             apps: Agents.exact(12),
             onlineNow: Agents.exact(5),
-            totals: Agents.totals(17, sent: 5_200_000)
+            totals: Agents.totals(9, sent: 5_200_000)
         )
         try Self.expect(Sentence.appsTitle(apps, context: context), "Apps (12)")
-        try Self.expect(Sentence.appsTotals(apps, context: context), "5 online now · 17 services · sent 5.2 MB")
+        #expect(Sentence.appsTotals(apps, context: context)?.text == "5 online now · 9 services · sent 5.2 MB")
         try Self.expect(Sentence.macOSTitle, "macOS")
         let macOS = try Sentence.macOSTotals(Agents.totals(12, sent: 1_400_000), context: context)
         try Self.expect(macOS, "12 services · sent 1.4 MB")
+    }
+
+    /// Decision 98: where a browser connected is not kept, so the guide's Apps row counts 9 services, without Safari's.
+    /// B6 is from before it. The words are the same; only the count differs.
+    @Test func `departure: the B6 Apps row counts 9 services, where the frame has 17 (decision 98)`() throws {
+        let guide = try CopyGuide.table(after: "**Actors today:**")
+        let row = try #require(guide.first { $0.count == 9 && $0[1] == "Apps" })
+        #expect(row[5] == "9" && row[7] == "5.2 MB")
+        #expect(try Frames.draws("5 online now · 17 services · sent 5.2 MB", in: Self.listFrame))
+        let before = try AppsSummary(
+            apps: Agents.exact(12),
+            onlineNow: Agents.exact(5),
+            totals: Agents.totals(17, sent: 5_200_000)
+        )
+        try Self.expect(
+            Sentence.appsTotals(before, context: AgentsWords.context),
+            "5 online now · 17 services · sent 5.2 MB"
+        )
     }
 
     // MARK: C5
