@@ -22,6 +22,7 @@ public extension PolicyEvaluator {
             movesDataOut: reading.movesDataOut,
             bareAddress: bareAddress(destination, reading),
             isNotRecognized: reading.isKnown && !reading.isThisMac && !reading.isRecognized,
+            sentBytes: facts.sentBytes,
             upload: upload(facts.sentBytes, newForActor: newForActor, history: history),
             unusualPort: unusualPort(destination, reading),
             localDevices: localDevices(facts.localDevicesInLastMinute),

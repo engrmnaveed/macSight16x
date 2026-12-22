@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// What was noticed about one flow (policy-engine §4), with the facts its sentences need and nothing that names the
 /// destination. Made by `PolicyEvaluator.signals(for:facts:)`.
 ///
@@ -34,6 +36,10 @@ public struct FlowSignals: Sendable, Codable, Hashable {
 
     /// Whether the destination is known and the knowledge base recognizes no service in it.
     public let isNotRecognized: Bool
+
+    /// How many bytes the flow had sent when it was asked about, whether or not they count as an upload. Another
+    /// actor's usual upload can then be compared with the same flow: that of an agent whose session it was started in.
+    public let sentBytes: Observed<UInt64>
 
     /// The upload, if it counts.
     public let upload: LargeUpload?

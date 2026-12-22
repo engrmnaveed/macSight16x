@@ -21,6 +21,7 @@ struct FlowScoreTests {
         movesDataOut: true,
         bareAddress: .noName,
         isNotRecognized: true,
+        sentBytes: .known(1),
         upload: LargeUpload(bytes: 1, isOverKnownUsual: true, isOverSizeLimit: false),
         unusualPort: 8443,
         localDevices: 10,
