@@ -116,6 +116,33 @@ struct PcapngSimplePacketTests {
         #expect(readAll(fault.bytes).error == fault.error)
     }
 
+    /// Packet blocks of each kind whose framing is right and whose body is too short or too long for its lengths.
+    static let misfits: [Fault] = [
+        Fault("simple, too short", Raw.simplePacket(data: [1, 2, 3, 4], originalLength: 5), .packetPastBlock),
+        Fault("simple, too long", Raw.simplePacket(data: [1, 2, 3, 4, 5], originalLength: 4), .bytesAfterPacket),
+        Fault("enhanced, too short", Raw.packet(data: [1, 2, 3, 4], capturedLength: 5), .packetPastBlock),
+        Fault(
+            "enhanced, too long",
+            Raw.packet(data: [1, 2, 3, 4], options: [0xFF, 0xFF, 0xFF, 0xFF]),
+            .optionOverrunsBlock
+        ),
+        Fault("obsolete, too short", Raw.obsoletePacket(data: [1, 2, 3, 4], capturedLength: 5), .packetPastBlock),
+        Fault(
+            "obsolete, too long",
+            Raw.obsoletePacket(data: [1, 2, 3, 4], options: [0xFF, 0xFF, 0xFF, 0xFF]),
+            .optionOverrunsBlock
+        ),
+    ]
+
+    @Test(arguments: misfits)
+    func `a packet block of any kind whose body does not fit its lengths ends the reading`(_ fault: Fault) {
+        let good = Raw.packet(data: [9])
+        let read = readAll(Raw.headerAndInterface + good + fault.bytes + good)
+        #expect(read.error == fault.error)
+        #expect(read.blocks == readAll(Raw.headerAndInterface + good).blocks)
+        #expect(read.report.stop?.offset == Raw.headerAndInterface.count + good.count)
+    }
+
     @Test func `padding after a simple packet is not part of it`() throws {
         let file = Raw.headerAndInterface + Raw.block(BlockType.simplePacket, Raw.u32(1) + [5, 9, 9, 9])
         #expect(try readPackets(file).first?.data == [5])
