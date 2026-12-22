@@ -74,13 +74,14 @@ enum Measure {
         }
     }
 
-    /// A provider on the live socket and signing readers, the live clock and read queue, listing the test's own
-    /// processes only.
+    /// A provider on the live socket and signing readers, the live clock, unless given another, and read queue, listing
+    /// the test's own processes only.
     static func provider(
         over tree: OwnTree,
         signing: SigningQueue = SigningQueue(reader: LiveSigningReader()),
         asAnotherAccount: Bool = false,
         queue: (any SamplingReadQueue)? = nil,
+        clock: any SamplingClock = LiveSamplingClock(),
         forkWatch: (any ForkWatch)? = nil
     ) -> SamplingProvider {
         SamplingProvider(
@@ -92,7 +93,7 @@ enum Measure {
             sockets: LiveSocketReader(),
             signing: signing,
             queue: queue ?? (onUserInitiatedQueue ? UserInitiatedQueue() : SerialReadQueue()),
-            clock: LiveSamplingClock(),
+            clock: clock,
             forkWatch: forkWatch ?? NoForkWatch()
         )
     }

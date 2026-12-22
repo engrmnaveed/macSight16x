@@ -10,8 +10,8 @@ import Testing
 
 /// The live socket reader on this Mac. It reads only the test process, pid 1 (to see a refusal) and processes the test
 /// starts, and asserts only on sockets the test opens itself on the loopback address: nothing leaves this Mac, and a
-/// failure names what was checked, never what was read.
-@Suite(.tags(.live))
+/// failure names what was checked, never what was read. The time limit only ends a wait for what never comes.
+@Suite(.tags(.live), .timeLimit(.minutes(3)))
 struct LiveSocketReaderTests {
     static let reader = LiveSocketReader()
     static let processes = LiveProcessReader(personUserID: LiveProcessReader.currentUserID)

@@ -12,8 +12,8 @@ import Testing
 
 /// The live fork watch on this Mac, on processes the test starts itself (`/bin/sh`, `/bin/sleep`, `/usr/bin/curl`
 /// against a listener of the test's own on 127.0.0.1): nothing leaves this Mac, and a failure names what was checked,
-/// never what was read.
-@Suite(.tags(.live))
+/// never what was read. The time limit only ends a wait for what never comes.
+@Suite(.tags(.live), .timeLimit(.minutes(3)))
 struct LiveForkWatchTests {
     static let processes = LiveProcessReader(personUserID: LiveProcessReader.currentUserID)
 
@@ -51,16 +51,15 @@ struct LiveForkWatchTests {
         return (shell, key)
     }
 
-    /// Takes notices until `done` holds of all taken, for up to `limit`.
+    /// Takes notices until `done` holds of all taken, or the test's time limit has cancelled the test.
     static func notices(
         from watch: LiveForkWatch,
-        for limit: Duration = .seconds(5),
         until done: ([ForkNotice]) -> Bool
     ) async -> [ForkNotice] {
         var taken: [ForkNotice] = []
-        for _ in 0 ..< Int(limit / .milliseconds(10)) where !done(taken) {
+        _ = await eventually {
             taken += watch.takeNotices().notices
-            try? await Task.sleep(for: .milliseconds(10))
+            return done(taken)
         }
         return taken + watch.takeNotices().notices
     }
@@ -132,7 +131,9 @@ struct LiveForkWatchTests {
         expectQuietly(watch.watchedCount == 0, "a source suspended is stopped")
     }
 
-    @Test func `a watch waits for its registration no longer than it is allowed, and says how long it waited`() throws {
+    /// What a watch allows its wait, given to a stand-in for the wait: the time asked, at most 100 ms and never less
+    /// than none. How long the system takes to register it, which a busy Mac decides, is not asked.
+    @Test func `a watch waits for its registration no longer than it is allowed`() throws {
         let child = try ChildProcess("/bin/sleep", ["30"])
         defer { child.stop() }
         guard let key = Self.key(child.pid) else {
@@ -140,10 +141,47 @@ struct LiveForkWatchTests {
             return
         }
         let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
-        let started = watch.watch(key, waitingAtMost: .milliseconds(50))
-        expectQuietly(started.failure == nil, "a watch allowed 50 ms is registered")
-        expectQuietly(started.waited <= .milliseconds(60), "it waited no longer than allowed")
+        var allowed: [DispatchTimeInterval] = []
+        for wait in [Duration.milliseconds(50), .milliseconds(100), .seconds(1), .zero, .milliseconds(-1)] {
+            let started = watch.watch(key, waitingAtMost: wait) { _, _, atMost in
+                allowed.append(atMost)
+                return .timedOut
+            }
+            expectQuietly(started.failure == .notSupported, "a watch not registered in time says so")
+            expectQuietly(watch.watchedCount == 0, "and is not kept")
+        }
+        let most = DispatchTimeInterval.milliseconds(100)
+        expectQuietly(allowed == [.milliseconds(50), most, most, .nanoseconds(0), .nanoseconds(0)], "the time allowed")
+        // One whose registration comes is kept.
+        expectQuietly(watch.watch(key).failure == nil, "a watch registered in time is kept")
+        expectQuietly(watch.watchedCount == 1, "once")
         watch.stopWatching(key)
+    }
+
+    /// The live wait itself, on a registration that cannot come: the watch's queue, which would hand it over, is held.
+    /// The watch must give up with no help. It runs on a thread of its own, so that a wait without end fails at the
+    /// test's time limit, which lets the queue go, and does not hang the run.
+    @Test func `a watch whose registration does not come gives up, and says how long it waited`() async throws {
+        let child = try ChildProcess("/bin/sleep", ["30"])
+        defer { child.stop() }
+        guard let key = Self.key(child.pid) else {
+            Issue.record("The child could not be read")
+            return
+        }
+        let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
+        let result = Mutex<WatchStart?>(nil)
+        watch.queue.suspend()
+        Thread.detachNewThread {
+            let started = watch.watch(key, waitingAtMost: .milliseconds(50))
+            result.withLock { $0 = started }
+        }
+        await expectQuietly(eventually { result.withLock { $0 != nil } }, "it gave up")
+        let started = result.withLock { $0 }
+        watch.queue.resume()
+        expectQuietly(started?.failure == .notSupported, "it says it was not registered in time")
+        // Only the least it can have waited: how much later the thread ran again is the Mac's doing.
+        expectQuietly(started.map { $0.waited >= .milliseconds(49) } == true, "it says how long it waited")
+        expectQuietly(watch.watchedCount == 0, "it is not kept")
     }
 
     @Test func `a process that exited, or a key its pid no longer holds, cannot be watched`() async throws {
@@ -161,7 +199,8 @@ struct LiveForkWatchTests {
         child.reap()
         expectQuietly(Self.failure(watch.watch(key)) == .gone, "a process reaped is gone")
         expectQuietly(watch.watchedCount == 0, "nothing is left watched")
-        let taken = await Self.notices(from: watch, for: .milliseconds(300)) { _ in false }
+        try await Task.sleep(for: .milliseconds(300))
+        let taken = watch.takeNotices().notices
         expectQuietly(taken.allSatisfy { $0 == .exited(key) || $0 == .exited(stale) }, "only exits came")
     }
 
@@ -183,89 +222,14 @@ struct LiveForkWatchTests {
         try await Task.sleep(for: .milliseconds(300))
         expectQuietly(watch.takeNotices().notices.isEmpty, "no notice came after the watch stopped")
     }
-
-    @Test(.timeLimit(.minutes(1)))
-    func `the provider reports a child of its focus that connects and exits between looks`() async throws {
-        let listener = try HoldingListener(hold: .milliseconds(200))
-        defer { listener.stop() }
-        let tree = OwnTree(descendantsToo: true)
-        let address = "http://127.0.0.1:\(listener.port)/"
-        let shell = try ChildProcess("/bin/sh", [
-            "-c", "read x; /usr/bin/curl -q -s -o /dev/null -m 2 \(address); read y",
-        ])
-        defer { shell.stop() }
-        try await Task.sleep(for: .milliseconds(100))
-        tree.add(shell.pid)
-        guard let shellKey = Self.key(shell.pid) else {
-            Issue.record("The shell could not be read")
-            return
-        }
-        let provider = Measure.provider(
-            over: tree,
-            forkWatch: LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
-        )
-        await provider.setProcessAttention(Attention(isWatched: false, focus: [shellKey]))
-        let processEvents: AsyncStream<ProcessEvent> = provider.events()
-        let connectionEvents: AsyncStream<ConnectionEvent> = provider.events()
-        var processIterator = processEvents.makeAsyncIterator()
-        var connectionIterator = connectionEvents.makeAsyncIterator()
-        _ = await processIterator.next()
-        _ = await connectionIterator.next()
-        await provider.switchOn()
-        while await provider.forkWatchCounts.rounds < 1 {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        let sent = ContinuousClock.now
-        shell.send("go")
-        let remote = Endpoint(address: .ipv4(127, 0, 0, 1), port: listener.port)
-        let connection = await Self.first(to: remote, in: &connectionIterator)
-        let seenAfter = ContinuousClock.now - sent
-        guard let connection, case let .known(child) = connection.process else {
-            Issue.record("The child's connection was not reported")
-            return
-        }
-        expectQuietly(child != shellKey, "the connection is the child's, not the shell's")
-        expectQuietly(seenAfter < .seconds(2), "it was reported long before the next look")
-        let (childRecord, exited) = await Self.life(of: child, in: &processIterator)
-        expectQuietly(childRecord?.parent == .known(shellKey), "the child names the shell as its parent")
-        expectQuietly(childRecord?.firstSeen ?? .distantFuture <= connection.firstSeen, "the child came first")
-        expectQuietly(exited, "the child's exit was reported")
-        await provider.switchOff()
-    }
-
-    /// The first connection to `remote` the stream reports.
-    static func first(
-        to remote: Endpoint,
-        in iterator: inout AsyncStream<ConnectionEvent>.Iterator
-    ) async -> ObservedConnection? {
-        while let event = await iterator.next() {
-            if case let .appeared(found) = event, found.remote == .known(remote) {
-                return found
-            }
-        }
-        return nil
-    }
-
-    /// The record a process stream first reported for `key`, and whether it went on to report its exit.
-    static func life(
-        of key: ProcessKey,
-        in iterator: inout AsyncStream<ProcessEvent>.Iterator
-    ) async -> (ObservedProcess?, Bool) {
-        var record: ObservedProcess?
-        while let event = await iterator.next() {
-            switch event {
-            case let .appeared(process) where process.key == key: record = process
-            case let .exited(process) where process.key == key: return (record, true)
-            default: break
-            }
-        }
-        return (record, false)
-    }
 }
 
 extension LiveForkWatch {
-    /// Starts watching a process, waiting for its registration as long as one watch may.
+    /// Starts watching a process, waiting for its registration as long as a busy Mac takes: the minute only ends a wait
+    /// for one that never comes.
     func watch(_ key: ProcessKey) -> WatchStart {
-        watch(key, waitingAtMost: .milliseconds(100))
+        watch(key, waitingAtMost: Self.registrationWait) { registered, began, _ in
+            registered.wait(timeout: began + .seconds(60))
+        }
     }
 }

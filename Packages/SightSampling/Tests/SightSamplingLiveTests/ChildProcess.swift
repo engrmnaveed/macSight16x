@@ -96,12 +96,13 @@ final class ChildProcess {
         }
     }
 
-    /// Waits, up to five seconds, until the child writes `line` as a whole line on its standard output, and gives
-    /// whether it did; the lines before it are passed over. Only for a child started with `keepingOutput`.
+    /// Waits until the child writes `line` as a whole line on its standard output, and gives whether it did: not once
+    /// it has closed its output, nor once the test's time limit has cancelled the test, which must have one. The lines
+    /// before it are passed over. Only for a child started with `keepingOutput`.
     func waitForLine(_ line: String) async -> Bool {
         let wanted = Array(line.utf8)
         var chunk = [UInt8](repeating: 0, count: 256)
-        for _ in 0 ..< 500 {
+        while !Task.isCancelled {
             while let end = written.firstIndex(of: UInt8(ascii: "\n")) {
                 let found = Array(written[..<end])
                 written.removeSubrange(...end)
@@ -121,10 +122,13 @@ final class ChildProcess {
         return false
     }
 
-    /// Waits, up to `tries` times 10 ms (five seconds unless told), until the child has exited, and leaves it a zombie:
-    /// not reaped.
-    func waitUntilExitedNotReaped(tries: Int = 500) async -> Bool {
+    /// Waits until the child has exited, and leaves it a zombie: not reaped. Gives whether it has: not once it has
+    /// looked `tries` times, 10 ms apart, when told how many, nor once the test's time limit has cancelled the test,
+    /// which must have one.
+    func waitUntilExitedNotReaped(tries: Int = .max) async -> Bool {
         for _ in 0 ..< tries {
+            // A loop that only passed over the rest once cancelled would never end.
+            guard !Task.isCancelled else { return false }
             var info = siginfo_t()
             if waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT | WNOHANG) == 0, info.si_pid == pid {
                 return true
@@ -169,13 +173,14 @@ final class ChildProcess {
     }
 }
 
-/// Waits, up to five seconds, until `condition` holds.
-func eventually(_ condition: () -> Bool) async -> Bool {
-    for _ in 0 ..< 500 {
-        if condition() {
+/// Waits until `condition` holds, however long a busy Mac takes, and gives whether it does: not once the test's time
+/// limit has cancelled the test, which must have one.
+func eventually(_ condition: () async -> Bool) async -> Bool {
+    while !Task.isCancelled {
+        if await condition() {
             return true
         }
-        try? await Task.sleep(for: .milliseconds(10))
+        try? await Task.sleep(for: .milliseconds(5))
     }
-    return condition()
+    return false
 }
