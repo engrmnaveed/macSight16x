@@ -19,10 +19,11 @@
 #                       the check cannot tell; tripwires for the names of what could stop a flow or forge a value in
 #                       every Swift file of the spike, and rules of their own for the host, the lab tool and the tests;
 #                       not a proof), the proof (Scripts/spikes/s1-filter/prove-guard, which only type-checks: the guard
-#                       stops a build made without the watch-only condition, six forbidden edits compile and are
-#                       refused, and a module planted beside the three scripts is not imported), and the tests of its
-#                       build script (Scripts/spikes/s1-filter/test-build); all three run in Python's isolated mode.
-#                       The tests of its shared code run in step 15.
+#                       stops a build made without the watch-only condition, each of a set of forbidden edits compiles
+#                       and is refused, and a module planted beside the three scripts is not imported), the tests of
+#                       its build script (Scripts/spikes/s1-filter/test-build; all three run in Python's isolated
+#                       mode), and the tests of its shared code (swift test in Scripts/spikes/s1-filter; no extension
+#                       is built or loaded). The proof and the tests run only once the check has passed.
 #   9. notify-only      Scripts/check-notify-only (spike S6's Endpoint Security client: every file it compiles, and its
 #                       project.yml, Config/ files, the repository's signing settings they include, the generator
 #                       of its build values and its build script, pinned whole by their SHA-256, with no symbolic link
@@ -48,10 +49,9 @@
 #  14. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
 #                       no profile, as a fresh clone builds it; and the tests of that check and of the --signed option
 #                       of Scripts/build-app
-#  15. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
-#                       in the probe tool (Scripts/probe) and in spike S1's shared code (Scripts/spikes/s1-filter; no
-#                       extension is built or loaded), a few packages side by side (Scripts/check-packages, and its own
-#                       tests: Scripts/test-check-packages). They start before step 1 and run beside steps 1 to 14;
+#  15. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/ and
+#                       in the probe tool (Scripts/probe), a few packages side by side (Scripts/check-packages, and its
+#                       own tests: Scripts/test-check-packages). They start before step 1 and run beside steps 1 to 14;
 #                       what they print waits for this step, each package's lines whole and in this order. A package
 #                       that fails has its log's lines with errors and its last lines printed, marked with its name.
 #                       SIGHT_CHECK_JOBS sets how many run at once.
@@ -121,7 +121,7 @@ package_output="$log_dir/check-packages.out"
 package_failures="$log_dir/package-failures.txt"
 rm -f "$package_output" "$package_failures"
 Scripts/check-packages --log-dir "$log_dir" --scratch-dir "$build_dir/check-packages" --failures "$package_failures" \
-    Packages/*/ Scripts/probe Scripts/spikes/s1-filter >"$package_output" 2>&1 &
+    Packages/*/ Scripts/probe >"$package_output" 2>&1 &
 packages_pid=$!
 trap 'kill "$packages_pid" 2>/dev/null' EXIT
 trap 'exit 130' INT
@@ -151,14 +151,29 @@ Scripts/test-check-signing-material || fail "signing material: the tests of the 
 Scripts/test-inspect-profile || fail "signing material: the tests of Scripts/inspect-profile (Scripts/test-inspect-profile)"
 
 step "Watch-only filter (spike S1)"
-python3 -I Scripts/check-watch-only || fail "watch-only: spike S1 holds something the check refuses, or the check's own tests fail (see above)"
-python3 -I Scripts/spikes/s1-filter/prove-guard || fail "watch-only: the guard in spike S1's Shared/ does not stop a build made without SIGHT_WATCH_ONLY (see above)"
-s1_build_log="$log_dir/s1-test-build.log"
-if python3 -I Scripts/spikes/s1-filter/test-build >"$s1_build_log" 2>&1; then
-    echo "s1-filter: the build script's tests passed."
+# prove-guard type-checks the spike's sources, test-build runs its build script with stand-in tools, and swift test
+# compiles and runs its package and its tests, so all three run only in this branch, once the check has passed them.
+if python3 -I Scripts/check-watch-only; then
+    python3 -I Scripts/spikes/s1-filter/prove-guard || fail "watch-only: the guard in spike S1's Shared/ does not stop a build made without SIGHT_WATCH_ONLY, or a forbidden edit is not refused (see above)"
+    s1_build_log="$log_dir/s1-test-build.log"
+    if python3 -I Scripts/spikes/s1-filter/test-build >"$s1_build_log" 2>&1; then
+        echo "s1-filter: the build script's tests passed."
+    else
+        grep -E '^FAIL' "$s1_build_log" || tail -n 20 "$s1_build_log"
+        fail "watch-only: the tests of the spike's build script (full log: $s1_build_log)"
+    fi
+    s1_test_log="$log_dir/s1-tests.log"
+    if swift test --package-path Scripts/spikes/s1-filter >"$s1_test_log" 2>&1; then
+        grep -E 'Test run with' "$s1_test_log" | sed 's/^/s1-filter: /' || echo "s1-filter: no test summary"
+        if grep -E "$warning_pattern" "$s1_test_log"; then
+            fail "watch-only: the spike's tests have warnings (full log: $s1_test_log)"
+        fi
+    else
+        grep -E '(^|: )error: |✘' "$s1_test_log" || tail -n 40 "$s1_test_log"
+        fail "watch-only: the spike's tests (full log: $s1_test_log)"
+    fi
 else
-    grep -E '^FAIL' "$s1_build_log" || tail -n 20 "$s1_build_log"
-    fail "watch-only: the tests of the spike's build script (full log: $s1_build_log)"
+    fail "watch-only: spike S1 holds something the check refuses, or the check's own tests fail (see above); its proof and its tests were not run"
 fi
 
 step "Notify-only client (spike S6)"
@@ -252,7 +267,7 @@ else
     echo "Skipped: there is no built app to look at."
 fi
 
-step "Package tests (Packages/, the probe tool and spike S1's shared code, side by side)"
+step "Package tests (Packages/ and the probe tool, side by side)"
 check_packages_log="$log_dir/test-check-packages.log"
 Scripts/test-check-packages >"$check_packages_log" 2>&1 \
     || { grep -E '^FAIL' "$check_packages_log" || tail -n 20 "$check_packages_log"
