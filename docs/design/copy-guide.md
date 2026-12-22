@@ -128,7 +128,7 @@ The Watch line is the owner's (`../decisions.md` #51): a pause and the person's 
 
 **Signal strength.** In the inspector's Decision section the signals are listed under "Signals, strongest first", each with its strength as a word: **Strong**, **Medium** or **Light** (P13). Never a number: numbers read as a threat score (decision #6b in `../decisions.md`). Strong is a signal of 4 points or more, Medium 2 or 3, Light 1 (#50); the points are never shown.
 
-**A name only the program gave.** A connection to an address can carry a name that comes only from the program that opened it, which is no evidence of where it goes. The signal for a bare address then reads "Its only name is one the program itself gave": there is a name, so Sight never says there is none, and it never shows that name as the destination (policy-engine §3.1).
+**A name Sight can't confirm.** A connection to an address can carry names that nothing ties to that address: the word of the program that opened it, or a DNS answer. They are no evidence of where it goes. The signal for a bare address then reads "It has no name Sight can confirm, only an address": there is a name, so Sight never says there is none, and it never shows that name as the destination (policy-engine §3.1).
 
 **An agent's tools at 4×:** "Tools it ran and what each one contacted" and "Connected tools (MCP servers)" (B8). The resources heading at 1× is "Claude Code and the tools it ran" (B7). In top-users tables, an agent's process count reads "4 it ran" (B17).
 

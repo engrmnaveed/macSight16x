@@ -45,6 +45,6 @@ public enum DecisionRefusal: Error, Sendable, Hashable, CaseIterable {
     case onNewFloorWithoutSetting
     /// A scope's setting and the verdict it raised to that cannot go together (`OnNew`).
     case settingDisagreesWithVerdict
-    /// A signal that says its history is whole, or its destination new, in a decision whose history was cut to fit.
+    /// A signal that says its history is whole, or its destination new, in a decision whose history is not whole.
     case signalClaimsWholeHistory
 }

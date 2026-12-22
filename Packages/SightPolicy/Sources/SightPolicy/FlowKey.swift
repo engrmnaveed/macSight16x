@@ -13,10 +13,18 @@ public struct FlowKey: Sendable, Equatable, Codable {
     /// The protocol it runs over.
     public var transport: Transport
 
+    /// Whether the actor is a browser, whose history Sight keeps nowhere (`docs/decisions.md` #98). Nothing about
+    /// newness is then scored or said: every site would look new at every visit.
+    ///
+    /// True only for a program outside every session whose verified signature is on the list of browsers. False
+    /// wherever that is not known, so that nothing is gained by passing for a browser.
+    public var historyIsNotKept: Bool
+
     /// Makes a flow key.
-    public init(actor: FlowActor, destination: FlowDestination, transport: Transport) {
+    public init(actor: FlowActor, destination: FlowDestination, transport: Transport, historyIsNotKept: Bool) {
         self.actor = actor
         self.destination = destination
         self.transport = transport
+        self.historyIsNotKept = historyIsNotKept
     }
 }

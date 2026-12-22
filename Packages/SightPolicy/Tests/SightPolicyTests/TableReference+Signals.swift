@@ -128,7 +128,10 @@ extension TableReference {
         if !place.bound.isEmpty {
             return place.bound.allSatisfy { isReached($0, records) }
         }
-        guard let octets = place.octets else { return false }
+        // A name the program claims that was not reached makes the address another destination.
+        guard let octets = place.octets, !place.claimed.contains(where: { !isReached($0, records) }) else {
+            return false
+        }
         let ownerPlace = owner.flatMap(\.self).map { UInt32($0) } ?? TableLimits.wholeMac
         if table.knownAddresses.contains(where: {
             $0.actor == ownerPlace && $0.address.internetAddress.octets == octets
@@ -139,12 +142,21 @@ extension TableReference {
         return records.contains(KnownRecord(kind: .service, text: CompileCase.text(table, service.key)))
     }
 
-    private func newness(_ place: Place, _ actor: FlowActor) -> (forActor: Newness, forMac: Newness) {
+    private func newness(_ place: Place, _ flow: FlowKey) -> (forActor: Newness, forMac: Newness) {
+        let actor = flow.actor
         if place.isThisMac {
             return (.notNew, .notNew)
         }
         if place.bound.isEmpty, place.octets == nil {
             return (.notKnown, .notKnown)
+        }
+        switch actor {
+        case .app(signature: .some), .possibleAgent(signature: .some):
+            // A browser: what it reaches is kept nowhere.
+            if flow.historyIsNotKept {
+                return (.notKnown, .notKnown)
+            }
+        default: break
         }
         var forActor = Newness.notKnown
         if let read = reads(actor), read.isKept {
@@ -166,6 +178,15 @@ extension TableReference {
             own = [longestBlock(octets)?.service]
         }
         return table.header.suffixListNotKnown ? own.map { _ in nil } : own
+    }
+
+    /// Why the destination is not recognized, or `nil` if it is or nothing can be said of it.
+    private func unrecognized(_ place: Place, _ own: [TableService?]) -> Unrecognized? {
+        guard !place.isThisMac, !place.bound.isEmpty || place.octets != nil, own.contains(where: { $0 == nil }) else {
+            return nil
+        }
+        let shown: [Class?] = place.bound.isEmpty ? [place.octets.flatMap(longestBlock)] : place.bound.map(longestClass)
+        return shown.allSatisfy { $0 == nil } ? .noService : .ownerNotCertain
     }
 
     /// The category every one of the services lowers the score by, or `nil` if one does not or there is none.
@@ -216,11 +237,10 @@ extension TableReference {
     /// The signals of a flow, as policy-engine §4 states them.
     func signals(for flow: FlowKey, facts: SignalFacts) -> FlowSignals {
         let place = Place(flow.destination)
-        let isKnown = !place.bound.isEmpty || place.octets != nil
         let own = ownServices(place)
         let anything = (place.bound + place.claimed).compactMap { longestClass($0)?.service }
             + [place.octets, place.carried].compactMap(\.self).compactMap { longestBlock($0)?.service }
-        let newness = newness(place, flow.actor)
+        let newness = newness(place, flow)
 
         var bareAddress: FlowSignals.BareAddress?
         if place.octets != nil, place.bound.isEmpty, !place.isThisMac {
@@ -239,16 +259,17 @@ extension TableReference {
             autonomy: autonomy,
             newForActor: newness.forActor,
             newForMac: newness.forMac,
-            historyIsWhole: !table.header.knownShed,
+            // Left out to fit, or there and not read.
+            historyIsWhole: !(table.header.knownShed || table.header.suffixListNotKnown),
             movesDataOut: anything.contains { $0.scoring & 1 != 0 },
             bareAddress: bareAddress,
-            isNotRecognized: isKnown && !place.isThisMac && own.contains { $0 == nil },
+            unrecognized: unrecognized(place, own),
             sentBytes: facts.sentBytes,
             upload: upload(facts, flow.actor, isNew: newness.forActor == .new),
             unusualPort: unusualPort(place, flow.destination, own),
             localDevices: devices,
             isAway: isAway(facts),
-            lowering: lowering(own)
+            lowering: place.isThisMac ? nil : lowering(own)
         )
     }
 }

@@ -20,7 +20,7 @@ public extension DecisionSignal {
 public extension DecisionFacts.History {
     /// How whole the history was that the evaluator's signals rest on.
     init(_ signals: FlowSignals) {
-        self = signals.historyIsWhole ? .whole : .cutToFit
+        self = signals.historyIsWhole ? .whole : .notWhole
     }
 }
 
@@ -35,7 +35,7 @@ private extension DecisionSignal.Fact {
         case .newForMac: .newForMac(historyComplete: signals.historyIsWhole)
         case .movesDataOut: .movesDataOut
         case .bareAddress: signals.bareAddress.map { $0 == .noName ? .bareAddress : .onlyClaimedName }
-        case .notRecognized: .notRecognized
+        case .notRecognized: signals.unrecognized.map { $0 == .noService ? .notRecognized : .ownerNotCertain }
         case .largeUpload: signals.upload.map { .upload($0, in: signals) }
         // The evaluator sees no file read before M5, so it never gives one, and what was read is not its to say.
         case .sensitiveRead: nil
@@ -53,7 +53,7 @@ private extension DecisionSignal.Fact {
     static func upload(_ upload: LargeUpload, in signals: FlowSignals) -> DecisionSignal.Fact {
         let destination: DecisionSignal.DestinationNewness = switch (signals.newForActor, signals.historyIsWhole) {
         case (.new, true): .new
-        case (.new, false): .notInKeptHistory
+        case (.new, false): .mayBeNew
         case (.notNew, _), (.notKnown, _): .notSaid
         }
         return .upload(

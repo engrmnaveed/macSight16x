@@ -10,18 +10,22 @@ public extension PolicyEvaluator {
     func signals(for flow: FlowKey, facts: SignalFacts) -> FlowSignals {
         let destination = flow.destination
         let reading = DestinationReading(destination, table: table, index: index)
-        let history = history(of: flow.actor)
+        // What a browser reaches is kept nowhere, the Mac's own record included, so neither newness can be told.
+        let isBrowsers = flow.historyIsNotKept && flow.actor.reference?.kind.isApp == true
+        let history = isBrowsers ? .notKept : history(of: flow.actor)
         let newForActor = newness(of: reading, in: history)
+        // What this actor has reached, an app on this Mac has reached, even where the Mac's own record was left out to
+        // fit.
+        let newForMac = newForActor == .notNew || isBrowsers
+            ? newForActor : newness(of: reading, in: .kept(TableLimits.wholeMac))
         return FlowSignals(
             autonomy: flow.actor.autonomy,
             newForActor: newForActor,
-            // What this actor has reached, an app on this Mac has reached, even where the Mac's own record was left out
-            // to fit.
-            newForMac: newForActor == .notNew ? .notNew : newness(of: reading, in: .kept(TableLimits.wholeMac)),
-            historyIsWhole: !table.header.knownShed,
+            newForMac: newForMac,
+            historyIsWhole: !table.header.knownShed && !table.header.suffixListNotKnown,
             movesDataOut: reading.movesDataOut,
             bareAddress: bareAddress(destination, reading),
-            isNotRecognized: reading.isKnown && !reading.isThisMac && !reading.isRecognized,
+            unrecognized: unrecognized(reading),
             sentBytes: facts.sentBytes,
             upload: upload(facts.sentBytes, newForActor: newForActor, history: history),
             unusualPort: unusualPort(destination, reading),
@@ -55,6 +59,16 @@ extension FlowActor {
     }
 }
 
+private extension ActorRef.Kind {
+    /// Whether the actor is an app, by its signature.
+    var isApp: Bool {
+        switch self {
+        case .app: true
+        case .agent, .system: false
+        }
+    }
+}
+
 // MARK: Newness
 
 private extension PolicyEvaluator {
@@ -82,7 +96,8 @@ private extension PolicyEvaluator {
     }
 
     /// Whether the destination is new, read by its bound names alone or, with none, by its address: it is not new only
-    /// if every bound name was reached.
+    /// if every bound name was reached. A claimed name never makes it look reached; beside an address with no bound
+    /// name, one that was not reached makes it new, since the program says that it goes somewhere else.
     func newness(of reading: DestinationReading, in history: History) -> Newness {
         guard !reading.isThisMac else { return .notNew }
         guard reading.isKnown else { return .notKnown }
@@ -90,9 +105,9 @@ private extension PolicyEvaluator {
         case .notKept: return .notKnown
         case .empty: return .new
         case let .kept(owner):
-            let isReached = reading.boundNames.isEmpty
-                ? reading.address.map { hasReached($0, reading, owner) } ?? false
-                : reading.boundNames.allSatisfy { hasReached($0, owner) }
+            let names = reading.boundNames.isEmpty ? reading.claimedNames : reading.boundNames
+            let isReached = names.allSatisfy { hasReached($0, owner) }
+                && (!reading.boundNames.isEmpty || reading.address.map { hasReached($0, reading, owner) } ?? false)
             return isReached ? .notNew : .new
         }
     }
@@ -129,6 +144,12 @@ private extension PolicyEvaluator {
     func bareAddress(_ destination: FlowDestination, _ reading: DestinationReading) -> FlowSignals.BareAddress? {
         guard reading.address != nil, reading.boundNames.isEmpty, !reading.isThisMac else { return nil }
         return destination.claimedNames.isEmpty ? .noName : .onlyClaimedNames
+    }
+
+    /// Whether no service can be said to be the destination's owner, and why.
+    func unrecognized(_ reading: DestinationReading) -> Unrecognized? {
+        guard reading.isKnown, !reading.isThisMac, !reading.isRecognized else { return nil }
+        return reading.isNamed ? .ownerNotCertain : .noService
     }
 
     /// An upload counts over the size limit, wherever it goes, and over five times the actor's usual to a destination
@@ -176,8 +197,11 @@ private extension PolicyEvaluator {
         return idle > SignalLimits.idleTime
     }
 
-    /// The score is lowered only where every bound name, or the address, belongs to a service that lowers it.
+    /// The score is lowered only where every bound name, or the address, belongs to a service that lowers it. Never for
+    /// this Mac itself: a name on a loopback address comes from a hosts file, a local resolver or a proxy, and is no
+    /// sign of the service it names.
     func lowering(_ reading: DestinationReading) -> LoweringCategory? {
+        guard !reading.isThisMac else { return nil }
         var category: LoweringCategory?
         for service in reading.services {
             guard let service else { return nil }

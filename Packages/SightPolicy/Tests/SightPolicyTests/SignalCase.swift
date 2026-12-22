@@ -73,8 +73,12 @@ enum SignalCase {
 
     static let app = FlowActor.app(signature: TableFixture.app)
 
-    static func flow(_ destination: FlowDestination, from actor: FlowActor = session()) -> FlowKey {
-        FlowKey(actor: actor, destination: destination, transport: .tcp)
+    static func flow(
+        _ destination: FlowDestination,
+        from actor: FlowActor = session(),
+        historyIsNotKept: Bool = false
+    ) -> FlowKey {
+        FlowKey(actor: actor, destination: destination, transport: .tcp, historyIsNotKept: historyIsNotKept)
     }
 
     static func signals(

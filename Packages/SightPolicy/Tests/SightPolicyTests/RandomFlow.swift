@@ -63,7 +63,9 @@ enum RandomFlow {
                     .known(.outbound), .known(.outbound), .known(.outbound), .known(.inbound), .unknown(.notReported),
                 ])
             ),
-            transport: random.pick([.tcp, .udp])
+            transport: random.pick([.tcp, .udp]),
+            // Drawn for any actor: only an app's own flow may be read by it.
+            historyIsNotKept: random.chance(4)
         )
     }
 

@@ -27,9 +27,9 @@ func signalBody(_ fact: DecisionSignal.Fact, actor: Subject.Kind, formatter: Sig
     case let .autonomousActor(autonomy):
         return autonomy == .agent ? SignalKey.agentMadeIt.text() : SignalKey.botMadeIt.text()
     case let .newForActor(historyComplete):
-        return (historyComplete ? SignalKey.newForActor : SignalKey.notInActorHistory).text(noun)
+        return (historyComplete ? SignalKey.newForActor : SignalKey.mayBeNewForActor).text(noun)
     case let .newForMac(historyComplete):
-        return (historyComplete ? SignalKey.newForMac : SignalKey.notInMacHistory).text()
+        return (historyComplete ? SignalKey.newForMac : SignalKey.mayBeNewForMac).text()
     case .movesDataOut:
         return SignalKey.movesDataOut.text()
     case .bareAddress:
@@ -38,6 +38,8 @@ func signalBody(_ fact: DecisionSignal.Fact, actor: Subject.Kind, formatter: Sig
         return SignalKey.onlyClaimedName.text()
     case .notRecognized:
         return SignalKey.notRecognized.text()
+    case .ownerNotCertain:
+        return SignalKey.ownerNotCertain.text()
     case let .upload(bytes, comparison, destination, overSizeLimit):
         // `DecisionSignal.init` refused an amount past `Int64.max`, so this never clamps.
         let amount = formatter.byteSize(Int64(clamping: bytes))
@@ -68,8 +70,8 @@ private func readWords(_ thing: SensitiveThing, before: Duration, formatter: Sig
 extension SignalKey {
     /// The words for an upload, by what it was compared with, how new its destination is said to be and whether it is
     /// over the size limit: the comparison with "usually" only where the usual is known and exceeded, "a new service"
-    /// only with a whole history, "a service Sight hasn't seen it use" where it was cut, and nothing of the destination
-    /// where it is not said to be new.
+    /// only with a whole history, "a service that may be new to it" where it is not whole, and nothing of the
+    /// destination where it is not said to be new.
     static func upload(
         _ comparison: DecisionSignal.UploadComparison,
         _ destination: DecisionSignal.DestinationNewness,
@@ -79,7 +81,7 @@ extension SignalKey {
         case (.moreThanKnownUsual, .new, _): .uploadMoreThanUsual
         case (.moreThanKnownUsual, _, _): .uploadMoreThanUsualUnseen
         case (.notCompared, .new, true): .uploadLarge
-        case (.notCompared, .notInKeptHistory, true): .uploadLargeUnseen
+        case (.notCompared, .mayBeNew, true): .uploadLargeUnseen
         case (.notCompared, .notSaid, true): .uploadLargeAnywhere
         case (.notCompared, .new, false): .uploadToNew
         case (.notCompared, _, false): .uploadToUnseen

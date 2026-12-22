@@ -17,20 +17,22 @@ import SightPolicy
 /// - the floor of a scope's setting needs the setting, and the setting and the verdict go together (`OnNew`);
 /// - the enclosing agent goes with the reason that names it, and is an agent or a bot, the only actors with sessions;
 /// - the answer to a hold goes with a hold, and with a provider that can hold;
-/// - a signal appears once, one that says who made the connection says who the actor is, and where the history was cut
-///   to fit, none says its history is whole or its destination new (the history is stated once, by the facts).
+/// - a signal appears once, one that says who made the connection says who the actor is, and where the history is not
+///   whole, none says that it is or that its destination is new (the history is stated once, by the facts).
 ///
 /// It is not `Codable`: it is made again from each ticket's own records and is neither stored nor sent. Printing it
 /// gives a placeholder, since it holds an actor's name.
 public struct DecisionFacts: Sendable, Equatable {
     /// How whole the history is that "new" rests on: what the actor and this Mac have reached, as the decision table
-    /// holds it. A sentence says a destination is new only where the history is whole, and says what Sight has seen
-    /// where it is not.
+    /// holds it. A sentence says a destination is new only where the history is whole, and that it may be new where it
+    /// is not.
     public enum History: Sendable, Hashable, CaseIterable {
-        /// Nothing was left out of the table to make it fit (policy-engine §8.2, header bit 2 clear).
+        /// Nothing was left out of the table to make it fit, and all of it can be read (policy-engine §8.2, header bits
+        /// 1 and 2 clear).
         case whole
-        /// Known destinations were left out to fit (header bit 2 set), so one that looks new may have been reached.
-        case cutToFit
+        /// Known destinations were left out to fit (header bit 2 set), or the public suffix list is not known (bit 1
+        /// set) and only the exact hosts and addresses can be read: one that looks new may have been reached.
+        case notWhole
     }
 
     /// What the policy did with the connection (policy-engine §1).
@@ -122,8 +124,8 @@ public struct DecisionFacts: Sendable, Equatable {
         }
     }
 
-    /// A signal appears once, "an agent made it" says who the actor is, and, where the history was cut to fit, no
-    /// signal says its history is whole or its destination new: the history is stated by the facts and by the signals,
+    /// A signal appears once, "an agent made it" says who the actor is, and, where the history is not whole, no signal
+    /// says that it is or that its destination is new: the history is stated by the facts and by the signals,
     /// and the two cannot disagree.
     private static func checkSignals(
         _ signals: [DecisionSignal],
@@ -148,8 +150,8 @@ extension DecisionSignal.Fact {
         switch self {
         case let .newForActor(historyComplete), let .newForMac(historyComplete): historyComplete
         case let .upload(_, _, destination, _): destination == .new
-        case .autonomousActor, .movesDataOut, .bareAddress, .onlyClaimedName, .notRecognized, .sensitiveRead,
-             .unusualPort, .manyLocalDevices, .away, .lowersScore:
+        case .autonomousActor, .movesDataOut, .bareAddress, .onlyClaimedName, .notRecognized, .ownerNotCertain,
+             .sensitiveRead, .unusualPort, .manyLocalDevices, .away, .lowersScore:
             false
         }
     }

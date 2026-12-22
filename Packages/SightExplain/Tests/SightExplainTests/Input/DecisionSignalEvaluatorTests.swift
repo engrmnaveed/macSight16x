@@ -12,7 +12,7 @@ struct DecisionSignalEvaluatorTests {
     static func flowSignals(_ values: [String: Any] = [:]) throws -> FlowSignals {
         var coded: [String: Any] = [
             "newForActor": "notNew", "newForMac": "notNew", "historyIsWhole": true, "movesDataOut": false,
-            "isNotRecognized": false, "sentBytes": ["known": 0], "isAway": false,
+            "sentBytes": ["known": 0], "isAway": false,
         ]
         coded.merge(values) { $1 }
         return try JSONDecoder().decode(FlowSignals.self, from: JSONSerialization.data(withJSONObject: coded))
@@ -26,30 +26,38 @@ struct DecisionSignalEvaluatorTests {
         try DecisionSignal.signals(flowSignals(values)).map(\.fact)
     }
 
-    /// Everything the evaluator can see before M5.
+    /// An upload of the bytes that were sent: the two always agree (`FlowSignals.init(from:)`).
+    static func sent(_ bytes: UInt64, overUsual: Bool, overSize: Bool) -> [String: Any] {
+        ["sentBytes": ["known": bytes], "upload": upload(bytes, overUsual: overUsual, overSize: overSize)]
+    }
+
+    /// Everything the evaluator can see before M5 that adds to the score or says who made the connection. What lowers
+    /// it is never there with a destination nobody recognizes.
     static var everything: [String: Any] {
         [
             "autonomy": "bot", "newForActor": "new", "newForMac": "new", "movesDataOut": true, "bareAddress": "noName",
-            "isNotRecognized": true, "upload": upload(1_200_000, overUsual: true, overSize: false),
-            "unusualPort": 8787, "localDevices": 14, "isAway": true, "lowering": "codeHosting",
-        ]
+            "unrecognized": "noService", "unusualPort": 8787, "localDevices": 14, "isAway": true,
+        ].merging(sent(1_200_000, overUsual: true, overSize: false)) { $1 }
     }
+
+    /// The kinds of `everything`.
+    static let everyKind = SignalKind.allCases.filter { $0 != .sensitiveRead && $0 != .lowersScore }
 
     /// Everything but one kind: what makes that signal, and what it is where the signal is not there.
     static func everything(but kind: SignalKind) throws -> [String: Any] {
         let absent: [SignalKind: (key: String, value: Any?)] = [
             .autonomousActor: ("autonomy", nil), .newForActor: ("newForActor", "notKnown"),
             .newForMac: ("newForMac", "notNew"), .movesDataOut: ("movesDataOut", false),
-            .bareAddress: ("bareAddress", nil), .notRecognized: ("isNotRecognized", false),
+            .bareAddress: ("bareAddress", nil), .notRecognized: ("unrecognized", nil),
             .largeUpload: ("upload", nil), .unusualPort: ("unusualPort", nil),
-            .manyLocalDevices: ("localDevices", nil), .away: ("isAway", false), .lowersScore: ("lowering", nil),
+            .manyLocalDevices: ("localDevices", nil), .away: ("isAway", false),
         ]
         let change = try #require(absent[kind])
         var values = everything
         values[change.key] = change.value
         // Compared with the usual, an upload needs a destination said to be new, which the evaluator always gives.
         if kind == .newForActor {
-            values["upload"] = upload(12_000_000, overUsual: false, overSize: true)
+            values.merge(sent(12_000_000, overUsual: false, overSize: true)) { $1 }
         }
         return values
     }
@@ -58,13 +66,15 @@ struct DecisionSignalEvaluatorTests {
         let signals = try Self.flowSignals(Self.everything)
         let given = try DecisionSignal.signals(signals)
         #expect(given.map(\.kind) == signals.kinds)
-        #expect(Set(given.map(\.kind)) == Set(SignalKind.allCases).subtracting([.sensitiveRead]))
+        #expect(given.map(\.kind) == Self.everyKind)
         #expect(given.map(\.fact) == [
             .autonomousActor(.bot), .newForActor(historyComplete: true), .newForMac(historyComplete: true),
             .movesDataOut, .bareAddress, .notRecognized, .upload(1_200_000, .moreThanKnownUsual, .new),
-            .unusualPort(8787), .manyLocalDevices(14), .away, .lowersScore(.codeHosting),
+            .unusualPort(8787), .manyLocalDevices(14), .away,
         ])
-        for signal in given {
+        let lowering = try DecisionSignal.signals(Self.flowSignals(["lowering": "codeHosting"]))
+        #expect(lowering.map(\.fact) == [.lowersScore(.codeHosting)])
+        for signal in given + lowering {
             #expect(signal.strength == signal.kind.strength, "\(signal.kind)")
             #expect(try signal == DecisionSignal(signal.fact, points: signal.kind.points), "\(signal.kind)")
         }
@@ -74,22 +84,22 @@ struct DecisionSignalEvaluatorTests {
         #expect(try Self.facts([:]) == [])
         // What the evaluator could not tell is no signal either.
         #expect(try Self.facts(["newForActor": "notKnown", "newForMac": "notKnown"]) == [])
-        for kind in SignalKind.allCases where kind != .sensitiveRead {
+        for kind in Self.everyKind {
             let kinds = try DecisionSignal.signals(Self.flowSignals(Self.everything(but: kind))).map(\.kind)
-            #expect(kinds == SignalKind.allCases.filter { $0 != kind && $0 != .sensitiveRead }, "\(kind)")
+            #expect(kinds == Self.everyKind.filter { $0 != kind }, "\(kind)")
         }
     }
 
-    @Test func `a history cut to fit is said once, and nothing then claims a whole one`() throws {
+    @Test func `a history that is not whole is said once, and nothing then claims a whole one`() throws {
         var values = Self.everything
         values["historyIsWhole"] = false
         let signals = try Self.flowSignals(values)
-        #expect(DecisionFacts.History(signals) == .cutToFit)
+        #expect(DecisionFacts.History(signals) == .notWhole)
         #expect(try DecisionFacts.History(Self.flowSignals(Self.everything)) == .whole)
         let facts = try DecisionSignal.signals(signals).map(\.fact)
         #expect(facts.contains(.newForActor(historyComplete: false)))
         #expect(facts.contains(.newForMac(historyComplete: false)))
-        #expect(facts.contains(.upload(1_200_000, .moreThanKnownUsual, .notInKeptHistory)))
+        #expect(facts.contains(.upload(1_200_000, .moreThanKnownUsual, .mayBeNew)))
         // The two agree, so a decision can be made from them.
         _ = try DecisionFacts(
             verdict: .hold,
@@ -117,15 +127,20 @@ struct DecisionSignalEvaluatorTests {
         _ comparison: DecisionSignal.UploadComparison,
         _ destination: DecisionSignal.DestinationNewness
     ) throws {
-        let facts = try Self.facts([
-            "newForActor": newness, "upload": Self.upload(12_000_000, overUsual: overUsual, overSize: overSize),
-        ])
-        #expect(facts.last == .upload(12_000_000, comparison, destination, overSizeLimit: overSize))
+        let bytes: UInt64 = overSize ? 12_000_000 : 1_200_000
+        let upload = Self.sent(bytes, overUsual: overUsual, overSize: overSize)
+        let facts = try Self.facts(upload.merging(["newForActor": newness]) { $1 })
+        #expect(facts.last == .upload(bytes, comparison, destination, overSizeLimit: overSize))
     }
 
     @Test func `an address whose only names are claimed is never said to have no name`() throws {
         #expect(try Self.facts(["bareAddress": "noName"]) == [.bareAddress])
         #expect(try Self.facts(["bareAddress": "onlyClaimedNames"]) == [.onlyClaimedName])
+    }
+
+    @Test func `a destination Sight names a service for is never said to be one it doesn't recognize`() throws {
+        #expect(try Self.facts(["unrecognized": "noService"]) == [.notRecognized])
+        #expect(try Self.facts(["unrecognized": "ownerNotCertain"]) == [.ownerNotCertain])
     }
 
     @Test func `each lowering category and each kind of autonomy is given as it is`() throws {
@@ -139,9 +154,9 @@ struct DecisionSignalEvaluatorTests {
 
     @Test func `an amount no sentence can write is refused, not changed`() {
         #expect(throws: DecisionRefusal.amountTooLargeToShow) {
-            try DecisionSignal.signals(Self.flowSignals([
-                "upload": Self.upload(UInt64(Int64.max) + 1, overUsual: false, overSize: true),
-            ]))
+            try DecisionSignal.signals(Self.flowSignals(
+                Self.sent(UInt64(Int64.max) + 1, overUsual: false, overSize: true)
+            ))
         }
     }
 }

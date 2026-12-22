@@ -5,13 +5,15 @@ import SightCore
 /// What was noticed about one flow (policy-engine §4), with the facts its sentences need and nothing that names the
 /// destination. Made by `PolicyEvaluator.signals(for:facts:)`.
 ///
-/// Each signal is held once, as the fact that makes it, so no two parts can disagree about whether it was there.
-public struct FlowSignals: Sendable, Codable, Hashable {
+/// Each signal is held once, as the fact that makes it, so no two parts can disagree about whether it was there. What
+/// is decoded is checked for the rest (`init(from:)`).
+public struct FlowSignals: Sendable, Hashable {
     /// Why a destination known only as an address has no name to go by.
     public enum BareAddress: String, Sendable, Codable, Hashable, CaseIterable {
         /// No name was given for it.
         case noName
-        /// Every name given for it is one the program itself supplied, which is no evidence of where the flow goes.
+        /// Names were given for it, and none is tied to the address (`NameBinding.claimed`): the program's own word, or
+        /// a DNS answer. They are no evidence of where the flow goes.
         case onlyClaimedNames
     }
 
@@ -21,11 +23,13 @@ public struct FlowSignals: Sendable, Codable, Hashable {
     /// Whether the destination is new for the flow's actor.
     public let newForActor: Newness
 
-    /// Whether the destination is new for this Mac. The Mac's history holds nothing a browser reached.
+    /// Whether the destination is new for this Mac. The Mac's history holds nothing a browser reached, so for a
+    /// browser's own flow this is never known.
     public let newForMac: Newness
 
-    /// Whether the table holds all the history it was given. Where it does not, a destination that looks new may have
-    /// been reached, and no sentence may call it new.
+    /// Whether the table holds all the history it was given, and all of it can be read. Where some was left out to fit,
+    /// or the public suffix list is not known, so that the records of services and domains are not read, a destination
+    /// that looks new may have been reached, and no sentence may call it new.
     public let historyIsWhole: Bool
 
     /// Whether the destination is a kind of service often used to move data out.
@@ -34,8 +38,8 @@ public struct FlowSignals: Sendable, Codable, Hashable {
     /// Set when the destination is an address with no name bound to it.
     public let bareAddress: BareAddress?
 
-    /// Whether the destination is known and the knowledge base recognizes no service in it.
-    public let isNotRecognized: Bool
+    /// Set when the destination is known and no service of the knowledge base can be said to be its owner.
+    public let unrecognized: Unrecognized?
 
     /// How many bytes the flow had sent when it was asked about, whether or not they count as an upload. Another
     /// actor's usual upload can then be compared with the same flow: that of an agent whose session it was started in.
@@ -64,7 +68,7 @@ public struct FlowSignals: Sendable, Codable, Hashable {
         case .newForMac: newForMac == .new
         case .movesDataOut: movesDataOut
         case .bareAddress: bareAddress != nil
-        case .notRecognized: isNotRecognized
+        case .notRecognized: unrecognized != nil
         case .largeUpload: upload != nil
         // Nothing sees file reads before M5.
         case .sensitiveRead: false
@@ -83,5 +87,60 @@ public struct FlowSignals: Sendable, Codable, Hashable {
     /// The sum of the points of the signals that were there. Never shown to anyone, at any depth (decision #50 f).
     var score: Int {
         SignalKind.allCases.reduce(0) { has($1) ? $0 + $1.points : $0 }
+    }
+}
+
+extension FlowSignals: Codable {
+    /// Decodes signals, refusing any the evaluator could not have given (`isPossible`).
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            autonomy: container.decodeIfPresent(FlowActor.AgentKind.self, forKey: .autonomy),
+            newForActor: container.decode(Newness.self, forKey: .newForActor),
+            newForMac: container.decode(Newness.self, forKey: .newForMac),
+            historyIsWhole: container.decode(Bool.self, forKey: .historyIsWhole),
+            movesDataOut: container.decode(Bool.self, forKey: .movesDataOut),
+            bareAddress: container.decodeIfPresent(BareAddress.self, forKey: .bareAddress),
+            unrecognized: container.decodeIfPresent(Unrecognized.self, forKey: .unrecognized),
+            sentBytes: container.decode(Observed<UInt64>.self, forKey: .sentBytes),
+            upload: container.decodeIfPresent(LargeUpload.self, forKey: .upload),
+            unusualPort: container.decodeIfPresent(UInt16.self, forKey: .unusualPort),
+            localDevices: container.decodeIfPresent(Int.self, forKey: .localDevices),
+            isAway: container.decode(Bool.self, forKey: .isAway),
+            lowering: container.decodeIfPresent(LoweringCategory.self, forKey: .lowering)
+        )
+        guard isPossible else {
+            throw DecodingError.dataCorrupted(DecodingError.Context(
+                codingPath: decoder.codingPath,
+                debugDescription: "These signals contradict each other or policy-engine §4."
+            ))
+        }
+    }
+
+    /// Whether the evaluator could have given these signals (policy-engine §4). Stored ones are said to a person as
+    /// facts, so a value no flow can give is not believed.
+    private var isPossible: Bool {
+        // What the actor reached, an app on this Mac reached; and where newness is known for one it is for the other.
+        let isNewnessPossible = switch newForActor {
+        case .notNew: newForMac == .notNew
+        case .new: newForMac != .notKnown
+        case .notKnown: true
+        }
+        return isNewnessPossible
+            && isUploadPossible
+            && unusualPort.map { ![0, 80, 443].contains($0) } ?? true
+            && localDevices.map { $0 >= SignalLimits.localDevices } ?? true
+            // Only a service that is the destination's own lowers the score.
+            && (lowering == nil || unrecognized == nil)
+    }
+
+    /// An upload counts over the size limit, and is then always there; under it, only to a destination new for the
+    /// actor, with which alone it is compared with the usual.
+    private var isUploadPossible: Bool {
+        guard case let .known(bytes) = sentBytes else { return upload == nil }
+        let isOverSizeLimit = bytes > SignalLimits.uploadBytes
+        guard let upload else { return !isOverSizeLimit }
+        return upload.bytes == bytes && upload.isOverSizeLimit == isOverSizeLimit
+            && (newForActor == .new ? bytes > 0 : isOverSizeLimit && !upload.isOverKnownUsual)
     }
 }

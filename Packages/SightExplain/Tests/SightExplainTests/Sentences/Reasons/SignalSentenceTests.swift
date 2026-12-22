@@ -90,8 +90,7 @@ struct SignalSentenceTests {
     ])
     func `the kinds of actor are named as the guide names them`(_ kind: Subject.Kind, _ actor: String) throws {
         #expect(try Self.text(.newForActor(historyComplete: true), actor: kind) == "New for \(actor)")
-        #expect(try Self.text(.newForActor(historyComplete: false), actor: kind)
-            == "Not in the history Sight keeps for \(actor)")
+        #expect(try Self.text(.newForActor(historyComplete: false), actor: kind) == "May be new for \(actor)")
         #expect(try Self.text(.upload(2_100_000, .moreThanKnownUsual, .new), points: 3, actor: kind)
             == "Upload: 2.1 MB, more than \(actor) usually sends to a new service")
     }
@@ -109,15 +108,12 @@ struct SignalSentenceTests {
 
     // MARK: What is new, and what Sight can say of it
 
-    /// Leaving a known destination out of the table only makes it look new (policy-engine §8.2), so the words for a
-    /// newness read from history that is not whole claim only what the history holds.
-    @Test func `newness read from a history that is not whole says only what the history holds`() throws {
-        #expect(try Self.text(.newForActor(historyComplete: false), points: 2)
-            == "Not in the history Sight keeps for this agent")
-        #expect(try Self.text(.newForMac(historyComplete: false))
-            == "Not in the history Sight keeps for this Mac")
-        #expect(try Self.text(.newForMac(historyComplete: false), actor: .app)
-            == "Not in the history Sight keeps for this Mac")
+    /// A known destination left out of the table to fit, or held in a record that cannot be read, only looks new
+    /// (policy-engine §8.2), so the words for a newness read from a history that is not whole say that it may be.
+    @Test func `newness read from a history that is not whole says only that it may be new`() throws {
+        #expect(try Self.text(.newForActor(historyComplete: false), points: 2) == "May be new for this agent")
+        #expect(try Self.text(.newForMac(historyComplete: false)) == "May be new for this Mac")
+        #expect(try Self.text(.newForMac(historyComplete: false), actor: .app) == "May be new for this Mac")
     }
 
     @Test func `newness from a whole history is the guide's and the policy's words`() throws {
@@ -128,13 +124,23 @@ struct SignalSentenceTests {
 
     // MARK: The name
 
-    /// Both are the row "a bare address with no name", since a name the program supplies is no evidence of where it
-    /// goes. Only the first may say there is no name.
-    @Test func `an address whose every name the program gave is not said to have none`() throws {
+    /// Both are the row "a bare address with no name", since a name nothing ties to the address is no evidence of where
+    /// it goes. Only the first may say there is no name; the second is true of one name and of several, of the
+    /// program's own word and of a DNS answer.
+    @Test func `an address none of whose names is tied to it is not said to have none`() throws {
         #expect(try Self.text(.bareAddress, points: 2) == "It has no name, only an address")
-        #expect(try Self.text(.onlyClaimedName, points: 2) == "Its only name is one the program itself gave")
+        #expect(try Self.text(.onlyClaimedName, points: 2) == "It has no name Sight can confirm, only an address")
         #expect(DecisionSignal.Fact.onlyClaimedName.kind == .bareAddress)
         #expect(try DecisionSignal(.onlyClaimedName, points: 2).strength == .medium)
+    }
+
+    /// Both are the row "destination unrecognized". The connection's own line names a service for the second, so only
+    /// the first may say that Sight doesn't recognize it.
+    @Test func `a destination whose owner is not certain is not said to be unknown to Sight`() throws {
+        #expect(try Self.text(.notRecognized) == "Sight doesn't recognize it")
+        #expect(try Self.text(.ownerNotCertain) == "Sight can't tell whose it is")
+        #expect(DecisionSignal.Fact.ownerNotCertain.kind == .notRecognized)
+        #expect(try DecisionSignal(.ownerNotCertain, points: 1).strength == .light)
     }
 
     // MARK: The upload
@@ -153,27 +159,28 @@ struct SignalSentenceTests {
     /// Every combination of what the upload was compared with, whether it is over the size limit and what is said of
     /// its destination, with the words it gets or the refusal (`DecisionRefusal`). The comparison with "usually" is
     /// made only where the usual is known (a destination said to be new then follows), "a new service" only with a
-    /// whole history, "a service Sight hasn't seen it use" where it was cut, and nothing of the destination where it is
-    /// not said to be new (policy-engine §4, §8.2). The first row is the guide's (§8); every other form is a proposal.
+    /// whole history, "a service that may be new to it" where it is not whole, and nothing of the destination where it
+    /// is not said to be new (policy-engine §4, §8.2). The first row is the guide's (§8); every other form is a
+    /// proposal.
     static let moreThanUsualNew = "Upload: 1.2 MB, more than this agent usually sends to a new service"
-    static let moreThanUsualUnseen =
-        "Upload: 1.2 MB, more than this agent usually sends to a service Sight hasn't seen it use"
+    static let moreThanUsualMayBeNew =
+        "Upload: 1.2 MB, more than this agent usually sends to a service that may be new to it"
 
     static let uploads = [
         UploadCase(.moreThanKnownUsual, .new, false, moreThanUsualNew),
         UploadCase(.moreThanKnownUsual, .new, true, moreThanUsualNew),
-        UploadCase(.moreThanKnownUsual, .notInKeptHistory, false, moreThanUsualUnseen),
-        UploadCase(.moreThanKnownUsual, .notInKeptHistory, true, moreThanUsualUnseen),
+        UploadCase(.moreThanKnownUsual, .mayBeNew, false, moreThanUsualMayBeNew),
+        UploadCase(.moreThanKnownUsual, .mayBeNew, true, moreThanUsualMayBeNew),
         UploadCase(.moreThanKnownUsual, .notSaid, false, nil),
         UploadCase(.moreThanKnownUsual, .notSaid, true, nil),
         UploadCase(.notCompared, .new, true, "Upload: 1.2 MB, a large amount to send to a new service"),
         UploadCase(
-            .notCompared, .notInKeptHistory, true,
-            "Upload: 1.2 MB, a large amount to send to a service Sight hasn't seen it use"
+            .notCompared, .mayBeNew, true,
+            "Upload: 1.2 MB, a large amount to send to a service that may be new to it"
         ),
         UploadCase(.notCompared, .notSaid, true, "Upload: 1.2 MB, a large amount to send"),
         UploadCase(.notCompared, .new, false, "Upload: 1.2 MB to a new service"),
-        UploadCase(.notCompared, .notInKeptHistory, false, "Upload: 1.2 MB to a service Sight hasn't seen it use"),
+        UploadCase(.notCompared, .mayBeNew, false, "Upload: 1.2 MB to a service that may be new to it"),
         UploadCase(.notCompared, .notSaid, false, nil),
     ]
 
@@ -204,7 +211,7 @@ struct SignalSentenceTests {
     /// (§8.2: an actor with none "counts as usually uploading nothing", which any upload exceeds) or with only the size
     /// limit met, it would claim what Sight does not know.
     @Test func `an upload not compared with a known usual is never said to be more than usual`() throws {
-        for destination in [DecisionSignal.DestinationNewness.new, .notInKeptHistory] {
+        for destination in [DecisionSignal.DestinationNewness.new, .mayBeNew] {
             for overSizeLimit in [true, false] {
                 let fact = DecisionSignal.Fact.upload(
                     12_000_000,
@@ -220,10 +227,10 @@ struct SignalSentenceTests {
 
     @Test func `an upload says a new service only with a whole history`() throws {
         for comparison in DecisionSignal.UploadComparison.allCases {
-            let fact = DecisionSignal.Fact.upload(1_200_000, comparison, .notInKeptHistory, overSizeLimit: true)
+            let fact = DecisionSignal.Fact.upload(1_200_000, comparison, .mayBeNew, overSizeLimit: true)
             let words = try Self.text(fact, points: 3)
             #expect(!words.contains("new service"), "\(words)")
-            #expect(words.contains("hasn't seen it use"), "\(words)")
+            #expect(words.contains("may be new to it"), "\(words)")
         }
     }
 
