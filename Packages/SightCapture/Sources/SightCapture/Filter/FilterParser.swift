@@ -15,9 +15,19 @@ struct FilterParser {
     private let subject: FilterSubject
     private var lookahead: FilterToken?
     private var hasLookahead = false
+    /// Where each term taken stands, in the order they are written.
+    private var terms: [Range<Int>] = []
 
     /// Parses filter text: the text limit first, then the tokens from the left, then the written form's length.
     static func parse(_ text: String, for subject: FilterSubject) throws(FilterError) -> Filter {
+        try read(text, for: subject).filter
+    }
+
+    /// Parses filter text, and says where each of its terms stands, in scalars from its start.
+    static func read(
+        _ text: String,
+        for subject: FilterSubject
+    ) throws(FilterError) -> (filter: Filter, terms: [Range<Int>]) {
         if text.utf8.count > FilterLimits.textBytes {
             let offset = firstScalarPastLimit(text)
             throw FilterError(.tooLong, offset ..< offset + 1)
@@ -30,7 +40,7 @@ struct FilterParser {
         guard filter.text.utf8.count <= FilterLimits.textBytes else {
             throw FilterError(.tooLong, 0 ..< scalars.count)
         }
-        return filter
+        return (filter, parser.terms)
     }
 
     /// The offset in scalars of the first scalar that ends past the text limit. Reads no further than the limit.
@@ -140,6 +150,7 @@ struct FilterParser {
             }
             // The lexer has counted the term against the limit where it started.
             try take()
+            terms.append(token.range)
             return try .term(term(token))
         }
     }
