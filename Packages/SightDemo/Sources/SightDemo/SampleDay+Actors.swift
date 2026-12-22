@@ -21,6 +21,12 @@ struct ActorRow {
     let processes: [SampleProcess]
     var registryKey: String?
     var isBrowser = false
+
+    /// Whether where this actor connected is kept: not a browser's, unless it is an agent or a bot, whose activity it
+    /// then is (decision 98).
+    var keepsDestinations: Bool {
+        !isBrowser || kind == .agent || kind == .bot
+    }
 }
 
 extension SampleDay {
@@ -49,10 +55,9 @@ extension SampleDay {
         ActorRow(name: "macOS", kind: .system, activity: .notTracked, processes: [.macOS]),
     ]
 
-    /// Whether where a process connected is kept: not a browser's, unless an agent or a bot ran it, whose activity it
-    /// then is (decision 98).
+    /// Whether where a process connected is kept: as its actor's row says (`ActorRow.keepsDestinations`), and kept for
+    /// one that no row has.
     static func keepsDestinations(of process: SampleProcess) -> Bool {
-        guard let row = actorRows.first(where: { $0.processes.contains(process) }) else { return true }
-        return !row.isBrowser || row.kind == .agent || row.kind == .bot
+        actorRows.first { $0.processes.contains(process) }?.keepsDestinations ?? true
     }
 }

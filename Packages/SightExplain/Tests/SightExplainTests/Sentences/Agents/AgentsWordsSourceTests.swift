@@ -46,6 +46,7 @@ struct AgentsWordsSourceTests {
             "alwaysOnFor": ["19 days"], "alwaysOnForAtLeast": ["19 days"], "lastActive": ["03:10"],
             "projectIn": ["acme-api", "work"], "projectInHomeFolder": ["acme-api"], "servicesNew": ["14", "2"],
             "serviceNew": ["1", "1"], "services": ["6"], "service": ["1"], "withSent": ["6 services", "1.1 MB"],
+            // B6's own count, since the words are looked for in the frame; the sample day has 9 (decision 98).
             "sentAlone": ["1.1 MB"], "onlineNow": ["5"], "onlineNowAnd": ["5", "17 services · sent 5.2 MB"],
             "appsCount": ["12"],
             // PossibleAgentKey

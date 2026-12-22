@@ -62,7 +62,8 @@ enum AgentRowKey: WordsKey {
     case sentAlone
     /// "5 online now". Part of B6's "5 online now · 17 services · sent 5.2 MB".
     case onlineNow
-    /// "5 online now · 17 services · sent 5.2 MB" (B6).
+    /// "5 online now · 17 services · sent 5.2 MB" (B6). The frame's count is from before decision 98: the sample day
+    /// has 9, as the copy guide's §8 does.
     case onlineNowAnd
     /// "Apps (12)" (B6).
     case appsCount

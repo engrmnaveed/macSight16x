@@ -30,7 +30,8 @@ public struct Destination: Sendable, Equatable {
     /// Whether the knowledge base names an owner for it. A service with no known owner shows "Owner not known" (B9).
     public let ownerKnown: Bool
 
-    /// The one destination that stands for every one that is not kept: no name, claim, category or owner.
+    /// The destination that stands for every one that is not kept: no name, claim, category or owner. A connection is
+    /// refused with any other whose naming says it is not kept (`ConnectionActivity`).
     public static let notKept = Destination(naming: .notKept, claim: nil, category: nil, ownerKnown: false)
 
     /// Makes a destination.

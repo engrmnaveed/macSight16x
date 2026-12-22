@@ -41,7 +41,7 @@ struct BurstGrouperPropertyTests {
         if Self.count >= 100 {
             #expect(reached.seals == ["quiet", "span", "gap", "limit"])
             #expect(reached.moved > 0 && reached.relocated > 0 && reached.emptied > 0)
-            #expect(reached.gapInside > 0 && reached.alone > 0)
+            #expect(reached.gapInside > 0 && reached.alone > 0 && reached.notKept > 0)
             #expect(reached.behind > 0)
         }
     }
@@ -54,6 +54,8 @@ struct BurstGrouperPropertyTests {
         var emptied = 0
         var gapInside = 0
         var alone = 0
+        /// Bursts of several connections whose destination is not kept.
+        var notKept = 0
         var behind = 0
         var callsDifferFromBatch = 0
         var differingFacts: [String: Int] = [:]
@@ -62,7 +64,8 @@ struct BurstGrouperPropertyTests {
             "\(behind) with a watermark behind, \(callsDifferFromBatch) of them grouped otherwise in calls than in a "
                 + "batch (\(differingFacts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" })); "
                 + "\(moved) moves, \(relocated) to another subject or destination, \(emptied) bursts emptied, "
-                + "\(gapInside) held lines with a gap inside, \(alone) late connections kept out of a burst's span"
+                + "\(gapInside) held lines with a gap inside, \(alone) late connections kept out of a burst's span, "
+                + "\(notKept) bursts of several connections with no destination kept"
         }
     }
 

@@ -120,7 +120,7 @@ struct AgentsInputsTests {
     }
 
     @Test func `the apps' figures refuse a count below zero and more online now than today, both exact`() throws {
-        let totals = try Agents.totals(17, sent: 5_200_000)
+        let totals = try Agents.totals(9, sent: 5_200_000)
         #expect(throws: AgentsInputRefusal.negativeCount) {
             try AppsSummary(apps: Agents.exact(-1), onlineNow: Agents.exact(0), totals: totals)
         }

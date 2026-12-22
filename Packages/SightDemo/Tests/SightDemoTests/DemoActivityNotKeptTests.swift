@@ -24,6 +24,23 @@ struct DemoActivityNotKeptTests {
         #expect(browsers.map(\.kind) == [.app])
     }
 
+    /// The rule on rows the sample day does not have: a browser that an agent or a bot is keeps where it connected.
+    @Test(arguments: DemoActor.Kind.allCases)
+    func `a browser's destinations are kept only when it is an agent or a bot`(_ kind: DemoActor.Kind) {
+        let browser = ActorRow(name: "A", kind: kind, activity: .notTracked, processes: [], isBrowser: true)
+        #expect(browser.keepsDestinations == [.agent, .bot].contains(kind))
+        let other = ActorRow(name: "A", kind: kind, activity: .notTracked, processes: [])
+        #expect(other.keepsDestinations)
+    }
+
+    @Test func `each process keeps its destinations as its actor's row says`() {
+        for row in SampleDay.actorRows {
+            for process in row.processes {
+                #expect(SampleDay.keepsDestinations(of: process) == (row.name != "Safari"), "\(row.name)")
+            }
+        }
+    }
+
     @Test func `the browser's connections keep their times and their bytes, and nothing of where they went`() throws {
         let pairs = try Self.safari()
         #expect(Set(pairs.map(\.record.id)).count == 8)
