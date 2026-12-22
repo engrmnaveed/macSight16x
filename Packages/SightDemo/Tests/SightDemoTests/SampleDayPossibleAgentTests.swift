@@ -99,8 +99,20 @@ struct SampleDayPossibleAgentTests {
         #expect(Set(own).count == 4)
         let others = Self.scenario.processes.map(\.key.pid).filter { !own.contains($0) }
         #expect(others.count == Self.scenario.processes.count - own.count)
-        let used = SampleUsage.apps.flatMap(\.processes).map(\.pid)
+        let used = SampleUsage.apps.flatMap(\.processes).filter { $0.name != "aider" }.map(\.pid)
         #expect(Set(own).isDisjoint(with: others + used))
+    }
+
+    /// It runs at 10:02, so the list of what uses the most has it, as a tool outside any app, and the programs it ran,
+    /// which have ended, are not there.
+    @Test func `the usage table has it with its key, a row of its own`() throws {
+        let snapshot = SampleUsage.snapshot(for: Self.scenario)
+        let program = try Self.program()
+        let used = try #require(snapshot.process(program.key))
+        #expect(used.name == program.name)
+        #expect(used.app == nil)
+        #expect(snapshot.groups.filter { $0.processes.contains(program.key) }.map(\.processes) == [[program.key]])
+        #expect(try Self.started().allSatisfy { snapshot.process($0.key) == nil })
     }
 
     // MARK: - Its evidence

@@ -4,9 +4,9 @@ import SightVitals
 
 /// The apps and tools below Slack, 33 of them, as the frames have it: "33 more apps".
 ///
-/// Safari, Mail, Spotify, Terminal, Codex, OpenClaw and Postgres are the sample day's own (`SampleDay`), with figures
-/// that make the disk panel's frame: Safari reads and writes 3.8 MB/s. Twenty-six more apps, one process each, share
-/// what the rest of the sample's totals leave. Tools outside any app are groups of their own.
+/// Safari, Mail, Spotify, Terminal, Codex, OpenClaw, Postgres and aider are the sample day's own (`SampleDay`), with
+/// figures that make the disk panel's frame: Safari reads and writes 3.8 MB/s. Twenty-five more apps, one process each,
+/// share what the rest of the sample's totals leave. Tools outside any app are groups of their own.
 extension SampleUsage {
     /// The CPU of these is written as cores, not shares of the Mac: they use 0.08 of the 2.76 cores the Mac's 23% comes
     /// to, less than any of the table's five, and Slack's 0.12 is the most one of them may have.
@@ -47,6 +47,7 @@ extension SampleUsage {
             [0.0060, 90_000_000, 10000, 10000, 0.05]
         )),
         SampleApp(lone: SampleUse(6120, "postgres", "/usr/local/bin/postgres", [0.0020, 60_000_000, 5000, 5000, 0.02])),
+        SampleApp(lone: SampleUse(38104, "aider", "/usr/local/bin/aider", [0.0004, 90_000_000, 0, 0, 0.01])),
     ]
 
     private static let webContent = "Contents/MacOS/com.apple.WebKit.WebContent"
@@ -56,7 +57,7 @@ extension SampleUsage {
     private static let fillers = [
         "Notes", "Calendar", "Preview", "Messages", "Photos", "Maps", "Reminders", "Contacts", "FaceTime", "TextEdit",
         "Calculator", "Books", "News", "Stocks", "Weather", "Home", "Voice Memos", "Podcasts", "Music", "Shortcuts",
-        "Freeform", "Clock", "Zoom", "Raycast", "Loom", "Font Book",
+        "Freeform", "Clock", "Zoom", "Raycast", "Loom",
     ]
 
     static let others: [SampleApp] = {

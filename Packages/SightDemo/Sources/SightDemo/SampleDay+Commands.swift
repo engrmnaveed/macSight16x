@@ -38,11 +38,12 @@ struct CommandRow {
 }
 
 extension SampleDay {
-    /// The commands of Claude Code's session, but for the two that made connections, `npx` at 09:26 and the held `curl`
-    /// at 09:40, which `processRows` lists by their parts. With those two they are the 212 the copy guide counts.
+    /// The commands of Claude Code's session, but for two the day names by parts of their own, `npx` at 09:26 and the
+    /// held `curl` at 09:40 (`processRows`). With those two they are the 212 the copy guide counts.
     ///
     /// - **B8's six are here at the times it gives them**, and each is the first run of its tool: git 09:13, npm 09:14,
-    ///   psql 09:16, curl 09:18, pytest 09:24 and, in `processRows`, npx 09:26.
+    ///   psql 09:16, curl 09:18, pytest 09:24 and, in `processRows`, npx 09:26. All but pytest made the connections B8
+    ///   says they did (`TrafficRow.command`).
     /// - **The rest fall as densely as B7's Commands lane draws them**: 41 in the first five minutes, then 28, 13, 35,
     ///   10, 12, 43 and 30. They are git, npm and pytest, which can do their work on this Mac: none of them made a
     ///   connection the day reports.
@@ -84,6 +85,11 @@ extension SampleDay {
     /// The process of each command in `commandRows`, in their order.
     static let commandProcessRows: [ProcessRow] = commandRows.reduce(into: []) { processes, row in
         processes += row.processes(numberedFrom: processes.count + 1)
+    }
+
+    /// The first command of a tool among `commandRows`, or `nil` where they have none.
+    static func firstRun(of tool: SampleTool) -> SampleProcess? {
+        commandProcessRows.first { $0.name == tool.rawValue }?.role
     }
 }
 
