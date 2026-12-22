@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// One change an answer to a hold, or an action in review, makes to the policy.
+public enum PolicyChange: Sendable, Hashable, Codable {
+    /// A grant is given.
+    case grant(Grant)
+    /// An entry joins a list of an actor's scope for a project.
+    case addition(ScopeAddition)
+}
+
+/// One entry added to one list of an actor's scope for a project.
+///
+/// When the actor has no scope of its own for the project, it gets one: a copy of the scope in effect there, with the
+/// entry added, so that nothing else changes for that project and nothing at all for any other.
+public struct ScopeAddition: Sendable, Hashable, Codable {
+    /// The actor whose scope it is.
+    public let owner: ActorRef
+
+    /// The project the scope is for, or `nil` for the actor's default scope.
+    public let project: ProjectID?
+
+    /// The list.
+    public let list: ScopeList
+
+    /// The entry.
+    public let entry: ScopeEntry
+
+    /// The identifier a scope made for it gets.
+    public let newScope: ScopeID
+
+    /// The preset an actor with no scope at all starts on: the registry's for an agent or bot, else Custom, under
+    /// which the score decides as it does with no scope.
+    public let startingFrom: PresetKey
+
+    /// Makes an addition.
+    public init(
+        owner: ActorRef,
+        project: ProjectID?,
+        list: ScopeList,
+        entry: ScopeEntry,
+        newScope: ScopeID,
+        startingFrom: PresetKey
+    ) {
+        self.owner = owner
+        self.project = project
+        self.list = list
+        self.entry = entry
+        self.newScope = newScope
+        self.startingFrom = startingFrom
+    }
+}
+
+public extension Policy {
+    /// Makes a change, and raises the generation if it changed anything. A grant or an entry that is there already is
+    /// not added again.
+    mutating func apply(_ change: PolicyChange) {
+        let changed = switch change {
+        case let .grant(grant): add(grant)
+        case let .addition(addition): add(addition)
+        }
+        if changed {
+            generation &+= 1
+        }
+    }
+
+    private mutating func add(_ grant: Grant) -> Bool {
+        guard !grants.contains(grant) else { return false }
+        grants.append(grant)
+        return true
+    }
+
+    private mutating func add(_ addition: ScopeAddition) -> Bool {
+        if let index = scopes.firstIndex(where: { $0.owner == addition.owner && $0.project == addition.project }) {
+            guard !scopes[index].entries(addition.list).contains(addition.entry) else { return false }
+            scopes[index].append(addition.entry, to: addition.list)
+            return true
+        }
+        let inEffect = scopes.first { $0.owner == addition.owner && $0.project == nil }
+            ?? Preset.named(addition.startingFrom).scope(id: addition.newScope, owner: addition.owner, project: nil)
+        guard !inEffect.entries(addition.list).contains(addition.entry) else { return false }
+        var scope = inEffect
+        scope.id = addition.newScope
+        scope.project = addition.project
+        scope.append(addition.entry, to: addition.list)
+        scopes.append(scope)
+        return true
+    }
+}
+
+private extension Scope {
+    mutating func append(_ entry: ScopeEntry, to list: ScopeList) {
+        switch list {
+        case .never: never.append(entry)
+        case .alwaysAsk: alwaysAsk.append(entry)
+        case .mayReach: mayReach.append(entry)
+        }
+    }
+}

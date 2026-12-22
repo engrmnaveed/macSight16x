@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import SightCore
+import SightNet
+@testable import SightPolicy
+import Testing
+
+/// A change alters exactly one grant or one entry of one scope, and a scope is copied for a project that has none.
+@Suite("Policy changes")
+struct PolicyChangeTests {
+    static let entry = ScopeEntry(.host(Fixture.domain("drop.example")))
+    static let newScope = ScopeID(rawValue: Fixture.id(0x90))
+    static let otherProject = ProjectID(rawValue: Fixture.id(0xA2))
+
+    static func scope(_ id: Int, _ preset: Preset = .assistantBot, project: ProjectID?) -> Scope {
+        var scope = preset.scope(id: ScopeID(rawValue: Fixture.id(id)), owner: Fixture.agentActor, project: project)
+        scope.never = [ScopeEntry(.domain(Fixture.domain("never.example")))]
+        scope.alwaysAsk = [ScopeEntry(.domain(Fixture.domain("ask.example")))]
+        return scope
+    }
+
+    static func policy(_ scopes: [Scope]) -> Policy {
+        Policy(
+            generation: 41, mode: .guard, scopes: scopes, rules: [], grants: [], paused: .none, settings: .standard
+        )
+    }
+
+    static func addition(
+        _ list: ScopeList = .mayReach,
+        project: ProjectID? = Fixture.project
+    ) -> PolicyChange {
+        .addition(ScopeAddition(
+            owner: Fixture.agentActor, project: project, list: list, entry: entry, newScope: newScope,
+            startingFrom: .modelOnly
+        ))
+    }
+
+    @Test(arguments: ScopeList.allCases)
+    func `an entry joins the end of one list of the project's own scope`(_ list: ScopeList) {
+        let scopes = [Self.scope(1, project: nil), Self.scope(2, project: Fixture.project)]
+        var policy = Self.policy(scopes)
+        policy.apply(Self.addition(list))
+        var expected = Self.policy(scopes)
+        expected.generation = 42
+        switch list {
+        case .never: expected.scopes[1].never.append(Self.entry)
+        case .alwaysAsk: expected.scopes[1].alwaysAsk.append(Self.entry)
+        case .mayReach: expected.scopes[1].mayReach.append(Self.entry)
+        }
+        #expect(policy == expected)
+    }
+
+    @Test func `a project with no scope of its own gets a copy of the default one, and the default stays`() {
+        let scopes = [Self.scope(1, project: nil), Self.scope(2, project: Self.otherProject)]
+        var policy = Self.policy(scopes)
+        policy.apply(Self.addition())
+        var made = scopes[0]
+        made.id = Self.newScope
+        made.project = Fixture.project
+        made.mayReach.append(Self.entry)
+        #expect(policy.scopes == scopes + [made])
+    }
+
+    @Test func `an actor with no scope at all starts on the preset given`() {
+        var policy = Self.policy([])
+        policy.apply(Self.addition())
+        var made = Preset.modelOnly.scope(id: Self.newScope, owner: Fixture.agentActor, project: Fixture.project)
+        made.mayReach.append(Self.entry)
+        #expect(policy.scopes == [made])
+    }
+
+    @Test func `with no project the default scope takes the entry`() {
+        let scopes = [Self.scope(1, project: nil), Self.scope(2, project: Fixture.project)]
+        var policy = Self.policy(scopes)
+        policy.apply(Self.addition(project: nil))
+        #expect(policy.scopes[0].mayReach == scopes[0].mayReach + [Self.entry])
+        #expect(policy.scopes[1] == scopes[1])
+    }
+
+    @Test func `a change that is there already changes nothing, not even the generation`() throws {
+        var policy = Self.policy([Self.scope(1, project: nil)])
+        let grant = try PolicyChange.grant(.forSession(
+            id: GrantID(rawValue: Fixture.id(5)), root: Fixture.root, destination: .host(Fixture.domain("a.example")),
+            issued: ManualClock().now.wall
+        ))
+        policy.apply(Self.addition(project: nil))
+        policy.apply(grant)
+        #expect(policy.generation == 43)
+        let before = policy
+        policy.apply(Self.addition(project: nil))
+        policy.apply(grant)
+        // In effect for the project already, through the default scope.
+        policy.apply(Self.addition())
+        #expect(policy == before)
+    }
+}
