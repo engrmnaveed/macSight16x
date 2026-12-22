@@ -185,10 +185,11 @@ step "Notify-only client (spike S6)"
 # prove-guard generates the spike's project and runs its scripts, and swift test compiles and runs its package and its
 # tests, so every step of spike S6 runs only in this branch, once the check has passed them. prove-guard reads this
 # script and refuses a line of code that holds the spike's name, s6-es, outside the branch, and one that names the
-# spike's build script anywhere: that one is run by hand, since it can sign with the owner's key. It cannot see a path
-# held in a variable or built from parts, a glob such as Scripts/spikes/*/, a script that is sourced, a trap whose path
-# comes from a variable, or an edit inside another script this one runs before this step, Scripts/check-packages among
-# them: those rest on review of this script.
+# spike's build script anywhere, or could reach it without its name (it goes into the spike's folder, or a glob, a brace
+# or a variable follows the spike's name in a path): that one is run by hand, since it can sign with the owner's key. It
+# cannot see a path held in a variable or built from parts, a glob in place of the spike's name (Scripts/spikes/*/), a
+# script that is sourced, a trap whose path comes from a variable, or an edit inside another script this one runs before
+# this step, Scripts/check-packages among them: those rest on review of this script.
 if python3 -I Scripts/check-notify-only; then
     python3 -I Scripts/spikes/s6-es/prove-guard || fail "notify-only: the guard of spike S6 does not stop a build made without SIGHT_NOTIFY_ONLY, or a forbidden edit is not refused (see above)"
     # One command, with no line that starts with else or fi: prove-guard reads the branch as ending at the first one.

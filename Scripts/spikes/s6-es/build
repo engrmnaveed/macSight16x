@@ -174,7 +174,7 @@ FINDER_FILE = ".DS_Store"
 # A commit's whole name (SHA-1 or SHA-256), how much of it is printed, and a file's entry in `git ls-tree -r -z`.
 COMMIT = re.compile(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 COMMIT_SHOWN = 12
-GIT_FILE = re.compile(rb"100(?:644|755) blob ([0-9a-f]{40}|[0-9a-f]{64})\t(.+)", re.DOTALL)
+GIT_FILE = re.compile(rb"100(644|755) blob ([0-9a-f]{40}|[0-9a-f]{64})\t(.+)", re.DOTALL)
 
 PROJECT = "S6ES.xcodeproj"
 SCHEME = "S6Host"
@@ -520,14 +520,15 @@ def git_name(data, length):
 
 
 def git_files(listing):
-    """{place: the name git gives its bytes} from `git ls-tree -r -z`, or None when an entry is not an ordinary file."""
+    """{place: (whether its owner may run it, the name git gives its bytes)} from `git ls-tree -r -z`, or None when an
+    entry is not an ordinary file."""
     files = {}
     for entry in listing.split(b"\0"):
         if entry:
             match = GIT_FILE.fullmatch(entry)
             if not match:
                 return None
-            files[os.fsdecode(match.group(2))] = match.group(1).decode("ascii")
+            files[os.fsdecode(match.group(3))] = (match.group(1) == b"755", match.group(2).decode("ascii"))
     return files
 
 
@@ -652,11 +653,11 @@ class Build:
             raise Failed("a signed build is made from a commit alone: commit the change, or take it back")
 
     def commit_held(self):
-        """(whether the copy as it was made holds exactly the files, with the same bytes, that the repository's current
-        commit has at the places copied; the start of that commit's name, or None when git gives none). git is asked
-        for the commit and its files only. The bytes are compared here, so nothing git keeps of its own (which files it
-        was told to ignore a change in, how it converts line ends, what it was told to show in place of an object) can
-        hide a difference."""
+        """(whether the copy as it was made holds exactly the files, with the same bytes and the same executable bit,
+        that the repository's current commit has at the places copied; the start of that commit's name, or None when
+        git gives none). git is asked for the commit and its files only. The files are compared here, so nothing git
+        keeps of its own (which files it was told to ignore a change in, how it converts line ends, what it was told to
+        show in place of an object) can hide a difference."""
         asked = (GIT, "--no-replace-objects", "-C", self.root)
         status, stdout, _ = self.tool_apart(*asked, "rev-parse", "--verify", "HEAD^{commit}")
         name = stdout.strip()
@@ -666,7 +667,10 @@ class Build:
         status, stdout, _ = self.tool_apart(*asked, "ls-tree", "-r", "-z", "--full-tree", commit, "--",
                                             *COPIED_FOLDERS, *COPIED_FILES)
         held = git_files(stdout) if status == 0 else None
-        ours = {place: git_name(read_file(os.path.join(self.copy, place)), len(commit)) for place in self.expected}
+        ours = {}
+        for place in self.expected:
+            path = os.path.join(self.copy, place)
+            ours[place] = (bool(os.lstat(path).st_mode & stat.S_IXUSR), git_name(read_file(path), len(commit)))
         return held == ours, commit[:COMMIT_SHOWN]
 
     def add(self, place, data):
