@@ -34,8 +34,8 @@ struct KeptStops: Sendable, Equatable {
     private struct Entry: Equatable {
         /// The hold answered.
         let hold: HoldID
-        /// What an allowing answer for it would name.
-        let reach: HoldReach
+        /// What an allowing answer for it would name on the prompt and, where the record keeps less, in review.
+        let reaches: [HoldReach]
         /// The steady reading it ends at, or `nil` for a session, whose end ends it.
         let until: Int64?
         /// Where it stands in the order the answers were given.
@@ -69,10 +69,12 @@ struct KeptStops: Sendable, Equatable {
         }
         let hour = moment.steady.addingReportingOverflow(Self.withoutSession)
         let until = hour.overflow ? Int64.max : hour.partialValue
+        let reach = waiting.first.reach
+        let recorded = HoldRecord(waiting.first).reach.flatMap { $0 == reach ? nil : $0 }
         entries[waiting.key] = Entry(
             hold: waiting.id,
-            reach: waiting.first.reach,
-            until: waiting.first.reach.session == nil ? until : nil,
+            reaches: [reach] + (recorded.map { [$0] } ?? []),
+            until: reach.session == nil ? until : nil,
             order: given
         )
         given &+= 1
@@ -87,7 +89,7 @@ struct KeptStops: Sendable, Equatable {
     /// Forgets the answers about flows that `test` accepts: those of a session that ended, or that the person now
     /// allows.
     mutating func forget(where test: (HoldReach) -> Bool) {
-        entries = entries.filter { !test($0.value.reach) }
+        entries = entries.filter { !$0.value.reaches.contains(where: test) }
     }
 
     private static func isLive(_ entry: Entry, at steady: Int64) -> Bool {

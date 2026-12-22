@@ -61,16 +61,6 @@ public struct HeldFlow: Sendable, Equatable, Codable {
         self.paused = paused
     }
 
-    /// Whether where it went may be stored. A browser's destinations never are, unless the browser runs inside an
-    /// agent's or a bot's session, whose activity is kept like any other (`docs/decisions.md` #98).
-    public var isDestinationKept: Bool {
-        if case .session = key.actor {
-            true
-        } else {
-            !isBrowser
-        }
-    }
-
     /// What an answer to the hold can change in the policy.
     var reach: HoldReach {
         HoldReach(actor: key.actor, destination: key.destination, reason: reason)

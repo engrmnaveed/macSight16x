@@ -183,6 +183,17 @@ struct KeptStopsTests {
         #expect(bench.hold(bench.flow()).keptStop?.hold == hold)
     }
 
+    /// Its review item knows the address alone, so that is what a choice there allows.
+    @Test(arguments: [host, .address(Fixture.documentationAddress)])
+    func `for another account, allowing the host or its address ends it`(_ allowed: Grant.Destination) throws {
+        var bench = HoldBench()
+        let hold = try bench.wait(bench.flow(isOtherAccount: true))
+        bench.answer(hold, .keepStopped)
+        #expect(bench.hold(bench.flow(isOtherAccount: true)).keptStop?.hold == hold)
+        bench.queue.allow(Self.grant(.actor(Fixture.agentActor), allowed))
+        #expect(bench.hold(bench.flow(isOtherAccount: true)).request != nil)
+    }
+
     @Test func `add to scope for another session of the project ends it too`() throws {
         var (bench, _) = try Self.kept(Holder.session(1))
         let other = try bench.wait(bench.flow(Holder.session(2)))

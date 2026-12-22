@@ -107,14 +107,16 @@ struct ReviewItemTests {
 
     static let ruleID = RuleID(rawValue: Fixture.id(0xABCDE))
 
-    static func site(_ actor: FlowActor, isBrowser: Bool) -> HeldFlow {
+    static func site(_ actor: FlowActor, isBrowser: Bool, isOtherAccount: Bool = false) -> HeldFlow {
         var bench = HoldBench()
         let site = Fixture.destination(
             [Fixture.name("site.example"), Fixture.name("claimed.example", .tlsClientHello)],
             address: Address.v4("198.51.100.77"),
             port: 8443
         )
-        return bench.flow(actor, to: site, isBrowser: isBrowser, reason: .rule, rule: ruleID)
+        return bench.flow(
+            actor, to: site, isOtherAccount: isOtherAccount, isBrowser: isBrowser, reason: .rule, rule: ruleID
+        )
     }
 
     @Test func `nothing stored about a browser's hold says where it went or which rule held it`() throws {
@@ -139,6 +141,21 @@ struct ReviewItemTests {
     @Test func `a browser inside an agent's session is kept like any other`() {
         let inside = Self.site(Holder.session(), isBrowser: true)
         #expect(HoldRecord(inside).place == .kept(inside.key.destination, rule: Self.ruleID))
+    }
+
+    /// Its address is kept, with no name and no rule that would give the name away (`docs/decisions.md` #62 a).
+    @Test func `another account's hold is stored with its address and no name`() throws {
+        let other = Self.site(Holder.session(), isBrowser: false, isOtherAccount: true)
+        let coded = try Self.stored(other)
+        for trace in ["site.example", "claimed.example", Self.ruleID.rawValue.uuidString] {
+            #expect(!coded.contains(trace), "\(trace)")
+        }
+        let bare = Fixture.destination(address: Address.v4("198.51.100.77"), port: 8443)
+        #expect(HoldRecord(other).place == .withoutName(bare))
+        #expect(Self.item(other, .timedOut(.stop)).offers == [.allowForSession, .allowForOneHour])
+        // A browser's says nothing of where, whoever runs it.
+        let browser = Self.site(.app(signature: Holder.app), isBrowser: true, isOtherAccount: true)
+        #expect(HoldRecord(browser).place == .notKept)
     }
 
     @Test func `the live prompt of a browser's hold names the site`() {
