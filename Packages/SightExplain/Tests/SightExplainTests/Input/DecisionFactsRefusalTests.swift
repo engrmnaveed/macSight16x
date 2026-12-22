@@ -55,8 +55,8 @@ struct DecisionFactsRefusalTests {
 
     // MARK: How whole the history is, stated once
 
-    /// The history is stated by the facts and again by the signals that read it. A decision whose history was cut to
-    /// fit cannot carry a signal that says its history is whole, or its destination new: the detail would say "New for
+    /// The history is stated by the facts and again by the signals that read it. A decision whose history is not whole
+    /// cannot carry a signal that says its history is whole, or its destination new: the detail would say "New for
     /// this agent" and "to a new service" for it.
     static func wholeClaims() throws -> [DecisionSignal] {
         try [
@@ -72,24 +72,24 @@ struct DecisionFactsRefusalTests {
         try [
             DecisionSignal(.newForActor(historyComplete: false), points: 2),
             DecisionSignal(.newForMac(historyComplete: false), points: 1),
-            DecisionSignal(.upload(1_200_000, .moreThanKnownUsual, .notInKeptHistory), points: 3),
+            DecisionSignal(.upload(1_200_000, .moreThanKnownUsual, .mayBeNew), points: 3),
             DecisionSignal(.upload(12_000_000, .notCompared, .notSaid, overSizeLimit: true), points: 3),
         ]
     }
 
-    @Test func `a history cut to fit refuses each signal that says its history is whole or its destination new`()
+    @Test func `a history not whole refuses each signal that says its history is whole or its destination new`()
         throws
     {
         for signal in try Self.wholeClaims() {
             #expect(throws: DecisionRefusal.signalClaimsWholeHistory) {
-                try DecisionFactsTests.facts(history: .cutToFit, signals: [signal])
+                try DecisionFactsTests.facts(history: .notWhole, signals: [signal])
             }
         }
     }
 
-    @Test func `a history cut to fit accepts the signals that claim no more than it holds`() throws {
+    @Test func `a history not whole accepts the signals that claim no more than it holds`() throws {
         for signal in try Self.cutClaims() {
-            #expect(throws: Never.self) { try DecisionFactsTests.facts(history: .cutToFit, signals: [signal]) }
+            #expect(throws: Never.self) { try DecisionFactsTests.facts(history: .notWhole, signals: [signal]) }
         }
         let others = try DecisionSignal.Kind.allCases.compactMap { kind -> DecisionSignal? in
             switch kind {
@@ -97,7 +97,7 @@ struct DecisionFactsRefusalTests {
             default: try DecisionSignalTests.sample(kind)
             }
         }
-        #expect(throws: Never.self) { try DecisionFactsTests.facts(history: .cutToFit, signals: others) }
+        #expect(throws: Never.self) { try DecisionFactsTests.facts(history: .notWhole, signals: others) }
     }
 
     @Test func `a whole history accepts both, since a signal may claim less than the history holds`() throws {

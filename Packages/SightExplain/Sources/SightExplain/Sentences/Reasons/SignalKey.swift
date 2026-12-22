@@ -15,39 +15,43 @@ enum SignalKey: WordsKey {
     case botMadeIt
     /// "New for this agent" (policy-engine §4). The argument is the actor (`NounKey.words(for:)`).
     case newForActor
-    /// "Not in the history Sight keeps for this agent", where the history was cut to fit. Proposal.
-    case notInActorHistory
+    /// "May be new for this agent", where the history is not whole: some was left out to fit, or cannot be read.
+    /// Proposal.
+    case mayBeNewForActor
     /// "New: no app on this Mac other than a browser has contacted it before" (copy guide §8; policy-engine §4 has it
     /// with no "New:"). What browsers contact is kept nowhere, so nothing is said of them (decision #98).
     case newForMac
-    /// "Not in the history Sight keeps for this Mac", where the history was cut to fit. Proposal.
-    case notInMacHistory
+    /// "May be new for this Mac", where the history is not whole. Proposal.
+    case mayBeNewForMac
     /// "This kind of service is often used to move data out" (policy-engine §4).
     case movesDataOut
     /// "It has no name, only an address" (policy-engine §4).
     case bareAddress
-    /// "Its only name is one the program itself gave" (copy guide §5), for an address whose every name is one the
-    /// program supplied.
+    /// "It has no name Sight can confirm, only an address" (copy guide §5), for an address none of whose names is tied
+    /// to it: the program's own word, or a DNS answer.
     case onlyClaimedName
     /// "Sight doesn't recognize it" (policy-engine §4).
     case notRecognized
+    /// "Sight can't tell whose it is", where Sight names a service for it and cannot tell that it is the service's own.
+    /// Proposal.
+    case ownerNotCertain
     /// "Upload: 1.2 MB, more than this agent usually sends to a new service" (copy guide §8; policy-engine §4): the
     /// usual is known and the history is whole.
     case uploadMoreThanUsual
-    /// "Upload: 1.2 MB, more than this agent usually sends to a service Sight hasn't seen it use", where the history
-    /// was cut to fit. Proposal.
+    /// "Upload: 1.2 MB, more than this agent usually sends to a service that may be new to it", where the history is
+    /// not whole. Proposal.
     case uploadMoreThanUsualUnseen
     /// "Upload: 12 MB, a large amount to send to a new service", for an upload over the size limit with no comparison
     /// said. Proposal: policy-engine §4's sentence says "more than usual" for both of its conditions.
     case uploadLarge
-    /// "Upload: 12 MB, a large amount to send to a service Sight hasn't seen it use". Proposal.
+    /// "Upload: 12 MB, a large amount to send to a service that may be new to it". Proposal.
     case uploadLargeUnseen
     /// "Upload: 12 MB, a large amount to send", where nothing is said of the destination. Proposal.
     case uploadLargeAnywhere
     /// "Upload: 1.2 MB to a new service", for an upload under the size limit and not compared with a usual that is
     /// known. Proposal.
     case uploadToNew
-    /// "Upload: 1.2 MB to a service Sight hasn't seen it use". Proposal.
+    /// "Upload: 1.2 MB to a service that may be new to it". Proposal.
     case uploadToUnseen
     /// "12 seconds earlier it read your AWS credentials file" (copy guide §8; policy-engine §4).
     case readEarlier
@@ -81,9 +85,9 @@ enum SignalKey: WordsKey {
                 "New for \(first)",
                 comment: "A signal. The argument is the actor: 'this agent', 'this bot', 'this app', 'macOS'."
             )
-        case .notInActorHistory:
+        case .mayBeNewForActor:
             LocalizedStringResource(
-                "Not in the history Sight keeps for \(first)",
+                "May be new for \(first)",
                 comment: "A signal, where Sight's history is not whole. The argument is the actor, as above."
             )
         case .newForMac:
@@ -91,9 +95,9 @@ enum SignalKey: WordsKey {
                 "New: no app on this Mac other than a browser has contacted it before",
                 comment: "A signal, in a list of why a connection was held."
             )
-        case .notInMacHistory:
+        case .mayBeNewForMac:
             LocalizedStringResource(
-                "Not in the history Sight keeps for this Mac",
+                "May be new for this Mac",
                 comment: "A signal, where Sight's history is not whole."
             )
         case .movesDataOut:
@@ -108,13 +112,18 @@ enum SignalKey: WordsKey {
             )
         case .onlyClaimedName:
             LocalizedStringResource(
-                "Its only name is one the program itself gave",
-                comment: "A signal, for an address whose name comes only from the program that connects to it."
+                "It has no name Sight can confirm, only an address",
+                comment: "A signal, for an address with names that nothing ties to it, such as the program's own word."
             )
         case .notRecognized:
             LocalizedStringResource(
                 "Sight doesn't recognize it",
                 comment: "A signal, in a list of why a connection was held."
+            )
+        case .ownerNotCertain:
+            LocalizedStringResource(
+                "Sight can't tell whose it is",
+                comment: "A signal: Sight knows a service by the name and can't tell if the name is that service's own."
             )
         case .uploadMoreThanUsual:
             LocalizedStringResource(
@@ -123,7 +132,7 @@ enum SignalKey: WordsKey {
             )
         case .uploadMoreThanUsualUnseen:
             LocalizedStringResource(
-                "Upload: \(first), more than \(second) usually sends to a service Sight hasn't seen it use",
+                "Upload: \(first), more than \(second) usually sends to a service that may be new to it",
                 comment: "A signal, where Sight's history is not whole. Arguments: a size, and the actor."
             )
         case .uploadLarge:
@@ -133,7 +142,7 @@ enum SignalKey: WordsKey {
             )
         case .uploadLargeUnseen:
             LocalizedStringResource(
-                "Upload: \(first), a large amount to send to a service Sight hasn't seen it use",
+                "Upload: \(first), a large amount to send to a service that may be new to it",
                 comment: "A signal for an upload over the size limit, where Sight's history is not whole."
             )
         case .uploadLargeAnywhere:
@@ -148,7 +157,7 @@ enum SignalKey: WordsKey {
             )
         case .uploadToUnseen:
             LocalizedStringResource(
-                "Upload: \(first) to a service Sight hasn't seen it use",
+                "Upload: \(first) to a service that may be new to it",
                 comment: "A signal for an upload that is compared with nothing, where Sight's history is not whole."
             )
         case .readEarlier:

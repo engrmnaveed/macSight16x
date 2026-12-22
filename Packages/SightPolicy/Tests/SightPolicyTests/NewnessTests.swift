@@ -92,6 +92,18 @@ struct NewnessTests {
         #expect(!shed.historyIsWhole && shed.newForActor == .new)
     }
 
+    @Test func `history that is there and cannot be read is never called whole, so nothing it holds is called new`() {
+        // With the suffix list not known the record of the service is there, for the agent and for the Mac, and is not
+        // read: the code host looks new, the stricter side, and no sentence may say that it is.
+        let reached: Set = [Case.service("example-code-host")]
+        let known = Case.signals(Fixture.named("code.example"), in: Case.table(agent: reached, mac: reached))
+        #expect(known.newForActor == .notNew && known.newForMac == .notNew && known.historyIsWhole)
+        let table = Case.table(agent: reached, mac: reached, suffixesKnown: false)
+        #expect(table.knownNames.contains { $0.kind == .service })
+        let unread = Case.signals(Fixture.named("code.example"), in: table)
+        #expect(unread.newForActor == .new && unread.newForMac == .new && !unread.historyIsWhole)
+    }
+
     // MARK: What a record covers
 
     @Test func `a registrable domain covers every name under it, and an exact host only itself`() {
@@ -127,7 +139,6 @@ struct NewnessTests {
     }
 
     @Test func `newness never goes through a domain many customers share`() {
-        // The record is the shared domain itself, which would cover every other customer's page.
         #expect(Self.newForActor("other.pages.example", [Case.name("someone.pages.example")]) == .new)
         // A customer's own domain under a hosting suffix is its own.
         #expect(Self.newForActor("a.someone.github.io", [Case.name("someone.github.io")]) == .notNew)
@@ -164,21 +175,30 @@ struct NewnessTests {
         #expect(newness([]) == .notNew)
     }
 
-    @Test func `a claimed name is never read`() {
-        let table = Case.table(agent: [Case.name("a.example"), .address(Case.elsewhere)])
-        func newness(_ names: [ObservedHostName], _ address: InternetAddress?) -> Newness {
-            Case.signals(Fixture.destination(names, address: address), in: table).newForActor
+    @Test func `a claimed name can make an address look new, and never makes one look reached`() {
+        let reached: Set = [Case.name("a.example"), .address(Case.elsewhere)]
+        let table = Case.table(agent: reached, mac: reached)
+        func newness(_ names: [ObservedHostName], _ address: InternetAddress?) -> [Newness] {
+            let signals = Case.signals(Fixture.destination(names, address: address), in: table)
+            return [signals.newForActor, signals.newForMac]
         }
         let other = Address.v4("203.0.113.8")
         for source in [NameSource.tlsClientHello, .dnsAnswer] {
-            // It neither makes an address that is new look reached, nor one that was reached look new.
-            #expect(newness([Fixture.name("a.example", source)], other) == .new, "\(source)")
-            #expect(newness([Fixture.name("c.example", source)], Case.elsewhere) == .notNew, "\(source)")
-            #expect(newness([Fixture.name("a.example", source)], nil) == .notKnown, "\(source)")
-            // Beside a bound name it changes nothing either.
+            // An address that was not reached stays new, whatever name the program gives it.
+            #expect(newness([Fixture.name("a.example", source)], other) == [.new, .new], "\(source)")
+            // One that was reached is new under a name that was not, and only then.
+            #expect(newness([Fixture.name("c.example", source)], Case.elsewhere) == [.new, .new], "\(source)")
+            #expect(newness([Fixture.name("a.example", source)], Case.elsewhere) == [.notNew, .notNew], "\(source)")
+            let two = [Fixture.name("a.example", source), Fixture.name("c.example", source)]
+            #expect(newness(two, Case.elsewhere) == [.new, .new], "\(source)")
+            #expect(newness([Fixture.name("not a name", source)], Case.elsewhere) == [.notNew, .notNew], "\(source)")
+            #expect(newness([Fixture.name("a.example", source)], nil) == [.notKnown, .notKnown], "\(source)")
+            // Beside a bound name it changes nothing.
             let both = [Fixture.name("a.example"), Fixture.name("c.example", source)]
-            #expect(newness(both, other) == .notNew, "\(source)")
+            #expect(newness(both, other) == [.notNew, .notNew], "\(source)")
         }
+        // With no name at all, an address that was reached is not new: the limit policy-engine §2 states.
+        #expect(newness([], Case.elsewhere) == [.notNew, .notNew])
     }
 
     @Test func `an address is read in its one form, and NAT64 is an address of its own`() {

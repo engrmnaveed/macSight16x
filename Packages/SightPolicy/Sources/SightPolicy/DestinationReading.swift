@@ -13,6 +13,10 @@ struct DestinationReading {
     /// The names tied to the address, as places in the table.
     let boundNames: [NamePlaces]
 
+    /// The names only the program gave. They never show that a destination was reached; one that was not shows that a
+    /// destination known only by its address may be another.
+    let claimedNames: [NamePlaces]
+
     /// The address, if it is known.
     let address: PolicyAddress?
 
@@ -22,6 +26,10 @@ struct DestinationReading {
     /// The service each bound name belongs to or, with no bound name, the address does; `nil` where one belongs to
     /// none. Empty when neither is known.
     let services: [UInt32?]
+
+    /// Whether the knowledge base names a service for a bound name or, with none, for the address, even one that does
+    /// not say whose the destination is.
+    let isNamed: Bool
 
     /// Whether anything given for the destination, a claimed name included, is a kind of service often used to move
     /// data out.
@@ -44,6 +52,7 @@ struct DestinationReading {
             table.blockService(address, lengths: index.classLengths(address.family))
         }
         boundNames = bound
+        claimedNames = claimed
         address = destination.address
         isThisMac = Self.isThisMac(destination)
         services = if table.header.suffixListNotKnown {
@@ -54,6 +63,9 @@ struct DestinationReading {
         } else {
             destination.address.map { [blockService($0)] } ?? []
         }
+        isNamed = bound.isEmpty
+            ? destination.address.flatMap(blockService) != nil
+            : bound.contains { table.longestClass($0) != nil }
         let given = (bound + claimed).compactMap { table.longestClass($0)?.service }
             + [destination.address, destination.nat64Address].compactMap(\.self).compactMap(blockService)
         movesDataOut = given.contains { table.services[Int($0)].counts(.movesDataOut) }

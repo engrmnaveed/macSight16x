@@ -206,19 +206,19 @@ struct ReasonSentenceTests {
 
     @Test func `a destination is new only where the history is whole`() throws {
         #expect(try Self.text(.inScopeNew, history: .whole) == "Its scope covers anywhere, and this is new for it.")
-        #expect(try Self.text(.inScopeNew, history: .cutToFit)
-            == "Its scope covers anywhere, and Sight hasn't seen it use this before.")
+        #expect(try Self.text(.inScopeNew, history: .notWhole)
+            == "Its scope covers anywhere, and this may be new for it.")
         #expect(try Self.text(.onNewFloor, verdict: .note, onNew: .note, history: .whole)
             == "It's new, and its scope says to note what's new.")
-        #expect(try Self.text(.onNewFloor, verdict: .note, onNew: .note, history: .cutToFit)
-            == "Sight hasn't seen it use this before, and its scope says to note what's new.")
+        #expect(try Self.text(.onNewFloor, verdict: .note, onNew: .note, history: .notWhole)
+            == "It may be new, and its scope says to note what's new.")
     }
 
-    @Test func `no sentence of a history cut to fit says that the destination is new`() throws {
+    @Test func `no sentence of a history that is not whole says that the destination is new`() throws {
         for code in ReasonCode.allCases {
             for verdict in code.possibleVerdicts {
                 for setting in Self.settings(code, verdict) {
-                    let words = try Self.text(code, verdict: verdict, onNew: setting, history: .cutToFit).lowercased()
+                    let words = try Self.text(code, verdict: verdict, onNew: setting, history: .notWhole).lowercased()
                     #expect(!words.contains("it's new") && !words.contains("is new"), "\(code): \(words)")
                 }
             }

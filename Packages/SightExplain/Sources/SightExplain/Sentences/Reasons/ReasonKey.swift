@@ -12,8 +12,8 @@ import SightPolicy
 /// None says what a list does beyond where the connection was found, as policy-engine §3.1 asks: under a scope that
 /// lets new destinations through, a Never entry on a name does not stop a program that avoids the name.
 ///
-/// A sentence says "new" only where its input says the history it rests on is whole, and what Sight has seen
-/// otherwise; and it says what a scope's setting acts on, which is newness only for `OnNew.note`.
+/// A sentence says "new" only where its input says the history it rests on is whole, and "may be new" otherwise; and it
+/// says what a scope's setting acts on, which is newness only for `OnNew.note`.
 enum ReasonKey: WordsKey {
     /// "You paused this agent." The argument is the actor by its kind (`NounKey.words(for:)`): "this agent", "this
     /// bot", "this app", "macOS" or "this program". Any actor can be paused.
@@ -30,7 +30,7 @@ enum ReasonKey: WordsKey {
     case inScope
     /// "Its scope covers anywhere, and this is new for it."
     case inScopeNew
-    /// "Its scope covers anywhere, and Sight hasn't seen it use this before.", where the history was cut to fit.
+    /// "Its scope covers anywhere, and this may be new for it.", where the history is not whole.
     case inScopeNewUnseen
     /// "It's on the Always ask list in its scope."
     case alwaysAsk
@@ -40,7 +40,7 @@ enum ReasonKey: WordsKey {
     case scored
     /// "It's new, and its scope says to note what's new." The setting that is about newness.
     case onNewNote
-    /// "Sight hasn't seen it use this before, and its scope says to note what's new.", where the history was cut.
+    /// "It may be new, and its scope says to note what's new.", where the history is not whole.
     case onNewNoteUnseen
     /// "It's outside its scope, which says to note anything outside it, or more if the signals call for it."
     case onNewScored
@@ -94,8 +94,8 @@ enum ReasonKey: WordsKey {
             )
         case .inScopeNewUnseen:
             LocalizedStringResource(
-                "Its scope covers anywhere, and Sight hasn't seen it use this before.",
-                comment: "Why a connection got its verdict, where the history Sight keeps was cut to fit."
+                "Its scope covers anywhere, and this may be new for it.",
+                comment: "Why a connection got its verdict, where the history Sight keeps is not whole."
             )
         case .alwaysAsk:
             LocalizedStringResource(
@@ -119,8 +119,8 @@ enum ReasonKey: WordsKey {
             )
         case .onNewNoteUnseen:
             LocalizedStringResource(
-                "Sight hasn't seen it use this before, and its scope says to note what's new.",
-                comment: "Why a connection was noted, where the history Sight keeps was cut to fit."
+                "It may be new, and its scope says to note what's new.",
+                comment: "Why a connection was noted, where the history Sight keeps is not whole."
             )
         case .onNewScored:
             LocalizedStringResource(
@@ -167,7 +167,7 @@ enum ReasonKey: WordsKey {
     static func floor(_ setting: OnNew, history: DecisionFacts.History) -> ReasonKey {
         switch (setting, history) {
         case (.note, .whole): .onNewNote
-        case (.note, .cutToFit): .onNewNoteUnseen
+        case (.note, .notWhole): .onNewNoteUnseen
         case (.scored, _): .onNewScored
         case (.hold, _): .onNewHold
         case (.stop, _): .onNewStop

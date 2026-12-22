@@ -43,9 +43,9 @@ public struct DecisionSignal: Sendable, Equatable {
     public enum DestinationNewness: Sendable, Hashable, CaseIterable {
         /// It is new, by a history that was kept whole: "a new service".
         case new
-        /// It is not in the history Sight keeps, which was cut to fit (policy-engine §8.2, header bit 2): "a service
-        /// Sight hasn't seen it use", never "new".
-        case notInKeptHistory
+        /// It looks new by a history that is not whole (`DecisionFacts.History.notWhole`), so it may have been reached:
+        /// "a service that may be new to it", never "a new service".
+        case mayBeNew
         /// The evaluator did not say it is new, so nothing is said of the destination.
         case notSaid
     }
@@ -55,8 +55,8 @@ public struct DecisionSignal: Sendable, Equatable {
         /// An agent or a bot made the connection.
         case autonomousActor(Autonomy)
         /// The actor has not contacted the destination before, as far as the history Sight keeps shows. With
-        /// `historyComplete` false the history was cut to fit (policy-engine §8.2), and the words claim no more than
-        /// that.
+        /// `historyComplete` false the history was cut to fit, or part of it cannot be read (policy-engine §8.2), and
+        /// the words say only that it may be new.
         case newForActor(historyComplete: Bool)
         /// No app on this Mac other than a browser has contacted it before, with `historyComplete` as for
         /// `newForActor`. What browsers contact is kept nowhere (decision #98).
@@ -65,11 +65,16 @@ public struct DecisionSignal: Sendable, Equatable {
         case movesDataOut
         /// The destination is an address with no name.
         case bareAddress
-        /// The destination is an address, and every name given for it is one the program itself supplied: a bare
-        /// address too, of which "no name" would be untrue.
+        /// The destination is an address, and no name given for it, one or several, is tied to that address: the
+        /// program's own word, or a DNS answer. A bare address too, of which "no name" would be untrue.
         case onlyClaimedName
-        /// Sight does not recognize the destination.
+        /// Sight does not recognize the destination: no service it knows has it.
         case notRecognized
+        /// Sight knows a service by the destination's name or address and cannot tell whether it is that service's own:
+        /// a customer's page on a domain many share, two names of which it knows one, or any name while the public
+        /// suffix list is not known. The connection's own line names that service, so "doesn't recognize it" would be
+        /// untrue.
+        case ownerNotCertain
         /// An upload of this many bytes, with what it was compared with (`UploadComparison`), whether it is over the
         /// size limit, which applies to any destination (policy-engine §4: "or over 10 MB"; §8.2 calls it "its 10 MB
         /// part"), and what is said of how new its destination is (`DestinationNewness`).
@@ -93,7 +98,7 @@ public struct DecisionSignal: Sendable, Equatable {
             case .newForMac: .newForMac
             case .movesDataOut: .movesDataOut
             case .bareAddress, .onlyClaimedName: .bareAddress
-            case .notRecognized: .notRecognized
+            case .notRecognized, .ownerNotCertain: .notRecognized
             case .upload: .largeUpload
             case .sensitiveRead: .sensitiveRead
             case .unusualPort: .unusualPort
@@ -157,7 +162,7 @@ public struct DecisionSignal: Sendable, Equatable {
         case let .manyLocalDevices(count):
             guard count >= 1 else { throw .countNotPositive }
         case .autonomousActor, .newForActor, .newForMac, .movesDataOut, .bareAddress, .onlyClaimedName, .notRecognized,
-             .away, .lowersScore:
+             .ownerNotCertain, .away, .lowersScore:
             break
         }
     }

@@ -33,8 +33,11 @@ struct FlowKeyTests {
             [Fixture.name("api.code.example", .flow), Fixture.name("Code.Example", .tlsClientHello)],
             address: Address.v6("2001:db8::7")
         )
-        let keys = Self.actors.map { FlowKey(actor: $0, destination: destination, transport: .tcp) }
-            + [FlowKey(actor: .notKnown, destination: Fixture.destination(address: nil), transport: .udp)]
+        func key(_ actor: FlowActor, _ destination: FlowDestination, _ transport: Transport, _ kept: Bool) -> FlowKey {
+            FlowKey(actor: actor, destination: destination, transport: transport, historyIsNotKept: !kept)
+        }
+        let keys = Self.actors.flatMap { [key($0, destination, .tcp, true), key($0, destination, .tcp, false)] }
+            + [key(.notKnown, Fixture.destination(address: nil), .udp, true)]
         #expect(try Coding.throughJSON(keys) == keys)
         #expect(try Coding.throughPropertyList(keys) == keys)
     }

@@ -31,7 +31,7 @@ struct ReasonNameRuleTests {
         "its scope covers anywhere", "decided this", "what sight noticed", "new for this", "no app on this mac",
         "would have been held", "would have been stopped", "could only watch", "nothing was held or stopped",
         "sight doesn't know", "after sight held it for", "with no answer", "because you added it",
-        "for that session, by you", "once, by you", "not in the history sight keeps", "hasn't seen it use",
+        "for that session, by you", "once, by you", "may be new", "sight can confirm", "can't tell whose it is",
         "says to hold anything outside it", "says to stop anything outside it", "says to note",
     ]
 

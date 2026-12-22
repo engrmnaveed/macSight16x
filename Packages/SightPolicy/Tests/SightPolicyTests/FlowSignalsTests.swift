@@ -69,7 +69,7 @@ struct FlowSignalsTests {
         let both = Fixture.destination([Fixture.name("else.example")], address: Address.v4("203.0.113.7"))
         #expect(Case.signals(both, in: table).movesDataOut)
         // NAT64 raises the score and never lowers it: the address itself is in no service.
-        #expect(Case.signals(Fixture.at(Address.v6("64:ff9b::203.0.113.7")), in: table).isNotRecognized)
+        #expect(Case.signals(Fixture.at(Address.v6("64:ff9b::203.0.113.7")), in: table).unrecognized == .noService)
     }
 
     @Test func `a lowering category counts by a bound name of the service's own, or by its address`() {
@@ -101,8 +101,11 @@ struct FlowSignalsTests {
         let table = Case.table(suffixesKnown: false)
         for destination in [Fixture.named("code.example"), Fixture.at(Case.atCodeHost)] {
             #expect(Case.signals(destination, in: table).lowering == nil)
-            #expect(Case.signals(destination, in: table).isNotRecognized)
+            // Every screen still names the code host for it, so it is not said to be one Sight doesn't recognize.
+            #expect(Case.signals(destination, in: table).unrecognized == .ownerNotCertain)
         }
+        #expect(Case.signals(Fixture.named("else.example"), in: table).unrecognized == .noService)
+        #expect(Case.signals(Fixture.at(Case.elsewhere), in: table).unrecognized == .noService)
         let ssh = Fixture.destination([Fixture.name("code.example")], port: 22)
         #expect(Case.signals(ssh, in: table).unusualPort == 22)
         #expect(Case.signals(ssh).unusualPort == nil)
@@ -126,17 +129,22 @@ struct FlowSignalsTests {
     }
 
     @Test func `a destination is not recognized unless every bound name, or its address, is a service's own`() {
-        #expect(!Case.signals(Fixture.named("docs.example")).isNotRecognized)
-        #expect(!Case.signals(Fixture.at(Case.atCodeHost)).isNotRecognized)
-        #expect(Case.signals(Fixture.named("else.example")).isNotRecognized)
-        #expect(Case.signals(Fixture.at(Case.elsewhere)).isNotRecognized)
-        #expect(Case.signals(Fixture.named("someone.pages.example")).isNotRecognized)
-        #expect(Case.signals(Fixture.destination([Self.claimed("docs.example")])).isNotRecognized)
-        #expect(Case.signals(Fixture.destination([Fixture.name("docs.example"), Fixture.name("else.example")]))
-            .isNotRecognized)
+        func unrecognized(_ destination: FlowDestination) -> Unrecognized? {
+            Case.signals(destination).unrecognized
+        }
+        #expect(unrecognized(Fixture.named("docs.example")) == nil)
+        #expect(unrecognized(Fixture.at(Case.atCodeHost)) == nil)
+        #expect(unrecognized(Fixture.named("else.example")) == .noService)
+        #expect(unrecognized(Fixture.at(Case.elsewhere)) == .noService)
+        #expect(unrecognized(Fixture.destination([Self.claimed("docs.example")])) == .noService)
+        // The knowledge base names a service for these, which does not say whose they are: a customer's page on a
+        // domain many share, and one name of two.
+        #expect(unrecognized(Fixture.named("someone.pages.example")) == .ownerNotCertain)
+        let two = [Fixture.name("docs.example"), Fixture.name("else.example")]
+        #expect(unrecognized(Fixture.destination(two)) == .ownerNotCertain)
         // Nothing can be said of a destination that is not known.
-        #expect(!Case.signals(Fixture.destination(address: nil)).isNotRecognized)
-        #expect(!Case.signals(Fixture.destination([Self.claimed("else.example")], address: nil)).isNotRecognized)
+        #expect(unrecognized(Fixture.destination(address: nil)) == nil)
+        #expect(unrecognized(Fixture.destination([Self.claimed("else.example")], address: nil)) == nil)
     }
 
     // MARK: Uploads
@@ -186,6 +194,11 @@ struct FlowSignalsTests {
         #expect(Self.upload(.known(.max), usual: .max)
             == LargeUpload(bytes: .max, isOverKnownUsual: false, isOverSizeLimit: true))
         #expect(Self.upload(.known(5001), usual: .max / 5 + 1) == nil)
+        // Where nobody can say whether the destination is new, only the size limit counts.
+        let nowhere = Fixture.destination(address: nil)
+        #expect(Self.upload(.known(5001), to: nowhere, usual: 1000) == nil)
+        #expect(Self.upload(.known(1), to: nowhere, shed: true) == nil)
+        #expect(Self.upload(.known(20_000_000), to: nowhere, usual: 1000)?.isOverKnownUsual == false)
     }
 
     @Test func `with no usual known only the size limit counts, unless usual uploads were left out of the table`() {
@@ -289,5 +302,18 @@ struct FlowSignalsTests {
         facts.screenIsLocked = .known(true)
         let signals = Case.signals(Fixture.at(Address.v4("127.0.0.1")), facts: facts)
         #expect(signals.kinds == [.autonomousActor, .largeUpload, .away])
+    }
+
+    @Test func `a name never lowers the score of a flow to this Mac`() {
+        // Without this, the name of a code host on a loopback address, which a hosts file or a proxy can give, took
+        // two points off an upload to a local tunnel.
+        var facts = Case.quiet
+        facts.sentBytes = .known(10_000_001)
+        facts.screenIsLocked = .known(true)
+        for names in [[], [Fixture.name("code.example")], [Fixture.name("api.model.example")]] {
+            let destination = Fixture.destination(names, address: Address.v4("127.0.0.1"), port: 9050)
+            let signals = Case.signals(destination, facts: facts)
+            #expect(signals.lowering == nil && signals.score == 6, "\(names.count)")
+        }
     }
 }

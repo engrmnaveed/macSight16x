@@ -156,7 +156,7 @@ struct DecisionSignalTests {
         #expect(throws: DecisionRefusal.uploadNeedsNewDestination) {
             try DecisionSignal(.upload(12_000_000, .moreThanKnownUsual, .notSaid, overSizeLimit: true), points: 3)
         }
-        for destination in [DecisionSignal.DestinationNewness.new, .notInKeptHistory] {
+        for destination in [DecisionSignal.DestinationNewness.new, .mayBeNew] {
             #expect(throws: Never.self) {
                 try DecisionSignal(.upload(1_200_000, .moreThanKnownUsual, destination), points: 3)
             }
@@ -172,7 +172,7 @@ struct DecisionSignalTests {
         #expect(throws: Never.self) {
             try DecisionSignal(.upload(12_000_000, .notCompared, .notSaid, overSizeLimit: true), points: 3)
         }
-        for destination in [DecisionSignal.DestinationNewness.new, .notInKeptHistory] {
+        for destination in [DecisionSignal.DestinationNewness.new, .mayBeNew] {
             #expect(throws: Never.self) { try DecisionSignal(.upload(1_200_000, .notCompared, destination), points: 3) }
         }
     }
