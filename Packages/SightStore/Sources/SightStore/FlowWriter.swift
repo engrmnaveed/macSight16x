@@ -54,6 +54,9 @@ struct FlowWriter {
             try advance(progress)
         }
         try connection.cachedStatement(sql: StoreSQL.nextRevisionRaise).execute(arguments: ["next": next])
+        if hasCleared {
+            try SightDatabase.oweCompaction(connection)
+        }
     }
 
     private mutating func write(_ change: FlowChange) throws {

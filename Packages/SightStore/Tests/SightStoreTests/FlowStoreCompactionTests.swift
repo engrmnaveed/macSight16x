@@ -4,35 +4,10 @@ import Foundation
 import GRDB
 import SightFlows
 @testable import SightStore
-import Synchronization
 import Testing
 
 /// When the database's files are rebuilt, and what is said when they could not be (store.md §15.8).
 struct FlowStoreCompactionTests {
-    /// Rebuilds the files as the store does and counts it, or fails as it is told to.
-    private final class Rebuilds: Sendable {
-        private let state = Mutex<(runs: Int, failure: ResultCode?)>((0, nil))
-
-        var runs: Int {
-            state.withLock(\.runs)
-        }
-
-        func fail(_ code: ResultCode?) {
-            state.withLock { $0.failure = code }
-        }
-
-        func run(_ connection: Database) throws -> Bool {
-            let failure = state.withLock { state in
-                state.runs += 1
-                return state.failure
-            }
-            if let failure {
-                throw DatabaseError(resultCode: failure)
-            }
-            return try SightDatabase.rebuild(connection)
-        }
-    }
-
     private static let browser = Made.appKey("/Applications/Browser.app")
     private static let interval = FlowStore.compactionInterval
 

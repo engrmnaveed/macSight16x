@@ -3,6 +3,7 @@
 import Foundation
 import GRDB
 import SightCore
+import SightFlows
 import Synchronization
 
 /// The app's database file, opened, checked and migrated.
@@ -12,13 +13,16 @@ import Synchronization
 /// fails SQLite's check, or was written by a newer version is left exactly as it was and reported with a typed error:
 /// the store never deletes or replaces a database on its own.
 public final class SightDatabase: Sendable {
-    private static let log = SightLog(.store)
+    static let log = SightLog(.store)
 
     /// The database file.
     public let url: URL
 
     /// Writes go through the store's single writer; reads take a snapshot each and never wait for a write.
     let pool: DatabasePool
+
+    /// What came of the compaction that was owed when the database was opened, if one was (`compactAtStart(_:by:)`).
+    let compactionAtStart: FlowCompaction
 
     private let closed = Mutex(false)
 
@@ -27,17 +31,26 @@ public final class SightDatabase: Sendable {
         closed.withLock { $0 }
     }
 
-    private init(url: URL, pool: DatabasePool) {
+    private init(url: URL, pool: DatabasePool, compactionAtStart: FlowCompaction) {
         self.url = url
         self.pool = pool
+        self.compactionAtStart = compactionAtStart
     }
 
     /// Opens the database at a file URL, creating the file and its folder if needed, and brings its schema up to date.
+    /// If its files must still be rebuilt without something that was cleared, that is done here, before anything is
+    /// read or written (store.md §15.8).
     ///
     /// It reads the whole file once to check it, so it always runs away from the caller's actor, never on the main
     /// one.
     @concurrent
     public static func open(at url: URL) async throws(StoreError) -> SightDatabase {
+        try await open(at: url, rebuild: rebuild)
+    }
+
+    /// Opens the database as `open(at:)` does, and rebuilds its files as the caller says.
+    @concurrent
+    static func open(at url: URL, rebuild: @escaping Rebuild) async throws(StoreError) -> SightDatabase {
         let path = url.path(percentEncoded: false)
         try createIfMissing(path: path, folder: url.deletingLastPathComponent())
         try check(url: url)
@@ -54,51 +67,15 @@ public final class SightDatabase: Sendable {
             try? pool.close()
             throw .writeFailed
         }
+        let compaction = await compactAtStart(pool, by: rebuild)
         restrictPermissions(path: path)
-        return SightDatabase(url: url, pool: pool)
+        return SightDatabase(url: url, pool: pool, compactionAtStart: compaction)
     }
 
     /// Closes every connection. Reads and writes after this fail.
     public func close() {
         closed.withLock { $0 = true }
         try? pool.close()
-    }
-
-    // MARK: - Leaving nothing behind
-
-    /// Rebuilds the file from the rows it holds, and empties the WAL, so that neither keeps a copy of anything deleted.
-    /// It runs on the writer's connection with no read of this database in progress (`barrierWriteWithoutTransaction`).
-    ///
-    /// The copy it is made from is as large as the database. It goes to a temporary file, not to memory as the store's
-    /// sorts do, and few of its pages are held at a time (`StoreSQL.rebuildPragmas`). Where there is no room for it,
-    /// this throws, and the WAL is emptied all the same. Returns whether the WAL could be emptied; until it is, the
-    /// file still has its old pages.
-    static func rebuild(_ connection: Database) throws -> Bool {
-        do {
-            defer { try? connection.execute(sql: StoreSQL.usualPragmas) }
-            try connection.execute(sql: StoreSQL.rebuildPragmas)
-            try connection.execute(sql: StoreSQL.vacuum)
-        } catch {
-            _ = try? truncateWAL(connection)
-            throw error
-        }
-        return try truncateWAL(connection)
-    }
-
-    /// Copies the WAL into the database and empties it, on the writer's connection with no read of this database in
-    /// progress (`barrierWriteWithoutTransaction`). Another process holding the file open can still keep it from
-    /// completing; it is tried twice. Returns whether it completed.
-    static func truncateWAL(_ connection: Database) throws -> Bool {
-        try connection.execute(sql: StoreSQL.shortBusyWait)
-        defer { try? connection.execute(sql: StoreSQL.usualBusyWait) }
-        for _ in 0 ..< 2 {
-            let row = try Row.fetchOne(connection, sql: StoreSQL.checkpointTruncate)
-            let busy: Int = row?[0] ?? 1
-            if busy == 0 {
-                return true
-            }
-        }
-        return false
     }
 
     // MARK: - Opening
