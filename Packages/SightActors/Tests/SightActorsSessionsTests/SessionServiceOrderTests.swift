@@ -87,7 +87,7 @@ struct SessionServiceOrderTests {
         harness.world.start(700, .agent)
         harness.world.start(710, .agent)
         await harness.send([.resynchronized])
-        let events = await [first.value, second.value].compactMap(\.self)
+        let events = await [value(of: first), value(of: second)].compactMap(\.self).compactMap(\.self)
         #expect(SeamDriver.shape(events).sorted() == ["opened 700", "opened 710"])
         await service.stop()
     }
