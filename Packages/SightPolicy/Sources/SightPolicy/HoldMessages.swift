@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// What the filter tells the app of each flow that waits: the hold it waits on, and that hold's terms.
+///
+/// It is shown and never stored (`HeldFlow`).
+public struct HoldRequest: Sendable, Equatable, Codable {
+    /// The hold the flow waits on. Flows that share it are one hold.
+    public let hold: HoldID
+
+    /// The flow.
+    public let flow: HeldFlow
+
+    /// The hold's terms, the same for every flow on it.
+    public let terms: HoldTerms
+
+    /// Makes a request.
+    public init(hold: HoldID, flow: HeldFlow, terms: HoldTerms) {
+        self.hold = hold
+        self.flow = flow
+        self.terms = terms
+    }
+}
+
+/// The person's answer to one hold.
+public struct HoldResolution: Sendable, Equatable, Codable {
+    /// An answer, with what it needs.
+    public enum Answer: Sendable, Equatable, Codable {
+        /// Keep it stopped.
+        case keepStopped
+        /// Let the flows that wait on it through.
+        case allowOnce
+        /// Let them through under this grant, which the app also puts in the policy.
+        case allowForSession(Grant)
+        /// Let them through. The app has already put the entry in the scope and sent the policy.
+        case addToScope
+
+        /// The choice it answers with.
+        public var choice: HoldChoice {
+            switch self {
+            case .keepStopped: .keepStopped
+            case .allowOnce: .allowOnce
+            case .allowForSession: .allowForSession
+            case .addToScope: .addToScope
+            }
+        }
+    }
+
+    /// The hold it answers.
+    public let hold: HoldID
+
+    /// The answer.
+    public let answer: Answer
+
+    /// Makes an answer to a hold.
+    public init(hold: HoldID, answer: Answer) {
+        self.hold = hold
+        self.answer = answer
+    }
+}
+
+/// What came of an answer, with every hold that ended by the time it was given.
+public struct HoldReply: Sendable, Equatable, Codable {
+    /// Whether the answer was taken.
+    public enum Result: String, Sendable, Codable, Hashable, CaseIterable {
+        /// It ended the hold.
+        case taken
+        /// The hold does not wait: it timed out, it was answered already, or there never was one. Nothing changed.
+        case notWaiting
+        /// The choice would not change the outcome, so it is not one the hold offers. The hold still waits.
+        case choiceNotOffered
+        /// The grant is not for this hold's session and destination, or is not live. The hold still waits.
+        case grantDoesNotFit
+    }
+
+    /// Whether the answer was taken.
+    public let result: Result
+
+    /// The holds that ended, in the order they did: first any that had timed out, then those the answer ended.
+    public let ends: [HoldEnd]
+}
+
+/// What became of a flow the evaluator answered Hold for, with every hold that ended by then.
+public struct HoldAdmission: Sendable, Equatable {
+    /// What became of the flow.
+    public enum Outcome: Sendable, Equatable {
+        /// It waits. The request is for the app.
+        case waits(HoldRequest)
+        /// It is stopped: the person kept the same program and destination stopped.
+        case keptStopped(KeptStop)
+        /// It did not wait, and its own hold is the last of `ends`.
+        case endedAtOnce
+    }
+
+    /// What became of the flow.
+    public let outcome: Outcome
+
+    /// The holds that ended, in the order they did.
+    public let ends: [HoldEnd]
+}

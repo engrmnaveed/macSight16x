@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightNet
+@testable import SightPolicy
+import Testing
+
+/// A clock the test moves by hand. Its wall clock can be set apart from the steady one, as a person can set a Mac's.
+struct ManualClock {
+    static let start: Int64 = 5_000_000_000
+
+    private(set) var now = HoldMoment(
+        steady: start,
+        wall: PolicyTime(microseconds: 1_796_000_000_000_000)
+    )
+
+    mutating func advance(microseconds: Int64) {
+        now = HoldMoment(steady: now.steady + microseconds, wall: now.wall.adding(microseconds: microseconds))
+    }
+
+    mutating func advance(seconds: Int64) {
+        advance(microseconds: seconds * PolicyTime.microsecondsPerSecond)
+    }
+
+    /// Sets the wall clock on or back, as in System Settings. The steady clock does not move.
+    mutating func setWall(bySeconds seconds: Int64) {
+        now = HoldMoment(
+            steady: now.steady,
+            wall: now.wall.adding(microseconds: seconds * PolicyTime.microsecondsPerSecond)
+        )
+    }
+}
+
+/// Who a held flow is from, for tables.
+enum Holder {
+    static let app = try! AppSignature(team: "EXAMPLETM1", signingIdentifier: "com.example.app")
+
+    /// A session of an agent, told apart by its pid.
+    static func session(
+        _ pid: Int32 = 4242,
+        agent: AgentKey = Fixture.agent,
+        kind: FlowActor.AgentKind = .agent,
+        inside chain: SessionChain = .none,
+        project: Observed<ProjectID> = .known(Fixture.project)
+    ) -> FlowActor {
+        try! .session(FlowSession(root: root(pid, agent: agent), kind: kind, chain: chain, project: project))
+    }
+
+    static func root(_ pid: Int32 = 4242, agent: AgentKey = Fixture.agent) -> SessionRoot {
+        SessionRoot(process: process(pid), agent: agent, rule: .codeSignature)
+    }
+
+    static func process(_ pid: Int32) -> ProcessKey {
+        ProcessKey(pid: pid, startMicroseconds: 1_796_000_000_000_000)
+    }
+}
+
+/// A hold queue on a manual clock, with identifiers that count up.
+struct HoldBench {
+    var clock = ManualClock()
+    var queue: HoldQueue
+    private var made = 0
+
+    init(settings: PolicySettings = .standard, hasApp: Bool = true) {
+        queue = HoldQueue(settings: settings, hasApp: hasApp)
+    }
+
+    private mutating func uuid() -> UUID {
+        made += 1
+        return Fixture.id(0x50000 + made)
+    }
+
+    /// A flow paused now.
+    mutating func flow(
+        _ actor: FlowActor = Holder.session(),
+        to destination: FlowDestination = Fixture.named("drop.example"),
+        process: Observed<ProcessKey> = .known(Holder.process(77)),
+        isOtherAccount: Bool = false,
+        isBrowser: Bool = false,
+        reason: ReasonCode = .scored,
+        rule: RuleID? = nil,
+        amount: HoldAmount = .atStart
+    ) -> HeldFlow {
+        HeldFlow(
+            flow: ConnectionID(rawValue: uuid()),
+            key: FlowKey(actor: actor, destination: destination, transport: .tcp, historyIsNotKept: isBrowser),
+            process: process,
+            isOtherAccount: isOtherAccount,
+            isBrowser: isBrowser,
+            reason: reason,
+            rule: rule,
+            amount: amount,
+            paused: clock.now
+        )
+    }
+
+    /// Holds a flow now.
+    @discardableResult
+    mutating func hold(_ held: HeldFlow) -> HoldAdmission {
+        queue.hold(held, newHold: HoldID(rawValue: uuid()))
+    }
+
+    /// Holds a flow now and gives the hold it waits on.
+    mutating func wait(_ held: HeldFlow) throws -> HoldID {
+        try #require(hold(held).request).hold
+    }
+
+    @discardableResult
+    mutating func answer(_ hold: HoldID, _ answer: HoldResolution.Answer) -> HoldReply {
+        queue.resolve(HoldResolution(hold: hold, answer: answer), at: clock.now)
+    }
+
+    @discardableResult
+    mutating func look() -> [HoldEnd] {
+        queue.advance(to: clock.now)
+    }
+
+    /// The change the shown prompt's choice makes now.
+    func change(_ choice: HoldChoice, startingFrom preset: PresetKey = .codingAgent) -> PolicyChange? {
+        queue.prompt?.change(
+            for: choice,
+            grant: GrantID(rawValue: Fixture.id(0x60001)),
+            at: clock.now.wall,
+            newScope: ScopeID(rawValue: Fixture.id(0x60002)),
+            startingFrom: preset
+        )
+    }
+
+    /// The grant the shown prompt gives for the session.
+    func grant() throws -> Grant {
+        guard case let .grant(grant)? = change(.allowForSession) else {
+            throw Missing()
+        }
+        return grant
+    }
+
+    /// The scope entry the shown prompt adds.
+    func addition() throws -> ScopeAddition {
+        guard case let .addition(addition)? = change(.addToScope) else {
+            throw Missing()
+        }
+        return addition
+    }
+
+    struct Missing: Error {}
+}
+
+/// Two flows made one after the other on a bench, for tables of what shares a hold.
+struct FlowPair: Sendable, CustomTestStringConvertible {
+    typealias Make = @Sendable (inout HoldBench) -> HeldFlow
+
+    let testDescription: String
+    let first: Make
+    let second: Make
+
+    init(_ description: String, _ first: @escaping Make, _ second: @escaping Make) {
+        testDescription = description
+        self.first = first
+        self.second = second
+    }
+}
+
+extension HoldAdmission {
+    /// The request, if the flow waits.
+    var request: HoldRequest? {
+        if case let .waits(request) = outcome {
+            request
+        } else {
+            nil
+        }
+    }
+
+    /// The stop, if an earlier answer stopped the flow.
+    var keptStop: KeptStop? {
+        if case let .keptStopped(stop) = outcome {
+            stop
+        } else {
+            nil
+        }
+    }
+}
+
+extension HoldEnding {
+    /// One of each ending, with both defaults.
+    static let samples: [HoldEnding] = [
+        .keptStopped, .allowedOnce, .allowedForSession(GrantID(rawValue: Fixture.id(0x60001))), .addedToScope,
+        .stoppedByPause, .timedOut(.stop), .timedOut(.pass), .noApp(.stop), .noApp(.pass), .noRoom(.stop),
+        .noRoom(.pass),
+    ]
+}
