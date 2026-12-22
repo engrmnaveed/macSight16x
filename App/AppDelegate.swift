@@ -9,8 +9,8 @@ import SightVitals
 /// live or in demo mode when the launch argument asks for it, and stops the sampler and closes the history store when
 /// the app quits.
 ///
-/// The main window never opens at launch (copy guide E1: "No window opens."). It opens three ways: Glance's "Open 16x
-/// Sight", the item's menu, and the app being opened again while it runs.
+/// The main window never opens at launch (copy guide E1: "No window opens."). It opens from Glance ("Open 16x Sight" on
+/// the strip, "Open System" in a dropdown), from the item's menu, and by the app being opened again while it runs.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// How long quitting waits for the sampler to stop and the history store to close.
@@ -70,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let mainWindow = MainWindowController(
             isDemo: wiring.isDemo, handle: windowHandle, feeds: Self.sectionFeeds(demo, wiring, board)
         )
-        glance.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
+        glance.onOpenWindow = { [weak mainWindow] in mainWindow?.show($0) }
         controller.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
         self.mainWindow = mainWindow
         workspaceWatch = WorkspaceWatch(

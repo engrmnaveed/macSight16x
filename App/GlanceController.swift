@@ -5,11 +5,14 @@ import SightPresentation
 import SightUI
 import SwiftUI
 
-/// Opens and closes Glance under the menu bar item (docs/engineering/views.md §6.4).
+/// Opens and closes Glance under the menu bar item, and swaps the strip for a metric's dropdown and back
+/// (docs/engineering/views.md §6.4, §6.11).
 ///
-/// What happens is reported to `GlanceToggle`, which decides: the item's plain click, Escape and a lost key from the
-/// panel, the item's menu, a change of Space or of the displays, and the meter going out of sight. Opening builds the
-/// first model, then shows the panel with it, highlighted item and all; closing orders it out and stops the feed.
+/// What happens is reported to `GlanceToggle`, which decides: the item's plain click, a tile, the back button, Escape
+/// and a lost key from the panel, the item's menu, a change of Space or of the displays, and the meter going out of
+/// sight. Opening builds the first model, then shows the panel with it, highlighted item and all; a change of route
+/// goes to the feed, which builds the first model of the route before it swaps; closing orders the panel out and stops
+/// the feed. While Glance is open the panel is as tall as what it shows, its top edge where it opened.
 /// It lives as long as the app, so its observers are never removed.
 @MainActor
 final class GlanceController {
@@ -20,9 +23,10 @@ final class GlanceController {
     private var shown: (panel: GlancePanel, hosting: NSHostingController<GlanceRootView>)?
     private var observers: [any NSObjectProtocol] = []
 
-    /// What Glance's "Open 16x Sight" does once Glance has closed: the main window hooks in here
-    /// (`MainWindowController`). Glance's footer and its button are shown only with it (views.md §6.4).
-    var onOpenApp: (() -> Void)?
+    /// What Glance's "Open 16x Sight" and a dropdown's "Open System" do once Glance has closed: the main window hooks
+    /// in here (`MainWindowController`), and is told where to open. The footers and their buttons are shown only with
+    /// it (views.md §6.4).
+    var onOpenWindow: ((WindowEntry) -> Void)?
 
     /// Hooks Glance to the item's plain click and its menu, and to the system's changes of Space and of displays.
     init(feed: GlanceFeed, statusItem: StatusItemController) {
@@ -54,12 +58,23 @@ final class GlanceController {
         }
     }
 
-    /// Takes one event and opens or closes Glance as `GlanceToggle` says.
+    /// Takes one event and opens, closes or changes Glance as `GlanceToggle` says.
     private func handle(_ event: GlanceToggle.Event) {
         switch toggle.handle(event) {
         case .open: open()
         case .close: close()
+        case let .show(kind): swap { await $0.show(kind) }
+        case .back: swap { await $0.back() }
         case nil: break
+        }
+    }
+
+    /// Changes the feed's route, then gives the panel the height of what Glance now shows. The changes reach the feed
+    /// in the order they were asked for, and each returns with the route it leads to shown, or left for a later one.
+    private func swap(_ change: @escaping @MainActor (GlanceFeed) async -> Void) {
+        Task {
+            await change(feed)
+            fit()
         }
     }
 
@@ -69,7 +84,7 @@ final class GlanceController {
         let click = Self.clickLocation(of: NSApplication.shared.currentEvent)
         Task {
             await feed.open()
-            guard toggle.isOpen, feed.model != nil else { return }
+            guard toggle.isOpen, feed.content != nil else { return }
             show(click: click)
         }
     }
@@ -78,10 +93,11 @@ final class GlanceController {
         let (panel, hosting) = shown ?? makePanel()
         shown = (panel, hosting)
         guard let item = statusItem.buttonFrameOnScreen else { return }
-        // Glance's size for the model it now has, worked out by SwiftUI at once: its width is fixed, its height is
-        // its content's.
-        let size = hosting.sizeThatFits(in: CGSize(width: GlanceWindow.width, height: .greatestFiniteMagnitude))
         let screens = NSScreen.screens.map { GlanceScreen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
+        let room = GlancePlacement.room(item: item, click: click, screens: screens)
+        hosting.rootView.heightLimit = min(GlanceWindow.maximumHeight, room ?? .infinity)
+        hosting.rootView.opening += 1
+        let size = CGSize(width: GlanceWindow.width, height: Self.contentHeight(in: hosting))
         panel.setFrame(GlancePlacement.frame(size: size, item: item, click: click, screens: screens), display: true)
         // Key without activating the app: the person's app stays in front.
         panel.makeKeyAndOrderFront(nil)
@@ -90,25 +106,58 @@ final class GlanceController {
         statusItem.setHighlighted(true)
     }
 
+    /// Makes the panel as tall as what Glance shows while it is open: after the strip and a dropdown change places, and
+    /// when a dropdown's own height changes. Its top edge stays under the menu bar.
+    private func fit() {
+        guard toggle.isOpen, feed.content != nil, let (panel, hosting) = shown, panel.isVisible else { return }
+        let frame = GlancePlacement.resized(panel.frame, toHeight: Self.contentHeight(in: hosting))
+        guard frame != panel.frame else { return }
+        panel.setFrame(frame, display: true)
+        panel.invalidateShadow()
+    }
+
+    /// How tall Glance is for the model it now has, in whole points, worked out by SwiftUI at once: its width is fixed,
+    /// its height is its content's.
+    ///
+    /// The layout comes first because the size alone does not take in a change the feed has just made: asked in the
+    /// same turn, `sizeThatFits` answers for the route left (views.md §6.11).
+    private static func contentHeight(in hosting: NSHostingController<GlanceRootView>) -> CGFloat {
+        hosting.view.layoutSubtreeIfNeeded()
+        return hosting.sizeThatFits(in: CGSize(width: GlanceWindow.width, height: .greatestFiniteMagnitude))
+            .height.rounded(.up)
+    }
+
     private func close() {
         feed.close()
         shown?.panel.orderOut(nil)
         statusItem.setHighlighted(false)
     }
 
-    /// "Open 16x Sight" was pressed: Glance closes and the main window opens, making the app active.
-    private func openApp() {
+    /// "Open 16x Sight" or "Open System" was pressed: Glance closes and the main window opens there, making the app
+    /// active.
+    private func openWindow(_ entry: WindowEntry) {
         handle(.openingApp)
-        onOpenApp?()
+        onOpenWindow?(entry)
     }
 
     private func makePanel() -> (panel: GlancePanel, hosting: NSHostingController<GlanceRootView>) {
-        var onOpenApp: (@MainActor () -> Void)?
-        if self.onOpenApp != nil {
-            onOpenApp = { [weak self] in self?.openApp() }
+        var openWindow: (@MainActor (WindowEntry) -> Void)?
+        if onOpenWindow != nil {
+            openWindow = { [weak self] in self?.openWindow($0) }
         }
-        let hosting = NSHostingController(rootView: GlanceRootView(feed: feed, onOpenApp: onOpenApp))
-        // The panel's frame is set from Glance's own size at each opening, not by the hosting controller.
+        let actions = GlanceActions(
+            tiles: DropdownKind.tiles,
+            onSelectTile: { [weak self] in self?.handle(.tilePressed($0)) },
+            onBack: { [weak self] in self?.handle(.backPressed) },
+            onOpenWindow: openWindow
+        )
+        let hosting = NSHostingController(rootView: GlanceRootView(
+            feed: feed,
+            actions: actions,
+            // Reported while SwiftUI lays out: the panel changes in the turn after, not inside the layout.
+            onHeightChange: { [weak self] in Task { self?.fit() } }
+        ))
+        // The panel's frame is set from Glance's own size, not by the hosting controller.
         hosting.sizingOptions = []
         let panel = GlancePanel(content: hosting.view)
         panel.onEscape = { [weak self] in self?.handle(.escape) }
@@ -139,19 +188,25 @@ final class GlanceController {
     }
 }
 
-/// Glance's content in its chrome, drawn from the feed's model; nothing while there is none. In M1 it has the header,
-/// the strip and the footer with "Open 16x Sight" (M1-13): the first-run block has nothing to do yet (views.md §6.4).
-/// The button is Glance's only control, so it is the one that takes focus when Glance opens under full keyboard
-/// access, with the hosting view first responder (a **Verify** item, views.md §7).
+/// Glance in its chrome, drawn from what the feed says it shows, the strip or a dropdown, and hung from the panel's top
+/// edge; nothing while there is nothing to show. The first-run block has nothing to do yet, so the strip has none
+/// (views.md §6.4). Which control takes the focus is the strip's and the dropdown's to say, with the hosting view first
+/// responder (a **Verify** item, views.md §6.11).
 private struct GlanceRootView: View {
     let feed: GlanceFeed
-    let onOpenApp: (@MainActor () -> Void)?
+    let actions: GlanceActions
+    let onHeightChange: @MainActor () -> Void
+    /// The tallest Glance may be on the display it opened on.
+    var heightLimit = GlanceWindow.maximumHeight
+    /// Counts the openings: each starts afresh, with nothing kept of where the last one was left.
+    var opening = 0
 
     var body: some View {
-        if let model = feed.model {
-            GlanceChrome {
-                GlanceVitalsView(firstRun: model, onOpenApp: onOpenApp)
+        GlanceHanger(onHeightChange: { _ in onHeightChange() }, content: {
+            if let content = feed.content {
+                GlanceView(content, heightLimit: heightLimit, actions: actions)
+                    .id(opening)
             }
-        }
+        })
     }
 }
