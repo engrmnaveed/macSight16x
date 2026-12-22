@@ -160,4 +160,9 @@ public struct DestinationClasses: Sendable, Hashable {
         }
         return nil
     }
+
+    /// Whether a domain is listed, itself, as one that many customers share.
+    func isShared(_ domain: HostName) -> Bool {
+        names[domain]?.isShared ?? false
+    }
 }
