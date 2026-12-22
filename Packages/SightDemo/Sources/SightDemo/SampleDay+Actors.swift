@@ -11,7 +11,8 @@ enum SampleActivity {
 
 /// One sample actor and the processes behind it, the one it started from first. `registryKey` is the key of the
 /// bundled agent registry's entry for it, where the registry lists it: demo mode states who it is as data, and names
-/// it by that entry when the caller passes the registry in (`DemoActivity`).
+/// it by that entry when the caller passes the registry in (`DemoActivity`). That one is a browser is stated the same
+/// way, from nothing read on a Mac.
 struct ActorRow {
     let name: String
     let kind: DemoActor.Kind
@@ -19,6 +20,7 @@ struct ActorRow {
     let activity: SampleActivity
     let processes: [SampleProcess]
     var registryKey: String?
+    var isBrowser = false
 }
 
 extension SampleDay {
@@ -38,7 +40,7 @@ extension SampleDay {
             processes: [.codex], registryKey: "codex"
         ),
         ActorRow(name: "OpenClaw", kind: .bot, activity: .alwaysOn, processes: [.openClaw]),
-        ActorRow(name: "Safari", kind: .app, activity: .notTracked, processes: [.safari]),
+        ActorRow(name: "Safari", kind: .app, activity: .notTracked, processes: [.safari], isBrowser: true),
         ActorRow(name: "Slack", kind: .app, activity: .notTracked, processes: [.slack]),
         ActorRow(name: "Mail", kind: .app, activity: .notTracked, processes: [.mail]),
         ActorRow(name: "Spotify", kind: .app, activity: .notTracked, processes: [.spotify]),
@@ -46,4 +48,11 @@ extension SampleDay {
         ActorRow(name: "Terminal", kind: .app, activity: .notTracked, processes: [.terminal]),
         ActorRow(name: "macOS", kind: .system, activity: .notTracked, processes: [.macOS]),
     ]
+
+    /// Whether where a process connected is kept: not a browser's, unless an agent or a bot ran it, whose activity it
+    /// then is (decision 98).
+    static func keepsDestinations(of process: SampleProcess) -> Bool {
+        guard let row = actorRows.first(where: { $0.processes.contains(process) }) else { return true }
+        return !row.isBrowser || row.kind == .agent || row.kind == .bot
+    }
 }

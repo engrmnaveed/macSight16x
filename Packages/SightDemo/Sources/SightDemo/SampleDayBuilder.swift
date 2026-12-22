@@ -73,11 +73,14 @@ struct SampleDayBuilder {
         }
     }
 
-    /// Every sample connection, with the position of the destination it reaches and what the tables state about it.
+    /// Every sample connection, with the position of the destination it reaches and what the tables state about it. A
+    /// browser's record says where it went, as a provider reports it, and its destination is the one that stands for
+    /// what is not kept.
     func connectionLives() -> [SampleConnection] {
         var lives: [SampleConnection] = []
         for row in SampleDay.traffic {
-            let destination = SampleDay.services.firstIndex(of: row.service) ?? 0
+            let service = SampleDay.keepsDestinations(of: row.process) ? row.service : .notKept
+            let destination = SampleDay.services.firstIndex(of: service) ?? 0
             for position in 0 ..< row.count {
                 let origin = ConnectionOrigin(
                     index: lives.count,

@@ -138,7 +138,7 @@ The Watch line is the owner's (`../decisions.md` #51): a pause and the person's 
 - Option: "Also freeze their programs", with "Pausing stops their network and leaves their programs running. Freezing stops the programs too, until you resume." (C4)
 - A possible agent: "Not paused. Sight pauses it once you say it is an agent." (C4)
 
-**Destination categories** (B9, X5): Model providers, Code hosting, Package registries, Documentation, Your own services, Messaging, Analytics, Content delivery, Unrecognized. Content delivery is described as "Pictures, video and page files, mostly for Safari. Opens grouped by owner." (X5; decision #6c). Documentation is the ninth, added for the Coding agent preset, which names it (decision #50); the frames do not draw it yet, for design. A service whose owner is unknown shows "Owner not known" (B9). Under the owner's ruling that a browser's destinations are shown live and never stored (16 Dec 2026), Safari's connections are not kept, so "mostly for Safari" no longer holds; the description changes with the sample day's Safari and §8's Apps row, in piece B0 (backlog, M2-07).
+**Destination categories** (B9, X5): Model providers, Code hosting, Package registries, Documentation, Your own services, Messaging, Analytics, Content delivery, Unrecognized. Content delivery is described as "Pictures, video and page files. Opens grouped by owner." (X5; decision #6c). The frame adds "mostly for Safari", which no longer holds: where a browser connects is shown live and never stored (decision #98), so no category counts it. Documentation is the ninth, added for the Coding agent preset, which names it (decision #50); the frames do not draw it yet, for design. A service whose owner is unknown shows "Owner not known" (B9).
 
 **This Mac only** is a class of address, not a category: it comes from the address alone, never from a name, so a connection to loopback reads "This Mac only" whatever name it carries (`../engineering/destinations.md` §4, decision #56).
 
@@ -333,8 +333,10 @@ The second line takes its figures from the dropdown frames (A7a to A7d), with nu
 | Cursor | Agent | Working | storefront-web | 08:47 | 6 | 0 | 1.1 MB | 18 MB |
 | Codex | Agent | Idle 22 min | infra-scripts | 08:05 | 4 | 0 | 210 KB | 2.3 MB |
 | OpenClaw | Bot | Always on · 19 days | — | — | 9 | 0 | 640 KB | 4.8 MB |
-| Safari, Slack, Mail, Spotify, Xcode | Apps | — | — | — | 17 | — | 5.2 MB | 240 MB |
+| Safari, Slack, Mail, Spotify, Xcode | Apps | — | — | — | 9 | — | 5.2 MB | 240 MB |
 | macOS | System | — | — | — | 12 | — | 1.4 MB | 33 MB |
+
+The Apps row's 9 services are those of Slack, Mail, Spotify and Xcode. Safari is a browser, so where it connected is not kept and is not counted (decision #98); its connections and their bytes are, so Sent and Received are of all five. The frames that draw 17 (B6) are from before that decision.
 
 **Claude Code's services in this session:**
 

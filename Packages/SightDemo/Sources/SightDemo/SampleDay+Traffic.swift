@@ -192,7 +192,8 @@ extension SampleDay {
         ),
     ] + (1 ... 7).map { sample($0, from: .openClaw, at: at(0, 25 * $0), sent: 20000, received: 100_000) }
 
-    /// Safari, Slack, Mail, Spotify and Xcode together: 17 services, 5.2 MB sent, 240 MB received.
+    /// Safari, Slack, Mail, Spotify and Xcode together: 5.2 MB sent, 240 MB received, and 9 services, which are the
+    /// other four's: Safari's are not kept, and its rows say where it went as the provider reports it.
     private static let appTraffic: [TrafficRow] = (1 ... 8).map {
         sample($0, from: .safari, at: at(8, 10 + 10 * $0), sent: 250_000, received: 11_250_000)
     } + [

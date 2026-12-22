@@ -78,13 +78,15 @@ struct DemoActivityEventsTests {
 
     // MARK: - The far end of every connection
 
+    /// But a browser's, which is not kept though the record has it (`DemoActivityNotKeptTests`).
     @Test func `every input carries the far end the scenario's record has, and the demo's own what it states`() throws {
         let activity = try Activity.make()
         let pairs = try Activity.pairs(activity)
         #expect(pairs.count > 600)
         for (change, record) in pairs {
-            let expected = try #require(change.event.record?.remote)
-            #expect(record.remote == expected, "\(record.id)")
+            let reported = try #require(change.event.record?.remote)
+            let isKept = Day.scenario.destination(of: record.id)?.category != .notKept
+            #expect(record.remote == (isKept ? reported : .unknown(.notReported)), "\(record.id)")
         }
     }
 

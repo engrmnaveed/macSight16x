@@ -4,7 +4,7 @@ import SightNet
 
 /// What the destination knowledge base would say about a sample service.
 struct ServiceRow {
-    /// `nil` for an address the knowledge base does not recognize.
+    /// `nil` for an address the knowledge base does not recognize, and for what is not kept.
     let name: String?
     let category: DemoDestination.Category
     let isNewToday: Bool
@@ -17,7 +17,8 @@ extension SampleDay {
     /// each reads as its host, as the guide's own `files.drop.example` does. Who reaches each (`traffic`): 1 to 3
     /// Claude Code, Cursor, Codex, OpenClaw, Safari and macOS; 4 to 6 Claude Code, OpenClaw, Safari and macOS; 7
     /// OpenClaw, Safari and macOS; 8 Safari and macOS; 9 and 10 Slack and macOS; 11 Mail and macOS; 12 Spotify and
-    /// macOS; 13 Spotify; 14 to 16 Xcode.
+    /// macOS; 13 Spotify; 14 to 16 Xcode. Safari is a browser, so only the connection stream says it reached 1 to 8:
+    /// where it connected is not kept (`keepsDestinations(of:)`).
     static let sampleHosts = [
         "cdn.static-assets.example",
         "files.object-store.example",
@@ -37,15 +38,17 @@ extension SampleDay {
         "symbols.debug-store.example",
     ]
 
-    /// How many services the copy guide counts but does not name. The apps' 17 services need the most.
+    /// How many services the sample day reaches that the copy guide does not name. The apps need the most: the 9 the
+    /// guide counts for them, Gmail among them, and the 8 Safari reaches, which it does not count.
     static var sampleServiceCount: Int {
         sampleHosts.count
     }
 
-    /// Every sample service, in a fixed order.
+    /// Every sample service, in a fixed order, and last the one destination that stands for what is not kept. A
+    /// destination's identifier is made from its place here, so a new one goes at the end.
     static let services: [SampleService] = [
         .anthropic, .github, .npm, .pypi, .acmeStaging, .postgres, .telemetry, .notRecognized, .gmail, .telegram,
-    ] + (1 ... sampleServiceCount).map(SampleService.sample)
+    ] + (1 ... sampleServiceCount).map(SampleService.sample) + [.notKept]
 
     /// The copy guide's name and category for a service.
     static func row(for service: SampleService) -> ServiceRow {
@@ -68,6 +71,7 @@ extension SampleDay {
         .notRecognized: ServiceRow(name: nil, category: .unrecognized, isNewToday: true),
         .gmail: ServiceRow(name: "Gmail", category: .messaging, isNewToday: false),
         .telegram: ServiceRow(name: "Telegram", category: .messaging, isNewToday: false),
+        .notKept: ServiceRow(name: nil, category: .notKept, isNewToday: false),
     ]
 
     /// The host name and address of a sample service that the guide does not name. A number past the table, which the

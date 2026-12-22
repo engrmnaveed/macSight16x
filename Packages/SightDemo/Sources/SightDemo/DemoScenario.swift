@@ -24,13 +24,14 @@ public struct DemoScenario: Sendable, Equatable {
     /// Who is behind the sample processes.
     public let actors: [DemoActor]
 
-    /// The services the sample connections reach.
+    /// The services the sample connections reach, and the one destination that stands for what is not kept.
     public let destinations: [DemoDestination]
 
     /// Every sample process as it stands at `now`, including those that have exited.
     public let processes: [ObservedProcess]
 
-    /// Every sample connection of the day as it stands at `now`, including those that have ended.
+    /// Every sample connection of the day as it stands at `now`, including those that have ended. These are the
+    /// provider's records, so a browser's says where it went; `destination(of:)` says that it is not kept.
     public let connections: [ObservedConnection]
 
     let processLives: [ProcessLife]
@@ -89,7 +90,8 @@ public struct DemoScenario: Sendable, Equatable {
         actorOfProcess[process].map { actors[$0] }
     }
 
-    /// The service a connection reaches, or `nil` for a connection that is not in the sample day.
+    /// The service a connection reaches, or what stands for it when it is not kept; `nil` for a connection that is not
+    /// in the sample day.
     public func destination(of connection: ConnectionID) -> DemoDestination? {
         destinationOfConnection[connection].map { destinations[$0] }
     }
