@@ -51,7 +51,8 @@ public struct FilterError: Error, Sendable, Hashable {
         /// Quotes with nothing between them.
         case emptyValue
         /// A comparison written apart from its key or without a colon: `sent > 1MB`, `sent:> 1MB`, `bytes>1MB`. Also a
-        /// colon standing apart from its key, whatever the key: `sent :>1MB`, `actor :x`.
+        /// colon standing apart from its key, whatever the key: `sent :>1MB`, `actor : x`. Its range ends in the
+        /// comparison's sign, or is the colon alone when that is all that is out of place, or is the whole term.
         case looseComparison(FilterKey)
         /// `<`, `<=`, `>` or `>=` after a key that is not compared that way.
         case operatorNotAllowed(FilterKey)

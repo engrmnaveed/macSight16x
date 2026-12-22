@@ -79,15 +79,26 @@ extension FilterErrorTests {
         Row("duration:0.5 h", .unitApart(.duration), at: 9, 5),
         Row("sent > 5 KB", .looseComparison(.sent), at: 0, 6),
         Row("sent:> =5 KB", .looseComparison(.sent), at: 0, 8),
-        // A colon standing apart from its key is marked alone, when the term is a filter once it is joined.
+        // A colon standing apart from its key is marked alone, when joining it is all the term needs to be a filter.
         Row("sent :>1MB", .looseComparison(.sent), at: 5, 1),
         Row("sent :>=1MB", .looseComparison(.sent), at: 5, 1),
         Row("sent :1MB", .looseComparison(.sent), at: 5, 1),
-        Row("sent : > 1MB", .looseComparison(.sent), at: 5, 1),
+        Row("sent :>1MB or x", .looseComparison(.sent), at: 5, 1),
         Row("actor ::", .looseComparison(.actor), at: 6, 1),
         Row("(actor :\"x\")", .looseComparison(.actor), at: 7, 1),
         Row("length :5", .looseComparison(.length), at: 7, 1, for: .packets),
         Row("foo : x", .notAKeyName, at: 4, 1),
+        // The whole term is marked when more of it is written apart: the colon joined, it would be refused again.
+        Row("sent : 1MB", .looseComparison(.sent), at: 0, 10),
+        Row("sent : > 1MB", .looseComparison(.sent), at: 0, 12),
+        Row("sent :> 1MB", .looseComparison(.sent), at: 0, 11),
+        Row("sent :> =1MB", .looseComparison(.sent), at: 0, 12),
+        Row("sent : >1MB", .looseComparison(.sent), at: 0, 11),
+        Row("sent :1 MB", .looseComparison(.sent), at: 0, 10),
+        Row("sent :>1 MB x", .looseComparison(.sent), at: 0, 11),
+        Row("actor : x y", .looseComparison(.actor), at: 0, 9),
+        Row("x (actor\t: \"a b\") y", .looseComparison(.actor), at: 3, 13),
+        Row("length : 5", .looseComparison(.length), at: 0, 10, for: .packets),
         // One `=` or several stand for the colon.
         Row("port==443", .equalsForColon(.port), at: 0, 6),
         Row("port = = 443", .equalsForColon(.port), at: 0, 8),
@@ -114,8 +125,34 @@ extension FilterErrorTests {
         Row("x -port:99999", .outOfRange(.port), at: 8, 5),
         Row("-host:>a", .operatorNotAllowed(.host), at: 6, 1),
         Row("-host:", .missingValue(.host), at: 1, 5),
+        // A dash and parts written apart: first the parts, then the dash.
         Row("-sent:> 1MB", .looseComparison(.sent), at: 1, 6),
         Row("-sent:5 KB", .unitApart(.sent), at: 6, 4),
+        Row("-sent > 1MB", .looseComparison(.sent), at: 1, 6),
+        Row("-sent>1MB", .looseComparison(.sent), at: 1, 5),
+        Row("-actor :x", .looseComparison(.actor), at: 7, 1),
+        Row("-actor : x", .looseComparison(.actor), at: 1, 9),
+        Row("-port=443", .equalsForColon(.port), at: 1, 5),
+        // A key that is not for the subject, or another fault of the term, after a dash and written apart.
+        Row("-sent > 1MB", .keyNotForSubject(.sent), at: 1, 4, for: .packets),
+        Row("-verdict=new", .keyNotForSubject(.verdict), at: 1, 7, for: .packets),
+        Row("x -VERDICT :new", .keyNotForSubject(.verdict), at: 3, 7, for: .packets),
+        Row("-length > 5", .keyNotForSubject(.length), at: 1, 6),
+        Row("-host > a", .operatorNotAllowed(.host), at: 1, 6),
+        Row("-sent > foo", .badValue(.sent), at: 8, 3),
+        Row("-sent >", .missingValue(.sent), at: 1, 6),
+        // No key after the dash, or no word before it that is one.
+        Row("-foo > x", .reserved(">"), at: 5, 1),
+        Row("--sent > 1MB", .reserved(">"), at: 7, 1),
+        Row("- > 1MB", .reserved(">"), at: 2, 1),
+        Row("xsent > 1MB", .reserved(">"), at: 6, 1),
+        Row("+port = 443", .reserved("="), at: 6, 1),
+        Row("+port : 443", .notAKeyName, at: 6, 1),
+        Row("-foo : x", .notAKeyName, at: 5, 1),
+        // The key after `has:`, once the term is written together; `has:` takes no comparison.
+        Row("has = verdict", .keyNotForSubject(.verdict), at: 6, 7, for: .packets),
+        Row("-has :verdict", .keyNotForSubject(.verdict), at: 6, 7, for: .packets),
+        Row("has > verdict", .operatorNotAllowed(.has), at: 0, 5, for: .packets),
         Row("-port:80,443", .reserved(","), at: 8, 1),
         Row("-\"a", .unclosedQuote, at: 1, 1),
         Row("-\"\"", .emptyValue, at: 1, 2),
@@ -141,7 +178,13 @@ extension FilterErrorTests {
         // An equally close key of the other subject does not hide one of this subject.
         Row("hls:x", .unknownKey(suggestion: .tls), at: 0, 3),
         Row("hls:x", .unknownKey(suggestion: .has), at: 0, 3, for: .packets),
-        // A word that is exactly another name for a key of the other subject means that key, not one close to the word.
+        // A closer name of the other subject is what the word means, so nothing is suggested in its place: `sent:5`
+        // would be accepted, and mean something else.
+        Row("lenth:5", .unknownKey(suggestion: nil), at: 0, 5),
+        Row("lenth:5", .unknownKey(suggestion: .length), at: 0, 5, for: .packets),
+        Row("lengt:5", .unknownKey(suggestion: nil), at: 0, 5),
+        Row("vesion:1.3", .unknownKey(suggestion: nil), at: 0, 6, for: .packets),
+        Row("vesion:1.3", .unknownKey(suggestion: .tls), at: 0, 6),
         Row("version:1.3", .unknownKey(suggestion: nil), at: 0, 7, for: .packets),
         Row("VERSION:1.3", .unknownKey(suggestion: nil), at: 0, 7, for: .packets),
         Row("versio:1.3", .unknownKey(suggestion: nil), at: 0, 6, for: .packets),
@@ -156,37 +199,42 @@ extension FilterErrorTests {
         #expect(error?.length == row.length)
     }
 
-    /// Every name with one letter taken out, changed or added, or two neighbours swapped.
-    @Test func `a suggested key always belongs to the subject`() {
+    /// The word itself, and every word one edit from it: a letter taken out, changed or added, or two neighbours
+    /// swapped.
+    static func near(_ word: String) -> Set<String> {
         let letters = scalars("abcdefghijklmnopqrstuvwxyz")
-        let names = FilterKey.allCases.map(\.rawValue) + FilterKey.otherNames.map(\.0)
-        for name in names.map(scalars) {
-            var typed: [[Unicode.Scalar]] = [name]
-            for place in name.indices {
-                var changed = name
-                changed.remove(at: place)
-                typed.append(changed)
-                for letter in letters {
-                    changed = name
-                    changed[place] = letter
-                    typed.append(changed)
-                    changed = name
-                    changed.insert(letter, at: place)
-                    typed.append(changed)
-                }
-                if place > 0 {
-                    changed = name
-                    changed.swapAt(place - 1, place)
-                    typed.append(changed)
-                }
+        let word = scalars(word)
+        var near = [word]
+        for place in 0 ... word.count {
+            for letter in letters {
+                near.append(word[..<place] + [letter] + word[place...])
             }
-            for subject in FilterSubject.allCases {
-                let suggested = typed.compactMap { FilterKey.suggestion(for: $0, subject: subject) }
-                #expect(suggested.allSatisfy { $0.subjects.contains(subject) }, "\(text(name)), \(subject)")
-                // One edit away from a key of the subject, some key is always suggested.
-                if FilterKey(named: name)?.subjects.contains(subject) == true {
-                    #expect(suggested.count == typed.count, "\(text(name)), \(subject)")
-                }
+            guard place < word.count else { break }
+            near.append(Array(word[..<place]) + word[(place + 1)...])
+            for letter in letters {
+                near.append(word[..<place] + [letter] + word[(place + 1)...])
+            }
+            if place > 0 {
+                near.append(word[..<(place - 1)] + [word[place], word[place - 1]] + word[(place + 1)...])
+            }
+        }
+        return Set(near.map(text))
+    }
+
+    /// Every word at most one edit from a key, or from `version`.
+    @Test func `a suggested key belongs to the subject, and nothing of the other subject is closer`() {
+        let names = FilterKey.allCases.map { ($0.rawValue, $0) } + FilterKey.otherNames
+        for subject in FilterSubject.allCases {
+            let own = names.filter { $0.1.subjects.contains(subject) }
+            let others = names.filter { !$0.1.subjects.contains(subject) }
+            let nearOwn = own.reduce(into: Set()) { $0.formUnion(Self.near($1.0)) }
+            for word in nearOwn {
+                let suggested = FilterKey.suggestion(for: scalars(word), subject: subject)
+                #expect(suggested?.subjects.contains(subject) == true, "\(word), \(subject)")
+            }
+            for word in others.reduce(into: Set(), { $0.formUnion(Self.near($1.0)) }).subtracting(nearOwn) {
+                let suggested = FilterKey.suggestion(for: scalars(word), subject: subject)
+                #expect(suggested == nil, "\(word), \(subject): \(String(describing: suggested))")
             }
         }
     }

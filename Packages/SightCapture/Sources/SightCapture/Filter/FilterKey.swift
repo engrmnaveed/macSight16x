@@ -75,23 +75,23 @@ extension FilterKey {
     /// changed, or two beside each other swapped), within one edit for a name of four letters or fewer and two for a
     /// longer one. `nil` when no name is that close, or the word is longer than 16 letters. A key that does not belong
     /// to the subject is never suggested, however close: the hint would lead to a second refusal. Nor is another in its
-    /// place when the word is exactly its name: `version` for packets means `tls`, not the `session` two edits away.
+    /// place when that key's name is strictly closer: `lenth` for connections means `length`, and `sent:5`, two edits
+    /// away, would be accepted and mean something else.
     static func suggestion(for scalars: some Collection<Unicode.Scalar>, subject: FilterSubject) -> FilterKey? {
         guard scalars.count <= 16, let typed = FilterScalars.asciiFoldedBytes(scalars) else { return nil }
         let allowed = typed.count <= 4 ? 1 : 2
-        let names = allCases.map { ($0.rawValue, $0) } + otherNames
-        if let meant = names.first(where: { $0.0.utf8.elementsEqual(typed) }), !meant.1.subjects.contains(subject) {
-            return nil
-        }
-        let candidates = names.filter { $0.1.subjects.contains(subject) }
         var best: (distance: Int, key: FilterKey)?
-        for (name, key) in candidates {
+        var closestOfOtherSubject = Int.max
+        for (name, key) in allCases.map({ ($0.rawValue, $0) }) + otherNames {
             let distance = editDistance(typed, Array(name.utf8))
-            if distance <= allowed, distance < (best?.distance ?? Int.max) {
+            if !key.subjects.contains(subject) {
+                closestOfOtherSubject = min(closestOfOtherSubject, distance)
+            } else if distance <= allowed, distance < (best?.distance ?? Int.max) {
                 best = (distance, key)
             }
         }
-        return best?.key
+        guard let best, best.distance <= closestOfOtherSubject else { return nil }
+        return best.key
     }
 
     /// The optimal string alignment distance between two short ASCII words: insertions, deletions, substitutions and

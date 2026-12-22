@@ -10,7 +10,8 @@ struct FilterLexer {
     /// The token before, for the checks that look one token back.
     private enum Previous {
         case none
-        /// A bare word or a keyed term ending in a bare value; `key` when the word itself names a key.
+        /// A bare word or a keyed term ending in a bare value; `key` when the word itself names a key, with or without
+        /// a dash before it. It starts after the dash.
         case word(key: FilterKey?, start: Int, end: Int)
         /// Text or a value in quotes.
         case quoted(end: Int)
@@ -141,7 +142,9 @@ struct FilterLexer {
             try checkPlainWord(from: start, to: end)
         }
         index = end
-        previous = .word(key: FilterKey(named: word), start: start, end: end)
+        // A key after a dash is that key all the same when its term is written apart (`-sent > 1MB`).
+        let name = word.first == "-" ? word.dropFirst() : word[...]
+        previous = .word(key: FilterKey(named: name), start: end - name.count, end: end)
         return FilterToken(kind: .word(word), range: start ..< end)
     }
 

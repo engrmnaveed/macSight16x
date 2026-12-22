@@ -28,8 +28,8 @@ struct FilterJoinedTerm {
     /// Where each of `scalars` is in the text. A colon that was not written stands at the key's last letter.
     private var places: [Int] = []
     private var colon = Colon.none
-    /// Whether the relation, if there is one, comes right after a colon that is in place, with no space inside it.
-    private var isRelationInPlace = true
+    /// Whether the relation, if there is one, comes right after the colon, with no space inside it.
+    private var isRelationTight = true
     /// Where the relation ends, or the colon when there is none.
     private var comparisonEnd: Int
     /// Where the value starts, when it comes right after what is before it.
@@ -69,11 +69,9 @@ struct FilterJoinedTerm {
         if next < text.count, text[next] == ":" {
             append(":", at: next)
             colon = next == key.upperBound ? .inPlace : .apart(next)
-            isRelationInPlace = next == key.upperBound
             comparisonEnd = next + 1
             return next + 1
         }
-        isRelationInPlace = false
         append(":", at: key.upperBound - 1)
         while next < text.count, text[next] == "=" {
             places[places.count - 1] = next
@@ -89,7 +87,7 @@ struct FilterJoinedTerm {
     private mutating func readRelation(from start: Int, in text: [Unicode.Scalar]) -> Int {
         var next = Self.skipSeparators(from: start, in: text)
         while next < text.count, "<>=".unicodeScalars.contains(text[next]) {
-            isRelationInPlace = isRelationInPlace && next == comparisonEnd
+            isRelationTight = isRelationTight && next == comparisonEnd
             append(text[next], at: next)
             comparisonEnd = next + 1
             next = Self.skipSeparators(from: next + 1, in: text)
@@ -150,21 +148,32 @@ extension FilterJoinedTerm {
         guard let refusal = FilterLexer(scalars, subject: subject).refusal(ofTermAt: 0) else { return fault }
         var start = places[refusal.offset]
         let end = places[refusal.offset + refusal.length - 1] + 1
-        if case .operatorNotAllowed = refusal.reason, !isRelationInPlace {
+        if case .operatorNotAllowed = refusal.reason, !(isRelationTight && isColonInPlace) {
             start = places[0]
         }
         return FilterError(refusal.reason, start ..< end)
     }
 
-    /// How the parts are written, the first from the left: the colon, then the relation and the value, then the unit.
+    private var isColonInPlace: Bool {
+        if case .inPlace = colon {
+            return true
+        }
+        return false
+    }
+
+    /// How the parts of a term that would be a filter are written, the first from the left: the colon, then the
+    /// relation and the value, then the unit. A colon standing apart is marked alone when it is all that is out of
+    /// place. When more is, joining it would only bring the next refusal, so the whole term is marked.
     private var fault: FilterError {
         switch colon {
         case let .apart(position):
-            return FilterError(.looseComparison(key), position ..< position + 1)
+            let isRestTight = isRelationTight && attachedValue != nil && unitEnd == nil
+            let termEnd = places[places.count - 1] + 1
+            return FilterError(.looseComparison(key), isRestTight ? position ..< position + 1 : places[0] ..< termEnd)
         case let .equals(end):
             return FilterError(.equalsForColon(key), places[0] ..< end)
         case .inPlace, .none:
-            if isRelationInPlace, let attachedValue, let unitEnd {
+            if isColonInPlace, isRelationTight, let attachedValue, let unitEnd {
                 return FilterError(.unitApart(key), attachedValue ..< unitEnd)
             }
             return FilterError(.looseComparison(key), places[0] ..< comparisonEnd)

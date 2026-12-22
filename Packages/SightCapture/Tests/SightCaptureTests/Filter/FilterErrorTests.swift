@@ -127,7 +127,7 @@ struct FilterErrorTests {
         Row("sent > 100KB", .looseComparison(.sent), at: 0, 6),
         Row("sent >= 100KB", .looseComparison(.sent), at: 0, 7),
         Row("sent :>1MB", .looseComparison(.sent), at: 5, 1),
-        Row("sent : 1MB", .looseComparison(.sent), at: 5, 1),
+        Row("sent : 1MB", .looseComparison(.sent), at: 0, 10),
         Row("actor > x", .operatorNotAllowed(.actor), at: 0, 7),
         Row("host<a", .operatorNotAllowed(.host), at: 0, 5),
         Row("host=github.com", .equalsForColon(.host), at: 0, 5),
