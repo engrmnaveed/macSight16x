@@ -19,7 +19,8 @@
 # certificate, and it never prints the team, the certificate or the file's contents. When the build is done it says, in
 # yes and no lines on standard error, whether the app is signed with a team and whether that is the local one. A signed
 # build goes to .build/DerivedData-signed unless DERIVED_DATA_PATH says otherwise, so it never replaces the unsigned app
-# that Scripts/check builds. macOS may ask whether codesign can use your signing key: Allow is enough.
+# that Scripts/check builds. It names no Mac as its destination (Xcode's Any Mac), so a development profile need not
+# list the Mac it is built on. macOS may ask whether codesign can use your signing key: Allow is enough.
 #
 # Needs Xcode 27 or later and xcodegen. If Xcode is not the selected developer directory, point DEVELOPER_DIR at it for
 # this command only:
@@ -90,17 +91,24 @@ while IFS= read -r setting; do
     settings+=("$setting")
 done <<<"$settings_text"
 
+destination='platform=macOS,arch=arm64'
 team=""
 if [ -n "$signed" ]; then
+    # A signed build names no Mac as its destination (Xcode's Any Mac), never this one: Xcode refuses a development
+    # profile that does not list the Mac a build names, and a profile may list the test Mac alone
+    # (docs/product/landscape.md §2). The architecture repeats what project.yml sets, so that the command line says in
+    # full what is built.
+    destination='generic/platform=macOS'
+    signing=("ARCHS=arm64" "SIGHT_SIGN=YES")
     # Ask the build what team and certificate it would sign with, and stop before it builds if there is none. The
     # values are only tested here, never printed.
     resolved=$(xcodebuild \
         -project Sight.xcodeproj \
         -scheme Sight \
         -configuration Debug \
-        -destination 'platform=macOS,arch=arm64' \
+        -destination "$destination" \
         -showBuildSettings \
-        SIGHT_SIGN=YES 2>/dev/null) || resolved=""
+        "${signing[@]}" 2>/dev/null) || resolved=""
     team=$(printf '%s\n' "$resolved" | awk -F' = ' '$1 ~ /^ *DEVELOPMENT_TEAM$/ { print $2; exit }')
     identity=$(printf '%s\n' "$resolved" | awk -F' = ' '$1 ~ /^ *CODE_SIGN_IDENTITY$/ { print $2; exit }')
     if ! [[ $team =~ ^[A-Z0-9]{10}$ ]]; then
@@ -111,7 +119,7 @@ if [ -n "$signed" ]; then
         echo "Config/Signing.local.xcconfig gives no certificate to sign with (SIGHT_LOCAL_IDENTITY)." >&2
         exit 1
     fi
-    settings+=("SIGHT_SIGN=YES")
+    settings+=("${signing[@]}")
 fi
 
 xcodebuild \
@@ -119,7 +127,7 @@ xcodebuild \
     -project Sight.xcodeproj \
     -scheme Sight \
     -configuration Debug \
-    -destination 'platform=macOS,arch=arm64' \
+    -destination "$destination" \
     -derivedDataPath "$derived" \
     build \
     "${settings[@]}"

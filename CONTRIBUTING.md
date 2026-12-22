@@ -118,7 +118,7 @@ The app starts in demo mode when it is launched with the argument `--demo` ([arc
 
 1. Copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig`. Git ignores the copy.
 2. Fill in your Team ID and the name of your certificate. Set only the keys the example lists; do not set `DEVELOPMENT_TEAM` or `CODE_SIGN_IDENTITY` yourself, in `project.yml` or in Xcode's Signing and Capabilities tab.
-3. Run `Scripts/build-app --signed`. It signs the app with your team, with none of the project's entitlements, and ends by saying yes or no to whether the app is signed with a team and whether it is yours. It builds into `.build/DerivedData-signed`, so it never replaces the unsigned build.
+3. Run `Scripts/build-app --signed`. It signs the app with your team, with none of the project's entitlements, and ends by saying yes or no to whether the app is signed with a team and whether it is yours. It builds into `.build/DerivedData-signed`, so it never replaces the unsigned build. It names no Mac as the build's destination (Xcode's Any Mac), so a development profile, once the app uses one, need not list the Mac you build on.
 
 Only a build asked for signing on the command line (`SIGHT_SIGN=YES`, which `--signed` passes) reads that file. Xcode, `Scripts/check` and every other build ignore it, so keeping it does not change what they make. A linked git worktree has no copy of the file; copy or link it there. The file is [`Config/Signing.xcconfig`](Config/Signing.xcconfig), and [the architecture](docs/engineering/architecture.md) (§12) says how it works.
 

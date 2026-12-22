@@ -7,16 +7,21 @@ Usage:
 
 Scripts/build-app is copied into a temporary folder with a made-up local settings file, and run with stand-ins for
 xcodegen, xcodebuild and codesign in front of the real ones on the path. The stand-ins build nothing and sign nothing:
-they say what the test tells them to, and record how they were called. So the test covers what the script itself does:
-whether it refuses to sign without a local team, whether it asks for signing only with --signed, the yes and no lines it
-prints at the end, and that no team or certificate is ever shown. Signing with a real certificate is not tested here:
-that takes the owner's certificate, and is the one check made by hand.
+they say what the test tells them to, and record how they were called. The stand-in xcodebuild also refuses any call
+that is not, argument for argument, one that the test expects (expected_calls): with --signed, builds that name no Mac
+(generic/platform=macOS) and one architecture, arm64; without it, a build for this Mac, given no signing setting. So
+the test covers what the script itself does: whether it refuses to sign without a local team, whether it asks for
+signing only with --signed, which Mac each build names, the yes and no lines it prints at the end, and that no team or
+certificate is ever shown. It also breaks a copy of the script in one place at a time, to show that the stand-in refuses
+what the break changes. Signing with a real certificate is not tested here: that takes the owner's certificate, and is
+the one check made by hand.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
 Uses only the Python 3 standard library.
 """
 
+import json
 import os
 import shutil
 import stat
@@ -31,23 +36,52 @@ OTHER_TEAM = "Y8Y8Y8Y8" + "Y8"
 IDENTITY = "Made-up Identity"
 LOCAL_FILE = "// made up\nSIGHT_LOCAL" + "_TEAM = " + TEAM + "\n"
 
-XCODEBUILD = """#!/bin/bash
-echo "xcodebuild $*" >>"$STUB_LOG"
-for arg in "$@"; do
-    case "$arg" in
-        -version) echo "Xcode 27.0"; exit 0 ;;
-        -showBuildSettings)
-            echo "Build settings for action build and target Sight:"
-            echo "    DEVELOPMENT_TEAM = $STUB_TEAM"
-            echo "    CODE_SIGN_IDENTITY = $STUB_IDENTITY"
-            exit 0 ;;
-    esac
-done
-while [ "$#" -gt 0 ]; do
-    if [ "$1" = "-derivedDataPath" ]; then derived=$2; fi
-    shift
-done
-mkdir -p "$derived/Build/Products/Debug/Stand In.app"
+PROJECT = ["-project", "Sight.xcodeproj", "-scheme", "Sight", "-configuration", "Debug"]
+THIS_MAC = ["-destination", "platform=macOS,arch=arm64"]
+ANY_MAC = ["-destination", "generic/platform=macOS"]
+# What Scripts/build-settings prints in a folder that is not a git checkout.
+RECORD = ["SIGHT_BUILD_COMMIT=", "SIGHT_BUILD_MODIFIED="]
+SIGNING = ["ARCHS=arm64", "SIGHT_SIGN=YES"]
+
+
+def expected_calls(signed, derived):
+    """Every way the script may call xcodebuild, by name, each argument for argument. A change to a call in the script
+    is a change here too, made on purpose.
+
+    With --signed no call names a Mac: Xcode refuses a development profile that does not list the Mac a build names,
+    and a profile may list the test Mac alone (docs/product/landscape.md §2). Without it, the one build is for this Mac,
+    and is given no signing setting."""
+    build = ["-derivedDataPath", derived, "build", *RECORD]
+    if signed:
+        return {
+            "version": ["-version"],
+            "settings": [*PROJECT, *ANY_MAC, "-showBuildSettings", *SIGNING],
+            "build": ["-quiet", *PROJECT, *ANY_MAC, *build, *SIGNING],
+        }
+    return {"version": ["-version"], "build": ["-quiet", *PROJECT, *THIS_MAC, *build]}
+
+
+REFUSED = "refused: the stand-in xcodebuild does not expect this call"
+XCODEBUILD = "#!" + sys.executable + """
+import json, os, sys
+args = sys.argv[1:]
+call = next((name for name, expected in json.loads(os.environ["STUB_EXPECTED"]).items() if args == expected), None)
+with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
+    handle.write("xcodebuild " + " ".join(args) + "\\n")
+    if call is None:
+        handle.write(os.environ["STUB_REFUSED"] + "\\n")
+if call is None:
+    print("error: made-up: " + os.environ["STUB_REFUSED"])
+    sys.exit(70)
+if call == "version":
+    print("Xcode 27.0")
+if call == "settings":
+    print("Build settings for action build and target Sight:")
+    print("    DEVELOPMENT_TEAM = " + os.environ["STUB_TEAM"])
+    print("    CODE_SIGN_IDENTITY = " + os.environ["STUB_IDENTITY"])
+if call == "build":
+    derived = args[args.index("-derivedDataPath") + 1]
+    os.makedirs(os.path.join(derived, "Build", "Products", "Debug", "Stand In.app"))
 """
 XCODEGEN = """#!/bin/bash
 echo "xcodegen $*" >>"$STUB_LOG"
@@ -67,14 +101,25 @@ def expect(name, ok, detail=""):
 
 
 class Sandbox:
-    """A copy of the script in a folder of its own, with the stand-in tools."""
+    """A copy of the script in a folder of its own, with the stand-in tools. `edit` is one change to that copy: the text
+    it replaces, which must stand in the script exactly once, and the text it puts there."""
 
-    def __init__(self, folder, local_file=LOCAL_FILE):
-        self.folder = folder
+    def __init__(self, folder, local_file=LOCAL_FILE, edit=None):
+        # As the script spells it: /var and /private/var are one folder.
+        self.folder = folder = os.path.realpath(folder)
         for name in ("build-app", "build-settings"):
             os.makedirs(os.path.join(folder, "Scripts"), exist_ok=True)
             shutil.copyfile(os.path.join(HERE, name), os.path.join(folder, "Scripts", name))
             os.chmod(os.path.join(folder, "Scripts", name), 0o755)
+        if edit is not None:
+            old, new = edit
+            path = os.path.join(folder, "Scripts", "build-app")
+            with open(path, "r", encoding="utf-8") as handle:
+                text = handle.read()
+            if text.count(old) != 1:
+                raise ValueError("the script holds {!r} {} times, not once".format(old, text.count(old)))
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text.replace(old, new))
         if local_file is not None:
             os.makedirs(os.path.join(folder, "Config"))
             with open(os.path.join(folder, "Config", "Signing.local.xcconfig"), "w", encoding="utf-8") as handle:
@@ -89,7 +134,12 @@ class Sandbox:
         self.log = os.path.join(folder, "calls.log")
 
     def run(self, arguments, team=TEAM, identity=IDENTITY, signed_team="not set"):
+        signed = "--signed" in arguments
+        folders = [argument for argument in arguments if not argument.startswith("-")]
+        derived = folders[0] if folders else ".build/DerivedData-signed" if signed else ".build/DerivedData"
         env = {
+            "STUB_EXPECTED": json.dumps(expected_calls(signed, os.path.join(self.folder, derived))),
+            "STUB_REFUSED": REFUSED,
             "PATH": self.bin + ":/usr/bin:/bin",
             "HOME": self.folder,
             "STUB_LOG": self.log,
@@ -109,15 +159,23 @@ class Sandbox:
             return ""
 
 
-def case(name, arguments, status, *, local_file=LOCAL_FILE, stdout_has=(), stderr_has=(), calls_have=(),
+def case(name, arguments, status, *, local_file=LOCAL_FILE, edit=None, stdout_has=(), stderr_has=(), calls_have=(),
          calls_lack=(), **stubs):
+    """Runs the script and checks how it ended. The stand-in xcodebuild must have refused a call when the script was
+    broken by `edit`, and none when it was not."""
     with tempfile.TemporaryDirectory() as folder:
-        sandbox = Sandbox(folder, local_file)
+        try:
+            sandbox = Sandbox(folder, local_file, edit)
+        except ValueError as error:
+            expect(name, False, str(error))
+            return
         code, out, err = sandbox.run(arguments, **stubs)
         calls = sandbox.calls()
     problems = []
     if code != status:
         problems.append("exit {} instead of {}".format(code, status))
+    if (REFUSED in calls) != (edit is not None):
+        problems.append("a call to xcodebuild that is not expected" if edit is None else "no call was refused")
     problems += ["stdout lacks " + text for text in stdout_has if text not in out]
     problems += ["stderr lacks " + text for text in stderr_has if text not in err]
     problems += ["not called: " + text for text in calls_have if text not in calls]
@@ -133,6 +191,9 @@ def main():
          local_file=None, calls_have=["xcodebuild -quiet"], calls_lack=["SIGHT_SIGN", "-showBuildSettings"],
          stdout_has=["Stand In.app\n"])
     case("without --signed, a local file changes nothing", ["build"], 0, calls_lack=["SIGHT_SIGN"])
+    case("without --signed, the build is for this Mac, in the default folder", [], 0,
+         calls_have=["xcodebuild -quiet", "-destination platform=macOS,arch=arm64"], calls_lack=["generic", "ARCHS"],
+         stdout_has=["/.build/DerivedData/Build/Products/Debug/Stand In.app\n"])
     case("--signed refuses when the local file is missing", ["--signed"], 1, local_file=None,
          stderr_has=["Config/Signing.local.xcconfig", "never committed"], calls_lack=["xcodebuild", "xcodegen"])
     case("--signed refuses when the build has no team", ["--signed"], 1, team="",
@@ -144,6 +205,10 @@ def main():
     case("--signed asks for signing, and reports a team that is the local one", ["--signed"], 0,
          signed_team=TEAM, calls_have=["SIGHT_SIGN=YES"], stdout_has=["DerivedData-signed", "Stand In.app\n"],
          stderr_has=["signed with a team: yes", "is the one in Config/Signing.local.xcconfig: yes"])
+    case("--signed builds for any Mac and one architecture, and names no Mac in any call", ["--signed"], 0,
+         signed_team=TEAM, calls_have=["-destination generic/platform=macOS -showBuildSettings ARCHS=arm64",
+                                       "-destination generic/platform=macOS -derivedDataPath"],
+         calls_lack=["platform=macOS,", "-arch"])
     case("--signed fails when the app is signed with no team", ["--signed"], 1, signed_team="not set",
          stderr_has=["signed with a team: no"])
     case("--signed fails when the team is another than the local one", ["--signed"], 1, signed_team=OTHER_TEAM,
@@ -152,6 +217,36 @@ def main():
          stdout_has=["elsewhere/Build/Products/Debug/Stand In.app\n"])
     case("an unknown option exits 2", ["--bogus"], 2, stderr_has=["usage"], calls_lack=["xcodebuild"])
     case("two folders exit 2", ["one", "two"], 2, stderr_has=["usage"], calls_lack=["xcodebuild"])
+
+    # One break of the script at a time. The stand-in refuses the call it changes, so the script fails.
+    any_mac = "destination='generic/platform=macOS'"
+    this_mac = "destination='platform=macOS,arch=arm64'"
+    signing = 'signing=("ARCHS=arm64" "SIGHT_SIGN=YES")'
+    settings_call = '-destination "$destination" \\\n        -showBuildSettings'
+    build_call = '-destination "$destination" \\\n    -derivedDataPath "$derived"'
+    for what, edit in (
+        ("names this Mac", (any_mac, this_mac)),
+        ("names this Mac by name", (any_mac, "destination='platform=macOS,name=Made-up Mac'")),
+        ("names this Mac only when it reads the signing settings",
+         (settings_call, settings_call.replace('"$destination"', "'platform=macOS'"))),
+        ("names this Mac only when it builds", (build_call, build_call.replace('"$destination"', "'platform=macOS'"))),
+        ("adds a second destination that names this Mac",
+         (build_call, "-destination 'platform=macOS' " + build_call)),
+        ("names no destination, so that Xcode picks one", (build_call, '-derivedDataPath "$derived"')),
+        ("leaves out the architecture", (signing, 'signing=("SIGHT_SIGN=YES")')),
+        ("adds a second architecture", (signing, 'signing=("ARCHS=arm64 x86_64" "SIGHT_SIGN=YES")')),
+        ("names an architecture with -arch", (build_call, "-arch x86_64 " + build_call)),
+        ("does not ask for signing", (signing, 'signing=("ARCHS=arm64")')),
+    ):
+        case("a script that {} fails (--signed)".format(what), ["--signed"], 70 if edit[0] == build_call else 1,
+             edit=edit, signed_team=TEAM)
+    for what, edit in (
+        ("builds for any Mac", (this_mac, any_mac)),
+        ("names no destination", (build_call, '-derivedDataPath "$derived"')),
+        ("is given the architecture", ('    "${settings[@]}"', '    "${settings[@]}" ARCHS=arm64')),
+        ("asks for signing", ('    "${settings[@]}"', '    "${settings[@]}" SIGHT_SIGN=YES')),
+    ):
+        case("a script that {} fails (without --signed)".format(what), [], 70, edit=edit)
 
     print()
     if failures:
