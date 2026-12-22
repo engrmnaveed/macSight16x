@@ -3,6 +3,8 @@
 /// The option codes of the specification, by block. A code not read into a field goes to a block's `others`.
 enum OptionCode {
     static let endOfOptions: UInt16 = 0
+    /// What the end-of-options marker takes in a block: its code and a length of zero.
+    static let endOfOptionsBytes = 4
     static let comment: UInt16 = 1
     static let customTextCopyable: UInt16 = 2988
     static let customBinaryCopyable: UInt16 = 2989

@@ -19,8 +19,8 @@ public enum PcapngReadError: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     case lengthNotMultipleOfFour
     /// A block's length runs past the end of the file.
     case lengthPastEnd
-    /// A block to be read is longer than `PcapngLimits.blockBytes`, or an obsolete packet block would be once written
-    /// back as an enhanced one.
+    /// A block to be read is longer than `PcapngLimits.blockBytes`, or would be once written back: with the
+    /// end-of-options marker its options lack, or as an enhanced packet block when it is an obsolete one.
     case blockTooLarge
     /// A block's length at its end is not the length at its start.
     case lengthsDisagree

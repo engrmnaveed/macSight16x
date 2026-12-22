@@ -324,7 +324,8 @@ extension PcapngReader {
     /// A cursor over the block in `buffer`, up to its closing length.
     private func body(order: PcapngByteOrder) -> BlockCursor {
         let end = buffer.count - BlockType.trailerBytes
-        return BlockCursor(buffer, from: 0, to: end, order: order, whenShort: .blockTooShort)
+        let room = PcapngLimits.blockBytes - (source.position - blockStart)
+        return BlockCursor(buffer, from: 0, to: end, order: order, whenShort: .blockTooShort, room: room)
     }
 
     /// Refuses the section that ends here if its header stated a length it does not have.

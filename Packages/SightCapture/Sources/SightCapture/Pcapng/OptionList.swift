@@ -7,8 +7,9 @@ enum OptionList {
     /// does not read into a field; comments, custom options and those go to `common`.
     ///
     /// It refuses an option that runs past the block, a marker with a length or with bytes after it, more than `most`
-    /// options, and a second option of a code in `once`. A missing marker is the end of the block, as the
-    /// specification asks.
+    /// options, and a second option of a code in `once`. A list with no marker ends with the block and is read as if
+    /// it had one, as the specification asks. So the block is measured with the marker too: it is refused as too large
+    /// if it has no room for the one it will be written back with.
     static func read(
         _ cursor: inout BlockCursor,
         once: Set<UInt16>,
@@ -40,6 +41,7 @@ enum OptionList {
             try cursor.skip(padded - length)
             try place(code, &value, common: &common, field: field)
         }
+        guard count == 0 || cursor.room >= OptionCode.endOfOptionsBytes else { throw .blockTooLarge }
     }
 
     /// A text option's value, kept as its bytes: the text is made from them when asked for (`PcapngText`).

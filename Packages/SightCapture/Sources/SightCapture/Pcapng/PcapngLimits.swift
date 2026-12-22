@@ -9,7 +9,8 @@ public enum PcapngLimits {
     /// The largest block that is read or written whole, in bytes: 1 MiB.
     ///
     /// Four times 256 KiB, the largest snapshot length capture tools commonly use, which leaves room for a packet's
-    /// options. A block the reader skips is passed over by its length without being read, and may be larger.
+    /// options. A block whose options have no end-of-options marker is measured as if they had one, as the writer will
+    /// add it. A block the reader skips is passed over by its length without being read, and may be larger.
     public static let blockBytes = 1_048_576
 
     /// The most options one block may carry, not counting the end-of-options marker.

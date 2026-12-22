@@ -13,14 +13,24 @@ struct BlockCursor {
     let end: Int
     /// The refusal for reading past `end`.
     let whenShort: PcapngReadError
+    /// How many bytes longer the whole block could be and still be within `PcapngLimits.blockBytes`.
+    let room: Int
 
     /// A cursor over `bytes[start ..< end]`, which must be within `bytes`.
-    init(_ bytes: [UInt8], from start: Int, to end: Int, order: PcapngByteOrder, whenShort: PcapngReadError) {
+    init(
+        _ bytes: [UInt8],
+        from start: Int,
+        to end: Int,
+        order: PcapngByteOrder,
+        whenShort: PcapngReadError,
+        room: Int = 0
+    ) {
         self.bytes = bytes
         self.order = order
         index = max(0, min(start, bytes.count))
         self.end = max(index, min(end, bytes.count))
         self.whenShort = whenShort
+        self.room = room
     }
 
     /// How many bytes are left in the stretch.
@@ -55,7 +65,7 @@ struct BlockCursor {
     mutating func cursor(_ count: Int, whenShort: PcapngReadError) throws(PcapngReadError) -> BlockCursor {
         guard count >= 0, count <= remaining else { throw self.whenShort }
         defer { index += count }
-        return BlockCursor(bytes, from: index, to: index + count, order: order, whenShort: whenShort)
+        return BlockCursor(bytes, from: index, to: index + count, order: order, whenShort: whenShort, room: room)
     }
 
     /// Moves past the next `count` bytes.
