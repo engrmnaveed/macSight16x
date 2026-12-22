@@ -4,22 +4,29 @@
 
 Usage:
   Scripts/spikes/s6-es/build --compile-only   compile everything with signing off: any Mac, no Apple account
-  Scripts/spikes/s6-es/build                  sign with the owner's local settings, for the test Mac
+  Scripts/spikes/s6-es/build --signed         sign with the owner's local settings, for the test Mac
 
-The compile-only mode is the one an agent may run. The signed mode is the owner's alone. Neither opens what it built,
-copies it to /Applications, activates anything or makes an Endpoint Security client.
+The compile-only mode is the one an agent may run. The signed mode is the owner's alone, and has to be asked for by
+name: with no argument the script prints its usage and does nothing. Neither opens what it built, copies it to
+/Applications, activates anything or makes an Endpoint Security client.
 
 Both modes, in this order, stopping at the first thing that is not as it must be:
 
-  1. Places. The script refuses to start when the repository, this script, Scripts/check-notify-only, prove-guard or
-     anything else it reads or writes is reached through a symbolic link.
+  1. Places. The script refuses to start in a Python that is not isolated (python3 -I, as its first line has it), which
+     could load a file from beside the script or from the caller's PYTHONPATH in place of Python's own; and when the
+     repository, this script, Scripts/check-notify-only, prove-guard or anything else it reads or writes is reached
+     through a symbolic link.
   2. The copy. What the build needs is copied once into .build/s6/work/, a folder only its owner can read, which is
-     removed first if an earlier run left it, with any project that run generated, and removed again at the end,
-     whether the build worked or not. The copy holds no link and no generated project. Everything after this reads the
-     copy alone, so a file changed in the checkout while the script runs changes nothing that is built. One run at a
-     time: a second one is refused.
+     removed first if an earlier run left it, with any project that run generated and all Xcode built there, and removed
+     again at the end, whether the build worked or not. The copy holds no link and no generated project. Everything
+     after this reads the copy alone, so a file changed in the checkout while the script runs changes nothing that is
+     built. One run at a time: a second one is refused. The SHA-256 of every file of the copy is taken as it is made,
+     and one line says whether the copy is what git holds at the current commit, by that commit's name. A signed build
+     of anything else is refused; the compile-only mode only says so.
   3. The check and the proof: Scripts/check-notify-only and prove-guard, both the copy's own, run on the copy.
-  4. The spike's tests (swift test), on the copy.
+  4. The spike's tests (swift test), on the copy. The files of the copy, and their bytes, must then be the ones it was
+     made with, and nothing may stand beside it but the tests' own build. Only then are the local signing files of a
+     signed build put into it.
   5. The project. XcodeGen must be the version the check's GENERATED was made with, and the project it generates must be
      exactly the one GENERATED pins.
   6. The client's build values, made by build-values from the pinned Client/Core/BuildValues.swift. With signing off
@@ -27,7 +34,9 @@ Both modes, in this order, stopping at the first thing that is not as it must be
      value lines alone, which are compared again with the real prefix, team and stamp.
   7. The build: the Release configuration for any Mac (never this one by name), Apple silicon only, with a version that
      is the UTC time of the build (yyyymmddHHMMSS), the number the host and the client's report show. It and the tests
-     run three jobs at once at most. Afterwards the copy is checked again, so that what was built is what was checked.
+     run three jobs at once at most. Just before the build and again after it, every file of the copy is compared: the
+     set of files and the bytes of each must be the ones copied, and beside them only what this script added, the local
+     signing files, the pinned project and the build values.
   8. Yes and no lines about the built app. Any no fails the build.
 
 With signing off, the binaries carry only the ad hoc signature the linker gives every program on Apple silicon: no
@@ -43,36 +52,71 @@ The signed mode reads both local files itself, once, and copies the bytes it rea
 It refuses any other key, a key set twice or under a condition, another file read, and any line that is not a setting:
 a flag, a header or a search path there would change what is compiled or linked with no change to a file the check
 pins. The sentence it prints names the key and the line, never a value. It then asks Xcode for the settings of the
-three targets, and goes on only when the team and the profiles are the ones the local files give. It turns off the
-entitlement Xcode adds by itself to an app that is signed and not archived (CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO;
-com.apple.security.get-task-allow, which lets a debugger attach), so that the three programs hold what the spike's own
-entitlements files say and the identifiers that signing with a profile adds. It checks the signatures, entitlements and
-profiles, and packs the host, with the client and the lab tool inside it, with ditto into .build/s6/out/, beside a
-SHA256SUMS file.
+three targets, and goes on only when the team, the certificate and the profiles are the ones the local files give (or,
+for the certificate, the default Config/Signing.xcconfig documents). It turns off the entitlement Xcode adds by itself
+to an app that is signed and not archived (CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO; com.apple.security.get-task-allow,
+which lets a debugger attach), so that the three programs hold what the spike's own entitlements files say and the
+identifiers that signing with a profile adds. It checks each program's signature by the program's own path (codesign
+takes a system extension inside an app as files of that app, and does not read the extension's own signature), and the
+certificate, entitlements and profiles, and packs the host, with the client and the lab tool inside it, with ditto into
+.build/s6/out/, beside a SHA256SUMS file.
 
 What the script prints, in both modes, is its own fixed lines and nothing else: headings, sentences, yes and no lines,
-the version, and paths inside the repository. It never prints a word that a tool said, so no Team ID, no certificate's
-name or number, no profile's name or identifier and no home folder can reach a terminal, a screenshot or a message
-that someone pastes. Everything the tools say goes to a log under .build/s6/logs/, readable by its owner alone; the
-script prints that file's path, relative to the repository, and nothing from it. The log is itself redacted as a second
-layer (see Redactor), which is best effort: treat the log as private all the same. (git ignores .build.)
+the version, the first twelve digits of the commit's name, and paths inside the repository. It prints no other word that
+a tool said, so no Team ID, no certificate's name or number, no profile's name or identifier and no home folder can
+reach a terminal, a screenshot or a message that someone pastes. Everything the tools say goes to a log under
+.build/s6/logs/, readable by its owner alone; the script prints that file's path, relative to the repository, and
+nothing from it. The log is itself redacted as a second layer (see Redactor), which is best effort: treat the log as
+private all the same. (git ignores .build.) When the copy changed, the log names the files, and never their contents or
+digests.
 
 Every tool runs with an argument list, with no standard input, in a session of its own, and with an environment this
 script makes: PATH, HOME, the user's name, the temporary folder, DEVELOPER_DIR when it is set, and the product's two
 values. No other variable reaches a tool, since Xcode takes settings from some (XCODE_XCCONFIG_FILE names a file of
 them). A session of its own means that a tool cannot read from or write to the terminal, and that the terminal's
 interrupt does not reach it: on Ctrl-C, or a terminate or hang-up signal, the script ends each tool's whole group
-itself, removes the copy, and prints one fixed line, never a traceback or a path.
+itself, removes the copy, and prints one fixed line, never a traceback or a path. (In its first moments, before it has
+started or made anything, an interrupt ends it with no line at all. Before its first statement, while Python itself
+starts, an interrupt is Python's to report.) A script that is killed outright, or a power loss, leaves the copy, with
+the local signing files and the built app in it, in .build/s6/work/, which its owner alone can read; the next run
+removes it.
 
-Needs Xcode 27 or later, XcodeGen of the pinned version and python3. If Xcode is not the selected developer directory,
-point DEVELOPER_DIR at it for this command only.
+Needs Xcode 27 or later, XcodeGen of the pinned version, git and python3. If Xcode is not the selected developer
+directory, point DEVELOPER_DIR at it for this command only.
 
 Exit status: 0 when the build is made and every answer is yes, 1 when anything fails, 2 for a usage error.
 
 Scripts/check-notify-only pins this file whole. It uses only the Python 3 standard library, the copy's check and
-generator (each loaded by its path once the check has passed the copy), and the system's tools by name: xcodegen,
-xcodebuild, swift, codesign (only to read and verify a signature) and ditto.
+generator (each loaded by its path once the check has passed the copy), and the system's tools by name: git (only to
+read the current commit), xcodegen, xcodebuild, swift, nm (only to read the names a program imports), codesign (only to
+read and verify a signature) and ditto.
 """
+
+import sys
+
+if __name__ == "__main__" and not sys.flags.isolated:
+    # Before any other import: a Python that is not isolated would take one from a file beside this script, or from
+    # the caller's PYTHONPATH. (sys is part of Python itself, and no file can stand in for it.)
+    print("FAILED: run it as Scripts/spikes/s6-es/build, whose first line has Python isolated from the files and "
+          "variables around it (python3 -I)", file=sys.stderr)
+    sys.exit(1)
+
+import signal
+
+INTERRUPTED = "FAILED: interrupted"
+OWN_ERROR = "FAILED: the script stopped on an error of its own"
+
+
+def ended_early(kind, _error, _traceback):
+    """An interrupt or an error outside main()'s own handling: one fixed line in place of Python's traceback, which
+    would name this file's path, and with it a home folder."""
+    print(INTERRUPTED if issubclass(kind, KeyboardInterrupt) else OWN_ERROR, file=sys.stderr)
+
+
+if __name__ == "__main__":
+    # Until main() takes the signals, an interrupt simply ends the script: it has started and made nothing.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    sys.excepthook = ended_early
 
 import fcntl
 import hashlib
@@ -83,24 +127,24 @@ import os
 import plistlib
 import re
 import shutil
-import signal
 import stat
 import subprocess
-import sys
 import time
 import traceback
 
 # Loading the check and the generator as modules must leave no bytecode cache beside them.
 sys.dont_write_bytecode = True
 
-USAGE = "usage: Scripts/spikes/s6-es/build [--compile-only]"
+USAGE = "usage: Scripts/spikes/s6-es/build --compile-only | --signed"
 COMPILE_ONLY = "compile-only"
 SIGNED = "signed"
 
 # The tools, by name. The tests (test-build) put stand-ins of these names, and nothing else, on the path.
+GIT = "git"
 XCODEGEN = "xcodegen"
 XCODEBUILD = "xcodebuild"
 SWIFT = "swift"
+NM = "nm"
 CODESIGN = "codesign"
 DITTO = "ditto"
 # How many jobs the tests' build and the build itself may run at once: few, so that the Mac stays usable meanwhile.
@@ -119,11 +163,18 @@ ES_SIGNING_FILE = "Config/S6Signing.local.xcconfig"
 VALUES_PLACE = ".build/s6/generated/BuildValues.swift"
 OWN_FOLDER = ".build/s6"
 
-# What the copy holds: these folders whole (the spike's without what a build writes at its top), and these files. The
-# check needs its fixtures, and the proof reads Scripts/check and the repository's project.yml.
+# What the copy holds: these folders whole (the spike's without what a build writes at its top, and both without the
+# files the Finder leaves), and these files. The check needs its fixtures, and the proof reads Scripts/check and the
+# repository's project.yml.
 COPIED_FOLDERS = (SPIKE, "Scripts/fixtures/notify-only")
 COPIED_FILES = (CHECK_PLACE, "Scripts/check", SPEC_PLACE, TRACKED_SIGNING)
 LEFT_OUT = {".build", "DerivedData", "S6ES.xcodeproj"}
+FINDER_FILE = ".DS_Store"
+
+# A commit's whole name (SHA-1 or SHA-256), how much of it is printed, and a file's entry in `git ls-tree -r -z`.
+COMMIT = re.compile(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+COMMIT_SHOWN = 12
+GIT_FILE = re.compile(rb"100(?:644|755) blob ([0-9a-f]{40}|[0-9a-f]{64})\t(.+)", re.DOTALL)
 
 PROJECT = "S6ES.xcodeproj"
 SCHEME = "S6Host"
@@ -142,6 +193,14 @@ SIGNING_KEYS = ("SIGHT_LOCAL_TEAM", "SIGHT_LOCAL_IDENTITY", "SIGHT_APP_PROFILE",
 ES_SIGNING_KEYS = ("SIGHT_ES_PROFILE",)
 # The ones a signed build of this spike cannot do without.
 NEEDED = {SIGNING_FILE: ("SIGHT_LOCAL_TEAM", "SIGHT_APP_PROFILE"), ES_SIGNING_FILE: ("SIGHT_ES_PROFILE",)}
+# The start of the certificate's name when the local file does not set SIGHT_LOCAL_IDENTITY, as Config/Signing.xcconfig
+# has it (test-build holds the two together).
+DEFAULT_IDENTITY = "Apple Development"
+
+# The six functions of Endpoint Security the client calls (Client/System/EndpointSecuritySystem.swift). None of them
+# answers an event: the functions that do are not among them.
+ES_FUNCTIONS = {"es_new_client", "es_subscribe", "es_unmute_all_target_paths", "es_invert_muting", "es_mute_path",
+                "es_delete_client"}
 
 # Entitlements: the client's one, the host's (what it needs to install the client, and the six for the prompts the spike
 # measures), and the two identifiers that signing with a profile adds to a program.
@@ -164,6 +223,8 @@ SETTING = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)((?:\[[^\]]*\])*)[ \t]*=")
 KEY_SHOWN = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 WARNING = re.compile(r"(^|: )warning: ", re.MULTILINE)
 SIGNING_FLAGS = re.compile(r"^CodeDirectory [^\n]*\bflags=0x[0-9a-f]+\(([^)\n]*)\)", re.MULTILINE)
+# The certificates codesign names, the one that signed first.
+AUTHORITY = re.compile(r"^Authority=(.+)$", re.MULTILINE)
 
 
 class Failed(Exception):
@@ -179,7 +240,7 @@ def parse_arguments(arguments):
     """The mode, or None for a usage error."""
     if arguments == ["--compile-only"]:
         return COMPILE_ONLY
-    if arguments == []:
+    if arguments == ["--signed"]:
         return SIGNED
     return None
 
@@ -410,23 +471,64 @@ def discard(work):
 
 def copy_once(root, copy):
     """Copies what the build needs, laid out as in the repository, and refuses a copy that holds a link or anything
-    but folders and ordinary files."""
+    but folders and ordinary files. Gives the copy's files, as inventory() does."""
     spike = os.path.join(root, SPIKE)
 
     def left_out(folder, names):
-        return [name for name in names if name in LEFT_OUT] if folder == spike else []
+        return [name for name in names if name == FINDER_FILE or folder == spike and name in LEFT_OUT]
 
     for place in COPIED_FOLDERS:
         shutil.copytree(os.path.join(root, place), os.path.join(copy, place), symlinks=True, ignore=left_out)
     for place in COPIED_FILES:
         os.makedirs(os.path.dirname(os.path.join(copy, place)), exist_ok=True)
         shutil.copy(os.path.join(root, place), os.path.join(copy, place), follow_symlinks=False)
-    for current, folders, names in os.walk(copy):
+    files = inventory(copy)
+    if None in files.values():
+        raise Failed("the spike, its check or its fixtures hold a symbolic link, or something that is not an "
+                     "ordinary file")
+    return files
+
+
+def inventory(folder):
+    """{place: SHA-256 of its bytes} of every file in a folder, at any depth, each by its path from there. A link, or
+    anything else that is neither a folder nor an ordinary file, is there with None. A folder that cannot be read is an
+    error, never skipped."""
+
+    def unreadable(error):
+        raise error
+
+    files = {}
+    for current, folders, names in os.walk(folder, onerror=unreadable):
         for name in folders + names:
-            mode = os.lstat(os.path.join(current, name)).st_mode
-            if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
-                raise Failed("the spike, its check or its fixtures hold a symbolic link, or something that is not an "
-                             "ordinary file")
+            path = os.path.join(current, name)
+            mode = os.lstat(path).st_mode
+            if stat.S_ISREG(mode):
+                files[os.path.relpath(path, folder)] = digest_of(read_file(path))
+            elif not stat.S_ISDIR(mode):
+                files[os.path.relpath(path, folder)] = None
+    return files
+
+
+def digest_of(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def git_name(data, length):
+    """The name git gives a file's bytes, with the hash whose names have this length (40 for SHA-1, 64 for SHA-256)."""
+    named = hashlib.sha1 if length == 40 else hashlib.sha256
+    return named(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def git_files(listing):
+    """{place: the name git gives its bytes} from `git ls-tree -r -z`, or None when an entry is not an ordinary file."""
+    files = {}
+    for entry in listing.split(b"\0"):
+        if entry:
+            match = GIT_FILE.fullmatch(entry)
+            if not match:
+                return None
+            files[os.fsdecode(match.group(2))] = match.group(1).decode("ascii")
+    return files
 
 
 def load(name, path):
@@ -512,35 +614,79 @@ class Build:
     def __init__(self, mode, root, work, stamp, log, local_files, local):
         self.mode = mode
         self.root = root
+        self.work = work
         self.copy = os.path.join(work, "repository")
         self.derived = os.path.join(work, "DerivedData")
         self.packages = os.path.join(work, "packages")
         self.spike = os.path.join(self.copy, SPIKE)
         self.project = os.path.join(self.spike, PROJECT)
-        self.values_path = os.path.join(self.copy, VALUES_PLACE)
         self.stamp = stamp
         self.log = log
         self.local_files = local_files
         self.local = local
         self.env = tool_environment(os.environ)
         self.check = self.generator = None
-        self.name = self.prefix = self.values = None
+        self.name = self.prefix = None
+        # Every file the copy must hold, as inventory() gives it: what was copied, and what this script adds later.
+        self.expected = {}
+
+    def tool_apart(self, *command):
+        """Runs a tool in the copy and logs what it says. Gives its status, and its two streams as bytes."""
+        status, stdout, stderr = run(list(command), self.env, self.copy)
+        self.log.add(command, (stdout + stderr).decode("utf-8", errors="replace"))
+        return status, stdout, stderr
 
     def tool(self, *command):
-        """Runs a tool in the copy and logs what it says. Gives its status and its output, both streams together."""
-        status, stdout, stderr = run(list(command), self.env, self.copy)
-        output = (stdout + stderr).decode("utf-8", errors="replace")
-        self.log.add(command, output)
-        return status, output
+        """The same, with both streams together, as text."""
+        status, stdout, stderr = self.tool_apart(*command)
+        return status, (stdout + stderr).decode("utf-8", errors="replace")
 
     def make_copy(self):
         say("==> The copy")
-        copy_once(self.root, self.copy)
-        for place, data in self.local_files.items():
-            descriptor = os.open(os.path.join(self.copy, place), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(descriptor, "wb") as handle:
-                handle.write(data)
+        self.expected = copy_once(self.root, self.copy)
         say("The spike, its check and its proof are copied once, and everything below reads that copy alone.")
+        commit = self.commit_held()
+        say("The copy is what git holds at {}: {}".format(
+            "commit " + commit[1] if commit[1] else "the current commit", "yes" if commit[0] else "no"))
+        if self.mode == SIGNED and not commit[0]:
+            raise Failed("a signed build is made from a commit alone: commit the change, or take it back")
+
+    def commit_held(self):
+        """(whether the copy as it was made holds exactly the files, with the same bytes, that the repository's current
+        commit has at the places copied; the start of that commit's name, or None when git gives none). git is asked
+        for the commit and its files only. The bytes are compared here, so nothing git keeps of its own (which files it
+        was told to ignore a change in, how it converts line ends, what it was told to show in place of an object) can
+        hide a difference."""
+        asked = (GIT, "--no-replace-objects", "-C", self.root)
+        status, stdout, _ = self.tool_apart(*asked, "rev-parse", "--verify", "HEAD^{commit}")
+        name = stdout.strip()
+        if status != 0 or not COMMIT.fullmatch(name):
+            return False, None
+        commit = name.decode("ascii")
+        status, stdout, _ = self.tool_apart(*asked, "ls-tree", "-r", "-z", "--full-tree", commit, "--",
+                                            *COPIED_FOLDERS, *COPIED_FILES)
+        held = git_files(stdout) if status == 0 else None
+        ours = {place: git_name(read_file(os.path.join(self.copy, place)), len(commit)) for place in self.expected}
+        return held == ours, commit[:COMMIT_SHOWN]
+
+    def add(self, place, data):
+        """Writes a file of this script's own into the copy, where none may stand, and expects it there from now on."""
+        path = os.path.join(self.copy, place)
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+        self.expected[place] = digest_of(data)
+
+    def still_as_expected(self, when):
+        """Stops unless the copy holds exactly the files it must, each with the bytes it must have. The log gets the
+        names of the files that differ, and nothing else about them."""
+        found = inventory(self.copy)
+        different = sorted(place for place in set(found) | set(self.expected) if place not in found
+                           or place not in self.expected or found[place] != self.expected[place])
+        if different:
+            self.log.add(["the files of the copy that changed"], "\n".join(different) + "\n")
+            raise Failed("the copy changed " + when)
 
     def check_and_prove(self):
         say("==> The notify-only check and its proof")
@@ -562,6 +708,16 @@ class Build:
         if status != 0 or WARNING.search(output):
             raise Failed("the spike's tests failed or warned")
         say("The spike's tests passed, with no warnings.")
+        # The check, the proof and the tests have all run as the person who builds. The tests are not pinned.
+        self.still_as_expected("while it was checked and tested")
+        if set(os.listdir(self.work)) - {"repository", "packages"}:
+            raise Failed("something stands beside the copy that this script did not put there")
+
+    def add_local_files(self):
+        """Puts the bytes read from the local signing files into the copy: only now, so that neither the proof nor the
+        tests had them in it."""
+        for place, data in self.local_files.items():
+            self.add(place, data)
 
     def generate(self):
         say("==> The project")
@@ -580,13 +736,15 @@ class Build:
             raise Failed("xcodegen failed")
         if self.check.generated_findings(self.project):
             raise Failed("the generated project is not the one Scripts/check-notify-only pins")
+        self.expected.update({"/".join((SPIKE, PROJECT, name)): pin for name, pin in self.check.GENERATED.items()})
         say("The generated project is the one Scripts/check-notify-only pins.")
 
     def write_values(self, team):
         """The client's build values: the pinned file's own bytes with signing off, or with its three value lines filled
-        in for a signed build. What was written is read back and compared."""
+        in for a signed build. Like every file of the copy, what was written is read back and compared just before the
+        build."""
         template = read_file(os.path.join(self.spike, self.check.BUILD_VALUES))
-        if hashlib.sha256(template).hexdigest() != self.check.AUDITED[self.check.BUILD_VALUES][0]:
+        if digest_of(template) != self.check.AUDITED[self.check.BUILD_VALUES][0]:
             raise Failed("the client's build values are not the pinned file's")
         try:
             if self.mode == COMPILE_ONLY:
@@ -599,11 +757,7 @@ class Build:
             raise Failed("the client's build values could not be made") from None
         if not right:
             raise Failed("the client's build values are not what this build must have")
-        private_folder(os.path.dirname(self.values_path))
-        self.generator.write(self.values_path, values)
-        self.values = values
-        if not self.values_stand():
-            raise Failed("the client's build values were not written as made")
+        self.add(VALUES_PLACE, values)
 
     def holds_real_values(self, template, values, team):
         """Whether the signed values differ from the pinned file on its three value lines alone, and those lines name
@@ -621,9 +775,6 @@ class Build:
         changed = [(was.decode("utf-8"), now.decode("utf-8")) for was, now in zip(old, new) if was != now]
         return len(old) == len(new) and len(changed) == len(expected) and dict(changed) == expected
 
-    def values_stand(self):
-        return not os.path.islink(self.values_path) and read_file(self.values_path) == self.values
-
     def xcodebuild(self, *arguments):
         """The one form in which this script calls Xcode: the generated project, the Release configuration, and any Mac
         as the destination, never this one. The profiles of a signed build list the test Mac alone, and Xcode refuses a
@@ -637,8 +788,8 @@ class Build:
                 "generic/platform=macOS", "-derivedDataPath", self.derived, "-jobs", JOBS] + list(arguments) + settings
 
     def signing_team(self):
-        """The team Xcode resolves for the three targets, once it and the profiles are what the local files give. The
-        settings hold names and folders, so the log says only that they were read."""
+        """The team Xcode resolves for the three targets, once it, the certificate and the profiles are what the local
+        files give. The settings hold names and folders, so the log says only that they were read."""
         command = self.xcodebuild("-showBuildSettings", "-json")
         status, stdout, stderr = run(command, self.env, self.copy)
         targets = {}
@@ -658,6 +809,8 @@ class Build:
             raise Failed("the build's team is not the one SIGHT_LOCAL_TEAM gives")
         if any(settings.get("CODE_SIGN_IDENTITY") in (None, "", "-") for settings in targets.values()):
             raise Failed("the build has no certificate to sign with (SIGHT_LOCAL_IDENTITY)")
+        if any(settings["CODE_SIGN_IDENTITY"] != self.identity() for settings in targets.values()):
+            raise Failed("the build's certificate is not the one SIGHT_LOCAL_IDENTITY gives, or its default")
         profiles = {HOST: self.local["SIGHT_APP_PROFILE"], CLIENT: self.local["SIGHT_ES_PROFILE"], LAB: None}
         files = {HOST: "Config/Host.entitlements", CLIENT: "Config/Client.entitlements", LAB: None}
         for target, settings in targets.items():
@@ -667,8 +820,13 @@ class Build:
                 raise Failed("the entitlements file of {} is not the spike's own".format(target))
         return team
 
+    def identity(self):
+        """The certificate the local settings name: the start of its name, or the whole of it."""
+        return self.local.get("SIGHT_LOCAL_IDENTITY", DEFAULT_IDENTITY)
+
     def compile(self):
         say("==> Build ({}, Release, version {})".format(self.mode, self.stamp))
+        self.still_as_expected("before it was built")
         status, output = self.tool(*self.xcodebuild("build"))
         if status != 0:
             raise Failed("the build failed")
@@ -678,22 +836,39 @@ class Build:
         if not os.path.isdir(app):
             raise Failed("the build made no app at the expected place")
         say("Built with no warnings.")
-        status, _ = self.check.check_folders(self.copy, [SPIKE])
-        if status != 0 or self.check.generated_findings(self.project) or not self.values_stand():
-            raise Failed("the copy changed while it was being built")
-        say("The copy is still as it was checked.")
+        self.still_as_expected("while it was being built")
+        say("Every file of the copy is still as it was checked, or as this script added it, and there is no other.")
         return app
 
     # MARK: What was built
 
+    def functions_imported(self, program):
+        """The functions of Endpoint Security a program calls, by the names its binary leaves for the system's library
+        to fill in; None when they cannot be read."""
+        status, stdout, _ = self.tool_apart(NM, "-u", "-j", program)
+        names = stdout.decode("utf-8", errors="replace").split()
+        return {name[1:] for name in names if name.startswith("_es_")} if status == 0 else None
+
+    def codesign(self, *arguments):
+        """Runs codesign, and learns the names of the certificates it gives before the log gets what it says."""
+        command = (CODESIGN,) + arguments
+        status, stdout, stderr = run(list(command), self.env, self.copy)
+        output = (stdout + stderr).decode("utf-8", errors="replace")
+        for name in AUTHORITY.findall(output):
+            self.log.redactor.learn(name)
+        self.log.add(command, output)
+        return status, stdout, stderr
+
     def signature(self, bundle):
-        """What codesign reads of a bundle's signature: its identifier, its team (None when it has none), whether the
-        hardened runtime is on, and its entitlements (None when they cannot be read). Never printed."""
-        _, _, details = run([CODESIGN, "-d", "--verbose=4", bundle], self.env, self.copy)
+        """What codesign reads of a bundle's signature: its identifier, its team (None when it has none), the name of
+        the certificate that signed it (None when none did), whether the hardened runtime is on, and its entitlements
+        (None when they cannot be read). Never printed."""
+        _, _, details = self.codesign("-d", "--verbose=4", bundle)
         details = details.decode("utf-8", errors="replace")
         fields = dict(line.split("=", 1) for line in details.splitlines() if "=" in line)
         flags = SIGNING_FLAGS.search(details)
-        status, stdout, _ = run([CODESIGN, "-d", "--entitlements", "-", "--xml", bundle], self.env, self.copy)
+        certificate = AUTHORITY.search(details)
+        status, stdout, _ = self.codesign("-d", "--entitlements", "-", "--xml", bundle)
         entitlements = {}
         if status != 0:
             entitlements = None
@@ -704,6 +879,7 @@ class Build:
                 entitlements = None
         team = fields.get("TeamIdentifier")
         return {"identifier": fields.get("Identifier"), "team": None if team in (None, "", "not set") else team,
+                "certificate": certificate.group(1) if certificate else None,
                 "runtime": bool(flags) and "runtime" in flags.group(1).split(","),
                 "entitlements": entitlements if isinstance(entitlements, dict) else None}
 
@@ -738,6 +914,9 @@ class Build:
                                               for text in self.check.plist_texts(values)))
         answer("All three carry this build's version",
                all(values.get(VERSION_KEY) == self.stamp for values in info.values()))
+        answer("The client calls the six functions of Endpoint Security that the spike uses and no other, so none that "
+               "answers an event", self.functions_imported(os.path.join(client, "Contents", "MacOS", client_id))
+               == ES_FUNCTIONS)
 
         signatures = {target: self.signature(bundle) for target, bundle in bundles.items()}
         profiles = {target for target, bundle in bundles.items()
@@ -746,21 +925,29 @@ class Build:
             answer("None of the three has a team, an entitlement or a profile", not profiles and all(
                 found["team"] is None and found["entitlements"] == {} for found in signatures.values()))
             return
-        status, _, _ = run([CODESIGN, "--verify", "--deep", "--strict", app], self.env, self.copy)
-        answer("The signatures verify", status == 0)
+        # Each by its own path: a verify of the host, however deep, takes the client's files as the host's own resources
+        # and does not read the client's signature.
+        for target, name in ((HOST, "host"), (CLIENT, "client"), (LAB, "lab tool")):
+            answer("The {}'s own signature verifies".format(name),
+                   self.codesign("--verify", "--deep", "--strict", bundles[target])[0] == 0)
         answer("All three are signed with the local settings' team",
                all(found["team"] == team for found in signatures.values()))
+        certificates = {found["certificate"] for found in signatures.values()}
+        answer("All three are signed with one certificate, the one the local settings name",
+               len(certificates) == 1 and (certificates.pop() or "").startswith(self.identity()))
         answer("Each is signed under its own bundle identifier", {target: found["identifier"] for target, found
                in signatures.items()} == {HOST: self.prefix, CLIENT: client_id, LAB: lab_id})
         answer("All three have the hardened runtime", all(found["runtime"] for found in signatures.values()))
         answer("The host and the client carry a profile, and the lab tool none", profiles == {HOST, CLIENT})
+        # The two with a profile must hold the two identifiers that signing with one adds; the lab tool, which has none,
+        # may.
         for target, identifier, keys, question in (
-                (CLIENT, client_id, {ES_KEY}, "The client holds the Endpoint Security entitlement and no other"),
-                (HOST, self.prefix, HOST_KEYS, "The host holds the entitlement to install a system extension and the "
-                                               "six for its prompts, and no other"),
-                (LAB, lab_id, set(), "The lab tool holds no entitlement")):
-            answer(question + " (but the identifiers signing adds)",
-                   holds_only(signatures[target]["entitlements"], keys, team, identifier))
+                (CLIENT, client_id, {ES_KEY}, "The client holds exactly the Endpoint Security entitlement and the two "
+                                              "identifiers its profile adds"),
+                (HOST, self.prefix, HOST_KEYS, "The host holds exactly the entitlement to install a system extension, "
+                                               "the six for its prompts and the two identifiers its profile adds"),
+                (LAB, lab_id, set(), "The lab tool holds no entitlement (but the identifiers signing may add)")):
+            answer(question, holds(signatures[target]["entitlements"], keys, team, identifier, target != LAB))
 
     def pack(self, app):
         """Packs the host, with the client and the lab tool inside it, and writes SHA256SUMS beside the archive."""
@@ -785,8 +972,9 @@ class Build:
         self.make_copy()
         self.check_and_prove()
         self.test()
+        self.add_local_files()
         self.generate()
-        # In a signed build this file stands only until the team is known: Xcode is asked for the settings first.
+        # In a signed build the client's values wait until the team is known: Xcode is asked for the settings first.
         team = self.signing_team() if self.mode == SIGNED else None
         self.write_values(team)
         say("The client's build values are the repository's own, all empty." if self.mode == COMPILE_ONLY else
@@ -821,15 +1009,16 @@ def read_plist(path):
     return value if isinstance(value, dict) else {}
 
 
-def holds_only(entitlements, keys, team, identifier):
-    """Whether a program's entitlements are exactly these keys, each true, and beside them at most the two identifiers
-    that signing with a profile adds, with this program's own values."""
+def holds(entitlements, keys, team, identifier, profiled):
+    """Whether a program's entitlements are exactly these keys, each true, and the two identifiers that signing with a
+    profile adds, with this program's own values: both in a program with a profile, and at most both in one without."""
     if entitlements is None:
         return False
     added = {APP_IDENTIFIER_KEY: "{}.{}".format(team, identifier), TEAM_KEY: team}
     rest = {key: value for key, value in entitlements.items() if key not in added}
+    present = {key: entitlements[key] for key in added if key in entitlements}
     return (set(rest) == keys and all(value is True for value in rest.values())
-            and all(entitlements[key] == value for key, value in added.items() if key in entitlements))
+            and all(present[key] == added[key] for key in present) and (not profiled or present == added))
 
 
 class Answers:
@@ -889,6 +1078,10 @@ def main(arguments):
         print(USAGE, file=sys.stderr)
         return 2
     try:
+        # A closed window or a terminate signal ends the script as an interrupt does, so that the tools it started,
+        # which are in sessions of their own, are ended with it. Set here, inside the handling below.
+        for held in HELD:
+            signal.signal(held, Signals.arrived)
         build(mode, os.path.normpath(os.path.abspath(__file__)))
     except Failed as failure:
         print("FAILED: {}".format(failure), file=sys.stderr)
@@ -898,18 +1091,14 @@ def main(arguments):
         return 1
     except KeyboardInterrupt:
         # The person's interrupt, a closed window or a terminate signal. The tools that were running have been ended.
-        print("FAILED: interrupted", file=sys.stderr)
+        print(INTERRUPTED, file=sys.stderr)
         return 1
     except BaseException:
         # Anything else, before the log exists or after it. A traceback would name a path, which holds a home folder.
-        print("FAILED: the script stopped on an error of its own", file=sys.stderr)
+        print(OWN_ERROR, file=sys.stderr)
         return 1
     return 0
 
 
 if __name__ == "__main__":
-    # A closed window or a terminate signal ends the script as an interrupt does, so that the tools it started, which
-    # are in sessions of their own, are ended with it.
-    for held in HELD:
-        signal.signal(held, Signals.arrived)
     sys.exit(main(sys.argv[1:]))

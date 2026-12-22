@@ -202,7 +202,7 @@ ending in `_t` is a type, one in upper case a constant, any other a function.
   manifest       Package.swift is missing, or its bytes are not the ones pinned in AUDITED
   project        project.yml is missing, not pinned, or its bytes are not the ones pinned
   generator      build-values is missing, not pinned, or its bytes are not the ones pinned
-  build          a build script at the top that is not pinned, or whose bytes are not the ones pinned
+  build          the build script is missing, not pinned, or its bytes are not the ones pinned
   config         a file of the spike's Config/, or the repository's signing settings, that is missing, not pinned, or
                  whose bytes are not the ones pinned; the set of the files of Config/ is fixed
   generated      (for prove-guard and the build script, through generated_findings) a file of the generated project
@@ -416,9 +416,10 @@ AUDITED = {
         "three value lines filled in from values held to their shapes",
     ),
     BUILD: (
-        "c247c7625257dedcd50c84598e56dee81603cecc13cda581696feaf965a1ba74",
-        "the build script: copies the spike once, runs this check and prove-guard on the copy and builds from it "
-        "alone, holds the local signing files to their own keys, and prints its own fixed lines only",
+        "0d23a6a91af98f742930497dc6f7e04a5228f1629a661ce7bd39811940bde34a",
+        "the build script: copies the spike once, runs this check and prove-guard on the copy, builds from it alone "
+        "and holds every file of it until the build is over, holds the local signing files to their own keys, signs "
+        "only when asked to, and prints its own fixed lines only",
     ),
     XCCONFIG: (
         "8237f6f03e1b671fd6755b69455a6866b3b06423190d2bfed220b1bfbec706aa",
@@ -1072,8 +1073,8 @@ MESSAGES = {
     "in a change that an independent review has read",
     "generator": "build-values is missing, not pinned, or not as pinned (the SHA-256 of its bytes); a pin is updated "
     "only in a change that an independent review has read",
-    "build": "the build script is not pinned, or not as pinned (the SHA-256 of its bytes); a pin is updated only in a "
-    "change that an independent review has read",
+    "build": "the build script is missing, not pinned, or not as pinned (the SHA-256 of its bytes); a pin is updated "
+    "only in a change that an independent review has read",
     "config": "is a configuration file of the spike's Config/, or the repository's signing settings it includes, that "
     "is missing, not pinned, or not as pinned (the SHA-256 of its bytes); the files of Config/ are fixed",
     "generated": "is a file of the generated project that is not as GENERATED pins it, a missing one, one XcodeGen "

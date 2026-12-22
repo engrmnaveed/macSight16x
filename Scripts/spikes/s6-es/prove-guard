@@ -20,19 +20,22 @@ The proofs, in order:
      other Python scripts that stands (build, test-build, test-lab, from part 3b and 3c), with a hashlib.py and a
      tempfile.py beside it that end Python with status 97 when imported, is run as Scripts/check runs it
      (`python3 -I`) and by its first line, and must not end with 97; run without -I, the same copy must (so that the
-     plant is shown to work). Each must start with `#!/usr/bin/env -S python3 -I`, which is read before anything is
-     run: a script that does not is refused and never run. Scripts/check runs the check, this script and each test
-     script that stands (the build script it need not: it is run by hand, and runs this proof itself); every line of
+     plant is shown to work), but for the build script, which must then refuse to start before it imports anything.
+     Each must start with `#!/usr/bin/env -S python3 -I`, which is read before anything is run: a script that does not
+     is refused and never run. Scripts/check runs the check, this script and each test script that stands; every line of
      Scripts/check that runs one runs it with `python3 -I`, and every line of code in Scripts/check that holds the
      spike's name, s6-es, however spelt around it (prove-guard, swift test of its package and tests, any other step or
      argument), stands in the branch where the check has passed, which ends at the first line starting with else, elif
-     or fi whatever its indent or what follows it (runner_problems reads the script's shape and runs nothing;
-     RUNNER_CASES are made-up shapes it must judge rightly: the tests' block after the branch, a second step outside
-     it, the tests in the failing branch, the proof before the check, no branch, an else with a comment after it, the
-     tests on an else's own line, an else at another indent, the name spelt with ./ or quoted in halves, and as
-     controls both steps inside and a nested if). It cannot see the spike's path held in a variable or built from parts,
-     a glob, a sourced script, a trap whose path comes from a variable, or an edit inside another script Scripts/check
-     runs: those rest on review.
+     or fi whatever its indent or what follows it. No line of code there names the build script at all, inside the
+     branch or out of it, with any argument or none: it is run by hand, by rule, since its signed mode uses the owner's
+     key (it runs the check and this proof itself, on its own copy). runner_problems reads the script's shape and runs
+     nothing; RUNNER_CASES are made-up shapes it must judge rightly: the tests' block after the branch, a second step
+     outside it, the tests in the failing branch, the proof before the check, no branch, an else with a comment after
+     it, the tests on an else's own line, an else at another indent, the name spelt with ./ or quoted in halves, the
+     build script named in several ways, and as controls both steps inside and a nested if. Scripts/check itself, with
+     a line that runs the build script added in the branch, must be refused too. It cannot see the spike's path held in
+     a variable or built from parts, a glob, a sourced script, a trap whose path comes from a variable, or an edit
+     inside another script Scripts/check runs: those rest on review.
   P. The project. XcodeGen is the version GENERATED was made with; the project generated from the pinned project.yml,
      with the repository's two values, in two copies of the repository laid out under folders of different names and
      depths, is the same bytes in both, and is exactly the files GENERATED pins, with nothing else (ruling 1); so is
@@ -151,9 +154,11 @@ LOCAL_FILES = {
 }
 # The spike's other Python scripts, from parts 3b and 3c, which proof 0 holds to isolated mode once they stand.
 OTHER_SCRIPTS = ("build", "test-build", "test-lab")
-# The ones of these that Scripts/check need not run: the build script runs this proof on its own copy of the spike, and
-# is run by hand. A line of Scripts/check that does name it is held to `python3 -I` and to the branch like any other.
+# The ones of these that Scripts/check may not name (runner_problems): the build script is run by hand, and runs this
+# proof on its own copy of the spike (test-build holds it to that). It refuses to start out of isolated mode, in these
+# words.
 RUN_BY_HAND = {"build"}
+REFUSES_TO_START = "FAILED: run it as "
 FIRST_LINE = "#!/usr/bin/env -S python3 -I"
 GUARD_MESSAGE = "Spike S6's client only listens"
 ERROR = re.compile(r"(^|: )error: ")
@@ -527,6 +532,10 @@ def prove_edit(check, scratch, index, edit):
 # of code outside that branch may hold.
 BRANCH_END = re.compile(r"^\s*(?:else|elif|fi)\b")
 SPIKE_NAME = "s6-es"
+# The build script in a line of shell, read with its quotes and backslashes taken out: a path that ends in /build, or
+# Python given a file called build. Scripts/check names no other file of that name, so a line that does is refused
+# whichever folder it stands in: `cd` could have gone to the spike's on another line.
+BUILD_NAMED = re.compile(r"(?:/|\bpython3?\s+(?:-\S+\s+)*)build(?![\w./-])")
 
 
 def runner_problems(runner):
@@ -535,10 +544,16 @@ def runner_problems(runner):
     line of code that holds the spike's name, s6-es, however it is spelt around it (prove-guard, swift test of its
     package, any other step or argument), must stand inside that branch. The branch ends at the first line after the
     `if` that starts with `else`, `elif` or `fi`, whatever its indent or what follows it on the line: a nested `if` ends
-    it early, which only refuses more. The script's shape is read; nothing in it is run. It cannot see the spike's path
-    held in a variable or built from parts, a glob (Scripts/spikes/*/), a script that is sourced, a trap whose path
-    comes from a variable, or an edit inside another script Scripts/check runs (Scripts/check-packages): those rest on
-    review of Scripts/check."""
+    it early, which only refuses more. And no line of code may name the build script (BUILD_NAMED), in the branch or
+    out of it. The script's shape is read; nothing in it is run. It cannot see the spike's path held in a variable or
+    built from parts, a glob (Scripts/spikes/*/), a script that is sourced, a trap whose path comes from a variable, or
+    an edit inside another script Scripts/check runs (Scripts/check-packages): those rest on review of
+    Scripts/check."""
+    built = [index + 1 for index, line in enumerate(runner) if not line.lstrip().startswith("#")
+             and BUILD_NAMED.search(re.sub(r"[\"'\\]", "", line))]
+    if built:
+        return ["NOT by hand: Scripts/check names the build script of spike S6, which is run by hand alone (line {})."
+                .format(", ".join(str(number) for number in built))]
     opening = [index for index, line in enumerate(runner)
                if re.fullmatch(r"\s*if python3 -I " + re.escape(CHECK_PLACE) + r"; then\s*", line)]
     running = [index for index, line in enumerate(runner) if not line.lstrip().startswith("#")
@@ -562,8 +577,24 @@ GATE = "if python3 -I {}; then\n".format(CHECK_PLACE)
 PROOF_STEP = "    python3 -I {} || fail \"proof\"\n".format(OWN_PLACE)
 TEST_STEP = "    swift test --package-path {} || fail \"tests\"\n".format(IN_REPOSITORY)
 OTHERWISE = "else\n    fail \"check\"\nfi\n"
+# Lines that run the build script, or name it, in the ways a shell lets one be written.
+BUILD_STEPS = ["python3 -I Scripts/spikes/s6-es/build --compile-only || fail \"build\"",
+               "python3 -I Scripts/spikes/s6-es/build --signed || fail \"build\"",
+               "python3 -I Scripts/spikes/s6-es/build", "Scripts/spikes/s6-es/build --compile-only",
+               "Scripts/spikes/s6-es/./\"build\" --signed", "Scripts/spikes/\"s6-es\"/bu'il'd --signed",
+               "(cd Scripts/spikes/s6-es && ./build --signed)",
+               "(cd Scripts/spikes/s6-es && python3 -I build --signed)", "./build --signed",
+               "built=$(Scripts/spikes/s6-es/build)"]
 RUNNER_CASES = [
     ("control: the proof and the tests inside the branch", GATE + PROOF_STEP + TEST_STEP + OTHERWISE, False),
+    ("control: the build script's tests and a message about it in the branch, and a comment that names it",
+     GATE + PROOF_STEP + "    # Scripts/spikes/s6-es/build is run by hand.\n"
+     "    python3 -I Scripts/spikes/s6-es/test-build && echo \"s6-es: the build script's tests passed.\"\n"
+     "    swift build --package-path Scripts/spikes/s6-es\n" + OTHERWISE, False),
+] + [
+    ("the build script named in the branch: " + step, GATE + PROOF_STEP + "    " + step + "\n" + OTHERWISE, True)
+    for step in BUILD_STEPS
+] + [
     ("the tests' block after the branch's fi", GATE + PROOF_STEP + OTHERWISE + TEST_STEP.lstrip(), True),
     ("a second step of the spike added outside the branch",
      GATE + PROOF_STEP + TEST_STEP + OTHERWISE + "swift build --package-path {}\n".format(IN_REPOSITORY), True),
@@ -587,9 +618,16 @@ RUNNER_CASES = [
 ]
 
 
-def runner_case_problems():
-    """Lines for every made-up shape of Scripts/check that runner_problems judges wrongly."""
+def runner_case_problems(runner):
+    """Lines for every made-up shape of Scripts/check that runner_problems judges wrongly, and for each way of running
+    the build script that it lets pass when added to Scripts/check itself (`runner`, its lines), in the branch."""
     problems = []
+    proof = next((index for index, line in enumerate(runner) if line.startswith("    python3 -I " + OWN_PLACE)), None)
+    if proof is None:
+        return ["NOT ordered: Scripts/check has no line that runs prove-guard in the branch."]
+    for step in BUILD_STEPS:
+        if not runner_problems(runner[:proof + 1] + ["    " + step] + runner[proof + 1:]):
+            problems.append("NOT by hand: the reading of Scripts/check passes it with this line added: " + step)
     for name, text, refused in RUNNER_CASES:
         if bool(runner_problems(text.splitlines())) != refused:
             problems.append("NOT ordered: the reading of Scripts/check {} {}.".format(
@@ -645,8 +683,14 @@ def planted_changes_nothing(scratch, source=None, read_runner=True):
         runs.extend([
             ("{}, as Scripts/check runs it".format(name), ["python3", "-I", copy, "--planted"], False),
             ("{}, by its first line".format(name), [copy, "--planted"], False),
-            ("control: {} without -I".format(name), ["python3", copy, "--planted"], True),
         ])
+        if name not in RUN_BY_HAND:
+            runs.append(("control: {} without -I".format(name), ["python3", copy, "--planted"], True))
+            continue
+        result = subprocess.run(["python3", copy, "--planted"], capture_output=True, cwd=spike, timeout=120)
+        if result.returncode != 1 or not result.stderr.startswith(REFUSES_TO_START.encode("ascii")):
+            lines.append("NOT isolated: {} without -I does not refuse to start (status {}).".format(
+                name, result.returncode))
     for name, command, imports in runs:
         status = subprocess.run(command, capture_output=True, cwd=spike, timeout=120).returncode
         if (status == PLANTED_STATUS) != imports:
@@ -658,7 +702,7 @@ def planted_changes_nothing(scratch, source=None, read_runner=True):
     with open(os.path.join(ROOT, "Scripts", "check"), "r", encoding="utf-8") as handle:
         runner = handle.read().splitlines()
     lines.extend(runner_problems(runner))
-    lines.extend(runner_case_problems())
+    lines.extend(runner_case_problems(runner))
     for name in [CHECK_PLACE, OWN_PLACE] + [IN_REPOSITORY + "/" + other for other in others]:
         uses = [line for line in runner if not line.lstrip().startswith("#") and re.search(
             r"(?<![\w/.-])" + re.escape(name) + r"(?![\w.-])", line)]
@@ -670,12 +714,14 @@ def planted_changes_nothing(scratch, source=None, read_runner=True):
                              .format(name))
     if lines:
         return 1, lines
+    by_hand = [name for name in others if name in RUN_BY_HAND]
     return 0, ["Isolated: a hashlib.py and a tempfile.py planted beside the check, prove-guard{} change nothing when "
-               "run as Scripts/check runs them or by their first lines, and are imported without -I; Scripts/check "
+               "run as Scripts/check runs them or by their first lines, and are imported without -I{}; Scripts/check "
                "runs each{} with python3 -I, and every step of spike S6 only once the check has passed ({} made-up "
                "shapes of it judged).".format("".join(", " + name for name in others),
-                                              "".join(" but " + name for name in others if name in RUN_BY_HAND),
-                                              len(RUNNER_CASES))]
+                                              "".join(" ({} refuses to start)".format(name) for name in by_hand),
+                                              "".join(" but {}, which it does not name,".format(name)
+                                                      for name in by_hand), len(RUNNER_CASES))]
 
 
 # prove-guard's own words when the check refuses the spike as it stands, which proof 6 looks for in a copy's output.
