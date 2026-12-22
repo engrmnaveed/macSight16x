@@ -27,6 +27,8 @@ extension FlowWriter {
         let firstSeen: Date
         let lastSeen: Date
         let joinFlags: JoinFlags
+        let isFirstForActor: Bool?
+        let isFirstForMac: Bool?
 
         /// The destination, when it is one that has contacts.
         var keptDestination: Int64? {
@@ -37,11 +39,12 @@ extension FlowWriter {
     // MARK: - The first record
 
     /// Writes a connection's row. Whether it is a first contact is worked out here, before the row's own destination
-    /// and contact are written, and never again.
+    /// and contact are written.
     mutating func open(_ opening: FlowOpening) throws {
         let facts = opening.facts
         let attribution = opening.attribution
         try check(facts, run: opening.run)
+        try refuseFarEnd(of: attribution.actor, isKept: !facts.isFarEndNotKept)
         let actor = try actorRow(attribution.actor, firstSeen: facts.firstSeen, lastSeen: facts.lastSeen)
         let session = try sessionRow(of: attribution, firstSeen: facts.firstSeen)
         let process = try attribution.process.map {
@@ -58,8 +61,14 @@ extension FlowWriter {
             + contact.columns + links
         try connection.cachedStatement(sql: StoreSQL.flowInsert).execute(arguments: columns.arguments)
         if let destination, destination.id != Self.notKeptDestination {
-            try storeContact(actor, destination.id, firstSeen: facts.firstSeen, lastSeen: facts.lastSeen)
+            try place(destination.id).contacted(by: actor, firstSeen: facts.firstSeen, lastSeen: facts.lastSeen)
         }
+    }
+
+    /// Refuses to keep a far end of an app or a program the store was told is a browser. An agent's session never is
+    /// one: its key is the agent's.
+    private func refuseFarEnd(of actor: FlowActor, isKept: Bool) throws {
+        guard !isKept || !memory.browsers.contains(actor.key) else { throw FlowRefusal.browserFarEnd }
     }
 
     /// Refuses a record outside its run's coverage, or one that places its own end inside a gap.
@@ -138,12 +147,15 @@ extension FlowWriter {
         }
     }
 
-    /// Writes the one revision of a provisional answer. The first contact stays as first worked out. The contact goes
-    /// to the actor the revision names, and the actor first named keeps only the contacts its own rows show.
+    /// Writes the one revision of a provisional answer. What its place says is then what it would have said had the
+    /// connection been written with the final answer: its contact and its first contact are those of the actor the
+    /// revision names, and the actor first named keeps only what its own connections show. A revision that does not
+    /// keep the far end clears it here, in the same transaction.
     mutating func revise(_ revision: FlowRevision) throws {
         let row = try openRow(of: revision.connection)
         guard row.joinFlags.contains(.provisional) else { throw FlowRefusal.notProvisional }
         let attribution = revision.attribution
+        try refuseFarEnd(of: attribution.actor, isKept: revision.keepsFarEnd)
         let stored = try attribution.process.flatMap {
             try self.row(connection.cachedStatement(sql: StoreSQL.processFind), $0.key.columns)
         }
@@ -160,10 +172,56 @@ extension FlowWriter {
             try connection.cachedStatement(sql: StoreSQL.processReattribute)
                 .execute(arguments: ["id": id, "actor": actor, "session": session])
         }
-        if let destination = row.keptDestination, actor != row.actor {
-            try storeContact(actor, destination, firstSeen: row.firstSeen, lastSeen: row.lastSeen)
-            try recountContact(row.actor, destination, since: row.firstSeen)
+        if !revision.keepsFarEnd {
+            try forgetFarEnd(of: row)
+        } else if let destination = row.keptDestination, actor != row.actor {
+            try move(row, to: actor, at: place(destination))
         }
+    }
+
+    /// Gives a connection's contact and first contact to the actor a revision named.
+    private mutating func move(_ row: OpenRow, to actor: Int64, at place: FlowPlace) throws {
+        // New for this Mac is new for whoever it was.
+        let isFirst = try row.isFirstForMac == true
+            || !place.wasReached(by: actor, before: row.id, firstSeen: row.firstSeen)
+        try connection.cachedStatement(sql: StoreSQL.flowFirstForActor)
+            .execute(arguments: ["id": row.id, "new_for_actor": isFirst])
+        if isFirst {
+            try takeRevision {
+                try place.endFirst(of: actor, after: row.id, firstSeen: row.firstSeen, revision: $0)
+            }
+        }
+        try place.contacted(by: actor, firstSeen: row.firstSeen, lastSeen: row.lastSeen)
+        try leave(row, place)
+    }
+
+    /// Clears where a connection goes, and all it left at that place, so that nothing stored for anyone else tells of
+    /// it. A far end that was not known leaves nothing at a place, though its host and its local end may be known.
+    private mutating func forgetFarEnd(of row: OpenRow) throws {
+        guard row.destination != Self.notKeptDestination else { return }
+        try connection.cachedStatement(sql: StoreSQL.flowForgetFarEnd).execute(arguments: ["id": row.id])
+        hasCleared = true
+        guard let destination = row.keptDestination else { return }
+        let place = place(destination)
+        try leave(row, place)
+        // Where the connection was not new for this Mac, others' answers never rested on it.
+        if row.isFirstForMac != false {
+            try takeRevision { try place.renewFirstOfMac(revision: $0) }
+        }
+        try place.release()
+    }
+
+    /// Takes a connection away from the actor it was first given to.
+    private mutating func leave(_ row: OpenRow, _ place: FlowPlace) throws {
+        try place.lost(by: row.actor, firstSeen: row.firstSeen, lastSeen: row.lastSeen)
+        // Where the connection was not new for the actor, the actor's other answers never rested on it.
+        if row.isFirstForActor != false {
+            try takeRevision { try place.renewFirst(of: row.actor, revision: $0) }
+        }
+    }
+
+    private func place(_ destination: Int64) -> FlowPlace {
+        FlowPlace(id: destination, connection: connection)
     }
 
     private func openRow(of connection: ConnectionID) throws -> OpenRow {
@@ -179,11 +237,11 @@ extension FlowWriter {
             destination: row.optional("destination"),
             firstSeen: row.time("first_seen"),
             lastSeen: row.time("last_seen"),
-            joinFlags: JoinFlags(code: row.value("join_flags"))
+            joinFlags: JoinFlags(code: row.value("join_flags")),
+            isFirstForActor: row.optional("new_for_actor"),
+            isFirstForMac: row.optional("new_for_mac")
         )
     }
-
-    // MARK: - Contacts
 
     /// Moves the last sighting of a connection's actor, destination and contact on with the connection's.
     private func seen(_ row: OpenRow, until time: Date) throws {
@@ -193,21 +251,7 @@ extension FlowWriter {
         if let destination = row.keptDestination {
             try connection.cachedStatement(sql: StoreSQL.destinationSeen)
                 .execute(arguments: (seen + ["id": destination]).arguments)
-            try storeContact(row.actor, destination, firstSeen: row.firstSeen, lastSeen: time)
+            try place(destination).contacted(by: row.actor, firstSeen: row.firstSeen, lastSeen: time)
         }
-    }
-
-    private func storeContact(_ actor: Int64, _ destination: Int64, firstSeen: Date, lastSeen: Date) throws {
-        try connection.cachedStatement(sql: StoreSQL.contactSeen).execute(arguments: [
-            "actor": actor, "destination": destination, "first_seen": firstSeen.stored, "last_seen": lastSeen.stored,
-        ])
-    }
-
-    /// Works out an actor's contact again after a connection it was first given turned out to be another's, unless the
-    /// contact was older than that connection.
-    private func recountContact(_ actor: Int64, _ destination: Int64, since time: Date) throws {
-        let columns: FlowColumns = ["actor": actor, "destination": destination, "first_seen": time.stored]
-        try connection.cachedStatement(sql: StoreSQL.contactDeleteUnbacked).execute(arguments: columns.arguments)
-        try connection.cachedStatement(sql: StoreSQL.contactRecount).execute(arguments: columns.arguments)
     }
 }

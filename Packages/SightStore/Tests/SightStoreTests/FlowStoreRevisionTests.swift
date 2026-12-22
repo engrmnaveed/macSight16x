@@ -99,15 +99,15 @@ struct FlowStoreRevisionTests {
     }
 
     /// Retention deletes a connection 30 days after its end and keeps its contact, so a contact older than the revised
-    /// connection may have no row left to show it.
-    @Test func `an actor's contact older than the revised connection stays`() async throws {
+    /// connection may have no row left to show it. What the revised connection added to it is not the actor's.
+    @Test func `an actor's contact older than the revised connection stays, without its last sighting`() async throws {
         let fixture = try await FlowStoreFixture.make()
         let old = try MadeFlow.seen(9, at: 1, Made.app(process: Made.process(5000)))
         let made = try Case(1, at: 5)
         try await fixture.write(old.opened(fixture.looks), made.flow.opened(fixture.looks))
         try await fixture.flows.pool.write { try $0.execute(sql: "DELETE FROM flow WHERE first_seen < 1796342403") }
         try await fixture.write(made.flow.revised(made.final))
-        #expect(try await fixture.rows(Self.contacts) == [["0", "5.0", "5.0"], ["1", "1.0", "5.0"]])
+        #expect(try await fixture.rows(Self.contacts) == [["0", "5.0", "5.0"], ["1", "1.0", "1.0"]])
     }
 
     @Test func `a revision to the same actor keeps its contact, and one of a far end not kept makes none`(

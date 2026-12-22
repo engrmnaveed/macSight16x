@@ -211,13 +211,15 @@ struct FlowStoreReadTests {
 
     // MARK: - What a read costs
 
-    /// Every read of a screen or a cursor seeks: none walks `flow`, which holds a month of connections, nor
-    /// `flow_coverage`, which holds a year of minutes.
-    @Test func `no read walks a large table whole, but the open connections' own index`() async throws {
+    /// Every read of a screen or a cursor seeks, and so does what a revision or a scrub works out at a place: none
+    /// walks `flow`, which holds a month of connections, nor `flow_coverage`, which holds a year of minutes.
+    @Test func `no statement walks a large table whole`() async throws {
         let statements = [
             StoreSQL.flowRecord, StoreSQL.flowsChanged, StoreSQL.flowsFirstSeen, StoreSQL.flowsOfActor,
             StoreSQL.flowsOfSession, StoreSQL.flowsOfDestination, StoreSQL.coverageDuring, StoreSQL.flowOpenRow,
-            StoreSQL.contactExists, StoreSQL.contactRecount, StoreSQL.contactDeleteUnbacked, StoreSQL.scrubCandidates,
+            StoreSQL.contactExists, StoreSQL.contactRecount, StoreSQL.contactDeleteUnbacked,
+            StoreSQL.contactForgetLast, StoreSQL.placeReachedBefore, StoreSQL.placeNoLongerFirst,
+            StoreSQL.placeFirstForActor, StoreSQL.placeFirstForMac, StoreSQL.scrubCandidates,
             StoreSQL.destinationDeleteUnnamed, StoreSQL.destinationRecount,
         ]
         let fixture = try await FlowsDatabase.make()
@@ -227,5 +229,35 @@ struct FlowStoreReadTests {
         for (statement, tables) in zip(statements, scanned) {
             #expect(tables.isDisjoint(with: ["flow", "flow_coverage"]), "\(statement): \(tables.sorted())")
         }
+    }
+
+    /// The one read that walks an index of `flow` walks the open connections', which holds nothing else. It does so
+    /// whatever SQLite knows of the tables' sizes, which the second round has it measure.
+    @Test func `the open connections are read from their own index`() async throws {
+        let fixture = try await FlowsDatabase.make()
+        let plans = try await fixture.pool.write { connection in
+            var plans: [[String]] = []
+            for _ in 0 ..< 2 {
+                let rows = try Row.fetchAll(connection, sql: "EXPLAIN QUERY PLAN " + StoreSQL.flowsOpen)
+                plans.append(rows.map { $0["detail"] })
+                try connection.execute(sql: "ANALYZE")
+            }
+            return plans
+        }
+        #expect(plans.count == 2)
+        for details in plans {
+            #expect(details.first == "SCAN flow USING INDEX flow_open_connection", "\(details)")
+        }
+    }
+
+    @Test func `the open connections come in the order they changed, and no ended one with them`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        var ended = try MadeFlow(2)
+        ended.end = try FlowEnd(time: Made.time(6), isExact: false, isInsideGap: false)
+        try await fixture.write(
+            MadeFlow(3).opened(fixture.looks), MadeFlow(2).opened(fixture.looks), MadeFlow(1).opened(fixture.looks),
+            MadeFlow(3).updated(), ended.updated()
+        )
+        #expect(try await Self.numbers(fixture.store.openConnections()) == [1, 3])
     }
 }

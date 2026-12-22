@@ -178,7 +178,7 @@ extension StoreSQL {
     WHERE pid = :pid AND start = :start AND (exit_time IS NULL OR (exit_exact = 0 AND :exact = 1))
     """
 
-    // MARK: - Destinations and contacts
+    // MARK: - Destinations
 
     static let destinationFind = "SELECT id FROM destination WHERE key = :key"
 
@@ -190,30 +190,6 @@ extension StoreSQL {
     static let destinationSeen = """
     UPDATE destination SET first_seen = min(first_seen, :first_seen), last_seen = max(last_seen, :last_seen)
     WHERE id = :id AND id <> 1 AND (first_seen > :first_seen OR last_seen < :last_seen)
-    """
-
-    static let contactExists = "SELECT 1 FROM contact WHERE actor = :actor AND destination = :destination"
-
-    static let contactSeen = """
-    INSERT INTO contact (actor, destination, first_seen, last_seen)
-    VALUES (:actor, :destination, :first_seen, :last_seen)
-    ON CONFLICT (actor, destination) DO UPDATE SET first_seen = min(first_seen, excluded.first_seen),
-      last_seen = max(last_seen, excluded.last_seen)
-    """
-
-    /// After a revision gave a connection to another actor: works out again when the actor it was first given to
-    /// contacted its destination, if that actor's first contact was this connection. It reads the actor's own rows to
-    /// that destination.
-    static let contactRecount = """
-    UPDATE contact SET (first_seen, last_seen) = (SELECT ifnull(min(flow.first_seen), contact.first_seen),
-      ifnull(max(flow.last_seen), contact.last_seen)
-      FROM flow WHERE flow.actor = contact.actor AND flow.destination = contact.destination)
-    WHERE actor = :actor AND destination = :destination AND first_seen >= :first_seen
-    """
-
-    static let contactDeleteUnbacked = """
-    DELETE FROM contact WHERE actor = :actor AND destination = :destination AND first_seen >= :first_seen
-      AND NOT EXISTS (SELECT 1 FROM flow WHERE flow.actor = contact.actor AND flow.destination = contact.destination)
     """
 
     // MARK: - Gaps and coverage

@@ -22,8 +22,8 @@ extension StoreSQL {
 
     /// What a later change needs to know of the open row it changes.
     static let flowOpenRow = """
-    SELECT id, run, actor, process, destination, first_seen, last_seen, join_flags FROM flow
-    WHERE connection = :connection AND end_time IS NULL
+    SELECT id, run, actor, process, destination, first_seen, last_seen, join_flags, new_for_actor, new_for_mac
+    FROM flow WHERE connection = :connection AND end_time IS NULL
     """
 
     /// A later record's facts. The two ends and the host are only compared: a record that would change them changes no
@@ -54,7 +54,7 @@ extension StoreSQL {
     WHERE id = :id AND end_time IS NULL
     """
 
-    /// The one revision of a provisional answer (join flag 1). First contact stays as first written.
+    /// The one revision of a provisional answer (join flag 1).
     static let flowRevise = """
     UPDATE flow SET actor = :actor, session = :session, strength = :strength, chain_complete = :chain_complete,
       root_running = :root_running, root_running_unknown = :root_running_unknown, join_flags = :join_flags,
@@ -62,15 +62,36 @@ extension StoreSQL {
     WHERE id = :id AND end_time IS NULL AND (join_flags & 1) = 1
     """
 
+    /// Clears the far end of one connection that a revision gave to a browser: the columns the scrub clears.
+    static let flowForgetFarEnd = """
+    UPDATE flow SET
+      local_address = NULL, local_port = NULL, local_unknown = 3,
+      remote_address = NULL, remote_port = NULL, remote_unknown = 3,
+      host = NULL, host_truncated = 0, host_source = NULL, host_unknown = 3,
+      new_for_actor = NULL, new_for_actor_unknown = 3, new_for_mac = NULL, new_for_mac_unknown = 3,
+      destination = 1, destination_unknown = NULL
+    WHERE id = :id
+    """
+
     static let flowLastSeen = "SELECT last_seen FROM flow WHERE id = :id"
 
     // MARK: - The browser scrub
 
-    /// Every destination an actor's stored rows name, but the one that stands for what is not kept.
+    /// Every destination an actor's stored rows name, but the one that stands for what is not kept. With each, whether
+    /// something else reached it before the actor did: the first connection the actor made there is still stored, and
+    /// says that it was not new for this Mac.
     static let scrubCandidates = """
-    SELECT destination FROM contact WHERE actor = :actor
-    UNION SELECT destination FROM flow WHERE actor = :actor AND destination > 1
-    UNION SELECT destination FROM flow_minute WHERE actor = :actor AND destination > 1
+    SELECT place.destination AS destination, EXISTS (SELECT 1 FROM flow AS earliest
+      WHERE earliest.id = (SELECT min(own.id) FROM flow AS own
+          WHERE +own.actor = :actor AND own.destination = place.destination)
+        AND earliest.new_for_mac = 0
+        AND NOT EXISTS (SELECT 1 FROM contact WHERE contact.actor = :actor
+          AND contact.destination = place.destination AND contact.first_seen < earliest.first_seen
+          AND NOT EXISTS (SELECT 1 FROM flow AS stored WHERE stored.destination = contact.destination
+            AND stored.first_seen = contact.first_seen AND +stored.actor = contact.actor))) AS others_before
+    FROM (SELECT destination FROM contact WHERE actor = :actor
+      UNION SELECT destination FROM flow WHERE actor = :actor AND destination > 1
+      UNION SELECT destination FROM flow_minute WHERE actor = :actor AND destination > 1) AS place
     """
 
     /// The scrub itself (store.md §15.8): neither end, no host, no first contact, and the destination not kept, each
@@ -132,23 +153,5 @@ extension StoreSQL {
       bytes_sent, bytes_received, bytes_known, bytes_unknown)
     VALUES (:start, :source, :actor, :session, 3, NULL, :connections, :exact_starts, :ended,
       :bytes_sent, :bytes_received, :bytes_known, :bytes_unknown)
-    """
-
-    static let destinationDeleteUnnamed = """
-    DELETE FROM destination WHERE id = :id AND id <> 1
-      AND NOT EXISTS (SELECT 1 FROM flow WHERE flow.destination = destination.id)
-      AND NOT EXISTS (SELECT 1 FROM flow_minute WHERE flow_minute.destination = destination.id)
-      AND NOT EXISTS (SELECT 1 FROM contact WHERE contact.destination = destination.id)
-    """
-
-    /// A destination others still name, with its times taken again from what is left, so that none of the scrubbed
-    /// actor's stays: from the contacts and the connections, or, where neither is left, from the minutes.
-    static let destinationRecount = """
-    UPDATE destination SET (first_seen, last_seen) = (
-      SELECT ifnull(min(first_seen), (SELECT min(minute) FROM flow_minute WHERE destination = :id)),
-        ifnull(max(last_seen), (SELECT max(minute) FROM flow_minute WHERE destination = :id))
-      FROM (SELECT first_seen, last_seen FROM contact WHERE destination = :id
-        UNION ALL SELECT first_seen, last_seen FROM flow WHERE destination = :id))
-    WHERE id = :id AND id <> 1
     """
 }

@@ -158,6 +158,8 @@ struct MadeSession {
 /// provider saw, of an app; `exact()` is one a provider with exact times was told of.
 struct MadeFlow {
     var number: UInt8 = 1
+    /// An identifier of its own, for a test with more connections than numbers.
+    var identifier: ConnectionID?
     var source = ConnectionProviderID.sampling
     var attribution: FlowAttribution
     var remote: FlowFact<Endpoint> = .known(Made.address(7))
@@ -203,7 +205,7 @@ struct MadeFlow {
     }
 
     var id: ConnectionID {
-        ConnectionID(rawValue: UUID(uuid: (0, 0, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, number)))
+        identifier ?? ConnectionID(rawValue: UUID(uuid: (0, 0, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, number)))
     }
 
     func facts() throws -> FlowFacts {
@@ -240,8 +242,8 @@ struct MadeFlow {
         try .updated(farEndNotKept ? facts().farEndNotKept() : facts())
     }
 
-    func revised(_ attribution: FlowAttribution) throws -> FlowChange {
-        try .revised(FlowRevision(connection: id, attribution: attribution))
+    func revised(_ attribution: FlowAttribution, keepsFarEnd: Bool = true) throws -> FlowChange {
+        try .revised(FlowRevision(connection: id, attribution: attribution, keepsFarEnd: keepsFarEnd))
     }
 
     func endedInsideGap(

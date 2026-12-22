@@ -4,6 +4,7 @@ import Foundation
 import GRDB
 import SightCore
 import SightFlows
+import Synchronization
 
 /// Keeps the connections the providers reported, who made them, and when Sight was looking, and reads them back.
 ///
@@ -17,46 +18,99 @@ public actor FlowStore: FlowSink {
     /// The database the store writes to.
     public nonisolated let database: SightDatabase
 
-    /// Whether the contact history was old enough to say what is a first contact, once asked. Asking again would cost a
-    /// query each batch, and it never becomes too young again but by erasing.
-    private var hasContactHistory = false
+    /// What one write leaves the next. A batch that is refused leaves nothing.
+    nonisolated let memory = Mutex(FlowMemory())
+
+    /// What an owed compaction waits by.
+    let clock: any Clock<Duration>
+
+    /// Rebuilds the files, and says whether another reader kept the log from being emptied.
+    let rebuild: @Sendable (Database) throws -> Bool
+
+    /// Why the last compaction could not run, until one does.
+    var compactionFailure: FlowCompactionFailure?
+
+    /// Waits for the time an owed compaction is due.
+    var compactionTimer: Task<Void, Never>?
 
     /// Makes a store over an open database.
     public init(database: SightDatabase) {
+        self.init(database: database, clock: ContinuousClock(), rebuild: SightDatabase.rebuild)
+    }
+
+    /// Makes a store that waits by a clock of the caller's, and rebuilds its files as the caller says.
+    init(
+        database: SightDatabase,
+        clock: any Clock<Duration>,
+        rebuild: @escaping @Sendable (Database) throws -> Bool = SightDatabase.rebuild
+    ) {
         self.database = database
+        self.clock = clock
+        self.rebuild = rebuild
+    }
+
+    deinit {
+        compactionTimer?.cancel()
     }
 
     /// Records a run the pipeline has begun reading, and returns the identifier the store minted for it.
     public func openRun(_ run: FlowRun) async throws(FlowSinkError) -> FlowRunID {
-        try await transaction("open a run") { connection in
-            try FlowWriter.open(run, in: connection)
+        try await transaction("open a run") { [self] connection in
+            let opened = try FlowWriter.open(run, in: connection)
+            memory.withLock { $0.history.beginsEarlier() }
+            return opened
         }
     }
 
-    /// Writes one batch in one transaction, all or nothing.
+    /// Writes one batch in one transaction, all or nothing. After one that cleared a far end the database's log is
+    /// emptied, and a compaction is owed.
     public func write(_ batch: FlowBatch) async throws(FlowSinkError) {
         guard !batch.isEmpty else { return }
-        let known = hasContactHistory
-        let isOldEnough = try await transaction("write a batch") { connection in
-            var writer = try FlowWriter(connection, hasContactHistory: known)
+        let hasCleared = try await transaction("write a batch") { [self] connection in
+            var writer = try FlowWriter(connection, memory: memory.withLock { $0 })
             try writer.write(batch)
-            return writer.hasContactHistory
+            memory.withLock { $0.take(writer) }
+            return writer.hasCleared
         }
-        hasContactHistory = hasContactHistory || isOldEnough
+        if hasCleared {
+            startTimerIfOwed()
+            _ = await emptyLog()
+        }
     }
 
-    /// Clears what was stored of where a browser connected, when an app joins the list of browsers: every connection of
-    /// the app or program with this key is left with its times and its counts, and its ends, its host and its first
-    /// contact not kept (the owner's ruling on browsers, M2-07). Its contacts go, its roll-ups keep only their counts,
-    /// and a destination nothing else names goes. Safe to run again. Returns how many connections it changed.
+    /// Names every browser whose far ends are not kept, and clears what was stored of where each connected: every
+    /// connection of the apps and programs with these keys is left with its times and its counts, and its ends, its
+    /// host and its first contact not kept (the owner's ruling on browsers, M2-07). Their contacts go, their roll-ups
+    /// keep only their counts, a destination nothing else names goes, and what is stored for others reads as if the
+    /// browsers had never been there. If anything was cleared, the files are then rebuilt, so that they keep none of it
+    /// either; the result says whether they were.
     ///
-    /// An agent's session is that agent's activity, a browser it runs included, and is not touched: a key that is
-    /// neither an app's nor a program's is refused.
+    /// From then on a far end of theirs is refused, until the next call, which gives the whole list again: the store
+    /// does not remember it when the app quits. Safe to run again. An agent's session is that agent's activity, a
+    /// browser it runs included, and is not touched: a key that is neither an app's nor a program's is refused.
     @discardableResult
-    public func scrubFarEnds(of key: ActorKey) async throws(FlowSinkError) -> Int {
-        try await transaction("scrub a browser") { connection in
-            try FlowScrub(connection).run(key)
+    public func scrubFarEnds(of browsers: Set<ActorKey>) async throws(FlowSinkError) -> FlowScrubResult {
+        let (connections, hasCleared) = try await transaction("scrub the browsers") { [self] connection in
+            try FlowScrub.check(browsers)
+            // Before the work, so that the list holds even if the scrub then fails and must be asked for again.
+            memory.withLock { $0.browsers = browsers }
+            var scrub = try FlowScrub(connection)
+            let connections = try scrub.run(browsers)
+            if scrub.hasCleared {
+                memory.withLock { $0.owesCompaction = true }
+            }
+            return (connections, scrub.hasCleared)
         }
+        if hasCleared {
+            let outcome = await compact()
+            // One that a revision had asked for may have come first, and cleared what this scrub left too.
+            return FlowScrubResult(connections: connections, compaction: outcome == .notOwed ? .done : outcome)
+        }
+        // A crash forgets a compaction that was owed, and the log may hold what it was owed for.
+        if let failure = await emptyLog() {
+            owe(after: failure)
+        }
+        return FlowScrubResult(connections: connections, compaction: compaction)
     }
 
     /// Runs one write transaction and says why it kept nothing, if it did not.

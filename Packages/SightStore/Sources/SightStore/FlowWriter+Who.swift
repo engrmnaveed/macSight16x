@@ -153,7 +153,7 @@ extension FlowWriter {
             try connection.cachedStatement(sql: StoreSQL.processParentLearn)
                 .execute(arguments: (process.parentColumns + row).arguments)
         }
-        if process.account.isKnown {
+        if process.storedAccount.isKnown {
             try connection.cachedStatement(sql: StoreSQL.processAccountLearn)
                 .execute(arguments: (process.accountColumns + row).arguments)
         }

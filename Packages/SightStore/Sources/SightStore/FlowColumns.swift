@@ -125,7 +125,7 @@ extension FlowProcess {
     }
 
     var accountColumns: FlowColumns {
-        ["account": account.value?.code]
+        ["account": storedAccount.value?.code]
     }
 
     /// Every fact of the process, each with its reason when it is not known.
@@ -133,7 +133,7 @@ extension FlowProcess {
         let reasons: FlowColumns = [
             "path_unknown": path.unknownCode?.code, "name_unknown": name.unknownCode?.code,
             "signing_unknown": signing.unknownCode?.code, "parent_unknown": parent.unknownCode?.code,
-            "account_unknown": account.unknownCode?.code,
+            "account_unknown": storedAccount.unknownCode?.code,
         ]
         return pathColumns + nameColumns + signingColumns + parentColumns + accountColumns + reasons
     }

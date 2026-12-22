@@ -6,8 +6,8 @@ public enum FlowSinkError: Error, Sendable, Hashable {
     case notOpen
     /// The write failed, as on a full disk. Nothing of the batch was written; the pipeline's fall-behind path applies.
     case writeFailed
-    /// The store refused a change its tables cannot hold, such as an update of a connection it has no open row for.
-    /// Nothing of the batch was written, and the same batch is refused again.
+    /// The store refused a change its tables cannot hold, such as an update of a connection it has no open row for, or
+    /// a browser's far end. Nothing of the batch was written, and the same batch is refused again.
     case refused
 }
 
@@ -22,4 +22,18 @@ public protocol FlowSink: Sendable {
 
     /// Writes one batch in one transaction, all or nothing.
     func write(_ batch: FlowBatch) async throws(FlowSinkError)
+
+    /// Names every browser whose far ends are not kept, and clears what was stored of where each connected. From then
+    /// on a far end of theirs is refused. Each call gives the whole list, and may be made again.
+    @discardableResult
+    func scrubFarEnds(of browsers: Set<ActorKey>) async throws(FlowSinkError) -> FlowScrubResult
+
+    /// Whether the store's files may still hold a copy of a far end it cleared, or why they could not be rebuilt
+    /// without it.
+    var compaction: FlowCompaction { get async }
+
+    /// Rebuilds the store's files now if that is owed, as at an orderly quit. Otherwise the store does it by itself,
+    /// some minutes after the revision that made it owed.
+    @discardableResult
+    func compactIfOwed() async -> FlowCompaction
 }

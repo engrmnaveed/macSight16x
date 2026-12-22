@@ -100,7 +100,7 @@ extension FlowRow {
             name: fact(text("name", truncated: "name_truncated"), reason: "name_unknown"),
             signing: fact(signingIdentity(), reason: "signing_unknown"),
             parent: fact(process("parent_pid", "parent_start"), reason: "parent_unknown"),
-            account: codedFact("account", reason: "account_unknown")
+            account: storedAccount()
         )
     }
 
