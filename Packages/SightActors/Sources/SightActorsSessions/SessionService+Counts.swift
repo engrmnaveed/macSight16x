@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// What tests ask of the service: what it has done, and to wait until it has. Every wait ends when its count is
-/// reached, when the service stops, and when the waiting task is cancelled, so that a test's time limit ends a test
-/// hung in one.
+/// What tests ask of the service: what it has done, and to wait until it has. A wait ends when its count is reached,
+/// when the service stops while it waits, and when the waiting task is cancelled, so that a test's time limit ends a
+/// test hung in one. One begun after the service stopped, for a count not reached, ends only when its task is
+/// cancelled.
 extension SessionService {
     /// How many events the service has taken from the provider.
     var eventsTaken: Int {
