@@ -51,6 +51,23 @@ struct HoldQueueTimeTests {
         #expect(bench.queue.prompt == nil)
     }
 
+    @Test func `a hold shown late has only what is left of its 60 seconds`() throws {
+        var bench = HoldBench()
+        let first = try bench.wait(bench.flow(to: Fixture.named("a.example")))
+        let second = try bench.wait(bench.flow(to: Fixture.named("b.example")))
+        let third = try bench.wait(bench.flow(to: Fixture.named("c.example")))
+        bench.clock.advance(seconds: 20)
+        bench.answer(first, .allowOnce)
+        bench.clock.advance(seconds: 25)
+        bench.answer(second, .allowOnce)
+        #expect(bench.queue.prompt?.hold == third)
+        #expect(bench.queue.prompt?.deadline == ManualClock.start + 60_000_000)
+        bench.clock.advance(microseconds: 14_999_999)
+        #expect(bench.look().isEmpty)
+        bench.clock.advance(microseconds: 1)
+        #expect(bench.look().map(\.hold) == [third])
+    }
+
     @Test func `a hold still queued at its cap ends there, unshown`() throws {
         let settings = try PolicySettings(
             noteFrom: 3, holdFrom: 6, holdTimeoutSeconds: 40, holdCapSeconds: 60, agentTimeout: .stop, appTimeout: .pass
