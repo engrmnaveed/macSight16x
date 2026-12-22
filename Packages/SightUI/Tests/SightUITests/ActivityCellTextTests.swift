@@ -33,6 +33,8 @@ struct ActivityCellTextTests {
         #expect(ActivityStyle.nameFont(.data) == TypeStyle.data.font.weight(.semibold), "the strip's Host")
         #expect(ActivityStyle.cell(.body) == .body && ActivityStyle.cell(.dataSmall) == .dataSmall)
         #expect(ActivityStyle.cell(.data) == .data)
+        #expect(ActivityStyle.cell(.caption) == .caption, "the inspector's smaller lines")
+        #expect(ActivityStyle.nameFont(.caption) == TypeStyle.caption.font.weight(.semibold))
         #expect(ActivityStyle.name.weight == .semibold)
     }
 

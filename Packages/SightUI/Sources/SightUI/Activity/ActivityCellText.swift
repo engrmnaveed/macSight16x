@@ -17,6 +17,8 @@ public struct ActivityCellText: Sendable, Hashable {
         case dataSmall
         /// `data`, the host or address in the detail strip's Host field (B4: `.t-data`).
         case data
+        /// `caption`, the smaller line under a value in the connection inspector (B10: `.t-caption`).
+        case caption
     }
 
     /// The words as drawn: the styled reading's text, each name in its style.

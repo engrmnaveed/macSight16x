@@ -15,25 +15,27 @@ enum ActivityStyle {
     static let name = TypeStyle.bodyStrong
 
     /// The type of a 4× cell's words (B4): `body`, `data-small` for the destination's host beneath its title, or
-    /// `data` for the host in the detail strip.
+    /// `data` for the host in the detail strip; `caption` for the smaller lines of the connection inspector (B10).
     static func cell(_ style: ActivityCellText.Style) -> TypeStyle {
         switch style {
         case .body: .body
         case .dataSmall: .dataSmall
         case .data: .data
+        case .caption: .caption
         }
     }
 
     /// The font of a name in a 4× cell: the cell's type at the name's weight (ruling D5: every name at body-strong's
     /// weight). In a `body` cell it is `name` itself; under the destination's title it is `data-small` at that weight,
     /// and in the detail strip's Host `data` at that weight, so a host keeps the frame's monospaced type and is set
-    /// apart from "and 2 more" beside it. No token pairs `data-small` or `data` with weight 600, so those two are the
-    /// name styles that are not a token's own (views.md §13.10, §13.11).
+    /// apart from "and 2 more" beside it. No token pairs `data-small`, `data` or `caption` with weight 600, so those
+    /// are the name styles that are not a token's own (views.md §13.10, §13.11, §15.8).
     static func nameFont(_ style: ActivityCellText.Style) -> Font {
         switch style {
         case .body: name.font
         case .dataSmall: TypeStyle.dataSmall.font.weight(name.weight.fontWeight)
         case .data: TypeStyle.data.font.weight(name.weight.fontWeight)
+        case .caption: TypeStyle.caption.font.weight(name.weight.fontWeight)
         }
     }
 }
