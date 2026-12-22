@@ -16,6 +16,13 @@ enum PolicyEdit: Sendable, Equatable {
 }
 
 extension Policy {
+    /// The scope an actor's flows in a project are judged by: the project's own, else the actor's default one, else
+    /// none.
+    func scope(of owner: ActorRef, in project: ProjectID?) -> Scope? {
+        scopes.first { $0.owner == owner && $0.project == project }
+            ?? scopes.first { $0.owner == owner && $0.project == nil }
+    }
+
     /// Makes a change and says what it did, or nothing if it was there already.
     mutating func make(_ change: PolicyChange) -> [PolicyEdit] {
         switch change {
@@ -37,7 +44,7 @@ extension Policy {
             scopes[index].change(addition.list) { $0.append(addition.entry) }
             return [.entered(addition.entry, addition.list, scopes[index].id)]
         }
-        let inEffect = scopes.first { $0.owner == addition.owner && $0.project == nil }
+        let inEffect = scope(of: addition.owner, in: addition.project)
             ?? Preset.named(addition.startingFrom).scope(id: addition.newScope, owner: addition.owner, project: nil)
         guard !inEffect.entries(addition.list).contains(addition.entry) else { return [] }
         var scope = inEffect
