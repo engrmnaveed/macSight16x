@@ -127,7 +127,8 @@ extension SessionSeam {
                 engine.settle()
                 publishStep(everythingResolved: true)
             }
-            let since = publisher.latest ?? engine.table.latest
+            // Inside a resync of the provider, the table is at the end of its gap already.
+            let since = publisher.latest ?? heldGaps.first?.from ?? engine.table.latest
             reopening = (reason, since)
             if let since {
                 publish(publisher.stopObserving(since: since))
