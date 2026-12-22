@@ -75,8 +75,9 @@ public struct PolicyCompiler: Sendable {
         try compile(policy.policy, generation: generation, sessions: sessions, history: history)
     }
 
-    /// The decision table for a policy, admitted or not. For this package only: tests compile policies no one could
-    /// save. One too large is refused by the table's own caps (`tooManyRecords`, `tooLarge`), never cut to fit.
+    /// The decision table for a policy, admitted or not. For this package only, never public: outside it, only an
+    /// admitted policy compiles. Tests compile policies no one could save. One too large is refused by the table's own
+    /// caps (`tooManyRecords`, `tooLarge`), never cut to fit.
     func compile(
         _ policy: Policy,
         generation: UInt64,

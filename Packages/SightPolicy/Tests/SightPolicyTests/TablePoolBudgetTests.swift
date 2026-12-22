@@ -79,20 +79,33 @@ struct TablePoolBudgetTests {
         }
     }
 
-    /// The shares bound the pool and no other section. The pauses' share holds 1,024 agents with keys of 30 bytes, and
-    /// the table holds 1,024 actors in all, so one agent more from the registry makes the compile refuse, and the
-    /// pauses are lost with it. Piece 22b-3 of M3-22 divides the actors between the inputs, as the pool is divided.
+    /// The shares bound the pool and no other section, and the table holds 1,024 actors in all. So the compile of an
+    /// admitted policy can still refuse for them, and the pauses are lost with it, from either side:
+    /// - the pauses' share holds 1,024 agents with keys of 30 bytes, and the registry adds agents of its own;
+    /// - scopes for 1,021 agents beside the registry's three fill the actors and compile, and one app paused after that
+    ///   is one actor more.
+    ///
+    /// Piece 22b-3 of M3-22 divides the actors between the inputs, as the pool is divided.
     @Test func `a policy is refused where it is saved, or compiles with every pause, whatever the actors`() throws {
         let paused = PolicyLimit.agents(costing: TablePoolBudget.pausesBytes, keyBytes: 30)
         #expect(paused.count == TableSection.actors.maximumCount)
-        let policy = CompileCase.policy(paused: paused)
-        #expect(policy.paused.tablePoolBytes == TablePoolBudget.pausesBytes)
-        try withKnownIssue("M3-22, piece 22b-3: the actors have no shares yet, so the compile refuses for them") {
-            guard let admitted = try? AdmittedPolicy(policy) else { return }
-            let table = try TableFixture.compiler.compile(admitted, generation: 1)
-            #expect(PolicyLimit.paused(table) == Set(paused.map(ActorName.init)))
-        } matching: { issue in
-            issue.error as? CompileRefusal == .tooManyRecords(.actors)
+        let pauses = CompileCase.policy(paused: paused)
+        #expect(pauses.paused.tablePoolBytes == TablePoolBudget.pausesBytes)
+
+        let owners = PolicyLimit.agents(costing: 1021 * 32, keyBytes: 30)
+        var scopes = CompileCase.policy(scopes: owners.enumerated().map { CompileCase.scope($0, owner: $1) })
+        let inForce = try TableFixture.compiler.compile(AdmittedPolicy(scopes), generation: 1)
+        #expect(inForce.actors.count == TableSection.actors.maximumCount)
+        scopes.paused.actors = [TableFixture.appActor]
+
+        for policy in [pauses, scopes] {
+            try withKnownIssue("M3-22, piece 22b-3: the actors have no shares yet, so the compile refuses for them") {
+                guard let admitted = try? AdmittedPolicy(policy) else { return }
+                let table = try TableFixture.compiler.compile(admitted, generation: 2)
+                #expect(PolicyLimit.paused(table) == Set(policy.paused.actors.map(ActorName.init)))
+            } matching: { issue in
+                issue.error as? CompileRefusal == .tooManyRecords(.actors)
+            }
         }
     }
 }
