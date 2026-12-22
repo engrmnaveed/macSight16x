@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Tests may force-unwrap and use try! (the root .swiftlint.yml forbids them elsewhere).
+disabled_rules:
+  - force_unwrapping
+  - force_try
+  - implicitly_unwrapped_optional
