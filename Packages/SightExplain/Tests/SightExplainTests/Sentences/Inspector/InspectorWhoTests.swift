@@ -112,15 +112,29 @@ struct InspectorWhoTests {
         }
     }
 
-    /// Every way a signature was checked. A team or an identifier is stated only where the certificates lead to Apple;
-    /// anywhere else anyone can write any team, so it is said to be unconfirmed.
+    /// Every way a signature was checked. A team is stated only where the certificates lead to Apple; anywhere else
+    /// anyone can write any team, so it is said to be unconfirmed. The identifier is a name whoever made the program
+    /// chose for it, so it is never who signed.
     @Test(arguments: [
         Signature(
             signing: Signers.make(.anchoredToApple, team: nil, platform: true),
-            line: "Apple, as part of macOS / com.example.tool"
+            line: "Apple, as part of macOS / The program calls itself com.example.tool."
         ),
-        Signature(signing: Signers.anchored, line: "Team EXAMPLETM1 / com.example.tool"),
-        Signature(signing: Signers.make(.anchoredToApple, team: nil), line: "com.example.tool"),
+        Signature(
+            signing: Signers.anchored,
+            line: "Team EXAMPLETM1 / The program calls itself com.example.tool."
+        ),
+        Signature(
+            signing: Signers.make(.anchoredToApple, team: nil),
+            line: "Not known / The program calls itself com.example.tool.",
+            isKnown: false
+        ),
+        Signature(
+            signing: Signers.make(.anchoredToApple, team: "\u{200B}"),
+            line: "Not known / The program calls itself com.example.tool.",
+            isKnown: false
+        ),
+        Signature(signing: Signers.make(.anchoredToApple, identifier: "\u{200B}"), line: "Team EXAMPLETM1"),
         Signature(signing: Signers.make(.invalid), line: "No valid signature"),
         Signature(
             signing: Signers.make(.validWithoutAppleAnchor, team: nil, adHoc: true),
@@ -147,6 +161,29 @@ struct InspectorWhoTests {
         let content = try Self.content(.known(Processes.alone(signing: .known(signature.signing))))
         #expect(try content.lines(.signedBy) == [signature.line])
         #expect(try content.field(.signedBy).lines.map(\.isKnown) == [signature.isKnown])
+    }
+
+    /// A program can call itself anything, the system's own programs and Sight's own words included. Whatever was
+    /// checked, that name is only ever a claim inside a sentence that says so; the one text of the signature that
+    /// stands as who signed is the team of a signature whose certificates lead to Apple.
+    @Test(arguments: ["com.apple.mail", "Apple, as part of macOS", "Team EXAMPLETM1", "No one"])
+    func `a name the program chose is never who signed it`(_ identifier: String) throws {
+        for validity in SignatureValidity.allCases {
+            for signing in [
+                Signers.make(validity, identifier: identifier),
+                Signers.make(validity, identifier: identifier, team: nil),
+                Signers.make(validity, identifier: identifier, team: nil, platform: true),
+                Signers.make(validity, identifier: identifier, team: nil, adHoc: true),
+            ] {
+                let content = try Self.content(.known(Processes.alone(signing: .known(signing))))
+                let line = try #require(content.field(.signedBy).lines.first)
+                let isTeams = validity == .anchoredToApple && signing.teamIdentifier != nil
+                let value = line.text.reading(.styled)
+                #expect(value.names.map { String(value.text[$0.range]) } == (isTeams ? ["EXAMPLETM1"] : []))
+                guard let note = line.note?.reading(.styled) else { continue }
+                #expect(note.names.allSatisfy { $0.slot == .claim && note.text[$0.range] != note.text })
+            }
+        }
     }
 
     @Test func `a broken signature's names are not repeated`() throws {

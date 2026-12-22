@@ -51,19 +51,22 @@ extension InspectorWording {
         return .init(placed)
     }
 
-    /// Who signed the program. A name in the signature is stated only when its certificates lead to Apple
-    /// (`SignatureValidity.anchoredToApple`), since any other can name any team; otherwise it is a claim.
+    /// Who signed the program: Apple, or the team, and only when the certificates lead to Apple
+    /// (`SignatureValidity.anchoredToApple`), since any other signature can name any team.
+    ///
+    /// The identifier is never who signed: whoever made the program chose it, and it can be "com.apple.mail" or the
+    /// words of this very field. It is shown only in the note, as what the program calls itself, or as a claim where
+    /// the signature was not confirmed.
     private var signer: InspectorField.Line {
         guard case let .known(signing) = maker?.signing else { return .notKnown() }
-        let identifier = SentenceName(whole: signing.signingIdentifier).placedAlone(.tool)
         switch signing.validity {
-        case .anchoredToApple where signing.isPlatformBinary:
-            return .init(SignerKey.partOfMacOS.text(), note: identifier)
         case .anchoredToApple:
-            if let team = signing.teamIdentifier.flatMap({ placed($0, .tool) }) {
-                return .init(SignerKey.team.text(team), note: identifier)
+            let itself = placed(signing.signingIdentifier, .claim).map { SignerKey.callsItself.text($0) }
+            guard !signing.isPlatformBinary else { return .init(SignerKey.partOfMacOS.text(), note: itself) }
+            guard let team = signing.teamIdentifier.flatMap({ placed($0, .tool) }) else {
+                return .notKnown(note: itself)
             }
-            return identifier.map { .init($0) } ?? .notKnown()
+            return .init(SignerKey.team.text(team), note: itself)
         case .invalid:
             return .init(SignerKey.notValid.text())
         case .notChecked, .validWithoutAppleAnchor:

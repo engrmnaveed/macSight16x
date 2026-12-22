@@ -10,6 +10,9 @@ enum SignerKey: WordsKey {
     case partOfMacOS
     /// "Team EXAMPLETM1", the team of a signature that leads to Apple. Proposal.
     case team
+    /// "The program calls itself com.example.tool.", the identifier of a signature that leads to Apple: a name its
+    /// maker chose, never who signed. Proposal.
+    case callsItself
     /// "No one", an ad hoc signature. Proposal.
     case noOne
     /// "It's signed ad hoc, which names no one." Proposal.
@@ -33,6 +36,11 @@ enum SignerKey: WordsKey {
             LocalizedStringResource(
                 "Team \(first)",
                 comment: "Inspector (16×), Signed by. The argument is a developer team's identifier."
+            )
+        case .callsItself:
+            LocalizedStringResource(
+                "The program calls itself \(first).",
+                comment: "Inspector (16×), under Signed by. The argument is an identifier the program's maker chose."
             )
         case .noOne:
             LocalizedStringResource("No one", comment: "Inspector (16×), Signed by: the signature names nobody.")

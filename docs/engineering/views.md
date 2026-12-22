@@ -2245,7 +2245,7 @@ The row an inspector is opened from can still say something else in two cases:
 | Session | the project and the start, "acme-api · started 9:12 AM", with the day when it is not today | "Not known"; no field for an actor that has no session |
 | Process | the program's path, whole | "Not known" (its name, when that is known, is in the path diagram) |
 | PID | the number | "Not known" |
-| Signed by | Apple, or the team, only when the certificates lead to Apple; the program's identifier under it, whole | "Not known"; what an unconfirmed signature names is a claim in the note, never the value; an invalid signature's names are not repeated |
+| Signed by | Apple, or the team, only when the certificates lead to Apple | "Not known", a signature that leads to Apple and names no team included; "Not confirmed" or "Not checked", with what the signature names as a claim in the note; an invalid signature's names are not repeated |
 | Parent chain | a line for each process above, nearest first, up to 16, and how many more | "Not known"; where the chain may go on above the last one, a note says so |
 | Host | a host name tied to the address, and nothing else | "Name hidden" with the guide's reason, "Not named yet" where names are not covered, or "Not known" |
 | Name from | "Connection", "DNS answer" or "TLS server name" | no field when there is no name |
@@ -2264,7 +2264,8 @@ The row an inspector is opened from can still say something else in two cases:
 - **A process above that runs as another account, or as one that is not known, keeps its number and loses its name, path and signer.** Root's are named: `login` stands between a terminal and its shell.
 - **The chain's walk always ends.** A parent must be in the table under its whole key (the number and the start) and have started before its child; a process already passed ends it; and it follows 256 links at most, after which what is left out is "at least" so many.
 - **A process that takes the actor's name is marked** ("a program named Claude Code"), unless it is the process the actor was recognized by.
-- **A path and a signing identifier are never cut for length** and stand alone in their line; they are still cleaned of what cannot be seen or changes direction, and one longer than Sight keeps (4,096 bytes) shows an ellipsis.
+- **A name the program chose is never who signed it.** The identifier in a signature is its maker's to choose, and can be "com.apple.mail" or this field's own words. It stands only in the note, inside a sentence that says whose word it is: "The program calls itself com.example.tool." where the certificates lead to Apple, and "…, which Sight can't confirm." where that was not shown.
+- **A path is never cut for length** and stands alone in its line; it is still cleaned of what cannot be seen or changes direction, and one longer than Sight keeps (4,096 bytes) shows an ellipsis. A team and a signing identifier stand among the package's words, so they are cut at 40 characters as every name there is.
 
 **Where it departs from B10.**
 
@@ -2278,7 +2279,7 @@ The row an inspector is opened from can still say something else in two cases:
 **Words proposed**, for the owner's batch. None is in the copy guide.
 
 - Who: “Started 09:12” where the project is not known; “← PID 611”; “← launchd 1”; “and 4 more”; “and at least 240 more”; “Sight doesn't know what started the last one.”
-- Signed by: “Apple, as part of macOS”; “Team EXAMPLETM1”; “No one” with “It's signed ad hoc, which names no one.”; “No valid signature”; “Not checked” and “Not confirmed”, each with “Its signature names team EXAMPLETM1, which Sight can't confirm.” or “Its signature names com.example.tool, which Sight can't confirm.”
+- Signed by: “Apple, as part of macOS” and “Team EXAMPLETM1”, each with “The program calls itself com.example.tool.”; “No one” with “It's signed ad hoc, which names no one.”; “No valid signature”; “Not checked” and “Not confirmed”, each with “Its signature names team EXAMPLETM1, which Sight can't confirm.” or “Its signature names com.example.tool, which Sight can't confirm.”
 - Where: “New today, 09:40:07” and “New on Dec 9, 09:40:07”; “Name not shown” with “Sight shows another account's connection by its address alone.”
 - How much: “It tried to send 1.2 MB.”; “Sight doesn't know how much it tried to send.”; “12 seconds so far”; “Less than a second”.
 - The summary of another account's connection: “This connection belongs to another account on this Mac. Sight shows only its address and how much it carried.”

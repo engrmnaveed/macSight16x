@@ -3,8 +3,8 @@
 import SightCore
 
 extension SentenceName {
-    /// Observed text shown whole, for a field it has to itself: a program's path or a signature's identifier at 16×,
-    /// where the part a cut would take away can be the part that matters.
+    /// Observed text shown whole, for a field it has to itself: a program's path at 16×, where the part a cut would
+    /// take away can be the part that matters.
     ///
     /// It goes through the display steps every name does (1 to 3 and 5: nothing invisible, no direction or private-use
     /// character, no line break, an isolate pair when it is not all ASCII), and is not cut for its length or before a

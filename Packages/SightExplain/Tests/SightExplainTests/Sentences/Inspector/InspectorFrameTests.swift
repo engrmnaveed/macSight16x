@@ -69,7 +69,8 @@ struct InspectorFrameTests {
         #expect(try content.lines(.session) == ["acme-api · started 09:12"])
         #expect(try content.lines(.process) == ["/usr/bin/curl"])
         #expect(try content.lines(.pid) == ["48213"])
-        #expect(try content.lines(.signedBy) == ["Apple, as part of macOS / com.example.curl"])
+        #expect(try content.lines(.signedBy)
+            == ["Apple, as part of macOS / The program calls itself com.example.curl."])
         #expect(try content.lines(.parentChain) == ["← Claude Code 47102", "← Terminal 611"])
 
         #expect(content.fields.place.map(\.label) == [
