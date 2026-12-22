@@ -8,58 +8,19 @@ import Testing
 /// (docs/decisions.md #42 A and #59). The first test is the rule: any other key, at either level and whatever the entry
 /// holds, fails it.
 struct BatteryRegistrySnapshotTests {
-    /// A dictionary that notes every key it is asked for, and whether anything walked the whole of it.
-    ///
-    /// Unchecked because `NSDictionary` is declared `Sendable` and this one can change; each is made, read and checked
-    /// within one test, on one thread.
-    final class NotingDictionary: NSDictionary, @unchecked Sendable {
-        private var values: [String: Any] = [:]
-        private(set) var asked: [String] = []
-        private(set) var wasWalked = false
-
-        convenience init(noting values: [String: Any]) {
-            self.init()
-            self.values = values
-        }
-
-        override var count: Int {
-            values.count
-        }
-
-        override func object(forKey key: Any) -> Any? {
-            guard let key = key as? String else { return nil }
-            asked.append(key)
-            return values[key]
-        }
-
-        override func keyEnumerator() -> NSEnumerator {
-            wasWalked = true
-            return (values as NSDictionary).keyEnumerator()
-        }
-    }
-
-    /// A dictionary with each of these keys as it stands, zero, of the wrong type and missing, in every combination,
-    /// and with nothing in it at all.
-    static func variants(of dictionary: [String: Any], _ keys: String...) -> [[String: Any]] {
-        keys.reduce([dictionary]) { variants, key in
-            variants.flatMap { [$0, $0.with([key: 0]), $0.with([key: "text"]), $0.without(key)] }
-        } + [[:]]
-    }
-
     /// A key may be asked for only because another is missing, or holds something odd. So the entry is read with every
     /// allowed key in every such state, in every combination, and every key asked for on any of those ways is noted.
     @Test func `whatever the entry holds, the keys asked for are the allowed ones and no other, at both levels`(
     ) throws {
         let registry = BatteryFixtures.registry
-        let data = try Self.variants(
-            of: #require(registry["BatteryData"] as? [String: Any]), "NominalChargeCapacity", "DesignCapacity"
-        )
-        let telemetry = try Self.variants(of: #require(registry["PowerTelemetryData"] as? [String: Any]), "SystemLoad")
+        let data = try #require(registry["BatteryData"] as? [String: Any])
+            .inEveryState(of: "NominalChargeCapacity", "DesignCapacity")
+        let telemetry = try #require(registry["PowerTelemetryData"] as? [String: Any]).inEveryState(of: "SystemLoad")
         var askedOfEntry: Set<String> = []
         var askedOfData: Set<String> = []
         var askedOfTelemetry: Set<String> = []
         var wasWalked = false
-        for values in Self.variants(of: registry, "CycleCount", "Voltage") {
+        for values in registry.inEveryState(of: "CycleCount", "Voltage") {
             // Each dictionary inside the entry in every variant, then of the wrong type, then missing.
             for data in data.map(NotingDictionary.init(noting:)) + ["text", nil] as [Any?] {
                 for telemetry in telemetry.map(NotingDictionary.init(noting:)) + ["text", nil] as [Any?] {
@@ -67,7 +28,7 @@ struct BatteryRegistrySnapshotTests {
                     values["BatteryData"] = data
                     values["PowerTelemetryData"] = telemetry
                     let entry = NotingDictionary(noting: values)
-                    _ = BatteryRegistrySnapshot(PowerSourceValues { entry[$0] })
+                    _ = BatteryRegistrySnapshot(KeyedValues { entry[$0] })
                     askedOfEntry.formUnion(entry.asked)
                     askedOfData.formUnion((data as? NotingDictionary)?.asked ?? [])
                     askedOfTelemetry.formUnion((telemetry as? NotingDictionary)?.asked ?? [])

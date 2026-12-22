@@ -51,7 +51,7 @@ struct PowerSourceDescription: Sendable, Equatable {
     let publishesHealth: Bool
 
     /// Reads the documented keys of one power source's description.
-    init(_ values: PowerSourceValues) {
+    init(_ values: KeyedValues) {
         kind = values.text(kIOPSTypeKey).map(Self.kind(of:))
         name = values.text(kIOPSNameKey).map(ObservedString.init)
         isPresent = values.boolean(kIOPSIsPresentKey)

@@ -30,7 +30,7 @@ struct BatteryRegistrySnapshot: Sendable, Equatable {
     let systemLoadMilliwatts: Int?
 
     /// Reads the allowed keys of the entry.
-    init(_ values: PowerSourceValues) {
+    init(_ values: KeyedValues) {
         cycleCount = values.integer(Key.cycleCount)
         millivolts = values.integer(Key.voltage)
         let data = values.dictionary(Key.batteryData)

@@ -24,7 +24,7 @@ enum PowerSourcesReader {
                     return nil
                 }
                 let values = description as NSDictionary
-                return PowerSourceDescription(PowerSourceValues { values[$0] })
+                return PowerSourceDescription(KeyedValues { values[$0] })
             }
             // A Get function: the string belongs to the blob.
             let supply = IOPSGetProvidingPowerSourceType(blob)?.takeUnretainedValue() as String?
@@ -42,7 +42,7 @@ enum PowerSourcesReader {
         // A Copy function: owned by the caller, taken retained.
         guard let details = IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() else { return nil }
         let values = details as NSDictionary
-        return PowerAdapterFacts(PowerSourceValues { values[$0] })
+        return PowerAdapterFacts(KeyedValues { values[$0] })
     }
 
     /// The supply named by `IOPSGetProvidingPowerSourceType`, or `nil` for a name the header does not list.

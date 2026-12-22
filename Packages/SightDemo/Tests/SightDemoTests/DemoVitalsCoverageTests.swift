@@ -41,8 +41,8 @@ struct DemoVitalsCoverageTests {
 
     /// The table each live source gives on that Mac.
     static var liveTables: [MetricSourceID: SourceCapabilities] {
-        let battery = PowerSourceDescription(PowerSourceValues { Self.battery[$0] })
-        let registry = BatteryRegistrySnapshot(PowerSourceValues { Self.registry[$0] })
+        let battery = PowerSourceDescription(KeyedValues { Self.battery[$0] })
+        let registry = BatteryRegistrySnapshot(KeyedValues { Self.registry[$0] })
         let snapshot = PowerSourcesSnapshot(
             sources: [battery],
             supply: .battery,

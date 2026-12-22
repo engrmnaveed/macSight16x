@@ -23,8 +23,8 @@ struct PowerSourceDescriptionTests {
     final class KeyLog {
         var asked: [String] = []
 
-        func lookup(in dictionary: [String: Any]) -> PowerSourceValues {
-            PowerSourceValues { key in
+        func lookup(in dictionary: [String: Any]) -> KeyedValues {
+            KeyedValues { key in
                 self.asked.append(key)
                 return dictionary[key]
             }

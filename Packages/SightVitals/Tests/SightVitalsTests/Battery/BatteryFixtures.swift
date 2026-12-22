@@ -165,8 +165,8 @@ enum BatteryFixtures {
     }
 
     /// Typed reads of a fixture dictionary.
-    static func values(_ dictionary: [String: Any]) -> PowerSourceValues {
-        PowerSourceValues { dictionary[$0] }
+    static func values(_ dictionary: [String: Any]) -> KeyedValues {
+        KeyedValues { dictionary[$0] }
     }
 
     /// The battery in a fixture.

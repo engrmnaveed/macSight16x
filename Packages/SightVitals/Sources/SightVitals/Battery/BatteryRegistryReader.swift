@@ -19,7 +19,7 @@ enum BatteryRegistryReader {
         let entry = IOServiceGetMatchingService(kIOMainPortDefault, matching)
         guard entry != 0 else { return nil }
         defer { IOObjectRelease(entry) }
-        return BatteryRegistrySnapshot(PowerSourceValues { key in
+        return BatteryRegistrySnapshot(KeyedValues { key in
             // A Create function: the caller owns the result, so it is taken retained and released by Swift.
             IORegistryEntryCreateCFProperty(entry, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
         })

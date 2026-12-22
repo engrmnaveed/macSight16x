@@ -3,17 +3,17 @@
 import CoreFoundation
 import Foundation
 
-/// Typed reads of one power source dictionary, or of the battery's registry entry, one named key at a time.
+/// Typed reads of a dictionary the system hands over, or of an entry in the I/O registry, one named key at a time.
 ///
-/// The dictionaries come from another process (the power management daemon) and the entry from a driver, so a value is
-/// used only when it has the type expected for its key, which for the documented keys is the one
-/// `IOKit/ps/IOPSKeys.h` gives: a number that is a boolean is not an integer, and the other way round. Nothing walks
-/// the whole dictionary, so keys the sources do not name, such as serial numbers, are never taken from it. A dictionary
-/// inside a registry entry is handed over whole, and only the keys named are taken from that too.
-struct PowerSourceValues {
+/// Such a dictionary comes from another process (the power management daemon) and an entry from a driver, so a value is
+/// used only when it has the type expected for its key, which for a documented key is the one its header gives: a
+/// number that is a boolean is not an integer, and the other way round. Nothing walks the whole dictionary, so keys the
+/// sources do not name, such as serial numbers, are never taken from it. A dictionary inside a registry entry is handed
+/// over whole, and only the keys named are taken from that too.
+struct KeyedValues {
     private let value: (String) -> Any?
 
-    /// Reads values through a lookup by key: an `NSDictionary` from IOKit, a registry entry, or a fixture.
+    /// Reads values through a lookup by key: an `NSDictionary` from the system, a registry entry, or a fixture.
     init(lookup: @escaping (String) -> Any?) {
         value = lookup
     }
@@ -41,8 +41,8 @@ struct PowerSourceValues {
 
     /// The dictionary under a key, to be read one key at a time like this one, or `nil` when the key is missing or its
     /// value is not a dictionary.
-    func dictionary(_ key: String) -> PowerSourceValues? {
+    func dictionary(_ key: String) -> KeyedValues? {
         guard let dictionary = value(key) as? NSDictionary else { return nil }
-        return PowerSourceValues { dictionary[$0] }
+        return KeyedValues { dictionary[$0] }
     }
 }
