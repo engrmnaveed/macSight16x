@@ -170,4 +170,29 @@ struct SessionSeamOpeningTests {
         #expect(!driver.seam.isInRun)
         #expect(driver.violations(1).isEmpty)
     }
+
+    @Test func `with no session published yet, observing stopped where the resync it cut off began`() throws {
+        // Nothing the readers were told has a moment, and the table is already at the end of the resync's gap.
+        var driver = SeamDriver()
+        driver.subscribe(1)
+        driver.world.start(700, .shell)
+        driver.run()
+        _ = driver.read(1)
+        let told = driver.world.time
+        driver.world.tick(3)
+        try driver.send(.gap(#require(ObservationGap(
+            from: told, to: driver.world.time, reason: .subscriberFellBehind
+        ))))
+        driver.seam.beginOpening(after: .sourceFailed)
+        #expect(driver.read(1) == [.notObserving(since: told)])
+        driver.world.tick(10)
+        driver.send(.resynchronized)
+        driver.world.tick()
+        driver.world.start(720, .shell)
+        driver.run(settling: false)
+
+        let covering = try #require(ObservationGap(from: told, to: driver.world.time, reason: .sourceFailed))
+        #expect(driver.read(1) == [.gap(covering)])
+        #expect(driver.violations(1).isEmpty)
+    }
 }
