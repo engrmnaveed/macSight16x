@@ -91,10 +91,7 @@ extension DestinationClasses {
     /// lowers it. No category is set to move data out: that would say, in the public file, that a named company's
     /// services are often used to move data out, which is not decided (decisions #56 e).
     static func scoring(of category: DestinationCategory) -> Scoring {
-        switch category {
-        case .modelProviders, .codeHosting, .packageRegistries: .lowersScore
-        case .documentation, .messaging, .analytics, .contentDelivery: []
-        }
+        LoweringCategory(category) == nil ? [] : .lowersScore
     }
 
     private static func identity(

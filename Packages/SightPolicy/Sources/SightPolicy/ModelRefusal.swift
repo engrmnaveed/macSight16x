@@ -59,6 +59,8 @@ public enum ModelRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLogga
 
     // MARK: Settings
 
+    /// The score that gives Note or Hold is below 1 or above the highest score there can be.
+    case thresholdOutOfRange
     /// The score that gives Note is above the score that gives Hold.
     case noteAboveHold
     /// A hold's timeout or its cap is zero.

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// Where a host name a flow gave stands in a table's string pool: the places of the name and of each domain above it
+/// that the pool holds. Every record that names a host names it by its place, so two places are compared, never two
+/// names.
+struct NamePlaces: Equatable {
+    /// The places the pool has for the domains the name is, or is under, the shortest first and the name itself last.
+    var domains: [UInt32] = []
+
+    /// The place of the name itself, if the pool holds it.
+    var name: UInt32?
+}
+
+extension TablePool {
+    /// The number of host names, which come before every other kind of string.
+    var nameCount: Int {
+        TableSearch.first(in: 0 ..< count) { kind($0) == .name }
+    }
+
+    /// The place of a key, a team or a signing identifier, or `nil` if the pool does not hold it.
+    func place(of wanted: TableString.Kind, _ text: String) -> UInt32? {
+        let place = TableSearch.first(in: 0 ..< count) {
+            TableString.precedes(kind($0), bytes($0), wanted, text.utf8)
+        }
+        guard place < count, kind(place) == wanted, bytes(place).elementsEqual(text.utf8) else { return nil }
+        return UInt32(place)
+    }
+
+    /// Finds a name and each domain above it.
+    ///
+    /// Names are held with their labels reversed and in order, so every name under a domain stands in one run after it.
+    /// The walk goes from the name's last label inward and narrows that run with each label. It stops at the first
+    /// label nothing in the pool goes on with, and compares only bytes it has not compared yet, so a long name costs no
+    /// more than the names the pool holds call for.
+    func places(of name: HostName) -> NamePlaces {
+        let wanted = TableString.reversedLabels(name.untrustedBytes)
+        let dot = UInt8(ascii: ".")
+        var found = NamePlaces()
+        // Every string of `run` starts with the first `start` bytes of the name, the dot after its last label included.
+        var run = 0 ..< nameCount
+        var start = 0
+        while start < wanted.count {
+            let end = wanted[start...].firstIndex(of: dot) ?? wanted.count
+            let label = wanted[start ..< end]
+            let place = TableSearch.first(in: run) {
+                bytes($0).dropFirst(start).lexicographicallyPrecedes(label)
+            }
+            if place < run.upperBound, bytes(place).dropFirst(start).elementsEqual(label) {
+                found.domains.append(UInt32(place))
+                if end == wanted.count {
+                    found.name = UInt32(place)
+                }
+            }
+            guard end < wanted.count else { break }
+            let under = wanted[start ... end]
+            let first = TableSearch.first(in: place ..< run.upperBound) {
+                bytes($0).dropFirst(start).lexicographicallyPrecedes(under)
+            }
+            let last = TableSearch.first(in: first ..< run.upperBound) {
+                bytes($0).dropFirst(start).starts(with: under)
+            }
+            guard first < last else { break }
+            run = first ..< last
+            start = end + 1
+        }
+        return found
+    }
+}

@@ -13,7 +13,9 @@ public struct DestinationHistory: Sendable, Hashable {
     /// The destinations each actor has already reached.
     public var byActor: [ActorRef: Set<KnownDestination>]
 
-    /// The destinations any actor on this Mac has already reached.
+    /// The destinations any actor on this Mac other than a browser has already reached. The app never gives a browser's
+    /// here: they are shown live and kept nowhere (decision #98), and the sentence of the signal that reads this says
+    /// "no app on this Mac other than a browser".
     public var onThisMac: Set<KnownDestination>
 
     /// How many bytes each actor usually uploads to a new destination.
