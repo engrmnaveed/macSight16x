@@ -63,7 +63,7 @@ struct FlowStoreErrorTests {
         let store = fixture.store
         fixture.flows.database.close()
         await #expect(throws: FlowSinkError.notOpen) { try await store.openRun(FlowStoreFixture.looksRun) }
-        await #expect(throws: FlowSinkError.notOpen) { try await store.scrubFarEnds(of: Made.appKey()) }
+        await #expect(throws: FlowSinkError.notOpen) { try await store.scrubFarEnds(of: [Made.appKey()]) }
         await #expect(throws: FlowSinkError.notOpen) { try await fixture.write(MadeFlow().opened(fixture.looks)) }
 
         let day = Made.time(0) ..< Made.time(86400)

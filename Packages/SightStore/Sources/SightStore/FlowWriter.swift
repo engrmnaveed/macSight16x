@@ -12,13 +12,13 @@ import SightFlows
 /// It works with the tables' row ids, which SQLite gives and which never leave the store. It reads what it needs from
 /// the tables each time: within the transaction they are the only truth.
 struct FlowWriter {
-    /// How old, in whole minutes of observed time, the contact history must be before a first contact is worked out.
-    static let contactHistoryMinutes = 1440
-
     let connection: Database
 
-    /// Whether the contact history was old enough, once asked. It never becomes too young again but by erasing.
-    private(set) var hasContactHistory: Bool
+    /// What the store remembers between batches, as this one leaves it.
+    var memory: FlowMemory
+
+    /// Whether a revision of this batch cleared a far end that was stored.
+    var hasCleared = false
 
     /// The revision the next write of a connection takes.
     private(set) var next: Int64
@@ -26,9 +26,9 @@ struct FlowWriter {
     private var runs: [FlowRunID: FlowRun] = [:]
 
     /// Starts a batch where the last one ended.
-    init(_ connection: Database, hasContactHistory: Bool) throws {
+    init(_ connection: Database, memory: FlowMemory) throws {
         self.connection = connection
-        self.hasContactHistory = hasContactHistory
+        self.memory = memory
         let statement = try connection.cachedStatement(sql: StoreSQL.nextRevision)
         next = try Int64.fetchOne(statement) ?? 1
     }
@@ -49,6 +49,7 @@ struct FlowWriter {
         for reading in batch.coverage {
             try connection.cachedStatement(sql: StoreSQL.coverageStore).execute(arguments: reading.columns.arguments)
         }
+        memory.history.observed(minutes: Set(batch.coverage.map(\.minute)).count)
         for progress in batch.runs {
             try advance(progress)
         }
@@ -68,6 +69,13 @@ struct FlowWriter {
     mutating func takeRevision() -> Int64 {
         defer { next += 1 }
         return next
+    }
+
+    /// Offers the next revision to a write that may change no connection, and takes it when the write says it did.
+    mutating func takeRevision(for write: (Int64) throws -> Bool) rethrows {
+        if try write(next) {
+            next += 1
+        }
     }
 
     // MARK: - Runs, gaps and coverage
@@ -113,13 +121,12 @@ struct FlowWriter {
 
     // MARK: - Contact history
 
-    /// Whether contacts have been kept for long enough to say that one is the first.
+    /// Whether contacts have been kept for long enough to say that one is the first. The minutes are counted at most
+    /// once in a batch, since its own are written after its connections (`ContactHistory`).
     mutating func contactHistoryIsOldEnough() throws -> Bool {
-        if !hasContactHistory {
-            let statement = try connection.cachedStatement(sql: StoreSQL.contactHistoryMinutes)
-            let minutes = try Int.fetchOne(statement, arguments: ["limit": Self.contactHistoryMinutes]) ?? 0
-            hasContactHistory = minutes >= Self.contactHistoryMinutes
+        let statement = try connection.cachedStatement(sql: StoreSQL.contactHistoryMinutes)
+        return try memory.history.isOldEnough { limit in
+            try Int.fetchOne(statement, arguments: ["limit": limit]) ?? 0
         }
-        return hasContactHistory
     }
 }

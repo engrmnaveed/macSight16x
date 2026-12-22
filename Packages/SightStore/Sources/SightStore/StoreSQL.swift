@@ -13,10 +13,12 @@ enum StoreSQL {
     /// - each checkpoint flushes the drive's cache too (`checkpoint_fullfsync`), so what is copied into the database
     ///   file survives a power loss;
     /// - the WAL is cut back to 8 MiB after a checkpoint;
-    /// - sorts happen in memory rather than in a temporary file (about 12% fewer bytes written by a seal).
+    /// - sorts happen in memory rather than in a temporary file (about 12% fewer bytes written by a seal);
+    /// - what is deleted is overwritten with zeros, on pages that become free too, which the system's own setting
+    ///   leaves as they were (§15.8).
     static let connectionPragmas = """
     PRAGMA synchronous = FULL; PRAGMA fullfsync = OFF; PRAGMA checkpoint_fullfsync = ON;
-    PRAGMA journal_size_limit = 8388608; PRAGMA temp_store = MEMORY
+    PRAGMA journal_size_limit = 8388608; PRAGMA temp_store = MEMORY; PRAGMA secure_delete = ON
     """
 
     /// SQLite's own check of the file's structure.
@@ -25,13 +27,20 @@ enum StoreSQL {
     /// Copies the WAL into the database and empties it.
     static let checkpointTruncate = "PRAGMA wal_checkpoint(TRUNCATE)"
 
-    /// How long erasing waits for another connection's reads before it reports that old pages may remain, and the
-    /// wait every connection otherwise has (`SightDatabase`).
+    /// How long erasing and the browser scrub wait for another connection's reads before they report that old pages may
+    /// remain, and the wait every connection otherwise has (`SightDatabase`).
     static let shortBusyWait = "PRAGMA busy_timeout = 1000"
     static let usualBusyWait = "PRAGMA busy_timeout = 10000"
 
     /// Rebuilds the file so that deleted rows leave nothing behind.
     static let vacuum = "VACUUM"
+
+    /// Held for the length of that rebuild, whose copy is as large as the database: the copy is made in a file, and
+    /// changed pages are written out past 2,000 (8 MB), and not past 20,000 as the system's SQLite does.
+    static let rebuildPragmas = "PRAGMA temp_store = FILE; PRAGMA cache_spill = 2000"
+
+    /// Puts both back to what every other statement runs with.
+    static let usualPragmas = "PRAGMA temp_store = MEMORY; PRAGMA cache_spill = 20000"
 
     // MARK: - Series
 

@@ -32,7 +32,11 @@ extension StoreSQL {
 
     static let flowsChanged = "SELECT id, rev FROM flow WHERE rev > :after ORDER BY rev LIMIT :limit"
 
-    static let flowsOpen = "SELECT id, rev FROM flow WHERE end_time IS NULL ORDER BY rev"
+    /// Reads the index of the open connections, which it names. Left to choose, SQLite walks the revisions' index: that
+    /// gives the order for nothing but looks at every connection.
+    static let flowsOpen = """
+    SELECT id, rev FROM flow INDEXED BY flow_open_connection WHERE end_time IS NULL ORDER BY rev
+    """
 
     static let flowsFirstSeen = """
     SELECT id, rev FROM flow WHERE first_seen >= :from AND first_seen < :to

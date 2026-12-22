@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Whether a connection was the first time Sight saw its destination contacted: by its actor, and by anything on this
-/// Mac. Worked out once, at the connection's first record, and repeated unchanged in every later one. For a connection
-/// whose far end was not kept it is not worked out: both answers are not known, for the reason "not kept", and that
-/// reason is never given when the far end was kept (`FlowRecord` holds both).
+/// Mac. Worked out at the connection's first record, and no later record of it changes it. Two things do (store.md
+/// §15.7): a revision, after which the answer is about the actor it names, against that actor's own history; and the
+/// clearing of a browser's connections, after which others' answers no longer tell of them.
+///
+/// For a connection whose far end was not kept it is not worked out: both answers are not known, for the reason "not
+/// kept", and that reason is never given when the far end was kept (`FlowRecord` holds both).
 public struct FlowFirstContact: Sendable, Hashable {
     /// Whether Sight had not seen this actor contact the destination before.
     public let forActor: FlowFact<Bool>

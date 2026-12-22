@@ -97,6 +97,7 @@ struct MigrationTests {
         #expect(state.tempStore == 2)
         #expect(state.fullFsync == 0, "commits are synced with fsync")
         #expect(state.checkpointFullFsync == 1, "checkpoints flush the drive's cache")
+        #expect(state.secureDelete == 1, "what is deleted is overwritten")
     }
 
     @Test func `the migrations are metrics-1 then flows-1`() {
@@ -198,6 +199,7 @@ struct MigrationTests {
         let tempStore: Int?
         let fullFsync: Int?
         let checkpointFullFsync: Int?
+        let secureDelete: Int?
 
         init(_ connection: Database) throws {
             integrity = try String.fetchAll(connection, sql: "PRAGMA integrity_check")
@@ -209,6 +211,7 @@ struct MigrationTests {
             tempStore = try Int.fetchOne(connection, sql: "PRAGMA temp_store")
             fullFsync = try Int.fetchOne(connection, sql: "PRAGMA fullfsync")
             checkpointFullFsync = try Int.fetchOne(connection, sql: "PRAGMA checkpoint_fullfsync")
+            secureDelete = try Int.fetchOne(connection, sql: "PRAGMA secure_delete")
         }
     }
 }

@@ -64,6 +64,43 @@ public final class SightDatabase: Sendable {
         try? pool.close()
     }
 
+    // MARK: - Leaving nothing behind
+
+    /// Rebuilds the file from the rows it holds, and empties the WAL, so that neither keeps a copy of anything deleted.
+    /// It runs on the writer's connection with no read of this database in progress (`barrierWriteWithoutTransaction`).
+    ///
+    /// The copy it is made from is as large as the database. It goes to a temporary file, not to memory as the store's
+    /// sorts do, and few of its pages are held at a time (`StoreSQL.rebuildPragmas`). Where there is no room for it,
+    /// this throws, and the WAL is emptied all the same. Returns whether the WAL could be emptied; until it is, the
+    /// file still has its old pages.
+    static func rebuild(_ connection: Database) throws -> Bool {
+        do {
+            defer { try? connection.execute(sql: StoreSQL.usualPragmas) }
+            try connection.execute(sql: StoreSQL.rebuildPragmas)
+            try connection.execute(sql: StoreSQL.vacuum)
+        } catch {
+            _ = try? truncateWAL(connection)
+            throw error
+        }
+        return try truncateWAL(connection)
+    }
+
+    /// Copies the WAL into the database and empties it, on the writer's connection with no read of this database in
+    /// progress (`barrierWriteWithoutTransaction`). Another process holding the file open can still keep it from
+    /// completing; it is tried twice. Returns whether it completed.
+    static func truncateWAL(_ connection: Database) throws -> Bool {
+        try connection.execute(sql: StoreSQL.shortBusyWait)
+        defer { try? connection.execute(sql: StoreSQL.usualBusyWait) }
+        for _ in 0 ..< 2 {
+            let row = try Row.fetchOne(connection, sql: StoreSQL.checkpointTruncate)
+            let busy: Int = row?[0] ?? 1
+            if busy == 0 {
+                return true
+            }
+        }
+        return false
+    }
+
     // MARK: - Opening
 
     private static func configuration() -> Configuration {

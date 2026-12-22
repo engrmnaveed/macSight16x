@@ -10,7 +10,7 @@ public enum FlowChange: Sendable, Hashable {
     case opened(FlowOpening)
     /// A later record of a connection already opened, its final one included: the facts that may change are replaced.
     /// What a record says at first sight (its first sighting, process, transport and direction) and its attribution and
-    /// first contact stay as first written.
+    /// first contact stay as they were.
     case updated(FlowFacts)
     /// An open connection the store ends inside a gap: one a resync neither restated nor ended, or one a run left open.
     case endedInsideGap(FlowEndInsideGap)
@@ -83,7 +83,7 @@ extension FlowEnd {
     }
 }
 
-/// The one revision of a provisional attribution: the final answer, marked revised.
+/// The one revision of a provisional attribution: the final answer, marked revised, and whether the far end is kept.
 public struct FlowRevision: Sendable, Hashable {
     /// The connection.
     public let connection: ConnectionID
@@ -91,12 +91,22 @@ public struct FlowRevision: Sendable, Hashable {
     /// The final answer.
     public let attribution: FlowAttribution
 
+    /// Whether Sight keeps where this connection goes, now that it is known who made it. `false` for a browser outside
+    /// a session: what the store has of the far end is then cleared by the write that changes the actor. `true` never
+    /// brings back a far end that was not kept before.
+    public let keepsFarEnd: Bool
+
     /// Makes a revision, or refuses an answer not marked revised. It is never still provisional: `FlowAttribution`
-    /// refuses both flags at once.
-    public init(connection: ConnectionID, attribution: FlowAttribution) throws(FlowValueRefusal) {
+    /// refuses both flags at once. Whether the far end is kept has no default, so that no caller can leave it unsaid.
+    public init(
+        connection: ConnectionID,
+        attribution: FlowAttribution,
+        keepsFarEnd: Bool
+    ) throws(FlowValueRefusal) {
         guard attribution.joinFlags.contains(.revised) else { throw .revisionNotMarked }
         self.connection = connection
         self.attribution = attribution
+        self.keepsFarEnd = keepsFarEnd
     }
 }
 

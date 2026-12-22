@@ -5,41 +5,64 @@ import GRDB
 import SightCore
 import SightFlows
 
-/// Clears where a browser connected from every flow table, inside one transaction the caller holds (store.md §15.8).
+/// Clears where the browsers connected from every flow table, inside one transaction the caller holds, so that nothing
+/// stored for any other actor tells of it either (store.md §15.8).
 struct FlowScrub {
     private let connection: Database
 
-    init(_ connection: Database) {
+    /// The revision the next connection changed takes.
+    private var next: Int64
+
+    /// Whether anything was cleared: a connection, or a contact or a roll-up whose connections are gone.
+    private(set) var hasCleared = false
+
+    init(_ connection: Database) throws {
         self.connection = connection
+        next = try Int64.fetchOne(connection.cachedStatement(sql: StoreSQL.nextRevision)) ?? 1
     }
 
-    /// Scrubs the actor with a key and returns how many connections it changed. An actor the store never met has none.
-    func run(_ key: ActorKey) throws -> Int {
-        guard key.kind == .appBundle || key.kind == .programPath else { throw FlowRefusal.notABrowserKey }
+    /// Refuses a list that names an actor that cannot be a browser: an agent, macOS, or one that is not known.
+    static func check(_ browsers: Set<ActorKey>) throws {
+        guard browsers.allSatisfy({ $0.kind == .appBundle || $0.kind == .programPath }) else {
+            throw FlowRefusal.notABrowserKey
+        }
+    }
+
+    /// Scrubs the actors with some keys and returns how many connections it cleared. An actor the store never met has
+    /// none.
+    mutating func run(_ browsers: Set<ActorKey>) throws -> Int {
         let find = try connection.cachedStatement(sql: StoreSQL.actorFind)
-        guard let actor = try Int64.fetchOne(find, arguments: key.columns.arguments) else { return 0 }
-        let candidates = try Int64.fetchAll(
+        let actors = try browsers.compactMap { try Int64.fetchOne(find, arguments: $0.columns.arguments) }
+        var cleared = 0
+        let changes = connection.totalChangesCount
+        for actor in actors.sorted() {
+            cleared += try scrub(actor)
+        }
+        hasCleared = connection.totalChangesCount > changes
+        try connection.cachedStatement(sql: StoreSQL.nextRevisionRaise).execute(arguments: ["next": next])
+        return cleared
+    }
+
+    private mutating func scrub(_ actor: Int64) throws -> Int {
+        let places = try FlowRow.fetchAll(
             connection.cachedStatement(sql: StoreSQL.scrubCandidates),
-            arguments: ["actor": actor]
+            ["actor": actor]
         )
-        let changed = try scrubConnections(of: actor)
+        try connection.cachedStatement(sql: StoreSQL.scrubFlows).execute(arguments: ["actor": actor, "next": next])
+        let cleared = connection.changesCount
+        next += Int64(cleared)
         try connection.cachedStatement(sql: StoreSQL.scrubContacts).execute(arguments: ["actor": actor])
         try foldMinutes(of: actor)
         try foldHours(of: actor)
-        for destination in candidates {
-            try release(destination)
+        for row in places {
+            let place = try FlowPlace(id: row.value("destination"), connection: connection)
+            // Where something else was there before the actor, others' answers never rested on it.
+            if try !row.value("others_before"), try place.renewFirstOfMac(revision: next) {
+                next += 1
+            }
+            try place.release()
         }
-        return changed
-    }
-
-    /// The one statement that clears the rows, each with a revision of its own.
-    private func scrubConnections(of actor: Int64) throws -> Int {
-        let next = try Int64.fetchOne(connection.cachedStatement(sql: StoreSQL.nextRevision)) ?? 1
-        try connection.cachedStatement(sql: StoreSQL.scrubFlows).execute(arguments: ["actor": actor, "next": next])
-        let changed = connection.changesCount
-        try connection.cachedStatement(sql: StoreSQL.nextRevisionRaise)
-            .execute(arguments: ["next": next + Int64(changed)])
-        return changed
+        return cleared
     }
 
     /// Folds the actor's minutes into one row a minute, source and session, to the destination not kept. What they
@@ -65,13 +88,6 @@ struct FlowScrub {
             try delete.execute(arguments: total.key.arguments)
             try insert.execute(arguments: (total.key + total.counts).arguments)
         }
-    }
-
-    /// Deletes a destination nothing names any more, or, where others contacted it too, takes its times from theirs.
-    private func release(_ destination: Int64) throws {
-        try connection.cachedStatement(sql: StoreSQL.destinationDeleteUnnamed).execute(arguments: ["id": destination])
-        guard connection.changesCount == 0 else { return }
-        try connection.cachedStatement(sql: StoreSQL.destinationRecount).execute(arguments: ["id": destination])
     }
 }
 

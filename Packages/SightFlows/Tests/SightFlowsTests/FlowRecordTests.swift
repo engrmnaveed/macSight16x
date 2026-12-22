@@ -149,9 +149,12 @@ struct FlowRecordTests {
             joinFlags: [.revised, .afterWait],
             tool: .namedByProcess
         )
-        _ = try FlowRevision(connection: connection, attribution: revised)
+        for keepsFarEnd in [true, false] {
+            let revision = try FlowRevision(connection: connection, attribution: revised, keepsFarEnd: keepsFarEnd)
+            #expect(revision.keepsFarEnd == keepsFarEnd)
+        }
         #expect(Fixture.refuses(.revisionNotMarked) { () throws(FlowValueRefusal) in
-            try FlowRevision(connection: connection, attribution: Fixture.sessionAttribution())
+            try FlowRevision(connection: connection, attribution: Fixture.sessionAttribution(), keepsFarEnd: true)
         })
     }
 

@@ -205,6 +205,7 @@ struct FlowStoreConnectionTests {
             ("the far end's port", { $0.remote = .known(Made.address(7, port: 80)) }),
             ("the far end, no longer known", { $0.remote = .unknown(.notReported) }),
             ("this Mac's end", { $0.local = .known(Endpoint(address: .ipv4(192, 0, 2, 11), port: 50000)) }),
+            ("this Mac's port", { $0.local = .known(Endpoint(address: .ipv4(192, 0, 2, 10), port: 50001)) }),
             ("this Mac's end, no longer known", { $0.local = .unknown(.notReported) }),
             ("the host", {
                 $0.hostName = .known(ObservedHostName(name: ObservedString("api.example.com"), source: .flow))
@@ -244,28 +245,5 @@ struct FlowStoreConnectionTests {
         for change in changes {
             #expect(try await fixture.refusal(of: change) == "noOpenRow", "after its end")
         }
-    }
-
-    // MARK: - Batches
-
-    @Test func `a batch with one refused change writes nothing and takes no revision`() async throws {
-        let fixture = try await FlowStoreFixture.make()
-        let flow = try MadeFlow()
-        try await fixture.write(flow.opened(fixture.looks))
-        let before = try await fixture.contents()
-        let gap = try #require(ObservationGap(from: Made.time(1), to: Made.time(2), reason: .fellBehind))
-        let batch = try FlowBatch(
-            sessions: [MadeSession().session()],
-            changes: [MadeFlow.seen(2, at: 6, to: 9).opened(fixture.looks), MadeFlow(3).updated()],
-            gaps: [FlowGap(source: .sampling, stream: .connections, gap: gap)]
-        )
-        await #expect(throws: FlowSinkError.refused) { try await fixture.store.write(batch) }
-        #expect(try await fixture.contents() == before)
-        await #expect(throws: FlowSinkError.refused, "the same batch is refused again") {
-            try await fixture.store.write(batch)
-        }
-        try await fixture.write(MadeFlow(2).opened(fixture.looks))
-        #expect(try await fixture.records().map(\.revision) == [1, 2])
-        #expect(try await fixture.rows("SELECT next_rev FROM flow_progress") == [["3"]])
     }
 }

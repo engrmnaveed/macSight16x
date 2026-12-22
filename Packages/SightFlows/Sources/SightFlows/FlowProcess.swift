@@ -68,8 +68,15 @@ public struct FlowProcess: Sendable, Hashable {
             name: FlowFact(record.name),
             signing: FlowFact(record.signing),
             parent: FlowFact(record.parent),
-            account: FlowFact(record.ownerUserID.map { $0 == personUserID ? FlowAccount.person : .another })
+            account: FlowFact(record.ownerUserID.map { FlowAccount(ownerUserID: $0, personUserID: personUserID) })
         )
+    }
+}
+
+extension FlowAccount {
+    /// Whose account a process with an owner runs as: the one place that says what an account's number means.
+    init(ownerUserID: UInt32, personUserID: UInt32) {
+        self = ownerUserID == personUserID ? .person : .another
     }
 }
 

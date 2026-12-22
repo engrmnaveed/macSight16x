@@ -29,9 +29,13 @@ struct FlowStoreFixture: Sendable {
         offsetSettled: false
     )
 
-    static func make() async throws -> FlowStoreFixture {
+    /// Makes one. A test of the compactions gives the clock an owed one waits by, and how the files are rebuilt.
+    static func make(
+        clock: any Clock<Duration> = ContinuousClock(),
+        rebuild: @escaping @Sendable (Database) throws -> Bool = SightDatabase.rebuild
+    ) async throws -> FlowStoreFixture {
         let flows = try await FlowsDatabase.make(withGraph: false)
-        let store = FlowStore(database: flows.database)
+        let store = FlowStore(database: flows.database, clock: clock, rebuild: rebuild)
         return try await FlowStoreFixture(
             flows: flows,
             store: store,
@@ -97,11 +101,12 @@ struct FlowStoreFixture: Sendable {
     }
 
     /// The rule that refuses a batch: the writer's own, by its case's name, or the name of the CHECK. `nil` when the
-    /// batch is written. The store tells its caller only that a batch was refused, so this asks the writer itself.
-    func refusal(of batch: FlowBatch) async throws -> String? {
+    /// batch is written. The store tells its caller only that a batch was refused, so this asks the writer itself, told
+    /// which actors are browsers.
+    func refusal(of batch: FlowBatch, browsers: Set<ActorKey> = []) async throws -> String? {
         do {
             try await flows.pool.write { connection in
-                var writer = try FlowWriter(connection, hasContactHistory: false)
+                var writer = try FlowWriter(connection, memory: FlowMemory(browsers: browsers))
                 try writer.write(batch)
             }
             return nil
@@ -112,8 +117,8 @@ struct FlowStoreFixture: Sendable {
         }
     }
 
-    func refusal(of changes: FlowChange...) async throws -> String? {
-        try await refusal(of: FlowBatch(changes: changes))
+    func refusal(of changes: FlowChange..., browsers: Set<ActorKey> = []) async throws -> String? {
+        try await refusal(of: FlowBatch(changes: changes), browsers: browsers)
     }
 
     /// The values of some columns, a row an array, each as text: for what no read of the store returns.
