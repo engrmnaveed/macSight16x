@@ -146,11 +146,12 @@ struct FoundSession {
 extension FoundSession {
     /// The session remembered for a process, with the process's own doubt.
     init(kept: SessionRoot, for process: ProcessKey, link: AttributionLink, memory: AttributionMemory) {
+        let isInDoubt = memory.isInDoubt(process, in: kept)
         self.init(
             root: kept,
             link: link,
-            chain: memory.chain(of: kept, rememberedFor: process),
-            isInDoubt: memory.isInDoubt(process, in: kept)
+            chain: memory.chain(of: kept, inDoubt: isInDoubt),
+            isInDoubt: isInDoubt
         )
     }
 }
