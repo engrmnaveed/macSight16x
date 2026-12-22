@@ -61,6 +61,11 @@ enum ActivitySelection {
         from selection: ActivityLine.Identity?,
         in drawn: [ActivityLine.Identity]
     ) -> ActivityLine.Identity? {
+        row(step, from: selection, in: drawn)
+    }
+
+    /// `moving(_:from:in:)` for the rows of any list, whatever identifies them.
+    static func row<Row: Equatable>(_ step: Step, from selection: Row?, in drawn: [Row]) -> Row? {
         guard let selection, let place = drawn.firstIndex(of: selection) else {
             return step == .next ? drawn.first : drawn.last
         }
