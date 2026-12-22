@@ -47,19 +47,9 @@ struct SeriesKey: Sendable, Hashable {
         case 1:
             Int(exactly: index).map { MetricID(name, instance: .index($0)) }
         case 2:
-            observed(text, truncated: truncated).map { MetricID(name, instance: .named($0)) }
+            ObservedString.stored(text, truncated: truncated).map { MetricID(name, instance: .named($0)) }
         default:
             nil
         }
-    }
-
-    /// Observed text as it was stored, with its mark if it was cut. `ObservedString` only takes the mark through its
-    /// coding, so it goes through JSON made by `JSONSerialization`, which escapes the text.
-    private static func observed(_ text: String, truncated: Bool) -> ObservedString? {
-        guard truncated else { return ObservedString(text) }
-        guard let data = try? JSONSerialization.data(withJSONObject: ["text": text, "truncated": true]) else {
-            return nil
-        }
-        return try? JSONDecoder().decode(ObservedString.self, from: data)
     }
 }

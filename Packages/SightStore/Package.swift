@@ -18,6 +18,9 @@ let package = Package(
     dependencies: [
         .package(path: "../SightCore"),
         .package(path: "../SightVitals"),
+        .package(path: "../SightNet"),
+        .package(path: "../SightActors"),
+        .package(path: "../SightFlows"),
         // App only (architecture §3). Pinned to one release; docs/engineering/store.md records why and its license.
         .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1"),
     ],
@@ -27,6 +30,10 @@ let package = Package(
             dependencies: [
                 .product(name: "SightCore", package: "SightCore"),
                 .product(name: "SightVitals", package: "SightVitals"),
+                .product(name: "SightNet", package: "SightNet"),
+                .product(name: "SightActorsCore", package: "SightActors"),
+                .product(name: "SightActorsSessions", package: "SightActors"),
+                .product(name: "SightFlows", package: "SightFlows"),
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
             swiftSettings: strictSettings
@@ -49,6 +56,10 @@ let package = Package(
                 "SightStoreCrashWriter",
                 .product(name: "SightCore", package: "SightCore"),
                 .product(name: "SightVitals", package: "SightVitals"),
+                .product(name: "SightNet", package: "SightNet"),
+                .product(name: "SightActorsCore", package: "SightActors"),
+                .product(name: "SightActorsSessions", package: "SightActors"),
+                .product(name: "SightFlows", package: "SightFlows"),
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
             resources: [.copy("Fixtures")],

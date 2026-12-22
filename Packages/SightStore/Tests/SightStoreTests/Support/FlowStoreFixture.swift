@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import GRDB
+import SightCore
+import SightFlows
+import SightNet
+@testable import SightStore
+import Testing
+
+/// A flow store over a fresh database, with a run of each provider opened: one that looks, and one with exact times.
+struct FlowStoreFixture: Sendable {
+    let flows: FlowsDatabase
+    let store: FlowStore
+    let looks: FlowRunID
+    let exact: FlowRunID
+
+    static let looksRun = try! FlowRun(
+        capabilities: .sampling,
+        started: Made.time(0),
+        streamOffset: 1_796_000_000.25,
+        offsetSettled: true
+    )
+
+    static let exactRun = try! FlowRun(
+        capabilities: .contentFilter(watchOnly: true),
+        started: Made.time(0),
+        streamOffset: -3.5,
+        offsetSettled: false
+    )
+
+    static func make() async throws -> FlowStoreFixture {
+        let flows = try await FlowsDatabase.make(withGraph: false)
+        let store = FlowStore(database: flows.database)
+        return try await FlowStoreFixture(
+            flows: flows,
+            store: store,
+            looks: store.openRun(looksRun),
+            exact: store.openRun(exactRun)
+        )
+    }
+
+    /// Writes some changes as one batch.
+    func write(_ changes: FlowChange...) async throws {
+        try await store.write(FlowBatch(changes: changes))
+    }
+
+    /// Writes whole minutes of coverage of the run that looks, from the hour on.
+    func observe(minutes: Range<Int64>, state: CoverageState = .looking) async throws {
+        let none = try CountReading(latest: .known(0), maximum: 0)
+        try await store.write(FlowBatch(coverage: minutes.map {
+            try CoverageReading(
+                run: looks,
+                minute: Made.minute + $0 * 60,
+                interval: .seconds(5),
+                state: state,
+                unreadable: none,
+                overLimit: none,
+                processesOverLimit: .known(0)
+            )
+        }))
+    }
+
+    /// Enough coverage before the hour for first contacts to be worked out, from a run opened as long before it.
+    func ageContactHistory() async throws {
+        let day = 86400.0
+        let run = try await store.openRun(FlowRun(
+            capabilities: .sampling,
+            started: Made.time(-day),
+            streamOffset: 0,
+            offsetSettled: true
+        ))
+        let none = try CountReading(latest: .known(0), maximum: 0)
+        try await store.write(FlowBatch(coverage: (-1440 ..< 0).map {
+            try CoverageReading(
+                run: run,
+                minute: Made.minute + $0 * 60,
+                interval: .seconds(5),
+                state: .looking,
+                unreadable: none,
+                overLimit: none,
+                processesOverLimit: .known(0)
+            )
+        }))
+    }
+
+    /// Every stored connection, in the order they changed.
+    func records() async throws -> [FlowRecord] {
+        try await store.changes(after: 0, limit: 1000).records
+    }
+
+    /// The one stored record of a connection.
+    func record(_ flow: MadeFlow) async throws -> FlowRecord {
+        let found = try await records().filter { $0.facts.connection == flow.id }
+        #expect(found.count == 1)
+        return try #require(found.last)
+    }
+
+    /// The rule that refuses a batch: the writer's own, by its case's name, or the name of the CHECK. `nil` when the
+    /// batch is written. The store tells its caller only that a batch was refused, so this asks the writer itself.
+    func refusal(of batch: FlowBatch) async throws -> String? {
+        do {
+            try await flows.pool.write { connection in
+                var writer = try FlowWriter(connection, hasContactHistory: false)
+                try writer.write(batch)
+            }
+            return nil
+        } catch let refusal as FlowRefusal {
+            return "\(refusal)"
+        } catch let error as DatabaseError {
+            return error.message ?? ""
+        }
+    }
+
+    func refusal(of changes: FlowChange...) async throws -> String? {
+        try await refusal(of: FlowBatch(changes: changes))
+    }
+
+    /// The values of some columns, a row an array, each as text: for what no read of the store returns.
+    func rows(_ sql: String) async throws -> [[String]] {
+        try await flows.pool.read { connection in
+            try Row.fetchAll(connection, sql: sql).map { row in row.databaseValues.map(Self.text) }
+        }
+    }
+
+    /// Everything the flow tables hold, by table: what a refused batch must leave as it was.
+    func contents() async throws -> [String: [[String]]] {
+        var contents: [String: [[String]]] = [:]
+        for table in FlowRows.tables {
+            contents[table] = try await rows("SELECT * FROM \(table)")
+        }
+        return contents
+    }
+
+    private static func text(_ value: DatabaseValue) -> String {
+        switch value.storage {
+        case .null: "NULL"
+        case let .int64(number): "\(number)"
+        case let .double(number): "\(number - (abs(number) > 1_000_000_000 ? FlowRows.start : 0))"
+        case let .string(text): text
+        case let .blob(data): data.map { String(format: "%02x", $0) }.joined()
+        }
+    }
+}

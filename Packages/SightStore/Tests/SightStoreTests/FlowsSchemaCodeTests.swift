@@ -7,8 +7,8 @@ import Testing
 
 /// Every code a CHECK of `flows-1` allows, pinned against literal lists: the codes `SightFlows` gives each enumeration
 /// (`FlowCoded`, `UnknownCode`, `ActorKind`, `ActorKey.Kind`, `JoinFlags`, `NameSourceMask`, `FlowStream`,
-/// `CoverageState`, `FlowTool`, `FlowAccount`, `DestinationKey.Kind`), written out here because this package does not
-/// import `SightFlows`. The store's writes compare these lists with `SightFlows`' own values.
+/// `CoverageState`, `FlowTool`, `FlowAccount`, `DestinationKey.Kind`), written out here because a released migration
+/// never changes and `SightFlows` may. `FlowCodeAgreementTests` compares these lists with `SightFlows`' own values.
 struct FlowsSchemaCodeTests {
     static let flag = [0, 1]
     static let reason = [1, 2, 3]

@@ -57,7 +57,10 @@ struct FlowsSchemaIndexTests {
             trees.map { ($0["rootpage"] as Int, $0["tbl_name"] as String) },
             uniquingKeysWith: { first, _ in first }
         )
-        let program = try Row.fetchAll(connection, sql: "EXPLAIN " + sql)
+        let explained = try connection.makeStatement(sql: "EXPLAIN " + sql)
+        // The program is the same whatever the arguments, so a statement that takes some is explained with none bound.
+        explained.setUncheckedArguments([])
+        let program = try Row.fetchAll(explained)
         let opcode = { (row: Row) in row["opcode"] as String }
         let rewound = Set(program.filter { ["Rewind", "Last"].contains(opcode($0)) }.map { $0["p1"] as Int })
         let opened = program.filter { opcode($0) == "OpenRead" && rewound.contains($0["p1"] as Int) }
