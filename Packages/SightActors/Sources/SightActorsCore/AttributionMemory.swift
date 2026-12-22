@@ -97,9 +97,9 @@ public struct AttributionMemory: Sendable {
         /// The first of the sessions this process was root of whose chains are kept for it. The others follow
         /// through `HeldChain.nextOfRoot`.
         var rootOf: SessionRoot?
-        /// Whether the memory may already have lost sessions when it first remembered the process: the process may
-        /// have been in a session the memory dropped.
-        var rememberedAfterLoss: Bool
+        /// Whether, when it first remembered the process, a session may already have been missed above it, or above the
+        /// process it joined through (`isInDoubt(_:in:)`).
+        var joinedInDoubt: Bool
     }
 
     /// A session's chain, how many remembered processes are in that session, and whether it is kept for its
@@ -225,8 +225,15 @@ public struct AttributionMemory: Sendable {
     /// `chain` is kept for the session only if the memory holds none for it yet: a session keeps the chain it
     /// was first remembered with. When the process is the session's root, the chain is kept for it as long as
     /// the process is remembered, wherever it goes. `reach` is what the walk that found the session shows above the
-    /// process (`mayHaveLostSessions(above:)`); `nil`, the default, shows nothing.
-    mutating func remember(_ root: SessionRoot, chain: SessionChain, for key: ProcessKey, above reach: Int64? = nil) {
+    /// process (`mayHaveLostSessions(above:)`); `nil`, the default, shows nothing. `inDoubt` says that the process it
+    /// joined through is in doubt in the session itself.
+    mutating func remember(
+        _ root: SessionRoot,
+        chain: SessionChain,
+        for key: ProcessKey,
+        above reach: Int64? = nil,
+        inDoubt: Bool = false
+    ) {
         if let slot = slotOf[key] {
             if slots[slot].root != root {
                 let left = slots[slot].root
@@ -238,18 +245,18 @@ public struct AttributionMemory: Sendable {
             return
         }
         // Read before any drop this entry causes: only a loss before the process was first remembered counts.
-        let afterLoss = mayHaveLostSessions(above: reach)
+        let inDoubt = inDoubt || mayHaveLostSessions(above: reach)
         let slot: Int
         if slots.count < capacity {
             slot = slots.count
-            slots.append(Slot(key: key, root: root, older: Self.none, newer: Self.none, rememberedAfterLoss: afterLoss))
+            slots.append(Slot(key: key, root: root, older: Self.none, newer: Self.none, joinedInDoubt: inDoubt))
         } else {
             slot = oldest
             unlink(slot)
             slotOf[slots[slot].key] = nil
             releaseKeptForRoot(slot)
             release(slots[slot].root)
-            slots[slot] = Slot(key: key, root: root, older: Self.none, newer: Self.none, rememberedAfterLoss: afterLoss)
+            slots[slot] = Slot(key: key, root: root, older: Self.none, newer: Self.none, joinedInDoubt: inDoubt)
             evictions += 1
         }
         hold(root, chain: chain, keptBy: root.process == key ? slot : nil)
@@ -285,23 +292,6 @@ extension AttributionMemory {
     /// Notes the latest start among the processes a walk read, the ones a registry file was applied to.
     mutating func noteRead(_ walk: Walk) {
         latestStartRead = max(latestStartRead, walk.latest)
-    }
-
-    /// The chain of the session remembered for a process, as that process's answer gives it.
-    ///
-    /// A process is first remembered in another process's session only when it joined that session with nothing
-    /// remembered for it. If the memory may already have lost sessions then, the process may have been in one it
-    /// dropped, so while the process is in that session, the chain says it may be incomplete. A session the process
-    /// is root of has a chain of its own.
-    func chain(of session: SessionRoot, rememberedFor process: ProcessKey) -> SessionChain {
-        var held = chain(of: session) ?? .notKnown
-        // No entry is marked until the memory may have lost sessions, so until then the lookup is skipped.
-        if session.process != process, mayHaveLostSessions, let slot = slotOf[process],
-           slots[slot].rememberedAfterLoss
-        {
-            held.isComplete = false
-        }
-        return held
     }
 
     /// A moment in whole microseconds since 1970, rounded up. A moment that is not a number counts as the latest

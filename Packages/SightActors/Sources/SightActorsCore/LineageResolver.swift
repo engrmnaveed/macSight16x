@@ -136,7 +136,23 @@ struct Place {
 struct FoundSession {
     var root: SessionRoot
     var link: AttributionLink
+    /// The session's chain as this process's answer gives it: with the process's own doubt.
     var chain: SessionChain
+    /// Whether the process itself is in doubt in the session (`AttributionMemory.isInDoubt(_:in:)`), which every
+    /// process that joins through it takes too. Never for the session's root.
+    var isInDoubt = false
+}
+
+extension FoundSession {
+    /// The session remembered for a process, with the process's own doubt.
+    init(kept: SessionRoot, for process: ProcessKey, link: AttributionLink, memory: AttributionMemory) {
+        self.init(
+            root: kept,
+            link: link,
+            chain: memory.chain(of: kept, rememberedFor: process),
+            isInDoubt: memory.isInDoubt(process, in: kept)
+        )
+    }
 }
 
 /// A responsible process the resolver may follow, and the links left to walk up from it.
@@ -187,7 +203,7 @@ extension LineageResolver {
                 continue
             }
             if let kept = memory.recall(parent) {
-                walk.seed = kept
+                walk.seed = (parent, kept)
                 walk.end = .remembered
             } else {
                 walk.end = .parentGone
@@ -206,8 +222,9 @@ extension LineageResolver {
     func settle(_ walk: Walk, memory: inout AttributionMemory) -> FoundSession? {
         let writes = walk.end != .depthLimit
         let reach = walk.reach
+        // A parent gone from the table brings its own doubt, as one still in it does.
         var above = walk.seed
-            .map { FoundSession(root: $0, link: .remembered, chain: memory.chain(of: $0) ?? .notKnown) }
+            .map { FoundSession(kept: $0.session, for: $0.process, link: .remembered, memory: memory) }
         var index = walk.anchor ?? walk.count - 1
         while index >= 0 {
             let key = walk.keys[index]
@@ -220,7 +237,7 @@ extension LineageResolver {
                 memory: memory
             )
             if writes, let here {
-                memory.remember(here.root, chain: here.chain, for: key, above: reach)
+                memory.remember(here.root, chain: here.chain, for: key, above: reach, inDoubt: here.isInDoubt)
             }
             above = here
             index -= 1
@@ -241,7 +258,7 @@ extension LineageResolver {
     /// `AttributionMemory.mayHaveLostSessions(above:)`), a chain built afresh lists what is left and says it may be
     /// incomplete; and a process that joins its parent's session with nothing remembered for it may have been in a
     /// session the memory dropped, or one a registry file used before missed, so its chain says so too, for as long as
-    /// it stays there.
+    /// it stays there; and so does the chain of whatever joins or starts through it.
     ///
     /// A session its owner marked ended takes no new agent process: a process that would join it by running its agent,
     /// or keep it while it runs the agent and is not its root, starts a session of its own, whose chain keeps the
@@ -258,17 +275,19 @@ extension LineageResolver {
         let kept = place.kept
         let reachedLaunchd = walkEnd == .launchd
         func keeping(_ kept: SessionRoot, _ link: AttributionLink) -> FoundSession {
-            FoundSession(root: kept, link: link, chain: memory.chain(of: kept, rememberedFor: key))
+            FoundSession(kept: kept, for: key, link: link, memory: memory)
         }
         // A process joins its parent's session only when nothing is remembered for it.
         func joining(_ above: FoundSession) -> FoundSession {
-            var chain = above.chain
-            if memory.mayHaveLostSessions(above: reach) {
-                // It may have been in a session the memory dropped, or one a file used before missed, which the
-                // parent's session need not lie in.
-                chain.isComplete = false
+            var here = above
+            here.link = above.link.oneFurther
+            // It may have been in a session the memory dropped, or one a file used before missed, which the parent's
+            // session need not lie in; and so may the parent when it joined, also if the walk no longer shows why.
+            here.isInDoubt = above.isInDoubt || memory.mayHaveLostSessions(above: reach)
+            if here.isInDoubt {
+                here.chain.isComplete = false
             }
-            return FoundSession(root: above.root, link: above.link.oneFurther, chain: chain)
+            return here
         }
 
         if let match = place.match {
@@ -289,8 +308,9 @@ extension LineageResolver {
                 // The same session seen again, for example after its root replaced its program and came back.
                 held
             } else if let kept {
-                // The session the process was in stays in the chain, even when the process is its root.
-                .startedInside(kept, chain: memory.chain(of: kept) ?? .notKnown, root: root)
+                // The session the process was in stays in the chain, even when the process is its root, and so does the
+                // doubt the process was in there.
+                .startedInside(kept, chain: memory.chain(of: kept, rememberedFor: key), root: root)
             } else if let above {
                 .startedInside(above.root, chain: above.chain, root: root)
             } else {
