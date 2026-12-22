@@ -261,7 +261,7 @@ struct SystemReadings {
     }
 
     /// A metric's reading now, when there is one that stands for now: recent, and no gap started since.
-    private static func current(_ metric: VitalMetric, at now: Date) -> Double? {
+    static func current(_ metric: VitalMetric, at now: Date) -> Double? {
         guard case let .value(value) = metric.state(at: now) else { return nil }
         return value
     }
@@ -275,7 +275,7 @@ struct SystemReadings {
     }
 
     /// A size in whole bytes, when there is one that can be right.
-    private static func bytes(_ value: Double?) -> Observed<Int64> {
+    static func bytes(_ value: Double?) -> Observed<Int64> {
         guard let value, value.isFinite, value >= 0, value < Double(Int64.max) else { return .unknown(.notReported) }
         return .known(Int64(value))
     }

@@ -100,10 +100,13 @@ struct WindowEntryTests {
 
     // MARK: The dropdowns
 
-    /// The CPU dropdown opens B17 and the memory dropdown B16 (the plan's §1).
+    /// The CPU dropdown opens B17, the only metric with a page of its own; the others open the overview, B16.
     @Test func `each dropdown names the page its Open System opens`() {
         #expect(MetricDropdown.cpu(DropdownSamples.cpu).systemEntry == .system(.cpu))
         #expect(MetricDropdown.memory(DropdownSamples.memory).systemEntry == .system(.overview))
+        #expect(MetricDropdown.network(NetworkDropdownSamples.network).systemEntry == .system(.overview))
+        #expect(MetricDropdown.disk(DiskDropdownSamples.disk).systemEntry == .system(.overview))
+        #expect(MetricDropdown.battery(BatteryDropdownSamples.battery).systemEntry == .system(.overview))
     }
 
     // MARK: Words

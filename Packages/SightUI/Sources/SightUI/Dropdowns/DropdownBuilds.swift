@@ -30,6 +30,14 @@ final class DropdownBuilds {
         case partsBar
         /// A7b: app, wired and compressed memory and swap, in their two rows.
         case parts
+        /// A7c: the Mac's own address.
+        case privateAddress
+        /// A7d: the volumes, one build for each row.
+        case volumes
+        /// A7d: read and write now.
+        case rates
+        /// A7e: the time, the maximum capacity and the condition.
+        case batteryRows
         /// The top users and what the list covers.
         case topUsers
     }

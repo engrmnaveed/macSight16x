@@ -10,12 +10,17 @@ import SwiftUI
 /// draws today's totals, the network's name, how the Mac is connected, the public address and the top users by data;
 /// each needs a source no documented interface gives yet, so each is left out, with no placeholder and no empty row
 /// (`docs/engineering/views.md` §6.6).
+///
+/// Glance gives it a new model each second. As in the other dropdowns, each part is built again only when what it
+/// shows changes (views.md §6.10): the header when its words do, the chart when a pixel column does, the address when
+/// it does; the sentence never.
 public struct NetworkDropdownView: View {
     private let model: NetworkDropdown
     private let onBack: (@MainActor () -> Void)?
     private let onOpenSystem: (@MainActor () -> Void)?
 
     @Environment(\.sightFormatter) private var formatter
+    @Environment(\.dropdownBuilds) private var builds
 
     /// Makes the dropdown.
     ///
@@ -34,7 +39,8 @@ public struct NetworkDropdownView: View {
     }
 
     public var body: some View {
-        DropdownScaffold(
+        builds?.count(.dropdown)
+        return DropdownScaffold(
             title: VitalsText.network,
             detail: model.detail(),
             rates: model.rates(formatter),
@@ -54,6 +60,7 @@ public struct NetworkDropdownView: View {
                 .frameProbe("chart")
                 HairlineDivider()
                 PrivateAddressRow(state: model.privateAddress)
+                    .equatable()
                     .frameProbe("privateAddress")
                 HairlineDivider()
                 Text(verbatim: NetworkDropdownText.noUsers)
@@ -74,11 +81,18 @@ public struct NetworkDropdownView: View {
 /// `ink-2`, and each address in `data-small`, `ink`, right-aligned, one over the next. Before the facts are read it has
 /// a block in the address's place, where they cannot be read "Unavailable", and where they were read and hold none
 /// "None": unknown is never "None". An address too long to sit beside its label goes under it.
-private struct PrivateAddressRow: View {
+private struct PrivateAddressRow: View, Equatable {
     let state: NetworkDropdown.PrivateAddress
 
+    @Environment(\.dropdownBuilds) private var builds
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.state == rhs.state
+    }
+
     var body: some View {
-        ViewThatFits(in: .horizontal) {
+        builds?.count(.privateAddress)
+        return ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: SightSpacing.space3) {
                 label
                 Spacer(minLength: 0)

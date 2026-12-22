@@ -8,10 +8,10 @@ import SightUI
 import SightVitals
 import Testing
 
-/// The CPU and memory dropdowns in demo mode through the app's own wiring (docs/engineering/views.md §6.7): at the
-/// sample day's 10:02 they read A7a's and A7b's figures (the copy guide's §8, "Vitals in detail"), their charts draw
-/// the sample hour, their top users are the sample day's, and demo mode reads nothing of this Mac: the live source
-/// factory, the process factory and the store are called 0 times.
+/// The dropdowns in demo mode through the app's own wiring (docs/engineering/views.md §6.7): at the sample day's 10:02
+/// they read their frames' figures (the copy guide's §8, "Vitals in detail"), their charts draw the sample hour, their
+/// top users are the sample day's, and demo mode reads nothing of this Mac: the live source factory, the process
+/// factory and the store are called 0 times. The network, the disk and the battery are in this suite's extension.
 @MainActor
 struct DropdownDemoTests {
     static let gibibyte = 1_073_741_824.0

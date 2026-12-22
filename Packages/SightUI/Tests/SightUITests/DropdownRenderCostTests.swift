@@ -17,9 +17,9 @@ import Testing
 ///
 /// Two measures, each with the CPU time of the process counted:
 ///
-/// - **Whole renders.** The CPU and memory dropdowns rendered whole into a new image at 2× many times over, each from a
-///   model one second later: from the samples, whose lines hold a reading every five seconds, and with lines of a
-///   reading every second, as the sampler's hour gives them in the app. Everything is laid out and drawn each time.
+/// - **Whole renders.** Each dropdown rendered whole into a new image at 2× many times over, each from a model one
+///   second later: from the samples, whose lines hold a reading every five seconds, and with lines of a reading every
+///   second, as the sampler's hour gives them in the app. Everything is laid out and drawn each time.
 /// - **Updates.** The live models (`LiveDropdown`: every value moving each second, a pass every two seconds) given one
 ///   a second to one renderer, which keeps its views as a window does, so only the parts whose inputs changed are
 ///   built again; and, to set against it, the same model given again and again, which builds nothing and still draws
@@ -146,6 +146,9 @@ struct DropdownRenderCostTests {
         let kinds: [(String, (Int) -> MetricDropdown)] = [
             ("CPU", { .cpu(Self.cpu(after: $0, dense: dense)) }),
             ("memory", { .memory(Self.memory(after: $0, dense: dense)) }),
+            ("network", { .network(Self.network(after: $0, dense: dense)) }),
+            ("disk", { .disk(Self.disk(after: $0, dense: dense)) }),
+            ("battery", { .battery(Self.battery(after: $0)) }),
         ]
         for (name, model) in kinds {
             // The models are made before the clock starts: only drawing is timed.
@@ -171,19 +174,34 @@ struct DropdownRenderCostTests {
     }
 
     /// The live models of a dropdown, as views in an arrangement.
-    static func live(_ name: String, _ arrangement: Arrangement) -> (Int) -> AnyView {
+    static func live(_ kind: GlanceVitalsTile.Kind, _ arrangement: Arrangement) -> (Int) -> AnyView {
         let open = arrangement == .glanceRowOpen
         return { second in
-            if name == "CPU" {
+            switch kind {
+            case .cpu:
                 AnyView(CPUDropdownView(
                     LiveDropdown.cpu(at: second),
                     open: open ? DropdownSamples.cpuOpen : [],
                     onBack: {}
                 ))
-            } else {
+            case .memory:
                 AnyView(MemoryDropdownView(
                     LiveDropdown.memory(at: second),
                     open: open ? DropdownSamples.memoryOpen : [],
+                    onBack: {}
+                ))
+            case .network:
+                AnyView(NetworkDropdownView(LiveDropdown.network(at: second), onBack: {}))
+            case .disk:
+                AnyView(DiskDropdownView(
+                    LiveDropdown.disk(at: second),
+                    open: open ? DiskDropdownSamples.diskOpen : [],
+                    onBack: {}
+                ))
+            case .battery:
+                AnyView(BatteryDropdownView(
+                    LiveDropdown.battery(at: second),
+                    open: open ? BatteryDropdownSamples.open : [],
                     onBack: {}
                 ))
             }
@@ -207,9 +225,10 @@ struct DropdownRenderCostTests {
     /// Glance's arrangement the middle's drawing is not in the figure: only its building and laying out are.
     @Test(arguments: Arrangement.allCases)
     func `a dropdown updated once a second, measured`(arrangement: Arrangement) throws {
-        for name in ["CPU", "memory"] {
+        for kind in GlanceVitalsTile.Kind.allCases {
+            let name = kind.label
             // Ten seconds to settle, then the timed ones; the models are made before the clock starts.
-            let views = (0 ..< Self.renders + 10).map(Self.live(name, arrangement))
+            let views = (0 ..< Self.renders + 10).map(Self.live(kind, arrangement))
             let builds = DropdownBuilds()
             let renderer = ImageRenderer(content: Self.framed(views[0], arrangement, builds: builds))
             renderer.scale = 2
@@ -266,5 +285,48 @@ struct DropdownRenderCostTests {
                 name, Self.build, Self.renders, time.cpu, time.wall, time.longest
             ))
         }
+    }
+}
+
+// MARK: - The network, disk and battery samples, moved on
+
+extension DropdownRenderCostTests {
+    /// A7c with its moment moved on by some seconds.
+    static func network(after seconds: Int, dense: Bool) -> NetworkDropdown {
+        let base = NetworkDropdownSamples.network
+        return NetworkDropdown(
+            received: dense ? everySecond(base.received) : base.received,
+            sent: dense ? everySecond(base.sent) : base.sent,
+            isOffline: base.isOffline,
+            ports: base.ports,
+            now: base.now.addingTimeInterval(Double(seconds % 30) / 10)
+        )
+    }
+
+    /// A7d with its moment moved on by some seconds.
+    static func disk(after seconds: Int, dense: Bool) -> DiskDropdown {
+        let base = DiskDropdownSamples.disk
+        return DiskDropdown(
+            read: dense ? everySecond(base.read) : base.read,
+            write: dense ? everySecond(base.write) : base.write,
+            volumes: base.volumes,
+            topUsers: base.topUsers,
+            now: base.now.addingTimeInterval(Double(seconds % 30) / 10)
+        )
+    }
+
+    /// A7e with its moment moved on by some seconds. Its line holds a reading every five seconds either way: the
+    /// battery is never read more often.
+    static func battery(after seconds: Int) -> BatteryDropdown {
+        let base = BatteryDropdownSamples.battery
+        return BatteryDropdown(
+            charge: base.charge,
+            state: base.state,
+            timeToEmpty: .known(BatteryDropdownSamples.timeToEmpty),
+            maximumCapacity: base.maximumCapacity,
+            condition: base.condition,
+            topUsers: base.topUsers,
+            now: base.now.addingTimeInterval(Double(seconds % 30) / 10)
+        )
     }
 }

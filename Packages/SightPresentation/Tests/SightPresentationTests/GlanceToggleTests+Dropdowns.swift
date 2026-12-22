@@ -23,7 +23,10 @@ extension GlanceToggleTests {
         return (toggle.isOpen, toggle.dropdown)
     }
 
-    @Test(arguments: [(GlanceVitalsTile.Kind.cpu, DropdownKind.cpu), (.memory, .memory)])
+    @Test(arguments: [
+        (GlanceVitalsTile.Kind.cpu, DropdownKind.cpu), (.memory, .memory), (.network, .network), (.disk, .disk),
+        (.battery, .battery),
+    ])
     func `a tile opens its dropdown, and Escape goes back before it closes Glance`(
         tile: GlanceVitalsTile.Kind,
         kind: DropdownKind
@@ -46,20 +49,15 @@ extension GlanceToggleTests {
         #expect(twice == [.open, .show(.memory), .back, nil])
     }
 
-    /// The network, battery and disk tiles have no dropdown to open yet (P3), so pressing one, were it a button, does
-    /// nothing.
-    @Test(arguments: [GlanceVitalsTile.Kind.network, .battery, .disk])
-    func `a tile with no dropdown opens nothing`(tile: GlanceVitalsTile.Kind) {
-        #expect(Self.changes([.itemClicked, .tilePressed(tile), .escape]) == [.open, nil, .close])
-    }
-
-    /// The tiles that are buttons are the tiles that open something, and no other.
-    @Test func `the tiles that open a dropdown are the CPU's and the memory's`() {
-        #expect(DropdownKind.tiles == [.cpu, .memory])
+    /// The tiles that are buttons are the tiles that open something, and no other: every tile a strip can hold today,
+    /// each its own dropdown, and every dropdown has its tile.
+    @Test func `every tile opens a dropdown of its own`() {
+        #expect(DropdownKind.tiles == Set(GlanceVitalsTile.Kind.allCases))
         for tile in GlanceVitalsTile.Kind.allCases {
             let opens = Self.changes([.itemClicked, .tilePressed(tile)]).last != .some(nil)
             #expect(opens == DropdownKind.tiles.contains(tile), "\(tile)")
         }
+        #expect(Set(GlanceVitalsTile.Kind.allCases.compactMap(DropdownKind.init(tile:))) == Set(DropdownKind.allCases))
     }
 
     @Test func `a tile pressed while Glance is closed opens nothing`() {

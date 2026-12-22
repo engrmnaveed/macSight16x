@@ -10,7 +10,7 @@ import Testing
 @MainActor
 struct GlanceViewTests {
     static let actions = GlanceActions(
-        tiles: [.cpu, .memory],
+        tiles: Set(GlanceVitalsTile.Kind.allCases),
         onSelectTile: { _ in },
         onBack: {},
         onOpenWindow: { _ in }
@@ -27,6 +27,9 @@ struct GlanceViewTests {
     static let strip = GlanceContent.strip(GlanceSamples.firstRun)
     static let cpu = GlanceContent.dropdown(.cpu(DropdownSamples.cpu))
     static let memory = GlanceContent.dropdown(.memory(DropdownSamples.memory))
+    static let network = GlanceContent.dropdown(.network(NetworkDropdownSamples.network))
+    static let disk = GlanceContent.dropdown(.disk(DiskDropdownSamples.disk))
+    static let battery = GlanceContent.dropdown(.battery(BatteryDropdownSamples.battery))
 
     // MARK: Its size, state by state
 
@@ -34,14 +37,45 @@ struct GlanceViewTests {
         #expect(GlanceWindow.maximumHeight == 640)
     }
 
-    /// The strip's 190; a dropdown with every row closed, its own height: the content's (CPU 557, memory 518), the
-    /// footer's 45 with its line, and the rim's 12.
+    /// The strip's 190; a dropdown with every row closed, its own height: the content's (CPU 557, memory 518, network
+    /// 243, disk with two volumes 504, battery with every row 491), the footer's 45 with its line, and the rim's 12.
     @Test(arguments: [ColorScheme.light, .dark])
     func `the panel takes the strip's height, then the dropdown's`(scheme: ColorScheme) {
         let size = { GlanceChromeTests.size(of: Self.glance($0), scheme: scheme) }
         #expect(size(Self.strip) == CGSize(width: 360, height: GlanceChromeTests.inAppHeight))
         #expect(size(Self.cpu) == CGSize(width: 360, height: 557 + 45 + 12))
         #expect(size(Self.memory) == CGSize(width: 360, height: 518 + 45 + 12))
+        #expect(size(Self.network) == CGSize(width: 360, height: 243 + 45 + 12))
+        #expect(size(Self.disk) == CGSize(width: 360, height: 504 + 45 + 12))
+        #expect(size(Self.battery) == CGSize(width: 360, height: 491 + 45 + 12))
+    }
+
+    /// With less to show a dropdown is shorter: one volume, or a battery that publishes no condition, as the demo's, or
+    /// no maximum capacity either.
+    @Test func `a dropdown with fewer rows takes less height`() {
+        let size = { GlanceChromeTests.size(of: Self.glance(.dropdown($0)), scheme: .dark) }
+        let disk = DiskDropdownSamples.disk
+        let oneVolume = DiskDropdown(
+            read: disk.read,
+            write: disk.write,
+            volumes: .known([DiskDropdownSamples.macintoshHD]),
+            topUsers: disk.topUsers,
+            now: disk.now
+        )
+        let battery = BatteryDropdownSamples.battery
+        let withCapacity = { (capacity: VitalMetric?) in
+            BatteryDropdown(
+                charge: battery.charge,
+                state: battery.state,
+                timeToEmpty: .known(BatteryDropdownSamples.timeToEmpty),
+                maximumCapacity: capacity,
+                topUsers: battery.topUsers,
+                now: battery.now
+            )
+        }
+        #expect(size(.disk(oneVolume)) == CGSize(width: 360, height: 512))
+        #expect(size(.battery(withCapacity(battery.maximumCapacity))) == CGSize(width: 360, height: 520))
+        #expect(size(.battery(withCapacity(nil))) == CGSize(width: 360, height: 492))
     }
 
     /// On a display with less room Glance stops at its limit, rim included, and its header and footer are inside it.
@@ -73,7 +107,7 @@ struct GlanceViewTests {
         let strip = GlanceChromeTests.rects(of: Self.glance(Self.strip), scheme: .light)
         #expect(strip["strip"] != nil && strip["footer.openApp"] != nil)
         #expect(strip["header.back"] == nil && strip["footer.openSystem"] == nil)
-        for content in [Self.cpu, Self.memory] {
+        for content in [Self.cpu, Self.memory, Self.network, Self.disk, Self.battery] {
             let rects = GlanceChromeTests.rects(of: Self.glance(content), scheme: .light)
             #expect(rects["strip"] == nil && rects["footer.openApp"] == nil)
             expectRect(rects, "header.back", left: 6 + 8, top: 6 + 14, width: 28, height: 28)
@@ -83,7 +117,7 @@ struct GlanceViewTests {
 
     @Test func `with no window to open neither has a footer`() {
         let actions = GlanceActions(tiles: [], onSelectTile: { _ in }, onBack: {}, onOpenWindow: nil)
-        for content in [Self.strip, Self.cpu, Self.memory] {
+        for content in [Self.strip, Self.cpu, Self.memory, Self.network, Self.disk, Self.battery] {
             let rects = GlanceChromeTests.rects(of: Self.glance(content, actions: actions), scheme: .light)
             #expect(rects["footer"] == nil)
         }
@@ -109,12 +143,15 @@ struct GlanceViewTests {
 
     /// Nothing in Glance depends on the time, an animation, the pointer or a load that ends later, with the strip or a
     /// dropdown in it. A dropdown is drawn whole: a region that scrolls does not render into an image.
-    @Test(arguments: ["strip", "cpu", "memory"], [ColorScheme.light, .dark])
+    @Test(arguments: ["strip", "cpu", "memory", "network", "disk", "battery"], [ColorScheme.light, .dark])
     func `drawing Glance twice gives the same pixels`(name: String, scheme: ColorScheme) throws {
         let content = switch name {
         case "strip": Self.strip
         case "cpu": Self.cpu
-        default: Self.memory
+        case "memory": Self.memory
+        case "network": Self.network
+        case "disk": Self.disk
+        default: Self.battery
         }
         let draw = {
             try ReferenceImages.image(

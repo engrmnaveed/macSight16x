@@ -10,8 +10,8 @@ import Testing
 /// Measures Glance's dropdowns against NFR-1, as the app runs them: the live wiring's sampler with its seven sources,
 /// the meter's feed with a counting display, and Glance's feed building the route shown once a second, with the
 /// per-process sampler running while Glance is open. One run with Glance closed (the meter alone), one on the strip,
-/// one on the CPU dropdown and one on the memory dropdown. It reads this Mac's vitals and records only costs, counts
-/// and times. It runs only when asked for, in a release build:
+/// and one on each dropdown. It reads this Mac's vitals and records only costs, counts and times. It runs only when
+/// asked for, in a release build:
 ///
 ///     SIGHT_MEASURE=dropdown swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightPresentation --filter DropdownCostTests
@@ -29,17 +29,20 @@ struct DropdownCostTests {
         let seconds = DropdownCostRun.seconds
         let closed = try await DropdownCostRun.measure(seconds: seconds, route: nil)
         let strip = try await DropdownCostRun.measure(seconds: seconds, route: .strip)
-        let cpu = try await DropdownCostRun.measure(seconds: seconds, route: .dropdown(.cpu))
-        let memory = try await DropdownCostRun.measure(seconds: seconds, route: .dropdown(.memory))
+        var dropdowns: [(kind: DropdownKind, result: DropdownCostRun.Result)] = []
+        for kind in DropdownKind.allCases {
+            try await dropdowns.append((kind, DropdownCostRun.measure(seconds: seconds, route: .dropdown(kind))))
+        }
         print("Dropdown cost: seven live sources, the meter's watched, the per-process stand-in; \(seconds) s per run")
         print("| Run | Share of one core | Interrupt wakeups per second | Models built per minute |"
             + " Models published per minute | Build time, mean | Build time, 99th percentile | Build time, longest |")
         print("|---|---|---|---|---|---|---|---|")
         print(closed.row("Glance closed (the meter alone)"))
         print(strip.row("Glance open on the strip"))
-        print(cpu.row("Glance open on the CPU dropdown"))
-        print(memory.row("Glance open on the memory dropdown"))
-        #expect(cpu.coreShare > 0)
+        for (kind, result) in dropdowns {
+            print(result.row("Glance open on the \(kind.rawValue) dropdown"))
+            #expect(result.coreShare > 0)
+        }
     }
 
     /// The feed's own work, timed without the live sampler: an hour of one-second readings in a scripted provider, a

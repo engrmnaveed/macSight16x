@@ -14,9 +14,14 @@ struct DropdownModelTests {
     private nonisolated static let gigabyte = 1_073_741_824.0
 
     @Test func `the samples survive coding unchanged`() throws {
-        for dropdown in [MetricDropdown.cpu(DropdownSamples.cpu), .cpu(DropdownSamples.cpuStates)]
-            + [.memory(DropdownSamples.memory), .memory(DropdownSamples.memoryStates)]
-        {
+        let samples: [MetricDropdown] = [
+            .cpu(DropdownSamples.cpu), .cpu(DropdownSamples.cpuStates),
+            .memory(DropdownSamples.memory), .memory(DropdownSamples.memoryStates),
+            .network(NetworkDropdownSamples.network), .network(NetworkDropdownSamples.states),
+            .disk(DiskDropdownSamples.disk), .disk(DiskDropdownSamples.diskStates),
+            .battery(BatteryDropdownSamples.battery), .battery(BatteryDropdownSamples.states),
+        ]
+        for dropdown in samples {
             let decoded = try JSONDecoder().decode(MetricDropdown.self, from: JSONEncoder().encode(dropdown))
             #expect(decoded == dropdown)
         }

@@ -43,12 +43,12 @@ public enum WindowEntry: Sendable, Hashable {
 }
 
 public extension MetricDropdown {
-    /// What its "Open System" does: the CPU dropdown opens the CPU detail (B17), the memory dropdown System's
-    /// overview (B16).
+    /// What its "Open System" does: the CPU dropdown opens the CPU detail (B17), the others System's overview (B16),
+    /// which has a panel for each of their metrics and no page of its own for any.
     var systemEntry: WindowEntry {
         switch self {
         case .cpu: .system(.cpu)
-        case .memory: .system(.overview)
+        case .memory, .network, .disk, .battery: .system(.overview)
         }
     }
 }

@@ -9,7 +9,8 @@ import Testing
 
 /// The top users of a dropdown from one pass (docs/engineering/views.md §6.7): five rows, an app's four largest
 /// processes and how many more, the counts of what could not be ranked or read, whose processes, and for CPU alone
-/// what no listed process accounts for; the lists' age rule.
+/// what no listed process accounts for; what each dropdown ranks by, and the network, which has no list; the lists'
+/// age rule.
 @MainActor
 struct DropdownProcessListTests {
     static let now = History.base
@@ -70,6 +71,45 @@ struct DropdownProcessListTests {
         #expect(memory.measure == .memory)
         #expect(memory.notInList == nil)
         #expect(memory.rows.first?.figure == 100_000_000)
+    }
+
+    /// By disk an app's figure is what it reads and writes together; by power it is the energy the system attributes to
+    /// it, as System's lists rank them. Neither says what no listed process accounts for, and neither waits for the
+    /// core count.
+    @Test func `disk ranks by reads and writes together, and the battery by power`() throws {
+        let app = SystemSnapshots.app("Busy")
+        let pass = Self.pass([
+            [
+                SystemSnapshots.process(5, "one", app: app, cpu: .known(0.1), disk: 300, energy: .known(0.25)),
+                SystemSnapshots.process(6, "two", app: app, cpu: .known(0.1), disk: 500, energy: .known(0.5)),
+            ],
+            [SystemSnapshots.process(7, "alone", app: nil, cpu: .known(0.9), disk: 700, energy: .known(2))],
+            [SystemSnapshots.process(8, "unread", app: nil, cpu: .known(0.9), disk: 1, energy: .unknown(.notReported))],
+        ])
+        let disk = try #require(Self.list(.disk, pass))
+        #expect(disk.measure == .disk)
+        #expect(disk.rows.map { SystemDemoTests.name($0.name) } == ["Busy", "alone", "unread"])
+        #expect(disk.rows.map(\.figure) == [1600, 1400, 2])
+        #expect(disk.rows.first?.members.map(\.figure) == [.known(1000), .known(600)])
+        let battery = try #require(Self.list(.battery, pass))
+        #expect(battery.measure == .power)
+        #expect(battery.rows.map { SystemDemoTests.name($0.name) } == ["alone", "Busy"])
+        #expect(battery.rows.map(\.figure) == [2, 0.75])
+        #expect(battery.unranked == 1)
+        for (kind, list) in [(DropdownKind.disk, disk), (.battery, battery)] {
+            #expect(list.notInList == nil)
+            let made = DropdownProcessList.list(kind, pass: pass, cores: .unknown(.notReported), at: Self.now)
+            #expect(made == .known(list))
+        }
+    }
+
+    /// The network has no list to make, whatever the pass holds: it is not covered, not "not read yet".
+    @Test func `the network has no list`() {
+        let pass = SystemSnapshots.calmPass(at: Self.now)
+        for pass in [pass, nil] {
+            let list = DropdownProcessList.list(.network, pass: pass, cores: .known(12), at: Self.now)
+            #expect(list == .unknown(.notCovered))
+        }
     }
 
     @Test func `an app whose figure is not known yet is counted, never ranked as zero`() throws {

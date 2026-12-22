@@ -114,10 +114,9 @@ public struct NetworkDropdown: Sendable, Codable, Hashable {
 
     /// The two rates as the header draws and reads them. A rate is written exactly, never in the tiles' compact form.
     func rates(_ formatter: SightFormatter) -> DropdownRates {
-        let scale = SparklineScale.shared(by: [received, sent], in: window)
-        return DropdownRates(
-            received: VitalReadout(metric: received, window: window, scale: scale, formatter: formatter),
-            sent: VitalReadout(metric: sent, window: window, scale: scale, formatter: formatter)
+        DropdownRates(
+            received: .dropdownValue(received, at: now, formatter: formatter),
+            sent: .dropdownValue(sent, at: now, formatter: formatter)
         )
     }
 

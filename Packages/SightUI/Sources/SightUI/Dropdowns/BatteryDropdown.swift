@@ -241,7 +241,7 @@ public struct BatteryDropdown: Sendable, Codable, Hashable {
 
     /// The header's value: the charge now, or what stands in its place. A charge that cannot be right is "—".
     func chargeReadout(_ formatter: SightFormatter) -> VitalReadout {
-        VitalReadout(metric: charge, window: window, scale: .fraction, formatter: formatter)
+        .dropdownValue(charge, at: now, formatter: formatter)
     }
 
     /// The header's second line: the state's word, then the time where one is valid, "On battery · 5 h 12 min left",
@@ -270,7 +270,7 @@ public struct BatteryDropdown: Sendable, Codable, Hashable {
             rows.append(Row(
                 kind: .maximumCapacity,
                 label: BatteryDropdownText.maximumCapacity,
-                readout: VitalReadout(metric: maximumCapacity, window: window, scale: .fraction, formatter: formatter)
+                readout: .dropdownValue(maximumCapacity, at: now, formatter: formatter)
             ))
         }
         if let condition {

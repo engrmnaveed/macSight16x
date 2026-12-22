@@ -10,6 +10,9 @@ import SwiftUI
 /// has no bar and says why. The frame's health row is left out, since no source gives it (decision #40 d), and so is
 /// its range switch, since the chart shows the last hour (decision #40 b). A row of top users draws no bar: a process's
 /// disk counters are not what the Mac's disk activity counts, so one is not a share of the other (views.md §6.5).
+///
+/// Glance gives it a new model each second. As in the other dropdowns, each part is built again only when what it
+/// shows changes (views.md §6.10): a volume's row when its space does, though the window it is read at moves.
 public struct DiskDropdownView: View {
     private let model: DiskDropdown
     private let onBack: (@MainActor () -> Void)?
@@ -17,6 +20,7 @@ public struct DiskDropdownView: View {
     @State private var open: Set<ProcessList.RowID>
 
     @Environment(\.sightFormatter) private var formatter
+    @Environment(\.dropdownBuilds) private var builds
 
     /// Makes the dropdown.
     ///
@@ -38,7 +42,8 @@ public struct DiskDropdownView: View {
     }
 
     public var body: some View {
-        DropdownScaffold(
+        builds?.count(.dropdown)
+        return DropdownScaffold(
             title: DiskDropdownText.disk,
             detail: model.detail(formatter),
             readout: model.headerReadout(formatter),
@@ -57,7 +62,8 @@ public struct DiskDropdownView: View {
                 VStack(spacing: 0) {
                     volumes
                         .frameProbe("volumes")
-                    rates
+                    DiskRatesRow(rows: model.rateRows(formatter))
+                        .equatable()
                         .frameProbe("rates")
                 }
                 .background(SightColor.surface1)
@@ -87,7 +93,8 @@ public struct DiskDropdownView: View {
                     if index > 0 {
                         HairlineDivider()
                     }
-                    DiskVolumeRow(volume: list[index], window: model.window, index: index)
+                    DiskVolumeRow(volume: list[index], window: model.window, formatter: formatter, index: index)
+                        .equatable()
                         .frameProbe("volume.\(index)")
                 }
             }
@@ -111,12 +118,20 @@ public struct DiskDropdownView: View {
             }
         }
     }
+}
 
-    // MARK: Rates
+/// Read and write now, each beside its legend key, in a row of the breakdown (A7d: the frame's `.tr`).
+private struct DiskRatesRow: View, Equatable {
+    let rows: [DiskRateRow]
 
-    /// Read and write now, each beside its legend key, in a row of the breakdown (A7d: the frame's `.tr`).
-    private var rates: some View {
-        let rows = model.rateRows(formatter)
+    @Environment(\.dropdownBuilds) private var builds
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.rows == rhs.rows
+    }
+
+    var body: some View {
+        builds?.count(.rates)
         return HStack(spacing: SightSpacing.space3) {
             ForEach(rows.indices, id: \.self) { index in
                 rate(rows[index], index: index)
@@ -144,25 +159,43 @@ public struct DiskDropdownView: View {
 /// One volume: its name, "external" when it is not inside the Mac, its free space beside its size, and a bar of the
 /// share that is used (A7d: `.tr` with a `.hbar.tall`). Where the space is not known, its state stands in the line's
 /// place and there is no bar. One VoiceOver element, which says what is drawn.
-private struct DiskVolumeRow: View {
-    let volume: DiskDropdown.Volume
-    let window: DateInterval
+///
+/// It holds what the volume shows at the end of the window and not the volume or the window, which change with every
+/// model, so two rows that draw and read the same are equal.
+private struct DiskVolumeRow: View, Equatable {
+    let name: Observed<ObservedString>
+    let isExternal: Bool
+    let space: DiskVolumeSpace
+    let spoken: SpokenElement
     let index: Int
 
-    @Environment(\.sightFormatter) private var formatter
+    @Environment(\.dropdownBuilds) private var builds
+
+    init(volume: DiskDropdown.Volume, window: DateInterval, formatter: SightFormatter, index: Int) {
+        name = volume.name
+        isExternal = volume.isExternal
+        space = volume.space(window: window, formatter: formatter)
+        spoken = DiskDropdownSpoken.volume(volume, window: window, formatter: formatter)
+        self.index = index
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.name == rhs.name && lhs.isExternal == rhs.isExternal && lhs.space == rhs.space
+            && lhs.spoken == rhs.spoken && lhs.index == rhs.index
+    }
 
     var body: some View {
-        let space = volume.space(window: window, formatter: formatter)
-        VStack(spacing: SightSpacing.space1) {
+        builds?.count(.volumes)
+        return VStack(spacing: SightSpacing.space1) {
             HStack(alignment: .firstTextBaseline, spacing: SightSpacing.space3) {
                 HStack(alignment: .firstTextBaseline, spacing: SightSpacing.space1) {
-                    name
+                    shownName
                         .sightType(.bodyStrong)
                         .foregroundStyle(SightColor.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .frameProbe("volume.\(index).name")
-                    if volume.isExternal {
+                    if isExternal {
                         Text(verbatim: DiskDropdownText.external)
                             .sightType(.caption)
                             .foregroundStyle(SightColor.ink3)
@@ -172,7 +205,7 @@ private struct DiskVolumeRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                line(space)
+                line
                     .layoutPriority(1)
                     .frameProbe("volume.\(index).line")
             }
@@ -187,14 +220,14 @@ private struct DiskVolumeRow: View {
         .padding(.vertical, SightSpacing.space2)
         .padding(.horizontal, SightSpacing.space3)
         .accessibilityElement(children: .ignore)
-        .spoken(DiskDropdownSpoken.volume(volume, window: window, formatter: formatter))
+        .spoken(spoken)
         .helpTag(space.help)
     }
 
     /// The name as plain text, or the words for one with nothing readable left.
     @ViewBuilder
-    private var name: some View {
-        switch volume.name {
+    private var shownName: some View {
+        switch name {
         case let .known(text): ObservedText(text)
         case .unknown: Text(verbatim: ObservedText.unreadable)
         }
@@ -202,7 +235,7 @@ private struct DiskVolumeRow: View {
 
     /// "412 GB free of 994 GB" in `caption`, `ink-2`; or the state that stands in its place.
     @ViewBuilder
-    private func line(_ space: DiskVolumeSpace) -> some View {
+    private var line: some View {
         if let line = space.line {
             Text(verbatim: line.shown)
                 .sightType(.caption)

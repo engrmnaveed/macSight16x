@@ -46,12 +46,14 @@ import SwiftUI
 
         var body: some View {
             GlanceView(shown, actions: GlanceActions(
-                tiles: [.cpu, .memory],
+                tiles: Set(GlanceVitalsTile.Kind.allCases),
                 onSelectTile: { kind in
                     switch kind {
                     case .cpu: shown = .dropdown(.cpu(DropdownSamples.cpu))
                     case .memory: shown = .dropdown(.memory(DropdownSamples.memory))
-                    case .network, .battery, .disk: break
+                    case .network: shown = .dropdown(.network(NetworkDropdownSamples.network))
+                    case .battery: shown = .dropdown(.battery(BatteryDropdownSamples.battery))
+                    case .disk: shown = .dropdown(.disk(DiskDropdownSamples.disk))
                     }
                 },
                 onBack: { shown = .strip(GlanceSamples.firstRun) },

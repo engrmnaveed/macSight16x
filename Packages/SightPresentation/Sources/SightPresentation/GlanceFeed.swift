@@ -28,8 +28,9 @@ import SightVitals
 ///
 /// **What it claims** (`AttentionBoard`, for Glance): on the strip, the fourth tile's source (the battery, or disk
 /// space on a Mac without one); on a dropdown, that source still, so the strip it goes back to finds it read at its
-/// watched rule, and the dropdown's source and the process list; on closing, nothing. While open it holds the
-/// per-process sampler (`holdProcesses`), so the claim that comes with a dropdown wakes it into a pass with rates.
+/// watched rule, the dropdown's own sources, and the process list where it shows one (every dropdown but the
+/// network's); on closing, nothing. While open it holds the per-process sampler (`holdProcesses`), so the claim that
+/// comes with a dropdown wakes it into a pass with rates.
 ///
 /// "Now" is the provider's clock: the Mac's live, the demo clock in demo mode.
 @MainActor
@@ -232,11 +233,11 @@ public final class GlanceFeed {
         holdProcesses(false)
     }
 
-    /// Shows a metric's dropdown in the strip's place, or in another dropdown's: claims its source and the process
-    /// list at once, keeping the strip's fourth tile's source, builds its first model, then swaps. Returns once
-    /// swapped, or once the route was left meanwhile; called again for a dropdown already asked for, it returns at
-    /// once, though that dropdown's first model may still be being built and the route still the one before. A caller
-    /// follows `route`, not the return.
+    /// Shows a metric's dropdown in the strip's place, or in another dropdown's: claims its sources, and the process
+    /// list where it shows one, at once, keeping the strip's fourth tile's source, builds its first model, then swaps.
+    /// Returns once swapped, or once the route was left meanwhile; called again for a dropdown already asked for, it
+    /// returns at once, though that dropdown's first model may still be being built and the route still the one
+    /// before. A caller follows `route`, not the return.
     public func show(_ kind: DropdownKind) async {
         guard isOpen, target != .dropdown(kind) else { return }
         target = .dropdown(kind)
@@ -324,11 +325,12 @@ extension GlanceFeed {
         }
         let topUsers = await topUsers(kind, at: time)
         guard isOpen, generation == current else { return }
+        let sinceOpened = MeterWatch(isWatched: true, since: openedAt)
         let readings = DropdownReadings(
             provider: provider,
             now: time,
             capabilities: capabilities,
-            watch: watchOf?(kind.source) ?? MeterWatch(isWatched: true, since: openedAt),
+            watches: Dictionary(uniqueKeysWithValues: kind.sources.map { ($0, watchOf?($0) ?? sinceOpened) }),
             tails: lines,
             topUsers: topUsers.list,
             topUsersTime: topUsers.time
@@ -349,10 +351,11 @@ extension GlanceFeed {
     }
 
     /// A dropdown's top users from the latest pass, made again only when the pass, the dropdown or the core count
-    /// changes; not reported when the pass does not stand for now; unavailable with no per-process figures. With a
-    /// list, the time of its pass, which its bars compare at (views.md §6.10).
+    /// changes; not reported when the pass does not stand for now; unavailable with no per-process figures, and for a
+    /// dropdown that lists none, whose pass is not read. With a list, the time of its pass, which its bars compare at
+    /// (views.md §6.10).
     private func topUsers(_ kind: DropdownKind, at time: Date) async -> (list: Observed<ProcessList>, time: Date?) {
-        guard let processes else { return (.unknown(.notCovered), nil) }
+        guard let processes, kind.topUsersMeasure != nil else { return (.unknown(.notCovered), nil) }
         guard let pass = await processes.latest(), DropdownProcessList.standsForNow(pass, at: time) else {
             return (.unknown(.notReported), nil)
         }
@@ -367,7 +370,7 @@ extension GlanceFeed {
             case let .known(facts): facts.logicalCores
             case let .unknown(reason): .unknown(reason)
             }
-        case .memory:
+        case .memory, .network, .disk, .battery:
             .unknown(.notCovered)
         }
         let key = ListKey(pass: pass.time, kind: kind, cores: cores)
