@@ -74,9 +74,11 @@ key         = "actor" | "process" | "pid" | "session" | "host" | "address" | "po
 
 Keys and keywords are read in any ASCII case and printed in lower case. The parser is a recursive descent with one token of lookahead and no backtracking (`FilterParser`).
 
+**A colon standing apart from its key** (`sent :>1MB`, `actor : x`: a word that names a key, separators, then a colon) is in no rule above, so it is refused. It is that key's colon, not the start of a term: the key's word was counted as a term, and the colon is not counted again (§6). A key that does not belong to the subject is reported first, since it comes first. Otherwise the error is the colon's: `looseComparison`, whose range is the colon alone, one character, with nothing before or after it, whatever follows. A colon that starts a word anywhere else (`foo : x`, `:x`) is `notAKeyName`, also at the colon alone; it starts text of its own, so it does count as a term.
+
 ## 4. Keys and values
 
-C is the connections list, P a recording's packets. A key that does not belong to the subject the caller parses for is refused where it is written, and so is `has:` with such a key.
+C is the connections list, P a recording's packets. A key that does not belong to the subject the caller parses for is refused where it is written, and so is `has:` with such a key. That holds too when its colon or its comparison is written apart from it, or `=` stands where the colon goes (`sent > 1MB` or `verdict=held` for packets): the key is refused, never how the rest is written.
 
 | Key | For | Value | Relations |
 |---|---|---|---|
@@ -106,7 +108,7 @@ C is the connections list, P a recording's packets. A key that does not belong t
 
 **Numbers** are ASCII digits; a zero before the others changes nothing in a port or a process number.
 
-**Sizes** are decimal, as macOS shows storage and network sizes: digits, then optionally a dot and one to three digits, then optionally a unit `B`, `KB`, `MB`, `GB` or `TB` in any case (1; 1,000; 10⁶; 10⁹; 10¹²). No unit is bytes. The amount must be a whole number of bytes (`1.5` is refused, `1.5KB` is 1,500), and at most `UInt64.max`. No binary units. The unit follows the number with no space: `sent:>1 MB` would read as a number and a plain word, so it is refused (`unitApart`).
+**Sizes** are decimal, as macOS shows storage and network sizes: digits, then optionally a dot and one to three digits, then optionally a unit `B`, `KB`, `MB`, `GB` or `TB` in any case (1; 1,000; 10⁶; 10⁹; 10¹²). No unit is bytes. The amount must be a whole number of bytes (`1.5` is refused, `1.5KB` is 1,500), and at most `UInt64.max`. No binary units. The unit follows the number with no space: `sent:>1 MB` would read as a number and a plain word, so it is refused (`unitApart`). Only a number as written here is one: dots and digits that are none (`sent:... MB`, `sent:1.2345 KB`) are a value the key cannot read (`badValue`), with a unit after them or not.
 
 **Durations** are digits, then optionally a dot and one to three digits, then a unit `ms`, `s`, `min`, `h` or `d` in any case. The unit is required and follows with no space. The amount is held in whole milliseconds; a fraction of a millisecond is refused.
 
@@ -133,20 +135,22 @@ C is the connections list, P a recording's packets. A key that does not belong t
 | Limit | Value | Checked |
 |---|---|---|
 | Text | 65,536 UTF-8 bytes | first, before the text is read; then the printed form |
-| Terms | 64 | where each term starts, before anything in it is read |
+| Terms | 64 | where each term starts, before anything in it is read; a colon standing apart from its key starts none (§3) |
 | Depth | 16 levels; each `(` and each `not` is one | at each `(` and `not`, before what follows is read |
 | Value | 4,096 UTF-8 bytes after escapes are read (`ObservedString.byteLimit`) | at each scalar of a value |
 | Stars | 16 in one value | at each star |
 
 A copied name of 4,096 one-byte controls, the longest to write (`\u{1F}` is six bytes), is under 25,000 bytes, well within the text limit.
 
-**Time.** For text of n scalars (n ≤ 65,536 once the first check passes; text over the limit costs one check of its length and a read of at most 65,537 bytes to find the position): the lexer reads each scalar a bounded number of times (once to find where a token ends, once to read it, and once more at most when it looks past spaces after a key's colon or after a size or duration's number, one word); the parser takes each token once; each value is read in time linear in its length, at most 4,096 bytes, and the address reader stops at 64 bytes; the suggestion for an unknown key compares at most 16 letters with 19 names of at most 8, once, when the error is made; the printed form, made once to check its length, is linear in the filter. So parsing is linear in the text, a few hundred thousand simple steps at most. No input makes it slower: there is no backtracking and no pattern is built from the text, and none is needed to match a `*` (P2 matches with its own linear search).
+**Time.** For text of n scalars (n ≤ 65,536 once the first check passes; text over the limit costs one check of its length and a read of at most 65,537 bytes to find the position): the lexer reads each scalar a bounded number of times (once to find where a token ends, once to read it, and once more at most when it looks past spaces after a key's colon or after a size or duration's number, one word); the parser takes each token once; each value is read in time linear in its length, at most 4,096 bytes, and the address reader stops at 64 bytes; the suggestion for an unknown key compares at most 16 letters with at most 18 names of at most 8, once, when the error is made; the printed form, made once to check its length, is linear in the filter. So parsing is linear in the text, a few hundred thousand simple steps at most. No input makes it slower: there is no backtracking and no pattern is built from the text, and none is needed to match a `*` (P2 matches with its own linear search).
 
 **Depth.** The recursion is at most 16 levels of four calls (`or`, `and`, `not` or a primary, and the term), refused at the 17th before it is entered. Ten thousand `(` or `not` are refused at the 17th.
 
 ## 7. Errors
 
 `FilterError` has a `reason` (`FilterError.Reason`, one enum) and a position: `offset` and `length` in scalars, always within the text and covering at least one scalar. `range(in:)` gives the range of the text to mark. The error is the first fault met reading from the left: a term past the limit at its start, before anything in it; a key's relation and quotes before its value; a star in plain text before the text's length. An unclosed `(` is met at the end of the text, though its position is the parenthesis, and so is a printed form over the limit. A reason carries nothing from the text except one hidden, reserved or combining character; the words it is shown with find the text by the position.
+
+**The key suggested for an unknown one** (`unknownKey`) always belongs to the subject. The typed word is compared with the names of the subject's own keys, and with `version` for `tls:` where `tls:` belongs, by edits: a letter added, taken out or changed, or two neighbours swapped. The closest name is suggested when it is within one edit for a word of up to four letters, or two for a longer one, and the first in the order of §3's list when two are as close. When none is that close there is no suggestion, even if a key of the other subject is, so a person who takes the hint never has the key refused again. So `verison:1.3` suggests `tls:` for connections and nothing for packets, and `lenght:5` suggests `length:` for packets and nothing for connections.
 
 The words below are **proposals**, for the copy guide when M4-05 shows them. They are not in the copy guide. `{key}` is the key as Sight writes it; quoted text in a message is the person's own, cleaned as `displayText` cleans observed text.
 
@@ -168,11 +172,11 @@ The words below are **proposals**, for the copy guide when M4-05 shows them. The
 | `dashForNot` | the `-` | "Use not, like not host:example.com." |
 | `notAKeyName` | the text before the colon, or the colon | "To search for text with a colon, put it in quotes." |
 | `unknownKey(suggestion)` | the key | "Sight has no filter key verison. Did you mean tls:?" (typed word cut to 32 characters; the question only with a suggestion) |
-| `keyNotForSubject(key)` | the key, or the value of `has:` | "verdict: works on connections, not packets." · "length: works on packets, not connections." |
-| `missingValue(key)` | the key, its colon and any relation | "Add a value after host:." |
+| `keyNotForSubject(key)` | the key, also when its colon, a comparison or `=` is written apart from it; or the value of `has:` | "verdict: works on connections, not packets." · "length: works on packets, not connections." |
+| `missingValue(key)` | the key, its colon and any relation (`host:`, `host: x`, `sent:>`, and `sent:> ` with nothing after the spaces but the end or a parenthesis) | "Add a value after host:." |
 | `emptyValue` | the quotes | "Quotes need something between them." |
-| `looseComparison(key)` | from the key to the end of the comparison | "Write sent:>100KB, with the comparison after the colon and no spaces." |
-| `operatorNotAllowed(key)` | the relation; or from the key to it, when written apart | "host: can't be compared with < or >." · `tls:none`: "tls:none can't be compared with < or >." |
+| `looseComparison(key)` | from the key to the end of the comparison; for a colon standing apart from its key, the colon alone (§3) | "Write sent:>100KB, with the comparison after the colon and no spaces." |
+| `operatorNotAllowed(key)` | the relation; or from the key to it, when written apart (`host > a`, `host: >a`) | "host: can't be compared with < or >." · `tls:none`: "tls:none can't be compared with < or >." |
 | `equalsForColon(key)` | from the key to the `=` | "Write host:github.com, with a colon instead of =." |
 | `quotesNotAllowed(key)` | the quoted text, from its opening quote | "port: takes its value without quotes." |
 | `wildcardAlone(key)` | the value | "Use has:host to find connections with any host." |
@@ -221,8 +225,9 @@ On this system, `inet_pton` is laxer than this reader in three ways, each refuse
 | Test | What it checks |
 |---|---|
 | `FilterParserTableTests` | Every key with every relation it takes, values at their edges (port 0 and 65,535, pid 1 and 2³¹−1, sizes 0 to `UInt64.max`, every unit, every TLS version, verdict and protocol word), quoting and escapes, combining marks, wildcards, hosts, addresses, precedence, flattening, `and` written beside right-to-left text and between a number and a unit word, and the examples of the product documents as the ruling writes them; the text each prints as; that quoted is exact and bare folds; that no word is read through canonical equivalence |
-| `FilterErrorTests` | Every reason with its offset and length, including offsets past emoji and decomposed letters, and that the first fault met is the one reported |
-| `FilterLimitTests` | Each limit at its bound, one under and one over; text far over the limit; 10,000 `(`, `not` and `)`; 30,000 terms; a 65th term with a fault inside it; a value that never ends; text whose printed form is over the limit |
+| `FilterErrorTests` | Every reason with its offset and length, including offsets past emoji and decomposed letters, and that the first fault met is the one reported; parts of a term written apart, for a key of either subject; every key name one edit away, with the key suggested for it |
+| `FilterAcceptanceTests` | Seeds 0 to 39,999, each for both subjects: terms with spaces, wrong signs and missing parts, accepted or refused exactly as a record taken before M4-12 says, so a change to the errors cannot change the language |
+| `FilterLimitTests` | Each limit at its bound, one under and one over; text far over the limit; 10,000 `(`, `not` and `)`; 30,000 terms; a 65th term with a fault inside it; a colon standing apart from the 64th term's key; a value that never ends; text whose printed form is over the limit |
 | `FilterRoundTripTests` | Seeds 0 to 4,999, each for both subjects: a generated filter of every key, nested `and`, `or` and `not`, and text from the hostile alphabet prints as text that parses to the same filter and prints the same again; every value of each closed kind prints and reads back |
 | `FilterRandomInputTests` | Seeds 0 to 9,999, each for both subjects: random bytes, random pieces of syntax and hidden characters, and valid filters cut, with pieces inserted or removed, or spliced; every valid filter cut at every scalar; a reserved or hidden character put at every place. Each parses and round-trips, or is refused with a position within the input. Text that parses holds no hidden character raw (other than tab, line feed and carriage return between tokens), no printed filter holds one, and a hidden character put anywhere is refused |
 | `FilterCopyTests` | Seeds 0 to 4,999 of hostile names, each hostile piece alone, and every Unicode scalar alone and after a letter, copied and parsed back to exactly that name, with which scalars are refused raw; names of 4,096 bytes; cut names of many-byte characters with every key; canonically equivalent names and names that differ in case copy to different terms; the refusals |
@@ -230,7 +235,7 @@ On this system, `inet_pton` is laxer than this reader in three ways, each refuse
 
 Suites that loop over seeds or scalars have a time limit; no test bounds wall-clock time.
 
-Each rule was also broken on purpose, one at a time, to see a test fail: each limit off by one (text, terms, depth, value, stars), a hidden character accepted raw, a format character no longer hidden, an unknown escape accepted, a quoted value folded, `not` taking the whole `and` after it, the printer dropping needed parentheses or writing a hidden character raw, the subject check dropped, a cut name copied (also one that kept fewer than 4,096 scalars), and in the address reader a leading zero accepted and bits past the prefix kept. Every one was caught.
+Each rule was also broken on purpose, one at a time, to see a test fail: each limit off by one (text, terms, depth, value, stars), a hidden character accepted raw, a format character no longer hidden, an unknown escape accepted, a quoted value folded, `not` taking the whole `and` after it, the printer dropping needed parentheses or writing a hidden character raw, the subject check dropped, a cut name copied (also one that kept fewer than 4,096 scalars), and in the address reader a leading zero accepted and bits past the prefix kept. So were the rules for parts written apart and for the key suggested (M4-12). Every one was caught.
 
 ## 11. Left for the next pieces
 
@@ -246,7 +251,7 @@ Each rule was also broken on purpose, one at a time, to see a test fail: each li
 - **Look-alikes of the syntax.** Characters that look like syntax but are not (`＂a＂` with full-width quotes, `actor∶x` with a ratio sign, `a ｏｒ b` with full-width letters) parse as plain words, as they should. The bar's highlighting must show them as plain text, never as a key, a quote or a keyword.
 - **Unicode tables.** Which scalars are hidden or combining comes from the running system. A scalar unassigned on one macOS and assigned on a newer one is escaped by the older and raw from the newer; printed text always parses where it was printed. A filter saved on a newer system and read on an older one could hold a raw scalar the older refuses. Nothing saves filter text yet; when something does, it is checked.
 - **The actor identifier.** `actor:` will match the shown name or the registry identifier (`actor:claude-code`), once agents.json has entries from the probe tool.
-- **Bar ergonomics.** Whether people write the comparison after the colon without help, and whether the proposed words for `looseComparison` are enough, is checked with M4-05's completion. A space before the colon of a key that takes no comparison (`actor :x`) gets `looseComparison` too, whose proposed words speak of a comparison: M4-05 gives that case words of its own.
+- **Bar ergonomics.** Whether people write the comparison after the colon without help, and whether the proposed words for `looseComparison` are enough, is checked with M4-05's completion. A colon standing apart from its key (`sent :1MB`, `actor :x`) gets `looseComparison` too, at the colon alone (§3), while the proposed words speak of a comparison: M4-05 gives that case words of its own.
 
 ## 13. Where this differs from the plan
 
@@ -258,7 +263,7 @@ Recorded for the review; the lead's rulings win where they and the plan differ.
 - Only text keys take quotes. The plan's `verdict:"in scope"` is not read: each word has one spelling, and the chips are filters built from words, not from text.
 - A star alone is refused for every key (`wildcardAlone`), not only `host:`; a star in plain text is refused (`wildcardInPlainText`).
 - A dash before a key, a group or quotes is refused with a hint to use `not` (`dashForNot`); a plain word may still start with `-`.
-- `sent:>` at the end of the text is `missingValue`; `sent:> 1MB`, `sent: >1MB`, `sent :>1MB` and `sent > 1MB` are `looseComparison`; `host=x` is `equalsForColon`; `actor > x` is `operatorNotAllowed`; `sent:>1 MB` is `unitApart`.
+- `sent:>` at the end of the text, with spaces after it or none, is `missingValue`; `sent:> 1MB`, `sent: >1MB`, `sent :>1MB` and `sent > 1MB` are `looseComparison`; `host=x` is `equalsForColon`; `actor > x` and `actor: >x` are `operatorNotAllowed`; `sent:>1 MB` is `unitApart`; any of them with a key of the other subject is `keyNotForSubject`.
 - Sizes take `B` as a unit as well as none. Of equally short printed forms, one with no decimals comes first (`100KB`, not `0.1MB`), then the larger unit; zero duration prints `0s`.
 - The printer writes `and` beside right-to-left text and between a number and a unit word.
 - The plan said printing never makes text longer. It can (§5), so the text limit also applies to the printed form.

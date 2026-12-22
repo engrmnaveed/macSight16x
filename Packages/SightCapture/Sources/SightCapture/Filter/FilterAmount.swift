@@ -51,23 +51,8 @@ enum FilterAmount {
         units: [Unit],
         unitRequired: Bool
     ) throws(Problem) -> UInt64 {
-        var position = 0
-        while position < value.count, FilterScalars.isASCIIDigit(value[position]) {
-            position += 1
-        }
-        let whole = value[..<position]
-        guard !whole.isEmpty else { throw .badValue }
-        var fraction = value[position ..< position]
-        if position < value.count, value[position] == "." {
-            let start = position + 1
-            position = start
-            while position < value.count, FilterScalars.isASCIIDigit(value[position]) {
-                position += 1
-            }
-            fraction = value[start ..< position]
-            guard (1 ... 3).contains(fraction.count) else { throw .badValue }
-        }
-        let symbol = value[position...]
+        guard let (whole, fraction) = number(startOf: value[...]) else { throw .badValue }
+        let symbol = value[fraction.endIndex...]
         let factor: UInt64
         if symbol.isEmpty {
             guard !unitRequired else { throw .missingUnit }
@@ -79,6 +64,20 @@ enum FilterAmount {
         return try amount(whole: whole, fraction: fraction, factor: factor)
     }
 
+    /// The number an amount starts with: its digits, then those after a dot, one to three of them, or none and no dot.
+    /// The second part ends where the number does. `nil` when the text starts with no number: `.5`, `1.`, `1.2345`.
+    private static func number(
+        startOf text: ArraySlice<Unicode.Scalar>
+    ) -> (whole: ArraySlice<Unicode.Scalar>, fraction: ArraySlice<Unicode.Scalar>)? {
+        let whole = text.prefix(while: FilterScalars.isASCIIDigit)
+        guard !whole.isEmpty else { return nil }
+        let rest = text[whole.endIndex...]
+        guard rest.first == "." else { return (whole, rest.prefix(0)) }
+        let fraction = rest.dropFirst().prefix(while: FilterScalars.isASCIIDigit)
+        guard (1 ... 3).contains(fraction.count) else { return nil }
+        return (whole, fraction)
+    }
+
     /// The unit a word names, in any ASCII case, compared byte for byte. Only the unit's own ASCII symbol, never the
     /// word, is made lower case here.
     static func unit(named word: some Sequence<Unicode.Scalar>, in units: [Unit]) -> Unit? {
@@ -87,7 +86,8 @@ enum FilterAmount {
 
     /// Where a unit written apart from its number ends, or `nil`: when the value at `value` is a plain number for a
     /// size or duration key, and the next word after spaces is one of that key's units (`sent:>1 MB`). Reads at most
-    /// the spaces and the one word after the value.
+    /// the spaces and the one word after the value. Dots and digits that are no number (`...`, `1.2345`) are left to
+    /// `size` and `duration`, which refuse them with a unit or without.
     static func unitApart(in scalars: [Unicode.Scalar], key: FilterKey, value: Range<Int>) -> Int? {
         let units: [Unit]
         switch key {
@@ -95,7 +95,7 @@ enum FilterAmount {
         case .duration: units = durationUnits
         default: return nil
         }
-        guard scalars[value].allSatisfy({ FilterScalars.isASCIIDigit($0) || $0 == "." }) else { return nil }
+        guard number(startOf: scalars[value])?.fraction.endIndex == value.upperBound else { return nil }
         var start = value.upperBound
         while start < scalars.count, FilterScalars.isSeparator(scalars[start]) {
             start += 1

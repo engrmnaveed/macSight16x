@@ -71,13 +71,15 @@ extension FilterKey {
     /// Names a person may write for a key, with the key they mean: the B5 frame's `version:` is `tls:`.
     static let otherNames: [(String, FilterKey)] = [("version", .tls)]
 
-    /// The key a mistyped name most likely means: the closest name by edits (a letter added, taken out, changed, or
-    /// two beside each other swapped), within one edit for a name of four letters or fewer and two for a longer one.
-    /// `nil` when no name is that close, or the word is longer than 16 letters.
-    static func suggestion(for scalars: some Collection<Unicode.Scalar>) -> FilterKey? {
+    /// The key of `subject` a mistyped name most likely means: the closest name by edits (a letter added, taken out,
+    /// changed, or two beside each other swapped), within one edit for a name of four letters or fewer and two for a
+    /// longer one. `nil` when no name is that close, or the word is longer than 16 letters. A key that does not belong
+    /// to the subject is never suggested, however close: the hint would lead to a second refusal.
+    static func suggestion(for scalars: some Collection<Unicode.Scalar>, subject: FilterSubject) -> FilterKey? {
         guard scalars.count <= 16, let typed = FilterScalars.asciiFoldedBytes(scalars) else { return nil }
         let allowed = typed.count <= 4 ? 1 : 2
-        let candidates = allCases.map { ($0.rawValue, $0) } + otherNames
+        let names = allCases.map { ($0.rawValue, $0) } + otherNames
+        let candidates = names.filter { $0.1.subjects.contains(subject) }
         var best: (distance: Int, key: FilterKey)?
         for (name, key) in candidates {
             let distance = editDistance(typed, Array(name.utf8))

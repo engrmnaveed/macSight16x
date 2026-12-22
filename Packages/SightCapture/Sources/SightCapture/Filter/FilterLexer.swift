@@ -80,20 +80,22 @@ struct FilterLexer {
     }
 
     /// A reserved character where a token would start. After a word that names a key, `=` stands where the colon
-    /// goes, and `<` or `>` is a comparison written without the colon or apart from it: loose for a key that is
-    /// compared, not allowed for one that is not. The error runs from the key to the end of the comparison.
+    /// goes, and `<` or `>` is a comparison written without the colon. The key comes first, so one that does not
+    /// belong to the subject is refused before either.
     private func reservedError(_ scalar: Unicode.Scalar, at start: Int) -> FilterError {
-        if case let .word(key?, wordStart, _) = previous {
-            if scalar == "=" {
-                return FilterError(.equalsForColon(key), wordStart ..< start + 1)
-            }
-            if scalar == "<" || scalar == ">" {
-                let end = start + 1 < scalars.count && scalars[start + 1] == "=" ? start + 2 : start + 1
-                let reason: FilterError.Reason = key.isOrdered ? .looseComparison(key) : .operatorNotAllowed(key)
-                return FilterError(reason, wordStart ..< end)
-            }
+        guard case let .word(key?, keyStart, keyEnd) = previous, "=<>".unicodeScalars.contains(scalar) else {
+            return FilterError(.reserved(scalar), start ..< start + 1)
         }
-        return FilterError(.reserved(scalar), start ..< start + 1)
+        guard key.subjects.contains(subject) else { return FilterError(.keyNotForSubject(key), keyStart ..< keyEnd) }
+        guard scalar != "=" else { return FilterError(.equalsForColon(key), keyStart ..< start + 1) }
+        return apartError(key, from: keyStart, relationAt: start)
+    }
+
+    /// A relation written apart from its key's colon, or with no colon: loose for a key that is compared, not allowed
+    /// for one that is not. The error runs from the key to the end of the relation, one character or two.
+    private func apartError(_ key: FilterKey, from keyStart: Int, relationAt start: Int) -> FilterError {
+        let end = start + 1 < scalars.count && scalars[start + 1] == "=" ? start + 2 : start + 1
+        return FilterError(key.isOrdered ? .looseComparison(key) : .operatorNotAllowed(key), keyStart ..< end)
     }
 
     /// A bare word: plain text or a keyword, or a key and its value if a colon comes before the word ends. The word is
@@ -104,6 +106,14 @@ struct FilterLexer {
             end += 1
         }
         if end < scalars.count, scalars[end] == ":" {
+            // After a word that names a key, a colon is that key's, standing apart from it (`sent :>1MB`). It starts
+            // no term, since the key's word was counted. The key is met first, then the colon, marked alone.
+            if end == start, case let .word(key?, keyStart, keyEnd) = previous {
+                guard key.subjects.contains(subject) else {
+                    throw FilterError(.keyNotForSubject(key), keyStart ..< keyEnd)
+                }
+                throw FilterError(.looseComparison(key), start ..< start + 1)
+            }
             try countTerm(start ..< keyedExtent(colon: end))
             return try keyed(from: start, colon: end)
         }
@@ -182,23 +192,14 @@ extension FilterLexer {
     /// The key before a colon: ASCII letters naming a key that belongs to the subject.
     private func keyName(from start: Int, colon: Int) throws(FilterError) -> FilterKey {
         let name = scalars[start ..< colon]
-        guard !name.isEmpty else {
-            // After a word that names a key, a colon is that key's, written apart from it: `sent :>1MB`.
-            if case let .word(key?, wordStart, _) = previous {
-                var end = colon + 1
-                while end < scalars.count, scalars[end] == "<" || scalars[end] == ">" || scalars[end] == "=" {
-                    end += 1
-                }
-                throw FilterError(.looseComparison(key), wordStart ..< end)
-            }
-            throw FilterError(.notAKeyName, colon ..< colon + 1)
-        }
+        guard !name.isEmpty else { throw FilterError(.notAKeyName, colon ..< colon + 1) }
         if name.first == "-", FilterKey(named: name.dropFirst()) != nil {
             throw FilterError(.dashForNot, start ..< start + 1)
         }
         guard name.allSatisfy(FilterScalars.isASCIILetter) else { throw FilterError(.notAKeyName, start ..< colon) }
         guard let key = FilterKey(named: name) else {
-            throw FilterError(.unknownKey(suggestion: FilterKey.suggestion(for: name)), start ..< colon)
+            let suggestion = FilterKey.suggestion(for: name, subject: subject)
+            throw FilterError(.unknownKey(suggestion: suggestion), start ..< colon)
         }
         guard key.subjects.contains(subject) else { throw FilterError(.keyNotForSubject(key), start ..< colon) }
         return key
@@ -227,14 +228,15 @@ extension FilterLexer {
             while next < scalars.count, FilterScalars.isSeparator(scalars[next]) {
                 next += 1
             }
-            let comparisonFollows = next < scalars.count && (scalars[next] == "<" || scalars[next] == ">")
-            if comparisonFollows {
-                // The error runs from the key to the end of the comparison written after the space.
-                let end = next + 1 < scalars.count && scalars[next + 1] == "=" ? next + 2 : next + 1
-                throw FilterError(.looseComparison(key), keyStart ..< end)
+            // What the spaces lead to: nothing, when the text ends there.
+            let following = next < scalars.count ? scalars[next] : nil
+            if following == "<" || following == ">" {
+                throw apartError(key, from: keyStart, relationAt: next)
             }
-            let reason: FilterError.Reason = relation != .equal ? .looseComparison(key) : .missingValue(key)
-            throw FilterError(reason, keyStart ..< position)
+            // After a relation, a value follows the spaces, apart from it, unless the text or its group ends there or
+            // another group starts.
+            let isMissing = relation == .equal || following == nil || following == "(" || following == ")"
+            throw FilterError(isMissing ? .missingValue(key) : .looseComparison(key), keyStart ..< position)
         }
         if first == "(" || first == ")" {
             throw FilterError(.missingValue(key), keyStart ..< position)

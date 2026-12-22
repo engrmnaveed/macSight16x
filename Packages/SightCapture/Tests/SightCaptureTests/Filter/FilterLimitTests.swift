@@ -88,6 +88,31 @@ struct FilterLimitTests {
         #expect(error?.offset == 128)
     }
 
+    /// A key and its colon written apart are one term, counted at the key: the 64th is told about its colon, the 65th
+    /// is one too many at its key.
+    @Test func `a colon standing apart from its key is not counted as a term`() {
+        let first = String(repeating: "t ", count: 63)
+        for rest in ["sent :>1MB", "sent : 1MB", "sent :"] {
+            let error = parseError(first + rest)
+            #expect(error?.reason == .looseComparison(.sent))
+            #expect(error?.offset == 126 + 5)
+            #expect(error?.length == 1)
+        }
+        let otherSubject = parseError(first + "sent :>1MB", for: .packets)
+        #expect(otherSubject?.reason == .keyNotForSubject(.sent))
+        #expect(otherSubject?.offset == 126)
+        #expect(otherSubject?.length == 4)
+        let past = parseError(first + "t sent :>1MB")
+        #expect(past?.reason == .tooManyTerms)
+        #expect(past?.offset == 128)
+        #expect(past?.length == 4)
+        // With no key before it, a colon starts text of its own, which would be the 65th term.
+        let ownText = parseError(first + "t :x")
+        #expect(ownText?.reason == .tooManyTerms)
+        #expect(ownText?.offset == 128)
+        #expect(ownText?.length == 2)
+    }
+
     @Test func `thirty thousand terms are refused at the 65th`() {
         let input = String(repeating: "a ", count: 30000)
         let error = parseError(input)
