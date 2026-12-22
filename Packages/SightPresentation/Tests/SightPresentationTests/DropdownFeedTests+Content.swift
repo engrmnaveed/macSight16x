@@ -15,6 +15,9 @@ extension DropdownFeedTests {
         case .strip: .strip
         case .dropdown(.cpu): .dropdown(.cpu)
         case .dropdown(.memory): .dropdown(.memory)
+        case .dropdown(.network): .dropdown(.network)
+        case .dropdown(.disk): .dropdown(.disk)
+        case .dropdown(.battery): .dropdown(.battery)
         case nil: nil
         }
     }
@@ -63,6 +66,8 @@ extension DropdownFeedTests {
             [.tilePressed(.cpu), .backPressed, .tilePressed(.memory)],
             [.tilePressed(.memory), .escape, .tilePressed(.memory)],
             [.tilePressed(.cpu), .tilePressed(.memory), .backPressed, .backPressed],
+            [.tilePressed(.network), .backPressed, .tilePressed(.disk)],
+            [.tilePressed(.battery), .escape, .tilePressed(.network)],
         ]
         for events in runs {
             let world = await Self.world()

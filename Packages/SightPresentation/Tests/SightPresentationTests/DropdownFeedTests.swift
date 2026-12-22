@@ -7,21 +7,20 @@ import SightUI
 import SightVitals
 import Testing
 
-/// The CPU and memory dropdowns in Glance (docs/engineering/views.md §6.7): each route builds its first model before
-/// the swap, a route that was left publishes nothing, only the route shown is built, the chart's lines read the hour
-/// once and then only what is new, readings are judged by the board's times, nothing is dated after "now", and the
-/// top users come from the latest pass under the lists' age rule.
+/// The dropdowns in Glance (docs/engineering/views.md §6.7): each route builds its first model before the swap, a route
+/// that was left publishes nothing, only the route shown is built, the chart's lines read the hour once and then only
+/// what is new, readings are judged by the board's times, nothing is dated after "now", and the top users come from the
+/// latest pass under the lists' age rule. What each dropdown shows is in this suite's extensions.
 @MainActor
 struct DropdownFeedTests {
     /// "Now" when the world is made: the history tests' day at 10:00.
     static let now = History.base
     static let gibibyte = 1_073_741_824.0
 
-    /// The CPU and the memory covering what their dropdowns read, the network, a battery and disk space, on the live
-    /// rules: one second while watched, five otherwise.
+    /// Every source covering what its dropdown reads, on the live rules. The battery publishes no maximum capacity and
+    /// no condition, as many do not.
     static let table: [MetricSourceID: SourceCapabilities] = {
-        var table = GlanceTable.laptop
-        table[CPUFacts.source] = SystemTable.cpu
+        var table = SystemTable.laptop
         table[MemoryFacts.source] = SourceCapabilities(
             coverage: Dictionary(uniqueKeysWithValues: MemoryMetric.all.map { ($0, .exact) })
         )
@@ -56,6 +55,7 @@ struct DropdownFeedTests {
     /// A Glance feed as the app makes it, over a scripted provider, a scripted per-process provider and one attention
     /// board, on a clock the test moves; every second from `first` seconds before now recorded, unless told otherwise.
     static func world(
+        table: [MetricSourceID: SourceCapabilities] = table,
         minute: Bool = true,
         first: Int = -60,
         processes: Bool = true,
@@ -64,6 +64,8 @@ struct DropdownFeedTests {
         let provider = ScriptedProvider(table: table, keepsTimeOrder: keepsTimeOrder)
         await provider.set(facts: SystemTable.cores)
         await provider.set(facts: MemoryFacts(physicalMemory: SystemTable.installed))
+        await provider.set(facts: ports)
+        await provider.set(facts: GlanceTable.volumes)
         if minute {
             await provider.record(samples(from: first, to: 0))
         }
@@ -83,12 +85,13 @@ struct DropdownFeedTests {
         return World(feed: feed, provider: provider, processes: scripted, board: board, clock: clock, holds: holds)
     }
 
-    /// The CPU's and the memory's readings at each second from `first` to `last` seconds after now, at the copy
-    /// guide's values (A7a, A7b).
+    /// Every source's readings from `first` to `last` seconds after now, at the copy guide's values (A7a to A7e): each
+    /// at its interval while it is watched.
     static func samples(from first: Int, to last: Int, used: Double = 0.61 * 24) -> [MetricSample] {
         (first ... last).flatMap { second in
             let time = now.addingTimeInterval(Double(second))
             return [SystemSample.cpu(at: time, SystemValues()), memory(at: time.addingTimeInterval(0.000_02), used)]
+                + networkDiskAndBattery(at: second)
         }
     }
 
@@ -104,16 +107,6 @@ struct DropdownFeedTests {
             MetricID(MemoryMetric.swapTotal): .known(0),
             MetricID(MemoryMetric.pressure): .known(Double(MemoryPressure.normal.rawValue)),
         ])
-    }
-
-    static func cpu(_ feed: GlanceFeed) -> CPUDropdown? {
-        guard case let .cpu(model)? = feed.dropdown else { return nil }
-        return model
-    }
-
-    static func memory(_ feed: GlanceFeed) -> MemoryDropdown? {
-        guard case let .memory(model)? = feed.dropdown else { return nil }
-        return model
     }
 
     // MARK: - The swap

@@ -12,6 +12,9 @@ import SwiftUI
 /// where the battery publishes them; when there is no row, the breakdown and its line are left out. The top users have
 /// no bar, since there is no whole for a process's power to be a share of, and no "Not in this list" (decision #33).
 /// Nothing draws cycles, power draw, voltage or Bluetooth devices: they are left out by ruling (views.md §6.9).
+///
+/// Glance gives it a new model each second. As in the other dropdowns, each part is built again only when what it
+/// shows changes (views.md §6.10): the header and the rows when their words do.
 public struct BatteryDropdownView: View {
     private let model: BatteryDropdown
     private let onBack: (@MainActor () -> Void)?
@@ -19,6 +22,7 @@ public struct BatteryDropdownView: View {
     @State private var open: Set<ProcessList.RowID>
 
     @Environment(\.sightFormatter) private var formatter
+    @Environment(\.dropdownBuilds) private var builds
 
     /// Makes the dropdown.
     ///
@@ -40,7 +44,9 @@ public struct BatteryDropdownView: View {
     }
 
     public var body: some View {
-        DropdownScaffold(
+        builds?.count(.dropdown)
+        let rows = model.rows(formatter)
+        return DropdownScaffold(
             title: VitalsText.battery,
             detail: model.detail(formatter),
             readout: model.chargeReadout(formatter),
@@ -55,7 +61,13 @@ public struct BatteryDropdownView: View {
                     span: model.span
                 )
                 .frameProbe("chart")
-                breakdown
+                // Under a line of their own; no line either where the battery has nothing to say there.
+                if !rows.isEmpty {
+                    HairlineDivider()
+                    BatteryRows(rows: rows)
+                        .equatable()
+                        .frameProbe("breakdown")
+                }
                 HairlineDivider()
                 TopUsersSection(
                     list: model.topUsers,
@@ -68,31 +80,36 @@ public struct BatteryDropdownView: View {
             }
         }
     }
+}
 
-    /// The rows under the chart, under a line; none, and no line, where the battery has nothing to say there.
-    @ViewBuilder
-    private var breakdown: some View {
-        let rows = model.rows(formatter)
-        if !rows.isEmpty {
-            HairlineDivider()
-            VStack(spacing: 0) {
-                ForEach(rows.indices, id: \.self) { index in
-                    let row = rows[index]
-                    line(row)
-                        .padding(.horizontal, SightSpacing.space3)
-                        .frame(minHeight: SightSize.sizeRowCompact)
-                        // The divider above the first row is the region's; each row after it has its own (A7: `.tr`).
-                        .overlay(alignment: .top) {
-                            if index > 0 {
-                                HairlineDivider()
-                            }
+/// The rows under the battery's chart, one fact in each: the time the state has, the maximum capacity, the condition.
+private struct BatteryRows: View, Equatable {
+    let rows: [BatteryDropdown.Row]
+
+    @Environment(\.dropdownBuilds) private var builds
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.rows == rhs.rows
+    }
+
+    var body: some View {
+        builds?.count(.batteryRows)
+        return VStack(spacing: 0) {
+            ForEach(rows.indices, id: \.self) { index in
+                let row = rows[index]
+                line(row)
+                    .padding(.horizontal, SightSpacing.space3)
+                    .frame(minHeight: SightSize.sizeRowCompact)
+                    // The divider above the first row is the region's; each row after it has its own (A7: `.tr`).
+                    .overlay(alignment: .top) {
+                        if index > 0 {
+                            HairlineDivider()
                         }
-                        .frameProbe("breakdown.\(index)")
-                }
+                    }
+                    .frameProbe("breakdown.\(index)")
             }
-            .background(SightColor.surface1)
-            .frameProbe("breakdown")
         }
+        .background(SightColor.surface1)
     }
 
     /// The style a row's value is drawn in: the time and the capacity are numbers, in `data`; the condition is a word,

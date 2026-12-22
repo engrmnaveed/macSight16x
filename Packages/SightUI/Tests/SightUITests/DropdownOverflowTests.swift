@@ -15,6 +15,8 @@ struct DropdownOverflowTests {
     enum Kind: String, CaseIterable {
         case cpu
         case memory
+        case disk
+        case battery
 
         @MainActor
         func view(at second: Int) -> AnyView {
@@ -30,6 +32,20 @@ struct DropdownOverflowTests {
                 AnyView(MemoryDropdownView(
                     LiveDropdown.memory(at: second),
                     open: DropdownSamples.memoryOpen,
+                    onBack: {},
+                    onOpenSystem: {}
+                ))
+            case .disk:
+                AnyView(DiskDropdownView(
+                    LiveDropdown.disk(at: second),
+                    open: DiskDropdownSamples.diskOpen,
+                    onBack: {},
+                    onOpenSystem: {}
+                ))
+            case .battery:
+                AnyView(BatteryDropdownView(
+                    LiveDropdown.battery(at: second),
+                    open: BatteryDropdownSamples.open,
                     onBack: {},
                     onOpenSystem: {}
                 ))

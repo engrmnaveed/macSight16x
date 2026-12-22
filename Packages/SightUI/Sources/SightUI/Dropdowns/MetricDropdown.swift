@@ -2,15 +2,19 @@
 
 import SwiftUI
 
-/// One metric's dropdown content (A7), as the caller passes it when a vitals tile is chosen.
-///
-/// CPU and memory for now; network, disk and battery follow in the ticket's second part. Sensors (A7f) wait for
-/// their source (M1-07).
+/// One metric's dropdown content (A7), as the caller passes it when a vitals tile is chosen: one for each metric a tile
+/// can show. Sensors (A7f) wait for their source (M1-07).
 public enum MetricDropdown: Sendable, Codable, Hashable {
     /// A7a.
     case cpu(CPUDropdown)
     /// A7b.
     case memory(MemoryDropdown)
+    /// A7c.
+    case network(NetworkDropdown)
+    /// A7d.
+    case disk(DiskDropdown)
+    /// A7e.
+    case battery(BatteryDropdown)
 }
 
 /// A metric's dropdown, whichever it is.
@@ -39,6 +43,12 @@ public struct MetricDropdownView: View {
             CPUDropdownView(model, onBack: onBack, onOpenSystem: onOpenSystem)
         case let .memory(model):
             MemoryDropdownView(model, onBack: onBack, onOpenSystem: onOpenSystem)
+        case let .network(model):
+            NetworkDropdownView(model, onBack: onBack, onOpenSystem: onOpenSystem)
+        case let .disk(model):
+            DiskDropdownView(model, onBack: onBack, onOpenSystem: onOpenSystem)
+        case let .battery(model):
+            BatteryDropdownView(model, onBack: onBack, onOpenSystem: onOpenSystem)
         }
     }
 }

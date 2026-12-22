@@ -265,7 +265,9 @@ struct GlanceAttentionTests {
             try? await Task.sleep(for: .milliseconds(30))
             await glance.show(.cpu)
             try? await Task.sleep(for: .milliseconds(30))
-            await glance.show(.memory)
+            for kind in DropdownKind.allCases {
+                await glance.show(kind)
+            }
             await glance.back()
             glance.close()
         }

@@ -17,7 +17,7 @@ struct GlanceActionsTests {
 
     // MARK: Tiles
 
-    /// Only a tile with a dropdown is a button; the others stay readouts (P3 brings theirs).
+    /// Only a tile named is a button, and the others stay readouts. The app names every tile that has a dropdown.
     @Test func `only the tiles named are buttons, and each opens its own`() {
         let pressed = Pressed()
         let actions = GlanceTileActions(kinds: [.cpu, .memory]) { pressed.tiles.append($0) }
@@ -63,7 +63,7 @@ struct GlanceActionsTests {
         #expect(GlanceTileActions(kinds: []) { _ in }.focused(among: Self.tiles) == nil)
     }
 
-    /// The fourth tile can change while its dropdown shows (a battery that comes and goes, P3): the focus falls back.
+    /// The fourth tile can change while its dropdown shows (a battery that comes or goes): the focus falls back.
     @Test func `a tile that is gone or is no button takes no focus`() {
         let gone = GlanceTileActions(kinds: [.cpu, .disk], returnsTo: .disk) { _ in }
         #expect(gone.focused(among: Self.tiles) == .cpu)
@@ -84,7 +84,11 @@ struct GlanceActionsTests {
         actions.openApp?()
         actions.openSystem(from: .cpu(DropdownSamples.cpu))?()
         actions.openSystem(from: .memory(DropdownSamples.memory))?()
-        #expect(pressed.entries == [.app, .system(.cpu), .system(.overview)])
+        actions.openSystem(from: .network(NetworkDropdownSamples.network))?()
+        actions.openSystem(from: .disk(DiskDropdownSamples.disk))?()
+        actions.openSystem(from: .battery(BatteryDropdownSamples.battery))?()
+        let overview = WindowEntry.system(.overview)
+        #expect(pressed.entries == [.app, .system(.cpu), overview, overview, overview, overview])
     }
 
     @Test func `with no window to open there is no footer`() {

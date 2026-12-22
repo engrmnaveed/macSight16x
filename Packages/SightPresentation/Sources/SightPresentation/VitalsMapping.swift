@@ -6,8 +6,8 @@ import SightUI
 import SightVitals
 
 /// From the sampler's words to the views' (docs/engineering/views.md §1): availability from a source's capabilities,
-/// points field for field, how long a reading stands for now, and the two states the views read as words, memory
-/// pressure and connectivity.
+/// points field for field, how long a reading stands for now, and the states the views read as words: memory pressure,
+/// connectivity, and the battery's state and condition.
 public enum VitalsMapping {
     /// Whether a metric can be read, from its source's capabilities as last reported: `nil` is not answered yet. A
     /// source that is available but does not cover the metric cannot read it, with no cause given.
@@ -107,6 +107,53 @@ public enum VitalsMapping {
               case let .known(value) = current.reading
         else { return nil }
         return state(value, as: NetworkConnectivity.self)
+    }
+
+    /// What the battery is doing as its dropdown shows it, from `BatteryMetric.state` now. A reading that is not one of
+    /// the four states is no reading.
+    static func batteryState(_ metric: VitalMetric, at now: Date) -> BatteryDropdown.State {
+        switch metric.state(at: now) {
+        case .notReadYet: .notReadYet
+        case let .unavailable(reason): .unavailable(reason)
+        case .noReading: .noReading
+        case let .value(value): batteryState(value)
+        }
+    }
+
+    /// The battery's state in the dropdown's words from its reading: one of the four, or no reading.
+    private static func batteryState(_ value: Double) -> BatteryDropdown.State {
+        switch state(value, as: BatteryState.self) {
+        case .onBattery: .onBattery
+        case .charging: .charging
+        case .full: .full
+        case .notCharging: .notCharging
+        case nil: .noReading
+        }
+    }
+
+    /// The battery's condition as its dropdown shows it, from `BatteryMetric.health` now, or `nil` where the battery
+    /// does not publish one, and until its source has answered whether it does. A reading that is not one of the
+    /// conditions is no reading.
+    static func batteryCondition(_ metric: VitalMetric, at now: Date) -> BatteryDropdown.Condition? {
+        guard metric.availability == .available else { return nil }
+        return switch metric.state(at: now) {
+        case .notReadYet: .notReadYet
+        case .unavailable: nil
+        case .noReading: .noReading
+        case let .value(value): batteryCondition(value)
+        }
+    }
+
+    /// The battery's condition in the dropdown's words from its reading: one of the five, or no reading.
+    private static func batteryCondition(_ value: Double) -> BatteryDropdown.Condition {
+        switch state(value, as: BatteryHealth.self) {
+        case .good: .good
+        case .fair: .fair
+        case .poor: .poor
+        case .checkBattery: .checkBattery
+        case .permanentFailure: .permanentFailure
+        case nil: .noReading
+        }
     }
 
     /// A state's case from its reading: a whole number that is one of the type's raw values, or `nil`.

@@ -5,28 +5,31 @@ import SightCore
 import SightUI
 import SightVitals
 
-/// A dropdown's top users (A7a, A7b) from one pass of the per-process sampler (docs/engineering/views.md §6.7;
-/// decision #33: each list says whose processes it covers).
+/// A dropdown's top users (A7a, A7b, A7d, A7e) from one pass of the per-process sampler (docs/engineering/views.md
+/// §6.7; decision #33: each list says whose processes it covers). The network dropdown has none.
 ///
 /// - **Rows.** The five apps and lone processes with the largest known figure, as the snapshot ranks them (ties by
 ///   their first process), each app with its four largest processes and how many more it has; a lone process has none
 ///   to show. An app whose figure is not known yet, as on a process's first pass, has no place and is counted in
 ///   `unranked`, never shown as zero.
 /// - **Figures.** CPU is a share of the whole Mac's, the cores used divided by the core count (as A7a and System's
-///   lists do), so the list is not read yet until the core count is; memory is the footprint in bytes.
+///   lists do), so the list is not read yet until the core count is; memory is the footprint in bytes; disk is the
+///   bytes read and written per second, together; power is the CPU's energy in watts.
 /// - **What it covers.** Whose processes (`scope`) and how many could not be read; for CPU alone, the share of the
 ///   Mac's CPU that no listed process accounts for, unknown on a first pass and after a hole.
 /// - **Age.** The list says "right now", so a pass stands for now only while it is no older than
 ///   `SystemProcessLists.maximumAge` and not dated after now; otherwise, and before the first pass, the list is not
 ///   reported. A pass that could read no process at all cannot be read.
 enum DropdownProcessList {
-    /// The list a dropdown shows at `now` from the latest pass, or `nil` before the first.
+    /// The list a dropdown shows at `now` from the latest pass, or `nil` before the first; not covered for a dropdown
+    /// that has none, whatever the pass.
     static func list(
         _ kind: DropdownKind,
         pass: ProcessSnapshot?,
         cores: Observed<Int>,
         at now: Date
     ) -> Observed<ProcessList> {
+        guard kind.topUsersMeasure != nil else { return .unknown(.notCovered) }
         guard let pass, standsForNow(pass, at: now) else { return .unknown(.notReported) }
         return made(kind, from: pass, cores: cores)
     }
@@ -40,9 +43,11 @@ enum DropdownProcessList {
 
     /// The list made from a pass, whatever its age.
     static func made(_ kind: DropdownKind, from pass: ProcessSnapshot, cores: Observed<Int>) -> Observed<ProcessList> {
-        guard pass.coverage.read > 0 || !pass.processes.isEmpty else { return .unknown(.notCovered) }
+        guard let measure = kind.topUsersMeasure, pass.coverage.read > 0 || !pass.processes.isEmpty else {
+            return .unknown(.notCovered)
+        }
         let figure: (Observed<Double>) -> Observed<Double>
-        switch kind {
+        switch measure {
         case .cpu:
             switch cores {
             case let .known(count) where count > 0:
@@ -52,10 +57,9 @@ enum DropdownProcessList {
             case let .unknown(reason):
                 return .unknown(reason)
             }
-        case .memory:
+        case .memory, .disk, .energy:
             figure = { $0 }
         }
-        let measure: ProcessMeasure = kind == .cpu ? .cpu : .memory
         let ranking = pass.topGroups(ProcessList.maximumRows, by: measure)
         let processes = Dictionary(pass.processes.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         let rows = ranking.entries.compactMap { group -> ProcessList.Row? in
@@ -70,13 +74,23 @@ enum DropdownProcessList {
             )
         }
         return .known(ProcessList(
-            measure: kind == .cpu ? .cpu : .memory,
+            measure: shown(measure),
             rows: rows,
             scope: pass.scope == .allProcesses ? .allProcesses : .yourProcesses,
             notReadable: pass.coverage.notReadable,
             unranked: ranking.unranked,
-            notInList: kind == .cpu ? figure(pass.unattributedCPU) : nil
+            notInList: measure == .cpu ? figure(pass.unattributedCPU) : nil
         ))
+    }
+
+    /// The view's word for what a list is ranked by.
+    private static func shown(_ measure: ProcessMeasure) -> ProcessList.Measure {
+        switch measure {
+        case .cpu: .cpu
+        case .memory: .memory
+        case .disk: .disk
+        case .energy: .power
+        }
     }
 
     /// An app's processes, the largest figure first, those with no known figure last, ties by pid and start.

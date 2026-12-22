@@ -179,7 +179,7 @@ public struct DiskDropdown: Sendable, Codable, Hashable {
 
     /// A rate as written and read: exact, never the compact form of a tile, with every state in its own words.
     func rateReadout(_ metric: VitalMetric, _ formatter: SightFormatter) -> VitalReadout {
-        VitalReadout(metric: metric, window: window, scale: .fraction, formatter: formatter)
+        .dropdownValue(metric, at: now, formatter: formatter)
     }
 
     /// The chart's lines: reads, solid, then writes, dashed, each drawn from its own metric.
