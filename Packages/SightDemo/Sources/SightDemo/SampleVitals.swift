@@ -11,8 +11,7 @@ import SightVitals
 /// - **Demo mode covers what the live sources cover on the Mac the guide describes**, an Apple silicon laptop on
 ///   battery, and nothing more (docs/engineering/architecture.md §15.1). Each source's table is the live source's
 ///   table on that Mac; a test builds the live tables and compares. A figure no live source gives (usage by kind of
-///   core, the Wi-Fi network's name, power draw, temperatures, fans, the GPU) is not served, even where the guide
-///   shows one.
+///   core, the Wi-Fi network's name, temperatures, fans, the GPU) is not served, even where the guide shows one.
 /// - **Every figure in the guide's two vitals lines is the value at "now".** The guide's "Vitals" line gives the
 ///   first, and its "Vitals in detail" line the figures it takes from the dropdown frames (A7a to A7d).
 /// - **The hour before "now" is made up**: straight lines between fixed points that follow the guide's timeline

@@ -292,9 +292,9 @@ struct BatterySourceTests {
         case BatteryMetric.timeToEmpty, BatteryMetric.timeToFull:
             value >= 0
         case BatteryMetric.cycles:
-            value >= 0 && value.rounded() == value
+            BatteryRanges.cycles.contains(Int(value)) && value.rounded() == value
         case BatteryMetric.voltage:
-            value > 0
+            BatteryRanges.voltage.contains(value)
         case BatteryMetric.current:
             value.isFinite
         default:

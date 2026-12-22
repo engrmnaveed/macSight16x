@@ -85,9 +85,9 @@ From IOKit's power sources API, documented in the macOS SDK headers `IOKit/ps/IO
 | `BatteryData` → `NominalChargeCapacity`, `DesignCapacity` | the same unit for both | `battery.capacity.maximum`, where the documented pair is missing | #59 |
 | `PowerTelemetryData` → `SystemLoad` | milliwatts | `power.draw` | #42 A |
 
-- **Read one key at a time, never the whole entry**, because the entry also holds things that identify the battery. The registry hands over each of the two dictionaries inside it whole, so for those the rule is what is taken from them: only the keys above, and the rest is dropped with the dictionary at the end of the read. Neither had a key whose name looks identifying on this Mac. A test hands the reader dictionaries that note every key they are asked for, and fails on any key not in the table, at either level, and on anything that walks a dictionary whole (`BatteryRegistrySnapshotTests`).
+- **Read one key at a time, never the whole entry**, because the entry also holds things that identify the battery. The registry hands over each of the two dictionaries inside it whole, so for those the rule is what is taken from them: only the keys above, and the rest is dropped with the dictionary at the end of the read. Neither had a key whose name looks identifying on this Mac. A test hands the reader dictionaries that note every key they are asked for, and fails on any key not in the table, at either level, and on anything that walks a dictionary whole (`BatteryRegistrySnapshotTests`). It does so with each allowed key present, zero, of the wrong type and missing, in every combination, so a key asked for only when another is missing is seen too.
 - **A documented key wins** wherever the battery publishes it; the registry only fills in what is missing. The two capacities always come from the same place, never one from each: the documented interface counts in percent on this Mac and the registry in the battery's own charge unit, so a mixed pair would make a share of nothing.
-- **The entry is read with the documented snapshot, off the shared pool and once for both sources**, and only when that snapshot has a battery. A desktop is never asked. An entry that is missing in one read leaves its figures unknown in that read and costs the others nothing.
+- **The entry is read with the documented snapshot, off the shared pool and once for both sources**, and only when that snapshot has a battery. A desktop is never asked. An entry that is missing in one read leaves its figures unknown in that read and costs the others nothing. No ordinary test sees the live read add the entry, since continuous integration has no battery; the measurement test (§6) does.
 - The other figures of `PowerTelemetryData`, such as `SystemPowerIn` and `BatteryPower`, are allowed by decision #42 and not read, since nothing shows them.
 
 **Notifications** (M1-20), from `IOKit/ps/IOPowerSources.h`, registered with notify(3) (`notify.h`: `notify_register_dispatch`, `notify_cancel`):
@@ -126,13 +126,22 @@ No other name is watched. `kIOPSNotifyTimeRemaining` and `kIOPSNotifyAnyPowerSou
 
 **Health** takes `BatteryHealthCondition` ("Check Battery", "Permanent Battery Failure") when it is published with a value the header lists, otherwise `BatteryHealth` ("Good", "Fair", "Poor"). Any other value is published but not reported.
 
-**Maximum capacity** is `Nominal Capacity` ÷ `DesignCapacity`, or else the registry entry's `NominalChargeCapacity` ÷ `DesignCapacity`. Unlike the charge, a share above 1 is not a fault: a new battery can hold slightly more than its design capacity. It is reported as 1, as macOS shows such a battery at 100%. With either figure at zero or below, it is not reported. That the registry pair gives the figure System Information shows is a **Verify** (§9).
+**Maximum capacity** is `Nominal Capacity` ÷ `DesignCapacity`, or else the registry entry's `NominalChargeCapacity` ÷ `DesignCapacity`. Unlike the charge, a share a little above 1 is not a fault: a new battery can hold slightly more than its design capacity. Within its range (below) it is reported as 1, as macOS shows such a battery at 100%. That the registry pair gives the figure System Information shows is a **Verify** (§9).
 
-**Voltage** of zero or below is not reported: a battery at zero volts would be no battery.
+**Cycles** are the registry entry's count as it stands. Zero is a reading, since a new battery has been through none.
 
-**Cycles** are the registry entry's count as it stands. Zero is a reading, since a new battery has been through none; a count below zero is not reported.
+**Figures that cannot be right.** The registry's keys are not documented, so a macOS release could change what one counts or in which unit, and the figure would still be a number. Each of the four figures therefore has a range (`BatteryRanges`). **One outside its range is not reported, and never cut to fit.** The range holds for the documented keys too, where a figure can come from either place:
 
-**Power drawn** is the registry entry's `SystemLoad` ÷ 1000. A Mac that is on draws something, so zero or below is not reported, and neither is a figure of 999.95 W or more, which the formatters treat as one that cannot be right (`SightFormatter.powerLimit`). The figure changes about once a minute there (spike S2 §4.4, for the same dictionary), so reads five seconds apart mostly repeat it. It is meant as the whole Mac's draw, not the adapter's input, which is another figure of the same dictionary, and not a sum over processes. How it behaves on battery and while charging is a **Verify** (§9).
+| Metric | Reported from | to | Why these bounds |
+|---|---|---|---|
+| `battery.capacity.maximum` | 0.2 | 1.2 | A new battery holds a few percent more than it was made for, not a fifth more. One that holds less than a fifth hardly runs a Mac. The upper bound is six times the lower, so when one of the two capacities changes unit by ten times or more, no true share stays in range |
+| `battery.voltage` | 5 V | 18 V | A laptop's battery is two to four lithium cells in a row, each from about 2.5 V (empty) to about 4.5 V (full) |
+| `battery.cycles` | 0 | 10,000 | Ten times the 1,000 cycles Apple lists for its laptops' batteries, or more than 27 years of a whole cycle a day |
+| `power.draw` | 0.2 W | below 999.95 W | An awake Mac draws more than 0.2 W, and a figure that came in watts instead of milliwatts falls below it. The upper bound is `SightFormatter.powerLimit`, where the formatters stop showing a power |
+
+A battery that is truly outside its range, such as one worn to 15%, shows no figure instead of its own. A change of unit by less than about six times can still pass unseen; the comparison with System Information (§9) is what would show it.
+
+**Power drawn** is the registry entry's `SystemLoad` ÷ 1000. The figure changes about once a minute there (spike S2 §4.4, for the same dictionary), so reads five seconds apart mostly repeat it. It is meant as the whole Mac's draw, not the adapter's input, which is another figure of the same dictionary, and not a sum over processes. How it behaves on battery and while charging is a **Verify** (§9).
 
 **Current** is the battery's own figure, in amperes, with the sign the power source gives. The header does not say which sign means discharging, and this Mac reported zero (full, on its adapter), so the sign is a **Verify** for the test Mac.
 

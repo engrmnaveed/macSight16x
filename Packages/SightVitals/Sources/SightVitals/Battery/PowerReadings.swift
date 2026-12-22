@@ -32,12 +32,11 @@ enum PowerReadings {
         return readings
     }
 
-    /// The power drawn, in watts. A Mac that is on draws something, so none is a missing figure, not a reading, as is
-    /// one too large for the formatters to show: the key is undocumented, and its unit is the one spike S2 saw in
-    /// the same dictionary.
+    /// The power drawn, in watts. The key is undocumented, and its unit is the one spike S2 saw in the same dictionary,
+    /// so a figure no Mac can draw is not reported.
     private static func draw(milliwatts: Int?) -> Observed<Double> {
-        guard let milliwatts, milliwatts > 0 else { return .unknown(.notReported) }
+        guard let milliwatts else { return .unknown(.notReported) }
         let watts = Double(milliwatts) / 1000
-        return SightFormatter.isPlausiblePower(watts) ? .known(watts) : .unknown(.notReported)
+        return BatteryRanges.draw.contains(watts) ? .known(watts) : .unknown(.notReported)
     }
 }

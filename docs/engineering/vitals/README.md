@@ -51,7 +51,7 @@ These were settled when the first five sources were reviewed together (`../../de
 
 ## Left out until a decision
 
-Decision #42 (`../../decisions.md`) allows four undocumented, read-only interfaces for sensors (spike S2, report §7, A to D). The first, the battery's registry entry, is read; the sensor sources (the rest of M1-07) will read the others, and this table changes with them. Until then, and for everything the decision does not cover, these are not read, and the screens that would show them show nothing:
+Decision #42 (`../../decisions.md`) allows four undocumented, read-only interfaces for sensors (spike S2, report §7, A to D). Of the first, the battery's registry entry is read; the sensor sources (the rest of M1-07) will read the others, and this table changes with them. Until then, and for everything the decision does not cover, these are not read, and the screens that would show them show nothing:
 
 | What | Why no documented interface gives it | Notes |
 |---|---|---|

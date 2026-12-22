@@ -168,7 +168,7 @@ struct PowerSourceTests {
         case PowerMetric.adapterRating:
             value > 0
         case PowerMetric.draw:
-            value > 0 && SightFormatter.isPlausiblePower(value)
+            BatteryRanges.draw.contains(value)
         case PowerMetric.upsCharge:
             (0 ... 1).contains(value)
         default:

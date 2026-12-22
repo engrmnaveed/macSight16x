@@ -78,11 +78,12 @@ struct PowerReadingsTests {
 
     @Test func `the power drawn is the system load in watts`() {
         #expect(Self.draw(systemLoad: 11300) == .known(11.3))
-        #expect(Self.draw(systemLoad: 1) == .known(0.001))
+        #expect(Self.draw(systemLoad: 200) == .known(0.2))
         #expect(Self.draw(systemLoad: 999_949) == .known(999.949))
     }
 
-    @Test(arguments: [0, -11300, 999_950, 4_294_956_000, Int.max])
+    /// 140 is what the key would hold if it changed to watts, on a Mac drawing as much as the largest adapter gives.
+    @Test(arguments: [199, 140, 1, 0, -11300, 999_950, 4_294_956_000, Int.max])
     func `a system load that cannot be right is not reported`(milliwatts: Int) {
         #expect(Self.draw(systemLoad: milliwatts) == .unknown(.notReported))
     }
