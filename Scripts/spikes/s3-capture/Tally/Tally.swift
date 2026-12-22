@@ -32,6 +32,7 @@ struct Tally {
     private(set) var tap = TapRecord()
     private(set) var table = FlowTable()
     private(set) var localBlocks = LocalBlocks()
+    private var packetOptions = PacketOptions()
     private(set) var held: HeldPackets?
     private var links: [LinkKey: LinkCounts] = [:]
     private var labeled: [LabelSource: UInt64] = [:]
@@ -74,6 +75,7 @@ struct Tally {
         if run.startsSection {
             stream.sections += 1
             interfaces = []
+            localBlocks.startSection()
             held?.startSection(run.order)
         }
         var reader = PcapngReader(bytes: run.bytes, keepingBodiesOf: Set(run.types.filter(LocalBlocks.isLocal)))
@@ -102,6 +104,10 @@ struct Tally {
     }
 
     private mutating func count(_ block: PcapngBlock, _ order: PcapngByteOrder) {
+        if case .section = block {
+            return
+        }
+        localBlocks.pass()
         switch block {
         case .section:
             break
@@ -115,7 +121,9 @@ struct Tally {
                 description: HeldPackets.bare(interface), kind: InterfaceKind(name, at: 0, limit: 24)
             ))
         case let .packet(packet):
-            count(packet)
+            if let flow = count(packet) {
+                packetOptions.add(packet, order, flow: flow, section: localBlocks.section)
+            }
         case let .other(other):
             if case let .kept(body) = other.content {
                 countType(other.blockType, length: body.count)
@@ -124,9 +132,10 @@ struct Tally {
         }
     }
 
-    private mutating func count(_ packet: PcapngPacket) {
+    /// Counts a packet, and gives the number of its flow when it belongs to one that is followed.
+    private mutating func count(_ packet: PcapngPacket) -> UInt32? {
         guard interfaces.indices.contains(Int(packet.interfaceID)) else {
-            return
+            return nil
         }
         let interface = interfaces[Int(packet.interfaceID)]
         let link = interface.description.linkType
@@ -147,7 +156,7 @@ struct Tally {
             else {
                 tap.malformed += 1
                 countLink(key, wireLength: wireLength, shape: .malformed)
-                return
+                return nil
             }
             key = LinkKey(interface: header.interface, link: link.rawValue, inner: header.innerLink.rawValue)
             direction = header.direction == .notStated ? direction : header.direction
@@ -160,12 +169,13 @@ struct Tally {
         addLabels(of: packet, to: &labels)
         countLink(key, wireLength: wireLength, shape: headers.shape)
         guard let ends = headers.ends else {
-            return
+            return nil
         }
         count(direction, ends.transport, isLabeled: !labels.entries.isEmpty)
         let flow = FlowKey(ends, direction)
-        table.count(flow, ends, wireLength: wireLength, labels: labels)
+        let number = table.count(flow, ends, wireLength: wireLength, labels: labels)
         held?.hold(packet, interface: interface.description, flow: flow, labels: labels)
+        return number
     }
 
     private mutating func countTapHeader(_ bytes: ByteWindow) -> TapHeader? {
@@ -237,6 +247,7 @@ extension Tally {
     /// Puts into a report what comes of comparing the counts with the truth.
     func compare(with truth: TruthIndex, _ report: inout TallyReport) {
         report.localBlocks = localBlocks.record(truth)
+        report.labOptions = packetOptions.record(truth, table, localBlocks)
         Comparison(truth, table).fill(&report)
     }
 }

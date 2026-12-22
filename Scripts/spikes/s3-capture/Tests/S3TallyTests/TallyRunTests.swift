@@ -165,7 +165,10 @@ struct TallyReportTests {
         )]
         report.sources = [SourceRecord(source: .tapProgram)]
         report.localBlocks.places = [LocalPlaceRecord(
-            blockType: 0x8000_0000, bodyBytes: 8, offset: 4, isInSectionOrder: true, count: 1, differentNumbers: 1
+            blockType: 0x8000_0000, bodyBytes: 8, offset: 4, form: .numberInSectionOrder, count: 1, differentNumbers: 1
+        )]
+        report.labOptions.options = [LabOptionRecord(
+            code: 0x8000, bytes: 4, positions: [LabPositionRecord(counting: .amongAll, firstIs: 1)]
         )]
         report.directions = [DirectionRecord(direction: .sent, transport: .tcp)]
         report.groups = [GroupRecord(group: .load, labels: [
