@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Foundation
-import IOKit
-
 /// Reads the battery's entry in the I/O registry, for what the documented power sources interface leaves out.
 ///
 /// The registry calls are public; the entry's class and keys are not documented (docs/decisions.md #42 A and #59). One
@@ -12,16 +9,13 @@ enum BatteryRegistryReader {
     /// The class of the entry. Not documented.
     private static let entryClass = "AppleSmartBattery"
 
-    /// Reads the entry once, or returns `nil` when this Mac has none.
+    /// Reads this Mac's entry once, or returns `nil` when it has none.
     static func read() -> BatteryRegistrySnapshot? {
-        // IOServiceGetMatchingService takes over the matching dictionary, so it is not released here.
-        guard let matching = IOServiceMatching(entryClass) else { return nil }
-        let entry = IOServiceGetMatchingService(kIOMainPortDefault, matching)
-        guard entry != 0 else { return nil }
-        defer { IOObjectRelease(entry) }
-        return BatteryRegistrySnapshot(KeyedValues { key in
-            // A Create function: the caller owns the result, so it is taken retained and released by Swift.
-            IORegistryEntryCreateCFProperty(entry, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
-        })
+        read(from: { DeviceRegistry.firstEntry(ofClass: $0) })
+    }
+
+    /// Reads the entry once from a registry, or returns `nil` when that has none.
+    static func read(from find: DeviceRegistry.Finder) -> BatteryRegistrySnapshot? {
+        find(entryClass).map { BatteryRegistrySnapshot($0) }
     }
 }

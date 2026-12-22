@@ -37,9 +37,9 @@ struct DeviceRegistryTests {
             == ["IORegistryEntryCreateCFProperty"])
     }
 
-    /// The drives' reader uses documented keys only (docs/engineering/vitals/disk.md) and the battery's has a test of
-    /// its keys of its own. Anything else that needs the registry goes through `DeviceRegistry`.
-    @Test func `no other file calls the registry, but for the readers of drives and of the battery`() throws {
+    /// The drives' reader uses documented keys only (docs/engineering/vitals/disk.md). Anything else that needs the
+    /// registry goes through `DeviceRegistry`.
+    @Test func `no other file calls the registry, but for the reader of drives`() throws {
         let files = try #require(FileManager.default.enumerator(at: Self.sources, includingPropertiesForKeys: nil))
         var callers: Set<String> = []
         for case let file as URL in files where file.pathExtension == "swift" {
@@ -47,6 +47,6 @@ struct DeviceRegistryTests {
                 callers.insert(file.lastPathComponent)
             }
         }
-        #expect(callers == ["DeviceRegistry.swift", "DriveReader.swift", "BatteryRegistryReader.swift"])
+        #expect(callers == ["DeviceRegistry.swift", "DriveReader.swift"])
     }
 }

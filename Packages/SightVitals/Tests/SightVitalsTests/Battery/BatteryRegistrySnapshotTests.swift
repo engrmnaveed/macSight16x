@@ -5,22 +5,22 @@ import Foundation
 import Testing
 
 /// The battery's registry entry is read through undocumented keys, and only through the ones the project allows
-/// (docs/decisions.md #42 A and #59). The first test is the rule: any other key, at either level and whatever the entry
-/// holds, fails it.
+/// (docs/decisions.md #42 A and #59). The first test is the rule: any other class, or any other key at either level,
+/// fails it, whatever the entry holds.
 struct BatteryRegistrySnapshotTests {
     /// A key may be asked for only because another is missing, or holds something odd. So the entry is read with every
     /// allowed key in every such state, in every combination, and every key asked for on any of those ways is noted.
-    @Test func `whatever the entry holds, the keys asked for are the allowed ones and no other, at both levels`(
-    ) throws {
-        let registry = BatteryFixtures.registry
-        let data = try #require(registry["BatteryData"] as? [String: Any])
+    @Test func `whatever the entry holds, the class and the keys asked for are the allowed ones and no other`() throws {
+        let registry = ScriptedRegistry(nil)
+        let allowed = BatteryFixtures.registry
+        let data = try #require(allowed["BatteryData"] as? [String: Any])
             .inEveryState(of: "NominalChargeCapacity", "DesignCapacity")
-        let telemetry = try #require(registry["PowerTelemetryData"] as? [String: Any]).inEveryState(of: "SystemLoad")
+        let telemetry = try #require(allowed["PowerTelemetryData"] as? [String: Any]).inEveryState(of: "SystemLoad")
         var askedOfEntry: Set<String> = []
         var askedOfData: Set<String> = []
         var askedOfTelemetry: Set<String> = []
         var wasWalked = false
-        for values in registry.inEveryState(of: "CycleCount", "Voltage") {
+        for values in allowed.inEveryState(of: "CycleCount", "Voltage") {
             // Each dictionary inside the entry in every variant, then of the wrong type, then missing.
             for data in data.map(NotingDictionary.init(noting:)) + ["text", nil] as [Any?] {
                 for telemetry in telemetry.map(NotingDictionary.init(noting:)) + ["text", nil] as [Any?] {
@@ -28,7 +28,9 @@ struct BatteryRegistrySnapshotTests {
                     values["BatteryData"] = data
                     values["PowerTelemetryData"] = telemetry
                     let entry = NotingDictionary(noting: values)
-                    _ = BatteryRegistrySnapshot(KeyedValues { entry[$0] })
+                    registry.set(entry)
+                    // Read through the noting dictionaries, the entry gives what it gives without them.
+                    #expect(BatteryRegistryReader.read(from: registry.find) == BatteryFixtures.registrySnapshot(values))
                     askedOfEntry.formUnion(entry.asked)
                     askedOfData.formUnion((data as? NotingDictionary)?.asked ?? [])
                     askedOfTelemetry.formUnion((telemetry as? NotingDictionary)?.asked ?? [])
@@ -38,6 +40,10 @@ struct BatteryRegistrySnapshotTests {
                 }
             }
         }
+        registry.set(nil)
+        #expect(BatteryRegistryReader.read(from: registry.find) == nil)
+
+        #expect(Set(registry.classes) == ["AppleSmartBattery"])
         #expect(askedOfEntry == ["BatteryData", "CycleCount", "PowerTelemetryData", "Voltage"])
         #expect(askedOfData == ["DesignCapacity", "NominalChargeCapacity"])
         #expect(askedOfTelemetry == ["SystemLoad"])
@@ -51,6 +57,10 @@ struct BatteryRegistrySnapshotTests {
         #expect(snapshot.nominalCapacity == 4600)
         #expect(snapshot.designCapacity == 5000)
         #expect(snapshot.systemLoadMilliwatts == 11300)
+    }
+
+    @Test func `a registry with no such entry gives nothing`() {
+        #expect(BatteryRegistryReader.read(from: ScriptedRegistry(nil).find) == nil)
     }
 
     @Test func `an entry with none of the keys gives nothing`() {
