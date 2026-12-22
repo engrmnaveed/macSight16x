@@ -91,6 +91,11 @@ import Foundation
 
         // MARK: Each field known, and none
 
+        /// The note under a signature that leads to Apple: the identifier its maker chose, never who signed.
+        private static func callsItself(_ identifier: String) -> [Part] {
+            [.words("The program calls itself "), .name(identifier), .words(".")]
+        }
+
         /// A connection with every fact known, in scope.
         static let known = connection(
             4,
@@ -110,7 +115,7 @@ import Foundation
                 session("acme-api", "9:12"),
                 fact(.process, .name("/usr/libexec/git-core/git-remote-https")),
                 fact(.pid, .words("47988")),
-                fact(.signedBy, .words("Apple, as part of macOS"), note: [.name("com.example.git-remote-https")]),
+                fact(.signedBy, .words("Apple, as part of macOS"), note: callsItself("com.example.git-remote-https")),
                 fact(.parentChain, [
                     line(.parentChain, [.words("← "), .name("zsh"), .words(" 47980")]),
                     line(.parentChain, [.words("← "), .name("Claude Code"), .words(" 47102")]),
@@ -287,7 +292,7 @@ import Foundation
                 fact(.pid, .words("4194303")),
                 fact(
                     .signedBy, .words("Team EXAMPLETM1"),
-                    note: [.name("com.example.a-package-with-a-long-name.helper.run-it")]
+                    note: callsItself("com.example.packages-with-a-longer-name\u{2026}")
                 ),
                 fact(.parentChain, (1 ... 15).map {
                     line(.parentChain, [.words("← "), .name("a-program-above-\($0)"), .words(" \(48000 - $0)")])
