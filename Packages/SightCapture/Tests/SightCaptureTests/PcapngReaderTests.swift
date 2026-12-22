@@ -289,6 +289,10 @@ struct PcapngReaderTests {
         #expect(throws: PcapngReadError.truncated) { try source.skip(-1) }
         try source.skip(5)
         #expect(throws: PcapngReadError.truncated) { try source.read(2, appendingTo: &buffer) }
+        #expect(throws: PcapngReadError.truncated) { try source.readWord() }
         #expect(buffer.isEmpty)
+        var words = MemorySource(bytes: [1, 2, 3, 4, 5])
+        #expect(try words.readWord() == 0x0102_0304)
+        #expect(words.position == 4)
     }
 }

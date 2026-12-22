@@ -14,16 +14,16 @@ extension PcapngByteOrder {
     /// The number every section header holds after its length, written in the section's byte order.
     static let magic: UInt32 = 0x1A2B_3C4D
 
-    /// The byte order whose magic number these four bytes are, if they are either.
-    init?(magic bytes: ArraySlice<UInt8>) {
-        let bigEndian = PcapngByteOrder.bigEndian.load(bytes, at: bytes.startIndex, width: 4)
-        if bigEndian == UInt64(Self.magic) {
-            self = .bigEndian
-        } else if PcapngByteOrder.littleEndian.load(bytes, at: bytes.startIndex, width: 4) == UInt64(Self.magic) {
-            self = .littleEndian
-        } else {
-            return nil
-        }
+    /// The byte order whose magic number these four bytes are, if they are either. `word` is the bytes as a number
+    /// whose most significant byte came first, as `ByteSource.readWord` gives them.
+    init?(magicWord word: UInt32) {
+        guard let order = Self.allCases.first(where: { $0.number(ofWord: word) == Self.magic }) else { return nil }
+        self = order
+    }
+
+    /// The number that four bytes hold in this byte order, given as a number whose most significant byte came first.
+    func number(ofWord word: UInt32) -> UInt32 {
+        self == .bigEndian ? word : word.byteSwapped
     }
 
     /// The unsigned number `width` bytes wide that starts at `index`. The caller has checked that the bytes are

@@ -128,6 +128,11 @@ struct FileSourceTests {
             #expect(buffer == [3, 4, 5])
             #expect(source.remaining == 1)
             #expect(throws: PcapngReadError.truncated) { try source.read(2, appendingTo: &buffer) }
+            #expect(throws: PcapngReadError.truncated) { try source.readWord() }
+            var words = try FileSource(handle: FileHandle(forReadingFrom: url))
+            try words.skip(1)
+            #expect(try words.readWord() == 0x0203_0405)
+            #expect(words.position == 5)
         }
     }
 

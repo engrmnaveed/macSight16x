@@ -4,13 +4,32 @@ import Foundation
 @testable import SightCapture
 import Testing
 
-/// What the reader holds, by construction: its own buffers within `PcapngLimits.readerBufferBytes`, and each block it
-/// returns keeping no more of the file than the block's own length. Counted exactly on the worst files, with no
-/// measurement of the process.
+/// What the reader holds: its own buffers within `PcapngLimits.readerBufferBytes`, and each block it returns within
+/// what the block's own length allows.
+///
+/// It is shown twice, on the files that are worst for memory. First by construction: every property the reader and the
+/// blocks store is walked and counted, and one the walk cannot count fails (`HeapWalk`), so no buffer can be left
+/// out. Then against the allocator's own count, in a process that does nothing else: the heap grows by what the walk
+/// finds and no more, each time the reader asks for bytes, while a block is held, and once it is let go.
 struct PcapngMemoryBoundTests {
-    /// The worst files for memory: packets of the largest size, blocks full of text that is not UTF-8, and sections
-    /// with as many interfaces as they may have, each with a long name, then a packet of the largest size.
-    static let worstFiles: [(String, [UInt8])] = {
+    /// A file that is bad for memory. It prints its name and not its bytes.
+    struct WorstFile: Sendable, CustomTestStringConvertible {
+        let name: String
+        let bytes: [UInt8]
+
+        var testDescription: String {
+            name
+        }
+    }
+
+    /// A type the reader is asked to keep the bodies of.
+    static let keptType: UInt32 = 0x0000_0BAD
+
+    /// Packets of the largest size; blocks full of text that is not UTF-8; sections with as many interfaces as they
+    /// may have, each with a long name, then a packet of the largest size; blocks of as many options as they may have,
+    /// each as small as it can be and still take memory; a kept body of the largest size; and packets that each grow
+    /// past the one before.
+    static let worstFiles: [WorstFile] = {
         let largestPacket = Raw.packet(data: [UInt8](repeating: 1, count: PcapngLimits.blockBytes - 32))
         let largest = Raw.headerAndInterface + (0 ..< 3).flatMap { _ in largestPacket }
         let comment = Raw.option(1, [UInt8](repeating: 0xFF, count: 2040))
@@ -18,73 +37,195 @@ struct PcapngMemoryBoundTests {
             + (0 ..< 3)
             .flatMap { _ in Raw.packet(options: (0 ..< PcapngLimits.optionsPerBlock).flatMap { _ in comment }) }
         let name = Raw.option(2, [UInt8](repeating: 0x61, count: 200))
-        let section = Raw.header + (0 ..< PcapngLimits.interfacesPerSection)
-            .flatMap { _ in Raw.interface(options: name) }
+        let section = Raw.header + [UInt8]((0 ..< PcapngLimits.interfacesPerSection)
+            .map { _ in Raw.interface(options: name) }.joined())
         let interfaces = section + largestPacket + section + largestPacket
-        return [("largest packets", largest), ("hostile text", text), ("most interfaces", interfaces)]
+        func options(_ code: UInt16, _ count: Int) -> [UInt8] {
+            (0 ..< PcapngLimits.optionsPerBlock).flatMap { _ in Raw.option(code, [UInt8](repeating: 7, count: count)) }
+        }
+        let small = Raw.header + Raw.interface(options: options(OptionCode.Interface.ipv4Address, 8))
+            + Raw.interface(options: options(OptionCode.Interface.ipv6Address, 17))
+            + Raw.packet(options: options(OptionCode.comment, 1))
+            + Raw.packet(options: options(OptionCode.customBinary, 5))
+            + Raw.packet(options: options(OptionCode.Packet.hash, 2)) + Raw.packet(options: options(0x8001, 1))
+        let kept = Raw.header + Raw.block(keptType, [UInt8](repeating: 3, count: PcapngLimits.blockBytes - 12))
+        let growing = Raw.headerAndInterface
+            + [UInt8]((1 ... 16).map { Raw.packet(data: [UInt8](repeating: 1, count: $0 * 65000)) }.joined())
+        return [
+            WorstFile(name: "largest packets", bytes: largest),
+            WorstFile(name: "hostile text", bytes: text),
+            WorstFile(name: "most interfaces", bytes: interfaces),
+            WorstFile(name: "smallest options", bytes: small),
+            WorstFile(name: "a kept body", bytes: kept),
+            WorstFile(name: "growing packets", bytes: growing),
+        ]
     }()
 
-    /// The bytes of the file a block keeps: its data, every option's value and every kept body.
-    static func keptBytes(_ block: PcapngBlock) -> Int {
-        func common(_ comments: [PcapngText], _ custom: [PcapngCustomOption], _ others: [PcapngOption]) -> Int {
-            let customBytes = custom.reduce(0) { total, option in
-                switch option.value {
-                case let .text(text): total + 4 + text.bytes.count
-                case let .binary(bytes): total + 4 + bytes.count
-                }
-            }
-            return comments.reduce(0) { $0 + $1.bytes.count } + customBytes + others.reduce(0) { $0 + $1.value.count }
-        }
-        func text(_ values: PcapngText?...) -> Int {
-            values.reduce(0) { $0 + ($1?.bytes.count ?? 0) }
-        }
-        switch block {
-        case let .section(section):
-            return text(section.hardware, section.operatingSystem, section.application)
-                + common(section.comments, section.custom, section.others)
-        case let .interface(interface):
-            return text(interface.name, interface.interfaceDescription, interface.operatingSystem, interface.hardware)
-                + text(interface.timeZoneName) + common(interface.comments, interface.custom, interface.others)
-                + (interface.macAddress?.count ?? 0) + (interface.euiAddress?.count ?? 0)
-                + 8 * interface.ipv4Addresses.count + 17 * interface.ipv6Addresses.count
-        case let .packet(packet):
-            return packet.data.count + common(packet.comments, packet.custom, packet.others)
-                + packet.hashes.reduce(0) { $0 + 1 + $1.value.count } + packet.verdicts
-                .reduce(0) { $0 + 1 + $1.value.count }
-        case let .other(other):
-            if case let .kept(body) = other.content {
-                return body.count
-            }
-            return 0
-        }
+    /// The most memory one block of `length` bytes may take from the allocator: its values' bytes, which it rounds up
+    /// by at most a quarter, and 256 bytes for each option a block may have: the option's place in its list, which
+    /// may have twice the room it needs, and its value's header.
+    static func mostHeld(byBlockOf length: Int) -> Int {
+        length + length / 4 + 256 * PcapngLimits.optionsPerBlock
     }
 
     @Test(arguments: worstFiles)
-    func `the reader's own buffers and each block it returns stay within their bounds`(
-        _ name: String,
-        file: [UInt8]
+    func `every property the reader and its blocks store is counted, and stays within its bound`(
+        _ file: WorstFile
     ) throws {
         try FileSourceTests.withTemporaryFolder { folder in
             let url = folder.appending(path: "worst.pcapng")
-            try Data(file).write(to: url)
-            var reader = try PcapngReader(fileHandle: FileHandle(forReadingFrom: url))
-            var mostHeld = 0
+            try Data(file.bytes).write(to: url)
+            let handle = try FileHandle(forReadingFrom: url)
+            var reader = try PcapngReader(fileHandle: handle, keepingBodiesOf: [Self.keptType])
+            var mostBuffers = 0
+            var mostBlock = 0
             var blocks = 0
-            var keptMore: [Int] = []
             var start = reader.offset
             while let block = try reader.next() {
                 let length = reader.offset - start
                 start = reader.offset
                 blocks += 1
-                mostHeld = max(mostHeld, reader.heldBytes)
-                if Self.keptBytes(block) > length {
-                    keptMore.append(blocks)
+                let own = HeapWalk(reader)
+                let held = HeapWalk(block)
+                mostBuffers = max(mostBuffers, own.arrayBytes)
+                mostBlock = max(mostBlock, held.bytes)
+                try #require(own.unknown.isEmpty && held.unknown.isEmpty, "\(own.unknown + held.unknown)")
+                try #require(held.contentBytes <= length, "block \(blocks)")
+                try #require(held.bytes <= Self.mostHeld(byBlockOf: length), "block \(blocks)")
+            }
+            print("\(file.name): \(blocks) blocks; buffers at most \(mostBuffers) bytes, a block at most \(mostBlock)")
+            #expect(mostBuffers <= PcapngLimits.readerBufferBytes)
+            #expect(blocks > 1)
+        }
+    }
+
+    /// Room for the small fixed parts the walk does not see, such as the box that holds the source: 128 bytes measured,
+    /// 208 at most.
+    static let fixedParts = 1024
+
+    @Test func `the heap grows by what the walk counts and no more, during each block and after it`() async {
+        // The allocator counts for the whole process, so this one runs nothing else.
+        await #expect(processExitsWith: .success) {
+            // One file with every kind of block and option is read first, so that what the runtime makes once and
+            // keeps is there before the count.
+            let every = try PcapngWriter.bytes(of: Fixture.blocks(.littleEndian))
+            for file in [WorstFile(name: "", bytes: every)] + Self.worstFiles {
+                try FileSourceTests.withTemporaryFolder { folder in
+                    let url = folder.appending(path: "worst.pcapng")
+                    try Data(file.bytes).write(to: url)
+                    let handle = try FileHandle(forReadingFrom: url)
+                    let growth = try Self.growth(reading: handle)
+                    guard !file.name.isEmpty else { return }
+                    #expect(
+                        growth.during <= PcapngLimits.readerBufferBytes + Self.fixedParts,
+                        "\(file.name): \(growth)"
+                    )
+                    #expect(abs(growth.holdingUncounted) <= Self.fixedParts, "\(file.name): \(growth)")
+                    #expect(abs(growth.afterUncounted) <= Self.fixedParts, "\(file.name): \(growth)")
+                    #expect(abs(growth.left) <= Self.fixedParts, "\(file.name): \(growth)")
                 }
             }
-            print("\(name): \(blocks) blocks; the reader's own buffers held at most \(mostHeld) bytes")
-            #expect(mostHeld <= PcapngLimits.readerBufferBytes, "\(name)")
-            #expect(keptMore.isEmpty, "\(name): blocks that kept more than their length: \(keptMore.prefix(5))")
-            #expect(blocks > 3)
         }
+    }
+
+    /// How the heap grew over one read of a file.
+    struct Growth {
+        /// The most above the start whenever the reader asked for bytes: while a block is being read.
+        var during = 0
+        /// The largest difference from what the walk counts, while a block is held.
+        var holdingUncounted = 0
+        /// The largest difference from what the walk counts, once the block is let go.
+        var afterUncounted = 0
+        /// What is left once the reader is let go.
+        var left = 0
+    }
+
+    static func growth(reading handle: FileHandle) throws -> Growth {
+        var growth = Growth()
+        let samples = HeapSamples()
+        let before = heapInUse()
+        do {
+            var reader = try PcapngReader(
+                source: SampledSource(inner: FileSource(handle: handle), samples: samples),
+                keepingBodiesOf: [keptType]
+            )
+            var isDone = false
+            while !isDone {
+                var counted = 0
+                do {
+                    let block = try reader.next()
+                    let holding = heapInUse() - before
+                    let walk = HeapWalk(reader).bytes + HeapWalk(block as Any).bytes
+                    counted = holding - walk
+                    isDone = block == nil
+                }
+                growth.holdingUncounted = farther(growth.holdingUncounted, counted)
+                let after = heapInUse() - before
+                growth.afterUncounted = farther(growth.afterUncounted, after - HeapWalk(reader).bytes)
+            }
+        }
+        growth.during = samples.most - before
+        growth.left = heapInUse() - before
+        return growth
+    }
+
+    /// Whichever of the two is farther from zero.
+    static func farther(_ first: Int, _ second: Int) -> Int {
+        abs(second) > abs(first) ? second : first
+    }
+}
+
+/// The most the heap has held when a sampled source was asked for something.
+///
+/// `@unchecked Sendable` is safe here because the one source that holds it is used by the one thread of its test.
+final class HeapSamples: @unchecked Sendable {
+    private(set) var most = 0
+
+    func take() {
+        most = max(most, heapInUse())
+    }
+}
+
+/// A file source that looks at the heap after every call the reader makes, so while each block is being read.
+struct SampledSource: ByteSource {
+    private var inner: FileSource
+    private let samples: HeapSamples
+
+    init(inner: FileSource, samples: HeapSamples) {
+        self.inner = inner
+        self.samples = samples
+    }
+
+    var remaining: Int {
+        inner.remaining
+    }
+
+    var position: Int {
+        inner.position
+    }
+
+    mutating func read(_ count: Int, appendingTo buffer: inout [UInt8]) throws(PcapngReadError) {
+        defer { samples.take() }
+        try inner.read(count, appendingTo: &buffer)
+    }
+
+    mutating func readWord() throws(PcapngReadError) -> UInt32 {
+        defer { samples.take() }
+        return try inner.readWord()
+    }
+
+    mutating func skip(_ count: Int) throws(PcapngReadError) {
+        defer { samples.take() }
+        try inner.skip(count)
+    }
+
+    mutating func clear(from offset: Int, count: Int?) {
+        inner.clear(from: offset, count: count)
+        samples.take()
+    }
+
+    mutating func clearAll() {
+        inner.clearAll()
+        samples.take()
     }
 }

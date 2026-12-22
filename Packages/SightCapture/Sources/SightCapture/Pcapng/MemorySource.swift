@@ -19,6 +19,12 @@ struct MemorySource: ByteSource {
         position += count
     }
 
+    mutating func readWord() throws(PcapngReadError) -> UInt32 {
+        guard remaining >= 4 else { throw .truncated }
+        defer { position += 4 }
+        return UInt32(truncatingIfNeeded: PcapngByteOrder.bigEndian.load(bytes, at: position, width: 4))
+    }
+
     mutating func skip(_ count: Int) throws(PcapngReadError) {
         guard count >= 0, count <= remaining else { throw .truncated }
         position += count

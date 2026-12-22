@@ -11,6 +11,9 @@ protocol ByteSource: Sendable {
     var position: Int { get }
     /// Appends the next `count` bytes to `buffer`.
     mutating func read(_ count: Int, appendingTo buffer: inout [UInt8]) throws(PcapngReadError)
+    /// The next four bytes as they are in the file, as a number with the first byte the most significant. For the
+    /// length that closes a skipped block: it needs no buffer, and with blocks of twelve bytes that shows.
+    mutating func readWord() throws(PcapngReadError) -> UInt32
     /// Passes over the next `count` bytes without reading them.
     mutating func skip(_ count: Int) throws(PcapngReadError)
     /// Overwrites with zeros whatever the source has read of the file from `offset`, for `count` bytes, or to the end
