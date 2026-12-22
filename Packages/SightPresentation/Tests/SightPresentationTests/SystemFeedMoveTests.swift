@@ -136,6 +136,9 @@ struct SystemFeedMoveTests {
     /// wakeup, and no round is asked for the overview.
     @Test func `a begin for the page left that finishes last changes nothing`() async {
         let gate = Signal()
+        // Waited for in a task of its own: the move cancels the overview's begin, and a wait on the gate itself would
+        // end there, before the CPU detail's begin or after it as it fell.
+        let held = Task { await gate.wait() }
         let entered = Signal()
         let calls = Calls()
         let list = Set(SystemTable.laptop.keys)
@@ -143,7 +146,7 @@ struct SystemFeedMoveTests {
             calls.count += 1
             if calls.count == 1 {
                 entered.fire()
-                await gate.wait()
+                await held.value
             }
             return list
         })
@@ -153,12 +156,15 @@ struct SystemFeedMoveTests {
         await world.show(.cpu)
         #expect(world.feed.detailsBuilt == 1)
         gate.fire()
-        // The overview's begin has subscribed to the passes, its last wait: let it run to its end.
+        // The overview's begin subscribes to the passes last of all, and lets go of that subscription as it ends,
+        // having changed nothing: only the CPU detail listens then. One that took effect keeps it, and has a detail
+        // built.
         await world.processes?.waitForSubscriptions(2)
-        for _ in 0 ..< 100 {
+        while !Task.isCancelled, await world.processes?.subscribers != 1, world.feed.detailsBuilt == 1 {
             await Task.yield()
         }
         await world.feed.settle()
+        #expect(await world.processes?.subscribers == 1)
         #expect(world.feed.detailsBuilt == 1)
         #expect(world.feed.overviewsBuilt == 0)
         let update = await world.provider.record(SystemSample.cpu(at: Self.base.addingTimeInterval(1), world.values))
