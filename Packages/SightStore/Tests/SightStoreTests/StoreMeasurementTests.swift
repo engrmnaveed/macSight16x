@@ -91,7 +91,7 @@ struct StoreMeasurementTests {
     /// between pulls that only wrote their minute and pulls that also ran a job.
     static func measureDay(_ fixture: StoreFixture, provider: GeneratedProvider) async throws {
         let measured = GeneratedProvider(clock: fixture.clock, metrics: provider.metrics, interval: 5)
-        let secureDelete = try await fixture.store.database.pool.read { connection in
+        let secureDelete = try await fixture.store.database.pool.write { connection in
             try Int.fetchOne(connection, sql: "PRAGMA secure_delete")
         }
         report("secure_delete \(secureDelete ?? -1)")
