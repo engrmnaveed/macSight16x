@@ -69,12 +69,18 @@ struct RootName: Hashable {
         process = root.process
         rule = root.rule
     }
+
+    init(agent: [UInt8], process: ProcessKey, rule: MatchRule) {
+        self.agent = agent
+        self.process = process
+        self.rule = rule
+    }
 }
 
-/// An entry before strings are numbered.
+/// An entry before strings are numbered. A name is held as the pool holds it (labels reversed), made once.
 struct EntryName: Hashable {
     enum Target: Hashable {
-        case name(HostName, TableNameEntry.Kind)
+        case name(TableString, TableNameEntry.Kind)
         case block(TableBlock)
         case group(TableGroupEntry.Kind, TableString?)
     }
@@ -85,7 +91,7 @@ struct EntryName: Hashable {
     /// The string the entry names, if any.
     var string: TableString? {
         switch target {
-        case let .name(name, _): TableString(name: name)
+        case let .name(name, _): name
         case .block: nil
         case let .group(_, key): key
         }
@@ -141,7 +147,8 @@ struct GrantName {
     }
 
     enum Destination {
-        case host(HostName)
+        /// A host, as the pool holds its name.
+        case host(TableString)
         case address(PolicyAddress)
     }
 
@@ -162,7 +169,8 @@ struct ServiceName {
 
 struct ClassName {
     enum Pattern {
-        case name(HostName, shared: Bool)
+        /// A domain, as the pool holds its name.
+        case name(TableString, shared: Bool)
         case block(TableBlock)
     }
 
@@ -295,7 +303,7 @@ extension GrantName {
         }
         kind = grant.kind
         destination = switch grant.destination {
-        case let .host(name): .host(name.host)
+        case let .host(name): .host(TableString(name: name.host))
         case let .address(address): .address(PolicyAddress(address))
         }
         issued = grant.issued

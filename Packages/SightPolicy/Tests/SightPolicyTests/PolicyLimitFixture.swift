@@ -17,7 +17,8 @@ enum PolicyLimit {
         case shortNames
         /// Grants, each on a host of its own of up to 253 bytes.
         case grants
-        /// Scopes of apps, each with a team of its own and a signing identifier of up to 255 bytes.
+        /// Scopes of as many apps as a policy may name, each with a team of its own and a signing identifier of up to
+        /// 255 bytes, and a Never list of names for the rest.
         case apps
     }
 
@@ -29,8 +30,12 @@ enum PolicyLimit {
 
     /// `cost` divided into the fewest parts of at most `most`, as evenly as whole bytes allow.
     static func parts(of cost: Int, most: Int) -> [Int] {
-        let count = (cost + most - 1) / most
-        return (0 ..< count).map { cost / count + ($0 < cost % count ? 1 : 0) }
+        parts(of: cost, count: (cost + most - 1) / most)
+    }
+
+    /// `cost` divided into `count` parts, as evenly as whole bytes allow.
+    static func parts(of cost: Int, count: Int) -> [Int] {
+        (0 ..< count).map { cost / count + ($0 < cost % count ? 1 : 0) }
     }
 
     /// Names of at most `length` bytes, all different, that cost exactly `cost` bytes.
@@ -40,9 +45,11 @@ enum PolicyLimit {
         }
     }
 
-    /// Apps, all different, each with a team of its own and as long an identifier as may be, that cost exactly `cost`.
-    static func apps(costing cost: Int) -> [ActorRef] {
-        parts(of: cost, most: mostPerApp).enumerated().map { place, part in
+    /// Apps, all different, each with a team of its own and as long an identifier as may be, that cost exactly `cost`:
+    /// the fewest, or `count` of them.
+    static func apps(costing cost: Int, count: Int? = nil) -> [ActorRef] {
+        let parts = count.map { parts(of: cost, count: $0) } ?? parts(of: cost, most: mostPerApp)
+        return parts.enumerated().map { place, part in
             ActorRef.app(signature: try! AppSignature(
                 team: "TP" + String(format: "%08d", place),
                 signingIdentifier: RegistryLimitFile.key("com.example.p\(place).", length: part - (10 + 2) - 2)
@@ -55,6 +62,14 @@ enum PolicyLimit {
         parts(of: cost, most: keyBytes + 2).enumerated().map { place, part in
             try! ActorRef.agent(key: AgentKey(rawValue: RegistryLimitFile.key("p\(place)-", length: part - 2)))
         }
+    }
+
+    /// Pauses that cost exactly `cost`: as many agents as a registry can list, with the longest keys, and apps for the
+    /// rest. With `most`, as many actors as may be paused one by one.
+    static func pauses(costing cost: Int, most: Bool = false) -> [ActorRef] {
+        let listed = agents(costing: RegistryLimits.entries * mostPerAgent)
+        let left = cost - RegistryLimits.entries * mostPerAgent
+        return listed + apps(costing: left, count: most ? TableBudget.pausedActors - listed.count : nil)
     }
 
     /// A policy whose scopes, rules and grants cost exactly `cost` bytes, with these actors paused.
@@ -72,7 +87,10 @@ enum PolicyLimit {
             let names = names(costing: cost - owner, length: HostName.maximumBytes)
             return CompileCase.policy(grants: names.enumerated().map(grant), paused: paused)
         case .apps:
-            let scopes = apps(costing: cost).enumerated().map { CompileCase.scope($0, owner: $1) }
+            let owners = TableBudget.mostInPolicy(.actors)
+            var scopes = apps(costing: owners * mostPerApp).enumerated().map { CompileCase.scope($0, owner: $1) }
+            scopes[0].never = names(costing: cost - owners * mostPerApp, length: HostName.maximumBytes)
+                .map { ScopeEntry(.host($0)) }
             return CompileCase.policy(scopes: scopes, paused: paused)
         }
     }

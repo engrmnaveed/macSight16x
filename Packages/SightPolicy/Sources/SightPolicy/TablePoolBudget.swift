@@ -10,7 +10,7 @@ import SightNet
 /// Each input is counted alone, where it is accepted, each of its strings once by kind and bytes, at its bytes and two
 /// more. The pool keeps a string once whichever inputs name it, so it never holds more than the shares add up to. The
 /// sessions the app knows and what each actor has already reached have no share: they take what is left, and what does
-/// not fit is left out (`ObservedFit`).
+/// not fit is left out (`ObservedFit`). `TableBudget` divides every other section and the table's 4 MiB.
 public enum TablePoolBudget {
     /// The most bytes a policy's scopes, rules and grants may cost the pool: 416 KiB. `AdmittedPolicy` checks it.
     ///

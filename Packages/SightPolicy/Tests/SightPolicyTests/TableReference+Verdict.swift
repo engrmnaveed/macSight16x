@@ -66,11 +66,13 @@ extension TableReference {
             case let .host(place): .host(Self.domain(table, place))
             case let .address(address): .address(address.internetAddress)
             }
+            // Only its times and destination are asked of the model, so its subject and kind here are any that go
+            // together: one for the rest of a session needs a session.
             let model = try! Grant(
                 id: GrantID(rawValue: grant.id),
                 subject: .actor(.system),
                 destination: destination,
-                kind: grant.kind,
+                kind: .untilTime,
                 issued: grant.issued,
                 expires: grant.expires
             )

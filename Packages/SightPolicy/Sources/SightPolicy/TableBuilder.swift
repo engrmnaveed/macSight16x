@@ -112,7 +112,7 @@ struct TableBuilder {
         }
         for grant in grants {
             if case let .host(name) = grant.destination {
-                strings.insert(TableString(name: name))
+                strings.insert(name)
             }
         }
         for service in services {
@@ -121,7 +121,7 @@ struct TableBuilder {
         strings.formUnion(known.compactMap(\.destination.string))
         for item in classes {
             if case let .name(name, _) = item.pattern {
-                strings.insert(TableString(name: name))
+                strings.insert(name)
             }
         }
         return strings
@@ -180,10 +180,6 @@ private struct TableNumbering {
         stringPlace[string] ?? 0
     }
 
-    func name(_ name: HostName) -> UInt32 {
-        string(TableString(name: name))
-    }
-
     func actor(_ actor: ActorName) -> UInt32 {
         actorPlace[actor] ?? 0
     }
@@ -199,7 +195,7 @@ private struct TableNumbering {
     func serviceClass(_ name: ClassName, servicePlace: [UInt32: UInt32]) -> TableClass {
         let service = servicePlace[string(name.service)] ?? 0
         return switch name.pattern {
-        case let .name(host, shared): TableClass(pattern: .name(self.name(host), shared: shared), service: service)
+        case let .name(name, shared): TableClass(pattern: .name(string(name), shared: shared), service: service)
         case let .block(block): TableClass(pattern: .block(block), service: service)
         }
     }
@@ -232,7 +228,7 @@ private struct TableNumbering {
         case let .actor(actor): .actor(self.actor(actor))
         }
         let destination: TableGrant.Destination = switch name.destination {
-        case let .host(host): .host(self.name(host))
+        case let .host(host): .host(string(host))
         case let .address(address): .address(address)
         }
         return TableGrant(
@@ -292,7 +288,7 @@ private struct EntrySections {
         for entry in list {
             switch entry.target {
             case let .name(name, kind):
-                listNames.insert(TableNameEntry(name: numbering.name(name), kind: kind, terms: entry.terms))
+                listNames.insert(TableNameEntry(name: numbering.string(name), kind: kind, terms: entry.terms))
             case let .block(block):
                 listAddresses.insert(TableAddressEntry(block: block, terms: entry.terms))
             case let .group(kind, key):

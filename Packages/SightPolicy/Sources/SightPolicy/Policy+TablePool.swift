@@ -9,24 +9,26 @@ extension Policy {
     /// host, once by kind and bytes. The pauses are counted apart (`Paused.tablePoolBytes`), so an actor that is paused
     /// and has a scope counts in both.
     var tablePoolBytes: Int {
-        var strings: Set<TableString> = []
+        var strings = PolicyStrings()
         for scope in scopes {
-            strings.formUnion(ActorName(scope.owner).strings)
+            strings.others.formUnion(ActorName(scope.owner).strings)
             for list in ScopeList.allCases {
-                strings.formUnion(scope.entries(list).compactMap(\.target.poolString))
+                for entry in scope.entries(list) {
+                    strings.add(entry.target)
+                }
             }
         }
         for rule in rules {
-            strings.formUnion(SubjectName(rule.subject).actor?.strings ?? [])
-            strings.formUnion([rule.destination.target.poolString].compactMap(\.self))
+            strings.others.formUnion(SubjectName(rule.subject).actor?.strings ?? [])
+            strings.add(rule.destination.target)
         }
-        for grant in grants.map(GrantName.init) {
-            strings.formUnion(grant.subject.actor.strings)
+        for grant in grants {
+            strings.others.formUnion(GrantName(grant).subject.actor.strings)
             if case let .host(name) = grant.destination {
-                strings.insert(TableString(name: name))
+                strings.names.insert(name)
             }
         }
-        return TablePoolBudget.cost(strings)
+        return strings.cost
     }
 }
 
@@ -38,15 +40,28 @@ extension Policy.Paused {
     }
 }
 
-private extension ScopeEntry.Target {
-    /// The string an entry on this target puts into the pool from the policy, if any. An address and a block are held
-    /// in the entry itself. The hosts of an agent's own model provider are the registry's strings, in its share.
-    var poolString: TableString? {
-        switch self {
-        case let .category(key): TableString(kind: .categoryKey, text: key.rawValue)
-        case let .service(key): TableString(kind: .serviceKey, text: key.rawValue)
-        case let .domain(name), let .host(name): TableString(name: name.host)
-        case .address, .range, .anywhere, .ownModelProvider, .connectedServices: nil
+/// The strings a policy puts into the pool, each once.
+private struct PolicyStrings {
+    /// Domains and hosts, as the policy has them. The pool holds a name with its labels reversed, in as many bytes, and
+    /// the same names are equal either way.
+    var names: Set<DomainName> = []
+    var others: Set<TableString> = []
+
+    /// Adds the string an entry on this target puts into the pool from the policy, if any. An address and a block are
+    /// held in the entry itself. The hosts of an agent's own model provider are the registry's strings, in its share.
+    mutating func add(_ target: ScopeEntry.Target) {
+        switch target {
+        case let .category(key): others.insert(TableString(kind: .categoryKey, text: key.rawValue))
+        case let .service(key): others.insert(TableString(kind: .serviceKey, text: key.rawValue))
+        case let .domain(name), let .host(name): names.insert(name)
+        case .address, .range, .anywhere, .ownModelProvider, .connectedServices: break
+        }
+    }
+
+    /// What they cost the pool.
+    var cost: Int {
+        names.reduce(TablePoolBudget.cost(others)) {
+            $0 + $1.host.untrustedBytes.count + TablePoolBudget.bytesPerString
         }
     }
 }

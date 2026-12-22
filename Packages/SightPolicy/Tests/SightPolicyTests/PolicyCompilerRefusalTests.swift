@@ -7,49 +7,11 @@ import SightNet
 @testable import SightPolicy
 import Testing
 
-/// What the compiler refuses: a public suffix as a domain, repeated identifiers, two scopes for one actor and project,
-/// a project scope with no agent, and a policy past the table's caps or its 4 MiB. Nothing observed is refused.
+/// What the compiler refuses: a public suffix among a service's domains, repeated identifiers, two scopes for one actor
+/// and project, a project scope with no agent, and a policy past the table's caps or its 4 MiB. Nothing observed is
+/// refused, and no entry of the policy on a public suffix (`PolicyCompilerPublicSuffixTests`).
 @Suite("Policy compiler: refusals")
 struct PolicyCompilerRefusalTests {
-    @Test func `a public suffix as a domain is refused unless the entry stops, in either section of the list`() throws {
-        for suffix in ["co.uk", "github.io"] {
-            let domain = ScopeEntry(.domain(Fixture.domain(suffix)))
-            var ask = CompileCase.scope(1)
-            ask.alwaysAsk = [domain]
-            #expect(
-                CompileCase.refusal(CompileCase.policy(scopes: [CompileCase.scope(1, mayReach: [domain])]))
-                    == .domainIsPublicSuffix,
-                "\(suffix)"
-            )
-            #expect(CompileCase.refusal(CompileCase.policy(scopes: [ask])) == .domainIsPublicSuffix, "\(suffix)")
-            for verdict in [Verdict.pass, .note, .hold] {
-                let rule = Rule(id: TableFixture.ruleID(1), subject: .everyone, destination: domain, verdict: verdict)
-                #expect(CompileCase.refusal(CompileCase.policy(rules: [rule])) == .domainIsPublicSuffix, "\(suffix)")
-            }
-            // A Never entry and a Stop rule may name it: they cover the suffix and every name under it.
-            let stop = Rule(id: TableFixture.ruleID(1), subject: .everyone, destination: domain, verdict: .stop)
-            let never = CompileCase.scope(1, owner: TableFixture.appActor, never: [domain])
-            #expect(CompileCase.refusal(CompileCase.policy(rules: [stop])) == nil, "\(suffix)")
-            #expect(CompileCase.refusal(CompileCase.policy(scopes: [never])) == nil, "\(suffix)")
-            let table = try TableFixture.compiler.compile(CompileCase.policy(scopes: [never], rules: [stop]))
-            let entries = table.nameEntries.filter { CompileCase.text(table, $0.name) == suffix }
-            #expect(entries.count == 2 && entries.allSatisfy { $0.kind == .domain && $0.terms.verdict == .stop })
-            let reference = TableReference(table)
-            for name in [suffix, "anyone." + suffix, "a.b." + suffix] {
-                let flow = TableReference.Flow(actor: TableFixture.appActor, destination: Fixture.named(name))
-                #expect(reference.verdict(flow) == .stop, "\(name)")
-            }
-            // As an exact host it covers only itself, so it is not refused.
-            let host = ScopeEntry(.host(Fixture.domain(suffix)))
-            #expect(
-                CompileCase.refusal(CompileCase.policy(scopes: [CompileCase.scope(1, mayReach: [host])])) == nil,
-                "\(suffix)"
-            )
-        }
-        let registrable = ScopeEntry(.domain(Fixture.domain("example.co.uk")))
-        #expect(CompileCase.refusal(CompileCase.policy(scopes: [CompileCase.scope(1, mayReach: [registrable])])) == nil)
-    }
-
     @Test func `a public suffix among a service's domains is refused, and in its shared domains only an ICANN one`()
         throws
     {

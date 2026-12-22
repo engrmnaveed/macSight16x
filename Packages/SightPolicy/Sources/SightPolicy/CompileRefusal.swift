@@ -3,13 +3,17 @@
 import SightCore
 
 /// Why a policy, or the knowledge base it is compiled with, could not become a decision table. Each case names the
-/// rule that failed and carries nothing of the names or text it was given. The app shows it and keeps the last table
-/// it sent. Those that need only the policy are found where the app saves it (`AdmittedPolicy`), before it is stored.
+/// rule that failed and carries nothing of the names or text it was given.
+///
+/// What is wrong with a policy is found where the app saves it (`AdmittedPolicy`, `PolicyCompiler.admit`), before it is
+/// stored: the app shows it, and nothing changes. A compile of an admitted policy refuses only for a fault: the app
+/// then puts the current pauses into the last table it sent (`DecisionTable.replacingPauses(with:generation:)`).
 public enum CompileRefusal: Error, Sendable, Hashable, PubliclyLoggable {
     // MARK: The policy
 
-    /// A domain entry that does not stop, or a domain of a service, is a public suffix (`co.uk`, `github.io`): it
-    /// would cover every name registered under it. A Never entry and a Stop rule may name one.
+    /// A new domain entry that does not stop is on a public suffix (`co.uk`, `github.io`): it would cover every name
+    /// registered under it. A Never entry and a Stop rule may name one. Also a domain of a service, which the knowledge
+    /// base's reader refuses first.
     case domainIsPublicSuffix
     /// Two scopes have one identifier.
     case repeatedScopeID
@@ -27,6 +31,15 @@ public enum CompileRefusal: Error, Sendable, Hashable, PubliclyLoggable {
     /// The paused actors' keys and signatures would cost the table's string pool `bytes` bytes, more than
     /// `TablePoolBudget.pausesBytes`. Pausing every agent at once costs nothing.
     case pausesTooCostlyForTable(bytes: Int)
+    /// The policy's scopes, rules and grants may need `count` records of a section of the table, more than `limit`, the
+    /// policy's share of it (`TableBudget.mostInPolicy(_:)`).
+    case tooManyInPolicy(TableSection, count: Int, limit: Int)
+    /// The policy's scopes, rules and grants may take `bytes` bytes of the table, records and strings, more than
+    /// `TableBudget.policyBytes`.
+    case policyTooLargeForTable(bytes: Int)
+    /// `count` actors would be paused one by one, more than `limit` (`TableBudget.pausedActors`). Pausing every agent
+    /// at once is not counted and is never refused, so a view that shows this offers it.
+    case tooManyPausedActors(count: Int, limit: Int)
 
     // MARK: The knowledge base
 
@@ -61,8 +74,9 @@ public enum CompileRefusal: Error, Sendable, Hashable, PubliclyLoggable {
     // MARK: Size
 
     /// A section would hold more records than its cap, without any session or history: what the app observed is
-    /// left out to fit, never refused.
+    /// left out to fit, never refused. A backstop: an admitted policy is within its shares, so none is refused for it.
     case tooManyRecords(TableSection)
-    /// The table would be larger than `TableLimits.totalBytes`, without any session or history.
+    /// The table would be larger than `TableLimits.totalBytes`, without any session or history. A backstop, like
+    /// `tooManyRecords`.
     case tooLarge
 }
