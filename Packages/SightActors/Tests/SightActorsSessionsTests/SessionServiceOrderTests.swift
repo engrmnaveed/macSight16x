@@ -136,4 +136,55 @@ struct SessionServiceOrderTests {
         #expect(SeamDriver.shape(events).sorted() == ["opened 700", "opened 710"])
         await service.stop()
     }
+
+    @Test func `a task cancelled while another waits on the same reader does not let the reader go under it`() async {
+        var harness = await Harness()
+        let service = harness.service
+        let subscription = SessionSubscription(service: service)
+        #expect(await service.nextEvent(for: subscription) == .resynchronized)
+        let first = Task { await service.nextEvent(for: subscription) }
+        await service.waitUntilReaderWaits(1)
+        let second = Task { await service.nextEvent(for: subscription) }
+        await service.waitUntilReaderWaits(2)
+        first.cancel()
+        #expect(await value(of: first) == .some(nil))
+        #expect(await service.state.isSubscribed(0))
+        // The other gets the reader's next event: not a new reader's opening, and not nothing.
+        harness.world.start(700, .agent)
+        await harness.send([.resynchronized])
+        let event = await value(of: second)
+        #expect(SeamDriver.shape([event].compactMap(\.self).compactMap(\.self)) == ["opened 700"])
+        #expect(await service.readerCount == 1)
+        // The last task cancelled on it lets it go.
+        let last = Task { await service.nextEvent(for: subscription) }
+        last.cancel()
+        #expect(await value(of: last) == .some(nil))
+        #expect(await service.readerCount == 0)
+        await service.stop()
+    }
+
+    @Test func `a stream two tasks share, one of them cancelled, still gives the other its next event`() async {
+        var harness = await Harness()
+        let service = harness.service
+        let stream = service.events()
+        var opening = stream.makeAsyncIterator()
+        #expect(await opening.next() == .resynchronized)
+        let tasks = (0 ..< 2).map { _ in
+            Task {
+                var events: [SessionEvent] = []
+                for await event in stream {
+                    events.append(event)
+                }
+                return events
+            }
+        }
+        await service.waitUntilReaderWaits(2)
+        tasks[0].cancel()
+        #expect(await value(of: tasks[0]) == [])
+        harness.world.start(700, .agent)
+        await harness.send([.resynchronized])
+        // The stream itself ends with the task that was cancelled: the other gets no event after this one.
+        #expect(await SeamDriver.shape(value(of: tasks[1]) ?? []) == ["opened 700"])
+        await service.stop()
+    }
 }

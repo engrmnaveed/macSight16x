@@ -13,17 +13,26 @@ extension SessionService {
 
     /// The next event for a reader, waiting until there is one; `nil` once its task is cancelled or the service stops.
     func nextEvent(for subscription: SessionSubscription<Recognizer>) async -> SessionEvent? {
+        let key = ObjectIdentifier(subscription)
+        tasksAsking[key, default: 0] += 1
+        let event = await waitForNextEvent(for: subscription)
+        let others = (tasksAsking[key] ?? 1) - 1
+        tasksAsking[key] = others > 0 ? others : nil
+        // A reader that is cancelled or stopped is let go at once, by the last task that asks for its events: one
+        // cancelled while another waits never lets the reader go under it.
+        if event == nil, others == 0, let known = registrations.removeValue(forKey: key) {
+            seam.unsubscribe(known.id)
+        }
+        return event
+    }
+
+    private func waitForNextEvent(for subscription: SessionSubscription<Recognizer>) async -> SessionEvent? {
         while !Task.isCancelled, !isStopped {
             let id = register(subscription)
             if let event = seam.next(for: id) {
                 return event
             }
             await waitForEvents(id)
-        }
-        // A reader that is cancelled or stopped is let go at once.
-        let key = ObjectIdentifier(subscription)
-        if let known = registrations.removeValue(forKey: key) {
-            seam.unsubscribe(known.id)
         }
         return nil
     }
