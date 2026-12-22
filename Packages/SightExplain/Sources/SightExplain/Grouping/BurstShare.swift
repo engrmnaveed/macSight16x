@@ -114,7 +114,7 @@ extension Destination.Naming {
             bound.host
         case let .host(bound):
             bound.host
-        case .service, .address, .thisMac:
+        case .service, .address, .thisMac, .notKept:
             nil
         }
     }

@@ -25,6 +25,11 @@ public extension Destination {
         /// "This Mac only" whatever name it carries. `name` is the service the knowledge base names for the port, such
         /// as Postgres, or `nil` when it names none.
         case thisMac(name: ServiceName?, port: Observed<UInt16>)
+
+        /// Sight had it and keeps nothing of it: where a browser connected, outside an agent's or a bot's session
+        /// (`../decisions.md` #98, "live only"). It is not a gap in what Sight saw, so it never reads as not
+        /// recognized, not named or not known, and nothing says whether two such connections went to one place.
+        case notKept
     }
 }
 

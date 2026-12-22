@@ -37,6 +37,7 @@ extension ReferenceGrouper {
         case let .host(bound): "host \(bound.host.untrustedBytes)"
         case let .address(address, reason): "address \(address.ipv4MappedAsIPv4.octets) \(reason)"
         case let .thisMac(_, port): "this Mac \(port)"
+        case .notKept: "not kept"
         }
     }
 

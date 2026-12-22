@@ -41,6 +41,9 @@ public enum InputRefusal: Error, Sendable, Hashable, CaseIterable {
     case siteNamedForAnotherAccount
     /// A connection whose destination is an address alone, and whose far end is another address.
     case remoteDisagreesWithDestination
+    /// A connection whose destination is not kept (`Destination.Naming.notKept`), given with something that is not kept
+    /// either: a far end, a first contact, a name the program gave, a category or an owner (`../decisions.md` #98).
+    case factGivenForDestinationNotKept
     /// A first contact for the Mac that is not one for the actor: what no program on the Mac has reached, the actor
     /// has not reached either.
     case macContactWithoutActorContact

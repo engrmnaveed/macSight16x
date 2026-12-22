@@ -19,6 +19,9 @@ extension ConnectionWording {
     }
 
     private func flowingRow(_ flowing: ConnectionForm.Flowing) -> String {
+        if let row = notKeptRow(flowing) {
+            return row
+        }
         let helper = helperTool.map { Subject.bracketedToolPhrase($0, context: context) }
         switch flowing {
         case .new:

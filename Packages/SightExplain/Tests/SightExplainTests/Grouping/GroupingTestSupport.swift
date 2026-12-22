@@ -55,10 +55,7 @@ enum Flow {
             firstSeenIsStart: firstSeenIsStart,
             lastSeen: Clock.at(lastSeen ?? end ?? firstSeen),
             end: end.map { ConnectionEnd(time: Clock.at($0), isExact: true) },
-            firstContact: firstContact ?? ConnectionActivity.FirstContact(
-                forActor: .known(false),
-                forMac: .known(false)
-            ),
+            firstContact: firstContact ?? Self.firstContact(with: destination),
             verdict: verdict,
             reason: reason,
             hold: hold,
@@ -71,17 +68,25 @@ enum Flow {
     }
 
     /// The far end a provider would give for a destination: the address of one that is an address alone, this Mac's
-    /// loopback for one of this Mac's ports, and otherwise a documentation address, each on port 443 unless the
-    /// destination names a port. It always agrees with the destination.
+    /// loopback for one of this Mac's ports, none for one that is not kept, and otherwise a documentation address, each
+    /// on port 443 unless the destination names a port. It always agrees with the destination.
     static func remote(of destination: Destination, port: UInt16 = 443) -> Observed<Endpoint> {
         switch destination.naming {
         case let .address(address, _):
             .known(Endpoint(address: address, port: port))
         case let .thisMac(_, .known(macPort)):
             .known(Endpoint(address: .ipv4(127, 0, 0, 1), port: macPort))
+        case .notKept:
+            .unknown(.notReported)
         default:
             .known(Endpoint(address: .ipv4(198, 51, 100, 7), port: port))
         }
+    }
+
+    /// No first contact with a destination, or, with one that is not kept, none worked out.
+    static func firstContact(with destination: Destination) throws -> ConnectionActivity.FirstContact {
+        let answer: Observed<Bool> = destination.naming == .notKept ? .unknown(.notReported) : .known(false)
+        return try ConnectionActivity.FirstContact(forActor: answer, forMac: answer)
     }
 
     /// A connection that starts and ends, as one input.
