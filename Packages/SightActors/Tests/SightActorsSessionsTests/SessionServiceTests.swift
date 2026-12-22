@@ -7,8 +7,8 @@ import SightCore
 import Testing
 
 /// The session service over a provider and a clock the test drives. Every wait is on something the service, the
-/// provider or the clock does, never on time. The time limit is a backstop only: the fixture's waits do not end when
-/// their task is cancelled, so a broken service can still hold a run until the caller's own timeout.
+/// provider or the clock does, never on time. The waits on the provider, the clock and a task end when the test's task
+/// is cancelled, as its time limit does; the waits on the service itself do not yet.
 @Suite("Session service", .timeLimit(.minutes(1)))
 struct SessionServiceTests {
     typealias Service = SessionService<AgentMatcher>
@@ -150,7 +150,7 @@ struct SessionServiceTests {
         _ = await waiting.next()
         #expect(await service.readerCount == 1)
         task.cancel()
-        await task.value
+        #expect(await value(of: task) != nil)
         #expect(await service.readerCount == 0)
         await service.stop()
     }
@@ -273,7 +273,8 @@ struct SessionServiceTests {
             return count
         }
         await harness.service.stop()
-        #expect(await task.value <= 1)
+        let taken = await value(of: task)
+        #expect(taken.map { $0 <= 1 } ?? false, "\(String(describing: taken)) events, or the stream never ended")
     }
 
     @Test func `a provider that reports every start exactly makes starts exact; one that looks does not`() {
