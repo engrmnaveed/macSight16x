@@ -14,6 +14,16 @@ extension SessionService {
         counters.settles.count
     }
 
+    /// How many times the quiet task has woken.
+    var quietWakes: Int {
+        counters.quietWakes.count
+    }
+
+    /// Whether a task waits for the stream to go quiet.
+    var waitsForQuiet: Bool {
+        quietTask != nil
+    }
+
     /// The seam as it stands.
     var state: SessionSeam<Recognizer> {
         seam

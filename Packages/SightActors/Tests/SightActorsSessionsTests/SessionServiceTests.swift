@@ -45,8 +45,10 @@ struct SessionServiceTests {
             await service.waitUntilTaken(before + events.count)
         }
 
-        /// Lets the stream go quiet: the clock passes the quiet time, and the service settles.
+        /// Lets the stream go quiet: once the service is back at the stream, the clock passes the quiet time, and the
+        /// service settles. A quiet time that passed before it was back would start over.
         func goQuiet() async {
+            await giveWay { await service.isParked }
             let settled = await service.quietSettles
             await clock.waitForSleepers(1)
             clock.advance(by: SessionServiceTests.timing.quietAfter)
