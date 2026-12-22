@@ -27,6 +27,7 @@ struct WordsKeyTests {
             NeutralKey.allCases.map { Key(key: $0) },
             NeutralRowKey.allCases.map { Key(key: $0) },
             NotKeptKey.allCases.map { Key(key: $0) },
+            NotKeptHeldKey.allCases.map { Key(key: $0) },
             CountPhrase.allCases.map { Key(key: $0) },
             WhenPhrase.allCases.map { Key(key: $0) },
             RowKey.allCases.map { Key(key: $0) },
@@ -121,6 +122,7 @@ struct WordsKeyTests {
         #expect(SentenceKey.lookupBundle.bundleURL == NeutralKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == NeutralRowKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == NotKeptKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == NotKeptHeldKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == CountPhrase.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == WhenPhrase.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == SensitivePhrase.lookupBundle.bundleURL)

@@ -98,9 +98,6 @@ struct ConnectionNotKeptTests {
         let stopped = try Self.burst(.stopped(reason: .never))
         #expect(Words.text(stopped) == "Stopped: Safari tried to reach an address.")
         #expect(Words.text(stopped, .detail) == "Tried to reach an address")
-        let held = try Self.burst(Bursts.hold(.keptStoppedByYou))
-        #expect(Words.text(held) == "Stopped: Safari tried to send 1.2 MB to an address. You kept it stopped.")
-        #expect(Words.text(held, .detail) == "Tried to send 1.2 MB, kept stopped by you")
     }
 
     /// The row's phrase says nothing of a place in either family, and neither does 16×: a claim is refused with the

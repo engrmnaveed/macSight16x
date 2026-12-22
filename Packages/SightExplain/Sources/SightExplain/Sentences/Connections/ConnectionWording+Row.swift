@@ -92,6 +92,9 @@ extension ConnectionWording {
     }
 
     private func stoppedRow(_ reason: ReasonCode?) -> String {
+        if let row = notKeptStoppedRow(reason) {
+            return row
+        }
         let outsideScope = reason == .lockdown
         guard isNeutral else {
             return (outsideScope ? HeldRowKey.triedToReachOutsideScope : .triedToReach).text(rowDestination)

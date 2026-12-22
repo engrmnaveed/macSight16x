@@ -106,7 +106,9 @@ extension ConnectionWording {
         case .allowedOnce: Plural.key(for: number, one: AnswerKey.allowedOnce, other: .allowedOncePlural).text()
         case .allowedForSession:
             Plural.key(for: number, one: AnswerKey.allowedForSession, other: .allowedForSessionPlural).text()
-        case .addedToScope: scopeOwner.map { AnswerKey.addedToScope.text($0) } ?? AnswerKey.addedToItsScope.text()
+        case .addedToScope:
+            notKeptAddedToScope ?? scopeOwner.map { AnswerKey.addedToScope.text($0) }
+                ?? AnswerKey.addedToItsScope.text()
         case .notKnown: nil
         }
     }
@@ -116,6 +118,9 @@ extension ConnectionWording {
     /// other reason are M3-06's.
     private func stoppedBody(_ reason: ReasonCode?, through: Bool) -> String {
         let actor = actor(atStart: false, through: through)
+        if let body = notKeptStopped(reason, actor: actor) {
+            return body
+        }
         let first = isNeutral ? NeutralKey.had.text(actor, count.phrase, destination)
             : HeldKey.triedToReach.text(actor, destination)
         return reason == .lockdown ? first + " " + AnswerKey.outsideScope.text() : first

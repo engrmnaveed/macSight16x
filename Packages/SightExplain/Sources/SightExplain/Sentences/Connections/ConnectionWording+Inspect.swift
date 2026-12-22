@@ -34,6 +34,9 @@ extension ConnectionWording {
         case .allowedForSession:
             Plural.key(for: number, one: InspectKey.heldAllowedForSession, other: .heldAllowedForSessionPlural)
                 .text(object)
+        case .addedToScope where isNotKept:
+            // "… and you added it to …" would have nothing before it to be about: what was added is named.
+            [InspectKey.held.text(object), notKeptAddedToScope].compactMap(\.self).joined(separator: " ")
         case .addedToScope:
             scopeOwner.map { InspectKey.heldAddedToScope.text(object, $0) } ?? InspectKey.heldAddedToItsScope
                 .text(object)
