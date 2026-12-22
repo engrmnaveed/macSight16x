@@ -121,12 +121,9 @@ extension InspectorWording {
         words.map { .init($0, note: whose) } ?? .notKnown(note: whose)
     }
 
-    /// The kind of actor, as a signal's sentence names it: "this agent". A program that only looks like part of macOS
-    /// is a program (`NounKey`).
+    /// The kind of actor, as a signal's sentence names it: "this agent" (`NounKey`).
     private var noun: String {
-        let subject = connection.subject
-        let isSurelySystem = subject.kind != .system || subject.basis.strength == .observed
-        return NounKey.words(for: isSurelySystem ? subject.kind : .program)
+        NounKey.words(for: kindOfActor)
     }
 }
 

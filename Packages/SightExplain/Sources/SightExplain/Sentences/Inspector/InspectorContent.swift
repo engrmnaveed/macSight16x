@@ -3,8 +3,9 @@
 /// Everything the connection inspector shows of one connection without capture, in words (B10): the path diagram, the
 /// one-sentence summary and the facts. It is made once, off any actor, for a view to draw as it is.
 public struct InspectorContent: Sendable, Hashable {
-    /// What kind of actor made the connection, for the chip beside its name ("Agent"), or `nil` for another account's
-    /// connection, of which nothing is said but whose it is.
+    /// What kind of actor the inspector's words say made the connection, for the chip beside its name ("Agent"), or
+    /// `nil` for another account's connection, of which nothing is said but whose it is. A program left over from an
+    /// agent's session, or one that only looks like part of macOS, is a program, whatever the subject's own kind.
     public let actorKind: Subject.Kind?
 
     /// The path diagram.
@@ -33,7 +34,7 @@ public struct InspectorContent: Sendable, Hashable {
               let sentence = Sentence.connection(wording.burst, at: watermark, depth: .inspect, context: context)
         else { return nil }
         let isAnotherAccounts = wording.isAnotherAccounts
-        actorKind = isAnotherAccounts ? nil : inspection.connection.subject.kind
+        actorKind = isAnotherAccounts ? nil : wording.kind
         self.path = path
         summary = isAnotherAccounts ? Sentence(body: InspectorKey.anotherAccountSummary.text()) : sentence
         fields = InspectorFields(wording)
