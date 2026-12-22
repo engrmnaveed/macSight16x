@@ -81,6 +81,9 @@ struct TableDecoderTests {
 
     @Test func `thresholds and hold times are checked as PolicySettings checks them`() {
         #expect(Patch.sealed { $0.set16(Layout.noteFrom, 7) } == .settingsNotValid)
+        #expect(Patch.sealed { $0.set16(Layout.noteFrom, 0) } == .settingsNotValid)
+        #expect(Patch.sealed { $0.set16(Layout.holdFrom, 23) } == .settingsNotValid)
+        #expect(Patch.sealed { $0.set16(Layout.holdFrom, 22) } == nil)
         #expect(Patch.sealed { $0.set16(Layout.holdTimeout, 0) } == .settingsNotValid)
         #expect(Patch.sealed { $0.set16(Layout.holdCap, 0) } == .settingsNotValid)
         #expect(Patch.sealed { $0.set16(Layout.holdTimeout, 61) } == .settingsNotValid)

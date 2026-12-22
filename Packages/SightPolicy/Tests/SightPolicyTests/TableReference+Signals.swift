@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import SightCore
+import SightNet
+@testable import SightPolicy
+
+/// The signals of policy-engine §4 read plainly from a table's records: names as text, addresses as bits, and every
+/// record looked at. It uses none of the evaluator's lookups, so the two can be compared.
+extension TableReference {
+    /// Where a flow goes, as text and bits.
+    struct Place {
+        let bound: [String]
+        let claimed: [String]
+        /// The address with an IPv4-mapped one read as IPv4.
+        let octets: [UInt8]?
+        /// The IPv4 address inside a NAT64 one.
+        let carried: [UInt8]?
+        let port: UInt16?
+        let isThisMac: Bool
+
+        init(_ destination: FlowDestination) {
+            func names(_ isBound: Bool) -> [String] {
+                destination.names.filter { ($0.source == .flow) == isBound }
+                    .compactMap { HostName($0.name) }
+                    .map { String(bytes: $0.untrustedBytes, encoding: .ascii) ?? "" }
+            }
+            bound = names(true)
+            claimed = names(false)
+            guard case let .known(endpoint) = destination.remote else {
+                (octets, carried, port, isThisMac) = (nil, nil, nil, false)
+                return
+            }
+            var bytes = endpoint.address.octets
+            if bytes.count == 16, bytes.prefix(12) == [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF] {
+                bytes = Array(bytes.suffix(4))
+            }
+            let isNAT64 = bytes.count == 16 && bytes.prefix(12) == [0, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0]
+            octets = bytes
+            carried = isNAT64 ? Array(bytes.suffix(4)) : nil
+            port = endpoint.port
+            let isLoopback = bytes.count == 4 ? bytes[0] == 127 : bytes == [UInt8](repeating: 0, count: 15) + [1]
+            let isUnspecified = bytes.allSatisfy { $0 == 0 }
+            isThisMac = isLoopback || isUnspecified && destination.direction == .known(.outbound)
+        }
+    }
+
+    /// A class of the knowledge base, as text or bits.
+    private struct Class {
+        let service: TableService
+        let domain: String?
+        let isShared: Bool
+        let block: TableBlock?
+    }
+
+    private var readClasses: [Class] {
+        table.classes.map { item in
+            let service = table.services[Int(item.service)]
+            return switch item.pattern {
+            case let .name(place, shared):
+                Class(service: service, domain: CompileCase.text(table, place), isShared: shared, block: nil)
+            case let .block(block):
+                Class(service: service, domain: nil, isShared: false, block: block)
+            }
+        }
+    }
+
+    private static func isUnder(_ name: String, _ domain: String) -> Bool {
+        name == domain || name.hasSuffix("." + domain)
+    }
+
+    private static func bits(_ octets: [UInt8]) -> [Bool] {
+        octets.flatMap { octet in (0 ..< 8).map { octet & (0x80 >> $0) != 0 } }
+    }
+
+    private func longestClass(_ name: String) -> Class? {
+        readClasses.filter { $0.domain.map { Self.isUnder(name, $0) } ?? false }
+            .max { ($0.domain ?? "").count < ($1.domain ?? "").count }
+    }
+
+    private func longestBlock(_ octets: [UInt8]) -> Class? {
+        readClasses.filter { item in
+            guard let block = item.block else { return false }
+            let prefix = block.prefix.internetAddress.octets
+            return prefix.count == octets.count
+                && Self.bits(prefix).prefix(Int(block.length)) == Self.bits(octets).prefix(Int(block.length))
+        }.max { ($0.block?.length ?? 0) < ($1.block?.length ?? 0) }
+    }
+
+    // MARK: Newness
+
+    /// The actor whose history is read, whether the table keeps one for it, and this Mac for `nil`.
+    private func reads(_ actor: FlowActor) -> (actor: ActorRef, isKept: Bool)? {
+        switch actor {
+        case let .session(session): return try? (.agent(key: session.root.agent), true)
+        case .system: return (.system, true)
+        case let .app(signature?), let .possibleAgent(signature?):
+            let app = ActorRef.app(signature: signature)
+            return (app, table.scopes.contains { Self.actor(table, $0.owner) == app })
+        case .app, .possibleAgent, .program, .notKnown: return nil
+        }
+    }
+
+    private func isReached(_ name: String, _ records: Set<KnownRecord>) -> Bool {
+        if records.contains(KnownRecord(kind: .host, text: name)) {
+            return true
+        }
+        if table.header.suffixListNotKnown {
+            return false
+        }
+        let longest = longestClass(name)
+        if let longest, !longest.isShared {
+            return records.contains(KnownRecord(kind: .service, text: CompileCase.text(table, longest.service.key)))
+        }
+        return records.contains { record in
+            record.kind == .registrableDomain && Self.isUnder(name, record.text)
+                && record.text.count > (longest?.domain ?? "").count
+        }
+    }
+
+    /// Whether a place was reached by an actor, or by any app on this Mac for `nil`.
+    private func isReached(_ place: Place, by actor: ActorRef?) -> Bool {
+        let owner = actor.map { wanted in table.actors.indices.first { Self.actor(table, UInt32($0)) == wanted } }
+        if let owner, owner == nil {
+            return false
+        }
+        let records = knownRecords(of: actor)
+        if !place.bound.isEmpty {
+            return place.bound.allSatisfy { isReached($0, records) }
+        }
+        guard let octets = place.octets else { return false }
+        let ownerPlace = owner.flatMap(\.self).map { UInt32($0) } ?? TableLimits.wholeMac
+        if table.knownAddresses.contains(where: {
+            $0.actor == ownerPlace && $0.address.internetAddress.octets == octets
+        }) {
+            return true
+        }
+        guard !table.header.suffixListNotKnown, let service = longestBlock(octets)?.service else { return false }
+        return records.contains(KnownRecord(kind: .service, text: CompileCase.text(table, service.key)))
+    }
+
+    private func newness(_ place: Place, _ actor: FlowActor) -> (forActor: Newness, forMac: Newness) {
+        if place.isThisMac {
+            return (.notNew, .notNew)
+        }
+        if place.bound.isEmpty, place.octets == nil {
+            return (.notKnown, .notKnown)
+        }
+        var forActor = Newness.notKnown
+        if let read = reads(actor), read.isKept {
+            forActor = isReached(place, by: read.actor) ? .notNew : .new
+        }
+        let isMacNew = forActor != .notNew && !isReached(place, by: nil)
+        return (forActor, isMacNew ? .new : .notNew)
+    }
+
+    // MARK: Signals
+
+    /// The service of each bound name or, with none, of the address: a shared domain, and any class while the suffix
+    /// list is not known, is no service here.
+    private func ownServices(_ place: Place) -> [TableService?] {
+        var own: [TableService?] = place.bound.map { name in
+            longestClass(name).flatMap { $0.isShared ? nil : $0.service }
+        }
+        if place.bound.isEmpty, let octets = place.octets {
+            own = [longestBlock(octets)?.service]
+        }
+        return table.header.suffixListNotKnown ? own.map { _ in nil } : own
+    }
+
+    /// The category every one of the services lowers the score by, or `nil` if one does not or there is none.
+    private func lowering(_ own: [TableService?]) -> LoweringCategory? {
+        let categories: [LoweringCategory?] = own.map { service in
+            guard let service, service.scoring & 2 != 0 else { return nil }
+            return switch CompileCase.text(table, service.category) {
+            case "model-providers": .modelProvider
+            case "code-hosting": .codeHosting
+            case "package-registries": .packageRegistry
+            default: nil
+            }
+        }
+        return categories.allSatisfy { $0 != nil } ? categories.first.flatMap(\.self) : nil
+    }
+
+    private func unusualPort(_ place: Place, _ destination: FlowDestination, _ own: [TableService?]) -> UInt16? {
+        let isOwn = !own.isEmpty && own.allSatisfy { service in
+            place.port.map { port in service?.ports.contains { $0.contains(port) } ?? false } ?? false
+        }
+        guard let port = place.port, ![0, 80, 443].contains(port), !place.isThisMac, !isOwn,
+              destination.direction != .known(.inbound)
+        else { return nil }
+        return port
+    }
+
+    private func upload(_ facts: SignalFacts, _ actor: FlowActor, isNew: Bool) -> LargeUpload? {
+        guard case let .known(bytes) = facts.sentBytes else { return nil }
+        let usual = reads(actor).flatMap { read in
+            table.usualUpload.first { Self.actor(table, $0.actor) == read.actor }?.bytes
+        }
+        // Compared by dividing, so that nothing overflows: more than five times is past the quotient, or at it with
+        // something over.
+        let isOverUsual = isNew && usual.map { bytes / 5 > $0 || bytes / 5 == $0 && bytes % 5 > 0 } ?? false
+        let isOverNothing = isNew && usual == nil && table.header.usualUploadsShed && bytes > 0
+        guard isOverUsual || isOverNothing || bytes > 10_000_000 else { return nil }
+        return LargeUpload(bytes: bytes, isOverKnownUsual: isOverUsual, isOverSizeLimit: bytes > 10_000_000)
+    }
+
+    private func isAway(_ facts: SignalFacts) -> Bool {
+        var isIdle = false
+        if case let .known(idle) = facts.idleTime {
+            isIdle = idle > .seconds(600)
+        }
+        return facts.screenIsLocked == .known(true) || isIdle
+    }
+
+    /// The signals of a flow, as policy-engine §4 states them.
+    func signals(for flow: FlowKey, facts: SignalFacts) -> FlowSignals {
+        let place = Place(flow.destination)
+        let isKnown = !place.bound.isEmpty || place.octets != nil
+        let own = ownServices(place)
+        let anything = (place.bound + place.claimed).compactMap { longestClass($0)?.service }
+            + [place.octets, place.carried].compactMap(\.self).compactMap { longestBlock($0)?.service }
+        let newness = newness(place, flow.actor)
+
+        var bareAddress: FlowSignals.BareAddress?
+        if place.octets != nil, place.bound.isEmpty, !place.isThisMac {
+            bareAddress = place.claimed.isEmpty ? .noName : .onlyClaimedNames
+        }
+
+        var autonomy: FlowActor.AgentKind?
+        if case let .session(session) = flow.actor {
+            autonomy = session.kind
+        }
+        var devices: Int?
+        if case let .known(count) = facts.localDevicesInLastMinute, count >= 10 {
+            devices = count
+        }
+        return FlowSignals(
+            autonomy: autonomy,
+            newForActor: newness.forActor,
+            newForMac: newness.forMac,
+            historyIsWhole: !table.header.knownShed,
+            movesDataOut: anything.contains { $0.scoring & 1 != 0 },
+            bareAddress: bareAddress,
+            isNotRecognized: isKnown && !place.isThisMac && own.contains { $0 == nil },
+            upload: upload(facts, flow.actor, isNew: newness.forActor == .new),
+            unusualPort: unusualPort(place, flow.destination, own),
+            localDevices: devices,
+            isAway: isAway(facts),
+            lowering: lowering(own)
+        )
+    }
+}

@@ -53,7 +53,7 @@ struct RandomDraw {
         let rules = (0 ..< random.below(8)).map { _ in rule() }
         let grants = (0 ..< random.below(5)).map { _ in grant() }
         let settings = try! PolicySettings(
-            noteFrom: Int16(random.below(5)),
+            noteFrom: Int16(1 + random.below(5)),
             holdFrom: Int16(5 + random.below(5)),
             holdTimeoutSeconds: UInt16(1 + random.below(30)),
             holdCapSeconds: 31,

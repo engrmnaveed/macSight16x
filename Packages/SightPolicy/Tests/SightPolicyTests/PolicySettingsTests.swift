@@ -41,6 +41,21 @@ struct PolicySettingsTests {
         #expect(try Self.settings(noteFrom: 6, holdFrom: 6).noteFrom == 6)
     }
 
+    @Test func `a threshold is from 1 to 22, the sum of the points that add`() throws {
+        #expect(PolicySettings.thresholds == 1 ... 22)
+        for threshold in [Int16.min, -1, 0, 23, .max] {
+            #expect(throws: ModelRefusal.thresholdOutOfRange, "Note from \(threshold)") {
+                try Self.settings(noteFrom: threshold, holdFrom: 22)
+            }
+            #expect(throws: ModelRefusal.thresholdOutOfRange, "Hold from \(threshold)") {
+                try Self.settings(noteFrom: 1, holdFrom: threshold)
+            }
+        }
+        let widest = try Self.settings(noteFrom: 1, holdFrom: 22)
+        #expect(widest.noteFrom == 1 && widest.holdFrom == 22)
+        #expect(try Self.settings(noteFrom: 22, holdFrom: 22).noteFrom == 22)
+    }
+
     @Test func `a zero timeout or cap is refused`() throws {
         #expect(throws: ModelRefusal.holdTimeZero) { try Self.settings(timeout: 0) }
         #expect(throws: ModelRefusal.holdTimeZero) { try Self.settings(cap: 0) }
@@ -59,6 +74,8 @@ struct PolicySettingsTests {
         )
         for (key, value) in [
             ("noteFrom", 9),
+            ("noteFrom", 0),
+            ("holdFrom", 23),
             ("holdTimeoutSeconds", 0),
             ("holdCapSeconds", 0),
             ("holdTimeoutSeconds", 61),

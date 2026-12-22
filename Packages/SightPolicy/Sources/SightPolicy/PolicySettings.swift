@@ -28,8 +28,12 @@ public struct PolicySettings: Sendable, Hashable, Codable {
     /// What a timed-out hold of an app becomes.
     public let appTimeout: TimeoutVerdict
 
-    /// Makes settings, refusing a Note threshold above the Hold threshold, a hold timeout or cap of zero, and a
-    /// timeout above the cap. Bounds on the thresholds come with the signals (M3-02), which define the score's range.
+    /// Where a threshold may stand: from 1, since at 0 a flow nothing was noticed about would be noted or held, to the
+    /// highest score there can be, since past it the threshold would never be reached (policy-engine §4).
+    public static let thresholds = 1 ... Int16(clamping: SignalKind.highestScore)
+
+    /// Makes settings, refusing a threshold outside `thresholds`, a Note threshold above the Hold threshold, a hold
+    /// timeout or cap of zero, and a timeout above the cap.
     public init(
         noteFrom: Int16,
         holdFrom: Int16,
@@ -38,6 +42,9 @@ public struct PolicySettings: Sendable, Hashable, Codable {
         agentTimeout: TimeoutVerdict,
         appTimeout: TimeoutVerdict
     ) throws(ModelRefusal) {
+        guard Self.thresholds.contains(noteFrom), Self.thresholds.contains(holdFrom) else {
+            throw .thresholdOutOfRange
+        }
         guard noteFrom <= holdFrom else { throw .noteAboveHold }
         guard holdTimeoutSeconds > 0, holdCapSeconds > 0 else { throw .holdTimeZero }
         guard holdTimeoutSeconds <= holdCapSeconds else { throw .holdTimeoutAboveCap }
@@ -70,6 +77,18 @@ public struct PolicySettings: Sendable, Hashable, Codable {
     /// The starting values: Note from 3, Hold from 6, a 30-second hold capped at 60 seconds, agents and bots stopped
     /// on a timeout and apps passed.
     public static let standard = PolicySettings(checked: 3, 6, 30, 60, .stop, .pass)
+
+    /// What a score gives in Guard: Hold from the Hold threshold up, Note from the Note threshold up, else Pass. A
+    /// score never stops anything (policy-engine §4).
+    func verdict(forScore score: Int) -> Verdict {
+        if score >= Int(holdFrom) {
+            .hold
+        } else if score >= Int(noteFrom) {
+            .note
+        } else {
+            .pass
+        }
+    }
 
     private enum CodingKeys: String, CodingKey {
         case noteFrom
