@@ -78,7 +78,8 @@ struct SessionEnginePropertyTests {
             "after a change, a chain reads complete", "after a change, a chain keeps the change's doubt alone",
             "after a change, an answer of no session not in doubt", "a session kept at a change",
             "after a change, a walk met the change's very microsecond", "a start shares the latest start's microsecond",
-            "a start reads earlier than the latest",
+            "a start reads earlier than the latest", "a change put a kept answer's chain in doubt",
+            "a change put a kept answer of no session in doubt",
         ] + SessionStreamHistory.secondOpeningCases
         let enough = min(5, Self.histories.count / 20)
         for name in cases {

@@ -109,11 +109,29 @@ extension SessionReferenceModel {
     }
 
     /// Notes a change of file: the time it is compared with, from the model's own walks, which the memory must give
-    /// too.
+    /// too. Only running processes are resolved again, so every answer kept for another, which a file used before gave,
+    /// is in doubt from now on.
     mutating func noteChange() {
         doubt.changedAfter = max(doubt.changedAfter ?? .min, doubt.latestRead)
         if memory.latestStartBeforeChange != doubt.changedAfter {
             doubt.problem = doubt.problem ?? "the memory compares a change with another time than the model"
+        }
+        for (key, answer) in answers where !table.isRunning(key) {
+            guard var chain = answer.enclosing else {
+                if doubts[key] != true {
+                    doubt.met.insert("a change put a kept answer of no session in doubt")
+                }
+                doubts[key] = true
+                continue
+            }
+            if chain.isComplete {
+                doubt.met.insert("a change put a kept answer's chain in doubt")
+            }
+            chain.isComplete = false
+            answers[key] = Attribution(
+                process: key, actor: answer.actor, enclosing: chain, link: answer.link, walkEnd: answer.walkEnd,
+                responsibility: answer.responsibility
+            )
         }
     }
 
