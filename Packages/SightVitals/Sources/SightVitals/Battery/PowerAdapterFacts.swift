@@ -38,7 +38,7 @@ public struct PowerAdapterFacts: Sendable, Codable, Equatable {
 
     /// Reads the documented keys of the dictionary `IOPSCopyExternalPowerAdapterDetails` returns. A rating that is
     /// missing, or not above zero, is not reported.
-    init(_ values: PowerSourceValues) {
+    init(_ values: KeyedValues) {
         self.init(
             ratedPower: Self.positive(values.integer(kIOPSPowerAdapterWattsKey), scale: 1),
             ratedCurrent: Self.positive(values.integer(kIOPSPowerAdapterCurrentKey), scale: 1000),
