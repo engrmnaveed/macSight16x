@@ -9,10 +9,11 @@ import SightNet
 /// public suffix list, the sessions the app knows and what each actor has already reached (policy-engine §8).
 ///
 /// It is pure: no I/O and no clock, and the same inputs give the same table, whatever order the policy lists things
-/// in. It refuses only what the person's own policy says that the table cannot hold safely, and the knowledge base's
-/// own faults (`CompileRefusal`, policy-engine §8.3); the app then keeps the last table it sent. What the app observed,
-/// the sessions and the history, never makes it refuse: what does not fit is left out, and a chain out of its form is
-/// held as not complete (`ObservedFit`, `SessionName`), so a pause always reaches the filter.
+/// in. It takes a policy only as an `AdmittedPolicy`, whose strings are within their shares of the string pool, so the
+/// pool always has room for every pause (`TablePoolBudget`). It refuses only what the person's own policy says that the
+/// table cannot hold safely, and the knowledge base's own faults (`CompileRefusal`, policy-engine §8.3); the app then
+/// keeps the last table it sent. What the app observed, the sessions and the history, never makes it refuse: what does
+/// not fit is left out, and a chain out of its form is held as not complete (`ObservedFit`, `SessionName`).
 public struct PolicyCompiler: Sendable {
     /// The agent registry: each agent's model hosts, and the scope preset an agent or bot starts with.
     public let registry: AgentRegistry
@@ -60,18 +61,29 @@ public struct PolicyCompiler: Sendable {
         self.suffixes = suffixes
     }
 
-    /// The decision table for a policy, the sessions the app knows, and what each actor has already reached.
+    /// The decision table for an admitted policy, the sessions the app knows, and what each actor has already reached.
     ///
     /// `generation` is the table's: the app raises it with every table it compiles and sends, whatever changed, and
     /// the filter takes a table only if its generation is higher than that of the one it holds. The compiler never
     /// makes one up, and the policy's own generation is not it.
     public func compile(
+        _ policy: AdmittedPolicy,
+        generation: UInt64,
+        sessions: [FlowSession] = [],
+        history: DestinationHistory = .none
+    ) throws(CompileRefusal) -> DecisionTable {
+        try compile(policy.policy, generation: generation, sessions: sessions, history: history)
+    }
+
+    /// The decision table for a policy, admitted or not. For this package only: tests compile policies no one could
+    /// save. One too large is refused by the table's own caps (`tooManyRecords`, `tooLarge`), never cut to fit.
+    func compile(
         _ policy: Policy,
         generation: UInt64,
         sessions: [FlowSession] = [],
         history: DestinationHistory = .none
     ) throws(CompileRefusal) -> DecisionTable {
-        try Self.check(policy)
+        try policy.check()
         var builder = try builder(policy)
         // The policy must fit on its own; the sessions, then the history, take what room is left.
         let base = builder.measure()
@@ -153,25 +165,6 @@ public struct PolicyCompiler: Sendable {
         case .passingDomainWithSuffixListNotKnown: throw .passingDomainWithSuffixListNotKnown
         case nil: break
         }
-    }
-
-    /// Refuses repeated identifiers, two scopes for one actor and project, and a project scope with no agent.
-    private static func check(_ policy: Policy) throws(CompileRefusal) {
-        guard Set(policy.scopes.map(\.id)).count == policy.scopes.count else { throw .repeatedScopeID }
-        guard Set(policy.rules.map(\.id)).count == policy.rules.count else { throw .repeatedRuleID }
-        guard Set(policy.grants.map(\.id)).count == policy.grants.count else { throw .repeatedGrantID }
-        var places: Set<ScopePlace> = []
-        for scope in policy.scopes {
-            guard scope.project == nil || scope.owner.agent != nil else { throw .projectScopeWithoutAgent }
-            guard places.insert(ScopePlace(owner: ActorName(scope.owner), project: scope.project)).inserted else {
-                throw .twoScopesForOneActorAndProject
-            }
-        }
-    }
-
-    private struct ScopePlace: Hashable {
-        let owner: ActorName
-        let project: ProjectID?
     }
 
     /// The sessions as the table holds them, each chain in its one form (`SessionName`). One session given twice is

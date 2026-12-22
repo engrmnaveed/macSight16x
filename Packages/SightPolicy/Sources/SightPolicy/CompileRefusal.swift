@@ -4,7 +4,7 @@ import SightCore
 
 /// Why a policy, or the knowledge base it is compiled with, could not become a decision table. Each case names the
 /// rule that failed and carries nothing of the names or text it was given. The app shows it and keeps the last table
-/// it sent.
+/// it sent. Those that need only the policy are found where the app saves it (`AdmittedPolicy`), before it is stored.
 public enum CompileRefusal: Error, Sendable, Hashable, PubliclyLoggable {
     // MARK: The policy
 
@@ -21,6 +21,12 @@ public enum CompileRefusal: Error, Sendable, Hashable, PubliclyLoggable {
     case twoScopesForOneActorAndProject
     /// A scope names a project but its owner is not an agent: only an agent's sessions have a project.
     case projectScopeWithoutAgent
+    /// The names and keys in the policy's scopes, rules and grants would cost the table's string pool `bytes` bytes,
+    /// more than `TablePoolBudget.policyBytes`.
+    case policyTooCostlyForTable(bytes: Int)
+    /// The paused actors' keys and signatures would cost the table's string pool `bytes` bytes, more than
+    /// `TablePoolBudget.pausesBytes`. Pausing every agent at once costs nothing.
+    case pausesTooCostlyForTable(bytes: Int)
 
     // MARK: The knowledge base
 
