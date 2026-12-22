@@ -14,8 +14,8 @@ The policy model and the matching of one entry against one destination (§3, §3
 |---|---|---|
 | **Pass** | Allowed | None |
 | **Note** | Allowed | Added to the review queue |
-| **Hold** | Paused before any data moves | Hold prompt, with a countdown |
-| **Stop** | Dropped | Entry in review; a quiet notice |
+| **Hold** | Paused, at its start or once it is under way (§5) | Hold prompt, with a countdown |
+| **Stop** | Dropped | A quiet notice, and an entry: in review where Sight stopped it from a setting, in history where the person's own command did (§9) |
 
 ## 2. Order of evaluation
 
@@ -166,18 +166,59 @@ Person-driven apps are allowed outright and are not observed mid-flow.
 
 ## 6. Hold lifecycle
 
-1. Filter pauses the flow and sends `holdRequested` with actor, destination, signals and a deadline (default 30 seconds).
-2. App shows the hold prompt (C1) and a Needs-you notification if the prompt is not visible.
+1. The filter pauses the flow and sends `holdRequested` with the actor, the destination, the reason and the hold's terms: how long it waits once shown (30 seconds by default), its cap, and what it becomes when nobody answers.
+2. The app shows the hold prompt (C1) and a Needs-you notification if the prompt is not visible.
 3. The person chooses: Keep stopped, Allow once, Allow for this session, or Add to scope. The app calls `resolveHold`.
 4. No answer by the deadline: agents and bots are stopped; person-driven apps pass. Both defaults are settings.
-5. Either way a review item records what happened and offers the other choice for next time.
+5. Either way a review item records what happened and offers the other choice for next time (§9).
 
-Constraints:
+The rules below are built as `HoldQueue` in `SightPolicy` (M3-03), a value with no clock: every call takes the moment it is made. The filter and the app each run one, and come to the same ends however often each looks. The pause itself, the messages and the prompt are later tickets (M3-17, M3-14, M3-10).
 
-- At most one prompt on screen. Further holds for the same actor and destination join it. Holds for other destinations queue behind it and their countdowns start when shown, up to a hard cap of 60 seconds from the pause.
-- If the app is not connected, step 4 applies at once.
-- A held connection may time out inside the calling program before the person answers. The prompt says so: "The program may give up and retry."
-- Target: one hold or fewer per day for a typical builder. If recorded sessions show more, raise thresholds before shipping.
+**What binds a hold.** One subject, one account and one destination, fixed by its first flow. While a flow is held its actor and its destination do not change: a name or a session learned later is applied once the hold has ended.
+
+- The subject is the session, else the signed app, else macOS. A program that nothing trusted names is told apart by its process, and if that is not known either, each of its flows is alone.
+- The destination is what an answer would cover: a port of this Mac, else the host by a name bound to the address (§3.1), else the address. A name the program only claims is never the destination, on the prompt or in an answer. With neither a bound name nor an address, each flow is alone.
+- A flow of the same subject, account and destination joins the hold, whatever its reason. A hold takes at most 32 flows; the next one opens another hold on the same prompt.
+
+**The prompt.** At most one is on screen. It asks about one hold and shares it with the other holds of the same actor, account and destination: other sessions of the agent, or flows past the 32. Holds for other destinations queue behind it. At most 64 holds wait; past that, step 4 applies at once.
+
+**The time.** The countdown starts when the hold is shown, and a hold ends 60 seconds after its pause at the latest, shown or not. Deadlines are read from the steady clock, so setting the Mac's clock moves none. An answer at the deadline or after it, and a second answer to one hold, change nothing.
+
+**What ends a hold.** An answer; its deadline or its cap; a pause that covers its actor, which stops it; and the app no longer being connected, when step 4 applies at once, as it does for a new hold with no app. No other change to the policy touches a hold that waits, which is at most 60 seconds. If the program gives up, the hold waits on to its deadline so that a retry can join it. The prompt says so: "The program may give up and retry."
+
+**The choices.** Each changes exactly this:
+
+| Choice | What goes through or stops | What changes in the policy | What is asked next |
+|---|---|---|---|
+| Keep stopped | Every hold on the prompt is stopped | Nothing | Nothing for the same destination: a retry is stopped too (below) |
+| Allow once | The flows of the hold the prompt names pass | Nothing: it is not a grant | The next flow is held again |
+| Allow for this session | That session's holds for the destination pass | One grant: that session, that destination, until the session ends or 24 hours | Another session of the agent is asked about |
+| Add to scope | That session's holds for the destination pass | One May reach entry in the scope of the actor and project | A hold of another session that already waits is still asked about |
+
+- An allowing answer covers only the session the prompt names. Keep stopped covers every hold on the prompt.
+- Only a choice that would change the outcome is offered, and `resolveHold` refuses any other. Allow for this session needs a session, an outbound flow and a destination a grant can name; it is offered for a hold from a rule too, since a live grant answers one (§2). Add to scope needs an actor the policy can name and a hold that an entry would have prevented: not one from a rule, from Always ask or from an enclosing session, which are read before May reach or stand whatever it says. Allow once needs a flow that still waits.
+- **Open, for the owner at M3-10:** how the prompt looks with fewer than four choices. No view is built yet.
+- A project with no scope of its own gets a copy of the scope in effect for it (the actor's default scope, else its preset), and the entry goes in the copy, so no other project changes. With no project known, the entry goes in the default scope.
+- A grant names no port, so one for a service on this Mac covers every port at that address. A scope entry covers the one port.
+- **The order.** The app makes the changed policy (`Policy.applying`), which leaves the one in effect as it is, has it checked, saves it and sends it, and only then answers the hold, so a flow that comes a moment later is not held again. If the changed policy is refused, nothing was saved or answered and the hold still waits. If the hold had ended by the time the answer came, the app takes the change back.
+
+**Keep stopped covers retries.** A program that is refused usually tries again, and asking each time would wear the person down. So a later flow with the same subject, account and destination is stopped at once, with no prompt.
+
+- It lasts until that session ends or, for a program with no session, for one hour from the answer.
+- It covers a flow the evaluator would hold, and one that only the score or a setting would let through. An upload is held only once it is under way (§5), so otherwise every retry would send as much again before it was held. A flow the person let through by a rule, a grant or a scope entry is not stopped, and nothing is in Watch.
+- Two things end it: its horizon, and the person allowing that destination, on a prompt or in review. A pause does not end it, and neither does lifting one.
+- A timeout is not an answer. A flow stopped because nobody answered leaves no such memory, so the person is asked when they are back.
+- Each stop is counted on the review item the answer left, which goes on offering the other choice.
+- It is kept in the filter's memory, never in the decision table, so it is gone if the filter restarts. At most 256 answers are kept; past that the oldest is forgotten, and the person is asked about that one again.
+- `HoldQueue.placement` is the one place that decides whether a flow to be held gets the earlier answer, joins a hold, opens one, or gets the default at once.
+
+**What may be said and stored.**
+
+- A hold at the start of a flow reads "tried to reach {Service}". An amount is given only for a flow held once it was under way, with what had already left (`../decisions.md` #50). Nothing says that no data left unless that is known. **Verify** in spike S1 that a flow held at its start has sent nothing.
+- The prompt may name the site a browser's hold is about, for as long as the hold waits, so that the person can decide. Nothing stored or journaled about it says where it went or which rule held it, so its review item says only that something was held and how it ended, and offers nothing (`../decisions.md` #98). A browser inside an agent's or a bot's session is that session's activity and is kept like any other.
+- A hold of another account's program is stored with its address, and with no name and no rule that would give the name away (`../decisions.md` #62 a). Its review item offers what the address allows.
+
+Target: one hold or fewer per day for a typical builder. If recorded sessions show more, raise thresholds before shipping.
 
 ## 7. Pause
 
@@ -445,6 +486,9 @@ The evaluator (M3-02) is a pure function of the table, the flow key, the signals
 
 ## 9. Review queue
 
+- **What is queued:** a Note, every hold that ended by an answer or by its default, and a stop Sight made from a setting (Lockdown outside the scope, a scope's setting for something new). A stop by the person's own command (a pause, a Never entry, a Stop rule) goes to history: there is nothing to decide.
+- **What an item of a hold offers** (`ReviewItem`, M3-03): the other choice, for next time. If the flows were stopped, or the next one will be held again: Add to scope, Allow for this session, Allow for one hour (`../decisions.md` #51 d). If they went through: Stop. Only what would change the next answer is offered. A hold from the person's own rule offers no scope change, since rules are read before scopes. An item about a program the policy cannot name, or about a browser, offers nothing.
+- The retries that Keep stopped covers (§6) are counted on its item and make none of their own.
 - Notes are grouped by actor and by destination, so "Claude Code reached 2 new services" is one card.
 - Batch actions: Add to scope (for the actor and project), Allow for this session, Stop these (adds to Never).
 - Every action has Undo until the queue view is left.
@@ -459,6 +503,6 @@ The evaluator (M3-02) is a pure function of the table, the flow key, the signals
 
 ## 11. Open questions
 
-1. **What binds a hold (M3-03).** The burst grouper keys a held line by the actor and its session, the destination and the hold, so it assumes that while a connection is held its destination naming and its subject do not change, and that one `HoldID` has one actor, one session and one destination key. The hold lifecycle must confirm both. If it can join flows of two sessions or two destination keys under one hold, or a held connection's name or attribution can change while it waits, the grouper's held key becomes the `HoldID` alone. §6's "further holds for the same actor and destination join it" means several holds sharing one prompt, not one hold spanning sessions.
+1. **What binds a hold: settled (M3-03).** The burst grouper keys a held line by the actor and its session, the destination and the hold, so it assumes that while a connection is held its destination naming and its subject do not change, and that one `HoldID` has one actor, one session and one destination key. The hold lifecycle holds to both (§6, `HoldKey`), and a seeded test joins flows of few actors to few destinations and finds one of each to a hold. Sessions of one agent share a prompt, never a hold. The filter's part, that a held flow keeps the name and the actor it was held with, is M3-17's to build.
 2. **What binds a session that is not in the table (M3-02).** §8.2 states the rule the evaluator follows: the strictest of the agent's scopes across all its projects, and every pause of that agent. That rule is binding on the evaluator's pull request. Still open: how soon the app must push a new session so that its first flows do not meet the stricter case, which a per-project scope needs as well (M3-02); the table reads the same for a session left out and one not yet pushed.
 3. **Which reading of Watch (M3-02).** §8.7 states the two, which differ only where a narrower Pass, Note or Hold rule shadows a Stop rule. The evaluator's pull request picks one and states it here.
