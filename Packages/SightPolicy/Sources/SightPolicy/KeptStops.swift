@@ -50,6 +50,11 @@ struct KeptStops: Sendable, Equatable {
         entries.count
     }
 
+    /// Whether nothing is remembered.
+    var isEmpty: Bool {
+        entries.isEmpty
+    }
+
     /// The hold whose answer covers a flow with this key at a steady reading, or `nil` if none does.
     func hold(for key: HoldKey, at steady: Int64) -> HoldID? {
         guard let entry = entries[key], Self.isLive(entry, at: steady) else { return nil }

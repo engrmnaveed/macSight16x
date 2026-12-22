@@ -110,6 +110,29 @@ struct KeptStopsTests {
         #expect(bench.hold(bench.flow(.app(signature: Holder.app))).keptStop?.hold == hold)
     }
 
+    // MARK: A retry the evaluator lets through
+
+    /// Why a flow goes through when only the score or a setting lets it.
+    static let notThePersonsWord: Set<ReasonCode> = [.scored, .noScope, .inScopeNew, .onNewFloor, .outerSession]
+
+    @Test(arguments: ReasonCode.allCases)
+    func `an upload kept stopped cannot start again, unless the person let it`(_ reason: ReasonCode) throws {
+        var bench = HoldBench()
+        #expect(bench.queue.keptStop(letThrough: bench.flow(reason: reason)) == nil)
+        let upload = bench.flow(amount: .midFlow(alreadySent: 10_000_000, attempted: .known(400_000)))
+        let hold = try bench.wait(upload)
+        bench.answer(hold, .keepStopped)
+        bench.clock.advance(seconds: 5)
+        let retry = bench.flow(reason: reason)
+        let stop = KeptStop(hold: hold, flow: retry.flow, stopped: bench.clock.now)
+        let expected = Self.notThePersonsWord.contains(reason) ? stop : nil
+        #expect(bench.queue.keptStop(letThrough: retry) == expected)
+        let elsewhere = bench.flow(to: Fixture.named("other.example"), reason: reason)
+        #expect(bench.queue.keptStop(letThrough: elsewhere) == nil)
+        bench.queue.sessionEnded(Holder.root())
+        #expect(bench.queue.keptStop(letThrough: retry) == nil)
+    }
+
     // MARK: The other choice, taken in review
 
     static let host = Grant.Destination.host(Fixture.domain("drop.example"))

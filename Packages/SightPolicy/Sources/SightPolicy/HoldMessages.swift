@@ -31,7 +31,8 @@ public struct HoldResolution: Sendable, Equatable, Codable {
         case keepStopped
         /// Let the flows that wait on it through.
         case allowOnce
-        /// Let them through under this grant, which the app also puts in the policy.
+        /// Let them through under this grant. The app has already put it in the policy and sent that, so a flow that
+        /// comes a moment later is not held again.
         case allowForSession(Grant)
         /// Let them through. The app has already put the entry in the scope and sent the policy.
         case addToScope
