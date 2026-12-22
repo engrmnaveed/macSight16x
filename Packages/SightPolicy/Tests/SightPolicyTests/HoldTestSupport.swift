@@ -191,6 +191,19 @@ struct HoldBench {
     struct Missing: Error {}
 }
 
+extension Policy {
+    /// Puts a changed policy in force as the app must: it is admitted and compiled, and only then takes this one's
+    /// place (policy-engine §8.3).
+    mutating func store(
+        _ changed: Policy,
+        compiler: PolicyCompiler = TableFixture.compiler
+    ) throws(CompileRefusal) {
+        let admitted = try compiler.admit(changed, changedFrom: AdmittedPolicy(self))
+        _ = try compiler.compile(admitted, generation: 1)
+        self = changed
+    }
+}
+
 /// Two flows made one after the other on a bench, for tables of what shares a hold.
 struct FlowPair: Sendable, CustomTestStringConvertible {
     typealias Make = @Sendable (inout HoldBench) -> HeldFlow

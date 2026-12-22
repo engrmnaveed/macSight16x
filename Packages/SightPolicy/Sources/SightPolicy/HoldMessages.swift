@@ -24,6 +24,9 @@ public struct HoldRequest: Sendable, Equatable, Codable {
 }
 
 /// The person's answer to one hold.
+///
+/// One that lasts changes the policy, and that comes first (`Policy.applying`): the app answers only once the changed
+/// policy was admitted, compiled, stored and sent. If it was refused the app sends no answer, and the hold waits on.
 public struct HoldResolution: Sendable, Equatable, Codable {
     /// An answer, with what it needs.
     public enum Answer: Sendable, Equatable, Codable {
@@ -31,10 +34,10 @@ public struct HoldResolution: Sendable, Equatable, Codable {
         case keepStopped
         /// Let the flows that wait on it through.
         case allowOnce
-        /// Let them through under this grant. The app has already put it in the policy and sent that, so a flow that
-        /// comes a moment later is not held again.
+        /// Let them through under this grant. It is in force already, so a flow that comes a moment later is not held
+        /// again.
         case allowForSession(Grant)
-        /// Let them through. The app has already put the entry in the scope and sent the policy.
+        /// Let them through. The entry is in force already.
         case addToScope
 
         /// The choice it answers with.

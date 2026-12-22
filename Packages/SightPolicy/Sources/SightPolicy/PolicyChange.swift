@@ -59,8 +59,9 @@ public extension Policy {
     /// there already is not added again. A grant that is added takes the place of those that had run out when it was
     /// issued, so that they do not pile up.
     ///
-    /// This policy stays as it is, so the caller still has it if the changed one is refused where it is checked before
-    /// it is saved. Only a policy that was saved is sent to the filter, and only then is the hold answered.
+    /// This policy stays as it is. The caller admits the changed one (`PolicyCompiler.admit(_:changedFrom:)`), compiles
+    /// it, stores it and sends its table, and only then answers the hold. If it is refused at either of the first two
+    /// steps, the policy in force is still this one and the hold still waits.
     func applying(_ change: PolicyChange) -> Policy {
         var policy = self
         let changed = switch change {
