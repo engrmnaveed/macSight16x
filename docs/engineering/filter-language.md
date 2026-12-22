@@ -1,8 +1,8 @@
 # The filter language
 
-One language picks connections in the connections list (B5, X4) and packets in a recording (B11): the plain chips and the expert syntax of INS-6 are both filters in it. Ticket M4-03. This document covers its first two pieces. The first is the parser, the value it parses into, the printer, the limits and errors, "Copy as filter", and the strict reader of address text it uses. The second is putting a filter to a record, and the match count (§11). The capture scope comes next (§12).
+One language picks connections in the connections list (B5, X4) and packets in a recording (B11): the plain chips and the expert syntax of INS-6 are both filters in it. Ticket M4-03. This document covers its first three pieces. The first is the parser, the value it parses into, the printer, the limits and errors, "Copy as filter", and the strict reader of address text it uses. The second is putting a filter to a record, and the match count (§11). The third is the capture scope: what a recording started from a filter may take in, and what is refused (§12).
 
-**Status:** the code is in `Packages/SightCapture/Sources/SightCapture/Filter/` and `Packages/SightNet/Sources/SightNet/AddressPrefix.swift` with `AddressTextReader.swift`, with their tests. Nothing in the app calls it yet.
+**Status:** the code is in `Packages/SightCapture/Sources/SightCapture/Filter/` and `Scope/` beside it, and `Packages/SightNet/Sources/SightNet/AddressPrefix.swift` with `AddressTextReader.swift`, with their tests. Nothing in the app calls it yet.
 
 Nothing here was taken from another tool's filter grammar or source (`CLAUDE.md` hard rule 14). It was written from this project's documents: INS-6, the B5, B11 and X4 frames, and the lead's rulings on the M4-03 plan and on its review.
 
@@ -128,7 +128,7 @@ C is the connections list, P a recording's packets. A key that does not belong t
 
 `Filter.text` writes it in one form (`FilterPrinter`): keys and words in lower case; `and` as a space, except where the printer writes the word (below); `or` written; parentheses only around an `or` inside an `and` or a `not`, and an `and` inside a `not`; exact text quoted, with `"` and `\` escaped and every hidden character, and every combining mark that does not follow a character written as itself, as `\u{…}` in upper-case hex with no leading zeros; folded text and patterns bare; hosts in lower case with no final dot; addresses as `AddressPrefix.text` (§9); sizes and durations in their shortest exact form, of equally short forms one with no decimals and then the larger unit (`1KB`, `1500`, `100KB` not `0.1MB`, `1.5GB`, `60s`, `1.5h`, `30h`), zero duration as `0s`.
 
-**Where the printer writes `and`.** Between two parts of an `and`, it writes the word instead of a space when the last scalar that sets a direction (a letter that is not a modifier letter, or a right-to-left scalar) before the space, or the first after it, is right-to-left, so the text cannot be shown with the parts on either side swapped (§13); and when the text before ends with a digit and the text after starts with a word that is a size or duration unit, so a number and plain text do not read as a number and its unit (`sent:999 and b`). Swift gives no bidirectional class of a scalar, so right-to-left is read from the code point ranges Unicode gives right-to-left scripts, the default R and AL ranges of the Unicode Character Database's DerivedBidiClass.txt, merged: U+0590–U+08FF, U+FB1D–U+FDFF, U+FE70–U+FEFF, U+10800–U+10FFF and U+1E800–U+1EFFF, combining marks aside. Modifier letters are passed over like punctuation, because some of them (U+02B9, U+02C6 and others) are neutral in that data and take the direction of the letters around them. The rule is generous on purpose: an extra `and` is the same filter.
+**Where the printer writes `and`.** Between two parts of an `and`, it writes the word instead of a space when the last scalar that sets a direction (a letter that is not a modifier letter, or a right-to-left scalar) before the space, or the first after it, is right-to-left, so the text cannot be shown with the parts on either side swapped (§14); and when the text before ends with a digit and the text after starts with a word that is a size or duration unit, so a number and plain text do not read as a number and its unit (`sent:999 and b`). Swift gives no bidirectional class of a scalar, so right-to-left is read from the code point ranges Unicode gives right-to-left scripts, the default R and AL ranges of the Unicode Character Database's DerivedBidiClass.txt, merged: U+0590–U+08FF, U+FB1D–U+FDFF, U+FE70–U+FEFF, U+10800–U+10FFF and U+1E800–U+1EFFF, combining marks aside. Modifier letters are passed over like punctuation, because some of them (U+02B9, U+02C6 and others) are neutral in that data and take the direction of the letters around them. The rule is generous on purpose: an extra `and` is the same filter.
 
 **The same filter** means `==` on `Filter`: the same subject and the same tree, `and` and `or` flattened and in written order, text values of the same kind (exact, folded or pattern) with the same scalars in the same order, numbers by value, hosts by their bytes, addresses by their bytes and length. So `a and b`, `a b` and `(a) (b)` are the same; `a b` and `b a` are not; `sent:1000` and `sent:1KB` are the same; `actor:Claude` and `actor:claude` are not the same filter, though they match the same records; `actor:"Claude"` and `actor:Claude` are not, and do not match the same records.
 
@@ -253,11 +253,14 @@ On this system, `inet_pton` is laxer than this reader in three ways, each refuse
 | `FilterConnectionTests` | What a filter reads of a provider's record: a far end the row shows in part or not at all, a name from each source, a direction by each coverage, port 0 over each transport, each protocol over each transport, IPv4-mapped addresses, durations and byte counts for connections open, lost, ended and first seen part-way, times that cannot be, a sum too large to hold; every relation against amounts with one bound, two and none |
 | `FilterSoundnessTests` | Seeds 0 to 59,999: a filter over a record known in full answers as a plain reading of it does; with facts then hidden, names cut, amounts bounded and ends left either way round, it gives the same answer or "not known", never the other one |
 | `FilterAdapterTests` | The same through the adapter, seeds 0 to 59,999: a true connection, what a provider that is told or one that looks saw of it (the start or the end missed, a wrong direction inferred, bytes counted in part), and what the row shows. Seeds 0 to 29,999: two records of a browser that differ only in where it went give every filter the same count |
+| `CaptureScopeTests` | The filters that give a scope, with whom it names, what narrows it and the text it prints, which gives the same scope again; a program that shows an agent's identifier as its name; what an identifier may be; one connection, of each kind and account |
+| `CaptureScopeRefusalTests` | Every reason with the text it marks, that the first from the left is given, every word of `protocol:`, and the wider scopes that are offered and those that are not; where a filter's terms stand in a text of it |
+| `CaptureScopeSoundnessTests` | Seeds 0 to 19,999: a scope takes in only connections its filter picks and that may be recorded, and leaves out none of them but those picked by a shown name alone; an offered scope takes in at least those; each prints as text that gives it again. Seeds 0 to 2,999 of hostile project names: a copied name picks its own session and no other |
 | `AddressPrefixTests`, `AddressPrefixRandomTests` | 34 accepted and 71 refused texts; seeds 0 to 19,999 of random and mutated address text, each read back from its printed form, held to no bit set past its length, and compared with `inet_pton` where that reader is not laxer; 20,000 random IPv6 addresses printed and read back |
 
 Suites that loop over seeds or scalars have a time limit; no test bounds wall-clock time.
 
-Each rule was also broken on purpose, one at a time, to see a test fail: each limit off by one (text, terms, depth, value, stars), a hidden character accepted raw, a format character no longer hidden, an unknown escape accepted, a quoted value folded, `not` taking the whole `and` after it, the printer dropping needed parentheses or writing a hidden character raw, the subject check dropped, a cut name copied (also one that kept fewer than 4,096 scalars), and in the address reader a leading zero accepted and bits past the prefix kept. So were the rules for parts written apart, for a dash before them and for the key suggested (M4-12), and, for the record of what is accepted, a space let through after the colon of each key, a size's unit let through apart from its number for each key that takes one, and quotes let through for each key that takes none. So were the rules of §11: the three answers and how they join, what is said of a name that was cut, the search, its table and its reads, each key's fact, each answer of `has:`, what the adapter takes from the row and from the provider's coverage, the bounds of an amount, and the count. Every one was caught, some only after a test was added for it.
+Each rule was also broken on purpose, one at a time, to see a test fail: each limit off by one (text, terms, depth, value, stars), a hidden character accepted raw, a format character no longer hidden, an unknown escape accepted, a quoted value folded, `not` taking the whole `and` after it, the printer dropping needed parentheses or writing a hidden character raw, the subject check dropped, a cut name copied (also one that kept fewer than 4,096 scalars), and in the address reader a leading zero accepted and bits past the prefix kept. So were the rules for parts written apart, for a dash before them and for the key suggested (M4-12), and, for the record of what is accepted, a space let through after the colon of each key, a size's unit let through apart from its number for each key that takes one, and quotes let through for each key that takes none. So were the rules of §11: the three answers and how they join, what is said of a name that was cut, the search, its table and its reads, each key's fact, each answer of `has:`, what the adapter takes from the row and from the provider's coverage, the bounds of an amount, and the count. And so were the rules of §12: who may be named and how `and`, `or` and `not` join them, each kind of term that is refused, each check of an actor, a session and a connection, the offer, the printed text, and the terms a refusal marks. Every one was caught, some only after a test was added for it.
 
 ## 11. Putting a filter to a record
 
@@ -273,7 +276,7 @@ So `not host:github.com` does not match a connection whose host is not known. No
 
 ### 11.2 What each key reads
 
-`FilterFacts` is the protocol a record meets, one fact for each key. `FilterConnection` meets it for a connection: it is made from a provider's `ObservedConnection` and coverage, from the destination as the row shows it (`FilterDestination`), and from the words other packages work out and the caller gives (the actor's names, the process's name, the session, the TLS version, the verdict, the rule). A packet will meet it when packets are decoded (§12). Which kind a record is, and the facts only that kind has, are in `FilterRecordKind`.
+`FilterFacts` is the protocol a record meets, one fact for each key. `FilterConnection` meets it for a connection: it is made from a provider's `ObservedConnection` and coverage, from the destination as the row shows it (`FilterDestination`), and from the words other packages work out and the caller gives (the actor's names, the process's name, the session, the TLS version, the verdict, the rule). A packet will meet it when packets are decoded (§13). Which kind a record is, and the facts only that kind has, are in `FilterRecordKind`.
 
 | Key | Answers |
 |---|---|
@@ -359,23 +362,106 @@ Measured on 23 December 2026 with `FilterCostTests`, a release build on an Apple
 
 10,412 is the number of connections in the X4 frame.
 
-## 12. Left for the next pieces
+## 12. The capture scope
 
-- **P3, the capture scope** ("Record these connections"), its refusals, and the examples that change: PRD INS-6's `bytes>1MB` becomes `bytes:>1MB`; B5's completion list drops `version:` for `tls:`; X4's `actor:"Claude Code" and sent > 100KB` becomes `actor:"Claude Code" sent:>100KB`, and Record on it is refused with its reason. The proposed words of §7 go into the copy guide as proposals there.
+"Record these connections" (B5, X4) and "Record this connection" (B10) start a recording. A `CaptureScope` says what that recording may take in. It is **narrower than a filter on purpose**: a filter picks among rows that are already there, and a scope decides what is written about software from now on. What a scope cannot hold is refused with its reason. Nothing is ever left out silently, because leaving out a condition would record more.
+
+### 12.1 What a scope is
+
+| Part | What it holds |
+|---|---|
+| `account` | the numeric account of the person who records. A program of any other account, root's included, is never in the scope |
+| `subjects` | whose connections: actors by registry identifier, sessions by `SessionID`, or one connection by `ConnectionID`. Never empty |
+| `narrowing` | a filter over what a connection's record has when it starts: `host:`, `address:`, `port:`, `dir:`, and `protocol:` with `tcp`, `udp`, `ipv4` or `ipv6`. Empty for all of them |
+
+A connection is in the scope only when its account and its subject are known and fit, and the narrowing filter answers yes (§11.1). An answer of "not known" leaves it out: while a connection's host is not known, `host:a.example` leaves it out, and so does `not host:a.example`.
+
+**An actor is its registry identifier alone**, resolved from a verified signature. The connections list matches `actor:` against the name a row shows too (§11.2), and a program chooses that name. A scope does not: a program that calls itself `claude-code` is in the list that `actor:claude-code` picks, and never in the scope it gives. An actor or a session that Sight recognizes only by where a file is, the registry's weaker rule ([actors-and-agents.md](actors-and-agents.md) §3), is refused.
+
+**A session is one that is running now**, held by its identifier. Its project's name only picks it. A session of the same project that starts later is not in the scope.
+
+**`CaptureScope.text`** writes the scope as a filter, each actor as its identifier: `actor:"claude-code" dir:out` prints `actor:claude-code dir:out`. With the same actors and sessions to name, that text gives the same scope again. It is never longer than the filter it came from. A scope for one connection has none, since no filter names a connection.
+
+### 12.2 From a filter to a scope
+
+`CaptureScope(filter, among: candidates)` takes the filter's top-level parts, which must all match, and sorts each:
+
+- **who**: a tree of `actor:` and `session:` joined by `and` and `or`. `actor:claude-code session:acme-api` is that agent's sessions of that project.
+- **where**: a tree of the narrowing keys, `not` included.
+
+`CaptureCandidates` is what the caller knows at that moment: the account, the registry's actors, and the running sessions of every account. A session of another account is refused by name; leaving it out would hide that the filter picks it.
+
+`CaptureScope(connection, for: account)` makes the scope of one connection. It asks whose account it is and whether an agent or a bot made it, not how Sight recognized that agent: the person picked this connection itself, and nothing else can come in under its name.
+
+### 12.3 What is refused
+
+The first reason met from the left is given (`CaptureScopeRefusal`), with the terms it is about. Three are asked only once every term has been read: whether anybody is named, whether anybody is all that is asked for, and whether the sessions that are left may be recorded. `Filter.range(ofTerms:in:)` finds them in the text the person typed or in the printed one.
+
+- **No who.** A destination for everyone would record browsers, and other accounts. For the same reason a scope is never "everyone except", and never "this agent, or that host".
+- **Browsers**, always. A scope never says where a person browses. A browser that an agent runs in its own session is that agent's activity (`../decisions.md` #98).
+- **Apps**, and any program that is no agent's or bot's, until the owner decides whether a recording may be for an app a person uses (backlog, M4-08; hard rule 11).
+- **Another account's** session or connection, and one whose account is not known.
+- **What is known only later**: `sent:`, `received:`, `bytes:`, `duration:`, `verdict:`, `rule:`, `tls:`, `has:` and the other words of `protocol:`. Recording first and filtering afterwards would write packets outside the scope.
+- **What does not hold still**: `process:`, a name its program chose; `pid:`, a number that passes to another program; plain text; a `*` in an actor or a session.
+
+### 12.4 The wider scope that is offered
+
+When the first reason is a term known only later, the refusal may carry an `offer`: the scope the filter gives with every top-level part that holds such a term left out. `actor:claude-code sent:>100KB` offers `actor:claude-code`. It records more than the filter picks, so it is only for the person to choose, shown by its own text. There is no offer when what is left names nobody or is refused itself, and none for any other reason.
+
+X4's own example, written `actor:"Claude Code" sent:>100KB` in this grammar, is refused first for its actor: "Claude Code" is a name and not an identifier. The refusal suggests `actor:claude-code`, and with that the size is refused, with the offer above.
+
+### 12.5 Proposed words
+
+**Proposals**, for the copy guide when M4-05 shows them. "Scope" already means what an agent may reach, so no sentence here uses it.
+
+| Reason | Marked | Proposed words |
+|---|---|---|
+| `notConnections` | the whole filter | "This filter picks packets. A recording starts from connections." |
+| `nobodyNamed` | the whole filter | "Say whose connections to record, like actor:claude-code." |
+| `everyoneExcept` | the actor or session after `not` | "Name who to record. Sight can't record everyone except one." |
+| `whoOrWhere` | all the terms of the `or` | "Who to record and where they connect can't be joined by or. Make two recordings." |
+| `knownLater(key)` | the term | "sent: is known only after a connection starts, so it can't choose what to record." · `has`: "has: asks what Sight has learned, so it can't choose what to record." · `protocol`: "Only tcp, udp, ipv4 and ipv6 can choose what to record." · with an offer, a button: "Record actor:claude-code instead", and beside it: "This records more than the filter shows." |
+| `plainText` | the text | "Plain words can't choose what to record. Use a key, like actor:claude-code." |
+| `programsOwnName` | the term | "A program picks its own name, so process: can't choose what to record." |
+| `reusedNumber` | the term | "macOS gives a program's number to another one later, so pid: can't choose what to record." |
+| `wildcard(key)` | the term | `actor`: "Name each agent in full, like actor:claude-code." · `session`: "Write the session's project in full." |
+| `unknownActor(suggestion)` | the term | "Sight knows no agent by that identifier. Did you mean actor:claude-code?" (the question only with a suggestion) |
+| `unknownSession` | the term | "Sight sees no session of that project running." |
+| `notVerified` | the term, or every term about who for a session | "Sight knows this agent only by where its file is. That isn't sure enough to record it." |
+| `browser` | the term | "Sight doesn't record browsers you use." |
+| `notAnAgent` | the term | "Sight records agents and bots only." |
+| `anotherAccount` | every term about who | "This belongs to another account on this Mac. Sight records only yours." |
+| `notKnown` | the term, or every term about who for a session | "Sight doesn't know enough about who this is to record it." |
+| `nobodyInCommon` | from the first term about who to the last | "Nobody matches all of this." |
+
+An actor is suggested only when one entry alone has the name that was written, whatever its capitals, and only when it can be recorded, so the hint does not lead to a second refusal of the actor.
+
+### 12.6 What a capture expression would need
+
+A scope is a value. Nothing of it is put into a command, a capture expression, a path or a pattern by joining text (hard rule 4), and this piece translates it into none. If the capture engine (M4-08) wants the kernel to drop packets early, that is work of its own, and needs:
+
+- instructions built from the values: an address as its bytes and length, a port as a number, a protocol as one of four cases. Never from `CaptureScope.text`;
+- a rule for what the kernel cannot know. Who made a packet, which account, and a host's name are not in it. So an expression can only be a first sieve, and must let through at least everything in the scope: a part with `host:`, under `not` too, counts as passed;
+- the whole scope asked behind the sieve, before a packet is written, with "not known" leaving it out.
+
+## 13. Left for the next pieces
+
 - **P4, packets.** The packet adapter, after M4-02 (a): a type that meets `FilterFacts` from a decoded packet. Its host is the name of the connection the recording joined it to, else one the packet itself carries, else not known. A protocol is known not to be there only when the packet was decoded to its end.
-- **M4-05.** The caller of `FilterConnection`: it gives the words other packages work out, and only what the row may show: `notKept` for a browser's destination outside an agent's session, and no name for another account's (§11.2). It gives the provider's coverage, the name of a program's file and not the system's short name (§11.3), and the latest look as `asOf` (§11.4). The count's words, and a way to show the records this filter could not check, from the count's third part (§11.5). The count is made a page at a time (§11.6). Completion from `FilterKey` (its subjects and relations), the bar's marks from `FilterError.range(in:)`, the chips as filters (`verdict:new`; `verdict:held or verdict:stopped`), and "Copy as filter" for addresses, ports and rows. **Done when** the bar draws each term in its own left-to-right isolate, by text attributes and never by characters put into the string, checked on `actor:"\u{5D0}" "\u{5D1}"` and `not \u{5D0} \u{5D1}` (§13). A term's position in the text is not kept in the value; P3 or M4-05 can have the printer report where each term lands if a refusal needs to point at one.
+- **M4-05.** The caller of `FilterConnection`: it gives the words other packages work out, and only what the row may show: `notKept` for a browser's destination outside an agent's session, and no name for another account's (§11.2). It gives the provider's coverage, the name of a program's file and not the system's short name (§11.3), and the latest look as `asOf` (§11.4). The count's words, and a way to show the records this filter could not check, from the count's third part (§11.5). The count is made a page at a time (§11.6). Completion from `FilterKey` (its subjects and relations), the bar's marks from `FilterError.range(in:)`, the chips as filters (`verdict:new`; `verdict:held or verdict:stopped`), and "Copy as filter" for addresses, ports and rows. **Done when** the bar draws each term in its own left-to-right isolate, by text attributes and never by characters put into the string, checked on `actor:"\u{5D0}" "\u{5D1}"` and `not \u{5D0} \u{5D1}` (§14). For Record: the candidates of §12.2 from the registry, the session engine and the list of browsers; the refusals, their marks and the offer; and a line that says a recording takes in only programs of the person's own account.
+- **M4-08, the capture engine.** It asks the scope about each connection (§12.1): the account and the signature rule that recognized the actor, from the attribution and never from a name; the sessions' processes as they start; and `narrowing` through `FilterEvaluator`, where only yes is recorded. It never makes a scope from anything but the two initializers.
 - **Perhaps later: a key for how a name is known**, so that a filter can ask for names tied to the address and leave out those only the program gave (§11.2). Nothing is built for it.
 
-## 13. Verify
+## 14. Verify
 
-- **Right-to-left text.** Bidi controls are escapes, but strong right-to-left letters (Hebrew, Arabic) are not hidden and stay raw. Between two right-to-left runs, the characters around them (quotes, spaces) take the runs' direction, so `actor:"\u{5D0}" "\u{5D1}"` (written here with escapes, so this page does not reorder; in the bar they are the Hebrew letters alef and bet themselves) could be shown with its values swapped, and `not \u{5D0} \u{5D1}` with its two terms swapped. The printer writes `and` there (§5), so the canonical text and a copied filter hold their order. What a person types is shown as typed: M4-05 draws each term in its own left-to-right isolate, by attributes and never by characters put into the string, as a Done-when (§12), and checks it on these two examples.
+- **Right-to-left text.** Bidi controls are escapes, but strong right-to-left letters (Hebrew, Arabic) are not hidden and stay raw. Between two right-to-left runs, the characters around them (quotes, spaces) take the runs' direction, so `actor:"\u{5D0}" "\u{5D1}"` (written here with escapes, so this page does not reorder; in the bar they are the Hebrew letters alef and bet themselves) could be shown with its values swapped, and `not \u{5D0} \u{5D1}` with its two terms swapped. The printer writes `and` there (§5), so the canonical text and a copied filter hold their order. What a person types is shown as typed: M4-05 draws each term in its own left-to-right isolate, by attributes and never by characters put into the string, as a Done-when (§13), and checks it on these two examples.
 - **Copied text must reach the bar scalar for scalar.** `é` as one scalar and `e` with U+0301 are equal as Swift strings, so any step that normalizes text (the pasteboard, a text field, a conversion through `NSString`) would silently change what an exact value matches. M4-05 checks that a copied filter of each form, put on the pasteboard and pasted into the bar, parses to the same value.
 - **Look-alikes of the syntax.** Characters that look like syntax but are not (`＂a＂` with full-width quotes, `actor∶x` with a ratio sign, `a ｏｒ b` with full-width letters) parse as plain words, as they should. The bar's highlighting must show them as plain text, never as a key, a quote or a keyword.
 - **Unicode tables.** Which scalars are hidden or combining comes from the running system. A scalar unassigned on one macOS and assigned on a newer one is escaped by the older and raw from the newer; printed text always parses where it was printed. A filter saved on a newer system and read on an older one could hold a raw scalar the older refuses. Nothing saves filter text yet; when something does, it is checked.
 - **The actor identifier.** `actor:` matches the shown name or the registry identifier (`actor:claude-code`). It is checked on real identifiers once agents.json has entries from the probe tool. A program can show any name, so a program that calls itself `claude-code` fits `actor:claude-code` too.
 - **Bar ergonomics.** Whether people write the comparison after the colon without help, and whether the proposed words for `looseComparison` are enough, is checked with M4-05's completion. A colon standing apart from its key gets `looseComparison` too, at the colon (`sent :1MB`) or over the whole term (`actor : x`), and M4-05 shows the words §7 has for each: it tells the three apart by the marked text, which ends in a comparison's sign, is one colon, or is neither.
+- **A host in a scope.** A connection's host may be learned only from its first packets (the TLS ClientHello), and then a scope with `host:` leaves those packets out, or the whole connection. M4-08 measures how often that is and says so where it is shown.
 
-## 14. Where this differs from the plan
+## 15. Where this differs from the plan
 
 Recorded for the review; the lead's rulings win where they and the plan differ.
 
@@ -400,3 +486,7 @@ Recorded for the review; the lead's rulings win where they and the plan differ.
 - The bytes of an open connection are "at least" (§11.4), where the plan took them as exact.
 - A name that was cut is judged by §11.3, where the plan compared the kept part as if it were the name.
 - The count has no variant that checks for cancellation. The caller counts a page at a time.
+- A capture scope names an actor by its registry identifier alone, and a session by its own identifier, where the plan kept the filter's text for both. `process:` and `pid:` say nothing of who in a scope, where the plan took them.
+- A scope takes agents and bots only. The plan left open what else it may take, and so does this until the owner rules.
+- Who may be a tree of `and` and `or`, where the plan took one term or one `or`, so `actor:claude-code session:acme-api` works.
+- `protocol:icmp` and `protocol:icmpv6` are refused in a scope: a connection's record does not settle them, so such a scope would record nothing and not say why.
