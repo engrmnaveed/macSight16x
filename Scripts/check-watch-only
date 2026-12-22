@@ -137,8 +137,8 @@ compiles, so that the host, the tests and the lab tool may wait, end and write i
             repository's top is not Scripts/check-watch-only). The pinned build script and prove-guard take the top
             from the real path of the spike's folder, and the check reads Config/ by the plain path three folders up
             from the spike and the spike from its own place; with none of these links, the spike and the Config/ the
-            check pins are the ones the build script uses. prove-guard refuses to start when it, or this check, is
-            reached through a link, and test-build when it is; the build script itself does not yet refuse a link
+            check pins are the ones the build script uses. The build script refuses to start when it, this check or
+            prove-guard is reached through a link, prove-guard when it or this check is, and test-build when it is
   provider  Filter/FilterDataProvider.swift is not among the files read, or does not name NEFilterDataProvider
   guard     no file under Shared/ starts, after its comments, with the guard: `#if !SIGHT_WATCH_ONLY`, `#error(` and
             `#endif`
@@ -202,7 +202,7 @@ What the check cannot hold:
     add the name, with LISTS_SHA256; the check does not find it.
   - The git-ignored local settings file, which the pinned build script holds and this check does not read.
   - What a build writes at the top (.build, DerivedData, S1Filter.xcodeproj), which is skipped; the build script
-    generates S1Filter.xcodeproj again from the pinned project.yml before every build.
+    removes S1Filter.xcodeproj and generates it again from the pinned project.yml before every build.
   - README.md, prove-guard and test-build, which are neither pinned nor read. Scripts/check runs prove-guard and
     test-build; their review holds them.
   - The interpreter. The check trusts the Python it runs on and its standard library. Isolated mode keeps out files
@@ -316,10 +316,12 @@ AUDITED = {
         "package, no script, signing from Config/Signing.xcconfig",
     ),
     BUILD: (
-        "f2ba22d52bb5b487a9d0558251716b54ca86e68ef691ca2a7e4ecf30202a3e64",
-        "the build script: refuses local settings that set more than the signing keys, runs this check and "
-        "prove-guard, the tests and the lab tool's build, generates the project from project.yml and builds it, "
-        "compile-only or signed, answers what the built app must be, and prints only its own lines",
+        "b5945c5fb2a3731e63938a0775808fcd75d2ea10763dafac9a2ac3029f8047ec",
+        "the build script: refuses to start when it, this check or prove-guard is reached through a link, refuses "
+        "local settings that set more than the signing keys, runs this check and prove-guard, the tests and the lab "
+        "tool's build, removes a project left by an earlier run, generates it from project.yml and builds it, "
+        "compile-only or signed, answers what the built app must be, packs a signed one, ends the tool that runs when "
+        "it is interrupted, and prints only its own lines",
     ),
     DATA_VERDICTS: (
         "265ebdad4f72a5eca220c87ef7e5f02af73c3b2c46aa4883ede16204e1db5c5c",

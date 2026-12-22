@@ -8,15 +8,19 @@ Usage:
 
 Both modes, from the repository root:
 
-  0. refuse to go on if Config/Signing.local.xcconfig, which Config/Signing.xcconfig includes when it is there, sets
-     anything but the signing keys (a flag, a header or a search path there would change what the targets compile or
-     link): one fixed sentence that names the key and the line, never a value;
+  0. refuse to go on if this script, Scripts/check-watch-only or Scripts/spikes/s1-filter/prove-guard is reached through
+     a symbolic link from the repository's top (its real path is not its plain path; a link above the top is allowed):
+     the script takes the top from its own real path, so with such a link it, the check and the proof could each read
+     another repository; and if Config/Signing.local.xcconfig, which Config/Signing.xcconfig includes when it is there,
+     sets anything but the signing keys (a flag, a header or a search path there would change what the targets compile
+     or link): one fixed sentence that names the key and the line, never a value;
   1. read SIGHT_PRODUCT_NAME and SIGHT_BUNDLE_ID_PREFIX from the repository's project.yml, the one place they are set;
   2. run Scripts/check-watch-only, and prove (Scripts/spikes/s1-filter/prove-guard) that the watch-only guard stops a
      build of Shared/ without the condition;
   3. run the spike's tests (swift test in this folder), and build the lab tool, s1-lab, for release (swift build);
-  4. generate S1Filter.xcodeproj with XcodeGen, then build the Release configuration with a version that is the UTC
-     time of the build (yyyymmdd.HHMMSS), so each build replaces the last on the test Mac;
+  4. remove the S1Filter.xcodeproj an earlier run left, generate it again with XcodeGen, then build the Release
+     configuration with a version that is the UTC time of the build (yyyymmdd.HHMMSS), so each build replaces the last
+     on the test Mac;
   5. answer yes or no to what the built app must be, and fail on any no.
 
 A compile-only build turns signing off (CODE_SIGNING_ALLOWED=NO), so its binaries carry only the ad hoc signature the
@@ -24,9 +28,9 @@ linker gives every program on Apple silicon: no team, no entitlement, nothing th
 
 Signed mode also refuses to start without the local settings (a team, a certificate and the two profile names), checks
 the signatures, entitlements and profiles of both bundles and that the lab tool carries no team and no entitlement, and
-packs the app and the lab tool with ditto, each in an archive of its own, with one SHA256SUMS file for both, into
-.build/s1/out/ for the trip to the test Mac by USB drive. The lab tool is never signed: it is the unsigned client that
-the filter's listener must refuse (ruling L-2).
+packs the app and the lab tool with ditto, each in an archive of its own (the app's folder, and the lab tool alone at
+the top of its archive), with one SHA256SUMS file for both, into .build/s1/out/ for the trip to the test Mac by USB
+drive. The lab tool is never signed: it is the unsigned client that the filter's listener must refuse (ruling L-2).
 
 What the script prints. In signed mode it prints only its own fixed lines: the headings, the yes and no lines, and, when
 something fails, one fixed sentence that names the step. It never prints a word that a tool said, so no Team ID, no
@@ -40,7 +44,8 @@ for whoever is building.
 Every tool runs with no standard input and in a session of its own, so none can read from or write to the terminal that
 the script runs on. A session of its own also means that the terminal's interrupt does not reach the tools: on Ctrl-C
 (or a terminate or hang-up signal) the script ends each tool's whole group itself and prints one fixed line,
-"FAILED: interrupted", never a traceback or a path. Xcode writes its own logs under .build/s1/DerivedData-<mode>/Logs,
+"FAILED: interrupted", never a traceback or a path. An interrupt that comes while a tool is being started waits until
+the script knows the tool, so that it ends that one too. Xcode writes its own logs under .build/s1/DerivedData-<mode>/Logs,
 with the default permissions and the signing lines the tools say; that folder and its logs are made readable by their
 owner alone, after every build, whether it worked or not. (Nothing else under that folder is changed: the built app keeps
 its permissions.)
@@ -56,10 +61,12 @@ Uses only the Python 3 standard library, and the system's tools by name: xcodege
 read a signature) and ditto, and Scripts/spikes/s1-filter/prove-guard, which uses swiftc through xcrun.
 """
 
+import contextlib
 import hashlib
 import os
 import plistlib
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -68,6 +75,12 @@ import traceback
 
 USAGE = "usage: Scripts/spikes/s1-filter/build [--compile-only]"
 SPIKE = "Scripts/spikes/s1-filter"
+# Where this script stands, and the check and the proof it runs, from the repository's top.
+OWN_PLACE = SPIKE + "/build"
+CHECK_PLACE = "Scripts/check-watch-only"
+PROOF_PLACE = SPIKE + "/prove-guard"
+# The project XcodeGen writes into the spike's folder.
+PROJECT = "S1Filter.xcodeproj"
 FILTER_SUFFIX = ".filter"
 NE_KEY = "com.apple.developer.networking.networkextension"
 INSTALL_KEY = "com.apple.developer.system-extension.install"
@@ -121,8 +134,9 @@ def product_values(spec_text):
 
 LOCAL_KEYS = ("SIGHT_LOCAL_TEAM", "SIGHT_LOCAL_IDENTITY", "SIGHT_APP_PROFILE", "SIGHT_FILTER_PROFILE")
 LOCAL_FILE = "Config/Signing.local.xcconfig"
-# The keys Config/Signing.xcconfig sets, and so the only keys the local file it includes may set. The same list is
-# Scripts/check-watch-only's, which holds the tracked file to it; that check's self-test fails if the two differ.
+# The keys Config/Signing.xcconfig sets, and so the only keys the local file it includes may set. Scripts/check-watch-only
+# has the same list and holds the tracked file to it. Nothing compares the two lists: a key is added to both in one
+# reviewed change, which this script's pin and that check's own hash of its lists both ask for.
 SIGNING_KEYS = (
     "CODE_SIGN_STYLE",
     "SIGHT_SIGN",
@@ -359,18 +373,43 @@ def stop(process):
         signal.pthread_sigmask(signal.SIG_SETMASK, previous)
 
 
+@contextlib.contextmanager
+def interrupts_held():
+    """Holds back an interrupt (or a terminate or hang-up signal, which end the script as one does) while its block
+    runs, and raises it when the block ends. The signals are caught, not blocked: a tool started in the block would
+    start with them blocked too. A signal the script was started to ignore stays ignored."""
+    arrived = []
+    previous = {}
+    try:
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            if signal.getsignal(number) not in (signal.SIG_IGN, None):
+                previous[number] = signal.signal(number, lambda *_: arrived.append(True))
+        yield
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+    if arrived:
+        raise KeyboardInterrupt
+
+
 def run_bytes(command, env=None, cwd=None):
     """Runs a command with an argument list, with no standard input and in a session of its own, so that it has no
-    terminal to write to or read from. Gives its status and what it wrote to standard output and standard error."""
+    terminal to write to or read from. Gives its status and what it wrote to standard output and standard error.
+
+    An interrupt ends the tool, whenever it comes: one that comes while the tool is being started, when the tool may
+    run already but this script does not know it yet, is held until it does."""
+    process = None
     try:
-        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   env=env, cwd=cwd, start_new_session=True)
-    except OSError:
-        raise Failed("{} could not be run".format(os.path.basename(command[0]))) from None
-    try:
+        with interrupts_held():
+            try:
+                process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                           stderr=subprocess.PIPE, env=env, cwd=cwd, start_new_session=True)
+            except OSError:
+                raise Failed("{} could not be run".format(os.path.basename(command[0]))) from None
         stdout, stderr = process.communicate()
     except BaseException:
-        stop(process)
+        if process is not None:
+            stop(process)
         raise
     return process.returncode, stdout, stderr
 
@@ -569,13 +608,15 @@ def check_lab(lab, answer):
 
 def pack(app, lab, out_folder, stamp, log):
     """Packs the app and the lab tool with ditto, each in an archive of its own, and writes SHA256SUMS for both. Gives
-    back the app's archive's path."""
+    back the app's archive's path. The app's archive holds its folder. The lab tool's holds the one file at its top,
+    with no folder around it (ditto's --keepParent would add the one SwiftPM built it in), so that it is unpacked where
+    the runbook runs it."""
     os.makedirs(out_folder, exist_ok=True)
     sums = []
-    for source, name, what in ((app, "s1-host-{}.zip".format(stamp), "the app"),
-                               (lab, "s1-lab-{}.zip".format(stamp), "the lab tool")):
+    for options, source, name, what in ((["--keepParent"], app, "s1-host-{}.zip".format(stamp), "the app"),
+                                        ([], lab, "s1-lab-{}.zip".format(stamp), "the lab tool")):
         archive = os.path.join(out_folder, name)
-        status, _ = run(["ditto", "-c", "-k", "--keepParent", source, archive], log)
+        status, _ = run(["ditto", "-c", "-k", *options, source, archive], log)
         if status != 0:
             raise Failed("ditto could not pack " + what)
         digest = hashlib.sha256()
@@ -604,6 +645,41 @@ def build_lab(root, log, report, env):
     if not os.path.isfile(lab):
         raise Failed("the lab tool's build made no s1-lab at the expected place")
     return lab
+
+
+def misplaced(path, place):
+    """Whether the file at `path` is not where it says it is: whether its real path, taken from the real path of the
+    repository's top that `place` puts above it, is not `place`. A symbolic link at the file, or at a folder on the way
+    to it from the top, makes it so; a link above the top does not. As in Scripts/check-watch-only and prove-guard."""
+    plain = os.path.normpath(os.path.abspath(path))
+    top = plain
+    for _ in place.split("/"):
+        top = os.path.dirname(top)
+    return os.path.relpath(os.path.realpath(plain), os.path.realpath(top)) != place
+
+
+def refuse_links(root):
+    """Stops the build, with one fixed sentence, if this script, the check or the proof is reached through a symbolic
+    link from the repository's top. This script takes the top from its own real path, and the check and the proof each
+    take it from theirs: with a link on the way, what is checked and what is built could be two repositories."""
+    for path, place in ((__file__, OWN_PLACE), (os.path.join(root, CHECK_PLACE), CHECK_PLACE),
+                        (os.path.join(root, PROOF_PLACE), PROOF_PLACE)):
+        if misplaced(path, place):
+            raise Failed(place + " is reached through a symbolic link: its real path from the repository's top is not "
+                         "its plain path")
+
+
+def remove_generated_project(root):
+    """Removes the Xcode project an earlier run generated, so that what is built is made of project.yml alone, whatever
+    was written into that project since."""
+    project = os.path.join(root, SPIKE, PROJECT)
+    try:
+        if os.path.isdir(project) and not os.path.islink(project):
+            shutil.rmtree(project)
+        elif os.path.lexists(project):
+            os.remove(project)
+    except OSError:
+        raise Failed("the project an earlier run generated could not be removed") from None
 
 
 def build(mode, root):
@@ -641,14 +717,14 @@ def build(mode, root):
 
 def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, env):
     say("==> Watch-only check")
-    status, output = run([os.path.join(root, "Scripts", "check-watch-only")], log, env, root)
+    status, output = run([os.path.join(root, CHECK_PLACE)], log, env, root)
     if status != 0:
         if mode == "compile-only":
             for line in output.splitlines():
                 say(redactor.apply(line))
         raise Failed("Scripts/check-watch-only failed")
     say("Scripts/check-watch-only passed.")
-    status, _ = run([os.path.join(root, SPIKE, "prove-guard")], log, env, root)
+    status, _ = run([os.path.join(root, PROOF_PLACE)], log, env, root)
     if status != 0:
         raise Failed("the watch-only guard did not stop a build of Shared/ without SIGHT_WATCH_ONLY")
     say("The guard in Shared/WatchVerdict.swift stops a build without SIGHT_WATCH_ONLY.")
@@ -675,13 +751,14 @@ def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, 
     say("Built the lab tool with no warnings.")
 
     say("==> Generate the project")
+    remove_generated_project(root)
     status, output = run(["xcodegen", "generate", "--quiet", "--spec", os.path.join(root, SPIKE, "project.yml")], log,
                          env, root)
     if status != 0:
         report.problems(output)
         raise Failed("xcodegen failed")
 
-    project = os.path.join(root, SPIKE, "S1Filter.xcodeproj")
+    project = os.path.join(root, SPIKE, PROJECT)
     derived = os.path.join(root, ".build", "s1", "DerivedData-" + mode)
     # The destination is any Mac, never this one. The profiles of a signed build list the test Mac alone, and Xcode
     # refuses a development profile that does not list the Mac a build names as its destination. The architecture
@@ -760,6 +837,7 @@ def main(arguments):
         return 2
     root = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", ".."))
     try:
+        refuse_links(root)
         build(mode, root)
     except Failed as failure:
         print("FAILED: {}".format(failure), file=sys.stderr)
