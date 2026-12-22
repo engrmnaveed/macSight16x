@@ -127,10 +127,14 @@ struct ConnectionWording {
     }
 
     /// The first sentence of a held line at 1× and 16×: "Claude Code tried to send 1.2 MB to files.drop.example.", or,
-    /// in the neutral family, "OpenClaw had a connection with 192.168.1.20 and tried to send 1.2 MB.".
+    /// in the neutral family, "OpenClaw had a connection with 192.168.1.20 and tried to send 1.2 MB.". A destination
+    /// that is not kept is left out (`notKeptHeld(actor:amount:)`).
     func heldFirst(_ held: ConnectionForm.Held, atStart: Bool, through: Bool, atLeast: Bool) -> String {
         let actor = actor(atStart: atStart, through: through)
         let amount = heldAmount(held.amount, atLeast: atLeast)
+        if let first = notKeptHeld(actor: actor, amount: amount) {
+            return first
+        }
         guard isNeutral else { return HeldKey.triedToSend.text(actor, amount, destination) }
         return NeutralKey.hadAndTriedToSend.text(actor, count.phrase, destination, amount)
     }
