@@ -7,24 +7,24 @@ import SwiftUI
 
     @MainActor
     enum DropdownPreviewContent {
-        /// A7a as it takes Glance's place: the back button, and no footer until the System section exists (M1-13).
+        /// A7a as it takes Glance's place: the back button, and the footer with "Open System".
         static func cpu() -> some View {
-            CPUDropdownView(DropdownSamples.cpu, open: DropdownSamples.cpuOpen, onBack: {})
+            CPUDropdownView(DropdownSamples.cpu, open: DropdownSamples.cpuOpen, onBack: {}, onOpenSystem: {})
         }
 
         /// A7a's states without a value.
         static func cpuStates() -> some View {
-            CPUDropdownView(DropdownSamples.cpuStates, onBack: {})
+            CPUDropdownView(DropdownSamples.cpuStates, onBack: {}, onOpenSystem: {})
         }
 
         /// A7b as it takes Glance's place.
         static func memory() -> some View {
-            MemoryDropdownView(DropdownSamples.memory, open: DropdownSamples.memoryOpen, onBack: {})
+            MemoryDropdownView(DropdownSamples.memory, open: DropdownSamples.memoryOpen, onBack: {}, onOpenSystem: {})
         }
 
         /// A7b's states without a value.
         static func memoryStates() -> some View {
-            MemoryDropdownView(DropdownSamples.memoryStates, onBack: {})
+            MemoryDropdownView(DropdownSamples.memoryStates, onBack: {}, onOpenSystem: {})
         }
     }
 
@@ -39,27 +39,24 @@ import SwiftUI
         }
     }
 
-    /// Glance with tiles that open their dropdowns in place, and a back button that returns (A3 §2).
+    /// Glance whole with tiles that open their dropdowns in place, and a back button that returns (A3 §2), as its panel
+    /// shows it.
     private struct GlanceWithDropdowns: View {
-        @State private var shown: MetricDropdown?
+        @State private var shown = GlanceContent.strip(GlanceSamples.firstRun)
 
         var body: some View {
-            if let shown {
-                MetricDropdownView(shown, onBack: { self.shown = nil })
-            } else {
-                GlanceVitalsView(
-                    model: GlanceSamples.calm,
-                    onSelectTile: { kind in
-                        switch kind {
-                        case .cpu: shown = .cpu(DropdownSamples.cpu)
-                        case .memory: shown = .memory(DropdownSamples.memory)
-                        case .network, .battery, .disk: shown = nil
-                        }
-                    },
-                    onOpenApp: {},
-                    accessory: { EmptyView() }
-                )
-            }
+            GlanceView(shown, actions: GlanceActions(
+                tiles: [.cpu, .memory],
+                onSelectTile: { kind in
+                    switch kind {
+                    case .cpu: shown = .dropdown(.cpu(DropdownSamples.cpu))
+                    case .memory: shown = .dropdown(.memory(DropdownSamples.memory))
+                    case .network, .battery, .disk: break
+                    }
+                },
+                onBack: { shown = .strip(GlanceSamples.firstRun) },
+                onOpenWindow: { _ in }
+            ))
         }
     }
 
@@ -84,6 +81,6 @@ import SwiftUI
     }
 
     #Preview("Glance, a tile opens its dropdown in place · dark") {
-        GlancePreviewFrame(scheme: .dark) { GlanceWithDropdowns() }
+        GlancePreviewFrame(scheme: .dark, width: GlanceWindow.width) { GlanceWithDropdowns() }
     }
 #endif

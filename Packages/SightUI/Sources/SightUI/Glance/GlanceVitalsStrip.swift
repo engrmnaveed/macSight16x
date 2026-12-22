@@ -6,48 +6,59 @@ import SwiftUI
 /// The vitals strip of Glance (A3 §2): up to four tiles in equal columns on `surface-1`, a hairline between them.
 /// Fewer tiles share the width: there is no empty column.
 ///
-/// A tile is a button only when there is somewhere for it to go: the caller passes `onSelect` once it can swap
-/// Glance's content for the tile's dropdown (`MetricDropdownView`, M1-12). Otherwise a tile is one VoiceOver element
-/// that reads its label, then its value and trend.
+/// A tile is a button only when there is somewhere for it to go: `GlanceTileActions` names the tiles that open their
+/// dropdown in Glance's place (`MetricDropdownView`, M1-12). Any other tile is one VoiceOver element that reads its
+/// label, then its value and trend.
+///
+/// As the strip appears, the keyboard's focus goes to the tile whose dropdown was just left, or to the first tile that
+/// is a button, where the system lets a button have it (full keyboard access). VoiceOver goes back to the tile left.
 public struct GlanceVitalsStrip: View {
     private let tiles: [GlanceVitalsTile]
     private let window: DateInterval
-    private let onSelect: (@MainActor (GlanceVitalsTile.Kind) -> Void)?
+    private let actions: GlanceTileActions?
+    @FocusState private var focusedTile: GlanceVitalsTile.Kind?
+    @AccessibilityFocusState private var readTile: GlanceVitalsTile.Kind?
 
-    /// Makes a strip of up to four tiles whose sparklines cover a window. With `onSelect`, each tile is a button.
+    /// Makes a strip of up to four tiles whose sparklines cover a window. Without `actions` no tile is a button.
     public init(
         tiles: [GlanceVitalsTile],
         window: DateInterval,
-        onSelect: (@MainActor (GlanceVitalsTile.Kind) -> Void)? = nil
+        actions: GlanceTileActions? = nil
     ) {
         self.tiles = Array(tiles.prefix(GlanceVitalsModel.maximumTiles))
         self.window = window
-        self.onSelect = onSelect
+        self.actions = actions
     }
 
     public var body: some View {
         HStack(spacing: 0) {
             ForEach(tiles.indices, id: \.self) { index in
                 let tile = tiles[index]
-                GlanceVitalsTileView(tile: tile, index: index, window: window, action: action(for: tile.kind))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: GlanceLayout.stripHeight, alignment: .top)
-                    .padding(.leading, index == 0 ? 0 : HairlineDivider.width)
-                    .overlay(alignment: .leading) {
-                        if index > 0 {
-                            HairlineDivider(.vertical)
-                        }
+                GlanceVitalsTileView(
+                    tile: tile,
+                    index: index,
+                    window: window,
+                    action: actions?.action(for: tile.kind)
+                )
+                .focused($focusedTile, equals: tile.kind)
+                .accessibilityFocused($readTile, equals: tile.kind)
+                .frame(maxWidth: .infinity)
+                .frame(height: GlanceLayout.stripHeight, alignment: .top)
+                .padding(.leading, index == 0 ? 0 : HairlineDivider.width)
+                .overlay(alignment: .leading) {
+                    if index > 0 {
+                        HairlineDivider(.vertical)
                     }
-                    .frameProbe("tile.\(index)")
+                }
+                .frameProbe("tile.\(index)")
             }
         }
         .frame(height: GlanceLayout.stripHeight)
         .background(SightColor.surface1)
-    }
-
-    private func action(for kind: GlanceVitalsTile.Kind) -> (@MainActor () -> Void)? {
-        guard let onSelect else { return nil }
-        return { onSelect(kind) }
+        .onAppear {
+            focusedTile = actions?.focused(among: tiles)
+            readTile = actions?.returnedTo(among: tiles)
+        }
     }
 }
 
