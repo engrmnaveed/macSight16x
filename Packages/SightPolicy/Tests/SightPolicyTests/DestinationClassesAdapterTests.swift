@@ -138,7 +138,7 @@ struct DestinationClassesAdapterTests {
     }
 
     @Test(arguments: [("a list that was not read", notRead), ("a list that was refused", refused)])
-    func `while the list is not known every domain is shared, none is a service's own, and no service is left out`(
+    func `while the list is not known the classes are the file's own, as with it known, and no service is left out`(
         _: String,
         suffixes: PublicSuffixList
     ) throws {
@@ -148,13 +148,18 @@ struct DestinationClassesAdapterTests {
         #expect(classes.services.count == KnowledgeBaseFixture.nesting.count)
         for listed in KnowledgeBaseFixture.nesting {
             let service = try #require(classes.services.first { $0.key.rawValue == listed.key })
-            #expect(service.domains.isEmpty, "\(listed.key)")
-            #expect(Set(service.sharedDomains.map(\.text)) == Set(listed.domains + listed.shared), "\(listed.key)")
+            #expect(service.domains.map(\.text) == listed.domains, "\(listed.key)")
+            #expect(service.sharedDomains.map(\.text) == listed.shared, "\(listed.key)")
         }
-        // A name is still named by its service, as the knowledge base's own lookup does, and always as shared.
+        #expect(try classes == KnowledgeBaseFixture.classes(KnowledgeBaseFixture.nesting))
+        // A name is still named by its service, as the knowledge base's own lookup does. That lookup calls every match
+        // shared, for screens; the classes say which of the file's lists the domain is in, and the table's header says
+        // that the list was not known.
         let match = try #require(classes.match(TableFixture.observed("api.cloud.example")))
         #expect(match.service.key.rawValue == "example-cloud")
-        #expect(match.isShared)
+        #expect(!match.isShared)
+        let lookup = try #require(DestinationClassesPropertyTests.lookup(knowledge, "api.cloud.example"))
+        #expect(lookup.service == "example-cloud" && lookup.isShared)
     }
 
     @Test func `with the list known a service's own domains are its own and a name under them is not shared`() throws {
@@ -175,23 +180,36 @@ struct DestinationClassesAdapterTests {
     // MARK: The suffix list
 
     @Test func `the compiler takes its list from the knowledge base, so the header and the classes agree`() throws {
+        let scope = CompileCase.scope(
+            1,
+            mayReach: Self.neverTargets.map { ScopeEntry($0) },
+            never: Self.neverTargets.map { ScopeEntry($0) }
+        )
         let known = try KnowledgeBaseFixture.compiler(KnowledgeBaseFixture.nesting)
         #expect(known.suffixes.refusal == nil)
-        #expect(try known.compile(CompileCase.policy()).header.suffixListNotKnown == false)
+        let withList = try known.compile(CompileCase.policy(scopes: [scope]))
+        #expect(withList.header.suffixListNotKnown == false)
+        #expect(withList.groupEntries.allSatisfy { !$0.terms.underDomainUnconfirmed })
         for suffixes in [Self.notRead, Self.refused] {
             let compiler = try KnowledgeBaseFixture.compiler(KnowledgeBaseFixture.nesting, suffixes: suffixes)
             #expect(compiler.suffixes.refusal != nil)
-            let table = try compiler.compile(CompileCase.policy())
+            let table = try compiler.compile(CompileCase.policy(scopes: [scope]))
             #expect(table.header.suffixListNotKnown)
-            // Every class of the table is shared, as the header's bit says nothing could be checked.
+            // The classes stay the file's: own ones a Never is matched through, and shared ones nothing is. Since
+            // nothing could be checked, every entry matched through them says that a name under a domain is not
+            // confirmed.
             let classes = TableClassLookup.classes(of: table)
             #expect(classes.count == 6)
-            #expect(classes.allSatisfy { $0.found.isShared })
+            #expect(Set(classes.filter(\.found.isShared).map(\.found.domain)) == ["pages.cloud.example", "fastly.net"])
+            #expect(table.groupEntries.count == 4)
+            #expect(table.groupEntries.allSatisfy { $0.terms.underDomainUnconfirmed })
         }
     }
+}
 
-    // MARK: A Never on a category or a service while the list is not known
+// MARK: A Never on a category or a service while the list is not known
 
+extension DestinationClassesAdapterTests {
     /// The verdict for a name, for an agent whose scope may reach anywhere and never reaches the given targets.
     static func verdict(
         _ never: ScopeEntry.Target,
@@ -218,17 +236,16 @@ struct DestinationClassesAdapterTests {
         }
     }
 
-    /// The wanted result: with the list not known a Never on a service or a category still stops what the knowledge
-    /// base lists for it, own and shared, since stopping too much is the safe side. It does not yet: the compiler
-    /// expands such an entry only through the knowledge base's own domains, which are none while the list is not
-    /// known, so the names pass (policy-engine §8.2, §8.7). The next part (M3-22 part c, a door for a Stop beside
-    /// `scopeDomains`) makes this pass; the marker comes off then.
-    @Test func `with the list not known a Never on a service or a category still stops what the file lists for it`() {
+    /// With the list not known a Never on a service or a category still stops what the knowledge base lists as the
+    /// service's own, and every name under it. A shared domain is not covered, in either state: a Never through one
+    /// would stop every customer under it. `SuffixListNotKnownTests` has every other kind of entry.
+    @Test func `with the list not known a Never on a service or a category still stops what the file lists for it`()
+        throws
+    {
         for target in Self.neverTargets {
             for name in ["cloud.example", "api.cloud.example"] {
-                withKnownIssue("A Never on \(name)'s service stops nothing while the list is not known") {
-                    let verdict = try Self.verdict(target, name, suffixes: .notRead)
-                    #expect(verdict == .stop, "\(name)")
+                for suffixes in [Self.notRead, Self.refused] {
+                    #expect(try Self.verdict(target, name, suffixes: suffixes) == .stop, "\(name)")
                 }
             }
         }

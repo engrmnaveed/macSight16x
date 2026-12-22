@@ -153,8 +153,8 @@ enum DestinationFileReader {
                 case .notKnown:
                     // Kept, as for `.absent`, so that the knowledge base stays in use when the list cannot be. Only a
                     // list that was refused or not read answers this, and then `suffixCheck` is `.notChecked`: every
-                    // match is shared and no scope reaches the domain (destinations.md §6.5,
-                    // `DestinationSuffixBeneathTests`).
+                    // match is shared, and nothing that lets flows through reaches a name under the domain
+                    // (destinations.md §6.5, `DestinationSuffixBeneathTests`).
                     break
                 }
                 try count(poolString: domain.untrustedBytes.count)

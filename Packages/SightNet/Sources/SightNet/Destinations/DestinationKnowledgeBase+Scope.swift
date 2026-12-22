@@ -2,8 +2,9 @@
 
 import SightCore
 
-// What a scope stands for: the only way the policy compiler expands a category or a service into domains
-// (destinations.md §6.4). Screens use `services(in:)` and the lookups instead.
+// The domains a scope reaches with every name under them (destinations.md §6.4). The policy compiler does not ask here:
+// it takes every domain as the file lists it, and its table says whether the list was known (policy-engine §8.2).
+// Screens use `services(in:)` and the lookups instead.
 
 public extension DestinationKnowledgeBase {
     /// The domains a scope on a category stands for: the own domains of the category's services, in the file's order.

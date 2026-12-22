@@ -7,12 +7,15 @@ import SightNet
 extension DestinationClasses {
     /// Makes the classes of a knowledge base that was read and checked, and the identity its digest gives.
     ///
-    /// Every service of the file is a service here, whatever the state of the public suffix list: a service is never
-    /// left out, since a Never on it would then match nothing. A domain is the service's own only through
-    /// `scopeDomains(of:)`, the one door by which a category or a service expands (destinations.md §6.4). That door
-    /// gives nothing unless every domain was checked against the list (`suffixCheck`); then every domain goes in as
-    /// shared, which is how the knowledge base's own lookup answers (§6.5). A shared domain names its service and never
-    /// widens a scope. No block and no port: schema 1 has neither.
+    /// Every service of the file is a service here, with its own and its shared domains as the file lists them,
+    /// whatever the state of the public suffix list: a service or a domain left out, or an own one made shared, is one
+    /// a Never would then not stop. A shared domain names its service and never widens a scope.
+    ///
+    /// The classes do not say whether the list was known. The table's header does (`suffixListNotKnown`), and each
+    /// entry then says that a name under an own domain matches it only unconfirmed: a Never still stops it, and an
+    /// entry that lets flows through matches the exact own names alone (policy-engine §8.2). So the classes of a
+    /// knowledge base go into a table only with the list it was read against (`PolicyCompiler`). No block and no port:
+    /// schema 1 has neither.
     ///
     /// A knowledge base that lists nothing (`DestinationKnowledgeBase.listingNothing`, sequence 0, which no file may
     /// have) has identity `.none` and no service, so every category and service entry matches nothing.
@@ -26,15 +29,11 @@ extension DestinationClasses {
     ) throws(CompileRefusal) {
         let identity = try Self.identity(of: knowledgeBase, digest: digest)
         let listed = knowledgeBase.services.map { service in
-            let own = knowledgeBase.scopeDomains(of: service.key)
-            let ownSet = Set(own)
-            // What the door does not give is shared, never lost: the domains of a list that was not checked, and any
-            // domain the door leaves out.
-            return Listed(
+            Listed(
                 key: service.key.rawValue,
                 category: service.category,
-                own: own.map(\.untrusted),
-                shared: (service.sharedDomains + service.domains.filter { !ownSet.contains($0) }).map(\.untrusted)
+                own: service.domains.map(\.untrusted),
+                shared: service.sharedDomains.map(\.untrusted)
             )
         }
         try self.init(identity: identity, listed: listed)

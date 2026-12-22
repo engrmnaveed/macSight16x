@@ -122,6 +122,20 @@ struct DestinationClassesPropertyTests {
         }
     }
 
+    /// What the classes must say of a name: the service and the domain of the knowledge base's lookup, and whether that
+    /// domain is one the file lists as shared. With the list known that is the lookup's whole answer. With it not known
+    /// the lookup calls every match shared, for screens, and the table's header says that the list was not known.
+    static func expected(
+        _ knowledge: DestinationKnowledgeBase,
+        _ file: RandomFile,
+        _ name: String
+    ) -> TableClassLookup.Found? {
+        guard let answer = lookup(knowledge, name) else { return nil }
+        let isListedAsShared = file.services.contains { $0.shared.contains(answer.domain) }
+        #expect(answer.isShared == (isListedAsShared || knowledge.suffixCheck != .checked), "\(name)")
+        return TableClassLookup.Found(service: answer.service, domain: answer.domain, isShared: isListedAsShared)
+    }
+
     static let lists: [(String, PublicSuffixList)] = [
         ("bundled list", TableFixture.suffixes), ("list not read", .notRead),
     ]
@@ -145,8 +159,9 @@ struct DestinationClassesPropertyTests {
                     Set(table.services.map { TableReference.text(table, $0.key) }) == Set(file.services.map(\.key)),
                     "seed \(seed), \(which)"
                 )
+                #expect(table.header.suffixListNotKnown == (knowledge.suffixCheck != .checked), "seed \(seed)")
                 for name in file.probes {
-                    let expected = Self.lookup(knowledge, name)
+                    let expected = Self.expected(knowledge, file, name)
                     let host = TableFixture.observed(name)
                     let match = classes.match(host).map {
                         TableClassLookup.Found(
@@ -157,14 +172,16 @@ struct DestinationClassesPropertyTests {
                     }
                     #expect(match == expected, "seed \(seed), \(which), \(name)")
                     #expect(TableClassLookup.longest(host, in: inTable) == expected, "seed \(seed), \(which), \(name)")
-                    tally.add(expected, list: which)
+                    tally.add(expected, list: which, in: file)
                 }
                 tally.nests += file.nests ? 1 : 0
             }
         }
         // The files reach the interesting cases: a name nobody has, an own match, a shared match, and nesting.
         #expect(tally.unmatched > 0 && tally.own > 0 && tally.shared > 0 && tally.nests > 0, "\(tally)")
-        #expect(tally.ownWithListNotRead == 0, "a list not read never gives an own match")
+        #expect(tally.ownWithListNotRead > 0, "an own domain stays the service's own with a list not read")
+        // Both nestings the ticket names: an own domain of one service, and a shared one, beneath another's own domain.
+        #expect(tally.ownBeneathAnother > 0 && tally.sharedBeneathAnother > 0, "\(tally)")
     }
 
     /// What the reader counts for a file is what the adapter adds to the pool, to the byte: with no registry and no
@@ -211,16 +228,26 @@ struct DestinationClassesPropertyTests {
         var shared = 0
         var nests = 0
         var ownWithListNotRead = 0
+        /// Matches through an own or a shared domain that lies beneath an own domain of another service.
+        var ownBeneathAnother = 0
+        var sharedBeneathAnother = 0
 
-        mutating func add(_ found: TableClassLookup.Found?, list: String) {
+        mutating func add(_ found: TableClassLookup.Found?, list: String, in file: RandomFile) {
             guard let found else {
                 unmatched += 1
                 return
             }
+            let domain = TableFixture.observed(found.domain)
+            let isBeneathAnother = file.services.contains { service in
+                service.key != found.service
+                    && service.domains.contains { domain.isWithin(TableFixture.observed($0)) }
+            }
             if found.isShared {
                 shared += 1
+                sharedBeneathAnother += isBeneathAnother ? 1 : 0
             } else {
                 own += 1
+                ownBeneathAnother += isBeneathAnother ? 1 : 0
                 ownWithListNotRead += list == "list not read" ? 1 : 0
             }
         }
