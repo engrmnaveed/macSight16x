@@ -56,6 +56,14 @@ public final class GlanceFeed {
     /// What the dropdown shows, or `nil` while the strip shows and while Glance is closed.
     public private(set) var dropdown: MetricDropdown?
 
+    /// What Glance shows: the model of the route shown, or `nil` while Glance is closed and before the first model.
+    public var content: GlanceContent? {
+        switch route {
+        case .strip: model.map(GlanceContent.strip)
+        case .dropdown: dropdown.map(GlanceContent.dropdown)
+        }
+    }
+
     /// Whether Glance is open.
     public private(set) var isOpen = false
 

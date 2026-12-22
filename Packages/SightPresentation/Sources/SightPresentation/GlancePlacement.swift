@@ -39,20 +39,7 @@ public enum GlancePlacement {
     /// them, Glance opens under the click, at the top of that display's visible frame. Glance never goes above the
     /// visible frame, and stays inside it from left to right.
     public static func frame(size: CGSize, item: CGRect, click: CGPoint?, screens: [GlanceScreen]) -> CGRect {
-        // The display the item is on: the one holding its middle, else the one below or above it, else the first.
-        let itemScreen = screens.first { $0.frame.contains(CGPoint(x: item.midX, y: item.midY)) }
-            ?? screens.first { $0.frame.minX <= item.midX && item.midX < $0.frame.maxX }
-            ?? screens.first
-        let clickScreen = click.flatMap { point in screens.first { $0.frame.contains(point) } }
-        let anchor: CGRect
-        let screen: GlanceScreen?
-        if let click, let clickScreen, clickScreen != itemScreen {
-            anchor = CGRect(x: click.x, y: clickScreen.visibleFrame.maxY, width: 0, height: 0)
-            screen = clickScreen
-        } else {
-            anchor = item
-            screen = itemScreen
-        }
+        let (anchor, screen) = anchor(item: item, click: click, screens: screens)
         var top = anchor.minY - gapBelowItem
         var left = anchor.midX - size.width / 2
         if let visible = screen?.visibleFrame {
@@ -60,5 +47,39 @@ public enum GlancePlacement {
             left = max(visible.minX, min(left, visible.maxX - size.width))
         }
         return CGRect(x: left, y: top - size.height, width: size.width, height: size.height)
+    }
+
+    /// The tallest Glance can be where it opens: from its top edge to the bottom of the display's visible frame, or
+    /// `nil` with no display to measure. A dropdown taller than that scrolls its middle, so its footer stays in reach
+    /// on a small display (views.md §6.11). The parameters are those of `frame(size:item:click:screens:)`.
+    public static func room(item: CGRect, click: CGPoint?, screens: [GlanceScreen]) -> CGFloat? {
+        guard let visible = anchor(item: item, click: click, screens: screens).screen?.visibleFrame else { return nil }
+        let top = frame(size: .zero, item: item, click: click, screens: screens).maxY
+        return max(top - visible.minY, 0)
+    }
+
+    /// Glance's frame once its content's height has changed while it is open: it hangs from the same top edge, between
+    /// the same sides, and only its bottom edge moves. The height is rounded up to a whole point, so the last row is
+    /// never cut.
+    public static func resized(_ frame: CGRect, toHeight height: CGFloat) -> CGRect {
+        let height = height.rounded(.up)
+        return CGRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
+    }
+
+    /// What Glance hangs from, and the display it is on: the item, or the click when it was on another display.
+    private static func anchor(
+        item: CGRect,
+        click: CGPoint?,
+        screens: [GlanceScreen]
+    ) -> (rect: CGRect, screen: GlanceScreen?) {
+        // The display the item is on: the one holding its middle, else the one below or above it, else the first.
+        let itemScreen = screens.first { $0.frame.contains(CGPoint(x: item.midX, y: item.midY)) }
+            ?? screens.first { $0.frame.minX <= item.midX && item.midX < $0.frame.maxX }
+            ?? screens.first
+        let clickScreen = click.flatMap { point in screens.first { $0.frame.contains(point) } }
+        if let click, let clickScreen, clickScreen != itemScreen {
+            return (CGRect(x: click.x, y: clickScreen.visibleFrame.maxY, width: 0, height: 0), clickScreen)
+        }
+        return (item, itemScreen)
     }
 }

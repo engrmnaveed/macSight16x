@@ -99,6 +99,61 @@ struct GlancePlacementTests {
         #expect(frame.maxY == item.minY - 6)
     }
 
+    // MARK: While it is open (views.md §6.11)
+
+    /// The strip gives way to a dropdown and comes back: the top edge and the sides stay where they are.
+    @Test func `a change of height moves only the bottom edge`() {
+        let item = Self.item(atX: 1400)
+        let strip = GlancePlacement.frame(
+            size: CGSize(width: 360, height: 190),
+            item: item,
+            click: nil,
+            screens: [Self.main]
+        )
+        let dropdown = GlancePlacement.resized(strip, toHeight: 614)
+        #expect(dropdown.maxY == strip.maxY && dropdown.minX == strip.minX && dropdown.maxX == strip.maxX)
+        #expect(dropdown.height == 614)
+        #expect(GlancePlacement.resized(dropdown, toHeight: 190) == strip)
+    }
+
+    /// A height between two points is rounded up, so nothing is cut and the frame is the same at the next look.
+    @Test func `a height is a whole number of points`() {
+        let frame = CGRect(x: 100, y: 300, width: 360, height: 190)
+        let resized = GlancePlacement.resized(frame, toHeight: 563.25)
+        #expect(resized.height == 564 && resized.maxY == 490)
+        #expect(GlancePlacement.resized(resized, toHeight: 563.25) == resized)
+    }
+
+    /// The room is from Glance's top to the bottom of the visible frame, which the Dock may raise.
+    @Test func `the room under the item ends at the bottom of the visible frame`() throws {
+        let item = Self.item(atX: 1000)
+        #expect(GlancePlacement.room(item: item, click: nil, screens: [Self.main]) == 870)
+        let small = GlanceScreen(
+            frame: CGRect(x: 0, y: 0, width: 1024, height: 640),
+            visibleFrame: CGRect(x: 0, y: 70, width: 1024, height: 546)
+        )
+        let itemOnSmall = CGRect(x: 700, y: 616, width: 34, height: 24)
+        let room = try #require(GlancePlacement.room(item: itemOnSmall, click: nil, screens: [small]))
+        #expect(room == 540)
+        // As tall as the room, Glance ends at the bottom of the visible frame and not under the Dock.
+        let frame = GlancePlacement.frame(
+            size: CGSize(width: 360, height: room),
+            item: itemOnSmall,
+            click: nil,
+            screens: [small]
+        )
+        #expect(frame.minY == small.visibleFrame.minY)
+    }
+
+    /// Opened under a click on another display, the room is that display's.
+    @Test func `the room is that of the display Glance opens on`() {
+        let item = Self.item(atX: 1000)
+        let click = CGPoint(x: 3000, y: 1068)
+        #expect(GlancePlacement.room(item: item, click: click, screens: [Self.main, Self.second]) == 1050)
+        #expect(GlancePlacement.room(item: item, click: nil, screens: [Self.main, Self.second]) == 870)
+        #expect(GlancePlacement.room(item: item, click: nil, screens: []) == nil)
+    }
+
     @Test func `the gap is the one Glance's chrome states, A5's 6 pt`() {
         #expect(GlancePlacement.gapBelowItem == GlanceWindow.gapBelowItem)
     }
