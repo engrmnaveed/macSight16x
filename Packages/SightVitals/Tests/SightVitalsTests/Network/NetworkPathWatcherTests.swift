@@ -184,15 +184,14 @@ struct NetworkPathWatcherTests {
                 break
             }
             #expect(sample.time == clock.date(Double(second)))
-            // The pass began a facts read in a task of its own. Answered after the next pass, it would wake the loop
-            // once more for the facts asked meanwhile, which a busy machine makes likely and this count does not
-            // allow: the second ends once it is answered, as the facts read before the storm did.
+            // The pass began a facts read in a task of its own. The second ends once it is answered, so that none is
+            // late and the count is exact: what a late one costs is `VitalsSamplerLateAnswerTests`' to show.
             await VitalsSamplerFactsTests.untilAnswered(run.sampler, of: Self.source)
         }
         let counts = await StormCounts.now(run).since(before)
         #expect(counts.takes == StormCounts.takes(seconds: 10))
         #expect(counts.arrivals <= StormCounts.arrivalBound)
-        #expect(counts.passes <= counts.passBound(seconds: 10))
+        #expect(counts.passes <= counts.passBound(seconds: 10, factsInTime: true))
         // The facts are read at most once a second too.
         #expect(await run.sampler.factAskCount - factsBefore <= 10)
         await run.stop()

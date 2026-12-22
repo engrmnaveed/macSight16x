@@ -218,7 +218,7 @@ ATA drives have their own plug-in (`IOKit/storage/ata/ATASMARTLib.h`, which is i
 
 **The callbacks' context is kept for the life of the process.** DiskArbitration takes it as a bare pointer, and its headers promise nothing about a callback after a session is unregistered or unscheduled. So it is never freed: when the watch stops it is emptied, and a callback that comes late finds nothing and does nothing. What stays is one small object for each session ever made, a lock and an empty slot, a few dozen bytes; the app makes one session, with its one `disk.space` source.
 
-**A storm**, such as thirty disk images mounted at once, is read at most once a second, with the facts read at most once a second, and wakes the sampler at most once a second (`../architecture.md` §6.3). At 6.9 ms of CPU per local volume (§6), a read a second for every second of a storm is the most it can cost.
+**A storm**, such as thirty disk images mounted at once, is read at most once a second, with the facts read at most once a second, and wakes the sampler at most once a second, or once more in a second for an answer that comes late (`../architecture.md` §6.3). At 6.9 ms of CPU per local volume (§6), a read a second for every second of a storm is the most it can cost.
 
 **A refusal.** `DASessionCreate` returning no session is the only refusal the interface reports; the `DARegister` calls return nothing. It is logged once, in fixed words with nothing observed in them, and the source reads on its own slots, as before M1-21.
 
