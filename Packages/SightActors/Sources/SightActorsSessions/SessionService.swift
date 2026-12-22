@@ -40,12 +40,8 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
     /// Whether the pump waits on the provider's stream: the only time a quiet stream may be settled.
     private var isParked = false
     var isStopped = false
-    /// Events taken from the provider, the quiet task's wakes, its settles, and attention sends ended, for tests.
-    private var taken = ServiceCounter()
-    private var quietWakes = ServiceCounter()
-    private var settles = ServiceCounter()
-    private var attentionRounds = ServiceCounter()
-    var readerWaits = ServiceCounter()
+    /// What it has done, counted for tests (`SessionService+Counts.swift`).
+    var counters = ServiceCounters()
 
     private var attentionSent: Attention?
     private var isSendingAttention = false
@@ -140,11 +136,7 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
         for id in Array(waiters.keys) {
             resumeWaiter(id)
         }
-        for continuation in taken.releaseAll() + quietWakes.releaseAll() + settles.releaseAll()
-            + attentionRounds.releaseAll() + readerWaits.releaseAll()
-        {
-            continuation.resume()
-        }
+        resume(counters.releaseAll())
     }
 
     /// Changes the recognizer, as when the registry file is refreshed. It applies once the moment under way is settled:
@@ -213,7 +205,7 @@ extension SessionService {
         seam.apply(event)
         afterChange()
         noteActivity()
-        resume(taken.increment())
+        resume(counters.taken.increment())
     }
 
     /// Settles once no event has come for the quiet time: one task, which waits again while events keep coming.
@@ -238,11 +230,11 @@ extension SessionService {
                 return
             }
             guard !isStopped else { return }
-            resume(quietWakes.increment())
+            resume(counters.quietWakes.increment())
         }
         quietTask = nil
         seam.settle()
-        resume(settles.increment())
+        resume(counters.settles.increment())
         afterChange()
         await sendAttention()
     }
@@ -268,67 +260,12 @@ extension SessionService {
             await provider.setProcessAttention(wanted)
         }
         isSendingAttention = false
-        resume(attentionRounds.increment())
+        resume(counters.attentionRounds.increment())
     }
 
     func resume(_ continuations: [CheckedContinuation<Void, Never>]) {
         for continuation in continuations {
             continuation.resume()
         }
-    }
-
-    /// How many events the service has taken from the provider, for tests.
-    var eventsTaken: Int {
-        taken.count
-    }
-
-    /// How many times the service settled a quiet stream, for tests.
-    var quietSettles: Int {
-        settles.count
-    }
-
-    /// Waits until the service has taken `count` events from the provider, for tests.
-    func waitUntilTaken(_ count: Int) async {
-        await withCheckedContinuation { continuation in
-            taken.wait(for: count, continuation)?.resume()
-        }
-    }
-
-    /// Waits until the service has settled a quiet stream `count` times, for tests.
-    func waitUntilQuietSettles(_ count: Int) async {
-        await withCheckedContinuation { continuation in
-            settles.wait(for: count, continuation)?.resume()
-        }
-    }
-
-    /// Waits until the quiet task has woken `count` times, for tests.
-    func waitUntilQuietWakes(_ count: Int) async {
-        await withCheckedContinuation { continuation in
-            quietWakes.wait(for: count, continuation)?.resume()
-        }
-    }
-
-    /// Waits until `count` rounds of sending attention have ended, for tests.
-    func waitUntilAttentionRounds(_ count: Int) async {
-        await withCheckedContinuation { continuation in
-            attentionRounds.wait(for: count, continuation)?.resume()
-        }
-    }
-
-    /// How many tasks wait for this reader's next event, for tests.
-    func waitingTasks(of id: UInt64) -> Int {
-        waiters[id]?.count ?? 0
-    }
-
-    /// Waits until readers' tasks have begun to wait for an event `count` times, for tests.
-    func waitUntilReaderWaits(_ count: Int) async {
-        await withCheckedContinuation { continuation in
-            readerWaits.wait(for: count, continuation)?.resume()
-        }
-    }
-
-    /// The seam as it stands, for tests.
-    var state: SessionSeam<Recognizer> {
-        seam
     }
 }

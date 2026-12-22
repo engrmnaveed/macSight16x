@@ -56,6 +56,36 @@ struct ServiceFixtureTests {
         #expect(provider.waiting + clock.waiting + clock.sleepers == 0)
     }
 
+    typealias Service = SessionServiceTests.Service
+
+    /// The waits for what the service has done, none of which it does here.
+    static let serviceWaits: [@Sendable (Service) async -> Void] = [
+        { await $0.waitUntilTaken(1) },
+        { await $0.waitUntilQuietSettles(1) },
+        { await $0.waitUntilQuietWakes(1) },
+        { await $0.waitUntilAttentionRounds(1) },
+        { await $0.waitUntilReaderWaits(1) },
+    ]
+
+    @Test(arguments: serviceWaits.indices)
+    func `a task that waits on the service is let go when it is cancelled`(index: Int) async {
+        let service = await SessionServiceTests.Harness().service
+        let wait = Self.serviceWaits[index]
+        let waiting = Task { await wait(service) }
+        await giveWay { await service.tasksWaitingOnCounts == 1 }
+        waiting.cancel()
+        #expect(await value(of: waiting) != nil)
+        // One already cancelled does not begin to wait.
+        let late = Task {
+            await giveWay { false }
+            await wait(service)
+        }
+        late.cancel()
+        #expect(await value(of: late) != nil)
+        #expect(await service.tasksWaitingOnCounts == 0)
+        await service.stop()
+    }
+
     @Test func `a test that waits for a task that never ends is let go when it is cancelled`() async {
         let provider = ScriptedProcessProvider()
         let stuck = Task { await provider.waitForSubscriptions(1) }
