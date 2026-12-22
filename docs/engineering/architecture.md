@@ -453,6 +453,47 @@ Either way: captures are scoped to a process set, time- and size-capped, written
 
   Writing the first file encodes in 0.28 s and takes 0.40 s with the disk. The smallest blocks are the slowest to read for their size. The reader reads a block's type and lengths as numbers, with no buffer made for them, which takes a third less time than before M4-02 (a): 1.05 s against 1.60 s, both measured in the same minute on a machine busy with other work.
 
+### 10.2 Packet layers as built (M4-02 a)
+
+`LayerTree(decoding:linkType:)` in `SightCapture` decodes one packet into the tree that B11's Layers and Bytes show: Ethernet, ARP, IPv4, IPv6 with its extension headers, ICMP for both, TCP and UDP. Each is written from the RFCs in the table below and from nothing else: no other implementation was read. The packet is hostile input throughout.
+
+- **The tree.** A `LayerTree` is the packet's bytes and its outermost layers. A `Layer` has a kind, a range of the bytes, a condition, how many of its bytes are missing, its fields, and the layers it carries. A `LayerField` has a name, a range, the bits it takes when it shares its bytes, a value, and parts when it is a group (the flags, one option, one extension header). A name is a fixed case, never text from the packet, so every label and explanation is written ahead and a missing one fails to build. A value is a number, a length in bytes with the number written for it, a flag, an address, a hardware address, or bytes, which are read from the tree at the field's range. `path` is the packet's own layers, outermost first, for a protocol column and for filters.
+- **Every bit has one owner.** The fields with no parts and the layers of bytes not decoded cover the packet exactly, with no gap and no overlap. A byte clicked in Bytes therefore finds its field, and a field its bytes. Bytes after what a layer carries are its `trailer` (an Ethernet frame's padding, and its check sequence if a capture has one); the bytes left where decoding stopped are its `undecoded`.
+- **Four conditions**, kept apart because they mean different things to a person:
+  - `decoded`.
+  - `cutShort`: the fields go on past the bytes that are here. The capture kept only the packet's start, an ICMP error quotes only the start of one, or the rest is in later fragments. The packet is not at fault.
+  - `malformed`, with one of seven fixed reasons that carry nothing from the packet: the layer breaks its format. It keeps the fields read before the fault and its other bytes, and carries nothing.
+  - `notDecoded`, with the reason: no decoder, a link type no decoder reads, a later fragment, an encrypted payload, or a limit.
+- **Lengths.** Each length is checked against the bytes on the wire before it is used. One that ends before the fields it covers, or past the layer around it, is malformed. IPv4's and TCP's fixed fields are read before their lengths are judged, so a packet with a wrong length still says who sent it to whom. What a length leaves over belongs to the layer around it.
+- **Limits** (`LayerLimits`), each past what real traffic has: 16 layers inside one another, 16 extension headers in one IPv6 packet, 2 VLAN tags in a frame, and 256 options in a packet, all its layers together. What is past a limit is kept as bytes and says so; it is never an error. No byte is read as two fields, so the work is bounded by the packet's length, and a tree by the limits: at most 4,272 fields without parts.
+- **Fragments** are not put together. The first is decoded as far as it goes, and a later one is `laterFragment`.
+- **Checksums are shown and not checked.** A packet that a Mac sends can be captured before its network interface has filled them in, so a wrong one would accuse a good packet. For the same reason a packet whose IPv4 length is 0 because the interface will cut it up shows as malformed. **Verify** with spike S3 whether captures on macOS have such packets; if they do, this needs a rule.
+- **Not decoded**, and shown as bytes that say why: the link types for loopback (`null`, `loop`) and `pktap`, which wait for spike S3 to say what a capture carries; what a frame that states a length carries (IEEE 802.2); an Encapsulating Security Payload; an Authentication Header in IPv4; mobility, HIP and Shim6 headers; tunnels other than IP in IP; ICMP types other than those in the table, multicast listener messages among them; and, until M4-02 (b) and (c), whatever TCP and UDP carry.
+
+  | Layer | From |
+  |---|---|
+  | Ethernet | RFC 894, RFC 2464 §3, RFC 9542 §3; the tag's layout from IEEE 802.1Q |
+  | ARP | RFC 826 |
+  | IPv4 | RFC 791 §3.1, RFC 2474 §3, RFC 3168 §5; packets inside packets from RFC 2003 and RFC 4213 |
+  | IPv6 | RFC 8200 §3 and §4, RFC 4302 §2 (Authentication Header), RFC 2675 (jumbo payloads); IPv6 inside IPv6 from RFC 2473 §5. That RFC gives no number for IPv4 inside IPv6, which has the same one as in IPv4 (RFC 2003 §3.1; IANA's protocol numbers) |
+  | ICMP | RFC 792 types 0, 3, 4, 5, 8, 11 to 14; RFC 1191 §4; RFC 4884 §4 |
+  | ICMPv6 | RFC 4443 types 1 to 4, 128, 129; RFC 4884 §4; Neighbor Discovery (133 to 137) from RFC 4861 §4 |
+  | TCP | RFC 9293 §3.1 and §3.2; RFC 7323 §2.2 and §3.2; RFC 2018 §2 and §3 |
+  | UDP | RFC 768, RFC 2675 §4 |
+
+- **Tests.** Whole expected trees for each protocol, from packets built in the tests on documentation addresses only (RFC 5737, RFC 3849, RFC 9542 §2.1); a table of packets that break each rule, one at a time and at its edge; each limit at its value and one past it; 51 packets cut at every byte, both as a capture that kept only their start, which must give the same layers and fields as far as they go and never call one malformed that was not, and as packets that end there. A seeded test makes 6,000 packets a run (random bytes, valid packets of random shape, and the same with up to four changes), and requires of each tree that every bit has one owner, that every value is what its bits say, and that decoding again gives the same. It names its seed when one fails, and fails if fewer than 40% of the changed packets reach TCP, UDP or ICMP (seeds 0 to 5,999 reach 47%, where unchanged packets reach 66%), or if any condition above, but for the link type, is not reached. `SIGHT_FUZZ_SEED` and `SIGHT_FUZZ_COUNT` set a longer run. Each of 46 checks and rules was switched off once, and with the seeded test left out another test failed each time.
+- **Costs**, in a release build on the development Mac, in processor time (`LayerCostTests` reproduces them).
+
+  | Packet | Fields | One decoding |
+  |---|---|---|
+  | A TCP segment of 1,000 bytes with timestamps, in IPv4 and Ethernet | 41 | 1.7 µs |
+  | A UDP datagram of 100 bytes, in IPv6 and Ethernet | 16 | 0.8 µs |
+  | An ICMP error that quotes a UDP datagram | 43 | 1.7 µs |
+  | Fifteen IPv6 packets inside one another, each with sixteen extension headers (62 KB) | 1,578 | 45 µs |
+  | A router advertisement of 2,000 options, 256 of them read (64 KB) | 2,583 | 56 µs |
+
+  So a list of a million packets takes a second or two to decode, and no packet takes much more than an ordinary one for its size. A field takes 88 bytes, so a view decodes the packets it shows and keeps the bytes, not the trees.
+
 ## 11. Updates and data files
 
 - App updates: Sparkle 2 with EdDSA-signed appcast.
