@@ -5,10 +5,16 @@ import SightCapture
 
 /// The options in the packets' blocks, held by flow until the truth says which flows are the lab's.
 ///
-/// A capture tool that describes programs in blocks of its own has to say in each packet which block goes with it. No
-/// source this spike may use says how, so it is observed: an option of four bytes that the pcapng draft does not
-/// define is tried as the position of a block, counted in each of the ways of `BlockCounting`, from 0 and from 1. The
-/// report says how often each of them led to a block that holds a process number of the lab's, and never a value.
+/// A capture tool that names programs in a way of its own has to say in each packet which program it means. No source
+/// this spike may use says how, so it is observed. An option of four bytes that the pcapng draft does not define is
+/// tried as two things:
+///
+/// - the process number itself;
+/// - the position of a block that describes the program. That is how the draft has a packet name its interface: by a
+///   32-bit number, the position of the interface's block among those of its kind in the section, the first being 0.
+///   Here a position is counted in each of the ways of `BlockCounting`, from 0 and from 1.
+///
+/// The report says how often each led to a process number of the lab's, and never a value.
 struct PacketOptions {
     /// One option of a packet: its code, its length, and its four bytes as a number if it is one to try.
     struct Option: Equatable {
@@ -127,6 +133,9 @@ struct PacketOptions {
             record.options[row].numbersNotTried += counts.others
             for index in counts.numbers.indices where counts.numbers[index].times > 0 {
                 let number = counts.numbers[index]
+                record.options[row].ofLab += truth.isOfLab(number.value) ? UInt64(number.times) : 0
+                record.options[row].ofOwner += truth.isRight(number.value, for: flow, owner: owner)
+                    ? UInt64(number.times) : 0
                 record.options[row].tryPositions { counting, first in
                     guard number.value >= first else {
                         return (0, 0)

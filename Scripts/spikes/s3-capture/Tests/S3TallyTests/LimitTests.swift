@@ -8,9 +8,13 @@ import Testing
 /// The tally's limits, added up.
 struct LimitTests {
     /// What the tally keeps by its own limits, everything at its largest at once: the framer's bytes, the reader's,
-    /// the interfaces, the flows, the packets' options, the capture tool's own blocks and where they stand, the held
-    /// packets and the sample file made of them.
-    @Test func `what is held at once is under 32 MiB by its limits`() {
+    /// the interfaces, the flows, the packets' options, and the capture tool's own blocks and where they stand. With
+    /// `--sample` also the held packets and the file made of them.
+    ///
+    /// The bound of 32 MiB for the whole process is for a run without `--sample`, which sees every program's packets:
+    /// with every limit full its footprint was measured at 15.9 MiB. With `--sample` what is held is under 32 MiB too,
+    /// but the process is not: up to 35.6 MiB was measured, on a stream made for it.
+    @Test func `what is held at once is under 16 MiB by its limits, and under 32 MiB with a sample file`() {
         // A dictionary keeps at most three quarters of its places filled, and a power of two of them.
         let places = 16384
         #expect(FlowTable.limit * 4 <= places * 3)
@@ -21,10 +25,10 @@ struct LimitTests {
         let types = 8 * (BlockFramer.runBytes / 12 + 1) * MemoryLayout<UInt32>.stride
         // A growing list may have room for twice what is in it; a table of the same is kept with the held packets.
         let interfaces = 4 * PcapngLimits.interfacesPerSection * MemoryLayout<PcapngInterface>.stride
-        let file = HeldPackets.fileRoom(holding: HeldPackets.heldLimit)
-        let held = HeldPackets.heldLimit + LocalBlocks.heldLimit
-        let sum = flows + framer + run + types + interfaces + held + file + options()
-        #expect(sum < 32 * 1_048_576, "\(sum) bytes")
+        let counted = flows + framer + run + types + interfaces + LocalBlocks.heldLimit + options()
+        #expect(counted < 16 * 1_048_576, "\(counted) bytes")
+        let sample = HeldPackets.heldLimit + HeldPackets.fileRoom(holding: HeldPackets.heldLimit)
+        #expect(counted + sample < 32 * 1_048_576, "\(counted + sample) bytes")
     }
 
     /// The packets' options, and what is made at the end to look their numbers up: the owner of each flow, and the

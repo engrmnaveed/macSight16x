@@ -64,12 +64,19 @@ enum SampleFile: String, CaseIterable {
                 time: 1_800_000_000_000_000 + UInt64(index) * 1000
             )
         }
-        let link: PcapngLinkType = self == .number ? .ethernet : .pktap
+        let interface = PcapngInterface(
+            linkType: self == .number ? .ethernet : .pktap, snapLength: Self.snapLength,
+            name: try! PcapngText(.init("en0"))
+        )
         let section = PcapngSection(
             byteOrder: .littleEndian, application: try! PcapngText(.init("Made up by spike S3's tests. Not a capture."))
         )
-        return try! PcapngWriter.bytes(of: [.section(section), Capture.interface(link, "en0")] + blocks)
+        return try! PcapngWriter.bytes(of: [.section(section), .interface(interface)] + blocks)
     }
+
+    /// The most of a packet the made-up capture would have kept. The draft lets a file say 0, for no limit, but the
+    /// `tcpdump` of macOS 27 was seen to refuse the first packet of such a file.
+    static let snapLength: UInt32 = 524_288
 }
 
 struct SampleFileTests {
@@ -80,15 +87,22 @@ struct SampleFileTests {
     }
 
     @Test(arguments: SampleFile.allCases)
-    func `the project's reader reads the file to its end`(file: SampleFile) throws {
-        var reader = PcapngReader(bytes: file.contents)
+    func `the project's reader reads the committed file, whose packets fit the length it states`(
+        file: SampleFile
+    ) throws {
+        var reader = try PcapngReader(bytes: Array(Data(contentsOf: file.url)))
+        var stated: [UInt32] = []
         var packets = 0
         while let block = try reader.next() {
-            if case .packet = block {
+            if case let .interface(interface) = block {
+                stated.append(interface.snapLength)
+            }
+            if case let .packet(packet) = block {
                 packets += 1
+                #expect(packet.data.count <= Int(stated.first ?? 0))
             }
         }
-        #expect(packets == SampleFile.packets.count)
+        #expect(packets == SampleFile.packets.count && stated == [524_288])
         #expect(reader.report.skipped.total == 0)
     }
 
