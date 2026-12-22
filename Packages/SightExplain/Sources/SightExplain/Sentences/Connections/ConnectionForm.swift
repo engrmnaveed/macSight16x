@@ -8,8 +8,8 @@ import SightPolicy
 /// Which form a burst's sentence takes, decided from its facts alone, before any word is chosen: what is said is
 /// decided here, and how it is said at each depth in `Sentence.connection(_:at:depth:context:)`.
 ///
-/// No form states more than the burst knows (hard rule 12): an amount appears only when it is known and complete, and
-/// otherwise the form has none, never a zero.
+/// No form states more than the burst knows (hard rule 12): an amount appears only when it is known, never as a zero
+/// when it is not, and says "at least" where a gap may have left it short (`Burst.countsAreLeast`).
 enum ConnectionForm: Equatable {
     /// A flowing line: let through, or no filter decided.
     case flowing(Flowing)
@@ -28,7 +28,8 @@ enum ConnectionForm: Equatable {
     /// 3. **An amount**, once every connection ended with known counts (`Burst.bytes`): downloaded, from a package
     ///    registry that sent back more than `downloadRatio` times what it was sent; otherwise the larger direction, and
     ///    both when the smaller is at least one `smallerDirectionShare`th of the larger (plan part 3); nothing, when
-    ///    both are zero.
+    ///    both are zero. Where a gap may have left the counts short, each amount says "at least" and there is no form
+    ///    for nothing; 1× leaves such an amount out (`ConnectionWording`), as it does a hold's.
     /// 4. **Talked**, with no amount: a count Sight lacks is never worded as none.
     ///
     /// Which words say it, those that tell who opened the connections or neutral ones, is the wording's to choose by
@@ -50,8 +51,8 @@ enum ConnectionForm: Equatable {
         let amount: Amount
         let outcome: Outcome
         /// Whether the line's connections sent nothing at all, before the hold or after (`Burst.bytes`, which counts
-        /// what a connection sent before it was held), with no gap inside the line: "Nothing was sent." (B10) only
-        /// then.
+        /// what a connection sent before it was held), with no gap inside the line or in the life of a connection in
+        /// it: "Nothing was sent." (B10) only then.
         let nothingSent: Bool
     }
 
@@ -126,13 +127,24 @@ enum ConnectionForm: Equatable {
               let sent = size(bytes.sent, formatter),
               let received = size(bytes.received, formatter)
         else { return .talked }
-        return amount(bytes, sent: sent, received: received, fromRegistry: burst.destination.isPackageRegistry)
+        let fromRegistry = burst.destination.isPackageRegistry
+        guard burst.countsAreLeast else {
+            return amount(bytes, sent: sent, received: received, fromRegistry: fromRegistry) ?? .nothing
+        }
+        let atLeast = ConnectionPhrase.atLeast
+        return amount(
+            bytes,
+            sent: atLeast.text(sent),
+            received: atLeast.text(received),
+            fromRegistry: fromRegistry
+        ) ?? .talked
     }
 
-    private static func amount(_ bytes: ByteCounts, sent: String, received: String, fromRegistry: Bool) -> Flowing {
+    /// Which amounts a flowing line names, or `nil` when both are zero.
+    private static func amount(_ bytes: ByteCounts, sent: String, received: String, fromRegistry: Bool) -> Flowing? {
         let (out, back) = (UInt128(bytes.sent), UInt128(bytes.received))
         if out == 0, back == 0 {
-            return .nothing
+            return nil
         }
         if fromRegistry, out * downloadRatio < back {
             return .downloaded(received)
@@ -161,14 +173,27 @@ enum ConnectionForm: Equatable {
         case .allowedForSession: .allowedForSession
         case .addedToScope: .addedToScope
         }
-        // A gap inside the line means connections joined to the hold may not have been seen, the reason its amount is
-        // never complete: then nothing is said of what was sent either.
-        let nothingSent = if case let .known(bytes) = burst.bytes, !hold.gapInside {
+        // Where the counts may be short, a zero is only the least that was sent.
+        let nothingSent = if case let .known(bytes) = burst.bytes, !burst.countsAreLeast {
             bytes.sent == 0
         } else {
             false
         }
         return Held(amount: amount, outcome: outcome, nothingSent: nothingSent)
+    }
+}
+
+extension Burst {
+    /// Whether the line's counts may be less than what its connections carried, so that no word states one exactly, a
+    /// zero included. A count is exact only where it is the system's own total for each connection, and no record says
+    /// that of a connection a gap started in the life of (`acrossGap`); with a gap inside a held line, connections
+    /// joined to the hold may also not have been seen (`Hold.gapInside`). Every place that words an amount asks this,
+    /// so that a row and the inspector follow one rule.
+    var countsAreLeast: Bool {
+        if case let .held(hold) = line, hold.gapInside {
+            return true
+        }
+        return acrossGap > 0
     }
 }
 

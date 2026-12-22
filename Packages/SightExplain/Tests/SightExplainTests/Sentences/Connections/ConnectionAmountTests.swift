@@ -206,6 +206,67 @@ struct ConnectionAmountTests {
 
     // MARK: Gaps
 
+    /// The lead's ruling on M2-13's inspector: a count is said exactly only where it is the system's own total for
+    /// each connection. No record says so of one that was open across a gap, so its line says "at least", and at 1×
+    /// no amount, as a hold does.
+    @Test func `an amount counted across a gap is at least, and none at 1x`() throws {
+        let agent = try Self.agent()
+        let github = try Destinations.github()
+        let readings = [
+            Reading(
+                bytes: ByteCounts(sent: 2_100_000, received: 38000),
+                glance: "Claude Code sent at least 2.1 MB to GitHub.",
+                row: "Sent data to GitHub"
+            ),
+            Reading(
+                bytes: ByteCounts(sent: 4000, received: 4_100_000),
+                glance: "Claude Code received at least 4.1 MB from GitHub.",
+                row: "Received data from GitHub"
+            ),
+            Reading(
+                bytes: ByteCounts(sent: 410_000, received: 4_100_000),
+                glance: "Claude Code sent at least 410 KB to GitHub and received at least 4.1 MB.",
+                row: "Exchanged data with GitHub"
+            ),
+            // At least nothing is no amount, and never "nothing was sent".
+            Reading(
+                bytes: ByteCounts(sent: 0, received: 0),
+                glance: "Claude Code talked to GitHub.",
+                row: "Talked to GitHub"
+            ),
+        ]
+        for reading in readings {
+            let burst = Bursts.make(
+                subject: agent, destination: github, connections: 2, bytes: .known(reading.bytes), acrossGap: 1
+            )
+            #expect(Words.text(burst, .inspect) == reading.glance)
+            #expect(Words.text(burst, .detail) == reading.row)
+            #expect(Words.text(burst) == "Claude Code talked to GitHub.")
+        }
+        let download = try Bursts.make(
+            subject: agent,
+            destination: Destinations.npm(),
+            bytes: .known(ByteCounts(sent: 120_000, received: 38_000_000)),
+            acrossGap: 1
+        )
+        #expect(Words.text(download, .inspect) == "Claude Code downloaded at least 38 MB from npm.")
+        #expect(Words.text(download, .detail) == "Downloaded at least 38 MB · 1 connection")
+    }
+
+    /// What a hold's connections sent is counted from before the hold, so a gap before it is enough: the hold itself,
+    /// which no gap fell inside, still says how much was tried.
+    @Test func `nothing was sent is not said of a hold whose connection was open across a gap`() throws {
+        let burst = try Bursts.make(
+            subject: Self.agent(),
+            destination: Destinations.drop(),
+            line: Bursts.hold(.keptStoppedByYou),
+            bytes: .known(ByteCounts(sent: 0, received: 0)),
+            acrossGap: 1
+        )
+        #expect(Words.text(burst, .inspect) == "Claude Code tried to send 1.2 MB to files.drop.example. "
+            + "Sight held the connection and you kept it stopped.")
+    }
+
     @Test func `a burst sealed by a gap never says it was quiet or that nothing was new`() throws {
         let burst = try Bursts.make(
             subject: Self.agent(),

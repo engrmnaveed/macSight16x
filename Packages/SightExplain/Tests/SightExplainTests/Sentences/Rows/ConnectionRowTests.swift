@@ -132,6 +132,20 @@ struct ConnectionRowTests {
         #expect(cells(whole) == ["0 bytes", "0 bytes"])
     }
 
+    /// One connection of three was open across a gap, in a line of any class.
+    @Test func `an amount counted across a gap is at least, whatever the class of line`() throws {
+        let agent = try Subjects.registered("Claude Code")
+        let github = try Destinations.github()
+        for line in [Burst.Line.flowing, .stopped(reason: .lockdown), Bursts.hold(.allowedOnce)] {
+            let across = Bursts.make(subject: agent, destination: github, line: line, connections: 3, acrossGap: 1)
+            let sent = AmountCell.sent(across, formatter: Words.context.formatter)
+            let received = AmountCell.received(across, formatter: Words.context.formatter)
+            #expect([sent.text, received.text] == ["At least 2.1 MB", "At least 38 KB"])
+            #expect([sent.kind, received.kind] == [.atLeast, .atLeast])
+            #expect([sent.bytes, received.bytes] == [2_100_000, 38000])
+        }
+    }
+
     // MARK: Which bursts have a row
 
     @Test func `a burst has a row exactly where it has a 1x sentence, an emptied hold included`() throws {

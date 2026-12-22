@@ -34,6 +34,8 @@ extension ConnectionWording {
         case let .lastSeen(when):
             return FlowingKey.lastSeenTalkingTo.text(actor, destination, when)
         case .downloaded, .sent, .received, .sentAndReceived:
+            // 1× says an amount only when exact, as of a hold (`heldAmount(_:atLeast:)`).
+            guard through || !burst.countsAreLeast else { return contact(isNew: false, through: through) }
             return amountBody(flowing, actor: actor)
         case .nothing:
             let key: any WordsKey = isNeutral ? NeutralKey.hadNothingSentOrReceived : FlowingKey.madeConnections

@@ -43,6 +43,9 @@ struct BurstShare: Sendable {
     /// The facts the connection's records last gave of a hold, which a record with no hold keeps: what the burst's
     /// held line, and the amount the hold's connections tried to send, are made of.
     var hold: HoldFacts?
+    /// Whether a gap in the connection stream started after the connection was first seen and before it was reported
+    /// over (`Burst.acrossGap`). Kept through a later record and a move.
+    var acrossGap = false
 
     /// The share of a connection's first record.
     init(_ record: ConnectionActivity) {
@@ -56,6 +59,7 @@ struct BurstShare: Sendable {
         self.init(record, at: SightingMark(time: record.latestActivity, isStart: false, id: record.id))
         hold = record.hold ?? previous.hold
         notKnownOutbound = notKnownOutbound || previous.notKnownOutbound
+        acrossGap = previous.acrossGap
         if keepsFirstContact {
             firstContact = previous.firstContact
         }

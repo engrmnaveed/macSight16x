@@ -25,6 +25,7 @@ struct BurstState: Sendable {
     var sent: UInt128 = 0
     var received: UInt128 = 0
     var bytesUnknown = BurstTally.Unknown()
+    var acrossGap = 0
     var attempted = BurstTally.Sum()
     var forActor = BurstTally.Fact()
     var forMac = BurstTally.Fact()
@@ -149,6 +150,9 @@ struct BurstState: Sendable {
     mutating func count(_ share: BurstShare, _ step: Int) {
         connections += step
         countBytes(share.bytes, step)
+        if share.acrossGap {
+            acrossGap += step
+        }
         if let amount = share.hold?.attempted {
             attempted.count(amount, step)
         }

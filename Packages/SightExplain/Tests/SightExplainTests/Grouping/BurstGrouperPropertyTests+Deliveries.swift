@@ -114,6 +114,7 @@ extension BurstGrouperPropertyTests {
             if item.destination == .notKept, item.members.count > 1 {
                 reached.notKept += 1
             }
+            reached.acrossGap += item.members.count { reference.acrossGap.contains($0) }
             reached.moved += item.joinings.count { !$0.isStart && $0.time != $0.record.firstSeen }
         }
         reached.relocated += reference.relocations
@@ -136,6 +137,7 @@ extension BurstGrouperPropertyTests {
                 ("id", one.id == two.id), ("subject", one.subject == two.subject),
                 ("destination", one.destination == two.destination), ("line", one.line == two.line),
                 ("connections", one.connections == two.connections), ("bytes", one.bytes == two.bytes),
+                ("across a gap", one.acrossGap == two.acrossGap),
                 ("first sighting", one.firstSighting == two.firstSighting),
                 ("newest sighting", one.newestSighting == two.newestSighting),
                 ("last activity", one.lastActivity == two.lastActivity),
