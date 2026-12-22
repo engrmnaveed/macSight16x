@@ -34,11 +34,7 @@ struct HoldReach: Sendable, Equatable {
     /// The project whose scope is meant, or `nil` for the actor's default scope. An app has no project, and a session
     /// whose project is not known has only the agent's default scope.
     var project: ProjectID? {
-        if case let .known(project) = session?.project {
-            project
-        } else {
-            nil
-        }
+        session?.scopeProject
     }
 
     /// The destination of a grant for the session, or `nil` if there is no session or a grant cannot cover it. A live
@@ -59,10 +55,10 @@ struct HoldReach: Sendable, Equatable {
     var mayReach: ScopeEntry? {
         guard owner != nil else { return nil }
         return switch reason {
-        case .inScopeNew, .scored, .onNewFloor, .noScope: target.entry
-        case .rule, .alwaysAsk, .outerSession: nil
-        // None of these holds a flow.
-        case .pausedActor, .pausedAllAgents, .grant, .watch, .inScope, .never, .lockdown: nil
+        case .inScopeNew, .scored, .onNewFloor, .noScope, .lockdown: target.entry
+        case .rule, .alwaysAsk, .never, .outerSession: nil
+        // A pause comes before any scope, and the others let the flow through already.
+        case .pausedActor, .pausedAllAgents, .grant, .watch, .inScope: nil
         }
     }
 
@@ -92,6 +88,18 @@ struct HoldReach: Sendable, Equatable {
             guard let entry = target.entry else { return false }
             return addition.list == .mayReach && addition.entry == entry && addition.owner == owner
                 && addition.project == project
+        }
+    }
+}
+
+extension FlowSession {
+    /// The project whose scope the session is judged by, or `nil` for the agent's default scope, which is all a
+    /// session whose project is not known has.
+    var scopeProject: ProjectID? {
+        if case let .known(project) = project {
+            project
+        } else {
+            nil
         }
     }
 }

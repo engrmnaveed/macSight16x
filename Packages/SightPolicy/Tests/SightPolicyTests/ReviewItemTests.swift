@@ -35,12 +35,11 @@ struct ReviewItemTests {
     @Test(arguments: HoldEnding.samples)
     func `every ending leaves an item that offers the other choice`(_ ending: HoldEnding) {
         let item = Self.item(Self.held(), ending)
+        // To let such flows through next time if these were stopped, and to stop them whatever became of these.
         let offers = Set(item.offers)
-        switch ending.verdict {
-        case .stop: #expect(offers == Self.permits)
-        default: #expect(offers.contains(.stop))
-        }
-        #expect(item.ending == ending)
+        #expect(ending.verdict != .stop || offers.isSuperset(of: Self.permits))
+        #expect(offers.contains(.stop))
+        #expect(item.cause == .held(ending, wasShown: ending.isPersons))
         #expect(item.firstSeen == item.record.paused.wall)
         #expect(item.lastSeen == item.firstSeen.adding(microseconds: 30_000_000))
     }
@@ -63,14 +62,14 @@ struct ReviewItemTests {
         #expect(Self.item(app, .timedOut(.pass)).offers == [.addToScope, .allowForOneHour, .stop])
         #expect(Self.item(Self.held(.program), .timedOut(.pass)).offers.isEmpty)
         // Only a grant that names the session stands against an enclosing session's limits.
-        #expect(Self.item(Self.held(reason: .outerSession), .timedOut(.stop)).offers == [.allowForSession])
+        #expect(Self.item(Self.held(reason: .outerSession), .timedOut(.stop)).offers == [.allowForSession, .stop])
         #expect(Self.item(Self.held(.system(strength: .observed), reason: .outerSession), .timedOut(.stop))
-            .offers == [])
+            .offers == [.stop])
     }
 
     static let destinations: [(FlowDestination, [ReviewAction])] = [
-        (Places.database, [.addToScope]), (Places.unheld, []), (Places.nowhere, []),
-        (Fixture.at(Fixture.documentationAddress), [.addToScope, .allowForSession, .allowForOneHour]),
+        (Places.database, [.addToScope, .stop]), (Places.unheld, []), (Places.nowhere, []),
+        (Fixture.at(Fixture.documentationAddress), ReviewAction.allCases),
     ]
 
     @Test(arguments: destinations)
@@ -89,14 +88,19 @@ struct ReviewItemTests {
         bench.hold(bench.flow(reason: .rule))
         bench.clock.advance(seconds: 60)
         let items = bench.look().map { ReviewItem(id: ReviewItemID(rawValue: Fixture.id(2)), $0) }
-        #expect(items.map(\.wasShown) == [true, true, false])
+        #expect(items.map(\.cause) == [
+            .held(.timedOut(.stop), wasShown: true),
+            .held(.timedOut(.stop), wasShown: true),
+            .held(.timedOut(.stop), wasShown: false),
+        ])
         var alone = HoldBench(hasApp: false)
         let end = try #require(alone.hold(alone.flow()).ends.first)
-        #expect(!ReviewItem(id: ReviewItemID(rawValue: Fixture.id(2)), end).wasShown)
+        let item = ReviewItem(id: ReviewItemID(rawValue: Fixture.id(2)), end)
+        #expect(item.cause == .held(.noApp(.stop), wasShown: false))
     }
 
     @Test(arguments: [-86400, -1, 0, 86400])
-    func `an item's last time is never before its first`(_ seconds: Int64) {
+    func `an item's last time is never before its first`(_ seconds: Int64) throws {
         var bench = HoldBench()
         let held = bench.flow()
         bench.clock.setWall(bySeconds: seconds)
@@ -104,8 +108,9 @@ struct ReviewItemTests {
         let expected = held.paused.wall.adding(microseconds: max(seconds, 0) * 1_000_000)
         #expect(item.firstSeen == held.paused.wall)
         #expect(item.lastSeen == expected)
-        item.count(KeptStop(hold: item.hold, flow: held.flow, stopped: bench.clock.now))
+        try item.count(KeptStop(hold: #require(item.hold), flow: held.flow, stopped: bench.clock.now))
         #expect(item.lastSeen == expected)
+        #expect(item.flows == 2)
     }
 
     @Test(arguments: HoldEnding.samples)
