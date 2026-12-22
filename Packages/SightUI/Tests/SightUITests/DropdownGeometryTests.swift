@@ -49,9 +49,11 @@ struct DropdownGeometryTests {
         expectRect(rects, "topUsers.coverage.1", left: 0, top: 641, width: 348, height: 28, tolerance: 1)
         expectRect(rects, "topUsers.notInList", left: 0, top: 669, width: 348, height: 28, tolerance: 1)
         #expect(rects["topUsers.coverage.2"] == nil, "every process has a figure in the sample")
-        #expect(rects["footer"] == nil, "no footer until the System section exists (M1-13)")
+        // The footer, 44 under its line, with "Open System" at its right, 8 in.
+        expectRect(rects, "footer", left: 0, top: 698, width: 348, height: 44, tolerance: 1)
+        expectRect(rects, "footer.openSystem", top: 706, height: 28, right: 340, tolerance: 1)
         #expect(FrameCheck.size(of: DropdownPreviewFrame(scheme: scheme) { DropdownPreviewContent.cpu() })
-            == CGSize(width: 348, height: 697))
+            == CGSize(width: 348, height: 742))
     }
 
     @Test func `the memory dropdown matches A7b, region by region`() {
@@ -64,8 +66,9 @@ struct DropdownGeometryTests {
         expectRect(rects, "partsBar", left: 0, top: 212, width: 348, height: 27, tolerance: 1)
         expectRect(rects, "topUsers", left: 0, top: 296, width: 348, height: 334, tolerance: 1)
         #expect(rects["topUsers.notInList"] == nil, "memory has no figure for what the list leaves out")
+        expectRect(rects, "footer", left: 0, top: 631, width: 348, height: 44, tolerance: 1)
         #expect(FrameCheck.size(of: DropdownPreviewFrame(scheme: .light) { DropdownPreviewContent.memory() })
-            == CGSize(width: 348, height: 630))
+            == CGSize(width: 348, height: 675))
     }
 
     /// Under the chart, the span's start, the legend's room and "now" are 12 apart, the legend centered in its room,

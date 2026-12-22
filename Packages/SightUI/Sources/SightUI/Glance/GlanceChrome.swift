@@ -12,6 +12,10 @@ public enum GlanceWindow {
     /// The rim of glass around the solid content: 6 pt (`design-outcome.md` §3).
     public static let rim = GlanceLayout.rim
 
+    /// The tallest Glance is, rim included: the popover's 640 pt (A4, A7). A dropdown taller than that scrolls between
+    /// its header and its footer.
+    public static let maximumHeight = DropdownLayout.maximumHeight
+
     /// The radius of Glance's outer corners (`radius-xl`).
     public static let cornerRadius = SightRadius.radiusXl
 

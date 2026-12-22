@@ -13,7 +13,7 @@ public struct GlanceVitalsView<Accessory: View, Middle: View>: View {
     private let model: GlanceVitalsModel
     private let accessory: Accessory
     private let middle: Middle?
-    private let onSelectTile: (@MainActor (GlanceVitalsTile.Kind) -> Void)?
+    private let tileActions: GlanceTileActions?
     private let onPauseAgents: (@MainActor () -> Void)?
     private let onOpenApp: (@MainActor () -> Void)?
 
@@ -21,14 +21,14 @@ public struct GlanceVitalsView<Accessory: View, Middle: View>: View {
     ///
     /// - Parameters:
     ///   - model: The status, meter and tiles.
-    ///   - onSelectTile: Opens a tile's dropdown (M1-12). Without it the tiles are not buttons.
+    ///   - tileActions: Which tiles open a dropdown, and what opens it (M1-12). Without it no tile is a button.
     ///   - onPauseAgents: Pauses agents (M3). Without it there is no "Pause agents".
     ///   - onOpenApp: Opens the main window (M1-13). Without it there is no "Open 16x Sight".
     ///   - accessory: The control at the right of the header (the mode pill, M3).
     ///   - middle: What sits between the strip and the footer.
     public init(
         model: GlanceVitalsModel,
-        onSelectTile: (@MainActor (GlanceVitalsTile.Kind) -> Void)? = nil,
+        tileActions: GlanceTileActions? = nil,
         onPauseAgents: (@MainActor () -> Void)? = nil,
         onOpenApp: (@MainActor () -> Void)? = nil,
         @ViewBuilder accessory: () -> Accessory,
@@ -37,7 +37,7 @@ public struct GlanceVitalsView<Accessory: View, Middle: View>: View {
         self.model = model
         self.accessory = accessory()
         self.middle = middle()
-        self.onSelectTile = onSelectTile
+        self.tileActions = tileActions
         self.onPauseAgents = onPauseAgents
         self.onOpenApp = onOpenApp
     }
@@ -47,7 +47,7 @@ public struct GlanceVitalsView<Accessory: View, Middle: View>: View {
             GlanceHeader(status: model.status, meter: model.meter) { accessory }
                 .frameProbe("header")
             HairlineDivider()
-            GlanceVitalsStrip(tiles: model.tiles, window: model.window, onSelect: onSelectTile)
+            GlanceVitalsStrip(tiles: model.tiles, window: model.window, actions: tileActions)
                 .frameProbe("strip")
             if let middle {
                 HairlineDivider()
@@ -70,7 +70,7 @@ public extension GlanceVitalsView where Middle == EmptyView {
     /// regions before the actors arrive, M2).
     init(
         model: GlanceVitalsModel,
-        onSelectTile: (@MainActor (GlanceVitalsTile.Kind) -> Void)? = nil,
+        tileActions: GlanceTileActions? = nil,
         onPauseAgents: (@MainActor () -> Void)? = nil,
         onOpenApp: (@MainActor () -> Void)? = nil,
         @ViewBuilder accessory: () -> Accessory
@@ -78,7 +78,7 @@ public extension GlanceVitalsView where Middle == EmptyView {
         self.model = model
         self.accessory = accessory()
         middle = nil
-        self.onSelectTile = onSelectTile
+        self.tileActions = tileActions
         self.onPauseAgents = onPauseAgents
         self.onOpenApp = onOpenApp
     }
@@ -92,14 +92,14 @@ public extension GlanceVitalsView where Accessory == EmptyView, Middle == Networ
     /// `onOpenApp`, the footer. With neither, as in M1, Glance is the header and the strip.
     init(
         firstRun model: GlanceVitalsModel,
-        onSelectTile: (@MainActor (GlanceVitalsTile.Kind) -> Void)? = nil,
+        tileActions: GlanceTileActions? = nil,
         onTurnOn: (@MainActor () -> Void)? = nil,
         onOpenApp: (@MainActor () -> Void)? = nil
     ) {
         self.model = model
         accessory = EmptyView()
         middle = onTurnOn.map { NetworkVisibilityCard(onTurnOn: $0) }
-        self.onSelectTile = onSelectTile
+        self.tileActions = tileActions
         onPauseAgents = nil
         self.onOpenApp = onOpenApp
     }
