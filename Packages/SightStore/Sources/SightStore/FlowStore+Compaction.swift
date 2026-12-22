@@ -7,7 +7,8 @@ import SightFlows
 ///
 /// SQLite leaves old copies of rows it moved in the unused part of a page, where overwriting what is deleted does not
 /// reach. Only rebuilding the file clears them. A scrub that cleared something does it at once. A revision that cleared
-/// one connection owes it: that is done once for all the revisions of an interval, or at an orderly quit.
+/// one connection owes it: that is done once for all the revisions of an interval, or at an orderly quit. One that is
+/// still owed when Sight stops in any other way is done when the database is next opened (`SightDatabase`).
 extension FlowStore {
     /// How long after a revision cleared a far end the files are rebuilt, and how long after a compaction that could
     /// not run it is tried again. So a copy the revision left stays no longer while Sight runs, and no two compactions
@@ -47,32 +48,25 @@ extension FlowStore {
         do {
             return try await database.pool.barrierWriteWithoutTransaction { [self] connection in
                 guard memory.withLock({ $0.owesCompaction }) else { return .notOwed }
-                guard try rebuild(connection) else { return .failed(.busy) }
-                memory.withLock { $0.owesCompaction = false }
-                return .done
+                let outcome = try SightDatabase.compact(connection, by: rebuild)
+                if outcome == .done {
+                    memory.withLock { $0.owesCompaction = false }
+                }
+                return outcome
             }
         } catch {
             Self.log.error("Could not compact (code \(SightDatabase.resultCode(error), privacy: .public))")
-            return .failed(Self.compactionFailure(error))
+            return .failed(SightDatabase.compactionFailure(error))
         }
     }
 
-    /// Says that a compaction is owed because the log could not be emptied.
-    func owe(after failure: FlowCompactionFailure) {
-        memory.withLock { $0.owesCompaction = true }
-        compactionFailure = failure
-        startTimerIfOwed()
-    }
-
-    /// Empties the database's log into its file, so that no copy of what was cleared stays in it. Returns why it could
-    /// not.
-    func emptyLog() async -> FlowCompactionFailure? {
+    /// Empties the database's log into its file, so that no copy of what was cleared stays in it. Where it cannot be
+    /// emptied, the compaction that is then owed does it.
+    func emptyLog() async {
         do {
-            let isEmpty = try await database.pool.barrierWriteWithoutTransaction(SightDatabase.truncateWAL)
-            return isEmpty ? nil : .busy
+            _ = try await database.pool.barrierWriteWithoutTransaction(SightDatabase.truncateWAL)
         } catch {
             Self.log.error("Could not empty the log (code \(SightDatabase.resultCode(error), privacy: .public))")
-            return Self.compactionFailure(error)
         }
     }
 
@@ -89,14 +83,5 @@ extension FlowStore {
         // The timer has done its work: nothing may cancel the compaction it started.
         compactionTimer = nil
         _ = await compact()
-    }
-
-    /// What a failed compaction means to the caller.
-    static func compactionFailure(_ error: any Error) -> FlowCompactionFailure {
-        switch ResultCode(rawValue: SightDatabase.resultCode(error)) {
-        case .SQLITE_FULL: .noRoom
-        case .SQLITE_BUSY, .SQLITE_LOCKED: .busy
-        default: .other
-        }
     }
 }

@@ -81,7 +81,7 @@ struct SecureDeleteMeasurementTests {
                 let clock = ContinuousClock()
                 let scrub = try await clock.measure {
                     try await fixture.store.scrubFarEnds(of: [Made.appKey("/Applications/Browser.app")])
-                    _ = await fixture.store.emptyLog()
+                    await fixture.store.emptyLog()
                 }
                 let left = try LongDay.copies(in: fixture)
                 let compaction = try await clock.measure {

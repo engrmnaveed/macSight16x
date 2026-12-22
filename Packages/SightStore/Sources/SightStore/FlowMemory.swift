@@ -11,8 +11,8 @@ struct FlowMemory {
     /// How old the contact history is.
     var history = ContactHistory()
 
-    /// Whether the files must be rebuilt because they may hold a copy of a far end that was cleared (store.md §15.8).
-    /// Only a compaction that ran takes it back. It is not remembered across a crash.
+    /// Whether the files must be rebuilt because they may hold a copy of a far end that was cleared (store.md §15.8):
+    /// what the database's own mark says, which outlives this one. Only a compaction that ran takes it back.
     var owesCompaction = false
 
     /// Takes in what a batch that is about to be committed leaves.

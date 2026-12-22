@@ -116,7 +116,11 @@ struct LongDay {
 
     /// The copies in the database's file and in its log, read as bytes.
     static func copies(in fixture: FlowStoreFixture) throws -> (file: Copies, log: Copies) {
-        let path = fixture.flows.database.url.path(percentEncoded: false)
+        try copies(in: fixture.flows.database.url)
+    }
+
+    static func copies(in database: URL) throws -> (file: Copies, log: Copies) {
+        let path = database.path(percentEncoded: false)
         return try (copies(at: path), copies(at: path + "-wal"))
     }
 

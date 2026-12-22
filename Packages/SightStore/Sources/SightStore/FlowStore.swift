@@ -19,13 +19,13 @@ public actor FlowStore: FlowSink {
     public nonisolated let database: SightDatabase
 
     /// What one write leaves the next. A batch that is refused leaves nothing.
-    nonisolated let memory = Mutex(FlowMemory())
+    nonisolated let memory: Mutex<FlowMemory>
 
     /// What an owed compaction waits by.
     let clock: any Clock<Duration>
 
-    /// Rebuilds the files, and says whether another reader kept the log from being emptied.
-    let rebuild: @Sendable (Database) throws -> Bool
+    /// Rebuilds the files.
+    let rebuild: SightDatabase.Rebuild
 
     /// Why the last compaction could not run, until one does.
     var compactionFailure: FlowCompactionFailure?
@@ -42,11 +42,19 @@ public actor FlowStore: FlowSink {
     init(
         database: SightDatabase,
         clock: any Clock<Duration>,
-        rebuild: @escaping @Sendable (Database) throws -> Bool = SightDatabase.rebuild
+        rebuild: @escaping SightDatabase.Rebuild = SightDatabase.rebuild
     ) {
         self.database = database
         self.clock = clock
         self.rebuild = rebuild
+        // One that was owed and could not run when the database was opened is tried again an interval after the first
+        // write.
+        if case let .failed(failure) = database.compactionAtStart {
+            memory = Mutex(FlowMemory(owesCompaction: true))
+            compactionFailure = failure
+        } else {
+            memory = Mutex(FlowMemory())
+        }
     }
 
     deinit {
@@ -74,7 +82,7 @@ public actor FlowStore: FlowSink {
         }
         if hasCleared {
             startTimerIfOwed()
-            _ = await emptyLog()
+            await emptyLog()
         }
     }
 
@@ -106,10 +114,7 @@ public actor FlowStore: FlowSink {
             // One that a revision had asked for may have come first, and cleared what this scrub left too.
             return FlowScrubResult(connections: connections, compaction: outcome == .notOwed ? .done : outcome)
         }
-        // A crash forgets a compaction that was owed, and the log may hold what it was owed for.
-        if let failure = await emptyLog() {
-            owe(after: failure)
-        }
+        await emptyLog()
         return FlowScrubResult(connections: connections, compaction: compaction)
     }
 
@@ -119,6 +124,7 @@ public actor FlowStore: FlowSink {
         _ work: @escaping @Sendable (Database) throws -> Value
     ) async throws(FlowSinkError) -> Value {
         guard !database.isClosed else { throw .notOpen }
+        startTimerIfOwed()
         do {
             return try await database.pool.write(work)
         } catch {
