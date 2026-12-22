@@ -2110,7 +2110,7 @@ What makes §14.4's pages, in demo mode from the sample day. Nothing opens it ye
 
 ## 15. Network (M2-13)
 
-The Network section: B9, the destinations by service, at 1× and 4×, and B10, the connection inspector at 16×, built in pieces (N1 to N9), each of which adds here what it built, the sizes that are not tokens, where it departs from the frame, the words it proposes and what is still to verify. §15.1 and §15.2 are the ledger and its words (N1, N2); §15.3 is the first piece that draws, N3: B9's rows at 1×, drawn from samples; §15.7 is N7, what the inspector shows as values and words. Nothing feeds the card yet, and no window shows it: Network is not built (`MainSection.isBuilt`) until N4 wires it.
+The Network section: B9, the destinations by service, at 1× and 4×, and B10, the connection inspector at 16×, built in pieces (N1 to N9), each of which adds here what it built, the sizes that are not tokens, where it departs from the frame, the words it proposes and what is still to verify. §15.1 and §15.2 are the ledger and its words (N1, N2); §15.3 is the first piece that draws, N3: B9's rows at 1×, drawn from samples; §15.7 is N7, what the inspector shows as values and words, and §15.8 is N8, the list and the pane that draw them. Nothing feeds the card or the inspector yet, and no window shows them: Network is not built (`MainSection.isBuilt`) until N4 wires it.
 
 ### 15.3 B9: the destinations card at 1× (N3)
 
@@ -2221,12 +2221,12 @@ An address that two lines cannot hold at the smallest window takes three: "2001:
 
 ### 15.7 B10: what the inspector shows without capture (N7)
 
-What the connection inspector says of one connection at 16×, as values and words: the path diagram, the one-sentence summary, and the facts of Who, Where and How much. No view draws it yet (N8), nothing live makes one, and How (transport, TLS, certificate), Packets and the Decision section are M4-06's.
+What the connection inspector says of one connection at 16×, as values and words: the path diagram, the one-sentence summary, and the facts of Who, Where and How much. §15.8 has the view that draws it (N8); nothing live makes one, and How (transport, TLS, certificate), Packets and the Decision section are M4-06's.
 
 **What is built.**
 
 - `SightExplain/Input/ConnectionInspection`: the facts of one connection and nothing worded. Its `ConnectionActivity`, the local end and the transport (carried for M4-06, not worded), the process and the ones above it (`ProcessChain`), the actor's own process, the session's start, the service's owner (`ServiceOwner`, made only from an entry of the knowledge base, as `ServiceName` is), the first sightings a source holds, and the times of the hold. Making one throws an `InspectionRefusal` where two parts contradict each other: a process with another name than the program the connection says made it (a short name the system cut to 15 bytes is the same name), a session or an owner of something else, a first sighting that is not earlier than a connection that was not the first, a hold with no times or times with no hold, and a hold that starts or ends outside the connection's own life. The times of a hold are the connection's own part in it: several can wait in one hold, each from its own moment.
-- `SightExplain/Sentences/Inspector/`: `InspectorContent`, made once off any actor from an inspection, a watermark and the sentence context; it holds the actor's kind for the chip (never more than the actor's words say: a program left over from an agent's session, and one that only looks like part of macOS, are programs), an `InspectorPath` (the four nodes and the verdict's word), the summary, and `InspectorFields` (three sections of `InspectorField`, each a label, a line or more, a note under a line, and the "?" it has). Every value is a `Sentence`, so a name keeps its span and VoiceOver hears the plain reading. `isKnown` on a line or a node says whether it states a fact, so that a view can draw "Not known" quieter without reading it.
+- `SightExplain/Sentences/Inspector/`: `InspectorContent`, made once off any actor from an inspection, a watermark and the sentence context; it holds the actor's kind for the chip (never more than the actor's words say: a program left over from an agent's session, and one that only looks like part of macOS, are programs), whether the category reads "Unrecognized" (`isUnrecognized`, for the mark beside it, so that no view compares the word), an `InspectorPath` (the four nodes and the verdict's word), the summary, and `InspectorFields` (three sections of `InspectorField`, each a label, a line or more, a note under a line, and the "?" it has). Every value is a `Sentence`, so a name keeps its span and VoiceOver hears the plain reading. `isKnown` on a line or a node says whether it states a fact, so that a view can draw "Not known" quieter without reading it.
 - `SightDemo/DemoInspections`: the sample day's connections to a destination, newest first, and one connection's inspection, each as it stood at a moment.
 - `SightCore`: `SightFormatter.processID(_:)`, a process identifier in digits with no grouping.
 
@@ -2314,3 +2314,62 @@ The row an inspector is opened from can still say something else in three cases:
 **Rules broken once, and the tests that caught them** (each change made, the suites run, the change undone): a process passed twice in the chain (`a loop ends where it closes…`); a parent of another account named (`another account's process above keeps its number…` and `a process launchd started says so…`); a claimed name as the host (`a name the program only claimed is a claim, never the host`); "The upload never left this Mac." for a connection that was let through (`a held connection's amount says what left…`); the ordinary summary for another account's connection (`another account's connection shows its address and names nothing`, and the demo's `another account's connection has no process…`); the gaps left out of the inspector's line (`InspectorRowTests` and `DemoInspectionsRowTests`); the process of the actor's own program marked as passing for it (`the process of a connection the actor's own program made…`) and one above it not marked (`a process above a connection…`); a system that is not certain called macOS (`the kind beside an actor's name…`); an ad hoc signature nobody checked read as naming someone (`a signature says who…`).
 
 **Verify**, when a live source makes one: that a process whose parent is `launchd` carries the parent's whole key (1 and its start), or its chain will read as not known; which processes above an ordinary app run as root; that the source sees every `exec`, so that a replaced program's name, path and signer can be given as not known; and that a connection's last record repeats its hold, its verdict and its first contact.
+
+### 15.8 B10: the connections list and the inspector's pane (N8)
+
+What draws §15.7's values: a list of connections, and beside it, while one is selected, the pane that says everything known of it without capture. No window opens it yet (N4), and nothing feeds it. How, Packets and Decision, and the row of actions at the pane's foot (Add to scope, Record this connection, Copy as filter), are M4-06's and are not drawn, not even as empty headings.
+
+**What is built.**
+
+- `SightUI/Connections/`, values: `ConnectionList` (chips, items newest first, whether the limit left some out, the moment it was made at) with its `ConnectionListItem`s, and `InspectedConnection` with its `ConnectionPath` and its `InspectedFact`s in three `InspectedFacts`. `SightUI` does not know `SightExplain`, so these are the inspector's content as a view needs it: words with their names' places, a type for each, whether each states a fact, a mark, a "?". Printing one shows none of its words.
+- `SightUI/Connections/`, views: `ConnectionsView` (the list and the pane, the one public view), `ConnectionListView`, `ConnectionInspectorView`, `ConnectionPathView`, `InspectedFactView`. Sizes that are not tokens are in `ConnectionsLayout`, fixed words in `ConnectionsText`, VoiceOver's in `ConnectionsSpoken`.
+- `SightUI/Connections/ConnectionSelection`: the rules of the selection and of the open "?", as pure functions, for the view and for the window's state.
+- `SightPresentation/Network/`: `InspectedConnection(_:id:)` and `ConnectionListItem(_:id:firstSeen:)`, both from one `InspectorContent`, so a row and its pane cannot disagree. No word is changed or read there. The type a line is set in follows from which fact it is, whether it is known and whether its reading has a name in it.
+
+**The list.** A row is the time to the second with its day beneath when it is not today, the far end, and the verdict's glyph: 28 high with its hairline inside, as in B9's card (§15.3), or what its words need. The far end is the host when a name is tied to the address, and otherwise the address: a column of "Name hidden" would not tell one connection from another. So another account's connection stands by its address alone (`../decisions.md` #62 a). "This Mac" is words. Under the list, "Newest first. The selected connection is shown on the right."; a list that its limit cut short also says "Only the newest 200 are listed.", so that where it ends is not read as where the connections end.
+
+**The pane.** The path, the summary, Who beside Where, and How much under Where, where the frame has it beside How. In the path the verdict's glyph and word stand over the part of the line before the address, and that part is broken and in the status color only where nothing goes through: a stop, or a hold that waits. For "Held, answer not known" it is whole, since a broken line would say more than is known; for a pass and for New it is whole and plain. A status color is never without its glyph and its word. Another account's connection has no process node and no mark. A fact's label is `ink-3`, its value `ink`, words that stand where a fact is missing `body` in `ink-2` (the frame's Owner), a note `caption` in `ink-3`.
+
+**The "?".** Nine facts have one, those the frame draws it on. Its answer opens in a box under its fact, as the frame draws TLS's, with the "?" in its ring: not a popover as the 4× strip's "What is this?" is (§13.11). One answer is open at a time. The circle is 16 and its target `size-hit`; facts are 22 apart, so targets overlap at their edges, and none reaches over another's circle.
+
+**Selecting and closing.** The rules are the 4× table's: a click selects a row, a click on the selected row closes the pane, Up and Down move the selection while the list has the keyboard, and Escape closes the open answer first, then the pane. Another selection closes the answer. A selection whose connection leaves the list is cleared, an answer whose "?" is no longer drawn closes, and an answer does not come back with the view. The pane draws a connection only while it is the one selected; for the moment between a click and its content being made, the pane is empty. The frame draws no Close button, and none is added.
+
+**A narrow window** (the lead's ruling Q14; a proposal). The pane is 640. Beside it the list keeps its host column down to 124, which holds "files.drop.example" on one line, so both fit in a content area of 924 or more. Below that the list becomes one column, 152 wide with its insets: the time and the verdict's glyph. The pane takes the rest, 600 in the smallest window. The far end stays in the row's help tag and in what VoiceOver reads. With no connection selected, the list keeps its hosts at any width.
+
+**The views cut nothing that identifies.** A host, an address, a path and a program's name wrap onto the lines they need, in the list, the path and the facts. What §15.7's words already cut at 40 characters (a host at its head, a program's name, a signing identifier) comes with its ellipsis. In the path the plain lines give way first, down to 12, then the widest nodes, down to one width, and their words wrap. Only a chip of the list's heading is cut at its end, with its whole reading as its help tag, when it is wider than the list.
+
+**Sizes that are not tokens**, each with its frame in `ConnectionsLayout`: the pane 640; the label's column 112; a node at least 40 high; the verdict's part of the line at least 86, its word 3 from the top, its glyph 10; the glyph's column 16; the dashed circle 12; the answer's box 6 above and below. The time's column is 76, the 4× table's, where the frame's 56 holds a 24-hour "09:40:07"; the host's least width, 124, is a proposal. The rest are tokens or the 4× table's and B9's own.
+
+**Where it departs from B10**, beyond §15.7's list:
+
+- Names are at weight 600 wherever they stand, as in every sentence (§12.3); the frame draws them at 400.
+- The list's hosts wrap; the frame cuts them at their end.
+- The verdict's word is the policy's, "Stopped by you", where the frame has "Stopped", and its part of the line is as wide as the word needs.
+- Times follow the person's clock ("9:40:07 AM").
+- The actor's tile is the timeline's neutral glyph with its badge, not a monogram, and the glyphs are SF Symbols, as everywhere else.
+- A chip that does not fit beside the actor's name goes under it, so that the name stays on one line.
+- The header's words are `caption` at 400 where `.tr.th` is 500 (the precedent of §13.10), and the card's `shadow-1` is not drawn (§13.5).
+
+**Accessibility.** The list is one container, "Connections", and one stop for the keyboard. Each row is one element, selected or not, with the selecting action: "9:40:07 AM, files.drop.example, Stopped by you". The pane is one container, "Connection inspector" (the frame's `aria-label`). The path is one element, "Path", read from the actor to the address with the verdict before the address. Each heading is a header. Each fact is one element, its label and then its value with the notes; one with a "?" is a group of that element, a button named by its question, and the answer while it is open. The glyphs are hidden, since the words say the same. Nothing animates.
+
+**Words proposed**, for the owner's batch: “Newest first.” under a list with no pane beside it (the frame's first sentence alone); “Only the newest 200 are listed.”; the chip “Bot” (after the frame's "Agent"); and, for VoiceOver, “Path”.
+
+**Limits, stated.**
+
+- How much says how much was sent, and there is no rate chart (the screen specification says it is not drawn).
+- A host of any length is drawn whole, so what it costs is height: the pane and the list scroll, and no test bounds how tall they become. In a path in the smallest window even "files.drop.example" takes two lines beside "Stopped by you".
+- A host breaks after a hyphen and an address between any two characters, as in §15.3, so a line alone can read like another name.
+- The chips say what whoever makes the list gives them. That a list is of one session or one destination is N4's and N6's to keep.
+
+**Tests.** `SightUI`: `ConnectionSelectionTests`, `ConnectionsLayoutTests` (the path's widths and the verdict's look), `ConnectionsSpokenTests` with `ConnectionValuesTests`, `ConnectionsGeometryTests` (every size above, in the first window, at 924 and 923, and in the smallest), `ConnectionsWrapTests`, `ConnectionsFillTests` (light, dark, Increase Contrast), `ConnectionsSourceTests` (the rules of §15.3's scan over this folder, every file listed), and `ConnectionsReferenceTests`: twelve views in light and dark, none clipped, and two drawn twice with the same pixels. `SightPresentation`: `ConnectionInspectorMappingTests`, over every connection of the sample day that has an inspection. `SightExplain`: the mark for an unrecognized destination, in `InspectorPlaceTests`.
+
+**Rules no test holds.** That the accessibility modifiers are attached (their words are tested; SwiftUI builds no accessibility tree without an assistive client, §13.10); that a click, a key or the pointer reaches the rule it should (the rules are tested as functions); and that the list and the pane scroll (`connectionsScroll` is off in every render).
+
+**Verify**, with a person at a Mac, once N4 opens it, in `--demo` at 10:02, in light, dark and with Increase Contrast:
+
+- B10 side by side with the frame, with the 09:40:07 hold selected: the path on one line, the broken line in `danger`, the two columns, the answer's box.
+- The window narrowed to its smallest with a connection selected: the list's one column, the path with its host on two lines, the chip under the actor's name.
+- Keys: Tab to the list, Up and Down with the row brought into view, Escape for the answer and then the pane, wherever the focus is; whether Tab reaches each "?" (only with full keyboard access) and Space opens it.
+- The pointer: a "?" shows its fill under it, and a click near one never opens its neighbor.
+- Scrolling: the pane starts at the top for each connection, and the list and the pane scroll apart.
+- VoiceOver: the path read as one, a fact read before its "?", the answer reached after it, and the row's far end read in the narrow form.
