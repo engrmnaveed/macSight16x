@@ -87,6 +87,7 @@ private extension LayerKind {
         case .icmpv6: .icmpv6
         case .tcp: .tcp
         case .udp: .udp
+        case .dhcp: .dhcp
         case .data: nil
         }
     }
@@ -97,7 +98,7 @@ private extension LayerKind {
         case .tcp: .tcp
         case .udp: .udp
         case .icmp, .icmpv6: .other
-        case .ethernet, .arp, .ipv4, .ipv6, .data: nil
+        case .ethernet, .arp, .ipv4, .ipv6, .dhcp, .data: nil
         }
     }
 }

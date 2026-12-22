@@ -122,8 +122,8 @@ enum Packet {
             + u16(4096) + hex("beef") + u16(0) + options + payload
     }
 
-    static func udp(_ payload: [UInt8] = [], length: Int? = nil) -> [UInt8] {
-        u16(49153) + u16(53) + u16(length ?? 8 + payload.count) + hex("cafe") + payload
+    static func udp(_ payload: [UInt8] = [], length: Int? = nil, to port: Int = 53) -> [UInt8] {
+        u16(49153) + u16(port) + u16(length ?? 8 + payload.count) + hex("cafe") + payload
     }
 
     /// An ICMP message for either version: type, code, a checksum, then the rest.
@@ -174,6 +174,14 @@ extension LayerTree {
 }
 
 extension Layer {
+    /// Every field of this name, among the fields and their parts.
+    func everyPart(_ name: LayerFieldName) -> [LayerField] {
+        func all(_ field: LayerField) -> [LayerField] {
+            [field] + field.parts.flatMap(all)
+        }
+        return fields.flatMap(all).filter { $0.name == name }
+    }
+
     /// The layer's own fields as text, one a line, where each is counted from the layer's first byte, as the RFCs'
     /// figures count: the name, the bytes, which of their bits, and the value.
     var layout: String {
@@ -227,7 +235,9 @@ private enum Outline {
         case let .address(address):
             " = " + AddressPrefix(address: address, length: UInt8(address.octets.count * 8))!.text
         case let .hardwareAddress(address): " = " + address.text
+        case let .text(text): " = \"\(text.untrusted)\"" + (text.isTruncated ? " cut" : "")
         case .bytes: " = bytes"
+        case .hidden: " = hidden"
         case .group: ""
         }
     }
@@ -249,6 +259,7 @@ extension LayerFieldName {
         case let .icmpv6(name): (.icmpv6, name.rawValue)
         case let .tcp(name): (.tcp, name.rawValue)
         case let .udp(name): (.udp, name.rawValue)
+        case let .dhcp(name): (.dhcp, name.rawValue)
         case .trailer: (nil, "trailer")
         case .undecoded: (nil, "undecoded")
         }

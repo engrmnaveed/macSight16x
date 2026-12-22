@@ -216,7 +216,7 @@ struct LayerTreeTests {
             + LayerFieldName.ARP.allCases.map { .arp($0) } + LayerFieldName.IPv4.allCases.map { .ipv4($0) }
             + LayerFieldName.IPv6.allCases.map { .ipv6($0) } + LayerFieldName.ICMP.allCases.map { .icmp($0) }
             + LayerFieldName.ICMPv6.allCases.map { .icmpv6($0) } + LayerFieldName.TCP.allCases.map { .tcp($0) }
-            + LayerFieldName.UDP.allCases.map { .udp($0) }
+            + LayerFieldName.UDP.allCases.map { .udp($0) } + LayerFieldName.DHCP.allCases.map { .dhcp($0) }
         #expect(Set(names).count == names.count)
         #expect(Set(names.map(\.parts.kind)) == Set(LayerKind.allCases.filter { $0 != .data }))
     }

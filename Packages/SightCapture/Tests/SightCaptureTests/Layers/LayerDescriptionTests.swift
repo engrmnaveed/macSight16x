@@ -47,8 +47,10 @@ struct LayerDescriptionTests {
 
     @Test(arguments: zip([
         LayerFieldValue.number(1), .size(bytes: 8, written: 2), .flag(true), .address(.ipv4(192, 0, 2, 1)),
-        .hardwareAddress(HardwareAddress(value: 0x5E00_5301)), .bytes, .group,
-    ], ["<number>", "<size>", "<flag>", "<address>", "<hardware address>", "<bytes>", "<group>"]))
+        .hardwareAddress(HardwareAddress(value: 0x5E00_5301)), .text(ObservedString("studio")), .bytes, .hidden, .group,
+    ], [
+        "<number>", "<size>", "<flag>", "<address>", "<hardware address>", "<text>", "<bytes>", "<hidden>", "<group>",
+    ]))
     func `a value prints what kind it is`(value: LayerFieldValue, text: String) {
         #expect(Self.texts(value) == [text, text, "- \(text)\n"])
     }

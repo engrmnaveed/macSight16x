@@ -43,7 +43,7 @@ struct LayerFuzzInput {
 
     // MARK: Valid packets
 
-    private static func noise(_ count: Int, _ random: inout SeededGenerator) -> [UInt8] {
+    static func noise(_ count: Int, _ random: inout SeededGenerator) -> [UInt8] {
         (0 ..< count).map { _ in UInt8(truncatingIfNeeded: random.next()) }
     }
 
@@ -134,7 +134,8 @@ struct LayerFuzzInput {
         }
         switch random.below(10) {
         case 0 ... 3: return (6, Packet.tcp(data, options: segmentOptions(&random)))
-        case 4 ... 6: return (17, Packet.udp(data, length: random.chance(5) ? 0 : nil))
+        case 4: return (17, Packet.udp(dhcp(&random), to: 67 + random.below(2)))
+        case 5, 6: return (17, Packet.udp(data, length: random.chance(5) ? 0 : nil))
         case 7: return (random.chance(50) ? 50 : 59, data)
         default: return isIPv6 ? (58, icmpv6(depth: depth, data, &random)) : (1, icmp(depth: depth, data, &random))
         }
@@ -185,7 +186,7 @@ struct LayerFuzzInput {
 
     /// Changes a packet in one place. Most places are near its start, where the headers are. Few changes make it longer
     /// or shorter: the outermost length is then wrong, and nothing inside is read.
-    private static func change(_ bytes: inout [UInt8], _ random: inout SeededGenerator) {
+    static func change(_ bytes: inout [UInt8], _ random: inout SeededGenerator) {
         guard bytes.count > 2 else { return }
         let place = random.below(random.chance(75) ? min(bytes.count - 1, 120) : bytes.count - 1)
         switch random.chance(5) ? 4 + random.below(2) : random.below(4) {

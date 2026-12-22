@@ -33,9 +33,10 @@ struct LayerTreeCheck {
         }
         let count = options
         require(count <= LayerLimits.options, "\(count) options")
-        // Sixteen layers of 11 fields and sixteen headers of 6, and 256 options of 10.
+        // Fifteen layers of 11 fields and sixteen headers of 6; a DHCP message of 25 fields and 256 values; and 256
+        // options of 10.
         let leaves = tree.everyLeaf.count
-        require(leaves <= 4272, "\(leaves) fields")
+        require(leaves <= 4446, "\(leaves) fields")
     }
 
     private mutating func require(_ condition: Bool, _ problem: @autoclosure () -> String) {
@@ -119,8 +120,18 @@ struct LayerTreeCheck {
         }
     }
 
-    /// The limits on the headers and tags of one layer.
+    /// The limits on the headers, tags and values of one layer.
     private mutating func checkCounts(_ layer: Layer) {
+        if layer.kind == .dhcp {
+            let values = layer.everyPart(.dhcp(.option)).flatMap(\.parts).count { part in
+                switch part.value {
+                case .address: true
+                case .number: part.name != .dhcp(.optionCode) && part.name != .dhcp(.clientIdentifierType)
+                default: false
+                }
+            }
+            require(values <= LayerLimits.optionValues, "\(values) values")
+        }
         let headers: Set<LayerFieldName> = [
             .ipv6(.hopByHopOptions), .ipv6(.destinationOptions), .ipv6(.routing), .ipv6(.fragment),
             .ipv6(.authentication),
@@ -177,8 +188,20 @@ struct LayerTreeCheck {
             require(address.octets == Array(tree.untrusted(field.range)), "\(name) is another address")
         case let .hardwareAddress(address):
             require(address.octets == Array(tree.untrusted(field.range)), "\(name) is another hardware address")
-        case .bytes, .group:
+        case let .text(text):
+            require(Self.isText(text, of: tree.untrusted(field.range)), "\(name) is another text")
+        case .bytes, .hidden, .group:
             break
         }
+    }
+
+    /// Whether text is what these bytes say, whole or cut to the most an `ObservedString` holds.
+    private static func isText(_ text: ObservedString, of bytes: ArraySlice<UInt8>) -> Bool {
+        // Not UTF-8 is mended, not refused.
+        // swiftlint:disable:next optional_data_string_conversion
+        let whole = String(decoding: bytes, as: UTF8.self)
+        guard whole.utf8.count > ObservedString.byteLimit else { return text == ObservedString(whole) }
+        let size = text.untrusted.utf8.count
+        return text.isTruncated && size > ObservedString.byteLimit - 4 && whole.utf8.starts(with: text.untrusted.utf8)
     }
 }

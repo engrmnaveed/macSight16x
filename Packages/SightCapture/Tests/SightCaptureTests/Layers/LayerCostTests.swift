@@ -32,6 +32,7 @@ struct LayerCostTests {
             Packet.ipv4(1, Packet.icmp(3, 3, hex("00000000") + ICMPReaderTests.quoted4)),
             "ipv4, icmp, ipv4, udp"
         ).framed(0x0800),
+        PacketCase("a DHCP answer", Packet.dhcpPacket(DHCPReaderTests.offer), "ipv4, udp, dhcp").framed(0x0800),
     ]
 
     static let hostile = [
@@ -39,6 +40,7 @@ struct LayerCostTests {
             .framed(0x86DD),
         PacketCase("a router advertisement of 2,000 options, 256 of them read", HostilePackets.options, "")
             .framed(0x86DD),
+        PacketCase("a DHCP message of 32,000 options, 256 of them read", HostileMessages.options, "").framed(0x0800),
     ]
 
     @Test func `decoding an ordinary packet`() {

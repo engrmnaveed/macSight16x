@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
 import SightNet
 
 /// One field of a layer: its name, its value, and where its bytes are.
@@ -60,8 +61,14 @@ public enum LayerFieldValue: Sendable, Hashable {
     case address(InternetAddress)
     /// The hardware address of a network interface.
     case hardwareAddress(HardwareAddress)
+    /// Text, with what is not UTF-8 replaced, and cut and marked when it is longer than an `ObservedString` holds. The
+    /// field's range is all of it.
+    case text(ObservedString)
     /// Bytes with no reading of their own. They are the tree's bytes at the field's range (`LayerTree.untrusted(_:)`).
     case bytes
+    /// Bytes that are a secret or may hold one, such as a password. The range says that they are there and how many
+    /// they are. They are not decoded, and are not for showing: neither from here nor from the tree's bytes.
+    case hidden
     /// Nothing of its own: the field is its parts.
     case group
 
@@ -70,7 +77,7 @@ public enum LayerFieldValue: Sendable, Hashable {
         switch self {
         case let .number(number), let .size(_, number): number
         case let .flag(isSet): isSet ? 1 : 0
-        case .address, .hardwareAddress, .bytes, .group: nil
+        case .address, .hardwareAddress, .text, .bytes, .hidden, .group: nil
         }
     }
 }
@@ -85,7 +92,9 @@ extension LayerFieldValue: CustomStringConvertible, CustomDebugStringConvertible
         case .flag: "<flag>"
         case .address: "<address>"
         case .hardwareAddress: "<hardware address>"
+        case .text: "<text>"
         case .bytes: "<bytes>"
+        case .hidden: "<hidden>"
         case .group: "<group>"
         }
     }

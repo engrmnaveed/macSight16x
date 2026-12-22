@@ -60,6 +60,8 @@ public enum LayerKind: String, Sendable, Hashable, CaseIterable {
     case tcp
     /// The User Datagram Protocol.
     case udp
+    /// The Dynamic Host Configuration Protocol for IPv4, with BOOTP, which it extends.
+    case dhcp
     /// Bytes that no decoder reads. Its condition says why.
     case data
 }
