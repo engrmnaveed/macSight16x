@@ -13,10 +13,6 @@ struct DestinationReading {
     /// The names tied to the address, as places in the table.
     let boundNames: [NamePlaces]
 
-    /// The names only the program gave. They never show that a destination was reached; one that was not shows that a
-    /// destination known only by its address may be another.
-    let claimedNames: [NamePlaces]
-
     /// The address, if it is known.
     let address: PolicyAddress?
 
@@ -52,7 +48,6 @@ struct DestinationReading {
             table.blockService(address, lengths: index.classLengths(address.family))
         }
         boundNames = bound
-        claimedNames = claimed
         address = destination.address
         isThisMac = Self.isThisMac(destination)
         services = if table.header.suffixListNotKnown {
