@@ -17,7 +17,7 @@ struct ProcessRow {
 
 extension SampleDay {
     /// Every sample process: these in the order they started, then the rest of Claude Code's commands in theirs
-    /// (`commandRows`). A stream reports each at its start, wherever it is here.
+    /// (`commandRows`), then aider and what it ran. A stream reports each at its start, wherever it is here.
     ///
     /// The pids of Terminal, Claude Code and curl are the ones the connection inspector frame (B10) shows.
     /// Claude Code and Codex run in Terminal (permissions table). npx and curl are the two of Claude Code's
@@ -48,5 +48,24 @@ extension SampleDay {
             role: .curl, pid: 48213, start: at(9, 40, 7), exit: at(9, 40, 31), name: "curl",
             parent: .claudeCode, responsible: .terminal
         ),
-    ] + commandProcessRows
+    ] + commandProcessRows + aiderProcessRows
+
+    /// aider, started at 17:20 the day before and still running, and what it ran between its connections this morning:
+    /// a shell among them, which is one of the things a possible agent is proposed on (actors-and-agents §5). It is
+    /// stated as a program of its own, run by no interpreter and by no app the day knows. The numbers are made up.
+    private static let aiderProcessRows: [ProcessRow] = [
+        ProcessRow(role: .aider, pid: 38104, start: at(17, 20) - 86400, name: "aider"),
+        ProcessRow(
+            role: .aiderGit, pid: 45610, start: at(8, 34, 25), exit: at(8, 34, 26), name: "git",
+            parent: .aider, responsible: .aider
+        ),
+        ProcessRow(
+            role: .aiderPytest, pid: 45614, start: at(8, 35, 10), exit: at(8, 35, 22), name: "pytest",
+            parent: .aider, responsible: .aider
+        ),
+        ProcessRow(
+            role: .aiderShell, pid: 45618, start: at(8, 36, 30), exit: at(8, 36, 33), name: "zsh",
+            parent: .aider, responsible: .aider
+        ),
+    ]
 }

@@ -35,8 +35,10 @@ extension SampleDay {
     /// of its own, and nothing falls in the time Sight was not running, 03:25 to 07:41 (`DemoHistory.absence`), which
     /// the timeline reads as a gap in the connection stream. `DemoTrafficTotalsTests` holds every total to what it was
     /// before the times moved.
+    ///
+    /// A connection's identifier and its local port come from its place here, so a new actor's rows go at the end.
     static var traffic: [TrafficRow] {
-        claudeCodeTraffic + cursorTraffic + codexTraffic + openClawTraffic + appTraffic + macOSTraffic
+        claudeCodeTraffic + cursorTraffic + codexTraffic + openClawTraffic + appTraffic + macOSTraffic + aiderTraffic
     }
 
     private enum Remote {
@@ -217,4 +219,13 @@ extension SampleDay {
         let time = number <= 4 ? at(0, 30 + 45 * (number - 1)) : at(7, 45 + 15 * (number - 5))
         return sample(number, from: .macOS, at: time, sent: 116_000, received: 2_750_000)
     }
+
+    /// 1 service, 45 KB sent, 240 KB received: three connections at 08:34, 08:36 and 08:38. aider has run since the day
+    /// before, so Anthropic is not new for it, and it has no scope, as an app has none.
+    private static let aiderTraffic: [TrafficRow] = [
+        TrafficRow(
+            process: .aider, service: .anthropic, host: "api.anthropic.com", remote: Remote.anthropic,
+            first: at(8, 34), last: at(8, 38), count: 3, sent: 45000, received: 240_000, length: 20
+        ),
+    ]
 }

@@ -11,10 +11,11 @@ import SightNet
 /// tables hold no dates: `DemoScenario` places them on the day of the `now` it is given.
 ///
 /// Rules the tables keep:
-/// - Names of actors, projects, processes, services and hosts come from the copy guide. Where the guide
-///   names a service without a host (Gmail, Telegram), the host is the one the design frames use. Services
-///   the guide counts but does not name are named by their hosts, under reserved `.example` names whose labels
-///   say what each is (`sampleHosts`).
+/// - Names of actors, projects, processes, services and hosts come from the copy guide. The tools it does not
+///   name come from the frames: git, psql and pytest from B8, and aider's git and pytest from C5. The shell
+///   aider ran, zsh, is in neither; it is macOS's own. Where the guide names a service without a host (Gmail,
+///   Telegram), the host is the one the design frames use. Services the guide counts but does not name are
+///   named by their hosts, under reserved `.example` names whose labels say what each is (`sampleHosts`).
 /// - No agent fingerprints: no executable paths, signing identities or working folders. Those facts are
 ///   reported as `notReported`, which the demo capabilities allow.
 /// - Addresses are from the ranges reserved for documentation, except this Mac (192.168.1.24) and npm
@@ -57,6 +58,11 @@ enum SampleProcess: Hashable {
     case curl
     /// Another command Claude Code ran, numbered from 1 in the order of `SampleDay.commandRows`.
     case command(Int)
+    /// aider, the possible agent, and the three programs it started.
+    case aider
+    case aiderGit
+    case aiderPytest
+    case aiderShell
 }
 
 /// The services the sample connections reach. Each is one destination.

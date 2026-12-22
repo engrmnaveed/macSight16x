@@ -63,6 +63,12 @@ struct SampleDayAccessTests {
         #expect(guide.count == 6)
     }
 
+    /// B8 says what Claude Code's two reach, and OpenClaw's two are named for what they reach.
+    @Test func `each connected tool reaches the service of its own, and no other's`() {
+        let reached = SampleDay.connectedTools.compactMap { tool in tool.reaches.map { "\(tool.name): \($0)" } }
+        #expect(reached == ["github: github", "postgres-local: postgres", "Gmail: gmail", "Telegram: telegram"])
+    }
+
     @Test func `what a connected tool reaches is a service its actor reached that day`() throws {
         for tool in SampleDay.connectedTools {
             let actor = try #require(SampleDay.actorRows.first { $0.name == tool.actor }, "\(tool.actor)")

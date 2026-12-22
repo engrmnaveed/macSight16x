@@ -144,6 +144,7 @@ struct DemoAttribution {
         case .bot: .bot
         case .app: .app
         case .system: .system
+        case .possibleAgent: .possibleAgent
         }
     }
 

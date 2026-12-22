@@ -19,6 +19,8 @@ public struct DemoActor: Sendable, Codable, Hashable, Identifiable {
         case app
         /// macOS itself.
         case system
+        /// A program that may be an agent, until the person says what it is. It is never called an agent.
+        case possibleAgent
     }
 
     /// What the actor is doing at the scenario's "now".
@@ -29,7 +31,7 @@ public struct DemoActor: Sendable, Codable, Hashable, Identifiable {
         case idle(since: Date)
         /// It has been running since this time.
         case alwaysOn(since: Date)
-        /// Apps and macOS have no session to be working or idle in.
+        /// Apps, macOS and a possible agent have no session to be working or idle in.
         case notTracked
     }
 

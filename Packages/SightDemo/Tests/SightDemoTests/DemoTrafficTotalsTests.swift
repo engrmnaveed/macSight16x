@@ -16,6 +16,9 @@ import Testing
 ///
 /// Where Safari connected is not kept (decision 98), so its connections are counted together, apart from those the
 /// other actors made to the same eight services. Neither an actor's totals nor the day's moved when that was decided.
+///
+/// aider, the possible agent, joined the day later (M2-12): three connections to Anthropic, 45,000 bytes sent and
+/// 240,000 received. They are a row of its own, and all that Anthropic's totals and the day's gained.
 struct DemoTrafficTotalsTests {
     /// What some of the day's connections add up to.
     struct Total: Equatable, CustomTestStringConvertible {
@@ -99,11 +102,12 @@ struct DemoTrafficTotalsTests {
         "Xcode": Total(3, sent: 500_000, received: 20_000_000),
         "Terminal": Total(0, sent: 0, received: 0),
         "macOS": Total(12, sent: 1_392_000, received: 33_000_000),
+        "aider": Total(3, sent: 45000, received: 240_000),
     ]
 
     static let byDestination: [String: Total] = [
         "Acme staging": Total(12, sent: 180_000, received: 520_000),
-        "Anthropic": Total(148, sent: 1_540_000, received: 11_200_000),
+        "Anthropic": Total(151, sent: 1_585_000, received: 11_440_000),
         "GitHub": Total(38, sent: 2_550_000, received: 25_500_000),
         "Gmail": Total(6, sent: 700_000, received: 13_000_000),
         "Not recognized": Total(1, sent: 0, received: 0),
@@ -132,5 +136,5 @@ struct DemoTrafficTotalsTests {
         "symbols.debug-store.example": Total(1, sent: 150_000, received: 6_000_000),
     ]
 
-    static let wholeDay = Total(322, sent: 11_964_000, received: 359_054_000)
+    static let wholeDay = Total(325, sent: 12_009_000, received: 359_294_000)
 }

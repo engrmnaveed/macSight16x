@@ -171,6 +171,10 @@ struct DemoActivityTimelineTests {
         Row("08:42", "Xcode received 6.0 MB from packages.code-index.example."),
         Row("08:41", "Xcode received 8.0 MB from updates.devtools.example."),
         Row("08:40", "Safari received 11 MB."),
+        // The day's possible agent, named as its program: nothing says it is an agent, and none of its lines is New.
+        Row("08:38", "aider sent 15 KB to Anthropic and received 80 KB."),
+        Row("08:36", "aider sent 15 KB to Anthropic and received 80 KB."),
+        Row("08:34", "aider sent 15 KB to Anthropic and received 80 KB."),
         Row("08:30", "macOS received 2.8 MB from video.stream-host.example."),
         Row("08:30", "Mail received 10 MB from imap.work-mail.example."),
         Row("08:30", "Safari received 11 MB."),

@@ -15,7 +15,7 @@ struct DemoScenarioTests {
 
     @Test func `the actors match the copy guide's actors table`() throws {
         let rows = try CopyGuide.table(after: "**Actors today:**")
-        #expect(rows.count == 6)
+        #expect(rows.count == 7)
         for row in rows {
             try #require(row.count == 9, "Actors table row has \(row.count) cells")
             let actors = try row[0].components(separatedBy: ", ").map { name in
@@ -55,6 +55,7 @@ struct DemoScenarioTests {
         case [.agent]: "Agent"
         case [.bot]: "Bot"
         case [.system]: "System"
+        case [.possibleAgent]: "Possible agent"
         case let kinds where kinds.allSatisfy { $0 == .app }: "Apps"
         default: "Mixed"
         }
@@ -88,7 +89,7 @@ struct DemoScenarioTests {
             case let .alwaysOn(since):
                 #expect(root.startDate == since)
             case .notTracked:
-                #expect(actor.kind == .app || actor.kind == .system)
+                #expect([.app, .system, .possibleAgent].contains(actor.kind))
             }
         }
     }
