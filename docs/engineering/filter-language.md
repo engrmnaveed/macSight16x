@@ -1,6 +1,6 @@
 # The filter language
 
-One language picks connections in the connections list (B5, X4) and packets in a recording (B11): the plain chips and the expert syntax of INS-6 are both filters in it. Ticket M4-03. This document covers its first piece: the parser, the value it parses into, the printer, the limits and errors, "Copy as filter", and the strict reader of address text it uses. Evaluating a filter against a record, the match count and the capture scope come in the next pieces (§11).
+One language picks connections in the connections list (B5, X4) and packets in a recording (B11): the plain chips and the expert syntax of INS-6 are both filters in it. Ticket M4-03. This document covers its first two pieces. The first is the parser, the value it parses into, the printer, the limits and errors, "Copy as filter", and the strict reader of address text it uses. The second is putting a filter to a record, and the match count (§11). The capture scope comes next (§12).
 
 **Status:** the code is in `Packages/SightCapture/Sources/SightCapture/Filter/` and `Packages/SightNet/Sources/SightNet/AddressPrefix.swift` with `AddressTextReader.swift`, with their tests. Nothing in the app calls it yet.
 
@@ -106,11 +106,11 @@ C is the connections list, P a recording's packets. A key that does not belong t
 | `has` | C P | another key | `:` |
 | plain text | C P | quoted text, or a bare word with no star | — |
 
-"All" relations are `:` (equal), `:<`, `:<=`, `:>` and `:>=`.
+"All" relations are `:` (equal), `:<`, `:<=`, `:>` and `:>=`. What each key reads of a record is in §11.2.
 
-**Text** (`FilterText`). Quoted text is `exact`: it will match exactly those scalars, capitals included. Bare text with no star is `folded`: it will match with ASCII capitals folded (`A`–`Z` to `a`–`z`) and nothing else folded: no Unicode case folding, no normalization, so `é` as one scalar and `e` with U+0301 are different, and the Kelvin sign is not `K`. Bare text with stars is a `pattern`: the text between the stars in order, each star any run of characters, folded as above. A value of stars only is refused: `has:` says whether a name is known. Text is never compared with `String` equality, which treats canonically equivalent text as equal.
+**Text** (`FilterText`). Quoted text is `exact`: it matches exactly those scalars, capitals included. Bare text with no star is `folded`: it matches with ASCII capitals folded (`A`–`Z` to `a`–`z`) and nothing else folded: no Unicode case folding, no normalization, so `é` as one scalar and `e` with U+0301 are different, and the Kelvin sign is not `K`. Bare text with stars is a `pattern`: the text between the stars in order, each star any run of characters, folded as above. A value of stars only is refused: `has:` says whether a name is known. Text is never compared with `String` equality, which treats canonically equivalent text as equal.
 
-**Hosts** (`FilterHost`). A bare value is read by the observed rule (`HostName.init(_:)`: ASCII capitals folded, one final dot dropped, letters, digits, `-` and `_`, one label allowed, so `localhost` works) and is `name`. `*.` and a name is `domain`: that name and every name under it, on label boundaries (`HostName.isWithin`), the meaning a scope's domain entry already has. Any other star, or an address (`host:203.0.113.7`), is refused, the address with a hint to use `address:`. Quoted text is `quoted`, kept scalar by scalar: text that is a host name by the observed rule will be compared by the host rule, which ignores ASCII case by its nature; other text, which no host name can be, will be compared exactly with the observed name.
+**Hosts** (`FilterHost`). A bare value is read by the observed rule (`HostName.init(_:)`: ASCII capitals folded, one final dot dropped, letters, digits, `-` and `_`, one label allowed, so `localhost` works) and is `name`. `*.` and a name is `domain`: that name and every name under it, on label boundaries (`HostName.isWithin`), the meaning a scope's domain entry already has. Any other star, or an address (`host:203.0.113.7`), is refused, the address with a hint to use `address:`. Quoted text is `quoted`, kept scalar by scalar: text that is a host name by the observed rule is compared by the host rule, which ignores ASCII case by its nature; other text, which no host name can be, is compared exactly with the observed name.
 
 **Numbers** are ASCII digits; a zero before the others changes nothing in a port or a process number.
 
@@ -128,9 +128,9 @@ C is the connections list, P a recording's packets. A key that does not belong t
 
 `Filter.text` writes it in one form (`FilterPrinter`): keys and words in lower case; `and` as a space, except where the printer writes the word (below); `or` written; parentheses only around an `or` inside an `and` or a `not`, and an `and` inside a `not`; exact text quoted, with `"` and `\` escaped and every hidden character, and every combining mark that does not follow a character written as itself, as `\u{…}` in upper-case hex with no leading zeros; folded text and patterns bare; hosts in lower case with no final dot; addresses as `AddressPrefix.text` (§9); sizes and durations in their shortest exact form, of equally short forms one with no decimals and then the larger unit (`1KB`, `1500`, `100KB` not `0.1MB`, `1.5GB`, `60s`, `1.5h`, `30h`), zero duration as `0s`.
 
-**Where the printer writes `and`.** Between two parts of an `and`, it writes the word instead of a space when the last scalar that sets a direction (a letter that is not a modifier letter, or a right-to-left scalar) before the space, or the first after it, is right-to-left, so the text cannot be shown with the parts on either side swapped (§12); and when the text before ends with a digit and the text after starts with a word that is a size or duration unit, so a number and plain text do not read as a number and its unit (`sent:999 and b`). Swift gives no bidirectional class of a scalar, so right-to-left is read from the code point ranges Unicode gives right-to-left scripts, the default R and AL ranges of the Unicode Character Database's DerivedBidiClass.txt, merged: U+0590–U+08FF, U+FB1D–U+FDFF, U+FE70–U+FEFF, U+10800–U+10FFF and U+1E800–U+1EFFF, combining marks aside. Modifier letters are passed over like punctuation, because some of them (U+02B9, U+02C6 and others) are neutral in that data and take the direction of the letters around them. The rule is generous on purpose: an extra `and` is the same filter.
+**Where the printer writes `and`.** Between two parts of an `and`, it writes the word instead of a space when the last scalar that sets a direction (a letter that is not a modifier letter, or a right-to-left scalar) before the space, or the first after it, is right-to-left, so the text cannot be shown with the parts on either side swapped (§13); and when the text before ends with a digit and the text after starts with a word that is a size or duration unit, so a number and plain text do not read as a number and its unit (`sent:999 and b`). Swift gives no bidirectional class of a scalar, so right-to-left is read from the code point ranges Unicode gives right-to-left scripts, the default R and AL ranges of the Unicode Character Database's DerivedBidiClass.txt, merged: U+0590–U+08FF, U+FB1D–U+FDFF, U+FE70–U+FEFF, U+10800–U+10FFF and U+1E800–U+1EFFF, combining marks aside. Modifier letters are passed over like punctuation, because some of them (U+02B9, U+02C6 and others) are neutral in that data and take the direction of the letters around them. The rule is generous on purpose: an extra `and` is the same filter.
 
-**The same filter** means `==` on `Filter`: the same subject and the same tree, `and` and `or` flattened and in written order, text values of the same kind (exact, folded or pattern) with the same scalars in the same order, numbers by value, hosts by their bytes, addresses by their bytes and length. So `a and b`, `a b` and `(a) (b)` are the same; `a b` and `b a` are not; `sent:1000` and `sent:1KB` are the same; `actor:Claude` and `actor:claude` are not the same filter, though they will match the same records; `actor:"Claude"` and `actor:Claude` are not, and will not match the same records.
+**The same filter** means `==` on `Filter`: the same subject and the same tree, `and` and `or` flattened and in written order, text values of the same kind (exact, folded or pattern) with the same scalars in the same order, numbers by value, hosts by their bytes, addresses by their bytes and length. So `a and b`, `a b` and `(a) (b)` are the same; `a b` and `b a` are not; `sent:1000` and `sent:1KB` are the same; `actor:Claude` and `actor:claude` are not the same filter, though they match the same records; `actor:"Claude"` and `actor:Claude` are not, and do not match the same records.
 
 **The round trip.** For every filter the parser makes, parsing `text` for the same subject gives the same filter, and printing that gives the same text, scalar by scalar: the written `and` changes neither. A few forms print longer than they can be typed (an IPv6 address with `::` for one zero group, an IPv4-mapped address written in hex, `(a or b)c`, an `and` written beside right-to-left text), so text just within the text limit could print over it. The parser refuses such text (`tooLong`, covering the whole text), so every filter it makes prints within the limits and reads back.
 
@@ -148,7 +148,7 @@ C is the connections list, P a recording's packets. A key that does not belong t
 
 A copied name of 4,096 one-byte controls, the longest to write (`\u{1F}` is six bytes), is under 25,000 bytes, well within the text limit.
 
-**Time.** For text of n scalars (n ≤ 65,536 once the first check passes; text over the limit costs one check of its length and a read of at most 65,537 bytes to find the position): the lexer reads each scalar a bounded number of times (once to find where a token ends, once to read it, and once more at most when it looks past spaces after a key's colon or after a size or duration's number, one word); the parser takes each token once; each value is read in time linear in its length, at most 4,096 bytes, and the address reader stops at 64 bytes; the suggestion for an unknown key compares at most 16 letters with 19 names of at most 8, once, when the error is made; a term whose parts are written apart is copied together and read once more, when its error is made; the printed form, made once to check its length, is linear in the filter. So parsing is linear in the text, a few hundred thousand simple steps at most. No input makes it slower: there is no backtracking and no pattern is built from the text, and none is needed to match a `*` (P2 matches with its own linear search).
+**Time.** For text of n scalars (n ≤ 65,536 once the first check passes; text over the limit costs one check of its length and a read of at most 65,537 bytes to find the position): the lexer reads each scalar a bounded number of times (once to find where a token ends, once to read it, and once more at most when it looks past spaces after a key's colon or after a size or duration's number, one word); the parser takes each token once; each value is read in time linear in its length, at most 4,096 bytes, and the address reader stops at 64 bytes; the suggestion for an unknown key compares at most 16 letters with 19 names of at most 8, once, when the error is made; a term whose parts are written apart is copied together and read once more, when its error is made; the printed form, made once to check its length, is linear in the filter. So parsing is linear in the text, a few hundred thousand simple steps at most. No input makes it slower: there is no backtracking and no pattern is built from the text, and none is needed to match a `*` (§11.6).
 
 **Depth.** The recursion is at most 16 levels of four calls (`or`, `and`, `not` or a primary, and the term), refused at the 17th before it is entered. Ten thousand `(` or `not` are refused at the 17th. Choosing the error of a term put together wrongly (§7) reads a term inside reading a term, at most twice: the term after a dash, and that term with its parts together, which has no space outside quotes and no dash before its key, so nothing in it asks for a third.
 
@@ -213,7 +213,7 @@ The words below are **proposals**, for the copy guide when M4-05 shows them. The
 
 `Filter.copiedText(_ key: FilterCopyKey, _ value: ObservedString)` writes `actor:`, `process:`, `session:`, `rule:` or `host:` and an observed name as filter text. The value is **always quoted**, `"` and `\` escaped, every hidden character and every combining mark with no raw character of its own before it written as `\u{…}`, every other character as itself. Inside quotes nothing is syntax, so a name can add no syntax, and since every control and direction mark is an escape, it cannot show itself in an order other than its own because of one.
 
-The property, tested over seeded hostile names for every key, and over every Unicode scalar alone and after a letter: the text parses, for connections and (except `rule:`) for packets, to one term whose value is exactly the name, scalar by scalar (`exact` for text keys, `quoted` for `host`), and printing that term gives the copied text again. A quoted text value will match exactly that name, capitals included; a host, by the host rule when the name is a host name (its ASCII case and one final dot aside).
+The property, tested over seeded hostile names for every key, and over every Unicode scalar alone and after a letter: the text parses, for connections and (except `rule:`) for packets, to one term whose value is exactly the name, scalar by scalar (`exact` for text keys, `quoted` for `host`), and printing that term gives the copied text again. Put to records, it matches exactly that name, capitals included, and no name one step from it (a scalar more, less or changed, or a letter in its other case); a host, by the host rule when the name is a host name (its ASCII case and one final dot aside).
 
 It refuses, with `FilterCopyRefusal`: an empty name (`empty`); a name Sight had to cut (`cut`), whatever the length of the text it kept, because no filter can say what the rest of it was; a name over the value limit (`tooLong`), which an `ObservedString` cannot be today but a caller could make with a longer limit. A name is never cut to fit.
 
@@ -231,7 +231,7 @@ It refuses, with `AddressTextRefusal`: empty text, text over 64 bytes, brackets,
 
 `AddressPrefix.text` writes IPv4 in decimal and IPv6 as RFC 5952 does: lower case, no zero before a group's other digits, the longest run of two or more zero groups as `::` (the first of equal runs), never `::` for one group, and an IPv4-mapped address with its last 32 bits in decimal (§5 of that RFC). The length is written unless it is the whole address. Reading it back gives the same prefix.
 
-`InternetAddress.hasPrefix(_:length:)` is now public, for P2's address matching.
+`InternetAddress.hasPrefix(_:length:)` is public, for matching an address (§11.2).
 
 On this system, `inet_pton` is laxer than this reader in three ways, each refused here: it reads `010` as ten, it reads a group of more than four hex digits when the value fits (`002001`), and it ignores everything after a `%`. Everywhere else the two agree, which a seeded test checks (§10).
 
@@ -246,30 +246,122 @@ On this system, `inet_pton` is laxer than this reader in three ways, each refuse
 | `FilterLimitTests` | Each limit at its bound, one under and one over; text far over the limit; 10,000 `(`, `not` and `)`; 30,000 terms; a 65th term with a fault inside it; a colon standing apart from the 64th term's key; a value that never ends; text whose printed form is over the limit |
 | `FilterRoundTripTests` | Seeds 0 to 4,999, each for both subjects: a generated filter of every key, nested `and`, `or` and `not`, and text from the hostile alphabet prints as text that parses to the same filter and prints the same again; every value of each closed kind prints and reads back |
 | `FilterRandomInputTests` | Seeds 0 to 9,999, each for both subjects: random bytes, random pieces of syntax and hidden characters, and valid filters cut, with pieces inserted or removed, or spliced; every valid filter cut at every scalar; a reserved or hidden character put at every place. Each parses and round-trips, or is refused with a position within the input. Text that parses holds no hidden character raw (other than tab, line feed and carriage return between tokens), no printed filter holds one, and a hidden character put anywhere is refused |
-| `FilterCopyTests` | Seeds 0 to 4,999 of hostile names, each hostile piece alone, and every Unicode scalar alone and after a letter, copied and parsed back to exactly that name, with which scalars are refused raw; names of 4,096 bytes; cut names of many-byte characters with every key; canonically equivalent names and names that differ in case copy to different terms; the refusals |
+| `FilterCopyTests` | Seeds 0 to 4,999 of hostile names, each hostile piece alone, and every Unicode scalar alone and after a letter, copied and parsed back to exactly that name, with which scalars are refused raw; names of 4,096 bytes; cut names of many-byte characters with every key; canonically equivalent names and names that differ in case copy to different terms; the refusals. Put to records, each copied name matches that name and none of five or six names one step from it, and is not known against a longer name cut to it |
+| `FilterEvaluatorTests` | Every key against a fact that fits, one that does not and one that is not known; facts there are none of; `has:` for every key; every pair of verdict words; `not`, `and` and `or` over the three answers; the deepest filter and 64 terms; a packet's facts, either end, a packet not decoded to its end; a filter put to the wrong kind of record; the count |
+| `FilterTextMatcherTests` | Exact, folded and pattern values, canonically equivalent text, the Kelvin sign, pieces that overlap; every kind of value against a cut name; seeds 0 to 39,999 of short names and patterns over few letters against a slow matcher, whole and cut; every text of up to nine letters `a` and `b` where it overlaps a part of itself; names and values of thousands of bytes made to be slow |
+| `FilterConnectionTests` | What a filter reads of a provider's record: each protocol over each transport, IPv4-mapped addresses, durations and byte counts for connections open, lost, ended and first seen part-way, times that cannot be, a sum too large to hold; every relation against amounts with one bound, two and none |
+| `FilterSoundnessTests` | Seeds 0 to 59,999: a filter over a record known in full answers as a plain reading of it does; with facts then hidden, names cut, amounts bounded and ends left either way round, it gives the same answer or "not known", never the other one |
 | `AddressPrefixTests`, `AddressPrefixRandomTests` | 34 accepted and 71 refused texts; seeds 0 to 19,999 of random and mutated address text, each read back from its printed form, held to no bit set past its length, and compared with `inet_pton` where that reader is not laxer; 20,000 random IPv6 addresses printed and read back |
 
 Suites that loop over seeds or scalars have a time limit; no test bounds wall-clock time.
 
 Each rule was also broken on purpose, one at a time, to see a test fail: each limit off by one (text, terms, depth, value, stars), a hidden character accepted raw, a format character no longer hidden, an unknown escape accepted, a quoted value folded, `not` taking the whole `and` after it, the printer dropping needed parentheses or writing a hidden character raw, the subject check dropped, a cut name copied (also one that kept fewer than 4,096 scalars), and in the address reader a leading zero accepted and bits past the prefix kept. So were the rules for parts written apart, for a dash before them and for the key suggested (M4-12), and, for the record of what is accepted, a space let through after the colon of each key and a size's unit let through apart from its number for each key that takes one. Every one was caught.
 
-## 11. Left for the next pieces
+## 11. Putting a filter to a record
 
-- **P2, evaluation.** The facts a record gives (`FilterFacts`), the connection adapter, the three-valued evaluator (true, false, unknown; a record matches only when the filter is true; unknown is counted apart), the matchers and the match count. It reads `FilterText` as §4 says it will match: exact scalar by scalar, folded with ASCII capitals folded only, patterns with a linear search of its own and no pattern built from text. A `FilterHost.quoted` value that is a host name by the observed rule is compared by the host rule; other quoted text exactly. **An exact text value or a quoted host, against a record whose name was cut, is unknown, counted with what could not be checked, never a match**: the record holds only part of its name, so a quoted 4,096-byte value equal to the kept part says nothing about the rest. The same reasoning holds wherever the missing part could change the answer, and P2 settles each case as unknown rather than true or false: an unquoted literal that equals the kept part, a pattern whose last piece must end the name, and plain text not found in the kept part. Addresses compare by `hasPrefix` after reading both sides through `ipv4MappedAsIPv4`; a prefix on an IPv4-mapped address then needs its length less 96. A `tls:` version compares through `FilterTLSVersion.protocolVersion`.
+`FilterEvaluator(filter)` makes a filter ready once, and `answer(for:)` puts it to one record after another.
+
+### 11.1 Three answers
+
+The answer is `yes`, `no` or `notKnown` (`FilterAnswer`). **A record matches only when the answer is yes.** A term is not known when it asks about a fact Sight did not learn for that record and what it did learn does not settle the term. `not` leaves "not known" as it is. `and` is no if any part is no, else not known if any part is, else yes; `or` is yes if any part is yes, else not known if any part is, else no. The empty filter says yes to every record.
+
+So `not host:github.com` does not match a connection whose host is not known. Nothing says that it did not go there.
+
+"Not known" is not "none". A connection known to have no session answers no to `session:x` and yes to `not session:x`.
+
+### 11.2 What each key reads
+
+`FilterFacts` is the protocol a record meets, one fact for each key. `FilterConnection` meets it for a connection: it is made from a provider's `ObservedConnection`, and from the words other packages work out and the caller gives (the actor's names, the process's name, the session, the TLS version, the verdict, the rule). A packet will meet it when packets are decoded (§12). Which kind a record is, and the facts only that kind has, are in `FilterRecordKind`.
+
+| Key | Answers |
+|---|---|
+| `actor` | yes if the shown name or the registry identifier fits |
+| `process`, `session`, `rule` | whether the whole name fits, by §4's rules for text |
+| `host` | by the host rule for a bare name, and for a quoted one that is a host name; other quoted text exactly. An observed name that is no host name is no bare host |
+| `address` | the other end's address. Both sides are read with an IPv4-mapped IPv6 address as the IPv4 address it carries, and a prefix on one with its length less 96. So `address:::ffff:203.0.113.0/120` and `address:203.0.113.0/24` match the same records, and `address:::/0` matches no IPv4 address |
+| `port` | the other end's port |
+| `pid`, `dir` | the same number, the same direction |
+| `protocol` | see below |
+| `tls` | versions in the order of the wire, also one the language has no name for. With no TLS there is no version, so every version comparison is no |
+| `verdict` | the row's word; `stopped` also matches `stopped-by-you` |
+| `sent`, `received`, `bytes`, `duration` | §11.4 |
+| `length` | the packet's length on the wire |
+| `has` | whether the record has something for the key to read. Never "not known". No for a session or a rule there is none of; yes for `has:tls` on a connection known to use no TLS, since `tls:none` reads that; yes for a name that was cut |
+| plain text | yes if found anywhere in the actor's names, the process's name, the session or the host. Not known if it is found in none of them and one is not known |
+
+**Protocols of a connection.** A connection's record settles its transport, whether it is IPv4 or IPv6 (from the other end's address, an IPv4-mapped one being IPv4), and TLS when that is known. It also rules some out: ARP always, ICMP over TCP or UDP, and mDNS, DHCP and QUIC over anything but UDP. The rest is not known and never no: the record of a connection to port 53 does not say whether it carried DNS.
+
+**Either end.** When a packet's direction is not known, either of its ends may be the far one (`FilterFarEnd.either`). `address:` and `port:` are answered when both ends give the same answer.
+
+**A key the record's kind does not have** (`verdict:` put to a packet) is not known. The parser refuses such a filter for that subject, so this is reached only by putting a filter to the wrong kind of record.
+
+**Give it only what the row may show.** A filter answers about whatever it is given, so a name the row leaves out, such as the site of another account's connection (`../decisions.md` #62), could otherwise be found by asking for it.
+
+### 11.3 Names that were cut
+
+Sight keeps 4,096 bytes of a name and marks a longer one as cut. The whole name is then longer than the part kept, by text nobody has, and an answer is given only when it is the answer whatever that text was.
+
+| Value | Against a cut name |
+|---|---|
+| quoted | not known, always |
+| `host:`, quoted or not | not known, always |
+| bare, no star | no when the kept part does not start the value; else not known |
+| bare, with stars | no when the text before the first star does not fit the kept part. Yes when the value ends with a star and every piece is found in the kept part, in order. Else not known |
+| plain text | yes when found in the kept part; else not known |
+
+A quoted value is never judged against a cut name, even one whose kept part already differs, as decision #94 (i) has it.
+
+### 11.4 Amounts between bounds
+
+An amount is exact, or known only to lie between bounds (`FilterMeasure`). A comparison is answered when every amount within the bounds gives that answer. With at least 1 MB sent, `sent:>500KB` is yes, `sent:<500KB` is no, and `sent:>2MB` is not known.
+
+- **Byte counts** are exact when Sight saw the connection from its start and followed it to its end, or to now while it is open. Otherwise they are the least it carried.
+- **A duration** runs from the start to the end, or to the reader's moment (`asOf`) while the connection is open. When the start was not seen, it is at least what was seen. When the end was not seen, it is at least until the last sighting, and at most until the connection was found gone, or until the reader's moment while the provider's looks cannot tell whether it is still open.
+- Durations are counted in whole milliseconds, to the nearest. Times that contradict each other, such as an end before the first sighting, make the duration not known.
+- `bytes` is the sum. One too large to hold is at least the largest number there is.
+
+### 11.5 The match count
+
+`FilterEvaluator.count` counts records by their answer: `matching`, `notMatching` and `notKnown` (`FilterCount`). A caller that reads its records a page at a time adds each answer itself (`FilterCount.add`) and can stop between pages.
+
+The three are never joined: "13 of 2,318 connections today" alone would say that the rest do not match. **Proposed words**, for the copy guide when M4-05 shows them: "13 of 2,318 connections today · 40 could not be checked", the second part only when it is not zero, with the help text "Sight doesn't know enough about these to tell."
+
+The sampling provider knows no host names and no byte counts. With it alone, `host:` and `sent:` leave every connection not checked, and plain text every one it does not match.
+
+### 11.6 Matching without patterns, and what it costs
+
+Text is compared as UTF-8 bytes, which is the same as scalar by scalar: no scalar's bytes start inside another's, and folding the ASCII capitals touches no other scalar. A piece of text is found by the Knuth, Morris and Pratt search, whose table is made once, with the evaluator. The first piece of a pattern must start the name, the last must end it without overlapping the first, and each piece between is found at the first place after the one before. For patterns made only of stars, taking the first place is exact, so nothing is tried twice.
+
+So a term costs a number of steps linear in the length of its value and of the names it reads (one, or five for plain text), whatever they hold, and a record costs at most that for each of up to 64 terms. The evaluator goes as deep as the filter's tree, at most 35 nodes: 16 levels (§6) of an `or` that holds an `and`, the same outside them, and a term.
+
+Measured on 23 December 2026 with `FilterCostTests`, a release build on an Apple M5 Pro with macOS 27.2.1, processor time, the middle of eleven runs, with other work running on the Mac:
+
+| Filter | Records | Time |
+|---|---|---|
+| `actor:"Claude Code" sent:>1KB` | 10,412 | 3.6 ms |
+| `host:*.example.com` | 10,412 | 2.4 ms |
+| plain text, one word | 10,412 | 4.9 ms |
+| 64 terms joined by `or`, none matching | 10,412 | 112 ms |
+| a name of 4,096 `a`, against a star, 2,047 `a`, a `b` and a star | 1,000 | 6.7 ms |
+
+10,412 is the number of connections in the X4 frame.
+
+## 12. Left for the next pieces
+
 - **P3, the capture scope** ("Record these connections"), its refusals, and the examples that change: PRD INS-6's `bytes>1MB` becomes `bytes:>1MB`; B5's completion list drops `version:` for `tls:`; X4's `actor:"Claude Code" and sent > 100KB` becomes `actor:"Claude Code" sent:>100KB`, and Record on it is refused with its reason. The proposed words of §7 go into the copy guide as proposals there.
-- **P4, packets.** The packet adapter, after M4-02 (a).
-- **M4-05.** Completion from `FilterKey` (its subjects and relations), the bar's marks from `FilterError.range(in:)`, the chips as filters (`verdict:new`; `verdict:held or verdict:stopped`), and "Copy as filter" for addresses, ports and rows. **Done when** the bar draws each term in its own left-to-right isolate, by text attributes and never by characters put into the string, checked on `actor:"\u{5D0}" "\u{5D1}"` and `not \u{5D0} \u{5D1}` (§12). A term's position in the text is not kept in the value; P3 or M4-05 can have the printer report where each term lands if a refusal needs to point at one.
+- **P4, packets.** The packet adapter, after M4-02 (a): a type that meets `FilterFacts` from a decoded packet. Its host is the name of the connection the recording joined it to, else one the packet itself carries, else not known. A protocol is known not to be there only when the packet was decoded to its end.
+- **M4-05.** The caller of `FilterConnection`: it gives the words other packages work out, and only what the row may show (§11.2). The count's words (§11.5). Completion from `FilterKey` (its subjects and relations), the bar's marks from `FilterError.range(in:)`, the chips as filters (`verdict:new`; `verdict:held or verdict:stopped`), and "Copy as filter" for addresses, ports and rows. **Done when** the bar draws each term in its own left-to-right isolate, by text attributes and never by characters put into the string, checked on `actor:"\u{5D0}" "\u{5D1}"` and `not \u{5D0} \u{5D1}` (§13). A term's position in the text is not kept in the value; P3 or M4-05 can have the printer report where each term lands if a refusal needs to point at one.
 
-## 12. Verify
+## 13. Verify
 
-- **Right-to-left text.** Bidi controls are escapes, but strong right-to-left letters (Hebrew, Arabic) are not hidden and stay raw. Between two right-to-left runs, the characters around them (quotes, spaces) take the runs' direction, so `actor:"\u{5D0}" "\u{5D1}"` (written here with escapes, so this page does not reorder; in the bar they are the Hebrew letters alef and bet themselves) could be shown with its values swapped, and `not \u{5D0} \u{5D1}` with its two terms swapped. The printer writes `and` there (§5), so the canonical text and a copied filter hold their order. What a person types is shown as typed: M4-05 draws each term in its own left-to-right isolate, by attributes and never by characters put into the string, as a Done-when (§11), and checks it on these two examples.
+- **Right-to-left text.** Bidi controls are escapes, but strong right-to-left letters (Hebrew, Arabic) are not hidden and stay raw. Between two right-to-left runs, the characters around them (quotes, spaces) take the runs' direction, so `actor:"\u{5D0}" "\u{5D1}"` (written here with escapes, so this page does not reorder; in the bar they are the Hebrew letters alef and bet themselves) could be shown with its values swapped, and `not \u{5D0} \u{5D1}` with its two terms swapped. The printer writes `and` there (§5), so the canonical text and a copied filter hold their order. What a person types is shown as typed: M4-05 draws each term in its own left-to-right isolate, by attributes and never by characters put into the string, as a Done-when (§12), and checks it on these two examples.
 - **Copied text must reach the bar scalar for scalar.** `é` as one scalar and `e` with U+0301 are equal as Swift strings, so any step that normalizes text (the pasteboard, a text field, a conversion through `NSString`) would silently change what an exact value matches. M4-05 checks that a copied filter of each form, put on the pasteboard and pasted into the bar, parses to the same value.
 - **Look-alikes of the syntax.** Characters that look like syntax but are not (`＂a＂` with full-width quotes, `actor∶x` with a ratio sign, `a ｏｒ b` with full-width letters) parse as plain words, as they should. The bar's highlighting must show them as plain text, never as a key, a quote or a keyword.
 - **Unicode tables.** Which scalars are hidden or combining comes from the running system. A scalar unassigned on one macOS and assigned on a newer one is escaped by the older and raw from the newer; printed text always parses where it was printed. A filter saved on a newer system and read on an older one could hold a raw scalar the older refuses. Nothing saves filter text yet; when something does, it is checked.
-- **The actor identifier.** `actor:` will match the shown name or the registry identifier (`actor:claude-code`), once agents.json has entries from the probe tool.
+- **The actor identifier.** `actor:` matches the shown name or the registry identifier (`actor:claude-code`). It is checked on real identifiers once agents.json has entries from the probe tool. A program can show any name, so a program that calls itself `claude-code` fits `actor:claude-code` too.
 - **Bar ergonomics.** Whether people write the comparison after the colon without help, and whether the proposed words for `looseComparison` are enough, is checked with M4-05's completion. A colon standing apart from its key gets `looseComparison` too, at the colon (`sent :1MB`) or over the whole term (`actor : x`), and M4-05 shows the words §7 has for each: it tells the three apart by the marked text, which ends in a comparison's sign, is one colon, or is neither.
 
-## 13. Where this differs from the plan
+## 14. Where this differs from the plan
 
 Recorded for the review; the lead's rulings win where they and the plan differ.
 
@@ -286,3 +378,9 @@ Recorded for the review; the lead's rulings win where they and the plan differ.
 - "Copy as filter" refuses a name Sight had to cut, as the brief asks, where the plan copied its kept text.
 - A `tls:` version is a `FilterTLSVersion`, not a wire value, so every value prints.
 - IPv4-mapped addresses print with a decimal tail, as RFC 5952 §5 recommends.
+- `FilterFacts` is a protocol and not one struct for both kinds of record, so the packet side can meet it without a change here. A key the record's kind does not have is not known.
+- A protocol the record of a connection does not settle is not known (§11.2). The plan read a connection's protocols as complete, which would have said that a connection to port 53 carries no DNS.
+- An amount has bounds (`FilterMeasure`), where the plan had one flag for lower bounds. The end of a connection can be uncertain as well as its start.
+- `has:` is no for a session or a rule known to be none. The plan spoke only of whether the fact is known, and then `has:session` would find every connection with no session.
+- A name that was cut is judged by §11.3, where the plan compared the kept part as if it were the name.
+- The count has no variant that checks for cancellation. The caller counts a page at a time.

@@ -36,7 +36,7 @@ public enum FilterKey: String, Sendable, Hashable, CaseIterable {
     case duration
     /// A packet's length on the wire.
     case length
-    /// Whether a fact is known, named by its key.
+    /// Whether the record has something for another key to read, named by that key.
     case has
 
     /// The subjects the key belongs to.
