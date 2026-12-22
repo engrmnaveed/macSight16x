@@ -64,47 +64,9 @@ public extension Policy {
     /// steps, the policy in force is still this one and the hold still waits.
     func applying(_ change: PolicyChange) -> Policy {
         var policy = self
-        let changed = switch change {
-        case let .grant(grant): policy.add(grant)
-        case let .addition(addition): policy.add(addition)
-        }
-        if changed {
+        if !policy.make(change).isEmpty {
             policy.generation &+= 1
         }
         return policy
-    }
-
-    private mutating func add(_ grant: Grant) -> Bool {
-        guard !grants.contains(grant) else { return false }
-        grants.removeAll { $0.expires <= grant.issued }
-        grants.append(grant)
-        return true
-    }
-
-    private mutating func add(_ addition: ScopeAddition) -> Bool {
-        if let index = scopes.firstIndex(where: { $0.owner == addition.owner && $0.project == addition.project }) {
-            guard !scopes[index].entries(addition.list).contains(addition.entry) else { return false }
-            scopes[index].append(addition.entry, to: addition.list)
-            return true
-        }
-        let inEffect = scopes.first { $0.owner == addition.owner && $0.project == nil }
-            ?? Preset.named(addition.startingFrom).scope(id: addition.newScope, owner: addition.owner, project: nil)
-        guard !inEffect.entries(addition.list).contains(addition.entry) else { return false }
-        var scope = inEffect
-        scope.id = addition.newScope
-        scope.project = addition.project
-        scope.append(addition.entry, to: addition.list)
-        scopes.append(scope)
-        return true
-    }
-}
-
-private extension Scope {
-    mutating func append(_ entry: ScopeEntry, to list: ScopeList) {
-        switch list {
-        case .never: never.append(entry)
-        case .alwaysAsk: alwaysAsk.append(entry)
-        case .mayReach: mayReach.append(entry)
-        }
     }
 }
