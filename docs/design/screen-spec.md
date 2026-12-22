@@ -407,8 +407,8 @@ A floating panel, 440 wide, anchored under the menu bar item, on a solid surface
 - A strip on `warn-soft`: pause glyph, "Held", and on the right the countdown "Stops by itself in 0:24". The countdown appears once, here.
 - **Who**, on one line: icon with badge, "Claude Code", Agent chip, "acme-api · through `curl`".
 - The sentence, in `title`: "Claude Code tried to send 1.2 MB to an address Sight doesn't recognize."
-- **Where**: `files.drop.example`, "Not recognized. No app on this Mac has contacted it before."
-- **Why it was held**: up to three signals as short lines, strongest first: "12 seconds earlier it read your AWS credentials file", "Upload: 1.2 MB, more than this agent usually sends to a new service", "New: no app on this Mac has contacted it before".
+- **Where**: `files.drop.example`, "Not recognized. No app on this Mac other than a browser has contacted it before."
+- **Why it was held**: up to three signals as short lines, strongest first: "12 seconds earlier it read your AWS credentials file", "Upload: 1.2 MB, more than this agent usually sends to a new service", "New: no app on this Mac other than a browser has contacted it before".
 - Choices, full width, each with its consequence under the label:
   - **Keep stopped** (first, ink-filled): "Nothing leaves. Claude Code keeps working."
   - **Allow once**: "This upload goes through. The next one is held again."

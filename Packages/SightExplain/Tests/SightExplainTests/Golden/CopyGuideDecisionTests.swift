@@ -49,7 +49,7 @@ struct CopyGuideDecisionTests {
     // MARK: The hold's signals
 
     /// The hold of 09:40 as the evaluator would give it, in no particular order: what it read 12 seconds earlier, the
-    /// upload, and that no app on this Mac has contacted it.
+    /// upload, and that no app on this Mac other than a browser has contacted it.
     static func holdSignals() throws -> [DecisionSignal] {
         try [
             DecisionSignal(.newForMac(historyComplete: true), points: 1),
@@ -89,7 +89,7 @@ struct CopyGuideDecisionTests {
         #expect(detail.signals.map(\.sentence.text) == [
             "12 seconds earlier it read your AWS credentials file",
             "Upload: 1.2 MB, more than this agent usually sends to a new service",
-            "New: no app on this Mac has contacted it before",
+            "New: no app on this Mac other than a browser has contacted it before",
         ])
     }
 

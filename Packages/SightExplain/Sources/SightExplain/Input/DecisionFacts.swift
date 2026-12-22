@@ -148,8 +148,8 @@ extension DecisionSignal.Fact {
         switch self {
         case let .newForActor(historyComplete), let .newForMac(historyComplete): historyComplete
         case let .upload(_, _, destination, _): destination == .new
-        case .autonomousActor, .movesDataOut, .bareAddress, .notRecognized, .sensitiveRead, .unusualPort,
-             .manyLocalDevices, .away, .lowersScore:
+        case .autonomousActor, .movesDataOut, .bareAddress, .onlyClaimedName, .notRecognized, .sensitiveRead,
+             .unusualPort, .manyLocalDevices, .away, .lowersScore:
             false
         }
     }

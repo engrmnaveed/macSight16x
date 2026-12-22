@@ -1,108 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightPolicy
+
 /// One signal of policy-engine §4's table as the sentences take it: what was noticed about a connection, and how many
 /// points it adds to what Sight makes of it.
 ///
-/// The evaluator (M3-02) works out the signals and their points; this is the part of them the words need. A signal that
-/// cannot be evaluated contributes nothing and is never given here, so no signal holds a value that is not known
-/// (policy-engine §4, "Never guess"). The points are internal, as the policy keeps them: people see a signal's sentence
-/// and its strength as a word (`Strength`, decisions #6 b and #50 f), never a number. A signal's role comes from its
-/// kind, and its points must agree with it, or `init` refuses (`DecisionRefusal`).
+/// The evaluator works out the signals (`FlowSignals`), and `signals(_:)` gives them here; this is the part of them the
+/// words need, with the sensitive read's facts, which the evaluator does not see before M5. A signal that cannot be
+/// evaluated contributes nothing and is never given here, so no signal holds a value that is not known (policy-engine
+/// §4, "Never guess"). The points are internal, as the policy keeps them: people see a signal's sentence and its
+/// strength as a word (`Strength`, decisions #6 b and #50 f), never a number. A signal's role comes from its kind, and
+/// its points must agree with it, or `init` refuses (`DecisionRefusal`).
 ///
 /// It is not `Codable`: it is made again from the evaluator's own records. Printing it gives a placeholder, so that a
 /// log line or a failed test never shows the points.
 public struct DecisionSignal: Sendable, Equatable {
     /// The row of the table it is, one case for each: the key a test reads every sentence by.
-    public enum Kind: Sendable, Hashable, CaseIterable {
-        /// "Actor is an agent or bot": context, not shown alone.
-        case autonomousActor
-        /// "Destination is new for this actor".
-        case newForActor
-        /// "Destination is new for this Mac".
-        case newForMac
-        /// "Destination category: file drop, paste site, tunnel, dynamic DNS".
-        case movesDataOut
-        /// "Destination is a bare address with no name".
-        case bareAddress
-        /// "Destination unrecognized".
-        case notRecognized
-        /// "Upload larger than five times this actor's usual to a new destination, or over 10 MB".
-        case largeUpload
-        /// "Sensitive file read by the same session in the last two minutes".
-        case sensitiveRead
-        /// "Non-standard port".
-        case unusualPort
-        /// "Many hosts on the local network within a minute".
-        case manyLocalDevices
-        /// "Nobody at the Mac".
-        case away
-        /// "Destination category is model provider, code hosting or package registry": it reduces the score.
-        case lowersScore
-
-        /// What the signal does among the others.
-        public var role: Role {
-            switch self {
-            case .autonomousActor: .context
-            case .lowersScore: .lowers
-            case .newForActor, .newForMac, .movesDataOut, .bareAddress, .notRecognized, .largeUpload, .sensitiveRead,
-                 .unusualPort, .manyLocalDevices, .away:
-                .adds
-            }
-        }
-    }
+    public typealias Kind = SignalKind
 
     /// What a signal does among the others.
-    public enum Role: Sendable, Hashable, CaseIterable {
-        /// It adds points, and is one of the reasons a connection is held or noted, with a strength.
-        case adds
-        /// It is context and is "not shown alone" (policy-engine §4): it adds points, and no strength is said of it.
-        case context
-        /// It lowers the score, so it is no reason to hold anything.
-        case lowers
-    }
+    public typealias Role = SignalRole
 
     /// How strong a signal that adds is, as a word: Strong is 4 points or more, Medium 2 or 3, Light 1 (decision #50).
-    public enum Strength: Sendable, Hashable, CaseIterable, Comparable {
-        /// A signal of 1 point.
-        case light
-        /// A signal of 2 or 3 points.
-        case medium
-        /// A signal of 4 points or more.
-        case strong
-
-        /// The strength of a signal of this many points, or `nil` for one that adds nothing.
-        public init?(points: Int) {
-            switch points {
-            case ...0: return nil
-            case 1: self = .light
-            case 2, 3: self = .medium
-            default: self = .strong
-            }
-        }
-
-        /// The word, "Strong", "Medium" or "Light" (copy guide §5).
-        public var word: String {
-            StrengthKey(self).text()
-        }
-    }
+    public typealias Strength = SignalStrength
 
     /// What kind of actor made the connection, where the table says "agent or bot".
-    public enum Autonomy: Sendable, Hashable, CaseIterable {
-        /// An agent made it.
-        case agent
-        /// A bot made it.
-        case bot
-    }
+    public typealias Autonomy = FlowActor.AgentKind
 
     /// The categories that lower the score (policy-engine §4).
-    public enum Lowering: Sendable, Hashable, CaseIterable {
-        /// A model provider.
-        case modelProvider
-        /// Code hosting.
-        case codeHosting
-        /// A package registry.
-        case packageRegistry
-    }
+    public typealias Lowering = LoweringCategory
 
     /// Whether an upload was compared with what the actor usually sends, and found more than five times it.
     public enum UploadComparison: Sendable, Hashable, CaseIterable {
@@ -132,12 +58,16 @@ public struct DecisionSignal: Sendable, Equatable {
         /// `historyComplete` false the history was cut to fit (policy-engine §8.2), and the words claim no more than
         /// that.
         case newForActor(historyComplete: Bool)
-        /// No app on this Mac has contacted it before, with `historyComplete` as for `newForActor`.
+        /// No app on this Mac other than a browser has contacted it before, with `historyComplete` as for
+        /// `newForActor`. What browsers contact is kept nowhere (decision #98).
         case newForMac(historyComplete: Bool)
         /// The destination is a kind of service often used to move data out.
         case movesDataOut
         /// The destination is an address with no name.
         case bareAddress
+        /// The destination is an address, and every name given for it is one the program itself supplied: a bare
+        /// address too, of which "no name" would be untrue.
+        case onlyClaimedName
         /// Sight does not recognize the destination.
         case notRecognized
         /// An upload of this many bytes, with what it was compared with (`UploadComparison`), whether it is over the
@@ -162,7 +92,7 @@ public struct DecisionSignal: Sendable, Equatable {
             case .newForActor: .newForActor
             case .newForMac: .newForMac
             case .movesDataOut: .movesDataOut
-            case .bareAddress: .bareAddress
+            case .bareAddress, .onlyClaimedName: .bareAddress
             case .notRecognized: .notRecognized
             case .upload: .largeUpload
             case .sensitiveRead: .sensitiveRead
@@ -211,7 +141,7 @@ public struct DecisionSignal: Sendable, Equatable {
 
     /// The time before a connection that a sensitive read counts as a signal: "in the last two minutes" (policy-engine
     /// §4).
-    public static let readWindow = Duration.seconds(120)
+    public static let readWindow = SignalLimits.sensitiveReadWindow
 
     /// Refuses a value no sentence can say: an upload of nothing or past the formatter, one that meets no limit; a time
     /// below zero or before the window; a port of zero; no device.
@@ -226,8 +156,8 @@ public struct DecisionSignal: Sendable, Equatable {
             guard port != 0 else { throw .portNotValid }
         case let .manyLocalDevices(count):
             guard count >= 1 else { throw .countNotPositive }
-        case .autonomousActor, .newForActor, .newForMac, .movesDataOut, .bareAddress, .notRecognized, .away,
-             .lowersScore:
+        case .autonomousActor, .newForActor, .newForMac, .movesDataOut, .bareAddress, .onlyClaimedName, .notRecognized,
+             .away, .lowersScore:
             break
         }
     }
@@ -244,6 +174,13 @@ public struct DecisionSignal: Sendable, Equatable {
         guard bytes <= UInt64(Int64.max) else { throw .amountTooLargeToShow }
         guard destination != .notSaid || comparison == .notCompared else { throw .uploadNeedsNewDestination }
         guard destination != .notSaid || overSizeLimit else { throw .uploadMeetsNoLimit }
+    }
+}
+
+public extension SignalStrength {
+    /// The word, "Strong", "Medium" or "Light" (copy guide §5).
+    var word: String {
+        StrengthKey(self).text()
     }
 }
 

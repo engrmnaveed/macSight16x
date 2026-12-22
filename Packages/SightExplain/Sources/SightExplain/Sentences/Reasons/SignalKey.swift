@@ -17,7 +17,8 @@ enum SignalKey: WordsKey {
     case newForActor
     /// "Not in the history Sight keeps for this agent", where the history was cut to fit. Proposal.
     case notInActorHistory
-    /// "New: no app on this Mac has contacted it before" (copy guide §8; policy-engine §4 has it with no "New:").
+    /// "New: no app on this Mac other than a browser has contacted it before" (copy guide §8; policy-engine §4 has it
+    /// with no "New:"). What browsers contact is kept nowhere, so nothing is said of them (decision #98).
     case newForMac
     /// "Not in the history Sight keeps for this Mac", where the history was cut to fit. Proposal.
     case notInMacHistory
@@ -25,6 +26,9 @@ enum SignalKey: WordsKey {
     case movesDataOut
     /// "It has no name, only an address" (policy-engine §4).
     case bareAddress
+    /// "Its only name is one the program itself gave" (copy guide §5), for an address whose every name is one the
+    /// program supplied.
+    case onlyClaimedName
     /// "Sight doesn't recognize it" (policy-engine §4).
     case notRecognized
     /// "Upload: 1.2 MB, more than this agent usually sends to a new service" (copy guide §8; policy-engine §4): the
@@ -84,7 +88,7 @@ enum SignalKey: WordsKey {
             )
         case .newForMac:
             LocalizedStringResource(
-                "New: no app on this Mac has contacted it before",
+                "New: no app on this Mac other than a browser has contacted it before",
                 comment: "A signal, in a list of why a connection was held."
             )
         case .notInMacHistory:
@@ -101,6 +105,11 @@ enum SignalKey: WordsKey {
             LocalizedStringResource(
                 "It has no name, only an address",
                 comment: "A signal, in a list of why a connection was held."
+            )
+        case .onlyClaimedName:
+            LocalizedStringResource(
+                "Its only name is one the program itself gave",
+                comment: "A signal, for an address whose name comes only from the program that connects to it."
             )
         case .notRecognized:
             LocalizedStringResource(

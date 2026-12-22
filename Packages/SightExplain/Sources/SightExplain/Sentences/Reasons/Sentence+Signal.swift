@@ -34,6 +34,8 @@ func signalBody(_ fact: DecisionSignal.Fact, actor: Subject.Kind, formatter: Sig
         return SignalKey.movesDataOut.text()
     case .bareAddress:
         return SignalKey.bareAddress.text()
+    case .onlyClaimedName:
+        return SignalKey.onlyClaimedName.text()
     case .notRecognized:
         return SignalKey.notRecognized.text()
     case let .upload(bytes, comparison, destination, overSizeLimit):

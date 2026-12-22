@@ -49,6 +49,7 @@ struct SentenceSourcesTests {
     /// The sources, by key. A sentence the guide has is in the guide's list even where §4 has it too.
     static let rows: [Row] = [
         Row("SignalKey.newForMac", .guide),
+        Row("SignalKey.onlyClaimedName", .guide),
         // The guide's voice (§1): "New for this agent", never "suspicious"; §4 has it too.
         Row("SignalKey.newForActor", .guide, ["this agent"]),
         Row("SignalKey.uploadMoreThanUsual", .guide, ["1.2 MB", "this agent"]),
