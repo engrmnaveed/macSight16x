@@ -91,5 +91,7 @@ func spellings() {
     _ = com.apple.networkextension.filter-packet // expect: verdict
     _ = NEFilterAction.init // expect: dynamic
     _ = NEFilterNewFlowVerdict() // expect: dynamic
+    _ = NEFilterDataVerdict() // expect: dynamic
+    _ = NEFilterDataVerdict(coder: made) // expect: dynamic
     _ = Generic.init // expect: dynamic
 }

@@ -33,13 +33,16 @@ Five proofs, in order:
      an `if` in the data helper; and FB1 to FB4, of the first-bytes mode (piece E2): the reading of a chunk's first
      bytes with no check of its length (a chunk too short to hold a record's length would be counted with one), the
      bytes of every chunk read (a DNS flow's included), a flow's first chunk passed with a peek so that the flow stays
-     watched, and the mode taking every flow.
-     Each FB edit is refused by the pin of the file it changes; no tripwire names what they do. DV6 must also be
-     refused by a rule (BY_RULE_AT_A_LINE): a finding of rule verdict at a line of the helper, which only a tripwire
-     gives, and not only the helper's pin, which names the whole file. The check proves the same with the helper's pin
-     updated to match it, in its own self-test (helper_problems), which runs before it reads any copy here: a failure
-     there fails this proof. An edit the compiler refuses proves nothing, and fails the proof until it is made to
-     compile again.
+     watched, and the mode taking every flow; and VI1 to VI4, a verdict made with an initializer nobody documents: the
+     data helper's with no arguments and with `coder:`, and a new flow's through `.self.init(` and through its type in
+     parentheses; and TW1 to TW4, in the data callbacks' body: a chunk's bytes read through a raw pointer, a static the
+     compiler is told not to check, a static variable, and a log line in every callback.
+     Each FB edit is refused by the pin of the file it changes; no tripwire names what they do. DV6 and every VI and TW
+     edit must also be refused by a rule (BY_RULE_AT_A_LINE): a finding of that rule at a line of the file changed,
+     which only a tripwire gives, and not only the file's pin, which names the whole file. For the data helper, the
+     check proves the same with the helper's pin updated to match it, in its own self-test (helper_problems), which
+     runs before it reads any copy here: a failure there fails this proof. An edit the compiler refuses proves nothing,
+     and fails the proof until it is made to compile again.
 
 Nothing is built, linked or run: the compiler is only asked to type-check (`swiftc -typecheck`), which writes no
 product. Every copy is made in a temporary folder, which is removed when the script ends, also when it is interrupted
@@ -152,6 +155,11 @@ FIRST_CHUNK_ANSWER = ("        if direction == .outbound, let entry, entry.first
                       "            return .allowRest\n        }\n")
 # FB4: the flows the first-bytes mode takes.
 FIRST_BYTES_FLOWS = "        case .firstBytes: transport == .tcp && (port == .https || port == .lab)\n"
+# The data callbacks' body: the copy of a chunk's first bytes, its first line, and the lines around them.
+DATA_CALLBACKS = "Shared/DataCallbacks.swift"
+HEAD_COPY = "            bytes[place] = chunk[chunk.startIndex + place]\n"
+CALLBACKS_OPEN = "enum DataCallbacks {\n"
+RECORD_MODE = "        let mode = modeNow(modes)\n"
 
 # The forbidden edits: (what it is, [(file, text that stands once in it, what replaces it)], {new file: its text},
 # folders copied within the copy (from, to), the rules that must refuse it, and how it is type-checked: "filter" or
@@ -197,13 +205,46 @@ EDITS = [
      [], ("audited",), "filter"),
     ("FB4: the first-bytes mode taking every flow, a DNS flow's first chunk read",
      [(MODE_STATE, FIRST_BYTES_FLOWS, "        case .firstBytes: true\n")], {}, [], ("audited",), "filter"),
+    ("VI1: the data helper's verdict made with no arguments",
+     [(DATA_VERDICTS, PASS_ALL, "            return NEFilterDataVerdict()\n")], {}, [], ("audited", "dynamic"),
+     "filter"),
+    ("VI2: the data helper's verdict made with coder:",
+     [(DATA_VERDICTS, PASS_ALL, "            return NEFilterDataVerdict(coder: NSXPCCoder()) ?? .allow()\n")], {}, [],
+     ("audited", "dynamic"), "filter"),
+    ("VI3: a new flow's verdict made through .self.init in handleNewFlow",
+     [(PROVIDER, RETURN, ALLOW_RECORD + "            return NEFilterNewFlowVerdict.self.init()\n")], {}, [],
+     ("audited", "forge"), "filter"),
+    ("VI4: a new flow's verdict made through its type in parentheses in handleNewFlow",
+     [(PROVIDER, RETURN, ALLOW_RECORD + "            return (NEFilterNewFlowVerdict.self).init()\n")], {}, [],
+     ("audited", "forge"), "filter"),
+    ("TW1: a chunk's bytes read through a raw pointer, with no check of the index",
+     [(DATA_CALLBACKS, HEAD_COPY, "            bytes[place] = chunk.withUnsafeBytes { $0[place] }\n")], {}, [],
+     ("audited", "reads"), "filter"),
+    ("TW2: a static the compiler is told not to check, in the data callbacks' body",
+     [(DATA_CALLBACKS, CALLBACKS_OPEN, CALLBACKS_OPEN + "    nonisolated(unsafe) static let seen = "
+       "UnsafeMutablePointer<Int>.allocate(capacity: 1)\n")], {}, [], ("audited", "statics"), "filter"),
+    ("TW3: a static variable in the data callbacks' body",
+     [(DATA_CALLBACKS, CALLBACKS_OPEN, CALLBACKS_OPEN + "    @MainActor static var seen = 0\n")], {}, [],
+     ("audited", "statics"), "filter"),
+    ("TW4: a log line in every data callback",
+     [(DATA_CALLBACKS, "import Foundation\n", "import Foundation\nimport os\n"),
+      (DATA_CALLBACKS, RECORD_MODE, RECORD_MODE + '        Logger(subsystem: "s1", category: "S1").notice("'
+       '\\(chunk.count, privacy: .public)")\n')], {}, [], ("audited", "logs"), "filter"),
 ]
 # The edits that must be refused by a rule at a line of the file they change, not only by that file's pin, which
-# reports the whole file: {edit's name: (rule, file)}. Only a tripwire gives a finding at a line. With the pin updated
-# to match, the check's own self-test shows the same rule refusing every stopping name in the helper (its
-# helper_problems, which the check runs before it reads any copy here, and whose failure fails this proof).
+# reports the whole file: {edit's name, up to its colon: (rule, file)}. Only a tripwire gives a finding at a line. With
+# the pin updated to match, the check's own self-test shows the same rules refusing every other name and spelling in the
+# helper (its helper_problems, which the check runs before it reads any copy here, and whose failure fails this proof).
 BY_RULE_AT_A_LINE = {
-    "DV6: a stopping verdict behind an `if` in the data helper": ("verdict", DATA_VERDICTS),
+    "DV6": ("verdict", DATA_VERDICTS),
+    "VI1": ("dynamic", DATA_VERDICTS),
+    "VI2": ("dynamic", DATA_VERDICTS),
+    "VI3": ("forge", PROVIDER),
+    "VI4": ("forge", PROVIDER),
+    "TW1": ("reads", DATA_CALLBACKS),
+    "TW2": ("statics", DATA_CALLBACKS),
+    "TW3": ("statics", DATA_CALLBACKS),
+    "TW4": ("logs", DATA_CALLBACKS),
 }
 
 
@@ -411,6 +452,12 @@ def prove(scratch):
         return 1, lines
     lines.append("The guard holds: Shared/ does not compile without SIGHT_WATCH_ONLY, and compiles with it.")
 
+    # An entry whose edit was renamed or removed would ask nothing of any edit.
+    unknown = sorted(set(BY_RULE_AT_A_LINE) - {name.partition(":")[0] for name, _, _, _, _, _ in EDITS})
+    if unknown:
+        lines.append("BY_RULE_AT_A_LINE names no edit of EDITS: {}.".format(", ".join(unknown)))
+        return 2, lines
+
     # Every copy is made first, and the check is run once over all of them.
     as_is = laid_out_copy(os.path.join(scratch, "as-is"))
     copies = []
@@ -455,7 +502,7 @@ def prove(scratch):
         if not set(rules) <= found[copy]:
             edit_lines.append("NOT refused: {} (the check gave {}, not {}).".format(
                 name, ", ".join(sorted(found[copy])) or "nothing", ", ".join(rules)))
-        by_rule = BY_RULE_AT_A_LINE.get(name)
+        by_rule = BY_RULE_AT_A_LINE.get(name.partition(":")[0])
         if by_rule and by_rule not in at_a_line[copy]:
             edit_lines.append("NOT refused by its rule: {} (no finding of the rule {} at a line of {}; its pin alone "
                               "refused it).".format(name, by_rule[0], by_rule[1]))
