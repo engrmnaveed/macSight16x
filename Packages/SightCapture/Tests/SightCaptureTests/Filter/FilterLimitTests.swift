@@ -92,11 +92,13 @@ struct FilterLimitTests {
     /// is one too many at its key.
     @Test func `a colon standing apart from its key is not counted as a term`() {
         let first = String(repeating: "t ", count: 63)
-        for rest in ["sent :>1MB", "sent : 1MB", "sent :1MB x"] {
+        for (rest, marked) in [
+            ("sent :>1MB", 5 ..< 6), ("sent : 1MB", 0 ..< 10), ("sent :1MB x", 5 ..< 6), ("-sent :1MB", 6 ..< 7),
+        ] {
             let error = parseError(first + rest)
             #expect(error?.reason == .looseComparison(.sent))
-            #expect(error?.offset == 126 + 5)
-            #expect(error?.length == 1)
+            #expect(error?.offset == 126 + marked.lowerBound)
+            #expect(error?.length == marked.count)
         }
         let otherSubject = parseError(first + "sent :>1MB", for: .packets)
         #expect(otherSubject?.reason == .keyNotForSubject(.sent))
