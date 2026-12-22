@@ -33,7 +33,7 @@ struct InspectorWordsSourceTests {
             "atLeastMoreParents": ["240"], "newOnDay": ["today", "09:40:07"], "newOnDate": ["Dec 9", "09:40:07"],
             "forActor": ["this agent"], "forActorAndMac": ["this agent"], "triedToSend": ["1.2 MB"],
             "heldSoFar": ["12 seconds"], "team": ["EXAMPLETM1"], "claimsTeam": ["EXAMPLETM1"],
-            "claimsIdentifier": ["com.example.tool"],
+            "claimsIdentifier": ["com.example.tool"], "callsItself": ["com.example.tool"],
         ]
 
         static let folder = "Packages/SightExplain/Sources/SightExplain/Sentences/Inspector/"
