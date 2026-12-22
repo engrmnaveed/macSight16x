@@ -1,0 +1,1122 @@
+#!/usr/bin/env -S python3 -I
+# SPDX-License-Identifier: Apache-2.0
+"""Test Scripts/spikes/s6-es/build with stand-in tools.
+
+Usage:
+  Scripts/spikes/s6-es/test-build
+
+Run it as Scripts/check does (`python3 -I`) or by its first line.
+
+Each case copies the spike, the check and the signing settings into a temporary folder laid out like the repository,
+with a made-up project.yml and, for most, made-up local signing files, and runs the copy's build script there. The
+folder with the stand-ins is the whole of the script's PATH, so no real tool can be reached by its name: one the
+stand-ins do not cover "could not be run", and the case fails. The stand-ins build, sign and start nothing real. They
+record how they were called, make a made-up app where the build would put one, and answer as the case tells them to. The
+copy's Scripts/check-notify-only is the real one but for its last lines (a stand-in for its self-test and its answer)
+and its GENERATED pins (those of the made-up project), so that the script's own calls into it run the real code; the
+copy's prove-guard is a stand-in. Nothing here runs the real tools: the compile-only build does, by hand, and the
+signed one is the owner's.
+
+The stand-in for Xcode's command line refuses any call but the two the build may make, argument by argument: one
+project, scheme, configuration and derived-data folder, one destination (any Mac, and no Mac named), and exactly the
+settings of the mode, each with its one value. Everything else is refused: another setting, -arch, a configuration file,
+leave to change profiles. Every case therefore holds the script to that on every call, and test_refusals shows that
+the stand-in refuses what it says.
+
+What a tool says is noise that holds everything a real one could (a team, a certificate's name and number, a profile's
+name and identifier, a device, the home folder), on every call of every case. None of it may reach the terminal, and
+after the redaction none of the names may stand in the log. It is all made up, and visibly so.
+
+No case depends on how fast the Mac is: a case that interrupts the script first waits until the stand-in says it runs,
+and every wait has a limit (LIMIT) that is there only so that a hang ends.
+
+The check reads this file for the names of system tools, and of the interfaces that load code (a property list's keys
+look like some), and refuses them. So the names of the tools stood in for, and of those keys, are taken from the build
+script itself, and what this file runs rests on review: copies of the build script, the stand-ins, and Python.
+
+Exit status: 0 when every case passes, 1 when any fails, 2 for a usage error.
+
+Uses only the Python 3 standard library.
+"""
+
+import concurrent.futures
+import fcntl
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import plistlib
+import pty
+import select
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+# Loading the build script as a module must leave no bytecode cache beside it.
+sys.dont_write_bytecode = True
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.realpath(os.path.join(HERE, "..", "..", ".."))
+SPIKE = "Scripts/spikes/s6-es"
+# The longest any one wait may last, in seconds. No case is timed against it.
+LIMIT = 300
+
+# Made-up values (EXAMPLE... is no team; Scripts/check-signing-material accepts it).
+TEAM = "EXAMPLETM1"
+OTHER_TEAM = "EXAMPLETM2"
+IDENTITY = "Made-up Identity"
+APP_PROFILE = "Made-up App Profile"
+FILTER_PROFILE = "Made-up Filter Profile"
+ES_PROFILE = "Made-up Client Profile"
+PREFIX = "org.example.made-up"
+NAME = "Example Product"
+CLIENT_ID = PREFIX + ".endpointsecurity"
+LAB_ID = PREFIX + ".s6-lab"
+SPEC = 'settings:\n  base:\n    SIGHT_PRODUCT_NAME: "{}"\n    SIGHT_BUNDLE_ID_PREFIX: {}\n'.format(NAME, PREFIX)
+SIGNING_FILE = "Config/Signing.local.xcconfig"
+ES_SIGNING_FILE = "Config/S6Signing.local.xcconfig"
+LOCAL = {
+    SIGNING_FILE: "// made up\nSIGHT_LOCAL" + "_TEAM = " + TEAM + " // a comment\nSIGHT_LOCAL_IDENTITY = " + IDENTITY
+                  + "\nSIGHT_APP_PROFILE = " + APP_PROFILE + "\nSIGHT_FILTER_PROFILE = " + FILTER_PROFILE + "\n",
+    ES_SIGNING_FILE: "SIGHT_ES_PROFILE = " + ES_PROFILE + "\n",
+}
+
+CANARY = "STUB-CANARY-A1B2C3"
+PERSON = "Made Up Person"
+CERTIFICATE_NUMBER = "Q1W2E3R4T5"
+TEAM_NAME = "Made Up Team Name"
+PROFILE_IDENTIFIER = "8f1c2d3e-0000-4000-8000-123456789abc"
+FINGERPRINT = "0123456789abcdef0123456789abcdef01234567"
+HOME_USER = "made-up-user"
+DEVICE_NAME = "Made Up Person's Made-up Mac"
+DEVICE_IDENTIFIER = "0000AB12-000E0F1A2B3C4D5E"
+NOISE = "\n".join([
+    CANARY,
+    'Signing Identity:     "Apple Development: {} ({})"'.format(PERSON, CERTIFICATE_NUMBER),
+    "    Provisioning Profile: \"{}\"".format(ES_PROFILE),
+    '                          ({})'.format(PROFILE_IDENTIFIER),
+    'Provisioning profile "{}" doesn\'t include signing certificate "Apple Development: {} ({})".'.format(
+        APP_PROFILE, PERSON, CERTIFICATE_NUMBER),
+    'No "Mac Development" signing certificate matching team ID "{}" with a private key was found.'.format(OTHER_TEAM),
+    'Provisioning profile "Mac Team Provisioning Profile: {}" ({}) is not valid'.format(PREFIX, PROFILE_IDENTIFIER),
+    '"3rd Party Mac Developer Application: {} ({})" not found'.format(PERSON, OTHER_TEAM),
+    "Developer ID Installer: {} ({}) is not valid".format(PERSON, OTHER_TEAM),
+    'Team "{}" does not have permission to create provisioning profiles.'.format(TEAM_NAME),
+    '"S6Host" requires a provisioning profile. (in target S6Host; team: {})'.format(TEAM_NAME),
+    "    DEVELOPMENT_TEAM = " + TEAM,
+    "    PROVISIONING_PROFILE_SPECIFIER = " + APP_PROFILE,
+    "/usr/bin/made-up --sign {} --other".format(FINGERPRINT),
+    "/Users/{}/work/repo/Scripts/spikes/s6-es/Host/HostApp.swift:12:5: boom".format(HOME_USER),
+    'It doesn\'t include the currently selected device "{}" (identifier {}).'.format(DEVICE_NAME, DEVICE_IDENTIFIER),
+    "\t\t{{ platform:macOS, arch:arm64, id:{}, name:{} }}".format(DEVICE_IDENTIFIER, DEVICE_NAME),
+])
+# None of these may reach the terminal, or the log.
+SENSITIVE = [TEAM, OTHER_TEAM, IDENTITY, APP_PROFILE, ES_PROFILE, PERSON, CERTIFICATE_NUMBER, TEAM_NAME,
+             PROFILE_IDENTIFIER, FINGERPRINT, HOME_USER, "Mac Team Provisioning Profile", DEVICE_NAME,
+             DEVICE_IDENTIFIER]
+
+# The environment a tool may have, whole. (__CF_USER_TEXT_ENCODING is set by macOS itself in any program.)
+TOOL_VARIABLES = {"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "DEVELOPER_DIR", "NO_COLOR", "LANG",
+                  "SIGHT_PRODUCT_NAME", "SIGHT_BUNDLE_ID_PREFIX", "__CF_USER_TEXT_ENCODING"}
+
+
+def load_build():
+    loader = importlib.machinery.SourceFileLoader("s6_build", os.path.join(HERE, "build"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("s6_build", loader))
+    loader.exec_module(module)
+    return module
+
+
+BUILD = load_build()
+# The tools the build script names, by the part each plays here.
+TOOLS = {"generator": BUILD.XCODEGEN, "builder": BUILD.XCODEBUILD, "tests": BUILD.SWIFT, "signature": BUILD.CODESIGN,
+         "packer": BUILD.DITTO}
+
+# MARK: The stand-ins
+
+# What every stand-in starts with: it reads what the case asks, records how it was called, says the noise, and, when
+# the case asks it to, stays until it is ended, with a child of its own that ignores the first signal. Each holds a lock
+# for as long as it runs, so that a case can tell whether any is left without looking at the Mac's processes.
+COMMON = r"""
+import fcntl, json, os, subprocess, sys, time
+BASE = @BASE@
+ROLE = @ROLE@
+CHILD = '''
+import fcntl, os, signal, sys, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+held = open(sys.argv[1] + ".lock", "w")
+fcntl.flock(held, fcntl.LOCK_EX)
+open(sys.argv[1] + ".ready", "w").close()
+time.sleep(@STAY@)
+'''
+with open(os.path.join(BASE, "case.json"), encoding="utf-8") as handle:
+    CASE = json.loads(handle.read())
+arguments = sys.argv[1:]
+REPOSITORY = os.path.join(BASE, "repository")
+WORK = os.path.join(REPOSITORY, ".build", "s6", "work")
+COPY = os.path.join(WORK, "repository")
+SPIKE = os.path.join(COPY, "Scripts", "spikes", "s6-es")
+PROJECT = os.path.join(SPIKE, "S6ES.xcodeproj")
+DERIVED = os.path.join(WORK, "DerivedData")
+try:
+    terminal = os.open("/dev/tty", os.O_RDWR)
+    os.write(terminal, b"@CANARY@ on the terminal\n")
+    os.close(terminal)
+    terminal = "reached"
+except OSError:
+    terminal = "none"
+fact = {"role": ROLE, "arguments": arguments, "folder": os.getcwd(), "variables": sorted(os.environ),
+        "path": os.environ.get("PATH"), "input": os.path.samestat(os.fstat(0), os.stat(os.devnull)),
+        "session": os.getsid(0) == os.getpid(), "terminal": terminal,
+        "work": oct(os.stat(WORK).st_mode & 0o777),
+        "local": {name: oct(os.stat(os.path.join(COPY, "Config", name)).st_mode & 0o777)
+                  for name in os.listdir(os.path.join(COPY, "Config")) if name.endswith(".local.xcconfig")},
+        "stale": os.path.lexists(PROJECT)}
+
+
+def record(**more):
+    with open(os.path.join(BASE, "calls"), "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(dict(fact, **more)) + "\n")
+
+
+def refuse(why):
+    record(refused=why)
+    sys.exit(64)
+
+
+record()
+sys.stderr.write(CASE["noise"] + "\n")
+sys.stderr.flush()
+if CASE.get("stays") == ROLE:
+    held = open(os.path.join(BASE, "tool.lock"), "w")
+    fcntl.flock(held, fcntl.LOCK_EX)
+    subprocess.Popen([sys.executable, "-I", "-c", CHILD, os.path.join(BASE, "child")])
+    open(os.path.join(BASE, "tool.ready"), "w").close()
+    time.sleep(@STAY@)
+if CASE.get("fails") == ROLE:
+    sys.exit(1)
+"""
+
+GENERATOR = COMMON + r"""
+if arguments == ["--version"]:
+    print(CASE.get("version", "Version: 2.49.0"))
+    sys.exit(0)
+if arguments != ["generate", "--quiet", "--spec", os.path.join(SPIKE, "project.yml")]:
+    refuse("not a call the build makes")
+if CASE.get("generates nothing"):
+    sys.exit(1)
+for relative, text in CASE["project"].items():
+    path = os.path.join(PROJECT, relative)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+# A change to the checkout while the build runs: it must reach nothing that is built.
+if CASE.get("edits the checkout"):
+    with open(os.path.join(REPOSITORY, "Scripts", "spikes", "s6-es", "Host", "HostView.swift"), "a") as handle:
+        handle.write("// changed in the checkout\n")
+"""
+
+BUILDER = COMMON + r"""
+import plistlib, re
+ONCE = {"-project": PROJECT, "-scheme": "S6Host", "-configuration": "Release",
+        "-destination": "generic/platform=macOS", "-derivedDataPath": DERIVED, "-jobs": "3"}
+STAMP = r"20[0-9]{12}"
+MODES = {"compile-only": {"CURRENT_PROJECT_VERSION": STAMP, "ARCHS": "arm64", "CODE_SIGNING_ALLOWED": "NO"},
+         "signed": {"CURRENT_PROJECT_VERSION": STAMP, "ARCHS": "arm64", "SIGHT_SIGN": "YES",
+                    "CODE_SIGN_INJECT_BASE_ENTITLEMENTS": "NO"}}
+seen, settings, actions = {}, {}, []
+rest = list(arguments)
+while rest:
+    word = rest.pop(0)
+    if word in ONCE:
+        if word in seen or not rest or rest[0] != ONCE[word]:
+            refuse(word + " a second time, or not the value the build gives it")
+        seen[word] = rest.pop(0)
+    elif word in ("build", "-showBuildSettings", "-json"):
+        actions.append(word)
+    elif re.fullmatch(r"[A-Z_]+=.*", word) and word.split("=", 1)[0] not in settings:
+        settings[word.split("=", 1)[0]] = word.split("=", 1)[1]
+    else:
+        refuse("an argument the build never gives")
+if set(seen) != set(ONCE):
+    refuse("an option is missing")
+if actions not in (["build"], ["-showBuildSettings", "-json"]):
+    refuse("not one of the two actions")
+wanted = MODES[CASE["mode"]]
+if set(settings) != set(wanted) or any(not re.fullmatch(wanted[key], settings[key]) for key in wanted):
+    refuse("settings beyond the fixed set, or with other values")
+if actions != ["build"]:
+    if CASE["mode"] != "signed":
+        refuse("asks for the settings of a build with signing off")
+    if "says" in CASE:
+        print(CASE["says"])
+        sys.exit(0)
+    print(json.dumps([{"action": "build", "target": target, "buildSettings": values}
+                      for target, values in CASE["settings"].items()]))
+    sys.exit(0)
+if not os.path.isfile(os.path.join(PROJECT, "project.pbxproj")):
+    refuse("no project")
+with open(os.path.join(COPY, ".build", "s6", "generated", "BuildValues.swift"), "rb") as handle:
+    values = handle.read()
+with open(os.path.join(BASE, "built-values"), "wb") as handle:
+    handle.write(values)
+with open(os.path.join(SPIKE, "Host", "HostView.swift"), "rb") as handle:
+    record(host=b"changed in the checkout" in handle.read())
+if CASE.get("prints"):
+    print(CASE["prints"])
+if CASE.get("build ends with"):
+    sys.exit(CASE["build ends with"])
+if CASE.get("edits the copy"):
+    with open(os.path.join(COPY, CASE["edits the copy"]), "a", encoding="utf-8") as handle:
+        handle.write(" ")
+for relative, bundle in CASE["bundles"].items():
+    folder = os.path.join(DERIVED, "Build", "Products", "Release", relative, "Contents")
+    os.makedirs(os.path.join(folder, "MacOS"))
+    values = {key: settings["CURRENT_PROJECT_VERSION"] if value == "@STAMP" else value
+              for key, value in bundle["info"].items() if value is not None}
+    with open(os.path.join(folder, "Info.plist"), "wb") as handle:
+        plistlib.dump(values, handle)
+    with open(os.path.join(folder, "signature.json"), "w", encoding="utf-8") as handle:
+        handle.write(json.dumps(bundle["signature"]))
+    for name in bundle["files"]:
+        open(os.path.join(folder, name), "wb").close()
+print("** BUILD SUCCEEDED **")
+"""
+
+TESTS = COMMON + r"""
+if arguments != ["test", "-j", "3", "--package-path", SPIKE, "--scratch-path", os.path.join(WORK, "packages")]:
+    refuse("not a call the build makes")
+print(CASE.get("tests say", "Test run with 4 tests in 2 suites passed."))
+"""
+
+SIGNATURE = COMMON + r"""
+import plistlib
+bundle = arguments[-1]
+if arguments == ["--verify", "--deep", "--strict", bundle]:
+    sys.exit(0 if CASE["verifies"] else 1)
+with open(os.path.join(bundle, "Contents", "signature.json"), encoding="utf-8") as handle:
+    signature = json.loads(handle.read())
+if arguments == ["-d", "--verbose=4", bundle]:
+    sys.stderr.write("Executable=/made/up\nIdentifier={}\nFormat=app bundle with Mach-O thin (arm64)\n"
+                     "CodeDirectory v=20500 size=468 flags={} hashes=4+7 location=embedded\nTeamIdentifier={}\n"
+                     .format(signature["identifier"], signature["flags"], signature["team"] or "not set"))
+elif arguments == ["-d", "--entitlements", "-", "--xml", bundle]:
+    if signature["entitlements"]:
+        sys.stdout.buffer.write(plistlib.dumps(signature["entitlements"]))
+else:
+    refuse("not a call the build makes")
+"""
+
+PACKER = COMMON + r"""
+app = os.path.join(DERIVED, "Build", "Products", "Release", CASE["name"] + ".app")
+out = os.path.join(REPOSITORY, ".build", "s6", "out")
+if arguments[:-1] != ["-c", "-k", "--keepParent", app] or os.path.dirname(arguments[-1]) != out:
+    refuse("not a call the build makes")
+with open(arguments[-1], "wb") as handle:
+    handle.write(b"made-up archive")
+"""
+
+# The check's last lines, which run its self-test and give its answer: a stand-in takes their place in the copy.
+CHECK_END = """if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+"""
+
+# The made-up project, whose files the copy's check pins.
+PROJECT_FILES = {"project.pbxproj": "// made up\n", "project.xcworkspace/contents.xcworkspacedata": "<made-up/>\n",
+                 "xcshareddata/xcschemes/S6Host.xcscheme": "<made-up/>\n"}
+
+HOST_ENTITLEMENTS = {key: True for key in (
+    "com.apple.developer.system-extension.install", "com.apple.security.device.camera",
+    "com.apple.security.device.audio-input", "com.apple.security.automation.apple-events",
+    "com.apple.security.personal-information.addressbook", "com.apple.security.personal-information.calendars",
+    "com.apple.security.personal-information.photos-library")}
+CLIENT_ENTITLEMENT = "com.apple.developer.endpoint-security.client"
+DEBUGGABLE = "com.apple.security.get-task-allow"
+HOST_APP = NAME + ".app"
+CLIENT_BUNDLE = HOST_APP + "/Contents/Library/SystemExtensions/" + CLIENT_ID + ".systemextension"
+LAB_BUNDLE = HOST_APP + "/Contents/Helpers/S6 Lab.app"
+RUNTIME, AD_HOC = "0x10000(runtime)", "0x20002(adhoc,linker-signed)"
+
+
+def usual(mode):
+    """What a case asks of the stand-ins when nothing goes wrong."""
+    signed = mode == "signed"
+
+    def signature(identifier, entitlements, added):
+        if not signed:
+            return {"identifier": "made-up", "team": None, "flags": AD_HOC, "entitlements": {}}
+        extra = {"com.apple.application-identifier": TEAM + "." + identifier,
+                 "com.apple.developer.team-identifier": TEAM} if added else {}
+        return {"identifier": identifier, "team": TEAM, "flags": RUNTIME, "entitlements": dict(entitlements, **extra)}
+
+    profile = ["embedded.provisionprofile"] if signed else []
+
+    def settings(name, entitlements):
+        return {"DEVELOPMENT_TEAM": TEAM, "CODE_SIGN_IDENTITY": IDENTITY, "PROVISIONING_PROFILE_SPECIFIER": name,
+                "CODE_SIGN_ENTITLEMENTS": entitlements}
+
+    return {
+        "mode": mode, "noise": NOISE, "name": NAME, "project": dict(PROJECT_FILES), "verifies": True,
+        "settings": {"S6Host": settings(APP_PROFILE, "Config/Host.entitlements"),
+                     "S6Client": settings(ES_PROFILE, "Config/Client.entitlements"),
+                     "S6Lab": {"DEVELOPMENT_TEAM": TEAM, "CODE_SIGN_IDENTITY": IDENTITY}},
+        "bundles": {
+            HOST_APP: {"info": {BUILD.IDENTIFIER_KEY: PREFIX, BUILD.NAME_KEY: NAME, BUILD.VERSION_KEY: "@STAMP"},
+                       "signature": signature(PREFIX, HOST_ENTITLEMENTS, True), "files": profile},
+            CLIENT_BUNDLE: {"info": {BUILD.IDENTIFIER_KEY: CLIENT_ID, BUILD.VERSION_KEY: "@STAMP",
+                                     BUILD.DISPLAY_NAME_KEY: NAME + " (S6 spike)",
+                                     "NSSystemExtensionUsageDescription": "made up"},
+                            "signature": signature(CLIENT_ID, {CLIENT_ENTITLEMENT: True}, True), "files": profile},
+            LAB_BUNDLE: {"info": {BUILD.IDENTIFIER_KEY: LAB_ID, BUILD.VERSION_KEY: "@STAMP"},
+                         "signature": signature(LAB_ID, {}, False), "files": ["MacOS/s6-lab"]},
+        },
+    }
+
+
+def changed(case, where, value):
+    """The case with one value changed: `where` is the path of keys to it."""
+    inner = case
+    for key in where[:-1]:
+        inner = inner[key]
+    if value is GONE:
+        del inner[where[-1]]
+    else:
+        inner[where[-1]] = value
+    return case
+
+
+GONE = object()
+
+
+def write(path, text, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.write(text if isinstance(text, bytes) else text.encode("utf-8"))
+    os.chmod(path, mode)
+
+
+def read(path):
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+class Sandbox:
+    """A folder with a copy of the repository's part that the build reads, the stand-ins, and what they record."""
+
+    def __init__(self, base, case, local=LOCAL, spec=SPEC, without=()):
+        self.base = os.path.realpath(base)
+        self.root = os.path.join(self.base, "repository")
+        self.spike = os.path.join(self.root, SPIKE)
+        self.own = os.path.join(self.root, ".build", "s6")
+        self.script = os.path.join(self.spike, "build")
+        shutil.copytree(HERE, self.spike, ignore=shutil.ignore_patterns(".build", "DerivedData", "S6ES.xcodeproj"))
+        for place in ("Scripts/check", "Config/Signing.xcconfig"):
+            os.makedirs(os.path.dirname(os.path.join(self.root, place)), exist_ok=True)
+            shutil.copy(os.path.join(ROOT, place), os.path.join(self.root, place))
+        write(os.path.join(self.root, "Scripts/fixtures/notify-only/made-up"), "made up\n")
+        write(os.path.join(self.root, "project.yml"), spec)
+        for place, text in (local or {}).items():
+            write(os.path.join(self.root, place), text)
+        check = read(os.path.join(ROOT, "Scripts/check-notify-only")).decode("utf-8")
+        if check.count(CHECK_END) != 1 or not check.endswith(CHECK_END):
+            raise ValueError("the check no longer ends as this test expects")
+        pins = {name: hashlib.sha256(text.encode("utf-8")).hexdigest() for name, text in PROJECT_FILES.items()}
+        stub = os.path.join(self.base, "check-stand-in")
+        write(stub, self.stand_in("check"))
+        write(os.path.join(self.root, "Scripts/check-notify-only"), check[:-len(CHECK_END)]
+              + "GENERATED = {!r}\n{}if __name__ == \"__main__\":\n    exec(open({!r}).read())\n".format(
+                  pins, case.pop("check adds", ""), stub), 0o755)
+        write(os.path.join(self.spike, "prove-guard"), self.stand_in("proof"), 0o755)
+        self.bin = os.path.join(self.base, "bin")
+        os.makedirs(self.bin)
+        for role, body in (("generator", GENERATOR), ("builder", BUILDER), ("tests", TESTS), ("signature", SIGNATURE),
+                           ("packer", PACKER)):
+            if role not in without:
+                write(os.path.join(self.bin, TOOLS[role]), self.stand_in(role, body), 0o755)
+        write(os.path.join(self.base, "case.json"), json.dumps(case))
+        self.home = os.path.join(self.base, "home")
+        os.makedirs(self.home)
+
+    def stand_in(self, role, body=COMMON):
+        text = body.replace("@BASE@", repr(self.base)).replace("@ROLE@", repr(role))
+        # A stand-in that stays does so for longer than any wait, so that one left running cannot pass for one ended.
+        text = text.replace("@STAY@", str(2 * LIMIT)).replace("@CANARY@", CANARY)
+        return "#!{} -I\n".format(sys.executable) + text
+
+    def environment(self):
+        # Variables Xcode or a compiler would act on, none of which may reach a tool.
+        return {"PATH": self.bin, "HOME": self.home, "USER": "made-up", "TMPDIR": self.base,
+                "XCODE_XCCONFIG_FILE": "/made/up.xcconfig", "SWIFT_EXEC": "/made/up", "OTHER_LDFLAGS": "-lmade-up",
+                "SIGHT_SIGN": "YES", "PYTHONPATH": self.base}
+
+    def command(self, arguments, script=None):
+        return [sys.executable, "-I", script or self.script] + list(arguments)
+
+    def run(self, arguments, script=None):
+        result = subprocess.run(self.command(arguments, script), env=self.environment(), cwd=self.base,
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=LIMIT)
+        return result.returncode, (result.stdout + result.stderr).decode("utf-8", errors="replace")
+
+    def calls(self):
+        try:
+            return [json.loads(line) for line in read(os.path.join(self.base, "calls")).splitlines()]
+        except FileNotFoundError:
+            return []
+
+    def logs(self):
+        folder = os.path.join(self.own, "logs")
+        return [os.path.join(folder, name) for name in sorted(os.listdir(folder))] if os.path.isdir(folder) else []
+
+    def out(self):
+        folder = os.path.join(self.own, "out")
+        return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+
+
+# MARK: The cases
+
+CASES = []
+
+
+def case(name, mode, status, *, has=(), changes=(), setup=None, judge=None, script=None, never=(), local=LOCAL,
+         spec=SPEC, without=(), arguments=None, **asks):
+    """One run of the build script. `changes` are (path of keys, value) to what the stand-ins are asked, `asks` more of
+    them; `setup` changes the sandbox first; `has` must be printed; `never` are the parts that must not be called;
+    `judge` gives further problems."""
+
+    def run_it():
+        asked = usual(mode)
+        for where, value in changes:
+            changed(asked, where, value)
+        asked.update({key.replace("_", " "): value for key, value in asks.items()})
+        with tempfile.TemporaryDirectory(prefix="s6-test-build-") as folder:
+            sandbox = Sandbox(folder, asked, local=local, spec=spec, without=without)
+            if setup:
+                setup(sandbox)
+            given = arguments if arguments is not None else (["--compile-only"] if mode == "compile-only" else [])
+            ended, output = sandbox.run(given, script(sandbox) if script else None)
+            problems = usual_problems(sandbox, output)
+            if ended != status:
+                problems.append("ended with {}, not {}".format(ended, status))
+            problems.extend("did not print {!r}".format(text) for text in has if text not in output)
+            called = {call["role"] for call in sandbox.calls()}
+            problems.extend("called the {}".format(role) for role in never if role in called)
+            if judge:
+                problems.extend(judge(sandbox, output))
+            if problems:
+                problems.append("it printed: " + output.replace("\n", " | "))
+            return problems
+
+    CASES.append((name, run_it))
+
+
+def usual_problems(sandbox, output):
+    """What must hold of every run, whatever it was asked: nothing a tool said is printed, no path of this Mac is, the
+    log holds no name, every call was one the build may make, each tool had no input, no terminal and a session of its
+    own, and no working copy is left."""
+    problems = ["printed {!r}".format(text) for text in [CANARY, sandbox.base, "Traceback"] + SENSITIVE
+                if text in output]
+    for path in sandbox.logs():
+        text = read(path).decode("utf-8")
+        problems.extend("the log holds {!r}".format(name) for name in SENSITIVE + [sandbox.base] if name in text)
+        if stat.S_IMODE(os.stat(path).st_mode) != 0o600:
+            problems.append("the log can be read by others")
+    for folder in (sandbox.own, os.path.join(sandbox.own, "logs"), os.path.join(sandbox.own, "out")):
+        if os.path.isdir(folder) and not os.path.islink(folder) and stat.S_IMODE(os.stat(folder).st_mode) != 0o700:
+            problems.append("a folder of the script's own can be read by others")
+    for call in sandbox.calls():
+        if "refused" in call:
+            problems.append("a stand-in refused a call: " + call["refused"])
+        if not call["input"] or not call["session"] or call["terminal"] != "none":
+            problems.append("the {} had an input, a terminal or the script's session".format(call["role"]))
+        if set(call["variables"]) - TOOL_VARIABLES:
+            problems.append("the {} was given {}".format(call["role"], sorted(set(call["variables"]) - TOOL_VARIABLES)))
+        if call["folder"] != os.path.join(sandbox.own, "work", "repository") or call["work"] != "0o700":
+            problems.append("the {} did not run in the private copy".format(call["role"]))
+    if os.path.lexists(os.path.join(sandbox.own, "work")) and not getattr(sandbox, "keeps_work", False):
+        problems.append("the working copy is left")
+    return problems
+
+
+ORDER = ["check", "proof", "tests", "generator", "generator"]
+TEMPLATE = read(os.path.join(HERE, "Client", "Core", "BuildValues.swift"))
+
+
+def roles(sandbox):
+    return [call["role"] for call in sandbox.calls() if "host" not in call]
+
+
+def good_compile_only(sandbox, output):
+    problems = []
+    if roles(sandbox) != ORDER + ["builder"] + ["signature"] * 6:
+        problems.append("called {}".format(roles(sandbox)))
+    if read(os.path.join(sandbox.base, "built-values")) != TEMPLATE:
+        problems.append("the client's values are not the pinned file's bytes")
+    if any(call["local"] for call in sandbox.calls()):
+        problems.append("a local signing file was copied")
+    if output.count(": yes\n") != 10 or ": no\n" in output or sandbox.out():
+        problems.append("not ten yes lines, or something was packed")
+    if CANARY not in read(sandbox.logs()[-1]).decode("utf-8"):
+        problems.append("the log does not hold what the tools said")
+    return problems
+
+
+def good_signed(sandbox, output):
+    problems = []
+    if roles(sandbox) != ORDER + ["builder", "builder"] + ["signature"] * 7 + ["packer"]:
+        problems.append("called {}".format(roles(sandbox)))
+    built = [call for call in sandbox.calls() if call["role"] == "builder"][-1]
+    stamp = next(word.split("=", 1)[1] for word in built["arguments"] if word.startswith("CURRENT_PROJECT_VERSION="))
+    values = read(os.path.join(sandbox.base, "built-values")).decode("utf-8").split("\n")
+    old = TEMPLATE.decode("utf-8").split("\n")
+    lines = [new for was, new in zip(old, values) if was != new]
+    expected = [
+        '    static let ownIdentity: OwnIdentity? = OwnIdentity(hostBundleID: Array("{}".utf8), labSigningID: '
+        'Array("{}".utf8), team: Array("{}".utf8))'.format(PREFIX, LAB_ID, TEAM),
+        '    static let clientIdentifier: [UInt8]? = Array("{}".utf8)'.format(CLIENT_ID),
+        "    static let buildStamp: UInt64 = " + stamp,
+    ]
+    if len(old) != len(values) or lines != expected:
+        problems.append("the client's values are not this build's on the three lines alone")
+    if built["local"] != {"Signing.local.xcconfig": "0o600", "S6Signing.local.xcconfig": "0o600"}:
+        problems.append("the local signing files were not copied, readable by their owner alone")
+    if output.count(": yes\n") != 17 or ": no\n" in output:
+        problems.append("not seventeen yes lines")
+    name = "s6-host-{}.zip".format(stamp)
+    if sandbox.out() != ["SHA256SUMS", name]:
+        return problems + ["packed {}".format(sandbox.out())]
+    sums = read(os.path.join(sandbox.own, "out", "SHA256SUMS")).decode("ascii")
+    if sums != "{}  {}\n".format(hashlib.sha256(b"made-up archive").hexdigest(), name):
+        problems.append("SHA256SUMS is not the archive's")
+    if any(stat.S_IMODE(os.stat(os.path.join(sandbox.own, "out", name)).st_mode) != 0o600 for name in sandbox.out()):
+        problems.append("what was packed can be read by others")
+    return problems
+
+
+LATER = ("generator", "builder", "signature", "packer")
+ANY_TOOL = ("check", "proof", "tests") + LATER
+
+
+def linked(place):
+    """A setup that moves what stands at a place out of the repository and puts a link to it there."""
+
+    def set_up(sandbox):
+        path = os.path.join(sandbox.root, place)
+        away = os.path.join(sandbox.base, "away")
+        if os.path.lexists(path):
+            os.rename(path, away)
+        else:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            os.makedirs(away)
+        if os.path.isdir(sandbox.own):
+            for folder in [sandbox.own] + [os.path.join(sandbox.own, name) for name in os.listdir(sandbox.own)]:
+                os.chmod(folder, 0o700)
+        os.symlink(away, path)
+        sandbox.keeps_work = place.endswith("/work")
+
+    return set_up
+
+
+def main_cases():
+    case("compile-only builds with signing off, from the copy", "compile-only", 0, judge=good_compile_only,
+         has=["Compile-only: signed by no team", "Built with no warnings."])
+    case("a signed build is checked, packed and summed", "signed", 0, judge=good_signed,
+         has=["Packed for the test Mac: .build/s6/out/s6-host-20"])
+    case("compile-only needs no local signing file", "compile-only", 0, local=None, judge=good_compile_only)
+    case("compile-only does not read a local signing file, whatever it holds", "compile-only", 0,
+         local={SIGNING_FILE: "OTHER_LDFLAGS = " + CANARY + "\n", ES_SIGNING_FILE: b"\xff\xfe"},
+         judge=good_compile_only)
+    for arguments in (["--signed"], ["--compile-only", "--compile-only"], ["--planted"], ["-h"], [""]):
+        case("a usage error: {}".format(arguments), "compile-only", 2, arguments=arguments, has=["usage: "],
+             never=ANY_TOOL, judge=lambda sandbox, _: ["made a folder"] if os.path.lexists(sandbox.own) else [])
+
+    # Places: nothing is read or written through a link, and nothing runs.
+    for place in (SPIKE, "Scripts/spikes", "Scripts/check-notify-only", SPIKE + "/build", SPIKE + "/prove-guard",
+                  SPIKE + "/build-values",
+                  "Scripts/fixtures/notify-only", "Scripts/check", "project.yml", "Config", "Config/Signing.xcconfig",
+                  SIGNING_FILE, ES_SIGNING_FILE, ".build", ".build/s6", ".build/s6/work", ".build/s6/logs",
+                  ".build/s6/out", ".build/s6/lock", ".build/s6/out/SHA256SUMS"):
+        case("a link at {} is refused".format(place), "signed", 1, setup=linked(place), never=ANY_TOOL,
+             has=["is a symbolic link, or is reached through one"])
+
+    def beside(sandbox):
+        os.symlink(sandbox.root, os.path.join(sandbox.base, "linked"))
+
+    case("a repository reached through a link is refused", "compile-only", 1, setup=beside, never=ANY_TOOL,
+         script=lambda sandbox: os.path.join(sandbox.base, "linked", SPIKE, "build"),
+         has=["the repository is reached through a symbolic link"])
+
+    def elsewhere(sandbox):
+        os.makedirs(os.path.join(sandbox.base, "a/b/c"))
+        os.symlink(sandbox.script, os.path.join(sandbox.base, "a/b/c/build"))
+
+    case("a link to the script from elsewhere is refused", "compile-only", 1, setup=elsewhere, never=ANY_TOOL,
+         script=lambda sandbox: os.path.join(sandbox.base, "a/b/c/build"),
+         has=["the script is not where it says it is"])
+    case("a link inside the spike is refused", "compile-only", 1, never=ANY_TOOL,
+         setup=lambda sandbox: os.symlink("/dev/null", os.path.join(sandbox.spike, "Shared", "Link.swift")),
+         has=["hold a symbolic link"])
+    case("a link among the check's fixtures is refused", "compile-only", 1, never=ANY_TOOL,
+         setup=lambda sandbox: os.symlink("/", os.path.join(sandbox.root, "Scripts/fixtures/notify-only/link")),
+         has=["hold a symbolic link"])
+    case("a pipe inside the spike stops the script, and does not hang it", "compile-only", 1, never=ANY_TOOL,
+         setup=lambda sandbox: os.mkfifo(os.path.join(sandbox.spike, "Shared", "Pipe.swift")),
+         has=["a file could not be read or written"])
+
+    # The copy: what an earlier run left is gone before anything is generated, and a change to the checkout while the
+    # build runs reaches nothing that is built.
+    def left_over(sandbox):
+        for place in (".build/s6/work/repository/" + SPIKE, SPIKE):
+            write(os.path.join(sandbox.root, place, "S6ES.xcodeproj/xcuserdata/made-up.xcscheme"), "left over\n")
+        write(os.path.join(sandbox.own, "work/repository", SPIKE, "Shared/Left.swift"), "left over\n")
+        os.symlink(sandbox.home, os.path.join(sandbox.own, "work/link"))
+        write(os.path.join(sandbox.home, "kept"), "kept\n")
+
+    def nothing_left(sandbox, output):
+        problems = good_compile_only(sandbox, output)
+        if any(call["stale"] for call in sandbox.calls() if call["role"] in ("check", "proof", "tests", "generator")):
+            problems.append("a generated project stood before the generator ran")
+        if not os.path.isfile(os.path.join(sandbox.home, "kept")):
+            problems.append("a link in the old working copy was followed when it was removed")
+        return problems
+
+    case("a project and a copy left from an earlier run are removed first", "compile-only", 0, setup=left_over,
+         judge=nothing_left)
+    case("a change to the checkout while the build runs does not reach it", "compile-only", 0,
+         edits_the_checkout=True, judge=lambda sandbox, output: good_compile_only(sandbox, output) + [
+             "the build read the checkout" for call in sandbox.calls() if call.get("host")])
+    for place in (SPIKE + "/Client/System/main.swift", SPIKE + "/S6ES.xcodeproj/project.pbxproj",
+                  ".build/s6/generated/BuildValues.swift", SPIKE + "/build"):
+        case("a change to {} in the copy while it builds fails the build".format(place), "signed", 1,
+             edits_the_copy=place, has=["the copy changed while it was being built"], never=("signature", "packer"))
+
+    def held(sandbox):
+        os.makedirs(sandbox.own, mode=0o700)
+        write(os.path.join(sandbox.own, "work/kept"), "another run's\n")
+        sandbox.lock = open(os.path.join(sandbox.own, "lock"), "w")
+        fcntl.flock(sandbox.lock, fcntl.LOCK_EX)
+        sandbox.keeps_work = True
+
+    def left_alone(sandbox, _):
+        sandbox.lock.close()
+        return [] if os.path.isfile(os.path.join(sandbox.own, "work/kept")) else ["another run's copy was removed"]
+
+    case("a second run is refused while one lasts, and leaves its copy alone", "compile-only", 1, setup=held,
+         judge=left_alone, has=["another build of this spike is running"], never=ANY_TOOL)
+
+    # Each step stops everything after it.
+    for part, words, after in (
+            ("check", "Scripts/check-notify-only refuses the spike", ("proof", "tests") + LATER),
+            ("proof", "prove-guard does not hold", ("tests",) + LATER),
+            ("tests", "the spike's tests failed or warned", LATER),
+            ("generator", "XcodeGen is not the version", ("builder", "signature", "packer")),
+            ("packer", "ditto could not pack the app", ())):
+        case("the {} failing stops the script".format(part), "signed", 1, fails=part, has=["FAILED: " + words],
+             never=after)
+    case("tests that warn stop the script", "compile-only", 1, tests_say="Made.swift:1:1: warning: made up",
+         has=["the spike's tests failed or warned"], never=LATER)
+    for role in TOOLS:
+        case("a missing tool ({}) is named, and nothing else".format(role), "signed", 1, without=(role,),
+             has=["FAILED: {} could not be run".format(TOOLS[role])])
+
+    # The project.
+    case("a project that cannot be generated stops the script", "compile-only", 1, generates_nothing=True,
+         has=["FAILED: xcodegen failed"], never=("builder",))
+    case("another version of XcodeGen is refused", "compile-only", 1, version="Version: 2.50.0",
+         has=["XcodeGen is not the version"], never=("builder",))
+    case("a generated project with other bytes is refused", "compile-only", 1, never=("builder",),
+         changes=[(("project", "project.pbxproj"), "// something else\n")],
+         has=["the generated project is not the one"])
+    case("a generated project with one file more is refused", "compile-only", 1, never=("builder",),
+         changes=[(("project", "xcuserdata/made-up.xcscheme"), "x")], has=["the generated project is not the one"])
+    case("a generated project with a file missing is refused", "compile-only", 1, never=("builder",),
+         changes=[(("project", "project.pbxproj"), GONE)], has=["the generated project is not the one"])
+    for what, spec in (("without the product's name", SPEC.replace("SIGHT_PRODUCT_NAME", "OTHER")),
+                       ("that sets the prefix twice", SPEC + "    SIGHT_BUNDLE_ID_PREFIX: org.example.other\n"),
+                       ("whose prefix holds a quote", SPEC.replace(PREFIX, 'org.example"; x'))):
+        case("a project.yml {} is refused".format(what), "compile-only", 1, spec=spec, never=LATER,
+             has=["project.yml does not set the product's name"])
+
+    # The local signing files, in a signed build.
+    for what, local, words in (
+            ("no signing file", {ES_SIGNING_FILE: LOCAL[ES_SIGNING_FILE]}, SIGNING_FILE + " is not there"),
+            ("no file for the client's profile", {SIGNING_FILE: LOCAL[SIGNING_FILE]},
+             ES_SIGNING_FILE + " is not there"),
+            ("a linker flag", dict(LOCAL, **{SIGNING_FILE: LOCAL[SIGNING_FILE] + "OTHER_LDFLAGS = " + CANARY + "\n"}),
+             "sets OTHER_LDFLAGS (line 6)"),
+            ("a key of the other file", dict(LOCAL, **{ES_SIGNING_FILE: LOCAL[SIGNING_FILE]}),
+             ES_SIGNING_FILE + " sets SIGHT_LOCAL" + "_TEAM (line 2)"),
+            ("a placeholder left in it", dict(LOCAL, **{ES_SIGNING_FILE: "SIGHT_ES_PROFILE = <the name>\n"}),
+             "gives no value for SIGHT_ES_PROFILE"),
+            ("a team of another shape", dict(LOCAL, **{SIGNING_FILE: LOCAL[SIGNING_FILE].replace(TEAM, "made-up")}),
+             "that is not ten upper-case letters or digits")):
+        case("signing refuses {}".format(what), "signed", 1, local=local, has=["FAILED: ", words], never=ANY_TOOL)
+
+    def pipe(sandbox):
+        os.remove(os.path.join(sandbox.root, SIGNING_FILE))
+        os.mkfifo(os.path.join(sandbox.root, SIGNING_FILE))
+
+    case("signing refuses a pipe in place of the signing file, and does not hang", "signed", 1, setup=pipe,
+         has=[SIGNING_FILE + " is not an ordinary file"], never=ANY_TOOL)
+    # The copy's check is a stand-in here, so only the script's own comparison with the pin can refuse this.
+    case("another file in place of the client's empty values is refused", "compile-only", 1, never=("builder",),
+         setup=lambda sandbox: write(os.path.join(sandbox.spike, "Client/Core/BuildValues.swift"), TEMPLATE + b"\n"),
+         has=["the client's build values are not the pinned file's"])
+
+    # What Xcode resolves, in a signed build.
+    for what, changes, words in (
+            ("another team for one target", [(("settings", "S6Lab", "DEVELOPMENT_TEAM"), OTHER_TEAM)],
+             "the build's team is not the one"),
+            ("no certificate", [(("settings", "S6Client", "CODE_SIGN_IDENTITY"), "-")], "no certificate to sign with"),
+            ("another profile for the client",
+             [(("settings", "S6Client", "PROVISIONING_PROFILE_SPECIFIER"), APP_PROFILE)], "the profile of S6Client"),
+            ("no profile for the host", [(("settings", "S6Host", "PROVISIONING_PROFILE_SPECIFIER"), GONE)],
+             "the profile of S6Host"),
+            ("a profile for the lab tool", [(("settings", "S6Lab", "PROVISIONING_PROFILE_SPECIFIER"), APP_PROFILE)],
+             "the profile of S6Lab"),
+            ("another entitlements file", [(("settings", "S6Client", "CODE_SIGN_ENTITLEMENTS"), "/made/up")],
+             "the entitlements file of S6Client"),
+            ("a target missing", [(("settings", "S6Lab"), GONE)], "could not report the signing settings")):
+        case("signing refuses {}".format(what), "signed", 1, changes=changes, has=["FAILED: ", words],
+             judge=lambda sandbox, _: ["it built"] if roles(sandbox).count("builder") != 1 else [])
+    for says in ("not a list", "[1, 2]", '[{"target": "S6Host"}]'):
+        case("signing refuses settings that cannot be read: {}".format(says), "signed", 1, says=says,
+             has=["could not report the signing settings"])
+
+    # The build.
+    case("a build that fails prints one sentence and the log's place", "compile-only", 1, prints=NOISE,
+         build_ends_with=65,
+         has=["FAILED: the build failed", "(details, private, never paste them: .build/s6/logs/build-compile-only-20"],
+         never=("signature",))
+    case("a build with a warning fails", "compile-only", 1, prints="Made.swift:1:1: warning: made up",
+         has=["the build has warnings"], never=("signature",))
+    case("a build that makes no app fails", "compile-only", 1, changes=[(("bundles",), {})],
+         has=["the build made no app"], never=("signature",))
+    case("an error of the script's own prints one sentence", "compile-only", 1,
+         check_adds="def generated_findings(project):\n    raise RuntimeError(project)\n",
+         has=["the script stopped on an error of its own"], judge=lambda sandbox, _: [] if b"Traceback" in read(
+             sandbox.logs()[-1]) else ["the log does not hold the error"])
+
+    # The yes and no lines: each no stands alone, fails the build, and packs nothing.
+    host, client, lab = (("bundles", bundle) for bundle in (HOST_APP, CLIENT_BUNDLE, LAB_BUNDLE))
+    second = usual("signed")["bundles"][LAB_BUNDLE]
+    for mode, where, value, line in (
+            ("compile-only", host + ("info", BUILD.IDENTIFIER_KEY), "org.example.other",
+             "The host's bundle identifier is the product's prefix"),
+            ("compile-only", host + ("info", BUILD.NAME_KEY), "Other", "The host is named for the product"),
+            ("compile-only", ("bundles", CLIENT_BUNDLE.replace(CLIENT_ID, PREFIX + ".other")), second,
+             "One system extension is embedded in Contents/Library/SystemExtensions, named for its identifier"),
+            ("compile-only", client + ("info", BUILD.IDENTIFIER_KEY), PREFIX + ".other",
+             "The client's identifier is the prefix and .endpointsecurity"),
+            ("compile-only", client + ("info", BUILD.DISPLAY_NAME_KEY), NAME,
+             "The client's display name is the product's and says it is the S6 spike"),
+            ("compile-only", client + ("info", "NSSystemExtensionUsageDescription"), None,
+             "The client explains itself to System Settings"),
+            ("compile-only", lab + ("info", BUILD.IDENTIFIER_KEY), PREFIX + ".other",
+             "The lab tool, alone, is in Contents/Helpers, with the identifier the client is told"),
+            ("compile-only", lab + ("files",), [],
+             "The lab tool, alone, is in Contents/Helpers, with the identifier the client is told"),
+            ("compile-only", ("bundles", LAB_BUNDLE.replace("S6 Lab", "Other")), second,
+             "The lab tool, alone, is in Contents/Helpers, with the identifier the client is told"),
+            ("compile-only", client + ("info", "NSEndpointSecurityRebootRequired"), True,
+             "No Info.plist holds a key of Endpoint Security's own (early boot, a restart, a Mach service)"),
+            ("compile-only", lab + ("info", BUILD.VERSION_KEY), "1", "All three carry this build's version"),
+            ("compile-only", client + ("signature", "team"), TEAM,
+             "None of the three has a team, an entitlement or a profile"),
+            ("compile-only", client + ("signature", "entitlements"), {CLIENT_ENTITLEMENT: True},
+             "None of the three has a team, an entitlement or a profile"),
+            ("compile-only", host + ("files",), ["embedded.provisionprofile"],
+             "None of the three has a team, an entitlement or a profile"),
+            ("signed", ("verifies",), False, "The signatures verify"),
+            ("signed", lab + ("signature", "team"), OTHER_TEAM, "All three are signed with the local settings' team"),
+            ("signed", client + ("signature", "team"), None, "All three are signed with the local settings' team"),
+            ("signed", lab + ("signature", "identifier"), "s6-lab", "Each is signed under its own bundle identifier"),
+            ("signed", client + ("signature", "flags"), "0x0(none)", "All three have the hardened runtime"),
+            ("signed", client + ("files",), [], "The host and the client carry a profile, and the lab tool none"),
+            ("signed", lab + ("files",), ["MacOS/s6-lab", "embedded.provisionprofile"],
+             "The host and the client carry a profile, and the lab tool none"),
+            ("signed", client + ("signature", "entitlements", DEBUGGABLE), True,
+             "The client holds the Endpoint Security entitlement and no other (but the identifiers signing adds)"),
+            ("signed", client + ("signature", "entitlements", CLIENT_ENTITLEMENT), GONE,
+             "The client holds the Endpoint Security entitlement and no other (but the identifiers signing adds)"),
+            ("signed", client + ("signature", "entitlements", "com.apple.application-identifier"), TEAM + ".other",
+             "The client holds the Endpoint Security entitlement and no other (but the identifiers signing adds)"),
+            ("signed", host + ("signature", "entitlements", CLIENT_ENTITLEMENT), True,
+             "The host holds the entitlement to install a system extension and the six for its prompts, and no other "
+             "(but the identifiers signing adds)"),
+            ("signed", host + ("signature", "entitlements", "com.apple.security.device.camera"), False,
+             "The host holds the entitlement to install a system extension and the six for its prompts, and no other "
+             "(but the identifiers signing adds)"),
+            ("signed", lab + ("signature", "entitlements", DEBUGGABLE), True,
+             "The lab tool holds no entitlement (but the identifiers signing adds)")):
+        case("no: {} [{}]".format(line, where[-1]), mode, 1, changes=[(where, value)], never=("packer",),
+             has=["\n{}: no\n".format(line), "the built app is not what it must be"],
+             judge=lambda sandbox, output: ["more than one no" for _ in range(output.count(": no\n") - 1)]
+             + (["something was packed"] if sandbox.out() else []))
+
+
+# MARK: What the cases rest on
+
+def test_local_files():
+    """The reading of a local signing file, line by line: what passes, and what is refused, by its key and its line."""
+    problems = []
+    keys = ("SIGHT_APP_PROFILE", "SIGHT_LOCAL_IDENTITY")
+    for text, wanted in (
+            ("SIGHT_APP_PROFILE = a b // c\n", {"SIGHT_APP_PROFILE": "a b"}),
+            ("  // OTHER = 1\n\n\tSIGHT_APP_PROFILE=x\r\nSIGHT_LOCAL_IDENTITY =\n",
+             {"SIGHT_APP_PROFILE": "x", "SIGHT_LOCAL_IDENTITY": ""})):
+        if BUILD.local_values("made/up", text.encode("utf-8"), keys) != wanted:
+            problems.append("misread {!r}".format(text))
+    for data, words in (
+            (b"SIGHT_APP_PROFILE = x\nOTHER_LDFLAGS = " + CANARY.encode("ascii"), "sets OTHER_LDFLAGS (line 2)"),
+            (b"SIGHT_APP_PROFILE[sdk=macosx*] = x", "sets SIGHT_APP_PROFILE under a condition (line 1)"),
+            (b"OTHER_LDFLAGS[arch=arm64][sdk=*] = x", "sets OTHER_LDFLAGS under a condition (line 1)"),
+            (b"SIGHT_APP_PROFILE = x\nSIGHT_APP_PROFILE = y", "sets SIGHT_APP_PROFILE a second time (line 2)"),
+            (b'#include "more.xcconfig"', "reads another file (line 1)"),
+            (b'  #include? "more.xcconfig"', "reads another file (line 1)"),
+            (b"// a comment\rOTHER_LDFLAGS = x", "sets OTHER_LDFLAGS (line 2)"),
+            (b"// a comment\x0bOTHER_LDFLAGS = x", "sets OTHER_LDFLAGS (line 2)"),
+            (CANARY.encode("ascii"), "has a line that is not a setting (line 1)"),
+            (OTHER_TEAM.encode("ascii") + b" = x", "sets a setting (line 1)"),
+            (b"\xff\xfe\x00", "could not be read as text")):
+        try:
+            BUILD.local_values("made/up", data, keys)
+            problems.append("accepted {!r}".format(data))
+        except BUILD.Failed as failure:
+            if words not in str(failure) or CANARY in str(failure) or OTHER_TEAM in str(failure):
+                problems.append("refused {!r} with {!r}".format(data, str(failure)))
+    return problems
+
+
+def test_redaction():
+    """The log's second layer on its own: names by their shape, with no local value known, then the local values."""
+    problems = []
+    redactor = BUILD.Redactor(("/private/tmp/made-up/repository", "/Users/" + HOME_USER))
+    text = redactor.apply(NOISE + "\n/tmp/made-up/repository/x /private/tmp/made-up/repository/y\n")
+    known_by_value = {IDENTITY}
+    problems.extend("left {!r}".format(name) for name in SENSITIVE + ["made-up/repository"]
+                    if name in text and name not in known_by_value)
+    redactor.learn(IDENTITY)
+    redactor.learn("xy")
+    if redactor.apply("a {} b xy".format(IDENTITY)) != "a <local setting> b xy":
+        problems.append("a local value is not taken out, or a short one is")
+    for line, wanted in (
+            ("Signing Identity: \"Apple Development: {} ({})\"".format(PERSON, CERTIFICATE_NUMBER),
+             'Signing Identity: "<certificate>"'),
+            ("DEVICE_NAME = " + DEVICE_NAME, "DEVICE_NAME = <device>"),
+            ("selected device \u201c{}\u201d is".format(DEVICE_NAME), "selected device <device> is"),
+            ("id 0123456789ABCDEF01234567 end", "id <device identifier> end"),
+            ("/Users/Shared/x stays, /Users/someone/x goes", "/Users/Shared/x stays, /Users/<user>/x goes"),
+            ("Client/Core/BuildValues.swift:12:5: error: boom", "Client/Core/BuildValues.swift:12:5: error: boom")):
+        if redactor.apply(line) != wanted:
+            problems.append("made {!r} of {!r}".format(redactor.apply(line), line))
+    return problems
+
+
+def test_refusals():
+    """The stand-in for Xcode's command line refuses every call but the two the build makes: each call that a good run
+    made is accepted again, and refused with any one thing changed."""
+    problems = []
+    for mode in ("compile-only", "signed"):
+        with tempfile.TemporaryDirectory(prefix="s6-test-build-") as folder:
+            sandbox = Sandbox(folder, usual(mode))
+            sandbox.run(["--compile-only"] if mode == "compile-only" else [])
+            good = [call["arguments"] for call in sandbox.calls() if call["role"] == "builder" and "host" in call][0]
+            # The copy as the run had it, but for what the build made, so that the stand-in finds the project.
+            copy = os.path.join(sandbox.own, "work", "repository")
+            write(os.path.join(copy, SPIKE, "S6ES.xcodeproj/project.pbxproj"), "x")
+            write(os.path.join(copy, SPIKE, "Host/HostView.swift"), "x")
+            write(os.path.join(copy, ".build/s6/generated/BuildValues.swift"), "x")
+            os.makedirs(os.path.join(copy, "Config"))
+
+            def ends(arguments):
+                shutil.rmtree(os.path.join(sandbox.own, "work", "DerivedData"), ignore_errors=True)
+                return subprocess.run([os.path.join(sandbox.bin, TOOLS["builder"])] + arguments, cwd=copy,
+                                      stdin=subprocess.DEVNULL, capture_output=True, timeout=LIMIT).returncode
+
+            if ends(good) != 0:
+                problems.append("{}: the build's own call is refused".format(mode))
+            other = "SIGHT_SIGN=YES" if mode == "compile-only" else "CODE_SIGNING_ALLOWED=NO"
+            wrong = [good + more for more in (
+                ["-arch", "x86_64"], ["-arch", "arm64"], ["-arch=arm64"], ["ARCHS=x86_64"], ["ARCHS=arm64"],
+                ["OTHER_LDFLAGS=-lmade-up"], ["OTHER_SWIFT_FLAGS=x"], ["CODE_SIGN_IDENTITY=-"], [other],
+                ["-xcconfig", "/made/up"], ["-allowProvisioningUpdates"], ["-destination", "platform=macOS"],
+                ["-destination", "generic/platform=macOS"], ["-target", "S6Client"], ["clean"], ["test"], ["build"],
+                ["-showBuildSettings"], ["-destination"], ["-quiet"])]
+            for index in range(len(good)):
+                wrong.append(good[:index] + good[index + 1:])
+                wrong.append(good[:index] + [good[index] + "x"] + good[index + 1:])
+            for arguments in wrong:
+                if ends(arguments) != 64:
+                    problems.append("{}: accepted {}".format(mode, " ".join(arguments).replace(sandbox.base, "")))
+    return problems
+
+
+def waits_for(what, done):
+    """Waits until `done` answers yes, or gives a problem once LIMIT has passed."""
+    end = time.monotonic() + LIMIT
+    while not done():
+        if time.monotonic() > end:
+            return [what]
+        time.sleep(0.02)
+    return []
+
+
+def free(path):
+    """Whether no one holds the lock of a stand-in, or of its child: it has ended."""
+    with open(path, "a", encoding="utf-8") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+    return True
+
+
+def interrupted(role, number, again=False):
+    """A case: the script gets a signal while a stand-in, and a child of it that ignores the first signal it is sent,
+    both run. Both must end, the copy must be gone, and one fixed line is printed."""
+
+    def run_it():
+        asked = usual("compile-only")
+        asked["stays"] = role
+        with tempfile.TemporaryDirectory(prefix="s6-test-build-") as folder:
+            sandbox = Sandbox(folder, asked)
+            process = subprocess.Popen(sandbox.command(["--compile-only"]), env=sandbox.environment(),
+                                       cwd=sandbox.base, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT)
+            ready = [os.path.join(sandbox.base, name) for name in ("tool.ready", "child.ready")]
+            problems = waits_for("the stand-in never ran", lambda: process.poll() is not None
+                                 or all(os.path.exists(path) for path in ready))
+            process.send_signal(number)
+            if again:
+                process.send_signal(number)
+            output = process.communicate(timeout=LIMIT)[0].decode("utf-8", errors="replace")
+            problems.extend(usual_problems(sandbox, output))
+            if process.returncode != 1 or not output.endswith("FAILED: interrupted\n"):
+                problems.append("ended with {}: {}".format(process.returncode, output.replace("\n", " | ")))
+            for name in ("tool.lock", "child.lock"):
+                problems.extend(waits_for("left running: " + name, lambda: free(os.path.join(sandbox.base, name))))
+            return problems
+
+    return run_it
+
+
+def test_interrupted_start():
+    """An interrupt that arrives while a tool is being started, before the script holds it, still ends the tool."""
+    problems = []
+    with tempfile.TemporaryDirectory(prefix="s6-test-build-") as folder:
+        lock = os.path.join(folder, "lock")
+        started = []
+        real = subprocess.Popen
+
+        def starts(*arguments, **options):
+            process = real(*arguments, **options)
+            started.append(process)
+            problems.extend(waits_for("the tool never ran", lambda: os.path.exists(lock + ".ready")))
+            BUILD.Signals.arrived(signal.SIGINT, None)
+            return process
+
+        code = ("import fcntl, sys, time\nheld = open(sys.argv[1], 'w')\nfcntl.flock(held, fcntl.LOCK_EX)\n"
+                "open(sys.argv[1] + '.ready', 'w').close()\ntime.sleep({})\n".format(2 * LIMIT))
+        subprocess.Popen = starts
+        try:
+            BUILD.run([sys.executable, "-I", "-c", code, lock], dict(os.environ), folder)
+            problems.append("the interrupt was lost")
+        except KeyboardInterrupt:
+            pass
+        finally:
+            subprocess.Popen = real
+        if not started or started[0].poll() is None or not free(lock):
+            problems.append("the tool is left running")
+        if BUILD.Signals.kept or BUILD.Signals.starting:
+            problems.append("the interrupt is still kept")
+    return problems
+
+
+# Runs a command with the terminal on its standard input as its own, as a shell does, and shows first that a program in
+# that session can reach it.
+ON_TERMINAL = """
+import fcntl, os, subprocess, sys, termios
+fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+os.close(os.open("/dev/tty", os.O_RDWR))
+print("the terminal can be reached", flush=True)
+sys.exit(subprocess.run(sys.argv[1:]).returncode)
+"""
+
+
+def test_terminal():
+    """On a terminal, no tool can reach it: each tries to write to /dev/tty, and what the terminal shows holds nothing
+    a tool said."""
+    problems = []
+    with tempfile.TemporaryDirectory(prefix="s6-test-build-") as folder:
+        sandbox = Sandbox(folder, usual("signed"))
+        ours, theirs = pty.openpty()
+        process = subprocess.Popen([sys.executable, "-I", "-c", ON_TERMINAL] + sandbox.command([]),
+                                   env=sandbox.environment(), cwd=sandbox.base, stdin=theirs, stdout=theirs,
+                                   stderr=theirs, start_new_session=True)
+        os.close(theirs)
+        shown = b""
+        end = time.monotonic() + LIMIT
+        while time.monotonic() < end:
+            if select.select([ours], [], [], 0.2)[0]:
+                try:
+                    block = os.read(ours, 65536)
+                except OSError:
+                    break
+                if not block:
+                    break
+                shown += block
+            elif process.poll() is not None:
+                break
+        os.close(ours)
+        status = process.wait(timeout=LIMIT)
+        output = shown.decode("utf-8", errors="replace").replace("\r\n", "\n")
+        problems.extend(usual_problems(sandbox, output))
+        if status != 0 or "the terminal can be reached" not in output or "Packed for the test Mac" not in output:
+            problems.append("ended with {}: {}".format(status, output.replace("\n", " | ")))
+    return problems
+
+
+def main(arguments):
+    if arguments:
+        print("usage: Scripts/spikes/s6-es/test-build", file=sys.stderr)
+        return 2
+    main_cases()
+    for role in ("check", "proof", "tests", "generator", "builder"):
+        CASES.append(("an interrupt ends the {} and what it started".format(role),
+                      interrupted(role, signal.SIGINT)))
+    CASES.append(("a second interrupt changes nothing", interrupted("builder", signal.SIGINT, again=True)))
+    CASES.append(("a terminate signal ends the tools", interrupted("builder", signal.SIGTERM)))
+    CASES.append(("a closed window ends the tools", interrupted("builder", signal.SIGHUP)))
+    CASES.append(("the local signing files are read line by line", test_local_files))
+    CASES.append(("the log's redaction takes out every name", test_redaction))
+    CASES.append(("the stand-in for Xcode refuses every call but the build's own", test_refusals))
+    CASES.append(("no tool can reach the terminal", test_terminal))
+    failed = 0
+    # Each case has a folder of its own, so they run three at a time; what they say comes in their order.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        for name, future in [(name, pool.submit(run_it)) for name, run_it in CASES]:
+            failed += report(name, future.result)
+    # The one test that changes this script's own state for a moment runs alone, after the rest.
+    failed += report("an interrupt while a tool is being started ends it", test_interrupted_start)
+    print("{} cases, {} failed.".format(len(CASES) + 1, failed))
+    return 1 if failed else 0
+
+
+def report(name, result):
+    """Prints one case's line. An error in the test itself is a failure of the case."""
+    try:
+        problems = result()
+    except Exception as error:
+        problems = ["the test itself stopped: {!r}".format(error)]
+    print("{} {}{}".format("FAIL" if problems else "ok  ", name, "  [" + "; ".join(problems) + "]" if problems else ""),
+          flush=True)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
