@@ -551,8 +551,9 @@ enum DependencyCheck {
         "UIKit",
         "UniformTypeIdentifiers", "WebKit", "XCTest", "notify", "os",
     ]
-    /// The packages the shared build folders hold besides those under Packages/: Scripts/check builds these two there.
-    static let builtOutsidePackages = ["Scripts/probe", "Scripts/spikes/s1-filter"]
+    /// The packages the shared build folders hold besides those under Packages/: Scripts/check builds this one there,
+    /// and the spikes' packages each in a folder of its own.
+    static let builtOutsidePackages = ["Scripts/probe"]
 
     /// The probe tool's package and every package under Scripts/spikes/, found by their Package.swift.
     static func otherPackageFolders(root: URL) -> [String] {
