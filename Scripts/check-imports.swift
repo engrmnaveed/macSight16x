@@ -64,6 +64,20 @@
 // (Scripts/fixtures/flows-imports-violations.swift), line for line, and fails if the target's folder is missing or
 // empty, or if the sources hold a folder that is not the target. What spelling cannot catch is as above.
 //
+// The I/O registry holds things that identify a Mac beside the few figures the vitals sources may read. So the sources
+// of SightVitals reach it in two files only (docs/engineering/vitals/README.md rule 9; `RegistryCheck`), on code with
+// its comments and the text of its strings taken out:
+// - `DeviceRegistry.swift` finds an entry, reads one key of it at a time and releases it: four calls, and no other;
+// - `Disk/DriveReader.swift`, which reads documented keys, walks the drivers of drives and reads one key at a time;
+// - every other file uses no IOKit function but the documented power sources interface (`IOPS…`);
+// - none declares a C function by hand or looks one up by its name (`@_silgen_name`, `dlsym`).
+// So no file copies an entry whole (`IORegistryEntryCreateCFProperties`), searches beyond it, writes to it
+// (`IORegistryEntrySetCFProperty`) or connects to its driver (`IOServiceOpen`). The rule lists what each file may call,
+// so an IOKit function nobody thought of is refused too. It is proved on three fixtures, read as the first file, as the
+// second and as any other (Scripts/fixtures/vitals-registry-*-violations.swift), line for line, and fails if the folder
+// or a file it names does not exist. Which class and which keys the two files ask for is for the package's tests: the
+// text of a string is not read here. What spelling cannot catch is as above.
+//
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
 // Outside SightDemo and SightSampling, system modules other than the interface frameworks are not restricted here.
@@ -1477,10 +1491,10 @@ extension SamplingCheck {
         return nil
     }
 
-    /// A violation when the wrapper's file does not exist.
-    static func missingFile(_ file: String, root: URL) -> [Violation] {
+    /// A violation when a file the rule names, such as the wrapper's, does not exist.
+    static func missingFile(_ file: String, root: URL, rule: String = "SightSampling") -> [Violation] {
         guard !FileManager.default.fileExists(atPath: root.appending(path: file).path) else { return [] }
-        return [Violation(location: file, message: "the SightSampling rule names a file that does not exist")]
+        return [Violation(location: file, message: "the \(rule) rule names a file that does not exist")]
     }
 
     /// A violation for each folder in `sources` that is neither target's: no rule would read its code.
@@ -1713,9 +1727,160 @@ enum FlowsCheck {
     }
 }
 
+/// The I/O registry holds a battery's serial number beside its cycle count, and a driver can be written to through it.
+/// So SightVitals's sources reach it in two files only, each held to the calls it needs
+/// (docs/engineering/vitals/README.md rule 9, decisions #42 A and #59): `DeviceRegistry.swift`, which hands an entry
+/// over one key at a time, and the reader of drives, which walks their drivers and reads documented keys (M1-05).
+/// Every other file may use IOKit's documented power sources interface and none of its other functions.
+///
+/// It is a list of what is allowed, so a call that copies an entry whole, writes to it or connects to its driver is
+/// refused with every other function not on the list. The rule is proved on a fixture for each of the three readings,
+/// which it must refuse line for line. It fails if the sources' folder or one of the two files does not exist.
+enum RegistryCheck {
+    static let sources = "Packages/SightVitals/Sources/SightVitals"
+    /// The one file that reads undocumented keys, and names none itself: its callers do, where the tests see them.
+    static let oneKeyFile = sources + "/DeviceRegistry.swift"
+    /// The reader of drives.
+    static let drivesFile = sources + "/Disk/DriveReader.swift"
+
+    /// The IOKit functions each of the two files may use. Any other file may use none of these.
+    static let allowedCalls: [String: Set<String>] = [
+        oneKeyFile: [
+            "IOServiceMatching", "IOServiceGetMatchingService", "IORegistryEntryCreateCFProperty", "IOObjectRelease",
+        ],
+        drivesFile: [
+            "IOServiceMatching", "IOServiceGetMatchingServices", "IOIteratorNext", "IOIteratorIsValid",
+            "IOIteratorReset", "IOObjectConformsTo", "IOObjectRelease", "IORegistryEntryGetRegistryEntryID",
+            "IORegistryEntryGetChildIterator", "IORegistryEntryGetParentEntry", "IORegistryEntryCreateCFProperty",
+        ],
+    ]
+
+    /// Any name of IOKit's but the module's own, its constants' (`kIO…`), its types' (`io_…`) and the documented power
+    /// sources functions' (`IOPS…`).
+    static let ioKitName = #"\bIO(?!Kit\b|PS[A-Z])[A-Z]\w*"#
+    /// A function reached by a name that only the running program sees, or that is declared by hand.
+    static let byName = #"@_silgen_name\b|@_cdecl\b|@_extern\b|\bdl(?:sym|open)\b|\bCFBundleGetFunctionPointer\w*"#
+
+    /// A fixture of deliberate mistakes: where it is, the file it is read as, and uses it must show refused.
+    struct Fixture {
+        let path: String
+        let readAs: String
+        let needed: [String]
+    }
+
+    static let fixtures = [
+        Fixture(
+            path: "Scripts/fixtures/vitals-registry-elsewhere-violations.swift",
+            readAs: sources + "/Example.swift",
+            needed: [
+                "IOServiceMatching", "IOServiceGetMatchingService", "IORegistryEntryCreateCFProperty",
+                "IORegistryEntryCreateCFProperties", "IORegistryEntryFromPath", "IOPMCopyBatteryInfo", "dlsym",
+                "dlopen", "@_silgen_name",
+            ]
+        ),
+        Fixture(
+            path: "Scripts/fixtures/vitals-registry-one-key-violations.swift",
+            readAs: oneKeyFile,
+            needed: [
+                "IORegistryEntryCreateCFProperties", "IORegistryEntrySearchCFProperty", "IORegistryEntrySetCFProperty",
+                "IORegistryEntrySetCFProperties", "IOServiceOpen", "IOConnectCallStructMethod", "dlsym",
+            ]
+        ),
+        Fixture(
+            path: "Scripts/fixtures/vitals-registry-drives-violations.swift",
+            readAs: drivesFile,
+            needed: ["IORegistryEntryCreateCFProperties", "IORegistryEntrySetCFProperty", "IOServiceOpen"]
+        ),
+    ]
+
+    static func run(root: URL) -> [Violation] {
+        var violations = selfTest(root: root)
+        let rule = "SightVitals registry"
+        let missing = [SamplingCheck.missingFolder(sources, root: root, rule: rule)].compactMap(\.self)
+            + allowedCalls.keys.flatMap { SamplingCheck.missingFile($0, root: root, rule: rule) }
+        guard missing.isEmpty else { return violations + missing }
+        for file in ImportCheck.swiftFiles(in: root.appending(path: sources)) {
+            let path = ImportCheck.relativePath(of: file, root: root)
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else {
+                violations.append(Violation(location: path, message: "could not read the file"))
+                continue
+            }
+            violations += refused(in: text, readAs: path).map { line in
+                Violation(
+                    location: "\(path):\(line.number)",
+                    message: "this file may not use \(line.what) (\(line.written)): SightVitals reads the I/O registry "
+                        + "one key at a time, through DeviceRegistry.swift (docs/engineering/vitals/README.md rule 9)"
+                )
+            }
+        }
+        return violations
+    }
+
+    /// Everything the rule refuses in the text of the file at this path.
+    static func refused(in text: String, readAs path: String) -> [SamplingCheck.RefusedLine] {
+        let code = SourceCleaner.clean(text, keepingStrings: false)
+        let allowed = allowedCalls[path] ?? []
+        let calls = SamplingCheck.matches(of: ioKitName, in: code).filter { !allowed.contains($0.written) }
+        let hidden = SamplingCheck.matches(of: byName, in: code)
+        return calls.map { found in
+            SamplingCheck.RefusedLine(
+                number: found.number, module: nil, what: what(found.written), written: found.written
+            )
+        } + hidden.map { found in
+            SamplingCheck.RefusedLine(
+                number: found.number,
+                module: nil,
+                what: "a C function declared by hand, or looked up by its name",
+                written: found.written
+            )
+        }
+    }
+
+    /// What a refused IOKit function would do.
+    static func what(_ name: String) -> String {
+        switch name {
+        case "IORegistryEntryCreateCFProperties":
+            "a copy of a whole registry entry, which also holds what identifies the Mac"
+        case _ where name.hasPrefix("IORegistryEntrySet") || name.hasPrefix("IOConnectSet"):
+            "a write to the registry"
+        case _ where name.hasPrefix("IOServiceOpen") || name.hasPrefix("IOConnect"):
+            "a connection to a driver"
+        default:
+            "an IOKit function that is not on its list (`RegistryCheck.allowedCalls`)"
+        }
+    }
+
+    /// Checks that the rule refuses exactly the marked lines of each fixture, and among them the uses it names.
+    static func selfTest(root: URL) -> [Violation] {
+        fixtures.flatMap { fixture -> [Violation] in
+            guard let text = try? String(contentsOf: root.appending(path: fixture.path), encoding: .utf8) else {
+                return [Violation(location: fixture.path, message: "could not read the fixture")]
+            }
+            let marked = Set(text.components(separatedBy: "\n").enumerated().compactMap { offset, line in
+                line.contains(SamplingCheck.mark) ? offset + 1 : nil
+            })
+            let found = refused(in: text, readAs: fixture.readAs)
+            let lines = Set(found.map(\.number))
+            let shown = Set(found.map(\.written))
+            let problems = marked.subtracting(lines).sorted().map { line in
+                Violation(location: "\(fixture.path):\(line)", message: "the registry rule missed this refused line")
+            } + lines.subtracting(marked).sorted().map { line in
+                Violation(location: "\(fixture.path):\(line)", message: "the registry rule refused a line with no mark")
+            } + fixture.needed.filter { !shown.contains($0) }.map { example in
+                Violation(location: fixture.path, message: "the fixture has no refused use of \(example)")
+            }
+            if problems.isEmpty {
+                print("Refused all \(marked.count) deliberate lines in \(fixture.path).")
+            }
+            return problems
+        }
+    }
+}
+
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let violations = (
-    ImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root) + FlowsCheck.run(root: root)
+    ImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
+        + FlowsCheck.run(root: root) + RegistryCheck.run(root: root)
 ).sorted()
 for violation in violations {
     print("\(violation.location): error: \(violation.message)")
@@ -1725,6 +1890,6 @@ if violations.isEmpty {
     print("Import rules hold.")
 } else {
     print("\(violations.count) import rule violation(s). The rules are in docs/engineering/architecture.md "
-        + "§3, §15.1, §16.9 (SightFlows: §3).")
+        + "§3, §15.1, §16.9 (SightFlows: §3), and for the I/O registry in docs/engineering/vitals/README.md rule 9.")
     exit(1)
 }
