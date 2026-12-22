@@ -222,6 +222,21 @@ struct ReviewItemTests {
         #expect(bench.queue.prompt?.first.key.destination == browser.key.destination)
     }
 
+    /// The entry is the person's own rule, so it names the site. Nothing that is kept of the hold does.
+    @Test func `a browser's hold answered with Add to scope names the site in the scope alone`() throws {
+        var bench = HoldBench()
+        let site = Fixture.named("site.example")
+        let hold = try bench.wait(bench.flow(Holder.signedApp, to: site, isBrowser: true, reason: .onNewFloor))
+        let rule = try Self.coded(bench.addition())
+        #expect(rule.contains("site.example"))
+        let ends = try bench.choose(.addToScope).ends
+        #expect(ends.map(\.hold) == [hold])
+        #expect(ends.map(\.ending) == [.addedToScope])
+        let items = ends.map { ReviewItem(id: ReviewItemID(rawValue: Fixture.id(2)), $0) }
+        let kept = try Self.coded(ends) + Self.coded(items)
+        #expect(!kept.contains("site.example"))
+    }
+
     // MARK: Amounts
 
     @Test(arguments: [
