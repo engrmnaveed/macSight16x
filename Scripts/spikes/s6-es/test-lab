@@ -1,0 +1,361 @@
+#!/usr/bin/env -S python3 -I
+# SPDX-License-Identifier: Apache-2.0
+"""Test spike S6's host and lab tool, and the runbook that names their buttons and scenarios, without starting either.
+
+Usage:
+  Scripts/spikes/s6-es/test-lab
+
+Run it as Scripts/check does (`python3 -I`) or by its first line. Neither the host nor the lab tool is built or run:
+
+  1. Their sources compile. The compiler takes the lab tool's Swift and the host's (with Shared/, as its target compiles
+     it), each as one module with warnings as errors, as far as its own intermediate form, and checks the lab tool's C,
+     which its static analyzer reads too. No program is made.
+  2. Their logic holds. The files that start nothing, ask for nothing and open no window (HOST_PARTS, LAB_PARTS) are
+     compiled with Shared/ and Tests/HostAndLabTests/ into a test program, in a temporary folder, and run there on
+     files of its own, as `swift test` runs a package's tests. No code that makes a process, asks for a permission,
+     talks to the system-extension service or registers a startup item is in it (REFUSED_PARTS).
+  3. The lab tool's programs are the ones its header names, and the host has a prompt for each kind of permission that
+     has one.
+  4. The runbook in README.md follows the code: its table of scenarios is the lab tool's list, every scenario it runs
+     and every button it has clicked exists, every button is spoken of, and every name it quotes stands in the code.
+     Its steps keep their form: numbered without a gap, each saying whose it is, and each step of the owner's saying
+     why it is theirs and what waits on it. Each of these is shown to notice an edit that breaks it (RUNBOOK_EDITS).
+
+What this cannot show: that the trees come out as they should (Lab/Children.c is compiled and analyzed, never run), what
+any prompt does, and what Endpoint Security makes of it. That is first seen on the test Mac.
+
+Exit status: 0 when every test passes, 1 when any fails, 2 for a usage error.
+
+Uses only the Python 3 standard library, and swiftc and clang through xcrun.
+"""
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+TARGET = ["-target", "arm64-apple-macos26.0"]
+SWIFT = ["xcrun", "swiftc", "-swift-version", "6", "-warnings-as-errors"] + TARGET
+CLANG = (["xcrun", "clang", "-std=gnu17", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror"]
+         + TARGET)
+# The longest one compile, and the test program, may take, in seconds: there only so that a hang ends.
+COMPILE_LIMIT = 900
+RUN_LIMIT = 120
+
+# The files of the host and the lab tool in the test program, and the ones that must never be: they make processes, ask
+# for permissions, talk to the system or are a program's entry.
+HOST_PARTS = ["HostEvents.swift", "PermissionDatabases.swift", "ReportFiles.swift", "ReportSummary.swift"]
+LAB_PARTS = ["FixedFiles.swift", "LabReport.swift", "Scenario.swift"]
+REFUSED_PARTS = {
+    "Host": ["ExtensionRequests.swift", "HostApp.swift", "HostModel.swift", "HostView.swift",
+             "PermissionPrompts.swift"],
+    "Lab": ["Children.c", "Children.h", "LabMain.swift", "LabWork.swift", "main.swift"],
+}
+# The kinds of permission that have no prompt of their own.
+WITHOUT_PROMPT = {"fullDiskAccess", "other"}
+# The parts of the README the runbook tests read, by their headings.
+HOST_HEADING = "## The host app"
+LAB_HEADING = "## The lab tool"
+RUNBOOK_HEADING = "## The three sittings"
+RUNBOOK_END = "## The client"
+SITTINGS = 3
+# The names of the runbook tests, for RUNBOOK_EDITS to name.
+TABLE_TEST = "the README's table of scenarios is the lab tool's list"
+RUN_TEST = "the runbook runs every scenario, and no other"
+BUTTON_TEST = "the runbook clicks the host's buttons, and speaks of each"
+NAME_TEST = "the names the README quotes for the host, the lab tool and the runbook stand in the code"
+STEP_TEST = "the runbook's steps are numbered, say whose they are, and give the owner's their reasons"
+# A step's first line: its number, its title, and whose it is.
+STEP = re.compile(r"(?m)^\*\*(\d+)\.(\d+) ([^*]+)\*\* \*([^*]+)\*$")
+WHOSE = {"The agent.", "You.", "The agent, then you.", "You, then the agent.", "You, then the agent, then you."}
+# Edits of the README that a runbook test must notice: what it is, the text and what takes its place, once, and the
+# test that must find it.
+RUNBOOK_EDITS = [
+    ("a scenario taken out of the table", "| `chain` | Forks", "| `chains` | Forks", TABLE_TEST),
+    ("a scenario that does not exist is run", '"$LAB" doubleFork', '"$LAB" tripleFork', RUN_TEST),
+    ("a scenario is no longer run", '"$LAB_APP" --args removeDocument', '"$LAB_APP"', RUN_TEST),
+    ("a button that does not exist is clicked", "Click **Try permission databases**", "Click **Try databases**",
+     BUTTON_TEST),
+    ("a button is no longer spoken of", "| **Ask: photos** |", "| Ask: photos |", BUTTON_TEST),
+    ("an event that does not exist is quoted", "`activationNeedsApproval`", "`activationNeedsPermission`", NAME_TEST),
+    ("a field that does not exist is quoted", "`clients[].firstMessage`", "`clients[].firstEvent`", NAME_TEST),
+    ("a step is missing", "**1.5 The", "The", STEP_TEST),
+    ("a step does not say whose it is", "**1.8 The client without Full Disk Access.** *The agent.*",
+     "**1.8 The client without Full Disk Access.**", STEP_TEST),
+    ("a step of the owner's is a bare command", "**Yours:** a restart, and the login after it.",
+     "Restart, and log in.", STEP_TEST),
+    ("a step of the owner's does not say why it is theirs", "They are yours because the login takes your password",
+     "The login takes your password", STEP_TEST),
+    ("a step of the owner's does not say what waits on it", "The whole sitting waits on it.", "", STEP_TEST),
+    ("a step the agent does takes something of the owner's", "**2.10 Restart with the client loaded (question 6).** "
+     "*The agent, then you.*", "**2.10 Restart with the client loaded (question 6).** *The agent.*", STEP_TEST),
+    ("the owner's list leaves out a step", "| 1.9 Full Disk Access for the client |", "| Full Disk Access |",
+     STEP_TEST),
+]
+
+
+def path(*parts):
+    return os.path.join(HERE, *parts)
+
+
+def text_of(*parts):
+    with open(path(*parts), "r", encoding="utf-8") as handle:
+        return handle.read()
+
+
+def files(folder, extension):
+    """The files of a folder of the spike with this extension, as paths, sorted."""
+    return [path(folder, name) for name in sorted(os.listdir(path(folder))) if name.endswith(extension)]
+
+
+def run(command, folder, limit):
+    """(whether it ended with 0, what it said): one tool, or the test program, with no input."""
+    try:
+        result = subprocess.run(command, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, timeout=limit)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return False, "{} could not be run to its end ({})".format(os.path.basename(command[0]), type(error).__name__)
+    return result.returncode == 0, (result.stdout + result.stderr).decode("utf-8", errors="replace")
+
+
+def section(text, heading, end=None):
+    """The part of the README under a heading, up to `end` or the next heading of the same depth."""
+    start = text.find("\n" + heading)
+    if start < 0:
+        return ""
+    stop = text.find("\n" + (end or "## "), start + 1 + len(heading))
+    return text[start:stop if stop >= 0 else len(text)]
+
+
+class Tests:
+    """The tests by name, and what each found wrong."""
+
+    def __init__(self):
+        self.passed = 0
+        self.failed = 0
+
+    def judge(self, name, problems):
+        if problems:
+            self.failed += 1
+            print("FAIL " + name)
+            for problem in problems:
+                print("  " + problem)
+        else:
+            self.passed += 1
+            print("ok   " + name)
+
+
+def compiled(command, folder):
+    """What is wrong when a compiler does not end with 0 or says anything at all."""
+    ended, output = run(command, folder, COMPILE_LIMIT)
+    lines = output.splitlines()
+    if ended and not lines:
+        return []
+    return lines[-40:] or ["it failed and said nothing"]
+
+
+def compile_tests(tests, folder):
+    # Down to the compiler's own intermediate form, not `-typecheck` alone: some of its errors come only after that.
+    lab = ["-emit-sil", "-wmo", "-o", os.path.join(folder, "lab.sil"), "-module-name", "S6Lab",
+           "-import-objc-header", path("Lab", "Children.h")]
+    tests.judge("the lab tool's Swift compiles with no warning", compiled(
+        SWIFT + lab + files("Lab", ".swift"), folder))
+    host = ["-emit-sil", "-wmo", "-o", os.path.join(folder, "host.sil"), "-module-name", "S6Host"]
+    tests.judge("the host's Swift compiles with no warning", compiled(
+        SWIFT + host + files("Host", ".swift") + files("Shared", ".swift"), folder))
+    children = path("Lab", "Children.c")
+    tests.judge("the lab tool's C compiles with no warning", compiled(CLANG + ["-fsyntax-only", children], folder))
+    analyze = ["xcrun", "clang", "--analyze", "-Xanalyzer", "-analyzer-output=text", "-std=gnu17"] + TARGET
+    tests.judge("the analyzer finds nothing in the lab tool's C", compiled(
+        analyze + ["-o", os.path.join(folder, "analysis"), children], folder))
+
+
+def part_problems():
+    """Every file of the host and the lab tool is on one of the two lists, so that a new one is placed on purpose."""
+    problems = []
+    for folder, parts in (("Host", HOST_PARTS), ("Lab", LAB_PARTS)):
+        if sorted(parts + REFUSED_PARTS[folder]) != sorted(os.listdir(path(folder))):
+            problems.append("{}/ holds other files than HOST_PARTS or LAB_PARTS and REFUSED_PARTS name".format(folder))
+    return problems
+
+
+def logic_tests(tests, folder):
+    """Compiles the test program and runs it."""
+    program = os.path.join(folder, "host-and-lab-tests")
+    sources = (files("Shared", ".swift") + files("Tests/HostAndLabTests", ".swift")
+               + [path("Host", name) for name in HOST_PARTS] + [path("Lab", name) for name in LAB_PARTS])
+    options = ["-Onone", "-j", "3", "-module-name", "HostAndLabTests", "-o", program]
+    problems = compiled(SWIFT + options + sources, folder)
+    tests.judge("the test program compiles", problems)
+    if problems:
+        return
+    made = os.path.join(folder, "made")
+    os.mkdir(made)
+    ended, output = run([program, made], folder, RUN_LIMIT)
+    lines = output.splitlines()
+    summary = re.fullmatch(r"(\d+) held, 0 failed", lines[-1]) if lines else None
+    held = int(summary.group(1)) if summary else 0
+    tests.judge("the host's and the lab tool's logic ({} expectations held)".format(held),
+                [] if ended and held > 0 else lines[-40:] or ["it said nothing"])
+
+
+def cases(text, name):
+    """The cases of a Swift enumeration, read from its source."""
+    match = re.search(r"enum " + name + r"\b[^{]*\{(.*?)\n\}", text, re.DOTALL)
+    found = []
+    for line in re.findall(r"(?m)^    case ([^\n]*)", match.group(1) if match else ""):
+        found.extend(word.strip() for word in line.split("//")[0].split(","))
+    return found
+
+
+def program_problems():
+    """The lab tool's fixed list of programs: one for each name of the header, by its path in /usr/bin."""
+    named = re.findall(r"(?m)^    S6LabProgram(\w+) = \d+,", text_of("Lab", "Children.h"))
+    listed = re.findall(r'(?m)^    \[S6LabProgram(\w+)\] = "([^"]*)",', text_of("Lab", "Children.c"))
+    problems = []
+    if named != ["True", "Open"]:
+        problems.append("the header names other programs than the two reviewed")
+    if listed != [(name, "/usr/bin/" + name.lower()) for name in named]:
+        problems.append("the list in Children.c is not one path in /usr/bin for each name of the header")
+    return problems
+
+
+def prompt_problems():
+    kinds = set(cases(text_of("Shared", "PermissionClassifier.swift"), "PermissionKind"))
+    asked = re.findall(r"kind: \.(\w+), label:", text_of("Host", "PermissionPrompts.swift"))
+    if not kinds or sorted(asked) != sorted(kinds - WITHOUT_PROMPT):
+        return ["the host asks for {}, and the kinds with a prompt are {}".format(
+            ", ".join(sorted(asked)), ", ".join(sorted(kinds - WITHOUT_PROMPT)))]
+    return []
+
+
+def buttons():
+    """The labels of the host's buttons."""
+    return (re.findall(r'Button\("([^"]+)"\)', text_of("Host", "HostView.swift"))
+            + re.findall(r'label: "([^"]+)"', text_of("Host", "PermissionPrompts.swift")))
+
+
+def table_problems(readme, scenarios):
+    listed = re.findall(r"(?m)^\| `(\w+)` \|", section(readme, LAB_HEADING))
+    if scenarios and listed == scenarios:
+        return []
+    return ["the table has {}, and the list {}".format(", ".join(listed), ", ".join(scenarios))]
+
+
+def run_problems(runbook, scenarios):
+    # A scenario is run by the lab tool's own path, or through the system by its bundle.
+    ran = re.findall(r'"\$LAB(?:_APP" --args|") ([\w-]+)', runbook)
+    problems = ["the runbook runs {}, which is no scenario".format(name) for name in ran if name not in scenarios]
+    return problems + ["the runbook never runs {}".format(name) for name in scenarios
+                       if name not in ran and name != "helper"]
+
+
+def button_problems(runbook, labels):
+    clicked = re.findall(r"[Cc]licks? \*\*([^*]+)\*\*", runbook)
+    problems = ["the runbook clicks {}, which is no button of the host's".format(name) for name in clicked
+                if name not in labels]
+    problems += ["the runbook never speaks of the button {}".format(name) for name in labels
+                 if "**{}**".format(name) not in runbook]
+    return problems if clicked and labels else problems + ["no button was found"]
+
+
+def name_problems(text, known):
+    """Every name quoted that is written as the code writes names (`likeThis`) must stand in the code. A command, a
+    path and what stands between < and > are not names."""
+    spans = [re.sub(r"<[^<>]*>", "", span) for span in re.findall(r"`([^`\n]+)`", text)]
+    quoted = {word for span in spans if not re.search(r"[/~$\"'\\]", span)
+              for word in re.findall(r"[A-Za-z_]\w*", span) if re.fullmatch(r"[a-z]+[A-Z]\w*", word)}
+    problems = ["{} is quoted, and stands nowhere in the code".format(word) for word in sorted(quoted - known)]
+    return problems if quoted else ["no name is quoted"]
+
+
+def step_problems(runbook):
+    """What is wrong with the form of the steps. A step of the owner's is never a bare command: it says what it is, why
+    it is theirs and what waits on it, in a paragraph that starts with **Yours."""
+    heads = list(STEP.finditer(runbook))
+    if not heads:
+        return ["no step was found"]
+    problems = ["a line starts like a step and is not one: {}".format(line[:60])
+                for line in re.findall(r"(?m)^\*\*\d.*$", runbook) if not STEP.match(line)]
+    numbers = [(int(head.group(1)), int(head.group(2))) for head in heads]
+    counts = [sum(1 for number in numbers if number[0] == sitting) for sitting in range(1, SITTINGS + 1)]
+    expected = [(sitting + 1, step + 1) for sitting, count in enumerate(counts) for step in range(count)]
+    if 0 in counts or numbers != expected:
+        problems.append("the steps are not numbered from 1 in each of {} sittings, without a gap".format(SITTINGS))
+    owners = []
+    for index, head in enumerate(heads):
+        name = "{}.{}".format(head.group(1), head.group(2))
+        stop = heads[index + 1].start() if index + 1 < len(heads) else len(runbook)
+        yours = [part for part in runbook[head.end():stop].split("\n\n") if part.startswith("**Yours")]
+        if head.group(4) not in WHOSE:
+            problems.append("{} does not say whose it is in one of the fixed ways".format(name))
+        if "you" in head.group(4).lower():
+            owners.append(name)
+            if not yours:
+                problems.append("{} is partly the owner's, and has no paragraph that starts with **Yours".format(name))
+        elif yours:
+            problems.append("{} is the agent's, and holds something of the owner's".format(name))
+        for part in yours:
+            if "yours because" not in part:
+                problems.append("{} does not say why it is the owner's (yours because)".format(name))
+            if not re.search(r"\bwaits? on (it|them)\b", part):
+                problems.append("{} does not say what waits on it".format(name))
+    # The owner's list at the head of each sitting: its rows' numbers are the owner's steps, in order.
+    listed = [number for row in re.findall(r"(?m)^\| (\d+\.\d+[^|]*) \|", runbook)
+              for number in re.findall(r"\d+\.\d+", row)]
+    if listed != owners:
+        problems.append("the lists of the owner's steps have {}, and the steps that are the owner's are {}".format(
+            ", ".join(listed), ", ".join(owners)))
+    return problems
+
+
+def runbook_problems(readme, scenarios, labels, known):
+    """What each runbook test finds in this text of the README, by the test's name."""
+    runbook = section(readme, RUNBOOK_HEADING, RUNBOOK_END)
+    return {
+        TABLE_TEST: table_problems(readme, scenarios),
+        RUN_TEST: run_problems(runbook, scenarios),
+        BUTTON_TEST: button_problems(runbook, labels),
+        NAME_TEST: name_problems(section(readme, HOST_HEADING, RUNBOOK_END), known),
+        STEP_TEST: step_problems(runbook),
+    }
+
+
+def runbook_tests(tests):
+    readme = text_of("README.md")
+    code = "\n".join(text_of(folder, name) for folder in ("Host", "Lab", "Shared")
+                     for name in sorted(os.listdir(path(folder))))
+    known = set(re.findall(r"[A-Za-z_]\w*", code))
+    held_to = (cases(text_of("Lab", "Scenario.swift"), "LabScenario"), buttons(), known)
+    found = runbook_problems(readme, *held_to)
+    for name, problems in found.items():
+        tests.judge(name, problems)
+    unnoticed = []
+    for what, old, new, name in RUNBOOK_EDITS:
+        if old not in readme:
+            unnoticed.append("the README does not hold the text this edit changes: " + what)
+        elif not set(runbook_problems(readme.replace(old, new, 1), *held_to)[name]) - set(found[name]):
+            unnoticed.append("not noticed: " + what)
+    tests.judge("each of {} edits that break the runbook is noticed".format(len(RUNBOOK_EDITS)), unnoticed)
+
+
+def main(arguments):
+    if arguments:
+        print("usage: Scripts/spikes/s6-es/test-lab", file=sys.stderr)
+        return 2
+    tests = Tests()
+    with tempfile.TemporaryDirectory(prefix="s6-test-lab-") as scratch:
+        folder = os.path.realpath(scratch)
+        tests.judge("every file of the host and the lab tool is placed", part_problems())
+        tests.judge("the lab tool's programs are the ones reviewed", program_problems())
+        tests.judge("the host asks for each permission that has a prompt", prompt_problems())
+        runbook_tests(tests)
+        compile_tests(tests, folder)
+        logic_tests(tests, folder)
+    print("{} passed, {} failed".format(tests.passed, tests.failed))
+    return 1 if tests.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

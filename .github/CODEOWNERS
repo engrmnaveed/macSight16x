@@ -13,14 +13,16 @@
 
 # Spike S6: a notify-only Endpoint Security client, and the check that pins every file it compiles. The folder covers
 # its project, its configuration files and entitlements, the generator of its build values, its build script and that
-# script's tests, its host and its lab tool; they are named again so that a change to what the client compiles or how it
-# is signed is plainly theirs.
+# script's tests, its host and its lab tool with their tests, and its runbook; the ones that say what the client compiles
+# or how it is signed, and the two test scripts Scripts/check runs, are named again so that a change to one is plainly
+# theirs.
 /Scripts/spikes/s6-es/                          @engrmnaveed
 /Scripts/spikes/s6-es/project.yml               @engrmnaveed
 /Scripts/spikes/s6-es/Config/                   @engrmnaveed
 /Scripts/spikes/s6-es/build-values              @engrmnaveed
 /Scripts/spikes/s6-es/build                     @engrmnaveed
 /Scripts/spikes/s6-es/test-build                @engrmnaveed
+/Scripts/spikes/s6-es/test-lab                  @engrmnaveed
 /Scripts/check-notify-only                      @engrmnaveed
 /Scripts/fixtures/notify-only/                  @engrmnaveed
 /Config/S6Signing.local.xcconfig.example        @engrmnaveed
