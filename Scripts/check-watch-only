@@ -321,18 +321,20 @@ AUDITED = {
         "plugin, no unsafe flag, and nothing here is linked into the host or the filter",
     ),
     SPEC: (
-        "812ff9d9840f891a2c1d3ca99229b6647799e0b63d4f82d277b12a34961389c9",
+        "52b02fc338914c1df0c40236794ba7edf1653de06efdd4cee07b308a6fcba4b3",
         "the Xcode project: the host from Host/ and Shared/, the filter from Filter/ (its Info.plist left out of its "
         "sources) and Shared/, both with SIGHT_WATCH_ONLY and -lbsm and no other flag, the filter sandboxed, no "
         "package, no script, signing from Config/Signing.xcconfig",
     ),
     BUILD: (
-        "b5945c5fb2a3731e63938a0775808fcd75d2ea10763dafac9a2ac3029f8047ec",
-        "the build script: refuses to start when it, this check or prove-guard is reached through a link, refuses "
-        "local settings that set more than the signing keys, runs this check and prove-guard, the tests and the lab "
-        "tool's build, removes a project left by an earlier run, generates it from project.yml and builds it, "
-        "compile-only or signed, answers what the built app must be, packs a signed one, ends the tool that runs when "
-        "it is interrupted, and prints only its own lines",
+        "86288e8b125535f89018797d5f2af7cc7b5d267c114b20e415b19ed3ffb783a2",
+        "the build script: refuses to start outside Python's isolated mode, or when it, this check or prove-guard is "
+        "reached through a link; signs only when asked with --signed; refuses local settings that set more than the "
+        "signing keys; gives every tool a fixed set of variables; runs this check and prove-guard, the tests and the "
+        "lab tool's build, and this check again before it generates the project and after it builds; removes a project "
+        "left by an earlier run, and a signed build's folder; answers what the built app must be, its signatures "
+        "verified and its entitlements held to the whole expected set; packs a signed one; ends the tool that runs "
+        "when it is interrupted, and prints only its own lines",
     ),
     DATA_VERDICTS: (
         "265ebdad4f72a5eca220c87ef7e5f02af73c3b2c46aa4883ede16204e1db5c5c",
@@ -434,7 +436,7 @@ AUDITED = {
     FLOW_FACTS: (
         "7405d30cf19f50b182ec5465cede23a0988f326209a77bc8393f35fe6cd4338e",
         "the facts taken from a new flow, as numbers and fixed cases, and the flow key made from its identifier's 16 "
-        "bytes, copied into two numbers (its exception: writes)",
+        "bytes, copied into two numbers (its exceptions: writes and reads)",
     ),
     "Shared/FlowTable.swift": (
         "401ab7b0e1096f81b788bcd98962e1f35b5ad2ffefb5e75334c357080b43d293",
@@ -507,8 +509,8 @@ AUDITED = {
     PROCESS_READING: (
         "26033920256a6a8ac8343bfa715fefed8902ac88aabe68363e5cc493141f142a",
         "reads a process from an audit token with documented calls only, the token's bytes copied into a C structure "
-        "of the spike's own (its exception: writes); for a path in the chrome bucket, takes its last component, cut "
-        "to 32 bytes",
+        "of the spike's own (its exceptions: writes and reads); for a path in the chrome bucket, takes its last "
+        "component, cut to 32 bytes",
     ),
     "Shared/ProgramNames.swift": (
         "08d172a8f4e83e2d1ee618378e52967e6ec5cef107748bf1226dffb5033d2368",
@@ -526,8 +528,8 @@ AUDITED = {
     ),
     SANDBOX_PROBE: (
         "c89dbb4d9958c4b2bd213f6e0e6e885bcdb5604b06333e72d77adc857cc70952",
-        "tries a write at four fixed places and reads it back into its own buffer (its exception: writes), keeping "
-        "only error numbers",
+        "tries a write at four fixed places and reads it back into its own buffer (its exceptions: writes and reads), "
+        "keeping only error numbers",
     ),
     "Shared/ShortName.swift": (
         "e957303669c8fbffcc0c50ed34b6e4f5a6c9bcb0d1d27fa0e8c265e6ba8a1790",

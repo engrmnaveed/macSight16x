@@ -14,24 +14,32 @@ with stand-ins for xcodegen, xcodebuild, swift, xcrun, codesign, ditto and open 
 The real prove-guard runs only in its own cases (program="prove-guard"), in a sandbox that holds the spike's own
 sources; the build script's cases use the stand-in, which answers as the real one would to what each case asks. The stand-ins
 build, sign and open nothing: they answer as each case tells them to, make a fake app where the build would put
-one, and record how they were called. The stand-in xcodebuild also refuses any call that is not one of the build's two:
-its options from a fixed list, each once and with its one value (the destination generic/platform=macOS, so that no Mac
-is named; the Release configuration of the scheme S1Host, from the generated project), and its settings from a fixed set
-(the version, ARCHS=arm64, and either signing off or SIGHT_SIGN=YES). Anything else, a linker flag, a settings file or
--arch among it, is refused, so every case holds the build script to that on every call; some cases break the script once
-to show it, and each looks for the stand-in's own reason. The stand-in xcodegen refuses to generate over a project that
-is still there.
+one, and record how they were called. What a case tells them stands in a file each of them knows (stubs.json), since the
+build script gives a tool nothing of its caller's environment; and the script is always started with variables that no
+tool may see (LEFT_OVER), XCODE_XCCONFIG_FILE among them.
 
-So this covers what the script itself does: its arguments; that it refuses to start when it, the check or the proof is
-reached through a symbolic link; that it refuses to sign without complete local settings; that only the signed mode asks
-for signing, and the compile-only mode turns signing off; that it stops when the watch-only check, the guard, the tests
-or the build fail; that it removes a project left by an earlier run; the yes and no lines; packing, which one case does
-with the system's own ditto and reads the archives back; that an interrupt ends the tool that runs, also one that is
-only being started; and, above all, what it prints. In signed mode it prints only its own fixed lines, so a stand-in
-tool that says everything a real one could (a team, a certificate's name and number, a profile's name and identifier,
-the home folder) is never heard on the terminal, only in the log, and there the redaction of the second layer takes it
-out. Building and signing for real are not tested here: the compile-only build is run by hand, and the signed one by the
-owner.
+The stand-in xcodebuild also refuses any call that is not one of the build's two: its options from a fixed list, each
+once and with its one value (the destination generic/platform=macOS, so that no Mac is named; the Release configuration
+of the scheme S1Host, from the generated project), its settings from a fixed set (the version, ARCHS=arm64, and either
+signing off or SIGHT_SIGN=YES with the debugging entitlement off), and its environment from a fixed list of names.
+Anything else, a linker flag, a settings file or -arch among it, is refused, so every case holds the build script to
+that on every call; some cases break the script once to show it, and each looks for the stand-in's own reason. It also
+refuses to sign into a folder that holds what an earlier build left. The stand-in codesign takes three calls, on three
+paths: the extension's, the host's and the lab tool's, each its own. The stand-in xcodegen refuses to generate over a
+project that is still there.
+
+So this covers what the script itself does: its arguments, with no build when it is given none; that it refuses to start
+outside Python's isolated mode, or when it, the check or the proof is reached through a symbolic link; that it refuses
+to sign without complete local settings; that only the signed mode asks for signing, and the compile-only mode turns
+signing off; that it stops when the watch-only check, the guard, the tests or the build fail, the check's second and
+third runs among them; that it removes a project left by an earlier run, and what an earlier signed build left; the
+order of the tools it runs; the yes and no lines, those about the signatures and the whole of the entitlements among
+them; packing, which one case does with the system's own ditto and reads the archives back; that an interrupt ends the
+tool that runs, also one that is only being started; and, above all, what it prints. In signed mode it prints only its
+own fixed lines, so a stand-in tool that says everything a real one could (a team, a certificate's name and number, a
+profile's name and identifier, the home folder) is never heard on the terminal, only in the log, and there the redaction
+of the second layer takes it out. Building and signing for real are not tested here: the compile-only build is run by
+hand, and the signed one by the owner.
 
 No case passes or fails by how long something took. The limits here (CASE_LIMIT) only end a hang, and are far above
 what a busy Mac needs; a case that meets one fails and says so.
@@ -48,6 +56,7 @@ import glob
 import importlib.machinery
 import importlib.util
 import io
+import json
 import os
 import plistlib
 import pty
@@ -73,6 +82,8 @@ PYTHON = sys.executable
 CASE_LIMIT = 900
 # How long a stand-in that hangs sleeps: far past CASE_LIMIT, so that it never ends by itself while a case waits.
 HANG = 4 * CASE_LIMIT
+# The two modes of the build script.
+SIGNED, COMPILE_ONLY = ["--signed"], ["--compile-only"]
 # The project the build script has XcodeGen write, from the repository's top.
 PROJECT = "Scripts/spikes/s1-filter/S1Filter.xcodeproj"
 # Made-up values (EXAMPLE... is no team; Scripts/check-signing-material accepts it).
@@ -135,12 +146,37 @@ NOISE = "\n".join(NOISE_LINES)
 SENSITIVE = [TEAM, OTHER_TEAM, IDENTITY, APP_PROFILE, FILTER_PROFILE, PERSON, CERTIFICATE_NUMBER, TEAM_NAME,
              PROFILE_IDENTIFIER, HOME_USER, "Mac Team Provisioning Profile", DEVICE_NAME, DEVICE_IDENTIFIER]
 
+# Variables that stand in the environment the build script is started with, in every case, and that no tool may be given:
+# left over from other work, each could change what is compiled or linked. xcodebuild takes the first one's file over all
+# other settings, the command line's included.
+LEFT_OVER = {
+    "XCODE_XCCONFIG_FILE": "/tmp/made-up.xcconfig",
+    "TOOLCHAINS": "made.up.toolchain",
+    "SDKROOT": "/tmp/made-up.sdk",
+    "OTHER_LDFLAGS": INJECTED_FLAG,
+    "OTHER_SWIFT_FLAGS": "-DMADE_UP",
+    "SWIFT_EXEC": "/tmp/made-up-swiftc",
+    "PYTHONPATH": "/tmp/made-up-python",
+    "MADE_UP_VARIABLE": CANARY,
+    # Python sets this one itself, in a program started with no language: set here, it is the same on every Mac.
+    "LC_CTYPE": "en_US.UTF-8",
+}
+
+# Every stand-in starts with this. write_tool puts the path of the case's stubs.json, STUBS, before it.
 RECORDER = """
-import os, sys
+import json, os, sys
+# What the script gave this tool. A variable whose name starts with two underscores is macOS's own (it adds
+# __CF_USER_TEXT_ENCODING to a program's environment by itself).
+GIVEN = {name for name in os.environ if not name.startswith("__")}
+ALWAYS = {"PATH", "HOME", "LANG", "NO_COLOR", "SIGHT_PRODUCT_NAME", "SIGHT_BUNDLE_ID_PREFIX"}
+MAY_BE_GIVEN = {"USER", "LOGNAME", "TMPDIR", "DEVELOPER_DIR"}
+# What the case tells the stand-ins, which does not pass through the script.
+with open(STUBS, "r", encoding="utf-8") as handle:
+    os.environ.update(json.load(handle))
 with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
     handle.write(os.path.basename(sys.argv[0]) + " " + " ".join(sys.argv[1:]) + "\\n")
 # How the script ran this tool: where its standard input comes from, whether it is in the session of the script (and so
-# has its terminal), and whether it can open a terminal at all.
+# has its terminal), whether it can open a terminal at all, and whether its environment is the fixed one.
 if os.environ.get("STUB_FACTS"):
     try:
         os.close(os.open("/dev/tty", os.O_RDWR))
@@ -150,8 +186,9 @@ if os.environ.get("STUB_FACTS"):
     nowhere = os.path.samestat(os.fstat(0), os.stat(os.devnull))
     own = os.getsid(0) != int(os.environ["STUB_HARNESS_SID"])
     with open(os.environ["STUB_FACTS"], "a", encoding="utf-8") as handle:
-        handle.write("{} stdin={} session={} terminal={}\\n".format(
-            os.path.basename(sys.argv[0]), "nowhere" if nowhere else "inherited", "own" if own else "inherited", terminal))
+        handle.write("{} stdin={} session={} terminal={} environment={}\\n".format(
+            os.path.basename(sys.argv[0]), "nowhere" if nowhere else "inherited", "own" if own else "inherited", terminal,
+            "fixed" if ALWAYS <= GIVEN <= ALWAYS | MAY_BE_GIVEN else ",".join(sorted(GIVEN))))
 # A stand-in that is noisy says everything on its error output (which the script reads with the standard output).
 if os.environ.get("STUB_NOISE") == "1":
     sys.stderr.write(os.environ["STUB_NOISE_TEXT"] + "\\n")
@@ -168,6 +205,10 @@ def refuse(why):
     sys.exit(70)
 
 
+# xcodebuild reads build settings from its environment too, and a file named there wins over every other setting.
+if not ALWAYS <= GIVEN <= ALWAYS | MAY_BE_GIVEN:
+    refuse("the call's environment holds " + " ".join(sorted(GIVEN - ALWAYS - MAY_BE_GIVEN)) + " and lacks "
+           + (" ".join(sorted(ALWAYS - GIVEN)) or "nothing"))
 # A call is one of the build's two, word for word but for the paths and the version: anything on the command line feeds
 # the build settings of the filter's target, over what the pinned project.yml says, so whatever is not in these lists is
 # refused, and every case holds the build script to them on every call.
@@ -183,13 +224,14 @@ options = {
     "-derivedDataPath": r".*/\.build/s1/DerivedData-(?:compile-only|signed)",
 }
 actions = ("build", "-showBuildSettings")
-# The settings, each given once with a value it may have, and of the last two exactly one. The build names its
-# architecture with ARCHS alone: -arch would build for another one whatever ARCHS says.
+# The settings, each given once with a value it may have: signing off, or asked for with the debugging entitlement off.
+# The build names its architecture with ARCHS alone: -arch would build for another one whatever ARCHS says.
 allowed = {
     "CURRENT_PROJECT_VERSION": r"[0-9]{8}\.[0-9]{6}",
     "ARCHS": r"arm64",
     "CODE_SIGNING_ALLOWED": r"NO",
     "SIGHT_SIGN": r"YES",
+    "CODE_SIGN_INJECT_BASE_ENTITLEMENTS": r"NO",
 }
 given, settings, asked = {}, {}, []
 place = 0
@@ -228,10 +270,17 @@ if not {"CURRENT_PROJECT_VERSION", "ARCHS"} <= set(settings):
 if ("CODE_SIGNING_ALLOWED" in settings) == ("SIGHT_SIGN" in settings):
     refuse("the call does not either turn signing off or ask for it")
 signed = "SIGHT_SIGN" in settings
+# Xcode adds com.apple.security.get-task-allow to an app that is signed and not archived, unless it is told not to.
+if signed and "CODE_SIGN_INJECT_BASE_ENTITLEMENTS" not in settings:
+    refuse("the call signs, and leaves the debugging entitlement in")
+if not signed and "CODE_SIGN_INJECT_BASE_ENTITLEMENTS" in settings:
+    refuse("the call signs nothing, and speaks of the debugging entitlement")
 if asked == ["-showBuildSettings"] and not signed:
     refuse("a build with signing off asks for the signing settings")
 if asked == ["build"] and given["-derivedDataPath"].endswith("-signed") != signed:
     refuse("the call builds into the other mode's folder")
+if asked == ["build"] and signed and (os.path.islink(given["-derivedDataPath"]) or os.listdir(given["-derivedDataPath"])):
+    refuse("the call signs into a folder that holds what an earlier build left")
 if not os.path.isdir(given["-project"]):
     refuse("the project is not there")
 team = env.get("STUB_TEAM", "")
@@ -280,6 +329,9 @@ if signed:
                     "com.apple.security.application-groups": [group],
                     "com.apple.security.app-sandbox": True},
     }
+    # What a case adds to one bundle's, as JSON.
+    entitlements[app].update(json.loads(env.get("STUB_HOST_MORE", "{}")))
+    entitlements[extension].update(json.loads(env.get("STUB_FILTER_MORE", "{}")))
     for folder in (app, extension):
         open(os.path.join(folder, "Contents", "embedded.provisionprofile"), "wb").close()
         with open(os.path.join(folder, "Contents", "_stub_team"), "w", encoding="utf-8") as handle:
@@ -290,26 +342,62 @@ logs = os.path.join(derived, "Logs", "Build")
 os.makedirs(logs, exist_ok=True)
 with open(os.path.join(logs, "made-up.xcactivitylog"), "w", encoding="utf-8") as handle:
     handle.write(env["STUB_NOISE_TEXT"])
+# A build that changes the local settings while it runs, as code of the host's or a tool's own could.
+if env.get("STUB_BUILD_SETS"):
+    with open(os.path.join(derived, "..", "..", "..", "Config", "Signing.local.xcconfig"), "a", encoding="utf-8") as handle:
+        handle.write(env["STUB_BUILD_SETS"] + "\n")
 print(env.get("STUB_BUILD_OUTPUT", "** BUILD SUCCEEDED **"))
 sys.exit(int(env.get("STUB_BUILD_STATUS", "0")))
 """
 
 CODESIGN = RECORDER + r"""
-bundle = sys.argv[-1]
-contents = os.path.join(bundle, "Contents")
-if "--entitlements" in sys.argv:
-    try:
-        sys.stdout.buffer.write(open(os.path.join(contents, "_stub_entitlements.plist"), "rb").read())
-    except OSError:
-        pass
-    sys.exit(0)
-try:
-    team = open(os.path.join(contents, "_stub_team"), encoding="utf-8").read()
-except OSError:
-    # The lab tool, which the linker signs ad hoc: no team, unless a case gives it one.
-    team = os.environ.get("STUB_LAB_TEAM", "not set") if bundle.endswith("s1-lab") else "not set"
-sys.stderr.write("Identifier=made.up\nCodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1+1\n")
-sys.stderr.write("TeamIdentifier=" + team + "\n")
+import plistlib, re
+env = os.environ
+
+
+def refuse(why):
+    print("error: made-up: " + why)
+    sys.exit(70)
+
+
+# The build's three calls, word for word, each on one of three paths. A signature is verified and read by the path of
+# the thing that carries it: a verification of the host says nothing of the extension's.
+words, code = sys.argv[1:-1], sys.argv[-1]
+host = r".*/\.build/s1/DerivedData-signed/Build/Products/Release/[^/]+\.app"
+places = {"extension": host + r"/Contents/Library/SystemExtensions/[^/]+\.systemextension", "host": host,
+          "lab": r".*/\.build/s1/lab/release/s1-lab"}
+what = next((name for name, shape in places.items() if re.fullmatch(shape, code)), None)
+if what is None:
+    refuse("codesign is given a path that is not the extension's, the host's or the lab tool's own")
+calls = {("--verify", "--strict"): "verify", ("-dv", "--verbose=4"): "details", ("-d", "--entitlements", ":-"): "entitlements"}
+call = calls.get(tuple(words))
+if call is None:
+    refuse("codesign is given a call that is not one of the build's three")
+# A call that a case makes fail says what it would have said, and ends with a status of its own.
+status = 1 if what + ":" + call in env.get("STUB_CODESIGN_FAILS", "").split() else 0
+contents = os.path.join(code, "Contents")
+if call == "verify":
+    if status:
+        sys.stderr.write("made up: a sealed resource is missing or invalid\n")
+elif call == "entitlements":
+    if what + ":garbled" in env.get("STUB_CODESIGN_FAILS", "").split():
+        print("not a property list")
+    elif what == "lab":
+        if env.get("STUB_LAB_MORE"):
+            sys.stdout.buffer.write(plistlib.dumps(json.loads(env["STUB_LAB_MORE"])))
+    else:
+        with open(os.path.join(contents, "_stub_entitlements.plist"), "rb") as handle:
+            sys.stdout.buffer.write(handle.read())
+else:
+    if what == "lab":
+        # The linker signs it ad hoc: no team, unless a case gives it one.
+        team = env.get("STUB_LAB_TEAM", "not set")
+    else:
+        with open(os.path.join(contents, "_stub_team"), encoding="utf-8") as handle:
+            team = handle.read()
+    sys.stderr.write("Identifier=made.up\nCodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1+1\n")
+    sys.stderr.write("TeamIdentifier=" + team + "\n")
+sys.exit(status)
 """
 
 XCRUN = RECORDER + r"""
@@ -351,6 +439,11 @@ if sys.argv[1:2] == ["build"]:
         os.chmod(os.path.join(scratch, "release", "s1-lab"), 0o755)
     print("Build complete!")
     sys.exit(0)
+# A test that changes the local settings while it runs: the tests are code that no pin holds.
+if os.environ.get("STUB_TESTS_SET"):
+    spike = sys.argv[sys.argv.index("--package-path") + 1]
+    with open(os.path.join(spike, "..", "..", "..", "Config", "Signing.local.xcconfig"), "a", encoding="utf-8") as handle:
+        handle.write(os.environ["STUB_TESTS_SET"] + "\n")
 noise = " " + os.environ["STUB_NOISE_TEXT"].splitlines()[0] if os.environ.get("STUB_NOISE_SUMMARY") == "1" else ""
 # As swift test prints them: each test target's run in XCTest (a suite's count, then the count of all), then each one's
 # run in Swift Testing.
@@ -415,8 +508,12 @@ for folder in edits:
             print("{}:1: {}: a stand-in finding".format(os.path.relpath(os.path.join(folder, relative), root), rule))
 if edits:
     sys.exit(1)
-print("watch-only: " + ("a finding" if os.environ.get("STUB_WATCH_ONLY_FAILS") == "1" else "nothing found"))
-sys.exit(1 if os.environ.get("STUB_WATCH_ONLY_FAILS") == "1" else 0)
+# A case names the run, the first, the second or the third, that finds something.
+with open(os.environ["STUB_LOG"], "r", encoding="utf-8") as handle:
+    run = sum(line.startswith("check-watch-only") for line in handle)
+found = os.environ.get("STUB_WATCH_ONLY_FAILS") == str(run)
+print("watch-only: " + ("a finding" if found else "nothing found"))
+sys.exit(1 if found else 0)
 """
 
 # The build script's cases run this stand-in for prove-guard, which answers with the real one's status: the guard
@@ -441,25 +538,25 @@ def expect(name, ok, detail=""):
         failures.append(name)
 
 
-def write_tool(path, body, flags=""):
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write("#!" + PYTHON + (" " + flags if flags else "") + "\n" + body)
-    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
-
-
 def write_text(path, text):
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)
 
 
+def append_text(path, text):
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(text)
+
+
 class Sandbox:
     """A folder laid out like the repository, with the build script, a made-up spec and the stand-in tools. With
-    `real_guard`, the real prove-guard and this script, and the spike's own sources, so that prove-guard's forbidden
-    edits find the text they replace and its proof 0 finds the scripts it copies (nothing compiles the sources);
-    without it, the stand-in prove-guard."""
+    `real_guard`, the real prove-guard and this script, the spike's own sources and the repository's Scripts/check, so
+    that prove-guard's forbidden edits find the text they replace and its proof 0 finds the scripts it copies and the
+    one it reads (nothing compiles the sources); without it, the stand-in prove-guard."""
 
     def __init__(self, folder, local=LOCAL, spec=SPEC, without=(), build_edit=None, real_guard=False):
         self.folder = folder
+        self.stubs = os.path.join(folder, "stubs.json")
         self.spike = os.path.join(folder, "Scripts", "spikes", "s1-filter")
         os.makedirs(self.spike)
         scripts = ["build"]
@@ -468,9 +565,10 @@ class Sandbox:
                 shutil.copytree(os.path.join(HERE, source), os.path.join(self.spike, source),
                                 ignore=shutil.ignore_patterns(".build", ".DS_Store"))
             shutil.copyfile(os.path.join(HERE, "Package.swift"), os.path.join(self.spike, "Package.swift"))
+            shutil.copyfile(os.path.join(HERE, "..", "..", "check"), os.path.join(folder, "Scripts", "check"))
             scripts += ["prove-guard", "test-build"]
         else:
-            write_tool(os.path.join(self.spike, "prove-guard"), PROVE_GUARD)
+            self.write_tool(os.path.join(self.spike, "prove-guard"), PROVE_GUARD)
         for script in scripts:
             shutil.copyfile(os.path.join(HERE, script), os.path.join(self.spike, script))
             os.chmod(os.path.join(self.spike, script), 0o755)
@@ -488,7 +586,7 @@ class Sandbox:
             handle.write(spec)
         # Isolated, as the real check is, so that prove-guard's planted modules are kept out when it runs by its first
         # line.
-        write_tool(os.path.join(folder, "Scripts", "check-watch-only"), WATCH_ONLY, "-I")
+        self.write_tool(os.path.join(folder, "Scripts", "check-watch-only"), WATCH_ONLY, "-I")
         if local is not None:
             os.makedirs(os.path.join(folder, "Config"))
             with open(os.path.join(folder, "Config", "Signing.local.xcconfig"), "wb") as handle:
@@ -499,25 +597,34 @@ class Sandbox:
                  "xcodegen": XCODEGEN, "open": PLAIN, "cp": PLAIN}
         for name, body in tools.items():
             if name not in without:
-                write_tool(os.path.join(self.bin, name), body)
+                self.write_tool(os.path.join(self.bin, name), body)
         self.log = os.path.join(folder, "calls.log")
         self.facts_log = os.path.join(folder, "facts.log")
 
+    def write_tool(self, path, body, flags=""):
+        """A stand-in, which knows where this case's word to it stands."""
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("#!" + PYTHON + (" " + flags if flags else "") + "\nSTUBS = " + repr(self.stubs) + "\n" + body)
+        os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+
     def environment(self, **stubs):
-        env = {"PATH": self.bin + ":/usr/bin:/bin", "HOME": self.folder, "STUB_LOG": self.log, "STUB_TEAM": TEAM,
-               "STUB_IDENTITY": IDENTITY, "STUB_PROFILE": APP_PROFILE, "STUB_NOISE_TEXT": NOISE,
-               "STUB_FACTS": self.facts_log, "STUB_HARNESS_SID": str(os.getsid(0))}
-        env.update({key: value for key, value in stubs.items()})
-        return env
+        """The environment a program under test is started with. What the case tells the stand-ins is written into their
+        file instead: the build script passes none of it on."""
+        told = {"STUB_LOG": self.log, "STUB_TEAM": TEAM, "STUB_IDENTITY": IDENTITY, "STUB_PROFILE": APP_PROFILE,
+                "STUB_NOISE_TEXT": NOISE, "STUB_FACTS": self.facts_log, "STUB_HARNESS_SID": str(os.getsid(0))}
+        with open(self.stubs, "w", encoding="utf-8") as handle:
+            json.dump(dict(told, **stubs), handle)
+        return {"PATH": self.bin + ":/usr/bin:/bin", "HOME": self.folder}
 
     def run(self, program, arguments, **stubs):
         """The program's status, and what it wrote to standard output and standard error. One that hangs is ended after
-        CASE_LIMIT, and gives no status and a line that says so, which no case expects."""
-        command = [PYTHON, os.path.join(self.spike, program), *arguments]
+        CASE_LIMIT, and gives no status and a line that says so, which no case expects. The build script finds LEFT_OVER
+        in its environment (prove-guard, which runs the compiler by name, is given none of it)."""
+        command = [PYTHON, "-I", os.path.join(self.spike, program), *arguments]
+        env = dict(LEFT_OVER if program == "build" else {}, **self.environment(**stubs))
         # The script's standard input is a pipe that is not /dev/null, so that a tool that inherits it can be told.
         try:
-            result = subprocess.run(command, cwd=self.folder, env=self.environment(**stubs), input=b"",
-                                    capture_output=True, timeout=CASE_LIMIT)
+            result = subprocess.run(command, cwd=self.folder, env=env, input=b"", capture_output=True, timeout=CASE_LIMIT)
         except subprocess.TimeoutExpired as expired:
             return (None, (expired.stdout or b"").decode(errors="replace"),
                     (expired.stderr or b"").decode(errors="replace") + HUNG)
@@ -553,7 +660,7 @@ class Sandbox:
 
 
 def case(name, arguments, status, *, program="build", local=LOCAL, spec=SPEC, has=(), lacks=(), calls_have=(),
-         calls_lack=(), files=(), log_has=(), log_lacks=(), private_log=False, without=(), quiet_tools=False,
+         calls_lack=(), files=(), lack_files=(), log_has=(), log_lacks=(), private_log=False, without=(), quiet_tools=False,
          stderr_is=None, build_edit=None, linked=None, before=None, **stubs):
     """Runs a program once in a sandbox of its own and holds what it did to what the case expects. `linked` is a path of
     the sandbox, from the repository's top, that is moved elsewhere in it, unchanged, and reached through a symbolic link
@@ -576,7 +683,7 @@ def case(name, arguments, status, *, program="build", local=LOCAL, spec=SPEC, ha
         facts = sandbox.facts()
         calls = sandbox.calls()
         logs, modes = sandbox.build_logs()
-        present = [path for path in files if os.path.exists(os.path.join(folder, path))]
+        present = [path for path in (*files, *lack_files) if os.path.exists(os.path.join(folder, path))]
         places = {folder, os.path.realpath(folder)}
     text = out + err
     problems = []
@@ -587,12 +694,14 @@ def case(name, arguments, status, *, program="build", local=LOCAL, spec=SPEC, ha
     problems += ["not called: " + item for item in calls_have if item not in calls]
     problems += ["called: " + item for item in calls_lack if item in calls]
     problems += ["missing file " + path for path in files if path not in present]
+    problems += ["there is still " + path for path in lack_files if path in present]
     problems += ["log lacks " + item for item in log_has if item not in logs]
     problems += ["log has " + item for item in log_lacks if item in logs]
     if stderr_is is not None and err != stderr_is:
         problems.append("the error output is {!r}, not {!r}".format(err, stderr_is))
     if quiet_tools:
-        # Every tool ran with no standard input and in a session of its own, so that none could reach the terminal.
+        # Every tool ran with no standard input and in a session of its own, so that none could reach the terminal, and
+        # with the fixed environment.
         problems += ["a tool ran another way: " + line for line in facts if not line.endswith(QUIET)]
         if not facts:
             problems.append("no tool told how it was run")
@@ -606,7 +715,7 @@ def case(name, arguments, status, *, program="build", local=LOCAL, spec=SPEC, ha
     expect(name, not problems, "; ".join(problems) + " | " + text.strip().replace("\n", " | ")[:400])
 
 
-QUIET = "stdin=nowhere session=own terminal=none"
+QUIET = "stdin=nowhere session=own terminal=none environment=fixed"
 
 
 def load_build():
@@ -679,7 +788,7 @@ def test_interrupt_while_starting():
         problems = []
         try:
             try:
-                module.run_bytes(["/bin/sleep", str(HANG)])
+                module.run_bytes(["/bin/sleep", str(HANG)], {"PATH": "/usr/bin:/bin"})
                 problems.append("the interrupt was lost")
             except KeyboardInterrupt:
                 pass
@@ -700,7 +809,8 @@ def test_interrupt_while_starting():
     # The control: the signals are held by the script alone. A tool that started with them blocked could not be ended
     # by the script's first signal to it.
     _, out, _ = load_build().run_bytes([PYTHON, "-I", "-c",
-                                        "import signal; print(len(signal.pthread_sigmask(signal.SIG_BLOCK, [])))"])
+                                        "import signal; print(len(signal.pthread_sigmask(signal.SIG_BLOCK, [])))"],
+                                       {"PATH": "/usr/bin:/bin"})
     expect("a tool starts with no signal blocked", out == b"0\n", repr(out))
 
 
@@ -708,12 +818,12 @@ def test_interrupts():
     """An interrupt prints one fixed line, never a traceback or a path, and leaves no tool running. Nothing here goes by
     how long the script takes: the tool would run for longer than CASE_LIMIT."""
     for tool, arguments, name in (
-        ("xcodebuild", ["--compile-only"], "SIGINT"), ("swift", [], "SIGINT"), ("xcodegen", [], "SIGINT"),
-        ("xcodebuild", ["--compile-only"], "SIGTERM"), ("swift", ["--compile-only"], "SIGTERM"),
+        ("xcodebuild", COMPILE_ONLY, "SIGINT"), ("swift", SIGNED, "SIGINT"), ("xcodegen", SIGNED, "SIGINT"),
+        ("xcodebuild", COMPILE_ONLY, "SIGTERM"), ("swift", COMPILE_ONLY, "SIGTERM"),
     ):
         with tempfile.TemporaryDirectory() as folder:
             sandbox = Sandbox(folder, LOCAL_DEFAULT_IDENTITY)
-            write_tool(os.path.join(sandbox.bin, tool), INTERRUPTER)
+            sandbox.write_tool(os.path.join(sandbox.bin, tool), INTERRUPTER)
             pids = os.path.join(folder, "pids.txt")
             code, out, err = sandbox.run("build", arguments, STUB_IDENTITY=DEFAULT_IDENTITY, STUB_NOISE="1",
                                          STUB_PIDS=pids, STUB_SIGNAL=name, STUB_HANG=str(HANG))
@@ -795,12 +905,12 @@ def on_terminal(command, env, cwd):
 
 def test_terminal():
     """No tool can write to the terminal the script runs on, so what a tool says reaches the log and nothing else."""
-    for arguments, mode in (([], "signed"), (["--compile-only"], "compile-only")):
+    for arguments, mode in ((SIGNED, "signed"), (COMPILE_ONLY, "compile-only")):
         with tempfile.TemporaryDirectory() as folder:
             sandbox = Sandbox(folder, LOCAL_DEFAULT_IDENTITY)
-            write_tool(os.path.join(sandbox.bin, "xcodebuild"), TERMINAL_WRITER)
+            sandbox.write_tool(os.path.join(sandbox.bin, "xcodebuild"), TERMINAL_WRITER)
             env = sandbox.environment(STUB_IDENTITY=DEFAULT_IDENTITY, STUB_NOISE="1")
-            code, shown = on_terminal([PYTHON, os.path.join(sandbox.spike, "build"), *arguments], env, folder)
+            code, shown = on_terminal([PYTHON, "-I", os.path.join(sandbox.spike, "build"), *arguments], env, folder)
             # The control: the same stand-in, run straight on a terminal, does reach it (so the test can see a leak).
             control_code, control = on_terminal([os.path.join(sandbox.bin, "xcodebuild")], env, folder)
             problems = []
@@ -831,10 +941,11 @@ def made_private(folder):
 
 def test_xcode_logs():
     """Xcode writes its own logs under the build's folder, with the lines the signing tools say; they are made private
-    like the script's own log, after any build, and when an earlier build left them open."""
+    like the script's own log, after any build, and when an earlier build left them open (a signed build removes those
+    first)."""
     for arguments, mode, stubs in (
-        ([], "signed", {}), (["--compile-only"], "compile-only", {}),
-        ([], "signed", {"STUB_BUILD_STATUS": "65"}), ([], "signed", {"STUB_FILTER_TEAM": OTHER_TEAM}),
+        (SIGNED, "signed", {}), (COMPILE_ONLY, "compile-only", {}),
+        (SIGNED, "signed", {"STUB_BUILD_STATUS": "65"}), (SIGNED, "signed", {"STUB_FILTER_TEAM": OTHER_TEAM}),
     ):
         for earlier in (False, True):
             with tempfile.TemporaryDirectory() as folder:
@@ -884,7 +995,7 @@ def test_packing():
     import hashlib
     with tempfile.TemporaryDirectory() as folder:
         sandbox = Sandbox(folder, without=("ditto",))
-        code, out, err = sandbox.run("build", [])
+        code, out, err = sandbox.run("build", SIGNED)
         out_folder = os.path.join(folder, ".build", "s1", "out")
         problems = [] if code == 0 else ["exit {}".format(code)]
         try:
@@ -924,6 +1035,81 @@ def test_packing():
             problems.append("the app's archive does not hold the app's folder alone")
     expect("a signed build packs the lab tool beside the app, and sums both", not problems,
            "; ".join(problems) + " | " + (out + err).strip().replace("\n", " | ")[:300])
+
+
+def test_isolation():
+    """The build script imports no file that stands beside it: not by its first line, nor with -I; and without -I it
+    refuses to start, with one fixed sentence, before it imports anything a file could take the place of."""
+    refusal = "FAILED: run this script by its first line, or with python3 -I: "
+    check = ("if not sys.flags.isolated:", "if False:")
+    for name, before, arguments, edit, status, said in (
+        ("by its first line", [], ["--bogus"], None, 2, "usage"),
+        ("with python3 -I", [PYTHON, "-I"], ["--bogus"], None, 2, "usage"),
+        ("without -I: it refuses to start", [PYTHON], COMPILE_ONLY, None, 1, refusal),
+        ("without -I, asked to sign: it refuses to start", [PYTHON], SIGNED, None, 1, refusal),
+        ("control: without -I and without the refusal, the file is imported", [PYTHON], ["--bogus"], check, 97, ""),
+    ):
+        with tempfile.TemporaryDirectory() as folder:
+            sandbox = Sandbox(folder, build_edit=edit)
+            for module in ("contextlib", "hashlib", "plistlib"):
+                write_text(os.path.join(sandbox.spike, module + ".py"), "import sys\n\nsys.exit(97)\n")
+            result = subprocess.run([*before, os.path.join(sandbox.spike, "build"), *arguments], cwd=sandbox.spike,
+                                    env=sandbox.environment(), input=b"", capture_output=True, timeout=CASE_LIMIT)
+            text = (result.stdout + result.stderr).decode(errors="replace")
+            calls = sandbox.calls()
+        expect("a file planted beside the build script, run {}".format(name),
+               result.returncode == status and said in text and text.count("\n") <= 1 and not calls,
+               "exit {} | {} | {}".format(result.returncode, text.strip()[:300], calls[:100]))
+
+
+# The tools the build script runs, in order, in each mode: the check before the proof, again once the tests have run,
+# and again once the app is built; and in signed mode the three signatures verified, each by its own path, and read.
+FIRST_STEPS = ["check-watch-only", "prove-guard", "swift test", "swift build", "check-watch-only", "xcodegen generate"]
+EXTENSION_PATH = NAME + ".app/Contents/Library/SystemExtensions/" + PREFIX + ".filter.systemextension"
+IN_ORDER = {
+    "--compile-only": FIRST_STEPS + ["xcodebuild build", "check-watch-only"],
+    "--signed": FIRST_STEPS + [
+        "xcodebuild -showBuildSettings", "xcodebuild build", "check-watch-only",
+        "codesign --verify " + EXTENSION_PATH, "codesign --verify " + NAME + ".app",
+        "codesign -dv " + NAME + ".app", "codesign -d " + NAME + ".app",
+        "codesign -dv " + EXTENSION_PATH, "codesign -d " + EXTENSION_PATH,
+        "codesign --verify s1-lab", "codesign -dv s1-lab", "codesign -d s1-lab", "ditto", "ditto"],
+}
+
+
+def step(line):
+    """A recorded call, cut to the tool, what it was asked for and, for codesign, the path under the build's folder."""
+    tool, _, rest = line.partition(" ")
+    words = rest.split(" ")
+    if tool == "xcodebuild":
+        return tool + (" -showBuildSettings" if "-showBuildSettings" in words else " build" if "build" in words else "")
+    if tool == "codesign":
+        return "codesign {} {}".format(words[0], rest.split("/release/" if rest.endswith("s1-lab") else "/Release/")[-1])
+    return tool + " " + words[0] if tool in ("swift", "xcodegen") else tool
+
+
+def test_order():
+    """Every tool the script runs, and nothing else, in order, in both modes."""
+    for arguments in (COMPILE_ONLY, SIGNED):
+        with tempfile.TemporaryDirectory() as folder:
+            sandbox = Sandbox(folder)
+            code, out, err = sandbox.run("build", arguments)
+            steps = [step(line) for line in sandbox.calls().splitlines()]
+        expect("the build runs its tools in order, and no other ({})".format(arguments[0]),
+               code == 0 and steps == IN_ORDER[arguments[0]], "exit {} | {} | {}".format(code, steps, (out + err)[-200:]))
+
+
+def test_passed_on():
+    """What a tool is given of the caller's environment: the fixed names, each with the caller's value, when it is set."""
+    module = load_build()
+    passed = {name: "made up " + name for name in ("PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "DEVELOPER_DIR")}
+    always = {"LANG": "en_US.UTF-8", "NO_COLOR": "1", "SIGHT_PRODUCT_NAME": NAME, "SIGHT_BUNDLE_ID_PREFIX": PREFIX}
+    made = module.tool_environment(dict(LEFT_OVER, LANG="xx", SIGHT_PRODUCT_NAME="other", **passed), NAME, PREFIX)
+    expect("a tool is given the fixed variables with the caller's values, and nothing else", made == dict(passed, **always),
+           repr(sorted(made)))
+    made = module.tool_environment({"PATH": "/usr/bin", "TMPDIR": ""}, NAME, PREFIX)
+    expect("a variable the caller does not set, or sets to nothing, is not made up", made == dict(always, PATH="/usr/bin"),
+           repr(sorted(made)))
 
 
 def test_redaction():
@@ -1100,9 +1286,18 @@ def main(arguments):
         print("test-build is not where it says it is (its real path from the repository's top is not "
               "Scripts/spikes/s1-filter/test-build), so it would not test this repository's build script.")
         return 2
-    for arguments in (["--bogus"], ["--compile-only", "--compile-only"], ["extra"], ["--developer-id"]):
-        case("{} is a usage error and runs nothing".format(arguments), arguments, 2, has=["usage"],
-             calls_lack=["xcodebuild", "xcodegen", "swift", "check-watch-only", "prove-guard"])
+    # A shell starts a job in the background with SIGINT ignored, and every program started from there inherits that: the
+    # interrupt cases need it to be heard, however these tests were started.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    nothing = ["xcodebuild", "xcodegen", "swift ", "check-watch-only", "prove-guard", "xcrun", "codesign", "ditto"]
+    # A signed build must be asked for: no argument builds nothing.
+    for arguments in ([], ["--bogus"], COMPILE_ONLY * 2, SIGNED * 2, SIGNED + COMPILE_ONLY, COMPILE_ONLY + SIGNED,
+                      ["extra"], ["--sign"], ["--developer-id"], SIGNED + ["extra"]):
+        case("{} is a usage error and runs nothing".format(arguments), arguments, 2, calls_lack=nothing, lacks=["==>"],
+             stderr_is="usage: Scripts/spikes/s1-filter/build --compile-only | --signed\n")
+    test_isolation()
+    test_order()
+    test_passed_on()
 
     case("--compile-only builds with signing off, and asks for no signing", ["--compile-only"], 0,
          calls_have=["check-watch-only", "prove-guard", "swift test", "xcodegen generate",
@@ -1116,13 +1311,13 @@ def main(arguments):
          has=["Executed 2 tests, with 0 failures", "Executed 0 tests, with 0 failures",
               "Test run with 4 tests in 2 suites passed.\nTest run with 3 tests in 1 suite passed."],
          lacks=["Executed 1 test,", "The spike's tests passed."])
-    case("a signed build prints no count of tests, only that they passed", [], 0,
+    case("a signed build prints no count of tests, only that they passed", SIGNED, 0,
          has=["The spike's tests passed."], lacks=["Executed 2 tests", "Test run with"])
     # A signed build's profiles list the test Mac alone, and Xcode refuses a development profile that does not list the
     # Mac a build names as its destination: so no build names this Mac.
     case("--compile-only builds for any Mac, never for this one", ["--compile-only"], 0,
          calls_have=["-destination generic/platform=macOS", "ARCHS=arm64"], calls_lack=["platform=macOS,arch="])
-    case("a signed build is for any Mac, never for this one", [], 0,
+    case("a signed build is for any Mac, never for this one", SIGNED, 0,
          calls_have=["-destination generic/platform=macOS", "ARCHS=arm64", "SIGHT_SIGN=YES"],
          calls_lack=["platform=macOS,arch="])
     case("--compile-only needs no local settings", ["--compile-only"], 0, local=None)
@@ -1134,20 +1329,22 @@ def main(arguments):
     case("a lab tool that does not build stops the script before the project", ["--compile-only"], 1,
          STUB_LAB_FAILS="1", has=["FAILED: the lab tool did not build", "error: a made-up problem"],
          calls_lack=["xcodegen", "xcodebuild"])
-    case("a lab tool that builds with a warning stops the script", [], 1, STUB_LAB_WARNS="1",
+    case("a lab tool that builds with a warning stops the script", SIGNED, 1, STUB_LAB_WARNS="1",
          has=["FAILED: the lab tool's build has warnings"], lacks=["a made-up warning"], calls_lack=["xcodegen", "ditto"])
     case("a lab build that leaves no s1-lab stops the script", ["--compile-only"], 1, STUB_LAB_MISSING="1",
          has=["made no s1-lab at the expected place"], calls_lack=["xcodegen"])
-    case("a lab tool signed with a team fails, and nothing is packed", [], 1, STUB_LAB_TEAM=OTHER_TEAM,
+    case("a lab tool signed with a team fails, and nothing is packed", SIGNED, 1, STUB_LAB_TEAM=OTHER_TEAM,
          has=["The lab tool carries no team and no entitlement: no"], lacks=[OTHER_TEAM], calls_lack=["ditto"])
     # The stand-in xcodebuild refuses every call that is not one of the build's two, so each of these breaks of the
     # build script makes it fail, in the mode the break reaches, and for the reason the stand-in gives in the log.
-    signed, compile_only = [], ["--compile-only"]
+    signed, compile_only = SIGNED, COMPILE_ONLY
     both = (signed, compile_only)
     common_line = '"-destination", "generic/platform=macOS"]'
     build_line = '["-derivedDataPath", derived, "build"] + settings'
     settings_line = 'command = ["xcodebuild"] + common + ["-showBuildSettings"] + settings'
     version_line = 'settings = ["CURRENT_PROJECT_VERSION=" + stamp, "ARCHS=arm64"]'
+    debug_line = 'settings.append("CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO")'
+    environment_line = "env = tool_environment(os.environ, product_name, prefix)"
 
     def built_with(*more):
         """The build's own call with more words at its end."""
@@ -1216,22 +1413,56 @@ def main(arguments):
          "the call's CODE_SIGNING_ALLOWED is not the build's"),
         ("says nothing of signing in compile-only mode", ('settings.append("CODE_SIGNING_ALLOWED=NO")', "pass"),
          (compile_only,), "the call does not either turn signing off or ask for it"),
-        ("asks for signing in compile-only mode", ('settings.append("CODE_SIGNING_ALLOWED=NO")',
-                                                   'settings.append("SIGHT_SIGN=YES")'), (compile_only,),
+        ("asks for signing in compile-only mode",
+         ('settings.append("CODE_SIGNING_ALLOWED=NO")',
+          'settings += ["SIGHT_SIGN=YES", "CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO"]'), (compile_only,),
          "the call builds into the other mode's folder"),
+        ("speaks of the debugging entitlement in compile-only mode",
+         ('settings.append("CODE_SIGNING_ALLOWED=NO")',
+          'settings += ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO"]'), (compile_only,),
+         "the call signs nothing, and speaks of the debugging entitlement"),
         ("turns signing off and asks for it", ('settings.append("SIGHT_SIGN=YES")',
                                                'settings += ["SIGHT_SIGN=YES", "CODE_SIGNING_ALLOWED=NO"]'), (signed,),
          "the call does not either turn signing off or ask for it"),
+        # The debugging entitlement, which Xcode adds to a build that is signed and not archived.
+        ("leaves the debugging entitlement in", (debug_line, "pass"), (signed,),
+         "the call signs, and leaves the debugging entitlement in"),
+        ("asks for the debugging entitlement", (debug_line, debug_line.replace("=NO", "=YES")), (signed,),
+         "the call's CODE_SIGN_INJECT_BASE_ENTITLEMENTS is not the build's"),
+        ("leaves the debugging entitlement in only when it builds",
+         (build_line, '["-derivedDataPath", derived, "build"] + settings[:-1]'), (signed,),
+         "the call signs, and leaves the debugging entitlement in"),
+        # The environment, which xcodebuild reads build settings from too: every case finds LEFT_OVER in the script's.
+        ("lets XCODE_XCCONFIG_FILE through",
+         ('"TMPDIR", "DEVELOPER_DIR")', '"TMPDIR", "DEVELOPER_DIR", "XCODE_XCCONFIG_FILE")'), both,
+         "the call's environment holds XCODE_XCCONFIG_FILE and lacks nothing"),
+        ("lets the caller's linker flags through",
+         ('"TMPDIR", "DEVELOPER_DIR")', '"TMPDIR", "DEVELOPER_DIR", "OTHER_LDFLAGS")'), both,
+         "the call's environment holds OTHER_LDFLAGS and lacks nothing"),
+        ("sets XCODE_XCCONFIG_FILE itself",
+         ('ALWAYS_SET = {"LANG"', 'ALWAYS_SET = {"XCODE_XCCONFIG_FILE": "/tmp/made-up.xcconfig", "LANG"'), both,
+         "the call's environment holds XCODE_XCCONFIG_FILE and lacks nothing"),
+        # (The log shows PYTHONPATH and TOOLCHAINS, each ten capital letters, as teams: the redaction takes them for one.)
+        ("hands the tools its caller's whole environment",
+         (environment_line, "env = dict(os.environ, **tool_environment(os.environ, product_name, prefix))"), both,
+         "the call's environment holds " + " ".join(
+             "<team>" if len(name) == 10 and name.isalpha() else name for name in sorted(LEFT_OVER))
+         + " and lacks nothing"),
+        # The signatures: each is verified and read by the path of the thing that carries it, and by no other call.
+        ("verifies the folder the extension stands in", ("verifies(extension, log, env)",
+                                                         "verifies(extensions_folder, log, env)"), (signed,),
+         "codesign is given a path that is not the extension's, the host's or the lab tool's own"),
+        ("verifies with --deep", ('"--verify", "--strict", code', '"--verify", "--deep", "--strict", code'), (signed,),
+         "codesign is given a call that is not one of the build's three"),
     ):
         for arguments in modes:
-            case("a build script that {} fails ({})".format(what, arguments[0] if arguments else "signed"),
-                 arguments, 1, build_edit=edit, has=["FAILED: "], lacks=["Packed for the test Mac"],
-                 log_has=["error: made-up: " + reason], calls_lack=["ditto"])
+            case("a build script that {} fails ({})".format(what, arguments[0]), arguments, 1, build_edit=edit,
+                 has=["FAILED: "], lacks=["Packed for the test Mac"], log_has=["error: made-up: " + reason],
+                 calls_lack=["ditto"])
 
     # A link on the way from the repository's top to the script, the check or the proof: the script takes the top from
     # its own real path, so what is checked and what is built could be two repositories. It refuses before anything
     # runs. (Every sandbox here is itself reached through a link, /var on macOS, above its top: that is allowed.)
-    nothing = ["xcodebuild", "xcodegen", "swift ", "check-watch-only", "prove-guard", "xcrun", "codesign", "ditto"]
     own, check, proof = "Scripts/spikes/s1-filter/build", "Scripts/check-watch-only", "Scripts/spikes/s1-filter/prove-guard"
     for what, linked, named in (
         ("the script itself", own, own),
@@ -1243,7 +1474,7 @@ def main(arguments):
     ):
         for arguments in both:
             case("the build refuses to start when {} is a link to an unchanged copy ({})".format(
-                what, arguments[0] if arguments else "signed"), arguments, 1, linked=linked,
+                what, arguments[0]), arguments, 1, linked=linked,
                 stderr_is="FAILED: {} is reached through a symbolic link: its real path from the repository's top is "
                           "not its plain path\n".format(named), lacks=["==>"], calls_lack=nothing)
     test_link_above_the_top()
@@ -1281,6 +1512,58 @@ def main(arguments):
          before=leave_locked, has=["FAILED: the project an earlier run generated could not be removed"],
          calls_lack=["xcodegen", "xcodebuild"])
 
+    # What an earlier signed build left in the folder a signed build goes into is not linked or packed: it is removed
+    # first (the stand-in refuses to sign into a folder that holds anything). A compile-only build keeps its own.
+    left = ".build/s1/DerivedData-{}/Build/Products/Release/left.o"
+
+    def leave_objects(sandbox, mode="signed"):
+        place = os.path.join(sandbox.folder, left.format(mode))
+        os.makedirs(os.path.dirname(place))
+        write_text(place, "old\n")
+
+    def leave_folder_link(sandbox):
+        """A link in the place of the signed build's folder, to a folder that is not the build's to empty."""
+        kept = os.path.join(sandbox.folder, "Kept")
+        os.makedirs(kept)
+        write_text(os.path.join(kept, "kept.txt"), "kept\n")
+        os.makedirs(os.path.join(sandbox.folder, ".build", "s1"))
+        os.symlink(kept, os.path.join(sandbox.folder, ".build", "s1", "DerivedData-signed"))
+
+    def leave_locked_objects(sandbox):
+        leave_objects(sandbox)
+        os.chmod(os.path.dirname(os.path.join(sandbox.folder, left.format("signed"))), 0o500)
+
+    case("what an earlier signed build left is removed before a signed build", signed, 0, before=leave_objects,
+         files=[".build/s1/out/SHA256SUMS"], lack_files=[left.format("signed")])
+    case("a link in the place of the signed build's folder is removed, and what it leads to is not", signed, 0,
+         before=leave_folder_link, files=["Kept/kept.txt", ".build/s1/out/SHA256SUMS"])
+    case("what an earlier signed build left that cannot be removed stops the script", signed, 1,
+         before=leave_locked_objects, has=["FAILED: what an earlier signed build left could not be removed"],
+         calls_lack=["build CURRENT", "ditto"])
+    case("a build script that does not remove what an earlier signed build left fails", signed, 1, before=leave_objects,
+         build_edit=('remove_leftover(derived, "what an earlier signed build left")', "pass"), calls_lack=["ditto"],
+         log_has=["error: made-up: the call signs into a folder that holds what an earlier build left"])
+    case("a compile-only build keeps what an earlier one left", compile_only, 0,
+         before=lambda sandbox: leave_objects(sandbox, "compile-only"), files=[left.format("compile-only")])
+
+    # The spike's tests, and the host the build compiles, are code that no pin holds, and the local settings are in place
+    # while they run: the check and the look at the local settings run again before the project is generated, and once
+    # more before anything is packed.
+    changed = "OTHER_LDFLAGS = " + INJECTED_FLAG
+    for arguments in both:
+        case("tests that add a linker flag to the local settings stop the script ({})".format(arguments[0]), arguments, 1,
+             STUB_TESTS_SET=changed, has=["FAILED: Config/Signing.local.xcconfig sets OTHER_LDFLAGS (line 6)"],
+             lacks=[INJECTED_FLAG], calls_have=["swift test"], calls_lack=["xcodegen", "xcodebuild", "ditto"])
+        case("a build that adds a linker flag to the local settings is not packed ({})".format(arguments[0]), arguments,
+             1, STUB_BUILD_SETS=changed, has=["FAILED: Config/Signing.local.xcconfig sets OTHER_LDFLAGS (line 6)"],
+             lacks=[INJECTED_FLAG], calls_have=["xcodebuild"], calls_lack=["ditto"])
+        case("a check that finds something once the tests have run stops the script ({})".format(arguments[0]),
+             arguments, 1, STUB_WATCH_ONLY_FAILS="2", has=["FAILED: Scripts/check-watch-only failed"],
+             calls_have=["swift build"], calls_lack=["xcodegen", "xcodebuild", "ditto"])
+        case("a check that finds something once the app is built stops the script ({})".format(arguments[0]),
+             arguments, 1, STUB_WATCH_ONLY_FAILS="3", has=["FAILED: Scripts/check-watch-only failed"],
+             calls_have=["xcodebuild"], calls_lack=["codesign", "ditto"])
+
     # The local settings file feeds the build settings of both targets (Config/Signing.xcconfig includes it), so it may
     # set only the signing keys. A refusal names the key and the line, never a value, and runs before anything else.
     refused_calls = ["xcodebuild", "xcodegen", "swift test", "check-watch-only", "prove-guard", "xcrun"]
@@ -1291,54 +1574,109 @@ def main(arguments):
         ("a search path", "HEADER_SEARCH_PATHS = /tmp/made-up-folder", "HEADER_SEARCH_PATHS"),
         ("a flag in the lower case", "other_ldflags = -x", "other_ldflags"),
     ):
-        for arguments in ([], ["--compile-only"]):
+        for arguments in both:
             case("the local settings set {}: refused before anything runs ({})".format(
-                what, arguments[0] if arguments else "signed"), arguments, 1, local=LOCAL + line + "\n",
+                what, arguments[0]), arguments, 1, local=LOCAL + line + "\n",
                 has=["FAILED: Config/Signing.local.xcconfig sets {} (line 6)".format(key)],
                 lacks=[INJECTED_FLAG, "force_load", "made-up", "MADE_UP", "-x"], calls_lack=refused_calls)
-    case("a value that is a local value is never printed", [], 1, local=LOCAL + "OTHER_LDFLAGS = " + CANARY + "\n",
+    case("a value that is a local value is never printed", SIGNED, 1, local=LOCAL + "OTHER_LDFLAGS = " + CANARY + "\n",
          has=["sets OTHER_LDFLAGS (line 6)"], lacks=[CANARY], calls_lack=refused_calls)
-    case("a key that looks like a Team ID is not printed", [], 1, local=LOCAL + OTHER_TEAM + " = x\n",
+    case("a key that looks like a Team ID is not printed", SIGNED, 1, local=LOCAL + OTHER_TEAM + " = x\n",
          has=["sets a setting (line 6)"], lacks=[OTHER_TEAM], calls_lack=refused_calls)
-    case("a setting under a condition is refused, and its key named", [], 1,
+    case("a setting under a condition is refused, and its key named", SIGNED, 1,
          local=LOCAL + "SIGHT_LOCAL_TEAM[sdk=macosx*] = " + CANARY + "\n",
          has=["sets SIGHT_LOCAL_TEAM under a condition (line 6)"], lacks=[CANARY, "macosx"], calls_lack=refused_calls)
-    case("another file included by the local settings is refused", [], 1,
+    case("another file included by the local settings is refused", SIGNED, 1,
          local=LOCAL + '#include "/tmp/made-up.xcconfig"\n', has=["reads another file (line 6)"],
          lacks=["made-up"], calls_lack=refused_calls)
     case("an optional include of the local file by itself is refused", ["--compile-only"], 1,
          local=LOCAL + '#include? "Signing.local.xcconfig"\n', has=["reads another file (line 6)"],
          calls_lack=refused_calls)
-    case("a line that is not a setting is refused, and not shown", [], 1, local=LOCAL + CANARY + "\n",
+    case("a line that is not a setting is refused, and not shown", SIGNED, 1, local=LOCAL + CANARY + "\n",
          has=["has a line that is not a setting (line 6)"], lacks=[CANARY], calls_lack=refused_calls)
-    case("a local file that is not text is refused", [], 1, local=b"\xff\xfe\x00 not text\n",
+    case("a local file that is not text is refused", SIGNED, 1, local=b"\xff\xfe\x00 not text\n",
          has=["Config/Signing.local.xcconfig could not be read as text"], calls_lack=refused_calls)
     case("the signing keys of the tracked file are allowed in the local one", ["--compile-only"], 0,
          local=LOCAL + "CODE_SIGN_STYLE = Manual\nSIGHT_NE_FILTER_VALUE = content-filter-provider\n// a comment\n\n",
          calls_have=["xcodegen generate"])
 
-    case("signing refuses with no local settings, before any build", [], 1, local=None,
+    case("signing refuses with no local settings, before any build", SIGNED, 1, local=None,
          has=["Config/Signing.local.xcconfig is not there", "never committed"],
          calls_lack=["xcodebuild", "xcodegen", "check-watch-only"])
-    case("signing refuses a placeholder for the team", [], 1, local=PLACEHOLDER_LOCAL,
+    case("signing refuses a placeholder for the team", SIGNED, 1, local=PLACEHOLDER_LOCAL,
          has=["gives no value for SIGHT_LOCAL_TEAM"], calls_lack=["xcodebuild"])
-    case("signing refuses a build with no team", [], 1, STUB_TEAM="", has=["has no Team ID"],
+    case("signing refuses a build with no team", SIGNED, 1, STUB_TEAM="", has=["has no Team ID"],
          calls_lack=[" build CURRENT"])
-    case("signing refuses a build with no profile", [], 1, STUB_PROFILE="", has=["has no provisioning profile"],
+    case("signing refuses a build with no profile", SIGNED, 1, STUB_PROFILE="", has=["has no provisioning profile"],
          calls_lack=[" build CURRENT"])
-    case("signing refuses a build with no certificate", [], 1, STUB_IDENTITY="-", has=["has no certificate"])
+    case("signing refuses a build with no certificate", SIGNED, 1, STUB_IDENTITY="-", has=["has no certificate"])
 
-    case("a signed build is checked, packed and summed, and shows no signing value", [], 0,
+    case("a signed build is checked, packed and summed, and shows no signing value", SIGNED, 0,
          calls_have=["SIGHT_SIGN=YES", "-showBuildSettings", "codesign -dv", "ditto -c -k --keepParent"],
          calls_lack=["CODE_SIGNING_ALLOWED=NO"],
          has=["Both are signed with the team in Config/Signing.local.xcconfig: yes",
               "Both are in the app group of the team and the prefix: yes", "The extension is sandboxed: yes",
               "The Mach service is inside that group: yes", "Packed for the test Mac", "Do not open the app"],
          lacks=[": no\n"], files=[".build/s1/out/SHA256SUMS"])
-    case("an extension signed with another team fails, and is not packed", [], 1, STUB_FILTER_TEAM=OTHER_TEAM,
+    case("an extension signed with another team fails, and is not packed", SIGNED, 1, STUB_FILTER_TEAM=OTHER_TEAM,
          has=["Both are signed with the team in Config/Signing.local.xcconfig: no"], calls_lack=["ditto"])
-    case("a wrong Network Extension value fails", [], 1, STUB_NE_VALUE="content-filter-provider-systemextension",
+    case("a wrong Network Extension value fails", SIGNED, 1, STUB_NE_VALUE="content-filter-provider-systemextension",
          has=["Both hold the content filter's Network Extension value: no"], calls_lack=["ditto"])
+
+    # The signatures. A verification's exit status is its answer, and so is the status of the calls that read a
+    # signature: what codesign could not read is a no, never "there is none".
+    verified = {"extension": "The extension's signature verifies, by the extension's own path",
+                "host": "The host's signature verifies", "lab": "The lab tool's ad hoc signature verifies"}
+    whole = {"extension": "The extension holds the entitlements it must have, and no other",
+             "host": "The host holds the entitlements it must have, and no other",
+             "lab": "The lab tool carries no team and no entitlement"}
+    team_read = {"extension": "The extension is signed with a team", "host": "The host is signed with a team",
+                 "lab": whole["lab"]}
+    no_debugging = "Neither the host nor the extension carries the debugging entitlement"
+    case("a signed build verifies three signatures, and the whole of each one's entitlements", signed, 0,
+         has=[question + ": yes" for question in [*verified.values(), *whole.values(), no_debugging]], lacks=[": no\n"])
+    for what in ("extension", "host", "lab"):
+        case("a signature that does not verify fails, and nothing is packed ({})".format(what), signed, 1,
+             STUB_CODESIGN_FAILS=what + ":verify", calls_lack=["ditto"],
+             has=[verified[what] + ": no"] + [question + ": yes" for other, question in verified.items() if other != what])
+        case("a team that codesign could not read is a no ({})".format(what), signed, 1,
+             STUB_CODESIGN_FAILS=what + ":details", has=[team_read[what] + ": no"], calls_lack=["ditto"])
+        case("entitlements that codesign could not read are a no ({})".format(what), signed, 1,
+             STUB_CODESIGN_FAILS=what + ":entitlements", has=[whole[what] + ": no"], calls_lack=["ditto"])
+        case("entitlements that are no property list are a no ({})".format(what), signed, 1,
+             STUB_CODESIGN_FAILS=what + ":garbled", has=[whole[what] + ": no"], calls_lack=["ditto"])
+    case("codesign failing in every call fails every answer it gives", signed, 1, calls_lack=["ditto"],
+         STUB_CODESIGN_FAILS=" ".join(what + ":" + call for what in verified
+                                      for call in ("verify", "details", "entitlements")),
+         has=[question + ": no" for question in [
+             *verified.values(), *whole.values(), no_debugging, "Both have the hardened runtime",
+             "The host is signed with a team", "The extension is signed with a team", "The extension is sandboxed",
+             "The host is not sandboxed", "The host may install system extensions"]])
+
+    # The entitlements, the whole of each: a key that is not expected gives a no, whatever it is, and so does an expected
+    # one with another value. Signing with a profile may add two identifiers, which must be the program's own.
+    debugging = {"com.apple.security.get-task-allow": True}
+    unforeseen = {"com.apple.security.cs.disable-library-validation": True}
+    for variable, what, identifier in (("STUB_HOST_MORE", "host", PREFIX), ("STUB_FILTER_MORE", "extension", PREFIX + ".filter")):
+        case("the debugging entitlement in the {} fails, and nothing is packed".format(what), signed, 1,
+             has=[no_debugging + ": no", whole[what] + ": no"], calls_lack=["ditto"], **{variable: json.dumps(debugging)})
+        case("the debugging entitlement set to false in the {} fails as well".format(what), signed, 1,
+             has=[no_debugging + ": no"], calls_lack=["ditto"],
+             **{variable: json.dumps({"com.apple.security.get-task-allow": False})})
+        case("an entitlement nobody expects in the {} fails, and nothing is packed".format(what), signed, 1,
+             has=[whole[what] + ": no", no_debugging + ": yes"], lacks=["disable-library-validation"],
+             calls_lack=["ditto"], **{variable: json.dumps(unforeseen)})
+        own_identifiers = {"com.apple.application-identifier": TEAM + "." + identifier,
+                           "com.apple.developer.team-identifier": TEAM}
+        case("the two identifiers a profile adds are allowed in the {}".format(what), signed, 0, lacks=[": no\n"],
+             has=[whole[what] + ": yes"], **{variable: json.dumps(own_identifiers)})
+        for key, value in (("com.apple.application-identifier", TEAM + ".com.example.other"),
+                           ("com.apple.developer.team-identifier", OTHER_TEAM)):
+            case("another program's {} in the {} fails".format(key.rpartition(".")[2], what), signed, 1,
+                 has=[whole[what] + ": no"], calls_lack=["ditto"],
+                 **{variable: json.dumps(dict(own_identifiers, **{key: value}))})
+    case("a lab tool that holds an entitlement fails, and nothing is packed", signed, 1, has=[whole["lab"] + ": no"],
+         calls_lack=["ditto"], STUB_LAB_MORE=json.dumps(debugging))
 
     case("a failing watch-only check stops everything after it", ["--compile-only"], 1, STUB_WATCH_ONLY_FAILS="1",
          has=["check-watch-only failed"], calls_lack=["xcodegen", "xcodebuild", "swift test"])
@@ -1357,13 +1695,13 @@ def main(arguments):
          spec=SPEC + "    SIGHT_BUNDLE_ID_PREFIX: com.example.other\n", has=["SIGHT_BUNDLE_ID_PREFIX 2 times"])
 
     # What a signed build prints is its own fixed lines and the path of its log, and never what a tool said.
-    case("a failed signed build prints one fixed sentence and the log's path, never what the tools said", [], 1,
+    case("a failed signed build prints one fixed sentence and the log's path, never what the tools said", SIGNED, 1,
          local=LOCAL_DEFAULT_IDENTITY, STUB_IDENTITY=DEFAULT_IDENTITY, STUB_BUILD_STATUS="65", STUB_BUILD_OUTPUT=NOISE,
          STUB_NOISE="1",
          has=["FAILED: the build failed", ".build/s1/logs/build-signed-"],
          lacks=[CANARY, "error:", "Provisioning profile", "signing certificate", "Apple Development", "Team ID"],
          log_has=[CANARY, "<certificate>"], log_lacks=SENSITIVE, private_log=True)
-    case("a signed build that works prints none of the noise the tools make", [], 0, local=LOCAL_DEFAULT_IDENTITY,
+    case("a signed build that works prints none of the noise the tools make", SIGNED, 0, local=LOCAL_DEFAULT_IDENTITY,
          STUB_IDENTITY=DEFAULT_IDENTITY, STUB_NOISE="1", STUB_NOISE_SUMMARY="1", has=["Packed for the test Mac"], lacks=[CANARY, "error:", "Apple Development"],
          log_has=[CANARY], log_lacks=SENSITIVE, private_log=True, files=[".build/s1/out/SHA256SUMS"])
     for name, arguments_and_stubs in (
@@ -1377,12 +1715,12 @@ def main(arguments):
         ("a build signed with another team", {"STUB_FILTER_TEAM": OTHER_TEAM}),
         ("the packing", {"STUB_DITTO_FAILS": "1"}),
     ):
-        case("a signed build that fails in {} prints no word of a tool".format(name), [], 1, local=LOCAL_DEFAULT_IDENTITY,
+        case("a signed build that fails in {} prints no word of a tool".format(name), SIGNED, 1, local=LOCAL_DEFAULT_IDENTITY,
              STUB_IDENTITY=DEFAULT_IDENTITY, STUB_NOISE="1", has=["FAILED: "], lacks=[CANARY, "error:", "warning:", "Apple Development"],
              log_lacks=SENSITIVE, private_log=True, **arguments_and_stubs)
     case("a tool that is not there is named, and nothing else", ["--compile-only"], 1, without=("xcodegen",),
          has=["FAILED: xcodegen could not be run"], lacks=["a file could not be read"], calls_lack=["xcodebuild"])
-    case("a line of the script's own that holds a local value has it taken out", [], 0,
+    case("a line of the script's own that holds a local value has it taken out", SIGNED, 0,
          local=LOCAL.replace(IDENTITY, "The host is named"), STUB_IDENTITY="The host is named",
          has=["<local setting> for the product: yes"], lacks=["The host is named"])
     case("a failed compile-only build shows its error lines, with the home folder taken out", ["--compile-only"], 1,
@@ -1393,11 +1731,11 @@ def main(arguments):
          STUB_NOISE="1", log_has=[CANARY], log_lacks=SENSITIVE, lacks=[CANARY], private_log=True)
 
     # Every tool runs with no standard input and in a session of its own, in both modes, whatever step it is for.
-    case("every tool of a signed build runs with no input and no terminal", [], 0, quiet_tools=True,
+    case("every tool of a signed build runs with no input and no terminal", SIGNED, 0, quiet_tools=True,
          has=["Packed for the test Mac"])
     case("every tool of a compile-only build runs with no input and no terminal", ["--compile-only"], 0,
          quiet_tools=True)
-    case("every tool runs with no input and no terminal when a step fails", [], 1, quiet_tools=True,
+    case("every tool runs with no input and no terminal when a step fails", SIGNED, 1, quiet_tools=True,
          STUB_BUILD_STATUS="65")
 
     test_packing()
@@ -1410,7 +1748,9 @@ def main(arguments):
 
     # The proof of the guard, on its own: what Scripts/check runs.
     case("the guard proof passes when the code stops without the condition and compiles with it", [], 0,
-         program="prove-guard", has=["The guard holds"], calls_have=["xcrun swiftc -typecheck", "-D SIGHT_WATCH_ONLY"])
+         program="prove-guard", has=["The guard holds", "In order: Scripts/check runs every step of the spike only once "
+                                     "the check has passed"],
+         calls_have=["xcrun swiftc -typecheck", "-D SIGHT_WATCH_ONLY"])
     case("the guard proof fails when the code compiles without the condition", [], 1, program="prove-guard",
          STUB_GUARD_BROKEN="1", has=["The guard does not hold"])
     case("the guard proof fails when the code fails without the condition for another reason", [], 1,
@@ -1421,6 +1761,15 @@ def main(arguments):
          STUB_GUARD_WARNS="1", has=["The guard does not hold"])
     case("the guard proof fails when the code does not compile with the condition", [], 1, program="prove-guard",
          STUB_FAILS_WITH_CONDITION="1", has=["The guard cannot be proved"])
+    # Scripts/check may run the spike's steps only where its check has passed, and may never build the spike.
+    for what, line, said in (
+        ("the spike's tests after the branch", "swift test --package-path Scripts/spikes/s1-filter\n",
+         "names spike S1 outside the branch"),
+        ("the build script", "(cd Scripts/spikes/s1-filter && ./build --signed)\n", "names a script called build"),
+    ):
+        case("the guard proof fails when Scripts/check runs {}".format(what), [], 1, program="prove-guard",
+             before=lambda sandbox, line=line: append_text(os.path.join(sandbox.folder, "Scripts", "check"), line),
+             has=["NOT ordered: Scripts/check " + said], calls_lack=["xcrun"])
     case("the guard proof takes no arguments", ["--x"], 2, program="prove-guard", has=["usage"], calls_lack=["xcrun"])
     case("the guard proof refuses to start when it is reached through a link", [], 2, program="prove-guard",
          linked="Scripts/spikes/s1-filter/prove-guard", has=["prove-guard is not where it says it is"],

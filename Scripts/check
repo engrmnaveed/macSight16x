@@ -23,7 +23,9 @@
 #                       and is refused, and a module planted beside the three scripts is not imported), the tests of
 #                       its build script (Scripts/spikes/s1-filter/test-build; all three run in Python's isolated
 #                       mode), and the tests of its shared code (swift test in Scripts/spikes/s1-filter; no extension
-#                       is built or loaded). The proof and the tests run only once the check has passed.
+#                       is built or loaded). The proof and the tests run only once the check has passed; the proof
+#                       refuses a line of this script that names the spike outside that branch, or that runs the
+#                       spike's build script, and the rest rests on review of this script, as for step 9.
 #   9. notify-only      Scripts/check-notify-only (spike S6's Endpoint Security client: every file it compiles, and its
 #                       project.yml, Config/ files, the repository's signing settings they include, the generator
 #                       of its build values and its build script, pinned whole by their SHA-256, with no symbolic link
@@ -116,7 +118,7 @@ echo "SwiftFormat $(swiftformat --version)"
 echo "SwiftLint $(swiftlint version)"
 
 # The package tests take longest, so they start now and run beside the steps below; nothing of theirs is printed until
-# their own step (14). Stopping this script stops them too.
+# their own step (15). Stopping this script stops them too.
 package_output="$log_dir/check-packages.out"
 package_failures="$log_dir/package-failures.txt"
 rm -f "$package_output" "$package_failures"
@@ -153,15 +155,17 @@ Scripts/test-inspect-profile || fail "signing material: the tests of Scripts/ins
 step "Watch-only filter (spike S1)"
 # prove-guard type-checks the spike's sources, test-build runs its build script with stand-in tools, and swift test
 # compiles and runs its package and its tests, so all three run only in this branch, once the check has passed them.
+# prove-guard reads this script and refuses a line of code that holds the spike's name, s1-filter, outside the branch,
+# and any line that names the spike's build script, which only a person runs. What it cannot see is the same as for
+# spike S6 below, and rests on review of this script.
 if python3 -I Scripts/check-watch-only; then
     python3 -I Scripts/spikes/s1-filter/prove-guard || fail "watch-only: the guard in spike S1's Shared/ does not stop a build made without SIGHT_WATCH_ONLY, or a forbidden edit is not refused (see above)"
     s1_build_log="$log_dir/s1-test-build.log"
-    if python3 -I Scripts/spikes/s1-filter/test-build >"$s1_build_log" 2>&1; then
-        echo "s1-filter: the build script's tests passed."
-    else
-        grep -E '^FAIL' "$s1_build_log" || tail -n 20 "$s1_build_log"
-        fail "watch-only: the tests of the spike's build script (full log: $s1_build_log)"
-    fi
+    # In one statement: prove-guard takes the first else or fi after the check for the end of this branch.
+    python3 -I Scripts/spikes/s1-filter/test-build >"$s1_build_log" 2>&1 \
+        && echo "s1-filter: the build script's tests passed." \
+        || { grep -E '^FAIL' "$s1_build_log" || tail -n 20 "$s1_build_log"
+            fail "watch-only: the tests of the spike's build script (full log: $s1_build_log)"; }
     s1_test_log="$log_dir/s1-tests.log"
     if swift test --package-path Scripts/spikes/s1-filter >"$s1_test_log" 2>&1; then
         grep -E 'Test run with' "$s1_test_log" | sed 's/^/s1-filter: /' || echo "s1-filter: no test summary"
