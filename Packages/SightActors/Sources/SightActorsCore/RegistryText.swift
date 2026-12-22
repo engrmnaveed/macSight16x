@@ -100,40 +100,54 @@ enum RegistryText {
     /// review of every entry is the guard that remains (actors-and-agents §3). `Scripts/probe` keeps a list of its
     /// own (`KnownShells`), because it is a package of its own. The two are the same list, and
     /// `InterpreterCases` in the tests and `KnownShellsTests` pin it.
-    static let interpreters: Set<[UInt8]> = Set([
-        // Shells.
+    static let interpreters: Set<[UInt8]> = shells.union(runtimes).union(launchers)
+
+    /// The shells of `interpreters`.
+    static let shells: Set<[UInt8]> = Set([
         "sh", "ash", "bash", "zsh", "dash", "ksh", "mksh", "tcsh", "csh", "fish", "nu", "nushell", "pwsh",
         "pwsh-preview", "powershell", "xonsh", "elvish", "yash", "oksh",
-        // Interpreters and runtimes.
+    ].map { Array($0.utf8) })
+
+    /// The interpreters and runtimes of `interpreters`.
+    static let runtimes: Set<[UInt8]> = Set([
         "node", "nodejs", "deno", "bun", "tsx", "python", "pythonw", "pypy", "ruby", "perl", "php", "lua", "luajit",
         "tclsh", "wish", "expect", "osascript", "java", "jshell", "rscript", "r", "julia", "swift", "dotnet", "erl",
         "escript", "elixir", "guile", "racket", "sbcl", "awk", "gawk", "electron", "qjs", "jsc", "wasmtime",
-        // Launchers, and a program that is many.
+    ].map { Array($0.utf8) })
+
+    /// The launchers of `interpreters`, and a program that is many.
+    static let launchers: Set<[UInt8]> = Set([
         "env", "sudo", "xargs", "nohup", "npx", "bunx", "pipx", "uvx", "busybox",
     ].map { Array($0.utf8) })
 
-    /// Whether a file name is a listed shell, interpreter or launcher, ignoring letter case, in either of two ways.
+    /// Whether a file name is a listed shell, interpreter or launcher (`listedName(in:)`).
+    static func isInterpreter(_ name: String) -> Bool {
+        listedName(in: Array(name.utf8)) != nil
+    }
+
+    /// The listed shell, interpreter or launcher a file name stands for, as it is listed, or `nil` if it stands for
+    /// none. Letter case is ignored, and so is what a version adds, in either of two ways.
     ///
     /// - The name is a listed name and then only a version: digits, `.` and `-` (`bash-5.2`).
     /// - The name is a listed name, perhaps a hyphen, a digit, and then anything: `python3.13t` and `python3t`
     ///   (CPython built free-threaded), `python3-intel64` (its universal build), `luajit-2.1.0-beta3`. A name with
     ///   no digit straight after the listed name, such as `python-example`, is a different program.
-    static func isInterpreter(_ name: String) -> Bool {
-        let bytes = lowercased(Array(name.utf8)[...])
+    static func listedName(in name: [UInt8]) -> [UInt8]? {
+        let bytes = lowercased(name[...])
         if let digit = bytes.firstIndex(where: isDigit) {
             var head = bytes[..<digit]
             if head.last == hyphen {
                 head.removeLast()
             }
             if interpreters.contains(Array(head)) {
-                return true
+                return Array(head)
             }
         }
         var bare = bytes[...]
         while let last = bare.last, isDigit(last) || last == dot || last == hyphen {
             bare.removeLast()
         }
-        return interpreters.contains(Array(bare))
+        return interpreters.contains(Array(bare)) ? Array(bare) : nil
     }
 
     /// A path with letter case of ASCII letters ignored, to find two rules that name one file on a volume that
