@@ -25,8 +25,8 @@ struct Walk {
     /// Why it stopped.
     var end = WalkEnd.launchd
 
-    /// The session remembered for a parent that is no longer in the table, when the walk ended there.
-    var seed: SessionRoot?
+    /// A parent that is no longer in the table and the session remembered for it, when the walk ended there.
+    var seed: (process: ProcessKey, session: SessionRoot)?
 
     /// On a walk cut short, the place of the highest process on it with a remembered session. Its entry
     /// stands for everything above it, and what lies below it is decided from there.
