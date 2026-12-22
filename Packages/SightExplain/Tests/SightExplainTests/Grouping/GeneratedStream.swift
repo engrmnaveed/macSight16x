@@ -14,14 +14,14 @@ import Testing
 /// It keeps the stream contract (architecture §16.2) but for two things a stream may still do: a watermark behind
 /// moments already delivered (`hasWatermarkBehind`), and connections reported late, up to a little more than M after
 /// they were first seen. It has four subjects (one actor's two sessions, one with two bases; an app; an agent named
-/// by two registry entries, by a signature and by a path), twelve destinations (one service by three hosts and by
+/// by two registry entries, by a signature and by a path), thirteen destinations (one service by three hosts and by
 /// none, another service by the same host, two bound hosts, one address by both reasons, its IPv4-mapped form and
-/// another address with a claim, and two ports of this Mac), eight tools (two of them the same text in other bytes),
-/// and two holds for each subject and destination, which is how the policy engine joins connections to a hold
-/// (policy-engine §6). Connections change subject or destination while they hold no hold, are held, held again and
-/// stopped, holds end, gaps start (one at the very start, some long), ends come after the last sighting, and some
-/// watermarks have not read the connection stream. Its limits are small, so that every limit is reached, but one
-/// stream in ten has the standard ones.
+/// another address with a claim, two ports of this Mac, and what is not kept, whose records give no first contact),
+/// eight tools (two of them the same text in other bytes), and two holds for each subject and destination, which is how
+/// the policy engine joins connections to a hold (policy-engine §6). Connections change subject or destination while
+/// they hold no hold, are held, held again and stopped, holds end, gaps start (one at the very start, some long), ends
+/// come after the last sighting, and some watermarks have not read the connection stream. Its limits are small, so
+/// that every limit is reached, but one stream in ten has the standard ones.
 struct GeneratedStream {
     let seed: UInt64
     let configuration: BurstGrouper.Configuration
@@ -163,8 +163,8 @@ extension GeneratedStream {
         }
 
         /// One service by three hosts and by none, another service by the same host, two bound hosts (one with a
-        /// claim), one address by both reasons and in its IPv4-mapped form, another address with a claim, and two
-        /// ports of this Mac.
+        /// claim), one address by both reasons and in its IPv4-mapped form, another address with a claim, two ports of
+        /// this Mac, and what is not kept.
         static func destinations() throws -> [Destination] {
             let address = InternetAddress.ipv4(203, 0, 113, 1)
             let mapped = InternetAddress.ipv6(high: 0, low: 0x0000_FFFF_CB00_7101)
@@ -186,6 +186,7 @@ extension GeneratedStream {
                     category: nil,
                     ownerKnown: false
                 ),
+                .notKept,
             ]
         }
 

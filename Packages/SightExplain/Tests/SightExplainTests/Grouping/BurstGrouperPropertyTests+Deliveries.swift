@@ -111,6 +111,9 @@ extension BurstGrouperPropertyTests {
             if item.gapInside {
                 reached.gapInside += 1
             }
+            if item.destination == .notKept, item.members.count > 1 {
+                reached.notKept += 1
+            }
             reached.moved += item.joinings.count { !$0.isStart && $0.time != $0.record.firstSeen }
         }
         reached.relocated += reference.relocations

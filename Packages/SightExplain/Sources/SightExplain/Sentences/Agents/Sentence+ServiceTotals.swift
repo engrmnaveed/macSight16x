@@ -24,7 +24,7 @@ public extension Sentence {
         return Sentence(body: AgentRowKey.appsCount.text(context.formatter.count(count)))
     }
 
-    /// The Apps row's line (B6): "5 online now · 17 services · sent 5.2 MB", each figure said only when known and
+    /// The Apps row's line (B6): "5 online now · 9 services · sent 5.2 MB", each figure said only when known and
     /// exact, as `serviceTotals(_:context:)` says them, and with no count of new services. `nil` when none is known.
     /// The figures are what the caller counted (`AppsSummary`): how a browser counts there is not decided here.
     static func appsTotals(_ apps: AppsSummary, context: SentenceContext) -> Sentence? {

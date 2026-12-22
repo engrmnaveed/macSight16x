@@ -176,7 +176,8 @@ extension GeneratedStream.Maker {
             firstSeenIsStart: connection.isStart,
             lastSeen: time,
             end: end ? time + (chance(30, &random) ? 0.25 : 0) : nil,
-            firstContact: connection.contact,
+            // None is worked out for a destination that is not kept, and one given with it is refused.
+            firstContact: connection.destination == .notKept ? nil : connection.contact,
             verdict: connection.verdict,
             reason: connection.reason,
             hold: connection.hold,
