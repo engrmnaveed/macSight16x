@@ -11,7 +11,8 @@ import Testing
 /// registry's reader its own at 32 KiB, each counted as the pool counts its strings, so a policy beside both at their
 /// limits keeps every pause. The two cases the review of the first part found are held here: a large registry, which
 /// the registry's reader now refuses, restated at the registry's limit; and a policy of 6,000 long names, which now
-/// fits as it is. The policy's own share, checked where the app saves it, is the next part's.
+/// fits as it is. The policy's own shares are held by `AdmittedPolicyTests`, and all of them together by
+/// `TablePoolBudgetTests`.
 @Suite("The pool's budget: the data files' shares")
 struct DestinationClassesPoolShareTests {
     /// A registry the registry's reader reads or refuses, of `agents` agents with `hosts` model hosts of `hostBytes`
@@ -98,6 +99,10 @@ struct DestinationClassesPoolShareTests {
         let alone = try Self.compiler(registry: TableFixture.emptyRegistry, knowledgeBase: nil).compile(policy)
         #expect(alone.paused.count == 1)
         #expect(alone.count(.strings) == 420_015)
+        // It is within the policy's own share, with 5,969 bytes to spare.
+        #expect(policy.tablePoolBytes == 420_015)
+        #expect(TablePoolBudget.policyBytes - policy.tablePoolBytes == 5969)
+        #expect(try AdmittedPolicy(policy).policy == policy)
         // More than the 327,680 bytes a knowledge base at the first part's limit, 704 KiB, left: the case the review
         // found. Beside one at 480 KiB, it fits.
         #expect(alone.count(.strings) > TableSection.strings.maximumCount - 720_896)
