@@ -162,4 +162,30 @@ struct TableBudgetTests {
         all.paused.allAgents = true
         #expect(try compiler.compile(AdmittedPolicy(all), generation: 4).header.allAgentsPaused)
     }
+
+    /// A name that history keeps as the exact host costs the pool all its bytes, and no two such names share a record.
+    /// Admission counts none of it: such names take what the shares leave, like the rest of history, and no more.
+    @Test func `history of the longest exact hosts takes what the shares leave, and never a pause`() throws {
+        let compiler = try Self.largestFiles.get()
+        let paused = PolicyLimit.pauses(costing: TablePoolBudget.pausesBytes, most: true)
+        let policy = PolicyCap.groups.policy(paused: paused)
+        let admitted = try AdmittedPolicy(policy)
+        // `amazonaws.com` has a public suffix beneath it, so each host under it is kept whole: 253 bytes each.
+        let filling = [63, 63, 47].map { String(repeating: "x", count: $0) }.joined(separator: ".")
+        let hosts = Set((0 ..< 2000).map { place in
+            let own = "h\(place)-".padding(toLength: 63, withPad: "x", startingAt: 0)
+            return KnownDestination.name(TableFixture.observed("\(own).\(filling).amazonaws.com"))
+        })
+        let table = try compiler.compile(admitted, generation: 2, history: DestinationHistory(
+            byActor: [policy.scopes[0].owner: hosts],
+            onThisMac: hosts,
+            usualUpload: [:]
+        ))
+        #expect(PolicyLimit.paused(table) == Set(paused.map(ActorName.init)))
+        #expect(table.header.knownShed && table.knownNames.allSatisfy { $0.kind == .host })
+        // As many as fit: one more, of 255 bytes with its kind and length, would not.
+        let left = TableSection.strings.maximumCount - (TableBudget.shares(.strings) - 49)
+        #expect(table.knownNames.count == left / 255)
+        #expect(try TableDecoder.decode(TableEncoder.encode(table)) == table)
+    }
 }
