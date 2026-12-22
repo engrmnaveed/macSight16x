@@ -30,7 +30,8 @@ struct ActorRow {
 }
 
 extension SampleDay {
-    /// The copy guide's "Actors today" table, plus Terminal, which Claude Code and Codex run in.
+    /// The copy guide's "Actors today" table, plus Terminal, which Claude Code and Codex run in. An actor's identifier
+    /// comes from its place here, so a new one goes at the end.
     static let actorRows: [ActorRow] = [
         ActorRow(
             name: "Claude Code", kind: .agent, project: "acme-api", activity: .working,
@@ -53,6 +54,11 @@ extension SampleDay {
         ActorRow(name: "Xcode", kind: .app, activity: .notTracked, processes: [.xcode]),
         ActorRow(name: "Terminal", kind: .app, activity: .notTracked, processes: [.terminal]),
         ActorRow(name: "macOS", kind: .system, activity: .notTracked, processes: [.macOS]),
+        // The possible agent (B6, C5): named by its program, never by the registry, which does not list it.
+        ActorRow(
+            name: "aider", kind: .possibleAgent, activity: .notTracked,
+            processes: [.aider, .aiderGit, .aiderPytest, .aiderShell]
+        ),
     ]
 
     /// Whether where a process connected is kept: as its actor's row says (`ActorRow.keepsDestinations`), and kept for

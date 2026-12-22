@@ -59,6 +59,13 @@ struct SampleDayCommandsTests {
         }
     }
 
+    /// Past B8's six and the held curl, a command is git, npm or pytest, which can do their work on this Mac: the tools
+    /// that exist to connect ran once each, but for the curl that was held.
+    @Test func `the other commands are git, npm and pytest`() throws {
+        let counts = try Dictionary(grouping: Self.commands(), by: Self.name).mapValues(\.count)
+        #expect(counts == ["git": 112, "npm": 64, "pytest": 32, "curl": 2, "psql": 1, "npx": 1])
+    }
+
     @Test(arguments: [
         (Day.at(9, 13), "git", 3.0),
         (Day.at(9, 14), "npm", 29),

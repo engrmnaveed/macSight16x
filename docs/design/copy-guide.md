@@ -332,6 +332,7 @@ The second line takes its figures from the dropdown frames (A7a to A7d), with nu
 | Claude Code | Agent | Working | acme-api | 09:12 | 14 | 2 | 3.4 MB | 61 MB |
 | Cursor | Agent | Working | storefront-web | 08:47 | 6 | 0 | 1.1 MB | 18 MB |
 | Codex | Agent | Idle 22 min | infra-scripts | 08:05 | 4 | 0 | 210 KB | 2.3 MB |
+| aider | Possible agent | — | — | — | 1 | — | 45 KB | 240 KB |
 | OpenClaw | Bot | Always on · 19 days | — | — | 9 | 0 | 640 KB | 4.8 MB |
 | Safari, Slack, Mail, Spotify, Xcode | Apps | — | — | — | 9 | — | 5.2 MB | 240 MB |
 | macOS | System | — | — | — | 12 | — | 1.4 MB | 33 MB |

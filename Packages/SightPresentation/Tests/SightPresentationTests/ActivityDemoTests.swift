@@ -334,6 +334,10 @@ extension ActivityDemoTests {
         Row("08:42", "Xcode received 6.0 MB from packages.code-index.example."),
         Row("08:41", "Xcode received 8.0 MB from updates.devtools.example."),
         Row("08:40", "Safari received 11 MB."),
+        // The day's possible agent, named as its program.
+        Row("08:38", "aider sent 15 KB to Anthropic and received 80 KB."),
+        Row("08:36", "aider sent 15 KB to Anthropic and received 80 KB."),
+        Row("08:34", "aider sent 15 KB to Anthropic and received 80 KB."),
         Row("08:30", "macOS received 2.8 MB from video.stream-host.example."),
         Row("08:30", "Mail received 10 MB from imap.work-mail.example."),
         Row("08:30", "Safari received 11 MB."),
@@ -363,36 +367,4 @@ extension ActivityDemoTests {
         Row("00:30", "macOS received 2.8 MB from cdn.static-assets.example."),
         Row("00:25", "OpenClaw sent 20 KB to cdn.static-assets.example and received 100 KB."),
     ]
-}
-
-/// The copy guide (`docs/design/copy-guide.md`), read from this checkout so that the tests cannot drift from it.
-enum CopyGuide {
-    static let url = ActivityDemoTests.root.appending(path: "docs/design/copy-guide.md")
-
-    /// The rows of the first table after the line that starts with `heading`, as cells without backticks. The header
-    /// and the separator line are left out.
-    static func table(after heading: String) throws -> [[String]] {
-        let lines = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
-        let start = try #require(lines.firstIndex { $0.hasPrefix(heading) }, "no line starting with \(heading)")
-        let table = lines[(start + 1)...].drop { !$0.hasPrefix("|") }.prefix { $0.hasPrefix("|") }
-        return table.dropFirst(2).map { line in
-            line.split(separator: "|", omittingEmptySubsequences: false)
-                .dropFirst()
-                .dropLast()
-                .map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "`", with: "") }
-        }
-    }
-
-    /// The 09:40 line as 10:02 screens show it, from the "Two clock times" paragraph (§8).
-    static func stoppedSentence() throws -> String {
-        let text = try String(contentsOf: url, encoding: .utf8)
-        let paragraph = try #require(
-            text.components(separatedBy: "\n").first { $0.hasPrefix("**Two clock times.**") },
-            "no \"Two clock times\" paragraph"
-        )
-        let start = try #require(paragraph.range(of: "the 09:40 line reads \""), "no 09:40 line in the paragraph")
-        let rest = paragraph[start.upperBound...]
-        let end = try #require(rest.range(of: "\""), "the 09:40 line is not closed")
-        return String(rest[..<end.lowerBound])
-    }
 }
