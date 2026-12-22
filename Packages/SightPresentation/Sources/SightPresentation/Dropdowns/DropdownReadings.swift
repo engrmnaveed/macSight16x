@@ -22,6 +22,9 @@ public enum DropdownKind: String, Sendable, Hashable, CaseIterable {
         }
     }
 
+    /// The strip's tiles that open a dropdown, which are the ones Glance makes buttons of (views.md §6.11).
+    public static let tiles = Set(GlanceVitalsTile.Kind.allCases.filter { DropdownKind(tile: $0) != nil })
+
     /// The source its values come from.
     var source: MetricSourceID {
         switch self {
