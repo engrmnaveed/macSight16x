@@ -12,6 +12,7 @@
 | `RecordedHistory`, `HistoryBucket`, `BucketSummary`, `HistoryResolution`, `HistoryReadError` | SightVitals (`History/`) | The values it returns |
 | `SightDatabase` | SightStore | The app's one database file: created, checked, migrated (§11). Later tables live in the same file |
 | `MetricsStore` | SightStore | An actor: the single writer of the vitals tables, and a `VitalsHistoryProvider` whose reads run outside the actor |
+| `FlowStore` | SightStore | An actor over the same database: the single writer of the connection tables, whose reads run outside the actor (§15.7) |
 
 `SightStore` may import `SightCore`, the model packages and GRDB. Nothing else may import GRDB: not the app, and never the network filter or the helper, which may import no third-party module at all. `Scripts/check-imports.swift` checks it (§12).
 
@@ -271,7 +272,7 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 
 ## 15. Flows
 
-Migration `flows-1` (M2-07, its schema piece) adds the tables of connections to the same file, after `metrics-1`. It is schema only: nothing writes or reads them yet. Its SQL is in `StoreSQL+FlowsSchema.swift`; `schema-after-flows-1.sql` pins it. Every table is `STRICT`: a column holds only its declared type, so text, a blob or a fraction can never stand where a number, an identifier or a count belongs. The enumerations' codes are `SightFlows`' as of its commit `0b92ea65` (`FlowCoded`, `NameSource`, `DestinationClass` and the types beside them); the tables below list them.
+Migration `flows-1` (M2-07, its schema piece) adds the tables of connections to the same file, after `metrics-1`. `FlowStore` writes and reads them (§15.7, §15.8); nothing in the app calls it yet. Its SQL is in `StoreSQL+FlowsSchema.swift`; `schema-after-flows-1.sql` pins it. Every table is `STRICT`: a column holds only its declared type, so text, a blob or a fraction can never stand where a number, an identifier or a count belongs. The enumerations' codes are `SightFlows`' as of its commit `0b92ea65` (`FlowCoded`, `NameSource`, `DestinationClass` and the types beside them); the tables below list them.
 
 ### 15.1 Tables
 
@@ -336,13 +337,13 @@ Every CHECK is named, so a refusal names the rule. A test breaks each one, from 
 - counts and bytes not negative; addresses of 4 or 16 bytes, ports 0 to 65535, identifiers of 16 bytes; an address key never IPv4-mapped; session and destination ids positive, as the roll-ups' keys read a missing one as -1; destination 1 the `0x04` key and no other row that key; no `contact` naming destination 1;
 - a service key of 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`, kept exactly for the service class; a coverage count no higher than its minute's highest; a roll-up's exact starts and ended connections no more than its connections, and its connections with bytes known or not adding up to them, neither fewer nor more.
 
-What a CHECK cannot hold, because it needs another row, another table or the history of a row, and the writer must:
+What a CHECK cannot hold, because it needs another row, another table or the history of a row, and the writer must (§15.7 says how):
 - **Destinations and first contact.** `flow.destination` is exactly the far end's key (for a far end not kept, the CHECKs hold it). A roll-up's `class` matches its destination's kind. Retention and erasing never delete destination 1, and nothing updates its times, which stay those the migration wrote (0).
 - **Who.** An actor is keyed by the registry exactly when the connection has a session, and is that session's agent; a session's `agent_key` equals its actor's key and its kind is its actor's; strength "none" exactly for an actor nothing is known about; a tool named by its process only when the process's name is known. A registry agent's stored name is replaced when the registry later gives another for the same key.
 - **The run.** `sighted` is NULL exactly for a provider with exact times, and every fact stays within the run's coverage table.
 - **Times.** `last_seen` on `actor`, `destination` and `contact` is the greater of the old and the new, and times are clamped when store time moves back at a start; an end inside a gap never sets `last_seen` below `first_seen`. By ruling, no CHECK holds a session's end against its first sighting or a run's end against its read-through, since store time may move back at a start; the writer clamps.
 - **What an update may write.** A row's first write never has the revised bit. An update never writes the remote end, the local end, the host or the destination, which are fixed at a row's first write (the store refuses an update that would change them), and a row stored as not kept is never made kept again. First-contact columns are never in an UPDATE, with one exception: the browser scrub.
-- **The browser scrub** is one statement over a browser's stored rows: remote, local and host to NULL with reason 3, both first-contact answers to NULL with reason 3, and the destination re-pointed to destination 1. A test shows that this UPDATE passes every CHECK on a row that was kept, and that an UPDATE leaving the local end, the host, first contact or the destination as they were, or giving this Mac's first contact reason 2, is refused. With it, in the same transaction: the actor's `contact` rows for those destinations are deleted, destination rows only it named are deleted, its `flow_minute` rows are recomputed, and its `flow_hour` rows for the whole year are rewritten to class 3 with no service key.
+- **The browser scrub** is one statement over a browser's stored rows: remote, local and host to NULL with reason 3, both first-contact answers to NULL with reason 3, and the destination re-pointed to destination 1. A test shows that this UPDATE passes every CHECK on a row that was kept, and that an UPDATE leaving the local end, the host, first contact or the destination as they were, or giving this Mac's first contact reason 2, is refused. With it, in the same transaction: the actor's `contact` rows are deleted, destination rows only it named are deleted, its `flow_minute` rows are folded into destination 1, and its `flow_hour` rows for the whole year are folded into class 3 with no service key (§15.8).
 - **Gaps.** Only a `notRunning` or `subscriberFellBehind` gap ends rows inside it.
 - **Revisions and progress.** `rev` stays below `next_rev`, `next_rev` never goes back, and `flow_progress` is updated, never deleted.
 - **Ids.** Ids are left to SQLite; an outer session is inserted before its inner one.
@@ -360,4 +361,63 @@ The references retention deletes through each day, a process's from `flow` and a
 
 The schema uses partial indexes (SQLite 3.8.0), `WITHOUT ROWID` (3.8.2), indexes on expressions (3.9.0) and `STRICT` tables (3.37.0, the newest it needs); the store's statements use UPSERT (3.24.0). The metrics tables of `metrics-1` are not `STRICT`, and stay as released. A later migration that adds a column to a flow table with `ALTER TABLE … ADD COLUMN` must name its type, as `STRICT` requires. The system SQLite on macOS 27.2 is 3.54.0, and the macOS 26 SDK's headers say 3.51.0; a test reads the version and the features the schema uses. **Verify** the version macOS 26 runs, on the test Mac.
 
-Later pieces of M2-07 add the writer and reads (`FlowStore`), the jobs (roll-ups by revision, retention, erase), one store time for the whole database, and the live wiring. M3-07 and M4-09 add their migrations after `flows-1`.
+Later pieces of M2-07 add the pipeline that calls the writer, the jobs (roll-ups by revision, retention, erase), one store time for the whole database, and the live wiring. M3-07 and M4-09 add their migrations after `flows-1`.
+
+### 15.7 The writer and the reads
+
+`FlowStore` is an actor over the `SightDatabase` that `MetricsStore` uses, and the only writer of the flow tables. It implements `SightFlows`' `FlowSink`: `openRun` records a run and gives back its id, and `write` takes one `FlowBatch`.
+
+**A batch is one transaction, all or nothing.** It is written in this order: sessions, the connections' changes in the order given, exits, gaps, minutes of coverage, and last how far each run was read. So the read-through never says more than the rows show. Each write of a connection takes the next revision, from `flow_progress.next_rev` read inside the transaction; a batch that is refused takes none.
+
+**Refused, failed, not open.** The caller is told which:
+- **Refused:** the tables or the writer cannot hold the batch, and the same batch is refused again. That is any constraint SQLite reports (a CHECK, a unique index, a reference, a `STRICT` type) and any `FlowRefusal`, the writer's own rules below.
+- **Failed:** anything else, such as a full disk or a busy file. The same batch may be written later.
+- **Not open:** the store was closed.
+
+The log has the refused rule's own name or SQLite's code, never a message, which can carry values.
+
+**Identifiers.** The store mints a random `ActorID` for an actor's key (kind, bytes and cut mark) and a `SessionID` for a session's root the first time it meets each, and finds the row again by those columns. Keys are compared as bytes: two spellings of one path that Swift calls equal are two actors. Nothing is cached between batches but one answer, that the contact history is old enough; row ids never leave the store.
+
+**What each value does:**
+
+| Value | First time | Later |
+|---|---|---|
+| Actor | A row with its kind and name | The first sighting moves earlier and the last later. A registry agent's name and kind are replaced when the registry gives a name, and its sessions' kind follows. An app or a program keeps what its key first gave it |
+| Session, with its facts | A row. The session it was started inside is written first, from the same batch if it is there; if the store never heard of it, it is made with only its agent known | The first sighting moves earlier. The outer session first given stays. The latest word on the chain and on the end stands, the end held at the first sighting or later. A project and a host are written only where none was known for reason 1 or 2: a known answer stays, and one the store cleared (3) stays cleared. A project known by its path is given its identifier, once |
+| Session, only named by a connection | A row with the connection's chain; the project and the host not reported (2) | Nothing: a connection teaches a session nothing |
+| Process | A row, with the actor and session of the connection that first named it | Each fact not known for reason 1 or 2 is filled in, on its own. Actor and session change only with a revision |
+| Exit | On the process's row, never before its first sighting (moved there, it is not exact) | An exact exit replaces one that was not; nothing else does. An exit of a process no stored connection names is left out, so the caller hands it after that connection |
+| Gap | A row by source, stream, start and reason | The later finish stands |
+| Minute of coverage | A row by run and minute | The latest reading stands, and the greatest of each highest count |
+| Run's progress | — | Nothing goes back. An end is never before what was read |
+
+**A connection's row.** A change is one of four:
+- **Opened** writes the row, its actor, session, process, destination and contact. The tables allow one open row for a connection's identifier.
+- **Updated** writes the bytes, the last sighting (which never goes back), whether the looks still see it, and the end. An end before the last sighting stored is moved to it and is then not exact. Both ends and the host are compared, not written: a record that would change any of them, or whether they are kept, is refused. Everything else the first record fixed (transport, direction, process, first sighting, attribution, first contact) is left as it was, whatever the later record says.
+- **Ended inside a gap** is the only change that may say so. The end is the gap's, never exact, and the bytes are dropped, with reason 1 where the run has no counts at all and 2 where it has: any other is refused. The last sighting moves to the look the change carries only on a row the looks still saw.
+- **Revised** replaces who a provisional connection is from, once: the attribution, the process's own actor and session, and what the process did not know. It must be about the same process. First contact stays as first worked out. The contact goes to the new actor; the old actor's contact, unless it is older than this connection, is worked out again from the connections it still has, or deleted when it has none.
+
+Every record is held to its run's coverage, as the provider's own table says: its source; a value only where there is coverage, and "not covered" only where there is none; an exact time only from a provider that has them; a name only from a source the run has; and `sighted` exactly for a provider that looks. Demo mode's runs and gaps are refused.
+
+**First contact** is worked out once, inside the transaction, before the connection's own destination and contact are written: new for this Mac when the destination had no row, new for the actor when the pair had no contact. It is not reported (2) until contacts have been kept for 1,440 whole observed minutes: distinct minutes, since the earliest run opened, in which a provider was looking and no gap on its connection stream reached in. A far end not known gives its own reason, and one not kept gives 3. A contact's last sighting follows its connection's writes, so for an open connection only seen again it is as old as the row's.
+
+**Reads** run outside the actor, each on one snapshot, and a closed store or a failed read is an error, never an empty page:
+- `changes(after:limit:)` gives each connection changed since a revision once, as it stands now, in the order of the changes, and the revision to go on from.
+- `connections(_:firstSeenIn:limit:)` gives all connections, or an actor's, a session's or a destination's, first seen in a span, the latest first; `openConnections()` gives those with no end.
+- `unfinishedRuns()` and `latestRun(of:)` are what a start needs to end what the last one left open. `observation(over:)` gives the runs, gaps and minutes of a span, which say when Sight was looking. `session(_:)` and `sessions(during:limit:)` read the session history.
+
+A page carries its connections' runs, because nothing is written for a connection only seen again: `FlowRunRecord.lastSeen(of:)` works out an open connection's last sighting from its run's latest look. Every value is made again by its own checked initializer. A row that holds something no type has, such as a reserved code, is counted in `unreadable` and left out, and the cursor passes it. No read of connections walks `flow` or `flow_coverage` whole, which a test reads from SQLite's own program.
+
+**Times.** A `Date` counts from 2001 and the store from 1970, so a time read back may differ from the one written in its last bits, by less than a microsecond, and is then stable. Comparing a stored time with one in memory must allow for that.
+
+### 15.8 The browser scrub
+
+`scrubFarEnds(of:)` clears where one app or program connected, when it joins the list of browsers. In one transaction it:
+1. clears both ends, the host and the first contact of every connection of the actor, to reason 3, and names destination 1, in one statement (§15.4). Each connection takes a revision of its own, in the order they had, so a reader that goes on from its cursor meets it again;
+2. deletes the actor's contacts, those older than its connections included;
+3. folds its minutes, for each minute, source and session, into one row of destination 1, and its hours into one row of class 3. The rows are added up as they stand and not made again from the connections, since the connections behind an old minute or hour may be gone. A sum of bytes is held at the greatest number the column holds;
+4. deletes each destination nothing names any more, and takes the times of one that others still name from their contacts and connections, or from their minutes when neither is left.
+
+Times, counts, bytes, the process, the actor and the attribution stay. A second run changes nothing, and an app the store never met has nothing to clear. Only an app's or a program's key is taken: an agent's session is the agent's activity, a browser it ran included, and macOS and an actor not known are not browsers.
+
+After it, a later record of an open connection it cleared is taken only with its far end not kept; one that still carries it is refused. The pipeline must therefore apply the new list to what it holds before it asks for the scrub. What was cleared is gone from every table, and its bytes may stay in the file's free pages and its log until they are reused, as after any delete.
