@@ -213,6 +213,19 @@ public extension HoldQueue {
 // MARK: What Keep stopped covers
 
 public extension HoldQueue {
+    /// The stop for a flow the evaluator let through, if the person kept the same program and destination stopped. The
+    /// flow is given as it would be if it were held at its start.
+    ///
+    /// An upload is held only once it is under way, so without this every retry would send as much again before it was
+    /// held. What the person let through themselves, by a rule, a grant or a scope entry, is not stopped. Nor is
+    /// anything in Watch, which stops only for a pause and the person's Stop rules (`docs/decisions.md` #51).
+    func keptStop(letThrough flow: HeldFlow) -> KeptStop? {
+        guard !keptStops.isEmpty, !flow.reason.isPersonsWord,
+              let hold = keptStops.hold(for: HoldKey(flow), at: flow.paused.steady)
+        else { return nil }
+        return KeptStop(hold: hold, flow: flow.flow, stopped: flow.paused)
+    }
+
     /// Ends what the person kept stopped where a change they made in review now allows it, so that when the change ends
     /// or is undone they are asked again.
     mutating func allow(_ change: PolicyChange) {
@@ -227,6 +240,19 @@ public extension HoldQueue {
     /// How many answers of Keep stopped are remembered, at most `KeptStops.most`.
     internal var keptStopCount: Int {
         keptStops.count
+    }
+}
+
+private extension ReasonCode {
+    /// Whether a flow let through for this reason was let through by the person: by their rule, grant or scope entry,
+    /// or by putting Sight in Watch. The score and the settings are not their word on one destination.
+    var isPersonsWord: Bool {
+        switch self {
+        case .rule, .grant, .inScope, .watch: true
+        case .scored, .noScope, .inScopeNew, .onNewFloor, .outerSession: false
+        // None of these lets a flow through, so there is nothing to stop.
+        case .pausedActor, .pausedAllAgents, .alwaysAsk, .never, .lockdown: true
+        }
     }
 }
 
