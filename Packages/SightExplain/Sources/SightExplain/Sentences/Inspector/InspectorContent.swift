@@ -18,8 +18,17 @@ public struct InspectorContent: Sendable, Hashable {
     public let fields: InspectorFields
 
     /// What the inspector says of a connection as it stands at `watermark`, or `nil` if the connection makes no line.
-    public init?(_ inspection: ConnectionInspection, at watermark: Watermark, context: SentenceContext) {
-        guard let wording = InspectorWording(inspection, at: watermark, context: context),
+    ///
+    /// `gaps` are the gaps in observing known by then, as the grouper that makes the rows is given them: what Sight
+    /// last saw of a connection before one is not said of it now, and what it counted across one is "at least". They
+    /// have no default, so that no caller leaves them out unawares. One of the process stream changes nothing.
+    public init?(
+        _ inspection: ConnectionInspection,
+        gaps: [StreamGap],
+        at watermark: Watermark,
+        context: SentenceContext
+    ) {
+        guard let wording = InspectorWording(inspection, gaps: gaps, at: watermark, context: context),
               let path = InspectorPath(wording),
               let sentence = Sentence.connection(wording.burst, at: watermark, depth: .inspect, context: context)
         else { return nil }

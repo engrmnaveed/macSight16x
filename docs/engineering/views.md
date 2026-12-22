@@ -2230,7 +2230,12 @@ What the connection inspector says of one connection at 16×, as values and word
 - `SightDemo/DemoInspections`: the sample day's connections to a destination, newest first, and one connection's inspection, each as it stood at a moment.
 - `SightCore`: `SightFormatter.processID(_:)`, a process identifier in digits with no grouping.
 
-The verdict, the amounts, the actor and the summary come from the connection grouped alone (`BurstGrouper`), through the same code as every other line, so the inspector cannot disagree with the row it was opened from.
+The verdict, the amounts, the actor and the summary come from the connection grouped alone (`BurstGrouper`) with the gaps in observing the rows are grouped with, through the same code as every other line. So a row of this one connection, made from the same record and the same gaps, says the same, wherever a gap falls (`InspectorRowTests`, and over the sample day `DemoInspectionsRowTests`). The caller must pass the gaps (`InspectorContent`'s `gaps` has no default): without them an open connection last seen before one would read as talking now, and a hold with one inside would say "Nothing was sent." In demo mode they are `DemoInspections.gaps(through:)`.
+
+The row an inspector is opened from can still say something else in two cases:
+
+- **A row of several connections** has the group's verdict, amounts and sentence; the inspector has the one connection's.
+- **A gap between a connection's first sighting and its hold.** The timeline, which read the connection before it was held, knows the gap was not inside the hold and gives what it tried to send exactly. The inspector has the connection's last record alone, which does not say when it was held, and says "at least". It says less than the row, never more.
 
 **What each field says.**
 
@@ -2248,7 +2253,7 @@ The verdict, the amounts, the actor and the summary come from the connection gro
 | Owner | the knowledge base's | "Not known"; no field for this Mac |
 | Category | the guide's word | "Unrecognized"; "Not known" where names are not covered |
 | First seen | "New today, 9:40:07 AM", or the day and time a source holds, for the actor and for this Mac, on one line when both say the same | "Seen before" with no date; "Not known" |
-| Sent, Received | the amount; "0 bytes of 1.2 MB" and "The upload never left this Mac." only when it is known that nothing was sent, how much was tried, and that the hold ended in a stop | "Not known", or "Not known yet" while it is open; for any other held connection the amount, with what it tried to send as a second fact |
+| Sent, Received | the amount; "0 bytes of 1.2 MB" and "The upload never left this Mac." only when it is known that nothing was sent, how much was tried, and that the hold ended in a stop | "At least 1.2 MB" with a gap inside the hold, "Not known", or "Not known yet" while it is open; for any other held connection the amount, with what it tried to send as a second fact, "at least" where the summary says so |
 | Held for | "24 seconds"; so far, while it waits | "Not known"; no field for a connection that was not held |
 
 **Rules it keeps.**
@@ -2297,7 +2302,7 @@ The verdict, the amounts, the actor and the summary come from the connection gro
 - A destination recognized only through a domain that many services share reads "Unrecognized" until it has a naming of its own.
 - The claim's sentence begins "Its first connection sent the name…", which is written for a line of several connections and is read here of one.
 
-**Tests.** `ConnectionInspectionTests`, `ProcessChainTests`, `InspectorFrameTests` (B10's connection word for word, and the frame's own questions), `InspectorWhoTests`, `InspectorPlaceTests`, `InspectorAmountTests`, `InspectorWordsSourceTests` (every word is the frame's, the guide's, or quoted above as a proposal) and `DemoInspectionsTests`.
+**Tests.** `ConnectionInspectionTests`, `ProcessChainTests`, `InspectorFrameTests` (B10's connection word for word, and the frame's own questions), `InspectorWhoTests`, `InspectorPlaceTests`, `InspectorAmountTests`, `InspectorRowTests` (against a row of the same connection, with a gap before, at its start, inside, right after and long after), `InspectorWordsSourceTests` (every word is the frame's, the guide's, or quoted above as a proposal), `DemoInspectionsTests` and `DemoInspectionsRowTests`.
 
 **Rules broken once, and the tests that caught them** (each change made, the suites run, the change undone): a process passed twice in the chain (`a loop ends where it closes…`); a parent of another account named (`another account's process above keeps its number…` and `a process launchd started says so…`); a claimed name as the host (`a name the program only claimed is a claim, never the host`); "The upload never left this Mac." for a connection that was let through (`a held connection's amount says what left…`); the ordinary summary for another account's connection (`another account's connection shows its address and names nothing`, and the demo's `another account's connection has no process…`); a browser's connections left in the demo's lists (`no list has a browser's connection…`).
 

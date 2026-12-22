@@ -141,6 +141,12 @@ public struct DemoInspections: Sendable {
         return low
     }
 
+    /// The gaps in observing known by `moment`, in time order, which an inspection at that moment is worded with
+    /// (`InspectorContent`): those the timeline's inputs hold, so that a row and the inspector are given the same.
+    public func gaps(through moment: Date) -> [StreamGap] {
+        activity.gaps(through: moment)
+    }
+
     /// One connection's inspection as it stood at `moment`, or `nil` for a connection that had not been seen by then.
     /// A browser's is refused (`InspectionRefusal.browsersConnection`).
     public func inspect(_ id: ConnectionID, through moment: Date) throws(InspectionRefusal) -> ConnectionInspection? {
