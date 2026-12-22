@@ -31,6 +31,7 @@ extension ReferenceGrouper {
             connections: item.members.count,
             untracked: 0,
             bytes: bytes(item),
+            acrossGap: item.members.count { acrossGap.contains($0) },
             firstSighting: Burst.Sighting(
                 time: earliest?.time ?? item.activity,
                 isStart: earliest?.isStart ?? false

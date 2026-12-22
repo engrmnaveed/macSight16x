@@ -6,11 +6,10 @@ import SightNet
 /// A 4× row's Sent or Received cell (B4): an amount through the formatter, said to be a lower bound or not known where
 /// the counts say so, and never shown as zero when it is not known (hard rule 12).
 ///
-/// - **Exact** when every connection in the row ended with known counts and the grouper followed each (`Burst.bytes`):
-///   "2.1 MB", "0 bytes".
-/// - **At least** for a held line with a gap inside, whose connections joined to the hold during the gap may not have
-///   been seen: "At least 1.2 MB". A flowing or stopped line is never joined across a gap, so its amount is complete
-///   or not known.
+/// - **Exact** when every connection in the row ended with known counts, the grouper followed each (`Burst.bytes`) and
+///   no gap may have left the counts short: "2.1 MB", "0 bytes".
+/// - **At least** where one may have (`Burst.countsAreLeast`): in a row of any class with a connection a gap started in
+///   the life of, and in a held line with a gap inside: "At least 1.2 MB", and "At least 0 bytes".
 /// - **Not known yet** while a connection in the row is open and its count is still to be reported, and **not known**
 ///   otherwise: a provider that cannot count (`UnknownReason.notCovered`), open or not, a count a record lacked, a
 ///   connection the grouper could not follow, a sum past what the formatter shows, or a held line left with no
@@ -58,7 +57,7 @@ public struct AmountCell: Sendable, Hashable {
             return
         }
         bytes = counts[keyPath: direction]
-        if case let .held(hold) = burst.line, hold.gapInside {
+        if burst.countsAreLeast {
             kind = .atLeast
             text = RowKey.atLeast.text(size)
         } else {

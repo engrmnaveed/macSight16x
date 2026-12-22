@@ -45,6 +45,12 @@ public struct Burst: Sendable, Equatable {
     /// known counts and the grouper followed each one.
     public let bytes: Observed<ByteCounts>
 
+    /// How many of its connections were seen before a gap in the connection stream started and had not been reported
+    /// over by then. No record says whether the counts of such a connection are the system's own total or were added up
+    /// around the gap, without what it carried inside, so with any such connection `bytes` is the least the line may
+    /// have carried.
+    public let acrossGap: Int
+
     /// The earliest moment a connection was placed in the burst, and whether it was a start: a connection's first
     /// sighting, or, for one that a record moved there, the moment of that record, which is never a start. A held line
     /// a connection was moved to by its hold carries the moment of the hold.

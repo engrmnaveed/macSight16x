@@ -86,6 +86,40 @@ struct BurstGrouperGapTests {
         #expect(bursts.map(\.connections) == [1, 2], "\(outline(bursts))")
     }
 
+    /// No record says whether a connection's counts are the system's own total or were added up around a gap, so a line
+    /// counts the connections a gap started in the life of, whichever burst they are in by the time they end.
+    @Test func `a line knows how many of its connections were open as a gap started`() throws {
+        let app = try #require(Self.app)
+        let code = try #require(Self.code)
+        let open = ConnectionID()
+        let stopped = ConnectionID()
+        let bursts = try BurstGrouper.group([
+            .connection(Flow.record(open, subject: app, destination: code, firstSeen: 0)),
+            .connection(Flow.record(stopped, subject: app, destination: code, firstSeen: 1)),
+            // Over before the gap, and as it started.
+            Flow.ended(app, code, from: 2, to: 6),
+            Flow.ended(app, code, from: 3, to: 10),
+            Marks.gap(10, 20),
+            // Inside the gap and after it.
+            Flow.ended(app, code, from: 15, to: 16),
+            Flow.ended(app, code, from: 25, to: 26),
+            .connection(Flow.record(open, subject: app, destination: code, firstSeen: 0, end: 30)),
+            .connection(Flow.record(
+                stopped, subject: app, destination: code, firstSeen: 1, lastSeen: 40, end: 40, verdict: .stop
+            )),
+        ])
+        #expect(bursts.map(\.connections) == [3, 2, 1], "\(outline(bursts))")
+        #expect(bursts.map(\.acrossGap) == [1, 0, 1])
+        // Told of only once it is over, after the gap.
+        let late = try BurstGrouper.group([Flow.ended(app, code, from: 5, to: 40), Marks.gap(10, 20)])
+        #expect(late.map(\.acrossGap) == [1])
+        let ofProcesses = try BurstGrouper.group([
+            Flow.ended(app, code, from: 5, to: 40),
+            Marks.gap(10, 20, .notRunning, stream: .processes),
+        ])
+        #expect(ofProcesses.map(\.acrossGap) == [0])
+    }
+
     @Test func `a burst is never called quiet across a gap, but quiet seen before one stands`() throws {
         let app = try #require(Self.app)
         let code = try #require(Self.code)

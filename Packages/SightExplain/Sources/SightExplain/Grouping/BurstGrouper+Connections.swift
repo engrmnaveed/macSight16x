@@ -24,7 +24,8 @@ extension BurstGrouper {
     }
 
     private mutating func admitNew(_ record: ConnectionActivity) {
-        let share = BurstShare(record)
+        var share = BurstShare(record)
+        share.acrossGap = isBeforeGap(share.sighting.time)
         let target = place(share, key: BurstKey(record), record: record)
         let follows = record.end == nil && index.count < Self.openConnectionLimit
         admit(share, from: record, into: target, isOpen: follows)
@@ -147,10 +148,15 @@ extension BurstGrouper {
             }
         }
         let id = target ?? openBurst(key, record: record, share: share, sealedBy: nil)
-        if isHeld, let gap = latestGap, time <= gap.from {
+        if isHeld, isBeforeGap(time) {
             states.change(id) { $0.gapInside = true }
         }
         return id
+    }
+
+    /// Whether a time is at or before the start of the latest gap read.
+    private func isBeforeGap(_ time: Date) -> Bool {
+        latestGap.map { time <= $0.from } ?? false
     }
 
     /// Counts a connection in a burst, and keeps the burst's place in the queues and the ranking when its first

@@ -14,6 +14,7 @@ extension BurstState {
             connections: connections,
             untracked: untracked,
             bytes: bytesValue,
+            acrossGap: acrossGap,
             firstSighting: earliest.sighting,
             newestSighting: newest.sighting,
             lastActivity: lastActivity,

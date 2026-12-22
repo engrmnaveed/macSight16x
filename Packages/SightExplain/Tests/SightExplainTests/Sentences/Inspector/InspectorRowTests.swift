@@ -181,6 +181,65 @@ struct InspectorRowTests {
         }
     }
 
+    /// The same rule for a connection nothing held: no record says that its counts are the system's own total.
+    @Test func `an amount counted across a gap is at least, whatever the policy did`() throws {
+        let sent = Case(testDescription: "", received: 0)
+        let nothing = Case(testDescription: "", sent: .known(0), received: 0)
+        for (gaps, isAcross) in [(Gaps.none, false), (.before, false), (.after, false), (.inside, true)] {
+            let one = try Inspections.content(sent.inspection(of: sent.record()), gaps: gaps.made())
+            let least = isAcross ? "at least " : ""
+            #expect(one.summary.text == "Claude Code, through curl, sent \(least)1.2 MB to api.code.example.")
+            #expect(try one.lines(.sent) == [isAcross ? "At least 1.2 MB" : "1.2 MB"], "\(gaps)")
+            let other = try Inspections.content(nothing.inspection(of: nothing.record()), gaps: gaps.made())
+            #expect(other.summary.text == (isAcross ? "Claude Code, through curl, talked to api.code.example."
+                    : "Claude Code, through curl, made a connection to api.code.example. "
+                    + "Nothing was sent or received."), "\(gaps)")
+            #expect(try other.lines(.received) == [isAcross ? "At least 0 bytes" : "0 bytes"], "\(gaps)")
+        }
+    }
+
+    /// The one case where the inspector and the timeline's own line differ, stated in views.md §15.7: the timeline read
+    /// the connection before it was held, so it knows that the gap was not inside the hold. The inspector has the last
+    /// record alone, and says less, never more.
+    @Test func `a gap between a connection's start and its hold leaves the inspector saying less`() throws {
+        let sample = Case(testDescription: "", outcome: .keptStoppedByYou, sent: .known(0), received: 0)
+        let last = try sample.record()
+        let first = try Self.record(like: last, lastSeen: SampleTime.at(9, 40, 10), hold: nil)
+        let held = try Self.record(
+            like: last, lastSeen: SampleTime.at(9, 40, 25),
+            hold: HoldFacts(id: #require(last.hold).id, attempted: .known(1_200_000), outcome: .waiting)
+        )
+        let gaps = try Gaps.inside.made()
+        let watermark = SampleTime.watermark(SampleTime.now)
+        let inputs = [first, held, last].map(BurstGrouper.Input.connection) + gaps.map(BurstGrouper.Input.gap)
+        let lines = BurstGrouper.group(inputs + [.watermark(watermark)]).filter { $0.connections > 0 }
+        let line = try #require(lines.count == 1 ? lines.first : nil)
+        let context = try Inspections.context()
+        let content = try Inspections.content(sample.inspection(of: last), gaps: gaps)
+        #expect(Sentence.connection(line, at: watermark, depth: .inspect, context: context)?.text
+            == "Claude Code, through curl, tried to send 1.2 MB to api.code.example. "
+            + "Sight held the connection and you kept it stopped.")
+        #expect(content.summary.text
+            == "Claude Code, through curl, tried to send at least 1.2 MB to api.code.example. "
+            + "Sight held a connection and you kept it stopped.")
+        #expect(try content.lines(.sent) == ["At least 0 bytes / It tried to send at least 1.2 MB."])
+        #expect(AmountCell.sent(line, formatter: context.formatter).text == "At least 0 bytes")
+    }
+
+    /// An earlier record of a connection, still open.
+    static func record(
+        like last: ConnectionActivity,
+        lastSeen: Date,
+        hold: HoldFacts?
+    ) throws -> ConnectionActivity {
+        try ConnectionActivity(
+            id: last.id, subject: last.subject, tool: last.tool, destination: last.destination, remote: last.remote,
+            direction: last.direction, bytes: last.bytes, firstSeen: last.firstSeen, firstSeenIsStart: true,
+            lastSeen: lastSeen, end: nil, firstContact: last.firstContact, verdict: hold == nil ? nil : .hold,
+            reason: nil, hold: hold, coverage: last.coverage, interval: nil
+        )
+    }
+
     @Test func `a hold that waits with a gap inside says at least`() throws {
         let sample = Case(testDescription: "", outcome: .waiting, sent: .known(0), received: 0, isOver: false)
         let inspection = try sample.inspection(of: sample.record())

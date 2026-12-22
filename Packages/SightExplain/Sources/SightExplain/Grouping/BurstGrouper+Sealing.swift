@@ -56,8 +56,13 @@ extension BurstGrouper {
 
     /// Seals every open burst at the start of a gap in the connection stream, but a held line (the lead's ruling W2):
     /// the policy engine, not timing, says which connections are one hold. A held line keeps that a gap fell inside it,
-    /// and its quiet is counted again from the gap's end.
+    /// and its quiet is counted again from the gap's end. Every open connection keeps that the gap started while it was
+    /// open (`Burst.acrossGap`), whichever burst a later record moves it to.
     mutating func startGap(_ gap: ObservationGap) {
+        for slot in index.values.indices where !index.values[slot].share.acrossGap {
+            index.values[slot].share.acrossGap = true
+            states.change(index.values[slot].burst) { $0.acrossGap += 1 }
+        }
         var held: [DeadlineEntry] = []
         let configuration = configuration
         for id in open.values.sorted() {

@@ -65,6 +65,9 @@ struct ReferenceGrouper {
     /// The connections a record did not say were opened by a process on this Mac, since the record that placed them
     /// as new connections.
     var notOutbound: Set<ConnectionID> = []
+    /// The connections a gap started in the life of, as far as the records told it, since the record that placed them
+    /// as new connections.
+    var acrossGap: Set<ConnectionID> = []
     var home: [ConnectionID: Int] = [:]
     var frontier: Date?
     var reached: Date?
@@ -161,6 +164,9 @@ struct ReferenceGrouper {
     /// A gap seals every open burst but a held line, which keeps that a gap fell inside it and counts its quiet again
     /// from the gap's end.
     mutating func startGap(_ gap: ObservationGap) {
+        for (id, record) in latestRecords where record.end == nil {
+            acrossGap.insert(id)
+        }
         for index in items.indices where items[index].seal == nil {
             if items[index].isHeld {
                 items[index].gapInside = true
@@ -185,6 +191,10 @@ struct ReferenceGrouper {
         let ownReason = Self.kind(own) == "stopped" ? record.reason : nil
         guard isFollowed(record.id), let index = home[record.id] else {
             notOutbound.remove(record.id)
+            acrossGap.remove(record.id)
+            if let gap = latestGap, record.firstSeen <= gap.from {
+                acrossGap.insert(record.id)
+            }
             remember(record)
             let target = place(at: record.firstSeen, record, line: own, reason: ownReason)
             join(
