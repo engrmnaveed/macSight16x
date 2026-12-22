@@ -29,7 +29,7 @@ What this check is. It has two parts, and they are not alike.
   1. Exact pins. Every file the extension compiles, and every file that says what is compiled and how, is pinned whole
      by the SHA-256 of its bytes, in AUDITED below, each with one line saying what it is for: every Swift file under
      Client/ and Shared/ (rule audited); Package.swift (manifest); the spike's project.yml (project); the generator of
-     the client's build values, build-values (generator), and the build script once part 3b brings it (build); every
+     the client's build values, build-values (generator), and the build script, build (build); every
      file of the spike's Config/ (its configuration file, the client's and the host's entitlements, the client's
      property list) and the repository's Config/Signing.xcconfig that its configuration file includes (config). The
      sets of the files of Client/, Shared/ and Config/ are fixed: a changed, added, removed or moved file fails the
@@ -79,11 +79,12 @@ is text and hides nothing). Where a file sits says which rules read it (folder n
   lab       Lab/, the lab tool's Swift and its few lines of C: the rules marked for the lab tool
   config    every file of Config/, project.yml and the repository's signing settings: pinned whole, and read for
             ascii, plist, entitlement and settings
-  script    test-build and test-lab at the top, once parts 3b and 3c bring them: not pinned, but read by the rules
-            marked "everywhere" and by tools (a call read as a call or a module's, `os.fork`, never as a bare name,
-            since Python's `raise` stands alone) and refused unless they start with `#!/usr/bin/env -S python3 -I`
-            (interpreter). A tripwire for plain names only: a name built from parts, code read from a file and run,
-            or a library reached through ctypes passes it; what these scripts run rests on review
+  script    test-build, and test-lab once part 3c brings it, at the top: not pinned, but read by the rules marked
+            "everywhere" and by tools (a call read as a call or a module's, `os.fork`, never as a bare name, since
+            Python's `raise` stands alone) and refused unless they start with `#!/usr/bin/env -S python3 -I`
+            (interpreter). A tripwire for plain names only: a name built from parts or taken from another module
+            (test-build takes the names of the tools it stands in for from the build script), code read from a file
+            and run, or a library reached through ctypes passes it; what these scripts run rests on review
 
 "Everywhere" is the client, the tests, the manifest and the test scripts. Every file it reads, in each of these
 places, and build-values and the build script, is also read as raw bytes for control characters (control).
@@ -293,16 +294,15 @@ MANIFEST = "Package.swift"
 SPEC = "project.yml"
 GENERATOR = "build-values"
 BUILD = "build"
-# The files at the spike's top that are pinned whole, by their exact names: each that stands there must be pinned. The
-# build script comes in part 3b, with its pin; until then it may not stand there.
+# The files at the spike's top that are pinned whole, by their exact names: each that stands there must be pinned.
 PINNED_TOP = (MANIFEST, SPEC, GENERATOR, BUILD)
 # The other files the top holds, by their exact names, which the check neither pins nor reads: the runbook and the proof
 # of the guard.
 TOP_FILES = {"README.md", "prove-guard"}
 
-# The tests of the build script and of the lab tool (parts 3b and 3c), which Scripts/check and prove-guard run: not
-# pinned, but read, once they stand, by the rules marked "everywhere" (scope script), and refused unless their first
-# line is FIRST_LINE (rule interpreter), so that nothing runs them in another interpreter or out of isolated mode.
+# The tests of the build script and, from part 3c, of the lab tool, which Scripts/check and prove-guard run: not pinned,
+# but read, where they stand, by the rules marked "everywhere" (scope script), and refused unless their first line is
+# FIRST_LINE (rule interpreter), so that nothing runs them in another interpreter or out of isolated mode.
 TOP_SCRIPTS = {"test-build", "test-lab"}
 FIRST_LINE = "#!/usr/bin/env -S python3 -I"
 # The project the build script and prove-guard generate from project.yml, at the spike's top, never committed.
@@ -414,6 +414,11 @@ AUDITED = {
         "5cc02c35c0264d1f0907d29ad0264d2ee271e16995d3828a23385231f7b24b41",
         "the generator of the client's build values: the pinned file's bytes with signing off, and with signing its "
         "three value lines filled in from values held to their shapes",
+    ),
+    BUILD: (
+        "c247c7625257dedcd50c84598e56dee81603cecc13cda581696feaf965a1ba74",
+        "the build script: copies the spike once, runs this check and prove-guard on the copy and builds from it "
+        "alone, holds the local signing files to their own keys, and prints its own fixed lines only",
     ),
     XCCONFIG: (
         "8237f6f03e1b671fd6755b69455a6866b3b06423190d2bfed220b1bfbec706aa",

@@ -24,18 +24,20 @@
 #                       build script (Scripts/spikes/s1-filter/test-build); all three run in Python's isolated mode.
 #                       The tests of its shared code run in step 15.
 #   9. notify-only      Scripts/check-notify-only (spike S6's Endpoint Security client: every file it compiles, and its
-#                       project.yml, Config/ files, the repository's signing settings they include and the generator
-#                       of its build values, pinned whole by their SHA-256, with no symbolic link on the way to them,
-#                       and the sets of files fixed; by the project's rule a pin is updated only in a reviewed change,
-#                       which the check cannot tell; tripwires for the names of anything but listening in every file
-#                       and the tests, and rules of their own for the host, the lab tool and the configuration files;
-#                       not a proof; run, like the proof, in Python's isolated mode), the proof
-#                       (Scripts/spikes/s6-es/prove-guard, which generates the project into a temporary folder with
-#                       XcodeGen and only type-checks: the project is the one pinned, the client's sources are exactly
-#                       the pinned ones, its guard stops a build made without the notify-only condition, the generator
-#                       holds, and each of a set of forbidden edits compiles or generates and is refused; it checks the
-#                       spike first), and the spike's tests (swift test in Scripts/spikes/s6-es; no Endpoint Security
-#                       client is made, built, signed or loaded). The proof and the tests run only once the check has
+#                       project.yml, Config/ files, the repository's signing settings they include, the generator
+#                       of its build values and its build script, pinned whole by their SHA-256, with no symbolic link
+#                       on the way to them, and the sets of files fixed; by the project's rule a pin is updated only
+#                       in a reviewed change, which the check cannot tell; tripwires for the names of anything but
+#                       listening in every file and the tests, and rules of their own for the host, the lab tool, the
+#                       configuration files and the build script's tests; not a proof; run, like the proof, in
+#                       Python's isolated mode), the proof (Scripts/spikes/s6-es/prove-guard, which generates the
+#                       project into a temporary folder with XcodeGen and only type-checks: the project is the one
+#                       pinned, the client's sources are exactly the pinned ones, its guard stops a build made without
+#                       the notify-only condition, the generator holds, and each of a set of forbidden edits compiles or
+#                       generates and is refused; it checks the spike first), the tests of the build script
+#                       (Scripts/spikes/s6-es/test-build, with stand-in tools; the build script itself is run by
+#                       hand), and the spike's tests (swift test in Scripts/spikes/s6-es; no Endpoint Security client
+#                       is made, built, signed or loaded). The proof and both sets of tests run only once the check has
 #                       passed; the proof refuses a line of this script that names the spike outside that branch, and
 #                       the rest (a path in a variable, a glob, a sourced script) rests on review of this script.
 #  10. data file digests swift Scripts/check-digests.swift
@@ -167,6 +169,12 @@ step "Notify-only client (spike S6)"
 # among them: those rest on review of this script.
 if python3 -I Scripts/check-notify-only; then
     python3 -I Scripts/spikes/s6-es/prove-guard || fail "notify-only: the guard of spike S6 does not stop a build made without SIGHT_NOTIFY_ONLY, or a forbidden edit is not refused (see above)"
+    # One command, with no line that starts with else or fi: prove-guard reads the branch as ending at the first one.
+    s6_build_log="$log_dir/s6-test-build.log"
+    python3 -I Scripts/spikes/s6-es/test-build >"$s6_build_log" 2>&1 && echo "s6-es: the build script's tests passed." || {
+        grep -E '^FAIL' "$s6_build_log" || tail -n 20 "$s6_build_log"
+        fail "notify-only: the tests of the spike's build script (full log: $s6_build_log)"
+    }
     s6_test_log="$log_dir/s6-tests.log"
     if swift test --package-path Scripts/spikes/s6-es >"$s6_test_log" 2>&1; then
         grep -E 'Test run with' "$s6_test_log" | sed 's/^/s6-es: /' || echo "s6-es: no test summary"
