@@ -141,8 +141,14 @@ enum Fixture {
         )
     }
 
+    /// A packet with no time, as a simple packet block holds it.
+    static func simplePacket(_ data: [UInt8]) -> PcapngPacket {
+        PcapngPacket(interfaceID: 0, timestamp: nil, originalLength: UInt32(data.count), data: PcapngBytes(data))
+    }
+
     /// One section of every kind of block: an interface with every option, one with none, packets on both with
-    /// every option and with none, of every data length modulo four, and a custom block of each kind.
+    /// every option and with none, of every data length modulo four, packets with no time, and a custom block of each
+    /// kind.
     static func blocks(_ order: PcapngByteOrder) -> [PcapngBlock] {
         [
             .section(section(order)),
@@ -154,6 +160,8 @@ enum Fixture {
             .other(PcapngOtherBlock(blockType: BlockType.customCopyable, body: [0, 0, 0x7E, 0xD9, 1, 2, 3, 4])),
             .packet(plainPacket(interfaceID: 1, data: [1, 2], timestamp: UInt64.max)),
             .other(PcapngOtherBlock(blockType: BlockType.customNotCopyable, body: [0, 0, 0x7E, 0xD9])),
+            .packet(simplePacket([1, 2, 3, 4, 5])),
+            .packet(simplePacket([])),
             .packet(plainPacket(interfaceID: 1, data: [1, 2, 3], timestamp: 1 << 32)),
             .packet(plainPacket(interfaceID: 0, data: [1, 2, 3, 4], timestamp: 5)),
         ]
@@ -212,6 +220,7 @@ enum Fixture {
                 return .interface(interface)
             case var .packet(packet):
                 packet.custom.removeAll(where: \.isLeftOutOfRewrites)
+                packet.others.removeAll(where: \.isLeftOutOfRewrites)
                 return .packet(packet)
             case let .other(other):
                 guard case .kept = other.content, !other.isLeftOutOfRewrites else { return nil }
@@ -341,5 +350,43 @@ enum Raw {
             + u32(UInt32(truncatingIfNeeded: timestamp), order) + u32(capturedLength ?? UInt32(data.count), order)
             + u32(originalLength ?? UInt32(data.count), order) + data + padding + options
         return block(BlockType.enhancedPacket, body, order, length: length, trailer: trailer)
+    }
+
+    static func simplePacket(
+        _ order: PcapngByteOrder = .littleEndian,
+        data: [UInt8] = [],
+        originalLength: UInt32? = nil
+    ) -> [UInt8] {
+        let padding = [UInt8](repeating: 0, count: (4 - data.count % 4) % 4)
+        return block(
+            BlockType.simplePacket,
+            u32(originalLength ?? UInt32(data.count), order) + data + padding,
+            order
+        )
+    }
+
+    /// An obsolete packet block, whose drops are not known unless `drops` says how many. The rest is laid out as an
+    /// enhanced packet's is.
+    static func obsoletePacket(
+        _ order: PcapngByteOrder = .littleEndian,
+        interface: UInt16 = 0,
+        drops: UInt16 = .max,
+        timestamp: UInt64 = 0,
+        data: [UInt8] = [],
+        capturedLength: UInt32? = nil,
+        originalLength: UInt32? = nil,
+        options: [UInt8] = [],
+        length: UInt32? = nil
+    ) -> [UInt8] {
+        let enhanced = packet(
+            order,
+            timestamp: timestamp,
+            data: data,
+            capturedLength: capturedLength,
+            originalLength: originalLength,
+            options: options
+        )
+        let body = u16(interface, order) + u16(drops, order) + enhanced[12 ..< enhanced.count - 4]
+        return block(BlockType.obsoletePacket, body, order, length: length)
     }
 }

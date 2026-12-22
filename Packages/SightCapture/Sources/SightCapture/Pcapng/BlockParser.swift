@@ -2,7 +2,8 @@
 
 import SightNet
 
-/// Reads the body of a section header, an interface description or an enhanced packet into its value.
+/// Reads the body of a section header, an interface description or a packet, of any of its three blocks, into its
+/// value.
 ///
 /// Each takes a cursor over the block after its type and length and before its closing length, whose framing the
 /// reader has already checked.
@@ -48,22 +49,7 @@ enum BlockParser {
     /// options. The interface must be one of the first `interfaceCount` of the section.
     static func packet(_ cursor: inout BlockCursor, interfaceCount: Int) throws(PcapngReadError) -> PcapngPacket {
         let interfaceID = try cursor.uint32()
-        let high = try cursor.uint32()
-        let low = try cursor.uint32()
-        let captured = try Int(cursor.uint32())
-        let original = try cursor.uint32()
-        // At most 2^32 + 3 in a 64-bit Int, so the sum cannot overflow.
-        let padded = (captured + 3) & ~3
-        guard padded <= cursor.remaining else { throw .packetPastBlock }
-        guard Int(interfaceID) < interfaceCount else { throw .unknownInterface }
-        let data = try PcapngBytes(Array(cursor.bytes(captured)))
-        try cursor.skip(padded - captured)
-        var packet = PcapngPacket(
-            interfaceID: interfaceID,
-            timestamp: UInt64(high) << 32 | UInt64(low),
-            originalLength: original,
-            data: data
-        )
+        var packet = try packetData(&cursor, interfaceID: interfaceID, interfaceCount: interfaceCount)
         var common = CommonOptions()
         try OptionList.read(&cursor, once: OptionCode.Packet.once, common: &common) { code, value
             throws(PcapngReadError) in
@@ -73,6 +59,80 @@ enum BlockParser {
         packet.custom = common.custom
         packet.others = common.others
         return packet
+    }
+
+    /// An obsolete packet (the draft, appendix A): interface and drops in two bytes each, then as an enhanced packet,
+    /// but for its options. Of those only the flags and hashes are its own, so an option whose code means something in
+    /// an enhanced packet only is kept unread and marked to be left out when the packet is written as one.
+    static func obsoletePacket(
+        _ cursor: inout BlockCursor,
+        interfaceCount: Int
+    ) throws(PcapngReadError) -> PcapngPacket {
+        let interfaceID = try UInt32(cursor.uint16())
+        let drops = try cursor.uint16()
+        var packet = try packetData(&cursor, interfaceID: interfaceID, interfaceCount: interfaceCount)
+        var common = CommonOptions()
+        // One option fewer than the limit, for the drops, which are written back as an option.
+        let most = PcapngLimits.optionsPerBlock - 1
+        try OptionList.read(&cursor, once: OptionCode.ObsoletePacket.once, most: most, common: &common) { code, value
+            throws(PcapngReadError) in
+            guard OptionCode.ObsoletePacket.read.contains(code) else { return false }
+            return try packetOption(code, &value, into: &packet)
+        }
+        // All ones says that the number is not known.
+        packet.dropCount = drops == .max ? nil : UInt64(drops)
+        packet.comments = common.comments
+        packet.custom = common.custom
+        packet.others = common.others.map { option in
+            let isLeftOut = OptionCode.Packet.read.contains(option.code)
+            return PcapngOption(code: option.code, value: option.value, isLeftOutOfRewrites: isLeftOut)
+        }
+        return packet
+    }
+
+    /// A simple packet (the draft, section 4.4): the original length, then the data padded to four bytes. It is on the
+    /// section's first interface, whose snapshot length says how many bytes were kept, so bytes past those are
+    /// refused: a reader that went by the block's length would show them as the packet's.
+    static func simplePacket(
+        _ cursor: inout BlockCursor,
+        firstInterface: PcapngPacketContext?
+    ) throws(PcapngReadError) -> PcapngPacket {
+        let original = try cursor.uint32()
+        guard let firstInterface else { throw .unknownInterface }
+        let data = try data(&cursor, count: firstInterface.keptLength(of: original))
+        guard cursor.remaining == 0 else { throw .bytesAfterPacket }
+        return PcapngPacket(interfaceID: 0, timestamp: nil, originalLength: original, data: data)
+    }
+
+    /// A packet's bytes, then their padding to a multiple of four.
+    private static func data(_ cursor: inout BlockCursor, count: Int) throws(PcapngReadError) -> PcapngBytes {
+        // At most 2^32 + 3 in a 64-bit Int, so the sum cannot overflow.
+        let padded = (count + 3) & ~3
+        guard padded <= cursor.remaining else { throw .packetPastBlock }
+        let data = try PcapngBytes(Array(cursor.bytes(count)))
+        try cursor.skip(padded - count)
+        return data
+    }
+
+    /// What an enhanced and an obsolete packet share after their first four bytes: timestamp, captured and original
+    /// lengths, and the data. The interface must be one of the first `interfaceCount` of the section.
+    private static func packetData(
+        _ cursor: inout BlockCursor,
+        interfaceID: UInt32,
+        interfaceCount: Int
+    ) throws(PcapngReadError) -> PcapngPacket {
+        let high = try cursor.uint32()
+        let low = try cursor.uint32()
+        let captured = try Int(cursor.uint32())
+        let original = try cursor.uint32()
+        let data = try data(&cursor, count: captured)
+        guard Int(interfaceID) < interfaceCount else { throw .unknownInterface }
+        return PcapngPacket(
+            interfaceID: interfaceID,
+            timestamp: UInt64(high) << 32 | UInt64(low),
+            originalLength: original,
+            data: data
+        )
     }
 
     /// The interface options that are text, by code.

@@ -6,12 +6,13 @@ enum OptionList {
     /// Reads the options from the cursor to its end. Each option goes to `field`, which returns false for a code it
     /// does not read into a field; comments, custom options and those go to `common`.
     ///
-    /// It refuses an option that runs past the block, a marker with a length or with bytes after it, more than
-    /// `PcapngLimits.optionsPerBlock` options, and a second option of a code in `once`. A missing marker is the end
-    /// of the block, as the specification asks.
+    /// It refuses an option that runs past the block, a marker with a length or with bytes after it, more than `most`
+    /// options, and a second option of a code in `once`. A missing marker is the end of the block, as the
+    /// specification asks.
     static func read(
         _ cursor: inout BlockCursor,
         once: Set<UInt16>,
+        most: Int = PcapngLimits.optionsPerBlock,
         common: inout CommonOptions,
         field: (UInt16, inout BlockCursor) throws(PcapngReadError) -> Bool
     ) throws(PcapngReadError) {
@@ -29,7 +30,7 @@ enum OptionList {
             let padded = (length + 3) & ~3
             guard padded <= cursor.remaining else { throw .optionOverrunsBlock }
             count += 1
-            guard count <= PcapngLimits.optionsPerBlock else { throw .tooManyOptions }
+            guard count <= most else { throw .tooManyOptions }
             if once.contains(code) {
                 let bit: UInt64 = 1 << UInt64(code & 63)
                 guard seen & bit == 0 else { throw .repeatedOption }

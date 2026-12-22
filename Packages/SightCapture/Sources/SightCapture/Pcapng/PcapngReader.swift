@@ -11,12 +11,12 @@ import Foundation
 /// are bounded by construction (`PcapngLimits.readerBufferBytes`), and what it returns keeps no more of the file than
 /// the block it came from (text included), so a file is never loaded whole.
 ///
-/// It reads section headers, interface descriptions and enhanced packets. Any other block it skips by its length,
-/// unread, and counts in `report`, unless it was asked to keep blocks of that type. A section of a version it does
-/// not read is passed over block by block; the length its header states is never trusted. It stops at the first
-/// error, keeps failing with it, and says in `report` where and why it stopped. A decryption secrets block's bytes
-/// are zeroed in its read buffer as soon as the block's type is read, and the whole buffer is zeroed when reading
-/// stops: at the end, at an error, or when the reader is let go.
+/// It reads section headers, interface descriptions and packets: enhanced, simple and obsolete packet blocks. Any
+/// other block it skips by its length, unread, and counts in `report`, unless it was asked to keep blocks of that
+/// type. A section of a version it does not read is passed over block by block; the length its header states is never
+/// trusted. It stops at the first error, keeps failing with it, and says in `report` where and why it stopped. A
+/// decryption secrets block's bytes are zeroed in its read buffer as soon as the block's type is read, and the whole
+/// buffer is zeroed when reading stops: at the end, at an error, or when the reader is let go.
 public struct PcapngReader: Sendable {
     /// How the blocks after the last section header are read.
     private enum Mode {
@@ -180,8 +180,8 @@ public struct PcapngReader: Sendable {
         }
     }
 
-    /// Reads a block of a section of a version this reader reads: an interface or a packet, a block it was asked to
-    /// keep, or else a block it skips by its length and counts.
+    /// Reads a block of a section of a version this reader reads: an interface, a packet of any of the three kinds of
+    /// packet block, a block it was asked to keep, or else a block it skips by its length and counts.
     private mutating func readInSection(
         type: UInt32,
         length: Int,
@@ -204,6 +204,17 @@ public struct PcapngReader: Sendable {
             try readWhole(length: length, minimum: BlockType.packetMinimumBytes, left: left, order: order)
             var cursor = body(order: order)
             return try .packet(BlockParser.packet(&cursor, interfaceCount: interfaces.count))
+        case BlockType.simplePacket:
+            try readWhole(length: length, minimum: BlockType.simplePacketMinimumBytes, left: left, order: order)
+            var cursor = body(order: order)
+            return try .packet(BlockParser.simplePacket(&cursor, firstInterface: interfaces.first))
+        case BlockType.obsoletePacket:
+            // Refused before it is read when the enhanced packet it is written back as would be over the limit.
+            let minimum = BlockType.packetMinimumBytes
+            let most = BlockType.obsoletePacketMostBytes
+            try readWhole(length: length, minimum: minimum, most: most, left: left, order: order)
+            var cursor = body(order: order)
+            return try .packet(BlockParser.obsoletePacket(&cursor, interfaceCount: interfaces.count))
         default:
             guard keptTypes.contains(type), !BlockType.isReservedForWriting(type) else {
                 try skipWhole(length: length, left: left, order: order)
@@ -275,11 +286,12 @@ extension PcapngReader {
     private mutating func readWhole(
         length: Int,
         minimum: Int,
+        most: Int = PcapngLimits.blockBytes,
         left: Int,
         order: PcapngByteOrder
     ) throws(PcapngReadError) {
         try Self.check(length, minimum: minimum, left: left)
-        guard length <= PcapngLimits.blockBytes else { throw .blockTooLarge }
+        guard length <= most else { throw .blockTooLarge }
         // Every minimum is over the bytes read already: the type and length, and a section header's magic.
         let rest = length - (source.position - blockStart)
         buffer.removeAll(keepingCapacity: true)

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// An enhanced packet block: one packet's bytes, when it was seen, and what the capture knew about it.
+/// One packet: its bytes, when it was seen, and what the capture knew about it.
+///
+/// It comes from an enhanced packet block, which may hold all of this; from a simple packet block, which holds only
+/// the bytes and the original length, of a packet on the section's first interface; or from an obsolete packet block.
+/// The writer writes a packet with no time as a simple packet block and any other as an enhanced one.
 ///
 /// The bytes are untrusted input for the decoders. The timestamp counts units of the interface's resolution since
 /// 1970-01-01 00:00:00 UTC, less the interface's offset; `PcapngPacketContext` turns it into a time.
@@ -69,8 +73,9 @@ public struct PcapngPacket: Sendable, Hashable, Codable {
 
     /// The number of the interface the packet was captured on, within its section.
     public var interfaceID: UInt32
-    /// Units of the interface's resolution since 1970 UTC, less the interface's offset.
-    public var timestamp: UInt64
+    /// Units of the interface's resolution since 1970 UTC, less the interface's offset. `nil` when the file holds no
+    /// time for the packet: it is a simple packet block's.
+    public var timestamp: UInt64?
     /// The packet's length on the wire, as the file states it. It should be at least `data.count`, but a file may say
     /// less, and the writer writes it back as it is.
     public var originalLength: UInt32
@@ -80,7 +85,8 @@ public struct PcapngPacket: Sendable, Hashable, Codable {
     public var flags: PcapngPacketFlags?
     /// `epb_hash`, in the order they appear.
     public var hashes: [Hash]
-    /// `epb_dropcount`: packets lost between the one before on this interface and this one.
+    /// `epb_dropcount`: packets lost between the one before on this interface and this one. `nil` when the file does
+    /// not say, or when an obsolete packet block says that the number is not known.
     public var dropCount: UInt64?
     /// `epb_packetid`: a number that identifies the packet when it was seen on several interfaces.
     public var packetID: UInt64?
@@ -101,7 +107,7 @@ public struct PcapngPacket: Sendable, Hashable, Codable {
     /// A packet.
     public init(
         interfaceID: UInt32,
-        timestamp: UInt64,
+        timestamp: UInt64?,
         originalLength: UInt32,
         data: PcapngBytes,
         flags: PcapngPacketFlags? = nil,

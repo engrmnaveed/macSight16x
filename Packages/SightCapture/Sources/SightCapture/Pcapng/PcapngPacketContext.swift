@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// What a packet's interface says about how to read the packet: its link type, snapshot length and clock.
 ///
 /// The reader keeps one for each interface of the section it is reading, and nothing else of the interface. Its
@@ -22,10 +24,18 @@ public struct PcapngPacketContext: Sendable, Hashable, Codable {
         timestampOffset = interface.timestampOffset ?? 0
     }
 
-    /// When the packet was seen, as a duration since 1970-01-01 00:00:00 UTC. It never traps.
-    public func time(of packet: PcapngPacket) -> Duration {
+    /// When the packet was seen, as a duration since 1970-01-01 00:00:00 UTC, or not reported when the file holds no
+    /// time for it. It never traps.
+    public func time(of packet: PcapngPacket) -> Observed<Duration> {
+        guard let timestamp = packet.timestamp else { return .unknown(.notReported) }
         // At most about 2^124 attoseconds plus 2^63 seconds: well inside Duration's 128 bits.
-        .seconds(timestampOffset) + timestampResolution.duration(of: packet.timestamp)
+        return .known(.seconds(timestampOffset) + timestampResolution.duration(of: timestamp))
+    }
+
+    /// How many bytes a simple packet block holds of a packet that had `original` bytes on the wire: as many as the
+    /// interface keeps (the draft, section 4.4).
+    func keptLength(of original: UInt32) -> Int {
+        Int(snapLength == 0 ? original : min(original, snapLength))
     }
 
     /// The timestamp to write for a packet seen at `time` since 1970 UTC, rounded down to the resolution, or nil if

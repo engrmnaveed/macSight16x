@@ -44,13 +44,19 @@ enum BlockEncoder {
         order.append(UInt64(length), width: 4, to: &output)
     }
 
-    /// An enhanced packet: interface, timestamp, lengths, the data padded to four bytes, then its options. Its
-    /// lengths are written as they are, so a packet read from a file is written back the same.
+    /// A packet: a simple one if it has no time, or else an enhanced one, which is the interface, timestamp and
+    /// lengths, the data padded to four bytes, then the options. Its lengths are written as they are, so a packet
+    /// read from a file is written back the same.
     static func packet(
         _ packet: PcapngPacket,
+        firstInterface: PcapngPacketContext,
         order: PcapngByteOrder,
         into output: inout [UInt8]
     ) throws(PcapngWriteError) {
+        guard let timestamp = packet.timestamp else {
+            try simplePacket(packet, firstInterface: firstInterface, order: order, into: &output)
+            return
+        }
         try check(packet)
         var plan = OptionPlan(order: order)
         try packetOptions(packet, into: &plan)
@@ -58,13 +64,33 @@ enum BlockEncoder {
         let length = try fitting(BlockType.packetMinimumBytes + OptionPlan.padded(captured) + plan.byteCount)
         start(BlockType.enhancedPacket, length: length, order: order, into: &output)
         order.append(UInt64(packet.interfaceID), width: 4, to: &output)
-        order.append(packet.timestamp >> 32, width: 4, to: &output)
-        order.append(packet.timestamp & 0xFFFF_FFFF, width: 4, to: &output)
+        order.append(timestamp >> 32, width: 4, to: &output)
+        order.append(timestamp & 0xFFFF_FFFF, width: 4, to: &output)
         order.append(UInt64(captured), width: 4, to: &output)
         order.append(UInt64(packet.originalLength), width: 4, to: &output)
         output.append(contentsOf: packet.data.untrusted)
         OptionPlan.pad(captured, into: &output)
         plan.write(into: &output)
+        order.append(UInt64(length), width: 4, to: &output)
+    }
+
+    /// A simple packet: the original length, then the data padded to four bytes. The block has no place for anything
+    /// else, so a packet that has more, or whose data is not as long as the first interface keeps, is refused.
+    private static func simplePacket(
+        _ packet: PcapngPacket,
+        firstInterface: PcapngPacketContext,
+        order: PcapngByteOrder,
+        into output: inout [UInt8]
+    ) throws(PcapngWriteError) {
+        let original = packet.originalLength
+        let held = PcapngPacket(interfaceID: 0, timestamp: nil, originalLength: original, data: packet.data)
+        let captured = packet.data.count
+        guard packet == held, captured == firstInterface.keptLength(of: original) else { throw .notSimplePacket }
+        let length = try fitting(BlockType.simplePacketMinimumBytes + OptionPlan.padded(captured))
+        start(BlockType.simplePacket, length: length, order: order, into: &output)
+        order.append(UInt64(original), width: 4, to: &output)
+        output.append(contentsOf: packet.data.untrusted)
+        OptionPlan.pad(captured, into: &output)
         order.append(UInt64(length), width: 4, to: &output)
     }
 

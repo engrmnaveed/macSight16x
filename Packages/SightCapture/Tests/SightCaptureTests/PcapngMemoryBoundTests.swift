@@ -28,8 +28,8 @@ struct PcapngMemoryBoundTests {
 
     /// Packets of the largest size; blocks full of text that is not UTF-8; sections with as many interfaces as they
     /// may have, each with a long name, then a packet of the largest size; blocks of as many options as they may have,
-    /// each as small as it can be and still take memory; a kept body of the largest size; and packets that each grow
-    /// past the one before.
+    /// each as small as it can be and still take memory; a kept body of the largest size; packets that each grow past
+    /// the one before; and the largest simple and obsolete packets.
     static let worstFiles: [WorstFile] = {
         let largestPacket = Raw.packet(data: [UInt8](repeating: 1, count: PcapngLimits.blockBytes - 32))
         let largest = Raw.headerAndInterface + (0 ..< 3).flatMap { _ in largestPacket }
@@ -52,6 +52,11 @@ struct PcapngMemoryBoundTests {
         let kept = Raw.header + Raw.block(keptType, [UInt8](repeating: 3, count: PcapngLimits.blockBytes - 12))
         let growing = Raw.headerAndInterface
             + [UInt8]((1 ... 16).map { Raw.packet(data: [UInt8](repeating: 1, count: $0 * 65000)) }.joined())
+        let leftOut = (0 ..< PcapngLimits.optionsPerBlock - 1).flatMap { _ in Raw.option(OptionCode.Packet.queue, [1]) }
+        let older = Raw.headerAndInterface
+            + Raw.simplePacket(data: [UInt8](repeating: 1, count: PcapngLimits.blockBytes - 16))
+            + Raw.obsoletePacket(data: [UInt8](repeating: 1, count: PcapngLimits.blockBytes - 48))
+            + Raw.obsoletePacket(options: leftOut)
         return [
             WorstFile(name: "largest packets", bytes: largest),
             WorstFile(name: "hostile text", bytes: text),
@@ -59,6 +64,7 @@ struct PcapngMemoryBoundTests {
             WorstFile(name: "smallest options", bytes: small),
             WorstFile(name: "a kept body", bytes: kept),
             WorstFile(name: "growing packets", bytes: growing),
+            WorstFile(name: "simple and obsolete packets", bytes: older),
         ]
     }()
 

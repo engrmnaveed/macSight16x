@@ -19,14 +19,18 @@ public enum PcapngReadError: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     case lengthNotMultipleOfFour
     /// A block's length runs past the end of the file.
     case lengthPastEnd
-    /// A block to be read is longer than `PcapngLimits.blockBytes`.
+    /// A block to be read is longer than `PcapngLimits.blockBytes`, or an obsolete packet block would be once written
+    /// back as an enhanced one.
     case blockTooLarge
     /// A block's length at its end is not the length at its start.
     case lengthsDisagree
     /// A section header states a length that is not the length of its section.
     case sectionLengthDisagrees
-    /// A packet's captured length runs past the end of its block.
+    /// A packet's captured length runs past the end of its block, or a simple packet block is too short for the bytes
+    /// its interface keeps.
     case packetPastBlock
+    /// Bytes follow a simple packet's data in its block. Readers differ on whether they belong to the packet.
+    case bytesAfterPacket
     /// An option runs past the end of its block.
     case optionOverrunsBlock
     /// An option's length is wrong for its code.
@@ -35,7 +39,7 @@ public enum PcapngReadError: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     case repeatedOption
     /// Bytes follow the end-of-options marker inside a block.
     case bytesAfterEndOfOptions
-    /// A block has more than `PcapngLimits.optionsPerBlock` options.
+    /// A block has more than `PcapngLimits.optionsPerBlock` options. An obsolete packet's drops count as one.
     case tooManyOptions
     /// A section describes more than `PcapngLimits.interfacesPerSection` interfaces.
     case tooManyInterfaces

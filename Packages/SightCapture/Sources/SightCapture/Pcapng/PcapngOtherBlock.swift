@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// A block that is not a section header, an interface description or an enhanced packet.
+/// A block that is not a section header, an interface description or a packet.
 ///
 /// The reader skips such a block by its length and never guesses at what it holds, unless it was asked to keep
 /// blocks of that type. It never keeps a block type the writer may not write, such as decryption secrets. The writer

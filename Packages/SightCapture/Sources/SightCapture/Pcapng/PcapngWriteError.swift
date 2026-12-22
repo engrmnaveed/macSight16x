@@ -15,6 +15,9 @@ public enum PcapngWriteError: Error, Sendable, Hashable, CaseIterable, PubliclyL
     case tooManyInterfaces
     /// The packet names an interface the section has not described.
     case unknownInterface
+    /// The packet has no time, and is not one a simple packet block can hold: it is not on the section's first
+    /// interface, has an option, or has more or fewer bytes than that interface keeps.
+    case notSimplePacket
     /// Text given for a new file has a zero character, which a reader takes as the end of the text.
     case zeroInText
     /// Text given for a new file is longer than `PcapngText.shownLimit` bytes, which a reader shows cut.

@@ -41,7 +41,8 @@ struct MappedFile {
             let minimum = switch type {
             case BlockType.sectionHeader: BlockType.sectionMinimumBytes
             case BlockType.interfaceDescription: BlockType.interfaceMinimumBytes
-            case BlockType.enhancedPacket: BlockType.packetMinimumBytes
+            case BlockType.enhancedPacket, BlockType.obsoletePacket: BlockType.packetMinimumBytes
+            case BlockType.simplePacket: BlockType.simplePacketMinimumBytes
             default: BlockType.minimumBytes
             }
             spans.append(Block(start: start, length: length, type: type, minimum: minimum))
@@ -64,7 +65,7 @@ struct MappedFile {
             offset = span.start + 24
         case BlockType.interfaceDescription:
             offset = span.start + 16
-        case BlockType.enhancedPacket:
+        case BlockType.enhancedPacket, BlockType.obsoletePacket:
             capturedLengths.append(span.start + 20)
             let captured = Int(order.load(bytes, at: span.start + 20, width: 4))
             offset = span.start + 28 + (captured + 3) / 4 * 4
