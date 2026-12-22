@@ -128,6 +128,8 @@ The Watch line is the owner's (`../decisions.md` #51): a pause and the person's 
 
 **Signal strength.** In the inspector's Decision section the signals are listed under "Signals, strongest first", each with its strength as a word: **Strong**, **Medium** or **Light** (P13). Never a number: numbers read as a threat score (decision #6b in `../decisions.md`). Strong is a signal of 4 points or more, Medium 2 or 3, Light 1 (#50); the points are never shown.
 
+**A name only the program gave.** A connection to an address can carry a name that comes only from the program that opened it, which is no evidence of where it goes. The signal for a bare address then reads "Its only name is one the program itself gave": there is a name, so Sight never says there is none, and it never shows that name as the destination (policy-engine §3.1).
+
 **An agent's tools at 4×:** "Tools it ran and what each one contacted" and "Connected tools (MCP servers)" (B8). The resources heading at 1× is "Claude Code and the tools it ran" (B7). In top-users tables, an agent's process count reads "4 it ran" (B17).
 
 **Paused** (A6, C4):
@@ -372,12 +374,13 @@ OpenClaw's night is seen by the sampling tier, which counts no bytes, so the 03:
 
 - Sentence: "Claude Code tried to send 1.2 MB to an address Sight doesn't recognize." (C1, A4)
 - Who: Claude Code · acme-api · through `curl`
-- Where: `files.drop.example` — "Not recognized. No app on this Mac has contacted it before."
+- Where: `files.drop.example` — "Not recognized. No app on this Mac other than a browser has contacted it before."
 - Signals, strongest first, with their strength:
   1. "12 seconds earlier it read your AWS credentials file" — Strong
   2. "Upload: 1.2 MB, more than this agent usually sends to a new service" — Medium
-  3. "New: no app on this Mac has contacted it before" — Light
+  3. "New: no app on this Mac other than a browser has contacted it before" — Light
 - Where only one line fits (A4), it is the strongest signal: "12 seconds earlier it read your AWS credentials file."
+- What a browser contacts is shown live and kept nowhere (decision #98), so no sentence says that no app has contacted a destination: it says "no app on this Mac other than a browser". The design frames were drawn before that and leave the words out.
 - Countdown: "Stops by itself in 0:24"
 - Choices and their consequences: see "The hold choices" in section 5.
 

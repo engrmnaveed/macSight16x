@@ -15,7 +15,7 @@ struct SignalSentenceTests {
         switch kind {
         case .autonomousActor: "An agent made it"
         case .newForActor: "New for this agent"
-        case .newForMac: "New: no app on this Mac has contacted it before"
+        case .newForMac: "New: no app on this Mac other than a browser has contacted it before"
         case .movesDataOut: "This kind of service is often used to move data out"
         case .bareAddress: "It has no name, only an address"
         case .notRecognized: "Sight doesn't recognize it"
@@ -122,7 +122,19 @@ struct SignalSentenceTests {
 
     @Test func `newness from a whole history is the guide's and the policy's words`() throws {
         #expect(try Self.text(.newForActor(historyComplete: true), points: 2) == "New for this agent")
-        #expect(try Self.text(.newForMac(historyComplete: true)) == "New: no app on this Mac has contacted it before")
+        #expect(try Self.text(.newForMac(historyComplete: true))
+            == "New: no app on this Mac other than a browser has contacted it before")
+    }
+
+    // MARK: The name
+
+    /// Both are the row "a bare address with no name", since a name the program supplies is no evidence of where it
+    /// goes. Only the first may say there is no name.
+    @Test func `an address whose every name the program gave is not said to have none`() throws {
+        #expect(try Self.text(.bareAddress, points: 2) == "It has no name, only an address")
+        #expect(try Self.text(.onlyClaimedName, points: 2) == "Its only name is one the program itself gave")
+        #expect(DecisionSignal.Fact.onlyClaimedName.kind == .bareAddress)
+        #expect(try DecisionSignal(.onlyClaimedName, points: 2).strength == .medium)
     }
 
     // MARK: The upload

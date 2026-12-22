@@ -206,7 +206,7 @@ struct DemoScenarioTests {
         #expect(Self.bytes(connection) == ByteCounts(sent: 0, received: 0))
         #expect(connection.end?.isExact == true)
 
-        // "Not recognized. No app on this Mac has contacted it before."
+        // "Not recognized. No app on this Mac other than a browser has contacted it before."
         let destination = try #require(Self.scenario.destination(of: connection.id))
         #expect(destination.category == .unrecognized)
         #expect(destination.isNewToday)
