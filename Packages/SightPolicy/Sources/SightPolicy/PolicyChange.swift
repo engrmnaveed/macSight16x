@@ -53,16 +53,21 @@ public struct ScopeAddition: Sendable, Hashable, Codable {
 }
 
 public extension Policy {
-    /// Makes a change, and raises the generation if it changed anything. A grant or an entry that is there already is
-    /// not added again.
-    mutating func apply(_ change: PolicyChange) {
+    /// The policy with a change made, and its generation raised if that changed anything. A grant or an entry that is
+    /// there already is not added again.
+    ///
+    /// This policy stays as it is, so the caller still has it if the changed one is refused where it is checked before
+    /// it is saved. Only a policy that was saved is sent to the filter, and only then is the hold answered.
+    func applying(_ change: PolicyChange) -> Policy {
+        var policy = self
         let changed = switch change {
-        case let .grant(grant): add(grant)
-        case let .addition(addition): add(addition)
+        case let .grant(grant): policy.add(grant)
+        case let .addition(addition): policy.add(addition)
         }
         if changed {
-            generation &+= 1
+            policy.generation &+= 1
         }
+        return policy
     }
 
     private mutating func add(_ grant: Grant) -> Bool {

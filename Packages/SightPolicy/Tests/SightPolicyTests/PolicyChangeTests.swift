@@ -38,60 +38,51 @@ struct PolicyChangeTests {
 
     @Test(arguments: ScopeList.allCases)
     func `an entry joins the end of one list of the project's own scope`(_ list: ScopeList) {
-        let scopes = [Self.scope(1, project: nil), Self.scope(2, project: Fixture.project)]
-        var policy = Self.policy(scopes)
-        policy.apply(Self.addition(list))
-        var expected = Self.policy(scopes)
+        let policy = Self.policy([Self.scope(1, project: nil), Self.scope(2, project: Fixture.project)])
+        var expected = policy
         expected.generation = 42
         switch list {
         case .never: expected.scopes[1].never.append(Self.entry)
         case .alwaysAsk: expected.scopes[1].alwaysAsk.append(Self.entry)
         case .mayReach: expected.scopes[1].mayReach.append(Self.entry)
         }
-        #expect(policy == expected)
+        #expect(policy.applying(Self.addition(list)) == expected)
     }
 
     @Test func `a project with no scope of its own gets a copy of the default one, and the default stays`() {
         let scopes = [Self.scope(1, project: nil), Self.scope(2, project: Self.otherProject)]
-        var policy = Self.policy(scopes)
-        policy.apply(Self.addition())
         var made = scopes[0]
         made.id = Self.newScope
         made.project = Fixture.project
         made.mayReach.append(Self.entry)
-        #expect(policy.scopes == scopes + [made])
+        #expect(Self.policy(scopes).applying(Self.addition()).scopes == scopes + [made])
     }
 
     @Test func `an actor with no scope at all starts on the preset given`() {
-        var policy = Self.policy([])
-        policy.apply(Self.addition())
         var made = Preset.modelOnly.scope(id: Self.newScope, owner: Fixture.agentActor, project: Fixture.project)
         made.mayReach.append(Self.entry)
-        #expect(policy.scopes == [made])
+        #expect(Self.policy([]).applying(Self.addition()).scopes == [made])
     }
 
     @Test func `with no project the default scope takes the entry`() {
         let scopes = [Self.scope(1, project: nil), Self.scope(2, project: Fixture.project)]
-        var policy = Self.policy(scopes)
-        policy.apply(Self.addition(project: nil))
+        let policy = Self.policy(scopes).applying(Self.addition(project: nil))
         #expect(policy.scopes[0].mayReach == scopes[0].mayReach + [Self.entry])
         #expect(policy.scopes[1] == scopes[1])
     }
 
     @Test func `a change that is there already changes nothing, not even the generation`() throws {
-        var policy = Self.policy([Self.scope(1, project: nil)])
         let grant = try PolicyChange.grant(.forSession(
             id: GrantID(rawValue: Fixture.id(5)), root: Fixture.root, destination: .host(Fixture.domain("a.example")),
             issued: ManualClock().now.wall
         ))
-        policy.apply(Self.addition(project: nil))
-        policy.apply(grant)
+        let policy = Self.policy([Self.scope(1, project: nil)])
+            .applying(Self.addition(project: nil))
+            .applying(grant)
         #expect(policy.generation == 43)
-        let before = policy
-        policy.apply(Self.addition(project: nil))
-        policy.apply(grant)
+        #expect(policy.applying(Self.addition(project: nil)) == policy)
+        #expect(policy.applying(grant) == policy)
         // In effect for the project already, through the default scope.
-        policy.apply(Self.addition())
-        #expect(policy == before)
+        #expect(policy.applying(Self.addition()) == policy)
     }
 }
