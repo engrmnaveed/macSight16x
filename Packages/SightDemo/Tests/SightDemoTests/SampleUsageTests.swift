@@ -231,7 +231,8 @@ struct SampleUsageTests {
             uniquingKeysWith: { first, _ in first }
         )
         let shared = scenario.filter { keys[$0.key.pid] != nil }
-        #expect(Set(shared.map(\.key.pid)) == [611, 812, 902, 915, 921, 930, 944, 45120, 46010, 47102])
+        // Claude Code's git, 47240, is a command of its session that still runs at 10:02 (`SampleDay.commandRows`).
+        #expect(Set(shared.map(\.key.pid)) == [611, 812, 902, 915, 921, 930, 944, 45120, 46010, 47102, 47240])
         #expect(shared.allSatisfy { keys[$0.key.pid] == $0.key })
         // None starts after "now".
         #expect(scenario.allSatisfy { $0.key.startDate <= Day.now })

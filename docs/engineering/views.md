@@ -1886,6 +1886,26 @@ From the guide or a frame, not proposals, each a whole string there (ruling F8):
 
 **The fix round** (the lead's rulings F1 to F10 on the independent review), each held by a test written first and seen to fail: no "Last active" while idleness is not covered (F1; `no last active is said while idleness is not covered`, and F3's offline golden with OpenClaw idle since 03:10); a claimed name refused as a model provider, the reviewer's "github.com" among them (F2); F3's detail re-ruled and each notice's placement (F3); Cursor by its entry and the observed name marked (F4, its test renamed); the project always quoted in the plain reading, with the property test reading the project cell's start as a sentence's start there and one-word names of Sight's words among the noted ones (F5); the time active today a `Figure`, "at least" for a lower bound or a run seen only after it began, and refused or left out when longer than possible (F6); a last activity ahead of now read as now (F7); a sampled "online now" left out, and the source check made to take whole strings only, which it showed by flagging the seven fragments and "Apps" before their comments said so (F8); the notes for the pieces that build a run (F9); and "git and 1 more" with no comma (F10).
 
+### 14.2 The sample day's commands, listeners and connected tools (A1)
+
+Demo mode's data for a session's page and the list's reach line, stated in `SightDemo` as the rest of the sample day is: nothing is read from a Mac, no identifier is guessed, and no view or sentence is in this piece. The feed (A3) and the session's page (A7a) read it.
+
+- **The commands** (`SampleDay+Commands.swift`). Claude Code's session has the 212 commands the guide counts, each a process it started through Terminal between 09:12 and 10:02: its tool's name, its number, when it started and when it ended. **Nothing says what a command was asked to do**: Sight never reads arguments, so the day holds none to show (the ruling on B8's "What it did").
+  - `npx` at 09:26 and the `curl` held at 09:40 were in the day already and are two of the 212. The other 210 are rows of `commandRows`, each a run of one or more commands spread evenly over its time.
+  - **B8's six are there at its times and lengths**: git 09:13 (3 s), npm 09:14 (29 s), psql 09:16 (1 s), curl 09:18 (2 s), pytest 09:24 (41 s), npx 09:26 (6 s). Each is the first run of its tool, so a table that shows six of the 212 has a rule that gives the frame's six.
+  - **They fall as densely as B7's Commands lane draws them**: 41 from 09:12, 28 from 09:17, 13 from 09:25, 35 from 09:27, 10 from 09:34, 12 from 09:39, 43 from 09:40:30 and 30 from 09:56, the 212 shared out by the lane's widths and spacings.
+  - **One git still runs at 10:02**, number 47240, the `git` the usage table (architecture.md §15.1) lists among Claude Code's four processes, with the same key in both. The table's two other `node` processes are in the table alone, as Cursor's helpers are.
+- **The listeners** (`SampleDay+Access.swift`): the guide's three, each a name, a port and an `Exposure.Reach`. Postgres on port 5432 and Cursor's dev server on 3000 can be reached from this Mac only; OpenClaw on 8787 from any device on the network. Postgres is no actor of the day, so no row of the list is its.
+- **The connected tools** (same file): the guide's six, each an actor, a name and the service it reaches: Claude Code's `github` (GitHub) and `postgres-local` (Postgres on this Mac), Cursor's `figma` and `linear`, OpenClaw's Gmail and Telegram. The day's traffic names no service for Cursor's two, so they reach none here. Nothing else of a tool's configuration is stated.
+- **No connection was added**, so no line, total or first contact of Activity's moved.
+
+**Where the day departs from B8:**
+
+- **The tools made no connection of their own, but for npx and curl.** The day has always given GitHub's, npm's, PyPI's, Acme staging's and Postgres's connections to Claude Code itself, and Activity's lines rest on that. So B8's "Fetched from GitHub" for git has nothing behind it here, and its list of tools with what each contacted has two rows, npx and curl.
+- **There is no `pip`**, which B8 lists as the tool that contacted PyPI: with no connection to show it would only be a seventh tool in the Commands table.
+
+**Tests**: `SampleDayCommandsTests` (the count, whose each command is, B8's six and the first run of each tool, the lane's densities, what runs at 10:02 against the usage table, the numbers, and that only npx and curl connected) and `SampleDayAccessTests` (the listeners and the tools against the guide's access ledger, Postgres's port against its services table, and each tool's service against its actor's traffic). `DemoProcessProviderTests` audits a stream made at every moment of the day, the commands' starts and ends among them.
+
 ### 14.4 B6 and F3: the list and its states (A4)
 
 The Agents list as views over hand-built pages, in `Packages/SightUI/Sources/SightUI/Agents/`. Nothing feeds it and nothing opens it yet: the feed that makes its pages is A3's, the wiring in the window A5's, the sheet A6's. It draws what a page gives it and counts nothing into words.

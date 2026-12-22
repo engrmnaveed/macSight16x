@@ -34,7 +34,7 @@ extension SampleDay {
     static let actorRows: [ActorRow] = [
         ActorRow(
             name: "Claude Code", kind: .agent, project: "acme-api", activity: .working,
-            processes: [.claudeCode, .npx, .curl], registryKey: "claude-code"
+            processes: [.claudeCode, .npx, .curl] + commandProcessRows.map(\.role), registryKey: "claude-code"
         ),
         ActorRow(
             name: "Cursor", kind: .agent, project: "storefront-web", activity: .working,
