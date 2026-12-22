@@ -41,7 +41,7 @@ enum SampleDay {
 }
 
 /// The parts the sample processes play. Each is one process in `SampleDay.processRows`.
-enum SampleProcess: CaseIterable {
+enum SampleProcess: Hashable {
     case macOS
     case openClaw
     case terminal
@@ -55,6 +55,8 @@ enum SampleProcess: CaseIterable {
     case claudeCode
     case npx
     case curl
+    /// Another command Claude Code ran, numbered from 1 in the order of `SampleDay.commandRows`.
+    case command(Int)
 }
 
 /// The services the sample connections reach. Each is one destination.

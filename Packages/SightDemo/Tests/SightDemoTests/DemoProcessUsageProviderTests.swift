@@ -80,6 +80,6 @@ struct DemoProcessUsageProviderTests {
         #expect(snapshot == Self.snapshot)
         // The figures belong to the processes of the sample day the session plays.
         let keys = Set(session.scenario.processes.map(\.key))
-        #expect(snapshot?.processes.filter { keys.contains($0.key) }.count == 10)
+        #expect(snapshot?.processes.filter { keys.contains($0.key) }.count == 11)
     }
 }

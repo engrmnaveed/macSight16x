@@ -16,11 +16,12 @@ struct ProcessRow {
 }
 
 extension SampleDay {
-    /// Every sample process, in the order a stream that starts at midnight reports them.
+    /// Every sample process: these in the order they started, then the rest of Claude Code's commands in theirs
+    /// (`commandRows`). A stream reports each at its start, wherever it is here.
     ///
     /// The pids of Terminal, Claude Code and curl are the ones the connection inspector frame (B10) shows.
-    /// Claude Code and Codex run in Terminal (permissions table). npx and curl are tools Claude Code ran
-    /// (timeline and the hold).
+    /// Claude Code and Codex run in Terminal (permissions table). npx and curl are the two of Claude Code's
+    /// commands that made connections (timeline and the hold).
     static let processRows: [ProcessRow] = [
         ProcessRow(role: .macOS, pid: 340, start: daysBeforeNow(20), ownedBySystem: true),
         ProcessRow(role: .openClaw, pid: 812, start: daysBeforeNow(19), name: "OpenClaw"),
@@ -47,5 +48,5 @@ extension SampleDay {
             role: .curl, pid: 48213, start: at(9, 40, 7), exit: at(9, 40, 31), name: "curl",
             parent: .claudeCode, responsible: .terminal
         ),
-    ]
+    ] + commandProcessRows
 }
