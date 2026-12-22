@@ -195,4 +195,29 @@ struct SessionSeamOpeningTests {
         #expect(driver.read(1) == [.gap(covering)])
         #expect(driver.violations(1).isEmpty)
     }
+
+    @Test func `after a resync that a second gap voided, observing stopped where the first of the two began`() throws {
+        // A later time would claim that the time between the two gaps' starts was observed.
+        var driver = SeamDriver()
+        driver.subscribe(1)
+        let shell = driver.world.start(700, .shell)
+        driver.run()
+        _ = driver.read(1)
+        var from = driver.world.time
+        let told = from
+        for _ in 0 ..< 2 {
+            driver.world.tick(3)
+            try driver.send(.gap(#require(ObservationGap(
+                from: from, to: driver.world.time, reason: .subscriberFellBehind
+            ))))
+            try driver.send(.appeared(#require(driver.world.records[shell])))
+            from = driver.world.time
+        }
+        #expect(driver.read(1).isEmpty)
+
+        driver.seam.beginOpening(after: .sourceFailed)
+
+        #expect(driver.read(1) == [.notObserving(since: told)])
+        #expect(driver.violations(1).isEmpty)
+    }
 }

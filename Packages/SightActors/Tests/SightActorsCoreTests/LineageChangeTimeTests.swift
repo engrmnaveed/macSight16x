@@ -31,6 +31,24 @@ struct LineageChangeTimeTests {
         #expect(answer.enclosing?.isComplete == false)
     }
 
+    @Test func `a process above the one a walk starts from counts toward the change's time`() {
+        var tree = Tree()
+        // The wall clock was set back between the two, so the shell reads as the later start of the two.
+        let shell = tree.add(700, at: 60, parent: Tree.launchd, .zsh)
+        let worker = tree.add(701, at: 40, parent: shell, .worker)
+        let agent = tree.add(710, at: 50, parent: Tree.launchd, .agent)
+        var memory = AttributionMemory()
+        _ = Fixture.resolver.resolve(worker, in: OrderedTable(tree), memory: &memory)
+
+        memory.noteRegistryChange()
+
+        #expect(memory.latestStartBeforeChange == shell.startMicroseconds)
+        // Started after the worker and before the shell, which the file used before was applied to.
+        let answer = Fixture.resolver.resolve(agent, in: OrderedTable(tree), memory: &memory)
+        #expect(answer.actor == Fixture.session(agent))
+        #expect(answer.enclosing?.isComplete == false)
+    }
+
     @Test(arguments: [false, true])
     func `a later walk that meets earlier starts never lowers the change's time`(changedBetween: Bool) {
         var tree = Tree()

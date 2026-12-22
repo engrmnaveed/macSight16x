@@ -215,6 +215,15 @@ struct SessionEngineChangeAfterExitTests {
             run.world.exit(inNone)
             run.run()
         }
+
+        /// Both answers are kept, and both say that a session may have been missed.
+        func expectDoubt(sourceLocation: SourceLocation = #_sourceLocation) throws {
+            let session = try #require(run.engine.answer(for: inSession), sourceLocation: sourceLocation)
+            #expect(session.attribution.session == engineRoot(run.agent), sourceLocation: sourceLocation)
+            #expect(session.attribution.enclosing?.isComplete == false, sourceLocation: sourceLocation)
+            let none = try #require(run.engine.answer(for: inNone), sourceLocation: sourceLocation)
+            #expect(none.attribution.session == nil && none.mayHaveLostSession, sourceLocation: sourceLocation)
+        }
     }
 
     @Test(arguments: [true, false])
@@ -253,6 +262,37 @@ struct SessionEngineChangeAfterExitTests {
         exited.run.engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
         #expect(exited.run.engine.answer(for: exited.inNone)?.mayHaveLostSession == true)
         #expect(exited.run.engine.answer(for: exited.inSession)?.attribution.enclosing?.isComplete == false)
+    }
+
+    /// Inside a run nothing is resolved until its marker, and the run restates only what is running.
+    @Test(arguments: [false, true])
+    func `so does one that exited before a resync or a second opening the change comes inside`(
+        secondOpening: Bool
+    ) throws {
+        var exited = Exited()
+        let lastSeen = exited.run.world.time
+        exited.run.world.tick(5)
+        if secondOpening {
+            exited.run.engine.beginOpening(after: .sourceFailed)
+        } else {
+            try exited.run.engine.apply(.gap(#require(ObservationGap(
+                from: lastSeen, to: exited.run.world.time, reason: .subscriberFellBehind
+            ))))
+        }
+        try exited.run.engine.apply(.appeared(#require(exited.run.world.records[exited.run.shell])))
+        #expect(exited.run.engine.isInRun)
+        exited.run.engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
+        try exited.expectDoubt()
+
+        try exited.run.engine.apply(.appeared(#require(exited.run.world.records[exited.run.agent])))
+        exited.run.engine.apply(.resynchronized)
+        // With exact times, a second opening is read at the new stream's first event after its marker.
+        exited.run.world.tick()
+        exited.run.world.chdir(exited.run.shell, "/Users/example/dev/storefront")
+        try exited.run.engine.apply(#require(exited.run.world.events.last))
+        exited.run.engine.settle()
+        #expect(!exited.run.engine.isInRun)
+        try exited.expectDoubt()
     }
 
     @Test func `the seam gives the kept answer with the change's doubt`() {
