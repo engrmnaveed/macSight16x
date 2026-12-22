@@ -96,8 +96,8 @@ private extension PolicyEvaluator {
     }
 
     /// Whether the destination is new, read by its bound names alone or, with none, by its address: it is not new only
-    /// if every bound name was reached. A claimed name never makes it look reached; beside an address with no bound
-    /// name, one that was not reached makes it new, since the program says that it goes somewhere else.
+    /// if every bound name was reached. A claimed name counts in neither direction: the history never takes one, so it
+    /// would look new at every visit.
     func newness(of reading: DestinationReading, in history: History) -> Newness {
         guard !reading.isThisMac else { return .notNew }
         guard reading.isKnown else { return .notKnown }
@@ -105,9 +105,9 @@ private extension PolicyEvaluator {
         case .notKept: return .notKnown
         case .empty: return .new
         case let .kept(owner):
-            let names = reading.boundNames.isEmpty ? reading.claimedNames : reading.boundNames
-            let isReached = names.allSatisfy { hasReached($0, owner) }
-                && (!reading.boundNames.isEmpty || reading.address.map { hasReached($0, reading, owner) } ?? false)
+            let isReached = reading.boundNames.isEmpty
+                ? reading.address.map { hasReached($0, reading, owner) } ?? false
+                : reading.boundNames.allSatisfy { hasReached($0, owner) }
             return isReached ? .notNew : .new
         }
     }

@@ -50,6 +50,19 @@ struct FlowScoreTests {
         #expect(provider.score == 3)
     }
 
+    @Test func `hiding the name of a new site at an address already reached gives the address's score`() {
+        // The limit policy-engine §2 states: the name is new, and the address is not. Not to be made worse.
+        let table = Case.table(agent: [.address(Case.elsewhere)], mac: [.address(Case.elsewhere)])
+        func scored(_ names: [ObservedHostName]) -> (score: Int, verdict: Verdict) {
+            let score = Case.signals(Fixture.destination(names, address: Case.elsewhere), in: table).score
+            return (score, PolicySettings.standard.verdict(forScore: score))
+        }
+        #expect(scored([Fixture.name("evil.example")]) == (6, .hold))
+        #expect(scored([]) == (5, .note))
+        #expect(scored([Fixture.name("evil.example", .tlsClientHello)]) == (5, .note))
+        #expect(scored([Fixture.name("evil.example", .dnsAnswer)]) == (5, .note))
+    }
+
     @Test func `signals code and decode as themselves`() throws {
         let bare = Case.signals(Fixture.at(Case.elsewhere))
         let all = [Self.everything, bare, Case.signals(Fixture.named("code.example"))]

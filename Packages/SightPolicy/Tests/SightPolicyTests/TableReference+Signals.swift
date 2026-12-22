@@ -128,10 +128,7 @@ extension TableReference {
         if !place.bound.isEmpty {
             return place.bound.allSatisfy { isReached($0, records) }
         }
-        // A name the program claims that was not reached makes the address another destination.
-        guard let octets = place.octets, !place.claimed.contains(where: { !isReached($0, records) }) else {
-            return false
-        }
+        guard let octets = place.octets else { return false }
         let ownerPlace = owner.flatMap(\.self).map { UInt32($0) } ?? TableLimits.wholeMac
         if table.knownAddresses.contains(where: {
             $0.actor == ownerPlace && $0.address.internetAddress.octets == octets
