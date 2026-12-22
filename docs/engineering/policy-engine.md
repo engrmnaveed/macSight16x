@@ -506,13 +506,42 @@ The evaluator (M3-02) is a pure function of the table, the flow key, the signals
 ## 9. Review queue
 
 - **What is queued:** a Note, every hold that ended by an answer or by its default, and a stop Sight made from a setting (Lockdown outside the scope, a scope's setting for something new). A stop by the person's own command (a pause, a Never entry, a Stop rule) goes to history: there is nothing to decide.
-- **What an item of a hold offers** (`ReviewItem`, M3-03): the other choice, for next time. If the flows were stopped, or the next one will be held again: Add to scope, Allow for this session, Allow for one hour (`../decisions.md` #51 d). If they went through: Stop. Only what would change the next answer, and reaches no wider than the item's destination (§6), is offered. A hold from the person's own rule offers no scope change, since rules are read before scopes. One from an enclosing session's limits offers no hour, since only a grant that names the session stands against them. An item about a program the policy cannot name, or about a browser, offers nothing.
-- An item says so when its hold ended without ever having been shown (§6): nobody was asked.
-- The retries that Keep stopped covers (§6) are counted on its item and make none of their own.
+- **What is never queued:** a flow of a program that is another person's (§6). It is shown and never brought up (`../decisions.md` #62 a).
+- **What an item offers:** another answer for next time. Add to scope, Allow for this session and Allow for one hour (`../decisions.md` #51 d), unless an answer already lets the next flow through that far; and Stop, whatever became of these flows, since a Never entry outlasts a hold, Lockdown and a scope's setting. An action is offered only where the policy can express it, where it reaches no wider than what the control names (§6), and where nothing read earlier (§2) would overrule it:
+  - A hold from the person's own rule offers no scope change, since rules are read before scopes. A Note from one offers nothing.
+  - A flow that an enclosing session's limits stopped or held offers no Add to scope and no hour: only a grant that names the session stands against them (`../decisions.md` #50 e).
+  - A port of this Mac offers no grant, since a grant names no port. A host by a name the policy cannot hold, and a place that is not known, offer nothing.
+  - Allow for this session is offered only while the session runs (`../decisions.md` #74).
+  - An item about a program the policy cannot name, or about a browser, offers nothing.
+- An item says so when its last hold ended without ever having been shown (§6): nobody was asked.
 - Notes are grouped by actor and by destination, so "Claude Code reached 2 new services" is one card.
-- Batch actions: Add to scope (for the actor and project), Allow for this session, Stop these (adds to Never).
 - Every action has Undo until the queue view is left.
 - Items expire from the queue into history seven days after they were first seen, without being decided, and at most 1,000 wait, so the queue cannot grow without bound (`../decisions.md` #50).
+
+The rules below are built as `ReviewQueue` in `SightPolicy` (M3-03), a value with no clock and no storage. M3-07 stores its items and M3-08 shows them.
+
+**Items.** One item stands for one session of an agent, or one app, at one destination, both read as for a hold (§6). The kind of reason does not part items as it parts holds: what a rule held and what the score held at one place is one thing to look over. A repeat joins the item that waits: it raises the count, says what happened last, and gives the item no more time, so a program that keeps trying cannot keep itself in the queue. The retries that Keep stopped covers are counted on its item. A browser has one item, which says how often and never where; a web view's is never its app's. When one more than 1,000 would wait, the oldest leaves for history undecided. Every item that leaves is given to the caller, with why: decided, undecided, or the person's own command.
+
+**Cards.** One card for each actor, one line for each project and destination, the newest first. A repeat moves no line, so nothing jumps under the pointer. A line names a service only where an entry for the service would cover the host: a domain of the service's own, by a bound name. A host on a domain that many customers share, and any host while the suffix list is not known, is shown as itself. A name the program only claims is never shown as where it went. `ReviewLine.reach(of:)` gives where each action reaches, which the words on its control must say: the service or the host for Add to scope and Stop, the hosts for a grant.
+
+**The batch actions.** Each decides the items that offer it and leaves the others waiting. Each changes exactly this:
+
+| Action | What changes in the policy |
+|---|---|
+| Add to scope | One May reach entry for each line, for the service it names, else its host or address, in the scope of the actor and project |
+| Allow for this session | One grant for each session and host, until the session ends or 24 hours |
+| Allow for one hour | One grant for each actor and host, for an hour |
+| Stop these | One Never entry for each line, as for Add to scope; and the actor's grants for that destination end where the entry applies |
+
+- Stop these ends grants because grants are read before scopes (§2), so a Never entry alone would stop nothing that a live grant lets through. It ends those of every session of the agent that is judged by the scope the entry went into, and an app's own. A grant given to a session in another project stays: the entry does not reach there, and an action does what its words say and no more. An hour given to the whole agent holds in this project too, so it ends, and the agent's other projects lose it with this one.
+- An action that gives a grant drops the grants that had run out by then, as an answer to a hold does (§6).
+- A project with no scope of its own gets a copy of the one in effect, as from the hold prompt (§6).
+- An entry for a service covers all of the service's own domains, which is more than the host the program reached. The line says so by naming the service. The hold prompt's Add to scope goes by the same rule (§6).
+- What the person allowed ends the filter's memory of Keep stopped for those hosts.
+
+**Undo.** It takes back what the action did and nothing else, newest action first, so a pause given in between stays. With nothing changed in between, the policy says exactly what it said before; its generation goes on rising, since it is a later version. Two things are not put back: a grant for a session that has ended since, and a scope the action made that the person has changed since, which only loses the action's entry. The items come back with the time they had left. At most 100 actions can be undone.
+
+**The order.** As for a hold (§6), the changed policy comes first. The queue proposes (`ReviewProposal`): the changed policy, the items, and what the filter should no longer stop. The caller admits the policy and compiles it (§8.3), stores it and sends the table, and only then has the queue accept. If the policy is refused at either step, the caller drops the proposal: the queue and the policy in force are as they were, and the person is told. Undo goes the same way, and one that is refused can be made later. The app makes one change to the policy at a time.
 
 ## 10. Tests
 
