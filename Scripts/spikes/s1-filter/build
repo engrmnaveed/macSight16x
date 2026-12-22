@@ -1,36 +1,53 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -I
 # SPDX-License-Identifier: Apache-2.0
 """Build spike S1's host app and its watch-only content filter.
 
 Usage:
   Scripts/spikes/s1-filter/build --compile-only   compile everything with signing off: any Mac, no Apple account
-  Scripts/spikes/s1-filter/build                  sign with Config/Signing.local.xcconfig, for the test Mac
+  Scripts/spikes/s1-filter/build --signed         sign with Config/Signing.local.xcconfig, for the test Mac
+
+A signed build must be asked for: with no argument the script prints its usage and builds nothing.
 
 Both modes, from the repository root:
 
-  0. refuse to go on if this script, Scripts/check-watch-only or Scripts/spikes/s1-filter/prove-guard is reached through
-     a symbolic link from the repository's top (its real path is not its plain path; a link above the top is allowed):
-     the script takes the top from its own real path, so with such a link it, the check and the proof could each read
-     another repository; and if Config/Signing.local.xcconfig, which Config/Signing.xcconfig includes when it is there,
-     sets anything but the signing keys (a flag, a header or a search path there would change what the targets compile
-     or link): one fixed sentence that names the key and the line, never a value;
+  0. refuse to go on outside Python's isolated mode (-I, which the first line asks for), where a file beside this script
+     could take the place of a module it imports; if this script, Scripts/check-watch-only or
+     Scripts/spikes/s1-filter/prove-guard is reached through a symbolic link from the repository's top (its real path is
+     not its plain path; a link above the top is allowed): the script takes the top from its own real path, so with such
+     a link it, the check and the proof could each read another repository; and if Config/Signing.local.xcconfig, which
+     Config/Signing.xcconfig includes when it is there, sets anything but the signing keys (a flag, a header or a search
+     path there would change what the targets compile or link): one fixed sentence that names the key and the line, never
+     a value;
   1. read SIGHT_PRODUCT_NAME and SIGHT_BUNDLE_ID_PREFIX from the repository's project.yml, the one place they are set;
   2. run Scripts/check-watch-only, and prove (Scripts/spikes/s1-filter/prove-guard) that the watch-only guard stops a
      build of Shared/ without the condition;
   3. run the spike's tests (swift test in this folder), and build the lab tool, s1-lab, for release (swift build);
-  4. remove the S1Filter.xcodeproj an earlier run left, generate it again with XcodeGen, then build the Release
+  4. run Scripts/check-watch-only and look at the local settings again, since the tests are code that no pin holds and
+     they ran in this repository;
+  5. remove the S1Filter.xcodeproj an earlier run left, generate it again with XcodeGen, then build the Release
      configuration with a version that is the UTC time of the build (yyyymmdd.HHMMSS), so each build replaces the last
-     on the test Mac;
-  5. answer yes or no to what the built app must be, and fail on any no.
+     on the test Mac; before a signed build, first empty the folder it builds into, so that nothing an earlier build
+     left there is linked or packed;
+  6. run the check and look at the local settings a third time, before anything is packed;
+  7. answer yes or no to what the built app must be, and fail on any no.
 
 A compile-only build turns signing off (CODE_SIGNING_ALLOWED=NO), so its binaries carry only the ad hoc signature the
 linker gives every program on Apple silicon: no team, no entitlement, nothing that could be activated.
 
-Signed mode also refuses to start without the local settings (a team, a certificate and the two profile names), checks
-the signatures, entitlements and profiles of both bundles and that the lab tool carries no team and no entitlement, and
-packs the app and the lab tool with ditto, each in an archive of its own (the app's folder, and the lab tool alone at
-the top of its archive), with one SHA256SUMS file for both, into .build/s1/out/ for the trip to the test Mac by USB
-drive. The lab tool is never signed: it is the unsigned client that the filter's listener must refuse (ruling L-2).
+Signed mode also refuses to start without the local settings (a team, a certificate and the two profile names). It turns
+off the debugging entitlement that Xcode adds by itself to an app that is signed and not archived
+(CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO). It verifies the signatures of the extension, the host and the lab tool, each by
+its own path; checks that the entitlements of the extension and of the host are exactly the ones each must have, and
+their profiles; checks that the lab tool carries no team and no entitlement; and packs the app and the lab tool with
+ditto, each in an archive of its own (the app's folder, and the lab tool alone at the top of its archive), with one
+SHA256SUMS file for both, into .build/s1/out/ for the trip to the test Mac by USB drive. The lab tool is never signed: it
+is the unsigned client that the filter's listener must refuse (ruling L-2).
+
+What a tool is given. Every tool runs with an environment that this script makes (tool_environment): PATH, HOME, USER,
+LOGNAME, TMPDIR and DEVELOPER_DIR when they are set, a fixed language, and the product's two values. Nothing else of the
+caller's environment reaches one: xcodebuild reads build settings from it (XCODE_XCCONFIG_FILE names a file whose
+settings win over all others, the command line's included), and a variable left over from other work could change what is
+compiled or linked with no change to a source.
 
 What the script prints. In signed mode it prints only its own fixed lines: the headings, the yes and no lines, and, when
 something fails, one fixed sentence that names the step. It never prints a word that a tool said, so no Team ID, no
@@ -58,8 +75,17 @@ it for this command only.
 Exit status: 0 when the build is made and every answer is yes, 1 when anything fails, 2 for a usage error.
 
 Uses only the Python 3 standard library, and the system's tools by name: xcodegen, xcodebuild, swift, codesign (only to
-read a signature) and ditto, and Scripts/spikes/s1-filter/prove-guard, which uses swiftc through xcrun.
+read and verify a signature) and ditto, and Scripts/spikes/s1-filter/prove-guard, which uses swiftc through xcrun.
 """
+
+import sys
+
+# Before any other import, since outside isolated mode each could take a file beside this script for its module. sys is
+# part of the interpreter: no file can take its place.
+if not sys.flags.isolated:
+    print("FAILED: run this script by its first line, or with python3 -I: outside Python's isolated mode a file beside it "
+          "could take the place of a module it imports", file=sys.stderr)
+    sys.exit(1)
 
 import contextlib
 import hashlib
@@ -69,11 +95,10 @@ import re
 import shutil
 import signal
 import subprocess
-import sys
 import time
 import traceback
 
-USAGE = "usage: Scripts/spikes/s1-filter/build [--compile-only]"
+USAGE = "usage: Scripts/spikes/s1-filter/build --compile-only | --signed"
 SPIKE = "Scripts/spikes/s1-filter"
 # Where this script stands, and the check and the proof it runs, from the repository's top.
 OWN_PLACE = SPIKE + "/build"
@@ -86,6 +111,13 @@ NE_KEY = "com.apple.developer.networking.networkextension"
 INSTALL_KEY = "com.apple.developer.system-extension.install"
 GROUP_KEY = "com.apple.security.application-groups"
 SANDBOX_KEY = "com.apple.security.app-sandbox"
+DEBUG_KEY = "com.apple.security.get-task-allow"
+# The two identifiers that signing with a profile may add to the entitlements a target's file names.
+APP_IDENTIFIER_KEY = "com.apple.application-identifier"
+TEAM_IDENTIFIER_KEY = "com.apple.developer.team-identifier"
+# The variables of the caller's environment that a tool is given, when they are set, and the ones it always gets.
+PASSED_ON = ("PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "DEVELOPER_DIR")
+ALWAYS_SET = {"LANG": "en_US.UTF-8", "NO_COLOR": "1"}
 TEAM_SHAPE = re.compile(r"^[A-Z0-9]{10}$")
 NAME_SHAPE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ]{0,39}$")
 PREFIX_SHAPE = re.compile(r"^[a-z0-9]+(?:\.[a-z0-9-]+)+$")
@@ -108,12 +140,19 @@ def say(text=""):
 
 
 def parse_arguments(arguments):
-    """The mode, or None for a usage error."""
+    """The mode, or None for a usage error. A signed build must be asked for: no argument is a usage error."""
     if arguments == ["--compile-only"]:
         return "compile-only"
-    if arguments == []:
+    if arguments == ["--signed"]:
         return "signed"
     return None
+
+
+def tool_environment(given, product_name, prefix):
+    """The environment every tool gets, made here from a fixed list of names: nothing else of `given`, the caller's,
+    reaches a tool."""
+    kept = {name: given[name] for name in PASSED_ON if given.get(name)}
+    return dict(kept, SIGHT_PRODUCT_NAME=product_name, SIGHT_BUNDLE_ID_PREFIX=prefix, **ALWAYS_SET)
 
 
 def product_values(spec_text):
@@ -392,9 +431,10 @@ def interrupts_held():
         raise KeyboardInterrupt
 
 
-def run_bytes(command, env=None, cwd=None):
+def run_bytes(command, env, cwd=None):
     """Runs a command with an argument list, with no standard input and in a session of its own, so that it has no
-    terminal to write to or read from. Gives its status and what it wrote to standard output and standard error.
+    terminal to write to or read from. Gives its status and what it wrote to standard output and standard error. `env`
+    is the whole environment it gets; there is no default, which would be the caller's.
 
     An interrupt ends the tool, whenever it comes: one that comes while the tool is being started, when the tool may
     run already but this script does not know it yet, is held until it does."""
@@ -414,7 +454,7 @@ def run_bytes(command, env=None, cwd=None):
     return process.returncode, stdout, stderr
 
 
-def run(command, log=None, env=None, cwd=None):
+def run(command, log, env, cwd=None):
     """Runs a command as run_bytes does. Its output goes to `log` (redacted) when one is given."""
     status, stdout, stderr = run_bytes(command, env, cwd)
     output = (stdout + stderr).decode("utf-8", errors="replace")
@@ -468,9 +508,26 @@ def settings_by_target(output):
     return targets
 
 
-def signature(bundle):
-    """The team, whether the hardened runtime is on, and the entitlements, as codesign reads them. Never printed."""
-    _, details = run(["codesign", "-dv", "--verbose=4", bundle])
+def verifies(code, log, env):
+    """Whether the signature of the program or bundle at `code` verifies, strictly, when codesign is given that very
+    path: its exit status says so. A verification of the host, with or without --deep, says nothing of the extension's
+    own signature: codesign takes a bundle in Contents/Library/SystemExtensions for one of the host's resources, and
+    passes a host that was signed over an extension whose own signature is broken, or that has none."""
+    status, _ = run(["codesign", "--verify", "--strict", code], log, env)
+    return status == 0
+
+
+# What signature() gives when codesign could not read one.
+UNREAD = (None, False, None)
+
+
+def signature(code, env):
+    """The team as codesign writes it ("not set" when there is none), whether the hardened runtime is on, and the
+    entitlements; UNREAD when codesign ended with an error or its answer is no property list, so that what was not read
+    is never taken for "there is none". Never printed, and not logged: the lines name the certificate."""
+    status, details = run(["codesign", "-dv", "--verbose=4", code], None, env)
+    if status != 0:
+        return UNREAD
     team = None
     runtime = False
     for line in details.splitlines():
@@ -480,12 +537,26 @@ def signature(bundle):
             runtime = True
         if re.match(r"^flags=0x[0-9a-f]*\(.*runtime.*\)", line):
             runtime = True
-    _, entitlements_text, _ = run_bytes(["codesign", "-d", "--entitlements", ":-", bundle])
+    status, entitlements_text, _ = run_bytes(["codesign", "-d", "--entitlements", ":-", code], env)
+    if status != 0:
+        return UNREAD
     try:
+        # codesign writes nothing for a program with no entitlements.
         entitlements = plistlib.loads(entitlements_text) if entitlements_text.strip() else {}
     except (plistlib.InvalidFileException, ValueError):
-        entitlements = {}
-    return team, runtime, entitlements if isinstance(entitlements, dict) else {}
+        return UNREAD
+    return (team, runtime, entitlements) if isinstance(entitlements, dict) else UNREAD
+
+
+def holds_exactly(entitlements, required, team, identifier):
+    """Whether a program's entitlements are the required ones, each with its one value, and no other: beside them only
+    the two identifiers that signing with a profile may add, each with this program's own value."""
+    if entitlements is None or not team:
+        return False
+    may_be_added = {APP_IDENTIFIER_KEY: "{}.{}".format(team, identifier), TEAM_IDENTIFIER_KEY: team}
+    rest = {key: value for key, value in entitlements.items()
+            if key not in may_be_added or value != may_be_added[key]}
+    return rest == required
 
 
 class Answers:
@@ -500,7 +571,7 @@ class Answers:
             self.all_yes = False
 
 
-def check_product(app, product_name, prefix, stamp, mode, team, answer):
+def check_product(app, product_name, prefix, stamp, mode, team, answer, log, env):
     """The yes and no lines about the built app. `team` is the local team in signed mode, never printed."""
     host_info = read_plist(os.path.join(app, "Contents", "Info.plist"))
     extensions_folder = os.path.join(app, "Contents", "Library", "SystemExtensions")
@@ -548,8 +619,11 @@ def check_product(app, product_name, prefix, stamp, mode, team, answer):
     )
     if mode != "signed":
         return
-    host_team, host_runtime, host_entitlements = signature(app)
-    filter_team, filter_runtime, filter_entitlements = signature(extension)
+    answer("The extension's signature verifies, by the extension's own path", verifies(extension, log, env))
+    answer("The host's signature verifies", verifies(app, log, env))
+    host_team, host_runtime, host_all = signature(app, env)
+    filter_team, filter_runtime, filter_all = signature(extension, env)
+    host_entitlements, filter_entitlements = host_all or {}, filter_all or {}
     answer("The host is signed with a team", bool(host_team and TEAM_SHAPE.match(host_team)))
     answer("The extension is signed with a team", bool(filter_team and TEAM_SHAPE.match(filter_team)))
     answer(
@@ -576,7 +650,21 @@ def check_product(app, product_name, prefix, stamp, mode, team, answer):
         isinstance(service, str) and service.startswith(group + "."),
     )
     answer("The extension is sandboxed", filter_entitlements.get(SANDBOX_KEY) is True)
-    answer("The host is not sandboxed", host_entitlements.get(SANDBOX_KEY) is not True)
+    answer("The host is not sandboxed", host_all is not None and host_entitlements.get(SANDBOX_KEY) is not True)
+    answer(
+        "Neither the host nor the extension carries the debugging entitlement",
+        host_all is not None and filter_all is not None and DEBUG_KEY not in host_all and DEBUG_KEY not in filter_all,
+    )
+    # The whole of each, so that a key nobody thought of gives a no as well.
+    shared = {NE_KEY: ["content-filter-provider"], GROUP_KEY: [group]}
+    answer(
+        "The host holds the entitlements it must have, and no other",
+        holds_exactly(host_all, dict(shared, **{INSTALL_KEY: True}), team, prefix),
+    )
+    answer(
+        "The extension holds the entitlements it must have, and no other",
+        holds_exactly(filter_all, dict(shared, **{SANDBOX_KEY: True}), team, extension_id),
+    )
 
 
 def keep_private(derived):
@@ -599,14 +687,15 @@ def keep_private(derived):
                 os.chmod(os.path.join(current, name), 0o600)
 
 
-def check_lab(lab, answer):
-    """The yes and no line about the lab tool, in signed mode: it is signed by no team and holds no entitlement (ruling
-    L-2), so that the filter's listener has a client to refuse."""
-    team, _, entitlements = signature(lab)
-    answer("The lab tool carries no team and no entitlement", team in (None, "not set") and not entitlements)
+def check_lab(lab, answer, log, env):
+    """The yes and no lines about the lab tool, in signed mode: the ad hoc signature the linker gave it verifies, and it
+    is signed by no team and holds no entitlement (ruling L-2), so that the filter's listener has a client to refuse."""
+    answer("The lab tool's ad hoc signature verifies", verifies(lab, log, env))
+    team, _, entitlements = signature(lab, env)
+    answer("The lab tool carries no team and no entitlement", team == "not set" and entitlements == {})
 
 
-def pack(app, lab, out_folder, stamp, log):
+def pack(app, lab, out_folder, stamp, log, env):
     """Packs the app and the lab tool with ditto, each in an archive of its own, and writes SHA256SUMS for both. Gives
     back the app's archive's path. The app's archive holds its folder. The lab tool's holds the one file at its top,
     with no folder around it (ditto's --keepParent would add the one SwiftPM built it in), so that it is unpacked where
@@ -616,7 +705,7 @@ def pack(app, lab, out_folder, stamp, log):
     for options, source, name, what in ((["--keepParent"], app, "s1-host-{}.zip".format(stamp), "the app"),
                                         ([], lab, "s1-lab-{}.zip".format(stamp), "the lab tool")):
         archive = os.path.join(out_folder, name)
-        status, _ = run(["ditto", "-c", "-k", *options, source, archive], log)
+        status, _ = run(["ditto", "-c", "-k", *options, source, archive], log, env)
         if status != 0:
             raise Failed("ditto could not pack " + what)
         digest = hashlib.sha256()
@@ -669,17 +758,35 @@ def refuse_links(root):
                          "its plain path")
 
 
-def remove_generated_project(root):
-    """Removes the Xcode project an earlier run generated, so that what is built is made of project.yml alone, whatever
-    was written into that project since."""
-    project = os.path.join(root, SPIKE, PROJECT)
+def remove_leftover(path, what):
+    """Removes what an earlier run left at `path`, a folder with all it holds; of a link, the link alone."""
     try:
-        if os.path.isdir(project) and not os.path.islink(project):
-            shutil.rmtree(project)
-        elif os.path.lexists(project):
-            os.remove(project)
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        elif os.path.lexists(path):
+            os.remove(path)
     except OSError:
-        raise Failed("the project an earlier run generated could not be removed") from None
+        raise Failed(what + " could not be removed") from None
+
+
+def check_sources(mode, root, redactor, log, env):
+    """Runs Scripts/check-watch-only, and stops the build when it finds anything."""
+    status, output = run([os.path.join(root, CHECK_PLACE)], log, env, root)
+    if status != 0:
+        if mode == "compile-only":
+            for line in output.splitlines():
+                say(redactor.apply(line))
+        raise Failed("Scripts/check-watch-only failed")
+    say("Scripts/check-watch-only passed.")
+
+
+def check_sources_again(mode, root, redactor, log, env, when):
+    """The check of the sources and of the local settings once more. The spike's tests, the lab tool and the host are
+    code that no pin holds, and the tests run as the person who builds, with the local settings in place: whatever they
+    change after the first check is found before it is built, and before it is packed."""
+    say("==> Watch-only check again, {}".format(when))
+    check_sources(mode, root, redactor, log, env)
+    refuse_local_settings(root)
 
 
 def build(mode, root):
@@ -701,7 +808,7 @@ def build(mode, root):
     _GUARD.secrets = redactor.secrets
     log = Log(root, mode, stamp, redactor)
     report = Reporter(mode, log, redactor)
-    env = dict(os.environ, NO_COLOR="1", SIGHT_PRODUCT_NAME=product_name, SIGHT_BUNDLE_ID_PREFIX=prefix)
+    env = tool_environment(os.environ, product_name, prefix)
 
     try:
         build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, env)
@@ -717,13 +824,7 @@ def build(mode, root):
 
 def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, env):
     say("==> Watch-only check")
-    status, output = run([os.path.join(root, CHECK_PLACE)], log, env, root)
-    if status != 0:
-        if mode == "compile-only":
-            for line in output.splitlines():
-                say(redactor.apply(line))
-        raise Failed("Scripts/check-watch-only failed")
-    say("Scripts/check-watch-only passed.")
+    check_sources(mode, root, redactor, log, env)
     status, _ = run([os.path.join(root, PROOF_PLACE)], log, env, root)
     if status != 0:
         raise Failed("the watch-only guard did not stop a build of Shared/ without SIGHT_WATCH_ONLY")
@@ -750,15 +851,18 @@ def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, 
     lab = build_lab(root, log, report, env)
     say("Built the lab tool with no warnings.")
 
+    check_sources_again(mode, root, redactor, log, env, "now that the tests have run")
+
     say("==> Generate the project")
-    remove_generated_project(root)
+    # So that what is built is made of project.yml alone, whatever was written into an earlier run's project since.
+    project = os.path.join(root, SPIKE, PROJECT)
+    remove_leftover(project, "the project an earlier run generated")
     status, output = run(["xcodegen", "generate", "--quiet", "--spec", os.path.join(root, SPIKE, "project.yml")], log,
                          env, root)
     if status != 0:
         report.problems(output)
         raise Failed("xcodegen failed")
 
-    project = os.path.join(root, SPIKE, PROJECT)
     derived = os.path.join(root, ".build", "s1", "DerivedData-" + mode)
     # The destination is any Mac, never this one. The profiles of a signed build list the test Mac alone, and Xcode
     # refuses a development profile that does not list the Mac a build names as its destination. The architecture
@@ -771,6 +875,9 @@ def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, 
         settings.append("CODE_SIGNING_ALLOWED=NO")
     else:
         settings.append("SIGHT_SIGN=YES")
+        # Without this Xcode signs the host and the extension with com.apple.security.get-task-allow, which lets a
+        # debugger attach to them, as it does for every build that is signed and not archived.
+        settings.append("CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO")
         command = ["xcodebuild"] + common + ["-showBuildSettings"] + settings
         status, output = run(command, None, env, root)
         targets = settings_by_target(output)
@@ -793,6 +900,10 @@ def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, 
                 raise Failed("{} has no entitlements file".format(target))
 
     say("==> Build ({}, Release, version {})".format(mode, stamp))
+    if mode == "signed":
+        # So that no object, module or bundle an earlier build left there, or anything written there since, is linked
+        # or packed. A compile-only build keeps them, which makes the next one faster, and packs nothing.
+        remove_leftover(derived, "what an earlier signed build left")
     keep_private(derived)
     try:
         status, output = run(["xcodebuild"] + common + ["-derivedDataPath", derived, "build"] + settings, log, env,
@@ -809,12 +920,13 @@ def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, 
     if not os.path.isdir(app):
         raise Failed("the build made no app at the expected place")
     say("Built with no warnings.")
+    check_sources_again(mode, root, redactor, log, env, "now that the app is built")
 
     say("==> The built app")
     answer = Answers()
-    check_product(app, product_name, prefix, stamp, mode, team, answer)
+    check_product(app, product_name, prefix, stamp, mode, team, answer, log, env)
     if mode == "signed":
-        check_lab(lab, answer)
+        check_lab(lab, answer, log, env)
     if not answer.all_yes:
         raise Failed("the built app is not what it must be (see the no above)")
 
@@ -823,7 +935,7 @@ def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, 
         say("Compile-only build: its binaries are signed ad hoc by the linker, with no team and no entitlement of ours, so "
             "they cannot be activated anywhere. Nothing to copy.")
         return
-    archive = pack(app, lab, os.path.join(root, ".build", "s1", "out"), stamp, log)
+    archive = pack(app, lab, os.path.join(root, ".build", "s1", "out"), stamp, log, env)
     say()
     say("Packed for the test Mac: " + os.path.relpath(archive, root) + ", and the lab tool beside it")
     say("Copy both archives and SHA256SUMS to the test Mac on a USB drive. Do not open the app, or run the lab tool, on "

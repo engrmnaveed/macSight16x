@@ -13,6 +13,8 @@ Five proofs, in order:
      line, and must not end with 97; run without -I, the same copy must (so that the plant is shown to work). Then a
      copy of each, reached through a symbolic link at its place to a copy with the same bytes elsewhere in a
      repository's top, must refuse to start: the check with its finding of rule link, the other two with status 2.
+     And Scripts/check, read as text, runs every step of the spike only in the branch where the check has passed, and
+     never the spike's build script (runner_problems, which first judges made-up shapes of that script, RUNNER_CASES).
   1. Without the SIGHT_WATCH_ONLY condition, Shared/ does not compile: every Swift source of Shared/, type-checked
      together, fails with the guard's own message. Shared/ is compiled into both the host and the filter, and
      Shared/WatchVerdict.swift refuses to compile without the condition; a guard that was wrapped in another condition,
@@ -425,6 +427,102 @@ def linked_copies_refuse(scratch):
                "copy elsewhere."]
 
 
+# The script that runs the check and the spike's steps. Where its branch for a check that has passed ends, the spike's
+# name, which no line of code outside that branch may hold, and the end of a path to a script named build, which no line
+# may hold at all (Scripts/build-app and .build/... are other names, and stay).
+RUNNER = os.path.join(ROOT, "Scripts", "check")
+BRANCH_END = re.compile(r"^\s*(?:else|elif|fi)\b")
+SPIKE_NAME = "s1-filter"
+BUILD_SCRIPT = re.compile(r"(?i)/build(?![\w/.-])")
+
+
+def runner_problems(runner):
+    """Lines for every way Scripts/check, as `runner` (its lines), could run a step of the spike though the check has
+    failed, or build the spike at all. The check must be run once, as `if python3 -I Scripts/check-watch-only; then`,
+    and prove-guard once; every line of code that holds the spike's name, however it is spelt around it, must stand
+    inside that branch, which ends at the first line after the `if` that starts with `else`, `elif` or `fi`, whatever
+    its indent (a nested `if` ends it early, which only refuses more); and no line of code may name a script called
+    build, quotes and backslashes taken out: a signed build is the owner's, and a compile-only one is run by hand. The
+    script's shape is read; nothing in it is run. It cannot see a path held in a variable or built from parts, a glob,
+    a script that is sourced or an edit inside another script that Scripts/check runs: those rest on review."""
+    code = [(number, line) for number, line in enumerate(runner, start=1) if not line.lstrip().startswith("#")]
+    opening = [number for number, line in code
+               if re.fullmatch(r"\s*if python3 -I Scripts/check-watch-only; then\s*", line)]
+    proving = [number for number, line in code
+               if re.search(r"python3 -I " + re.escape(PLACE) + r"(?![\w.-])", line)]
+    if len(opening) != 1 or len(proving) != 1:
+        return ["NOT ordered: Scripts/check does not run the check once, as `if python3 -I Scripts/check-watch-only; "
+                "then`, and prove-guard once."]
+    start = opening[0]
+    end = next((number for number, line in enumerate(runner, start=1) if number > start and BRANCH_END.match(line)),
+               len(runner) + 1)
+    lines = []
+    outside = [str(number) for number, line in code if SPIKE_NAME in line.lower() and not start < number < end]
+    if outside:
+        lines.append("NOT ordered: Scripts/check names spike S1 outside the branch where the check has passed (line "
+                     "{}).".format(", ".join(outside)))
+    building = [str(number) for number, line in code if BUILD_SCRIPT.search(re.sub(r"[\"'\\]", "", line))]
+    if building:
+        lines.append("NOT ordered: Scripts/check names a script called build (line {}); nothing it runs may build the "
+                     "spike.".format(", ".join(building)))
+    return lines
+
+
+# Made-up shapes of Scripts/check's steps for the spike, each with whether runner_problems must refuse it.
+GATE = "if python3 -I Scripts/check-watch-only; then\n"
+PROOF_STEP = "    python3 -I {} || fail \"does not stop a build\"\n".format(PLACE)
+TEST_STEP = ("    python3 -I Scripts/spikes/s1-filter/test-build >\"$s1_build_log\"\n"
+             "    swift test --package-path Scripts/spikes/s1-filter || fail \"tests\"\n")
+OTHERWISE = "else\n    fail \"check\"\nfi\n"
+WHOLE = GATE + PROOF_STEP + TEST_STEP + OTHERWISE
+RUNNER_CASES = [
+    ("control: the proof and the tests inside the branch", WHOLE, False),
+    ("control: the spike named in a comment outside the branch", WHOLE + "# Scripts/spikes/s1-filter/build\n", False),
+    ("control: other scripts and folders whose names hold build", WHOLE
+     + "Scripts/build-app\nScripts/test-build-app\nls \"$root/.build\" \"$build_dir/DerivedData/Build/Products\"\n",
+     False),
+    ("control: a nested if inside the branch, the spike named before its fi",
+     GATE + PROOF_STEP + "    if swift test --package-path Scripts/spikes/s1-filter; then\n        true\n    fi\n"
+     + OTHERWISE, False),
+    ("the spike named after a nested if's fi, where the branch may have ended",
+     GATE + PROOF_STEP + "    if true; then\n        true\n    fi\n" + TEST_STEP + OTHERWISE, True),
+    ("the tests after the branch's fi", GATE + PROOF_STEP + OTHERWISE + TEST_STEP, True),
+    ("a second step of the spike before the branch", "swift build --package-path Scripts/spikes/s1-filter\n" + WHOLE,
+     True),
+    ("the tests where the check has failed", GATE + PROOF_STEP + "else\n" + TEST_STEP + "fi\n", True),
+    ("the tests on the else's own line",
+     GATE + PROOF_STEP + "else swift test --package-path Scripts/spikes/s1-filter\nfi\n", True),
+    ("the proof before the check", PROOF_STEP + GATE + TEST_STEP + OTHERWISE, True),
+    ("the check run with no branch", "python3 -I Scripts/check-watch-only\n" + PROOF_STEP + TEST_STEP, True),
+    ("the check run a second time", WHOLE + GATE + "    true\nfi\n", True),
+    ("no proof", GATE + TEST_STEP + OTHERWISE, True),
+    ("the spike's path spelt with ./ outside the branch",
+     WHOLE + "swift test --package-path Scripts/spikes/./s1-filter\n", True),
+    ("the spike's name in quotes and in upper case outside the branch",
+     WHOLE + "swift test --package-path Scripts/spikes/\"S1-Filter\"\n", True),
+    ("the build script inside the branch",
+     GATE + PROOF_STEP + "    Scripts/spikes/s1-filter/build --compile-only\n" + OTHERWISE, True),
+    ("the build script inside the branch, its name in quotes",
+     GATE + PROOF_STEP + "    Scripts/spikes/s1-filter/\"build\" --signed\n" + OTHERWISE, True),
+    ("the build script run from its own folder",
+     GATE + PROOF_STEP + "    (cd Scripts/spikes/s1-filter && ./build --signed)\n" + OTHERWISE, True),
+    ("the build script at the end of a line", GATE + PROOF_STEP + "    Scripts/spikes/s1-filter/build\n" + OTHERWISE,
+     True),
+]
+
+
+def steps_in_order(runner):
+    """(status, lines) for the proof that Scripts/check runs the spike's steps only once the check has passed, and
+    never builds the spike. The reading is first shown to judge every made-up shape rightly."""
+    lines = ["NOT ordered: the reading of Scripts/check {} {}.".format("passes" if refused else "refuses", name)
+             for name, text, refused in RUNNER_CASES if bool(runner_problems(text.splitlines())) != refused]
+    lines += runner_problems(runner)
+    if lines:
+        return 1, lines
+    return 0, ["In order: Scripts/check runs every step of the spike only once the check has passed, and never the "
+               "spike's build script ({} made-up shapes of it judged).".format(len(RUNNER_CASES))]
+
+
 def stop(number, _frame):
     """A hang-up or termination signal ends the script as an error would, so that the temporary folder is removed."""
     raise SystemExit(128 + number)
@@ -437,6 +535,11 @@ def prove(scratch):
         return status, lines
     status, placed = linked_copies_refuse(scratch)
     lines.extend(placed)
+    if status:
+        return status, lines
+    with open(RUNNER, "r", encoding="utf-8") as handle:
+        status, ordered = steps_in_order(handle.read().splitlines())
+    lines.extend(ordered)
     if status:
         return status, lines
     without, without_output = typecheck(SPIKE, ["Shared"], [])
