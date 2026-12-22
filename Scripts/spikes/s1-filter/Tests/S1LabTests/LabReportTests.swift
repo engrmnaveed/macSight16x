@@ -22,6 +22,8 @@ struct LabReportTests {
             NetworkQualityKey.allCases.map(\.rawValue),
             NetworkQualityOutcome.allCases.map(\.rawValue),
             XPCProbeOutcome.allCases.map(\.rawValue),
+            HoldEnd.allCases.map(\.rawValue),
+            HoldOutcome.allCases.map(\.rawValue),
         ].joined()
     )
 
@@ -47,6 +49,14 @@ struct LabReportTests {
             NetworkQualityRun(outcome: .completed, values: [NetworkQualityValue(key: .baseRTT, present: true)]),
         ])
         report.xpcProbe = XPCProbeRecord(outcome: .refused, elapsedNs: 7)
+        report.hold = HoldRecord(
+            .make(remote: false, seconds: 5), target: .loopback,
+            began: ClockReading(wallMs: 7, continuousNs: 8, uptimeNs: 9),
+            connections: [HoldConnection(
+                family: .ipv4, idle: false, firstToClose: .server, outcome: .lived, errorCode: 54, exchangesPlanned: 51,
+                serverReceivedBytes: 1024, serverSentBytes: 1024, otherEndSawClose: true
+            )]
+        )
         return report
     }
 

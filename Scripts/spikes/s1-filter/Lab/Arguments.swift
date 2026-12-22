@@ -5,6 +5,7 @@ enum LabCommand: Equatable, Sendable {
     case names
     case loopback
     case burst(remote: Bool, seconds: Int)
+    case hold(remote: Bool, seconds: Int)
     case roundTrips
     case spawn(count: Int)
     /// What each child of `spawn` runs: one connection, then the end. It prints nothing.
@@ -22,12 +23,17 @@ enum Arguments {
     usage: s1-lab names
            s1-lab loopback
            s1-lab burst [--remote] [--seconds 1-300]
+           s1-lab hold [--remote] [--seconds 5-300]
            s1-lab rr
            s1-lab spawn [--count 1-500]
            s1-lab nq [--runs 1-10]
            s1-lab xpc-probe --app <path to the installed app>
     Each prints one report as JSON: numbers and fixed names only.
     """
+    /// The subcommands that take no option.
+    private static let plain: [String: LabCommand] = [
+        "names": .names, "loopback": .loopback, "rr": .roundTrips, spawnChild: .spawnChild,
+    ]
     /// The longest path accepted for `--app`.
     static let pathLimit = 1024
 
@@ -36,12 +42,16 @@ enum Arguments {
             return nil
         }
         let options = Array(arguments.dropFirst())
+        if let command = plain[first] {
+            return options.isEmpty ? command : nil
+        }
         switch first {
-        case "names": return options.isEmpty ? .names : nil
-        case "loopback": return options.isEmpty ? .loopback : nil
-        case "rr": return options.isEmpty ? .roundTrips : nil
-        case spawnChild: return options.isEmpty ? .spawnChild : nil
-        case "burst": return burst(options)
+        case "burst":
+            return timed(options, range: 1 ... Burst.maximumSeconds, otherwise: Burst.defaultSeconds)
+                .map { .burst(remote: $0.remote, seconds: $0.seconds) }
+        case "hold":
+            return timed(options, range: Hold.minimumSeconds ... Hold.maximumSeconds, otherwise: Hold.defaultSeconds)
+                .map { .hold(remote: $0.remote, seconds: $0.seconds) }
         case "spawn":
             return number(options, flag: "--count", range: 1 ... Spawn.maximumCount, otherwise: Spawn.defaultCount)
                 .map { .spawn(count: $0) }
@@ -65,7 +75,11 @@ enum Arguments {
         return .xpcProbe(app: options[1])
     }
 
-    private static func burst(_ options: [String]) -> LabCommand? {
+    /// The options `burst` and `hold` share, in either order and each at most once: `--remote`, and `--seconds` with a
+    /// whole number in range.
+    private static func timed(
+        _ options: [String], range: ClosedRange<Int>, otherwise: Int
+    ) -> (remote: Bool, seconds: Int)? {
         var remote = false
         var seconds: Int?
         var index = 0
@@ -75,7 +89,7 @@ enum Arguments {
                 remote = true
                 index += 1
             case "--seconds" where seconds == nil && index + 1 < options.count:
-                guard let value = whole(options[index + 1], in: 1 ... Burst.maximumSeconds) else {
+                guard let value = whole(options[index + 1], in: range) else {
                     return nil
                 }
                 seconds = value
@@ -84,7 +98,7 @@ enum Arguments {
                 return nil
             }
         }
-        return .burst(remote: remote, seconds: seconds ?? Burst.defaultSeconds)
+        return (remote, seconds ?? otherwise)
     }
 
     /// No options (the default), or exactly `flag` and a whole number in range.

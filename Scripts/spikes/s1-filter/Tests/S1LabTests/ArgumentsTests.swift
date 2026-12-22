@@ -13,6 +13,10 @@ struct ArgumentsTests {
         (["burst", "--remote"], .burst(remote: true, seconds: Burst.defaultSeconds)),
         (["burst", "--seconds", "300"], .burst(remote: false, seconds: 300)),
         (["burst", "--seconds", "5", "--remote"], .burst(remote: true, seconds: 5)),
+        (["hold"], .hold(remote: false, seconds: 30)),
+        (["hold", "--remote"], .hold(remote: true, seconds: 30)),
+        (["hold", "--seconds", "5"], .hold(remote: false, seconds: 5)),
+        (["hold", "--remote", "--seconds", "300"], .hold(remote: true, seconds: 300)),
         (["spawn"], .spawn(count: Spawn.defaultCount)),
         (["spawn", "--count", "1"], .spawn(count: 1)),
         (["spawn", "--count", "500"], .spawn(count: 500)),
@@ -31,6 +35,8 @@ struct ArgumentsTests {
         ["burst", "--seconds", "-5"], ["burst", "--seconds", "+5"], ["burst", "--seconds", "1e2"],
         ["burst", "--seconds", "00030"],
         ["burst", "--remote", "--remote"], ["burst", "--seconds", "5", "--seconds", "6"], ["burst", "--host", "x"],
+        ["hold", "--seconds"], ["hold", "--seconds", "4"], ["hold", "--seconds", "301"], ["hold", "--remote", "x"],
+        ["hold", "--remote", "--remote"], ["hold", "--seconds", "5", "--seconds", "6"], ["hold", "30"],
         ["spawn", "--count", "0"], ["spawn", "--count", "501"], ["spawn", "--count"], ["spawn", "7"],
         ["nq", "--runs", "11"], ["nq", "--runs", "0"], ["nq", "--count", "5"], ["nq", "--runs", "5", "--runs", "5"],
         ["xpc-probe"], ["xpc-probe", "--app"], ["xpc-probe", "--app", ""], ["xpc-probe", "/Applications/X.app"],
@@ -41,7 +47,7 @@ struct ArgumentsTests {
     }
 
     @Test func `the usage names every subcommand and no destination`() {
-        for name in ["names", "loopback", "burst", "rr", "spawn", "nq", "xpc-probe"] {
+        for name in ["names", "loopback", "burst", "hold", "rr", "spawn", "nq", "xpc-probe"] {
             #expect(Arguments.usage.contains("s1-lab " + name))
         }
         #expect(!Arguments.usage.contains("example"))

@@ -149,8 +149,27 @@ enum LoopbackSocket {
         return false
     }
 
+    /// How a send or a receive on a connection came to its end.
+    enum Ending: Sendable, Equatable {
+        /// Every byte asked for went.
+        case finished
+        /// The other end closed first.
+        case closedByPeer
+        /// The deadline came first.
+        case timedOut
+        /// The socket gave an error, with its number.
+        case failed(Int32)
+    }
+
     /// Sends `count` bytes of a fixed pattern, by `deadline`. Gives how many were sent.
     static func send(_ descriptor: Int32, count: UInt64, untilNs deadline: UInt64) -> UInt64 {
+        sending(descriptor, count: count, untilNs: deadline).bytes
+    }
+
+    /// `send`, and how it ended.
+    static func sending(
+        _ descriptor: Int32, count: UInt64, untilNs deadline: UInt64
+    ) -> (bytes: UInt64, ending: Ending) {
         let pattern = [UInt8](repeating: 0x53, count: chunkBytes)
         var sent: UInt64 = 0
         while sent < count, uptimeNanoseconds() < deadline {
@@ -159,18 +178,26 @@ enum LoopbackSocket {
             }
             let size = Int(min(UInt64(chunkBytes), count - sent))
             let written = pattern.withUnsafeBytes { Darwin.send(descriptor, $0.baseAddress, size, 0) }
+            let problem = errno
             if written > 0 {
                 sent += UInt64(written)
-            } else if written < 0, errno != EAGAIN, errno != EINTR {
-                break
+            } else if written < 0, problem != EAGAIN, problem != EINTR {
+                return (sent, .failed(problem))
             }
         }
-        return sent
+        return (sent, sent == count ? .finished : .timedOut)
     }
 
     /// Reads up to `count` bytes, by `deadline`, and throws them away. Gives how many were read; it stops early when
     /// the other end closes.
     static func receive(_ descriptor: Int32, count: UInt64, untilNs deadline: UInt64) -> UInt64 {
+        receiving(descriptor, count: count, untilNs: deadline).bytes
+    }
+
+    /// `receive`, and how it ended.
+    static func receiving(
+        _ descriptor: Int32, count: UInt64, untilNs deadline: UInt64
+    ) -> (bytes: UInt64, ending: Ending) {
         var buffer = [UInt8](repeating: 0, count: chunkBytes)
         var received: UInt64 = 0
         while received < count, uptimeNanoseconds() < deadline {
@@ -179,13 +206,47 @@ enum LoopbackSocket {
             }
             let size = Int(min(UInt64(chunkBytes), count - received))
             let read = buffer.withUnsafeMutableBytes { Darwin.recv(descriptor, $0.baseAddress, size, 0) }
+            let problem = errno
             if read > 0 {
                 received += UInt64(read)
-            } else if read == 0 || (errno != EAGAIN && errno != EINTR) {
-                break
+            } else if read == 0 {
+                return (received, .closedByPeer)
+            } else if problem != EAGAIN, problem != EINTR {
+                return (received, .failed(problem))
             }
         }
-        return received
+        return (received, received == count ? .finished : .timedOut)
+    }
+
+    /// Waits until `deadline` on two connected sockets on which nothing is due. Gives how one of them ended, as soon as
+    /// it does, or nil when both were still open at the deadline. It reads nothing from either.
+    static func quiet(_ one: Int32, _ other: Int32, untilNs deadline: UInt64) -> Ending? {
+        while true {
+            let now = uptimeNanoseconds()
+            guard deadline > now else {
+                return nil
+            }
+            let left = Int32(clamping: (deadline - now + Nanoseconds.millisecond - 1) / Nanoseconds.millisecond)
+            var entries = [one, other].map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
+            guard poll(&entries, nfds_t(entries.count), min(left, pollSliceMs)) > 0 else {
+                continue
+            }
+            for entry in entries where entry.revents != 0 {
+                var byte: UInt8 = 0
+                let read = recv(entry.fd, &byte, 1, Int32(MSG_PEEK))
+                let problem = errno
+                if read == 0 {
+                    return .closedByPeer
+                }
+                if read > 0 {
+                    // Neither end sends while the connection is quiet, so a byte here is not one of the lab's.
+                    return .failed(EBADMSG)
+                }
+                if problem != EAGAIN, problem != EINTR {
+                    return .failed(problem)
+                }
+            }
+        }
     }
 }
 
