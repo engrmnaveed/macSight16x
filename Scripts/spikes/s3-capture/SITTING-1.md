@@ -16,7 +16,7 @@ About 75 minutes on the dedicated test Mac, about 20 of them the owner's. Nothin
 
 It answers, with figures: does macOS say which program each packet belongs to, for packets sent and received, and is it right? Can Apple's tool keep to one program? What is lost, and what does it cost? Can the tool give up root, and does it stop when nobody reads it? Does Wireshark open the result?
 
-**One answer may have to wait.** `s3-tally` reads a packet's program from the header the `pktap` device puts before it. If `tcpdump` writes the names only in blocks of its own, whose layout is not known, the runs show where in those blocks a process number and the lab's name stand, and which option of a packet leads to its block (README, "What it cannot read"). If both are found, no second sitting is needed for the layout. How many labels are right in each group of traffic stays open until `s3-tally` can read those blocks.
+**One answer may have to wait.** `s3-tally` reads a packet's program from the header the `pktap` device puts before it. If `tcpdump` writes the names only in blocks of its own, whose layout is not known, the runs show where in those blocks a process number and the lab's name stand, and which option of a packet leads to its block or holds the process number itself (README, "What it cannot read"). If these are found, no second sitting is needed for the layout. How many labels are right in each group of traffic stays open until `s3-tally` can read those blocks.
 
 ## Who does what
 
@@ -149,22 +149,22 @@ sudo -k
 
 **Now look at the report before going on.** In `run-2.json`, `sample.outcome` should be `written`, `others.packets` small, and `sample.namedOtherwise` 0. If `stream.framingRefusal` or `stream.readerRefusal` is there in either report, the capture is not in the form our reader takes: note the value, skip run 3's judgment of losses, and do run 4.
 
-Look at `sources` in `run-1.json` too. If every `labeled` is 0, the capture names programs in blocks of its own or not at all. Copy `localBlocks` and `labOptions` to the notes: they are what the decoder of such blocks is written from. Go on with the runs. Their packets, losses, times and costs still count; the rows on labels below stay open.
+Look at `sources` in `run-1.json` too. If every `labeled` is 0, the capture names programs in blocks of its own or not at all. Copy `localBlocks` and `labOptions` to the notes: they are what the decoder of such blocks is written from. `localBlocks.blocksNotHeld` and `labOptions.notHeld` should both be 0. If one is not, there was no room for all of them, and what the two tables do not show is not known: write the number down with them. Go on with the runs. Their packets, losses, times and costs still count; the rows on labels below stay open.
 
-**Then read `sample.pcapng`, which holds the lab's own packets only, with Apple's own reader (window B, the agent or the owner; no `sudo`).** The line below reads that file and nothing else, and opens no capture device. `-k N` makes `tcpdump` print the program's name with each packet (`tcpdump(1)`). The second half of the line counts the names as they pass and prints six numbers. Nothing else of what `tcpdump` prints is shown or saved: do not run the first half alone. Skip this if `sample.outcome` is not `written`.
+**Then read `sample.pcapng`, which holds the lab's own packets only, with Apple's own reader (window B, the agent or the owner; no `sudo`).** The line below reads that file and nothing else, and opens no capture device. `-k N` makes `tcpdump` print the program's name with each packet (`tcpdump(1)`): `proc` is the program, `eproc` the one it acts for. The second half of the line looks at both, counts them as they pass and prints six numbers. Nothing else of what `tcpdump` prints is shown or saved: do not run the first half alone. Skip this if `sample.outcome` is not `written`.
 
 ```
-/usr/sbin/tcpdump -n -q -t -k N -r sample.pcapng 2>/dev/null | LC_ALL=C awk '/^[^ \t]/ { all++; if (/[( ]proc s3-lab[,)]/) lab++; else if (/[( ]proc curl[,)]/) curl++; else if (/[( ]proc networkQuality[,)]/) quality++; else if (/[( ]proc [^,)]/) other++; else none++ } END { print "all", all+0, "s3-lab", lab+0, "curl", curl+0, "networkQuality", quality+0, "other", other+0, "no name", none+0 }'
+/usr/sbin/tcpdump -n -q -t -k N -r sample.pcapng 2>/dev/null | LC_ALL=C awk '/^[^ \t]/ { all++; rest = $0; gsub(/[( ]e?proc (s3-lab|curl|networkQuality)?[,)]/, "", rest); if (rest ~ /[( ]e?proc /) other++; else if (/[( ]e?proc curl[,)]/) curl++; else if (/[( ]e?proc networkQuality[,)]/) quality++; else if (/[( ]e?proc s3-lab[,)]/) lab++; else none++ } END { print "all", all+0, "s3-lab", lab+0, "curl", curl+0, "networkQuality", quality+0, "other", other+0, "no name", none+0 }'
 ```
 
 Copy the line it prints to the notes. What it means:
 
 - `all` should be `sample.packets` of `run-2.json`. If it is less, `tcpdump` does not read the whole file: note it, and do not try another line.
-- `s3-lab` equal to `all`: Apple's reader and ours find the same name. `curl` and `networkQuality` should be 0: the run's filter leaves the first out, and `known` does not start the second.
-- `no name` equal to `all`: the packets have no `pktap` header that `tcpdump` reads. The file holds no block of `tcpdump`'s own, so a name that stood only in those cannot show here.
-- **`other` above 0: another program is named. Delete the file, note that it happened (not the name), and stop.**
+- `s3-lab` equal to `all`: Apple's reader and ours find the same name, and no packet has another beside it. `curl` and `networkQuality` should be 0: the run's filter leaves the first out, and `known` does not start the second.
+- `no name` equal to `all`: neither `proc` nor `eproc` has a name, so the packets have no `pktap` header that `tcpdump` reads. The file holds no block of `tcpdump`'s own, so a name that stood only in those cannot show here.
+- **`other` above 0: another program is named, as `proc` or as `eproc`. Delete the file, note that it happened (not the name), and stop.**
 
-The form of the name in the line, `(proc s3-lab, …)`, was seen on made-up files with a `pktap` header, on macOS 27 (**Verify** on a real capture).
+The form of the names in the line, `(proc s3-lab, eproc …)`, was seen on made-up files with a `pktap` header, on macOS 27 (**Verify** on a real capture).
 
 ### Run 3: under load
 
@@ -250,8 +250,8 @@ The three made-up files also settle which way of writing a program's name Wiresh
 |---|---|---|
 | Nothing of the lab's was lost | Runs 1 and 2: `missingBytes` in every group but `otherNameChild` in run 2, and `endsSeen` against `ends` | 0 missing, all ends seen |
 | The labels are there and right | Run 1: for each group, the best source's `right`, `wrong` and `tied` against `packets`, sent and received apart | 99% `tied`, 0 `wrong`. Open if every `labeled` in `sources` is 0 |
-| Where the tool's own blocks hold a process number, and the lab's name | Run 1: `localBlocks.places` | A finding: a place with a `count` and `differentNumbers` near the 42 processes of `known` (`labNumbers`), and one of the form `labName` with a `count` near 41, or none |
-| How a packet refers to its block | Run 1: `labOptions.options` | A finding: an option with one row of `positions` whose `ofOwner` is at or near its `count`, or none. `notHeld` 0, or the table is not whole |
+| Where the tool's own blocks hold a process number, and the lab's name | Run 1: `localBlocks.places` | A finding: a place with a `count` and `differentNumbers` near the 42 processes of `known` (`labNumbers`), and one of the form `labName` with a `count` near 41, or none. `localBlocks.blocksNotHeld` 0, or a "none" means nothing |
+| How a packet says which program it is of, if by an option of the tool's own | Run 1: `labOptions.options` | A finding: an option whose own `ofOwner` is at or near its `count` (it holds the process number), or one with a row of `positions` where that is so (it refers to a block), or none. `labOptions.notHeld` 0 and `localBlocks.blocksNotHeld` 0, or a "none" means nothing |
 | Apple's reader finds the same name | The line printed after run 2 | A finding: `s3-lab` equal to `all`, or `no name` equal to `all`. Never `other` above 0 |
 | Name lookups can be given to the program that asked | Run 1: `others.carriedForLabNameLookups`, or `others.carriedForLab` if the Mac encrypts its lookups | More than 0. How many is a finding, not a pass or a fail. Open if every `labeled` is 0 |
 | The link's full speed is recorded whole | Run 3: `flows` and `missingBytes` in the group `load`, and the packets `tcpdump` says it dropped | `flows` more than 0, and 0 missing and dropped. With 0 `flows` the group's 0 means nothing: then `others.tcpFlows` more than 0 and `others.missingBytes` 0 show the same for all TCP together, and anything above 0 there leaves the row open. Losses in `bulk`, on loopback, are noted and not judged |

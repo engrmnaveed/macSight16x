@@ -164,8 +164,13 @@ struct LabOptionRecord: ReportRecord {
     var code: UInt64
     var bytes: UInt64
     var count: UInt64 = 0
-    /// For an option of four bytes that the draft does not define: what it leads to when it is read as the position
-    /// of a block. The way of counting for which `ofOwner` is near `count` is the one the tool uses.
+    /// For an option of four bytes that the draft does not define: how often its number is itself a process number of
+    /// the lab's, and how often the one that had this packet's end of the connection. With `ofOwner` near `count`, the
+    /// tool writes the process number in the option.
+    var ofLab: UInt64 = 0
+    var ofOwner: UInt64 = 0
+    /// For the same options: what the number leads to when it is read as the position of a block. The way of counting
+    /// for which `ofOwner` is near `count` is the one the tool uses.
     var positions: [LabPositionRecord] = []
     /// Options not tried so: their flow had four other numbers already.
     var numbersNotTried: UInt64 = 0

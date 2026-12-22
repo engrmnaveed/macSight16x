@@ -62,6 +62,49 @@ struct PacketOptionTests {
             #expect(row.count == 9 && row.numbersNotTried == 0)
             #expect(fitting(row).count == 1 && isSame(fitting(row).first, numbering))
             #expect(row.positions.allSatisfy { $0.ofOwner <= $0.ofLab && $0.ofLab <= row.count })
+            // The positions are not taken for process numbers.
+            #expect(row.ofLab == 0 && row.ofOwner == 0)
+        }
+    }
+
+    @Test(arguments: [PcapngByteOrder.littleEndian, .bigEndian])
+    func `a tool that writes the process number in the option itself is seen, with no block`(
+        order: PcapngByteOrder
+    ) throws {
+        let packets = Self.all.map { one in
+            Capture.packet(
+                one.isLoopback ? Frames.null(one.packet) : Frames.ethernet(one.packet), on: one.isLoopback ? 1 : 0,
+                sent: one.sent, options: [Capture.reference(one.program?.process ?? 0, order)]
+            )
+        }
+        let row = try reference(record([Capture.interface(.ethernet), Capture.interface(.null)] + packets, order))
+        #expect(row.count == 9 && row.ofLab == 9 && row.ofOwner == 9 && row.numbersNotTried == 0)
+        #expect(row.positions.allSatisfy { $0.ofLab == 0 && $0.ofOwner == 0 })
+    }
+
+    @Test func `a process number of another process of the lab's, or of none, is counted as that`() throws {
+        let packets = [World.lab, World.child, World.stranger].map { packet([Capture.reference($0.process)]) }
+        let row = try reference(record([Capture.interface(.ethernet)] + packets))
+        #expect(row.count == 3 && row.ofLab == 2 && row.ofOwner == 1)
+        // An option the draft defines is not one to try, whatever is in it.
+        let data = Frames.ethernet(Frames.tcp(World.labEnd, World.page, sequence: 1))
+        let queue = record([Capture.interface(.ethernet), .packet(PcapngPacket(
+            interfaceID: 0, timestamp: 0, originalLength: UInt32(data.count), data: PcapngBytes(data),
+            flags: PcapngPacketFlags(direction: .outbound), queue: World.lab.process
+        ))])
+        #expect(queue.options.map(\.code) == [2, 6] && queue.options.allSatisfy { $0.ofLab == 0 && $0.ofOwner == 0 })
+    }
+
+    @Test func `a number that leads to a block there was no room for leads to none, and the report shows why`() throws {
+        // Blocks of another program fill the room; the lab's comes after them, and its packet refers to it.
+        let filler = Capture.localBlock(World.stranger.process, bodyBytes: LocalBlocks.headBytes)
+        let most = LocalBlocks.heldLimit / (LocalBlocks.headBytes + LocalBlocks.overheadBytes)
+        for (count, isHeld) in [(most - 1, true), (most, false)] {
+            let blocks = [Capture.interface(.ethernet)] + [PcapngBlock](repeating: filler, count: count)
+                + [Capture.localBlock(World.lab.process, bodyBytes: LocalBlocks.headBytes)]
+            let (report, _) = World.report(Capture.bytes(blocks + [packet([Capture.reference(UInt32(count))])]))
+            #expect(report.localBlocks.blocksNotHeld == (isHeld ? 0 : 1) && report.labOptions.notHeld == 0)
+            #expect(try fitting(reference(report.labOptions)).count == (isHeld ? 1 : 0))
         }
     }
 
@@ -135,13 +178,14 @@ struct PacketOptionTests {
     }
 
     @Test func `the number in an option is not in the report`() throws {
-        let value: UInt32 = 3_141_592_653
-        let (report, _) = World.report(Capture.bytes([
-            Capture.interface(.ethernet), Capture.localBlock(World.lab.process), packet([Capture.reference(value)]),
-        ]))
-        #expect(try reference(report.labOptions).count == 1)
-        let json = try #require(ReportJSON.encode(report))
-        let text = try #require(String(bytes: json, encoding: .utf8))
-        #expect(!text.contains(String(value)) && !text.contains(String(value.byteSwapped)))
+        for value in [3_141_592_653, World.lab.process] {
+            let (report, _) = World.report(Capture.bytes([
+                Capture.interface(.ethernet), Capture.localBlock(World.lab.process), packet([Capture.reference(value)]),
+            ]))
+            #expect(try reference(report.labOptions).count == 1)
+            let json = try #require(ReportJSON.encode(report))
+            let text = try #require(String(bytes: json, encoding: .utf8))
+            #expect(!text.contains(String(value)) && !text.contains(String(value.byteSwapped)))
+        }
     }
 }
