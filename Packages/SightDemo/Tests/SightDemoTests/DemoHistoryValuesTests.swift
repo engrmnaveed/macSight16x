@@ -43,10 +43,11 @@ struct DemoHistoryValuesTests {
         DiskIOMetrics.driveRead: bytes, DiskIOMetrics.driveWrite: bytes,
         BatteryMetric.charge: 0.2 ... 1, BatteryMetric.state: 0 ... 3,
         BatteryMetric.timeToEmpty: 0 ... 12 * 3600, BatteryMetric.timeToFull: 0 ... 3 * 3600,
-        BatteryMetric.current: -100 ... 100,
+        BatteryMetric.current: -100 ... 100, BatteryMetric.voltage: 11 ... 13,
+        BatteryMetric.maximumCapacity: 0.905 ... 0.915, BatteryMetric.cycles: 190 ... 212,
         PowerMetric.supply: 0 ... 2, PowerMetric.lowPowerMode: Double(LowPowerMode.disabled.rawValue)
             ... Double(LowPowerMode.disabled.rawValue),
-        PowerMetric.adapterRating: 0 ... 500,
+        PowerMetric.adapterRating: 0 ... 500, PowerMetric.draw: 2 ... 60,
     ]
 
     @Test func `every figure of every metric is inside its range, over a week`() async throws {

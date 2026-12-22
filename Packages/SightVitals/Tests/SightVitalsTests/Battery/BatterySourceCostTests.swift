@@ -6,7 +6,7 @@ import SightCore
 import Testing
 
 /// Measures one read of each power source on this Mac, and compares the battery's readings with `pmset -g batt` taken
-/// right after. It reads this Mac and needs a battery, so it runs only when asked for:
+/// right after and with System Information. It reads this Mac and needs a battery, so it runs only when asked for:
 ///
 ///     SIGHT_MEASURE=battery swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightVitals --filter BatterySourceCostTests
@@ -20,6 +20,8 @@ struct BatterySourceCostTests {
     @Test func `one read costs little`() async throws {
         _ = PowerSourcesReader.read()
         let reader = try Self.measure { _ = PowerSourcesReader.read() }
+        _ = BatteryRegistryReader.read()
+        let registry = try Self.measure { _ = BatteryRegistryReader.read() }
 
         let battery = try await Self.measure(BatterySource())
         let power = try await Self.measure(PowerSource())
@@ -27,7 +29,8 @@ struct BatterySourceCostTests {
         print("Battery and power source cost: \(Self.reads) reads in a row, this process only")
         print("| Path | CPU per read | Wall time per read | Share of one core at 1 s | at 5 s | at 60 s |")
         print("|---|---|---|---|---|---|")
-        print(Self.row("Reader alone", reader))
+        print(Self.row("Documented reader alone", reader))
+        print(Self.row("Registry entry reader alone", registry))
         print(Self.row("Battery source, sample(context:)", battery))
         print(Self.row("Power source, sample(context:)", power))
         // Well under a tenth of NFR-1's budget for the whole app, even at one read a second.
@@ -119,6 +122,65 @@ struct BatterySourceCostTests {
                 #expect(shown == "0:00" && state == .full, "pmset shows \(shown) and the source shows no time")
             }
         }
+    }
+
+    /// Says whether the figures from the registry entry's undocumented keys agree with System Information's, and prints
+    /// no figure. Maximum capacity proves little on a battery both call 100%, so the table says when that is the case.
+    @Test func `the cycles and the maximum capacity agree with System Information`() async throws {
+        let source = BatterySource()
+        try #require(await source.capabilities().isAvailable, "This Mac has no battery to compare.")
+        let readings = try await source.sample(context: Self.context)
+        let shown = try #require(try Self.systemInformation())
+        let cycles = readings[MetricID(BatteryMetric.cycles)] == .known(Double(shown.cycles))
+        let capacity = readings[MetricID(BatteryMetric.maximumCapacity)].map(Self.text(of:))
+        let agrees = capacity == shown.maximumCapacity
+        let isWorn = shown.maximumCapacity != "100%"
+        print("| Figure | Against System Information |")
+        print("|---|---|")
+        print("| Cycle count | \(cycles ? "agrees" : "differs") |")
+        print("| Maximum capacity | \(agrees ? "agrees" : "differs") |")
+        print("| Is the battery below 100%? | \(isWorn ? "yes" : "no, so this proves little") |")
+        #expect(cycles && agrees)
+    }
+
+    /// Says which of the figures that can come from the registry entry this Mac gives, and prints none of them.
+    @Test func `the figures the registry entry can give are known here`() async throws {
+        let battery = BatterySource()
+        let power = PowerSource()
+        try #require(await battery.capabilities().isAvailable, "This Mac has no battery to read.")
+        _ = await power.capabilities()
+        let readings = try await battery.sample(context: Self.context)
+            .merging(power.sample(context: Self.context)) { first, _ in first }
+        print("| Metric | Reading |")
+        print("|---|---|")
+        for name in [BatteryMetric.cycles, BatteryMetric.voltage, BatteryMetric.maximumCapacity, PowerMetric.draw] {
+            let reading = readings[MetricID(name)]
+            let word = reading.map { $0.isKnown ? "known" : "not reported" } ?? "not covered"
+            print("| \(name.text) | \(word) |")
+            #expect(word == "known", "\(name.text)")
+        }
+    }
+
+    // MARK: - System Information
+
+    /// The two figures of System Information's power section this test compares. Its report also has the battery's
+    /// serial number, so only these two are taken from it, and a failed check names neither.
+    static func systemInformation() throws -> (cycles: Int, maximumCapacity: String)? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
+        process.arguments = ["SPPowerDataType", "-json"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        let report = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let sections = report?["SPPowerDataType"] as? [[String: Any]]
+        let health = sections?.lazy.compactMap { $0["sppower_battery_health_info"] as? [String: Any] }.first
+        guard let cycles = health?["sppower_battery_cycle_count"] as? Int,
+              let capacity = health?["sppower_battery_health_maximum_capacity"] as? String
+        else { return nil }
+        return (cycles, capacity)
     }
 
     // MARK: - Measuring

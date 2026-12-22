@@ -14,24 +14,32 @@ enum BatteryCoverage {
         BatteryMetric.timeToFull: .exact,
     ]
 
-    /// The coverage of each metric for a Mac with this battery.
+    /// The coverage of each metric for a Mac with this battery and this registry entry, `nil` when it has none.
     ///
-    /// The keys the header says Apple's batteries publish give charge, state and the two times. Current, voltage,
-    /// health and maximum capacity are covered only when this battery published their keys when it was asked: the
-    /// header promises voltage, but Apple's batteries do not all publish it.
-    static func coverage(of battery: PowerSourceDescription) -> [MetricName: Coverage] {
+    /// The keys the header says Apple's batteries publish give charge, state and the two times. The others are covered
+    /// only when their keys were there when the battery was asked: current and health in the documented interface,
+    /// cycles in the registry entry, voltage and maximum capacity in either. The header promises voltage, but Apple's
+    /// batteries do not all publish it.
+    static func coverage(
+        of battery: PowerSourceDescription,
+        registry: BatteryRegistrySnapshot?
+    ) -> [MetricName: Coverage] {
+        let figures = BatteryFigures(battery: battery, registry: registry)
         var coverage = promised
         if battery.milliamperes != nil {
             coverage[BatteryMetric.current] = .exact
         }
-        if battery.millivolts != nil {
+        if figures.millivolts != nil {
             coverage[BatteryMetric.voltage] = .exact
         }
         if battery.publishesHealth {
             coverage[BatteryMetric.health] = .exact
         }
-        if battery.designCapacity != nil, battery.nominalCapacity != nil {
+        if figures.capacities != nil {
             coverage[BatteryMetric.maximumCapacity] = .exact
+        }
+        if figures.cycleCount != nil {
+            coverage[BatteryMetric.cycles] = .exact
         }
         return coverage
     }

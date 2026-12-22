@@ -55,14 +55,16 @@ struct BatteryReadingsTests {
         _ snapshot: PowerSourcesSnapshot,
         coverage: [MetricName: Coverage]? = nil
     ) -> MetricReadings {
-        let table = coverage ?? snapshot.battery.map(BatteryCoverage.coverage(of:)) ?? [:]
+        let table = coverage ?? snapshot.battery.map {
+            BatteryCoverage.coverage(of: $0, registry: snapshot.batteryRegistry)
+        } ?? [:]
         let readings = BatteryReadings.readings(from: snapshot, coverage: table)
         #expect(SourceCapabilities(coverage: table).contradictions(in: readings).isEmpty)
         return readings
     }
 
-    static func readings(of battery: [String: Any]) -> MetricReadings {
-        readings(BatteryFixtures.snapshot([battery]))
+    static func readings(of battery: [String: Any], registry: [String: Any]? = nil) -> MetricReadings {
+        readings(BatteryFixtures.snapshot([battery], registry: registry))
     }
 
     static func reading(_ name: MetricName, in readings: MetricReadings) -> Observed<Double>? {
@@ -169,7 +171,7 @@ struct BatteryReadingsTests {
     }
 
     @Test func `a key published when asked and missing later is unknown, not left out`() {
-        let coverage = BatteryCoverage.coverage(of: BatteryFixtures.battery(BatteryFixtures.everyKey))
+        let coverage = BatteryCoverageTests.coverage(BatteryFixtures.everyKey)
         let later = BatteryFixtures.everyKey.without("Voltage", "BatteryHealth")
         let readings = Self.readings(BatteryFixtures.snapshot([later]), coverage: coverage)
         #expect(Self.reading(BatteryMetric.voltage, in: readings) == .unknown(.notReported))
@@ -177,10 +179,69 @@ struct BatteryReadingsTests {
     }
 
     @Test func `a key that appears after the coverage was reported is left out`() {
-        let coverage = BatteryCoverage.coverage(of: BatteryFixtures.battery(BatteryFixtures.full))
+        let coverage = BatteryCoverageTests.coverage(BatteryFixtures.full)
         let readings = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.everyKey]), coverage: coverage)
         #expect(Self.reading(BatteryMetric.voltage, in: readings) == nil)
         #expect(Self.reading(BatteryMetric.health, in: readings) == nil)
+    }
+
+    // MARK: - The registry entry
+
+    @Test func `cycles, voltage and maximum capacity from the registry entry`() {
+        let readings = Self.readings(of: BatteryFixtures.full, registry: BatteryFixtures.registry)
+        #expect(Self.reading(BatteryMetric.cycles, in: readings) == .known(37))
+        #expect(Self.reading(BatteryMetric.voltage, in: readings) == .known(12.81))
+        #expect(Self.reading(BatteryMetric.maximumCapacity, in: readings) == .known(0.92))
+        // The entry's own current is not one of the allowed keys: the documented one is what is read.
+        #expect(Self.reading(BatteryMetric.current, in: readings) == .known(0))
+    }
+
+    @Test func `the documented voltage and capacities are read where both places have them`() {
+        let readings = Self.readings(of: BatteryFixtures.everyKey, registry: BatteryFixtures.registry)
+        #expect(Self.reading(BatteryMetric.voltage, in: readings) == .known(12.65))
+        #expect(Self.reading(BatteryMetric.maximumCapacity, in: readings) == .known(0.96))
+    }
+
+    @Test(arguments: [(0, Observed<Double>.known(0)), (-1, .unknown(.notReported))])
+    func `a new battery has no cycles, and a count below none is not reported`(count: Int, expected: Observed<Double>) {
+        let readings = Self.readings(of: BatteryFixtures.full, registry: BatteryFixtures.registry.with([
+            "CycleCount": count,
+        ]))
+        #expect(Self.reading(BatteryMetric.cycles, in: readings) == expected)
+    }
+
+    @Test(arguments: [0, -12810])
+    func `a registry voltage that is not above zero is not reported`(millivolts: Int) {
+        let readings = Self.readings(of: BatteryFixtures.full, registry: BatteryFixtures.registry.with([
+            "Voltage": millivolts,
+        ]))
+        #expect(Self.reading(BatteryMetric.voltage, in: readings) == .unknown(.notReported))
+    }
+
+    @Test(arguments: [(0, 5000), (-1, 5000), (4600, 0), (4600, -5000)])
+    func `a capacity that is not above zero is not reported`(nominal: Int, design: Int) {
+        let registry = BatteryFixtures.registry.with([
+            "BatteryData": ["NominalChargeCapacity": nominal, "DesignCapacity": design],
+        ])
+        let readings = Self.readings(of: BatteryFixtures.full, registry: registry)
+        #expect(Self.reading(BatteryMetric.maximumCapacity, in: readings) == .unknown(.notReported))
+    }
+
+    @Test func `a registry capacity above the design capacity reads as the whole of it`() {
+        let registry = BatteryFixtures.registry.with([
+            "BatteryData": ["NominalChargeCapacity": 5150, "DesignCapacity": 5000],
+        ])
+        let readings = Self.readings(of: BatteryFixtures.full, registry: registry)
+        #expect(Self.reading(BatteryMetric.maximumCapacity, in: readings) == .known(1))
+    }
+
+    @Test func `a registry entry that is gone later leaves its metrics unknown and the rest as read`() {
+        let coverage = BatteryCoverageTests.coverage(BatteryFixtures.charging, registry: BatteryFixtures.registry)
+        let readings = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.charging]), coverage: coverage)
+        for metric in [BatteryMetric.cycles, BatteryMetric.voltage, BatteryMetric.maximumCapacity] {
+            #expect(Self.reading(metric, in: readings) == .unknown(.notReported), "\(metric.text)")
+        }
+        #expect(Self.reading(BatteryMetric.charge, in: readings) == .known(0.41))
     }
 
     // MARK: - Finding the battery

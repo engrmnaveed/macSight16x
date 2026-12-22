@@ -1,15 +1,15 @@
 # Battery and power sources
 
-Ticket M1-06, requirement VIT-5 in [`PRD.md`](../../product/PRD.md). Two sources in [`Packages/SightVitals/Sources/SightVitals/Battery/`](../../../Packages/SightVitals/Sources/SightVitals/Battery/) plug into the sampler framework described in [`architecture.md`](../architecture.md) §6:
+Ticket M1-06, and M1-07 for the battery's registry entry; requirement VIT-5 in [`PRD.md`](../../product/PRD.md). Two sources in [`Packages/SightVitals/Sources/SightVitals/Battery/`](../../../Packages/SightVitals/Sources/SightVitals/Battery/) plug into the sampler framework described in [`architecture.md`](../architecture.md) §6:
 
 - **`BatterySource`**, id `battery`: the Mac's own battery. Unavailable on a Mac without one.
-- **`PowerSource`**, id `power`: where the Mac's power comes from, on any Mac where the power sources interface answers: the supply, the adapter's rating, Low Power Mode, and any UPS.
+- **`PowerSource`**, id `power`: where the Mac's power comes from, on any Mac where the power sources interface answers: the supply, the adapter's rating, Low Power Mode, and any UPS. On a Mac with a battery, also the power the Mac draws.
 
 They are split so a desktop keeps Low Power Mode, its supply and its UPS. Both read through one reader, on one queue, at the same rule, and share one read when they are asked together (§6).
 
-Both read **documented interfaces only**: the IOKit power sources functions and the keys in `IOKit/ps/IOPSKeys.h`. Cycle count, power draw, battery voltage on Apple silicon, the health figures System Information shows, and Bluetooth device batteries need undocumented interfaces and wait on a decision ([§8](#8-left-out-and-needs-a-decision)).
+Both read a **documented interface** first: the IOKit power sources functions and the keys in `IOKit/ps/IOPSKeys.h`. Four figures it does not give on this Mac come from **a few undocumented keys of the battery's registry entry**, which the project has decided it may read (`../../decisions.md` #42 for the power drawn, #59 for the cycle count, voltage and maximum capacity): [§2](#2-interfaces) lists every one. The battery's condition and Bluetooth device batteries are still left out ([§8](#8-left-out)).
 
-Measured on 4 December 2026 on one Mac: a MacBook Pro with Apple silicon, macOS 27.2.1, on its adapter with the battery full. That is the only state this Mac could be put in for the ticket; the other states are covered by fixtures with the shape of the real dictionaries and made-up values.
+Measured on 4 December 2026 on one Mac (the registry entry on 23 December, on the same Mac, §4 and §6): a MacBook Pro with Apple silicon, macOS 27.2.1, on its adapter with the battery full. That is the only state this Mac could be put in for the ticket; the other states are covered by fixtures with the shape of the real dictionaries and made-up values.
 
 ## 1. Metrics
 
@@ -22,9 +22,10 @@ Measured on 4 December 2026 on one Mac: a MacBook Pro with Apple silicon, macOS 
 | `battery.time.empty` | seconds | exact | `Time to Empty` (minutes), only while on battery |
 | `battery.time.full` | seconds | exact | `Time to Full Charge` (minutes), only while charging |
 | `battery.current` | amperes, signed | where published; **covered on this Mac** | `Current` (milliamperes) |
-| `battery.voltage` | volts | where published; **not on this Mac** | `Voltage` (millivolts) |
+| `battery.voltage` | volts | where published; **on this Mac by the registry entry** | `Voltage` (millivolts), else the registry entry's |
 | `battery.health` | state, `BatteryHealth` | where published; **not on this Mac** | `BatteryHealthCondition`, else `BatteryHealth` |
-| `battery.capacity.maximum` | share, 0 to 1 | where published; **not on this Mac** | `Nominal Capacity` ÷ `DesignCapacity` |
+| `battery.capacity.maximum` | share, 0 to 1 | where published; **on this Mac by the registry entry** | `Nominal Capacity` ÷ `DesignCapacity`, else the same two figures of the registry entry |
+| `battery.cycles` | count | where the registry entry publishes it; **covered on this Mac** | The registry entry's `CycleCount` |
 
 **Power** (`power`). No instance, except a UPS's charge.
 
@@ -32,6 +33,7 @@ Measured on 4 December 2026 on one Mac: a MacBook Pro with Apple silicon, macOS 
 |---|---|---|---|---|
 | `power.supply` | state, `PowerSupply` | — | exact | `IOPSGetProvidingPowerSourceType` |
 | `power.adapter.rating` | watts | — | exact on a Mac with a battery or an adapter connected; **not on a desktop** | `Watts` of `IOPSCopyExternalPowerAdapterDetails`: what the adapter can give, not what is drawn |
+| `power.draw` | watts | — | where the battery's registry entry publishes it; **covered on this Mac, never on a desktop** | The registry entry's `SystemLoad` (milliwatts): what the whole Mac draws |
 | `power.lowpowermode` | state, `LowPowerMode` | — | exact | `ProcessInfo.isLowPowerModeEnabled` |
 | `power.ups.charge` | share, 0 to 1 | the UPS's name as the system reported it, as observed text | sampled | `Current Capacity` ÷ `Max Capacity` of each source of the UPS type |
 
@@ -44,7 +46,7 @@ The states, as raw values:
 | `PowerSupply` | 0 the Mac's own battery, 1 external power that is not limited (an adapter, a desktop's mains), 2 a UPS. The header treats both a battery and a UPS as limited supplies |
 | `LowPowerMode` | 0 disabled (off), 1 enabled (on) |
 
-**Coverage is decided from one read when a source is asked.** The keys the header says Apple's batteries publish give charge, state and both times on any Mac with a battery. Current, voltage, health and maximum capacity are covered only if their keys were in the battery's dictionary at that moment. The adapter's rating is covered on a Mac with a battery, which runs from an adapter, or with an adapter connected when asked. A covered key that goes missing later reads `.unknown(.notReported)`; a key that appears after a source reported its coverage is left out until the source is asked again, so readings never claim more than the table. The source asks for that itself, the moment a read shows such a key (`SourceRequests.capabilitiesChanged()`, architecture §6.1): the sampler asks again, publishes the wider table, and the key is read from the next read on. A key that goes missing asks for nothing, because unknown readings are within the table. When requests for capabilities overlap, each source keeps the table of the newest request, whatever order they finish in, as the sampler does.
+**Coverage is decided from one read when a source is asked.** The keys the header says Apple's batteries publish give charge, state and both times on any Mac with a battery. Current, voltage, health, maximum capacity, cycles and the power drawn are covered only if their keys were in the battery's dictionary, or in its registry entry, at that moment. The adapter's rating is covered on a Mac with a battery, which runs from an adapter, or with an adapter connected when asked. A covered key that goes missing later reads `.unknown(.notReported)`; a key that appears after a source reported its coverage is left out until the source is asked again, so readings never claim more than the table. The source asks for that itself, the moment a read shows such a key (`SourceRequests.capabilitiesChanged()`, architecture §6.1): the sampler asks again, publishes the wider table, and the key is read from the next read on. A key that goes missing asks for nothing, because unknown readings are within the table. When requests for capabilities overlap, each source keeps the table of the newest request, whatever order they finish in, as the sampler does.
 
 **A figure that does not apply now is `.unknown(.notReported)`**, not left out: the time to empty while charging, the time to full while discharging, the adapter's rating with no adapter. A chart then shows a break rather than a line drawn across the time it did not apply, and `battery.state` or `power.supply` says why. "Still estimating" reads the same way.
 
@@ -63,7 +65,7 @@ The states, as raw values:
 
 ## 2. Interfaces
 
-All from IOKit's power sources API, documented in the macOS SDK headers `IOKit/ps/IOPowerSources.h` and `IOKit/ps/IOPSKeys.h`, plus Foundation for Low Power Mode (`Foundation/NSProcessInfo.h`).
+From IOKit's power sources API, documented in the macOS SDK headers `IOKit/ps/IOPowerSources.h` and `IOKit/ps/IOPSKeys.h`, plus Foundation for Low Power Mode (`Foundation/NSProcessInfo.h`). The battery's registry entry, whose keys are not documented, has its own table below.
 
 | Call | Used for |
 |---|---|
@@ -73,6 +75,20 @@ All from IOKit's power sources API, documented in the macOS SDK headers `IOKit/p
 | `IOPSGetProvidingPowerSourceType` | `power.supply`: "AC Power", "Battery Power" or "UPS Power" |
 | `IOPSCopyExternalPowerAdapterDetails` | `power.adapter.rating` and `PowerAdapterFacts` |
 | `ProcessInfo.processInfo.isLowPowerModeEnabled` | `power.lowpowermode` |
+
+**The battery's registry entry** (M1-07), the entry of class `AppleSmartBattery` in the I/O registry. The calls that read it are public (`IOServiceGetMatchingService`, `IORegistryEntryCreateCFProperty`, in `IOKit/IOKitLib.h`); its class and keys are not documented, so any macOS release may rename or drop them, and the figure is then simply not covered. **These keys are read, and no other:**
+
+| Key | Unit | Used for | Allowed by |
+|---|---|---|---|
+| `CycleCount` | count | `battery.cycles` | `../../decisions.md` #59 |
+| `Voltage` | millivolts | `battery.voltage`, where the documented key is missing | #59 |
+| `BatteryData` → `NominalChargeCapacity`, `DesignCapacity` | the same unit for both | `battery.capacity.maximum`, where the documented pair is missing | #59 |
+| `PowerTelemetryData` → `SystemLoad` | milliwatts | `power.draw` | #42 A |
+
+- **Read one key at a time, never the whole entry**, because the entry also holds things that identify the battery. The registry hands over each of the two dictionaries inside it whole, so for those the rule is what is taken from them: only the keys above, and the rest is dropped with the dictionary at the end of the read. Neither had a key whose name looks identifying on this Mac. A test hands the reader dictionaries that note every key they are asked for, and fails on any key not in the table, at either level, and on anything that walks a dictionary whole (`BatteryRegistrySnapshotTests`).
+- **A documented key wins** wherever the battery publishes it; the registry only fills in what is missing. The two capacities always come from the same place, never one from each: the documented interface counts in percent on this Mac and the registry in the battery's own charge unit, so a mixed pair would make a share of nothing.
+- **The entry is read with the documented snapshot, off the shared pool and once for both sources**, and only when that snapshot has a battery. A desktop is never asked. An entry that is missing in one read leaves its figures unknown in that read and costs the others nothing.
+- The other figures of `PowerTelemetryData`, such as `SystemPowerIn` and `BatteryPower`, are allowed by decision #42 and not read, since nothing shows them.
 
 **Notifications** (M1-20), from `IOKit/ps/IOPowerSources.h`, registered with notify(3) (`notify.h`: `notify_register_dispatch`, `notify_cancel`):
 
@@ -110,9 +126,13 @@ No other name is watched. `kIOPSNotifyTimeRemaining` and `kIOPSNotifyAnyPowerSou
 
 **Health** takes `BatteryHealthCondition` ("Check Battery", "Permanent Battery Failure") when it is published with a value the header lists, otherwise `BatteryHealth` ("Good", "Fair", "Poor"). Any other value is published but not reported.
 
-**Maximum capacity** is `Nominal Capacity` ÷ `DesignCapacity`. Unlike the charge, a share above 1 is not a fault: a new battery can hold slightly more than its design capacity. It is reported as 1, as macOS shows such a battery at 100%.
+**Maximum capacity** is `Nominal Capacity` ÷ `DesignCapacity`, or else the registry entry's `NominalChargeCapacity` ÷ `DesignCapacity`. Unlike the charge, a share above 1 is not a fault: a new battery can hold slightly more than its design capacity. It is reported as 1, as macOS shows such a battery at 100%. With either figure at zero or below, it is not reported. That the registry pair gives the figure System Information shows is a **Verify** (§9).
 
 **Voltage** of zero or below is not reported: a battery at zero volts would be no battery.
+
+**Cycles** are the registry entry's count as it stands. Zero is a reading, since a new battery has been through none; a count below zero is not reported.
+
+**Power drawn** is the registry entry's `SystemLoad` ÷ 1000. A Mac that is on draws something, so zero or below is not reported, and neither is a figure of 999.95 W or more, which the formatters treat as one that cannot be right (`SightFormatter.powerLimit`). The figure changes about once a minute there (spike S2 §4.4, for the same dictionary), so reads five seconds apart mostly repeat it. It is meant as the whole Mac's draw, not the adapter's input, which is another figure of the same dictionary, and not a sum over processes. How it behaves on battery and while charging is a **Verify** (§9).
 
 **Current** is the battery's own figure, in amperes, with the sign the power source gives. The header does not say which sign means discharging, and this Mac reported zero (full, on its adapter), so the sign is a **Verify** for the test Mac.
 
@@ -139,8 +159,10 @@ Against `system_profiler SPPowerDataType`:
 | Adapter | 90 W rating; adapter ID and family code as facts | Wattage 90 W, the same ID and family | Agree |
 | Low Power Mode | off | No | Agree |
 | Condition | not covered | Normal | No documented key gives it on this Mac |
-| Maximum capacity | not covered | 100% | No documented key gives it on this Mac |
-| Cycle count | not read | a small whole number | No documented key gives it |
+| Maximum capacity | 100% | 100% | Agree, from the registry entry; it proves little until a battery below 100% is compared (§9) |
+| Cycle count | the same number | the same number | Agree, from the registry entry |
+
+The cost test makes the last two comparisons again wherever it is run, and prints only whether they agree. Voltage and the power drawn have no figure in System Information or `pmset` to compare with.
 
 ## 5. Sampling rule
 
@@ -159,6 +181,18 @@ Measured with the cost test, in a release build: 2,000 reads in a row per path, 
 | Reader alone | 0.065 ms | 0.137 ms | 0.0065% | 0.0013% | 0.00011% |
 | Battery source, `sample(context:)` | 0.078 ms | 0.189 ms | 0.0078% | 0.0016% | 0.00013% |
 | Power source, `sample(context:)` | 0.078 ms | 0.188 ms | 0.0078% | 0.0016% | 0.00013% |
+
+**With the registry entry** (M1-07, 23 December 2026), on the same Mac while it was very busy with other builds, so every path costs more than above and the rows compare only with each other:
+
+| Path | CPU per read | Wall time per read | Share of one core at 1 s | at 5 s | at 60 s |
+|---|---|---|---|---|---|
+| Documented reader alone | 0.144 ms | 0.344 ms | 0.0144% | 0.0029% | 0.00024% |
+| Registry entry reader alone | 0.045 ms | 0.050 ms | 0.0045% | 0.0009% | 0.00008% |
+| Battery source, `sample(context:)` | 0.303 ms | 0.940 ms | 0.0303% | 0.0061% | 0.00051% |
+| Power source, `sample(context:)` | 0.351 ms | 1.723 ms | 0.0351% | 0.0070% | 0.00058% |
+| Both sources on one wakeup | 0.436 ms | 1.213 ms | 0.0436% | 0.0087% | 0.00073% |
+
+The registry entry adds about a third to the CPU of the documented read, and no wakeup: twelve pairs of reads two seconds apart woke the process 12 times, and the same pauses with no read 13 times.
 
 - **The two sources share one read when they are asked together** (M1-20), as they are on every wakeup of the sampler: both follow the same rule, so both are due at the same second. Each caller notes how many reads had started when it asked. When its turn on the reader comes and a read that started after that has already finished, it takes that read's snapshot and makes no call. Nobody is handed a snapshot older than their own request. Measured against the code before it, back to back on the same day, two rounds each:
 
@@ -193,19 +227,15 @@ SIGHT_MEASURE=battery swift test -c release -Xswiftc -enable-testing \
 
 VIT-5 asks for Bluetooth device batteries at P1. **The documented interface does not give them.** On this Mac, `pmset -g accps` lists a connected accessory with its charge, but `IOPSCopyPowerSourcesInfo` returns only the internal battery, and no public header declares a call for accessories. So the sources read no accessory: of the other entries in the list, only a UPS (a type the header documents) is read, and an entry of any other type is ignored. Private IOBluetooth properties, which other tools use for accessory batteries, are not used. Bluetooth device batteries are in §8.
 
-## 8. Left out, and needs a decision
+## 8. Left out
 
-**Undocumented keys of the battery registry entry** (decision A in spike S2 §7, made on 10 December 2026: `../../decisions.md` #42 for the power telemetry, and #59 for the cycle count, voltage and maximum capacity). The sensor sources (M1-07) read them; until then nothing below is read. Each would be one small file beside the reader: a reader of the `AppleSmartBattery` registry entry returning its own snapshot, a function from that snapshot to readings, and its names and coverage, merged into the battery source's readings. Nothing in the documented reader would change. Key names below were checked on this Mac; values were not read.
+**Undocumented, and not read.** Decisions #42 A and #59 allow the keys of §2's table; these are outside them, or not needed:
 
-| Figure VIT-5 asks for | Undocumented source | What it would give |
+| Figure | Undocumented source | Why it is left out |
 |---|---|---|
-| Cycle count | `AppleSmartBattery` → `CycleCount` | The battery's charge cycles, as System Information shows them |
-| Power draw | `AppleSmartBattery` → `PowerTelemetryData` → `SystemLoad`, `SystemPowerIn`, `BatteryPower` | What the whole Mac draws, what comes in from the adapter, and what the battery gives or takes. Updated about once a minute (spike S2 §4.4) |
-| Voltage | `AppleSmartBattery` → `Voltage` | Battery voltage, which the documented `Voltage` key would give but is not published on this Mac |
-| Current, instant | `AppleSmartBattery` → `Amperage`, `InstantAmperage` | The battery's current; the documented `Current` key already gives it here |
-| Maximum capacity | `AppleSmartBattery` → `MaxCapacity`, or `BatteryData` → `NominalChargeCapacity` and `DesignCapacity` | The figure System Information shows as "Maximum Capacity". Which of these matches it is to be checked |
+| Current, instant | `AppleSmartBattery` → `Amperage`, `InstantAmperage` | The documented `Current` key already gives the battery's current here |
 | Condition | Not found in the registry entry | System Information shows "Condition: Normal"; no documented key and no registry key looked at here gives it |
-| Adapter description | `Description`, `AdapterVoltage`, `IsWireless` in the dictionary `IOPSCopyExternalPowerAdapterDetails` returns | The kind of charger, its voltage, and whether it is wireless. The call is documented; these keys are not |
+| Adapter description | `Description`, `AdapterVoltage`, `IsWireless` in the dictionary `IOPSCopyExternalPowerAdapterDetails` returns | They would give the kind of charger, its voltage, and whether it is wireless. The call is documented; these keys are not, and no decision covers them |
 
 **Bluetooth device batteries** (VIT-5, P1). No documented interface gives them (§7). `pmset -g accps` shows them, from an interface Apple does not publish; private IOBluetooth properties are the other route. Either is a decision for the owner.
 
@@ -216,7 +246,8 @@ VIT-5 asks for Bluetooth device batteries at P1. **The documented interface does
 
 ## 9. Docs and **Verify** items
 
-- The table at the top of architecture §6 says the battery source reads "IOKit power sources and battery registry entry". It reads the power sources only, until decision A, and the power source is new. The lead updates that table for every vitals source at once.
+- **Verify** by a person, on a Mac whose battery is below 100%: the maximum capacity is the figure System Settings (Battery, Battery Health) and System Information (Power, Health Information) show as "Maximum Capacity". The registry pair is the likeliest source of it and matches on this Mac, where both say 100%, which any pair near the design capacity would. The cost test (§6) makes the comparison and prints "agrees" or "differs", never a figure. If it differs, the project should hear of it before any screen shows the figure: a number beside Apple's own that disagrees with it would be worse than none.
+- **Verify** on the test Mac: `power.draw` on battery, while charging and full on the adapter, and that it rises under load. Spike S2 saw the dictionary's adapter input follow a load about once a minute; it did not record `SystemLoad` on its own. While charging, it is expected to be well below what the adapter gives, if the charge is not part of it.
 - The header's promise that Apple's batteries publish `Voltage`, `Temperature` and `BatteryHealthCondition` does not hold on this Mac, as spike S2 §9 found for the first two.
 - **Do Bluetooth accessories appear in the documented power source list? No**: on this Mac an accessory that `pmset -g accps` lists is not in it (§7).
 - **Verify** on the test Mac: the sign of `battery.current` while discharging and charging; every battery state against `pmset -g batt` with the comparison test.

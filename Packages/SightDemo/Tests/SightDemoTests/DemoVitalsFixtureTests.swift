@@ -206,6 +206,21 @@ struct DemoVitalsFixtureTests {
         }
     }
 
+    @Test func `the power drawn changes once a minute, as the system's figure does, and rises with the install`(
+    ) async throws {
+        let draw = try await Self.values(PowerMetric.draw)
+        // Read every five seconds, oldest first and "now" last, so a minute's figure is served twelve times.
+        let minutes = stride(from: draw.count - 1, to: 11, by: -12).map { draw[($0 - 11) ... $0] }
+        #expect(minutes.count >= 59)
+        #expect(minutes.allSatisfy { Set($0.dropLast()).count == 1 })
+        #expect(Set(draw).count > 50)
+        #expect(draw.last == 14.2)
+        #expect(try #require(draw.max()) > 24)
+        // A battery of about 91 Wh at 16% an hour gives about 14.6 W.
+        let mean = draw.reduce(0, +) / Double(draw.count)
+        #expect((13.5 ... 16).contains(mean), "\(mean)")
+    }
+
     // MARK: - Facts
 
     @Test func `the facts describe the Mac of the copy guide`() async throws {

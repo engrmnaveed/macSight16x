@@ -3,16 +3,16 @@
 import CoreFoundation
 import Foundation
 
-/// Typed reads of one power source dictionary, one documented key at a time.
+/// Typed reads of one power source dictionary, or of the battery's registry entry, one named key at a time.
 ///
-/// The dictionaries come from another process (the power management daemon), so a value is used only when it has
-/// the type `IOKit/ps/IOPSKeys.h` gives for its key: a number that is a boolean is not an integer, and the other
-/// way round. Nothing reads the whole dictionary, so keys this source does not name, such as serial numbers, are
-/// never copied out of it.
+/// The dictionaries come from another process (the power management daemon) and the entry from a driver, so a value is
+/// used only when it has the type expected for its key, which for the documented keys is the one
+/// `IOKit/ps/IOPSKeys.h` gives: a number that is a boolean is not an integer, and the other way round. Nothing reads
+/// the whole dictionary, so keys the sources do not name, such as serial numbers, are never copied out of it.
 struct PowerSourceValues {
     private let value: (String) -> Any?
 
-    /// Reads values through a lookup by key: an `NSDictionary` from IOKit, or a fixture.
+    /// Reads values through a lookup by key: an `NSDictionary` from IOKit, a registry entry, or a fixture.
     init(lookup: @escaping (String) -> Any?) {
         value = lookup
     }
@@ -36,5 +36,12 @@ struct PowerSourceValues {
     /// our own constants, or wrap it in an `ObservedString`.
     func text(_ key: String) -> String? {
         value(key) as? String
+    }
+
+    /// The dictionary under a key, to be read one key at a time like this one, or `nil` when the key is missing or its
+    /// value is not a dictionary.
+    func dictionary(_ key: String) -> PowerSourceValues? {
+        guard let dictionary = value(key) as? NSDictionary else { return nil }
+        return PowerSourceValues { dictionary[$0] }
     }
 }

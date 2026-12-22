@@ -3,10 +3,11 @@
 import SightCore
 
 /// Where the Mac's power comes from, on any Mac: the supply it draws from, the connected adapter's rating, Low Power
-/// Mode, and the charge of any UPS that identifies itself to macOS.
+/// Mode, and the charge of any UPS that identifies itself to macOS. On a Mac with a battery, also the power it draws.
 ///
-/// Reads the documented IOKit power sources interface only (docs/engineering/vitals/battery.md). Available wherever
-/// that interface answers, with or without a battery.
+/// Reads the documented IOKit power sources interface, and for the power drawn one key of the battery's registry entry
+/// (docs/engineering/vitals/battery.md). Available wherever the documented interface answers, with or without a
+/// battery.
 public actor PowerSource: MetricSource {
     public nonisolated let id: MetricSourceID = PowerMetric.source
 

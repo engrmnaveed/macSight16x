@@ -51,6 +51,8 @@ struct DemoVitalsNoMacTests {
         Pin(DiskIOMetrics.driveWrite, disk0, at: 3599, 2_303_565_141_817),
         Pin(BatteryMetric.charge, at: 1800, 0.86),
         Pin(BatteryMetric.timeToEmpty, at: 2865, 20640),
+        Pin(BatteryMetric.voltage, at: 2865, 12.314),
+        Pin(PowerMetric.draw, at: 1800, 14.402),
     ]
 
     /// The sum of every known value each source serves in the hour, in a fixed order.
@@ -60,8 +62,8 @@ struct DemoVitalsNoMacTests {
         "network": 352_202_274_368_516,
         "disk.space": 2_736_342_005_338_112,
         "disk.io": 1.5130845085335734e16,
-        "battery": 14_546_359.120000001,
-        "power": 0,
+        "battery": 14_708_571.331999982,
+        "power": 10395.053999999991,
     ]
 
     @Test(arguments: pins)
@@ -76,7 +78,8 @@ struct DemoVitalsNoMacTests {
     @Test func `every source's hour adds up to what it was written with`() async {
         #expect(Set(Self.sums.keys) == Set(Hour.intervals.keys))
         for (source, sum) in Self.sums {
-            #expect(await Self.sum(of: source, on: Hour.atNow) == sum, "\(source.text)")
+            let found = await Self.sum(of: source, on: Hour.atNow)
+            #expect(found == sum, "\(source.text)")
         }
     }
 

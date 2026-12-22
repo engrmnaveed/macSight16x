@@ -2,11 +2,12 @@
 
 import SightCore
 
-/// The Mac's own battery: charge, state, time remaining, and the current, voltage, health and maximum capacity where
-/// the battery publishes them.
+/// The Mac's own battery: charge, state, time remaining, and the current, voltage, health, maximum capacity and charge
+/// cycles where the battery publishes them.
 ///
-/// Reads the documented IOKit power sources interface only (docs/engineering/vitals/battery.md). A Mac without a
-/// battery of its own reports `.unavailable(.hardwareAbsent)`; where the power comes from is `PowerSource`'s.
+/// Reads the documented IOKit power sources interface, and the battery's registry entry for the cycles and for what
+/// that interface leaves out (docs/engineering/vitals/battery.md). A Mac without a battery of its own reports
+/// `.unavailable(.hardwareAbsent)`; where the power comes from is `PowerSource`'s.
 public actor BatterySource: MetricSource {
     /// How many reads in a row may show no battery, after one was seen, before the battery is taken to be gone: a
     /// minute at the rate while watched, twelve minutes otherwise. A passing glitch should last seconds: the IOKit
@@ -102,7 +103,10 @@ public actor BatterySource: MetricSource {
             latest.answer(ask, with: last)
             return last
         }
-        let found = SourceCapabilities(coverage: BatteryCoverage.coverage(of: battery), rule: PowerSourcesRead.rule)
+        let found = SourceCapabilities(
+            coverage: BatteryCoverage.coverage(of: battery, registry: snapshot.batteryRegistry),
+            rule: PowerSourcesRead.rule
+        )
         if latest.answer(ask, with: found) {
             sawBattery()
         }
@@ -134,7 +138,7 @@ public actor BatterySource: MetricSource {
             throw .unavailable(.hardwareAbsent)
         }
         sawBattery()
-        let shown = BatteryCoverage.coverage(of: battery)
+        let shown = BatteryCoverage.coverage(of: battery, registry: snapshot.batteryRegistry)
         if latest.leavesOut(shown) {
             requests?.capabilitiesChanged()
         }

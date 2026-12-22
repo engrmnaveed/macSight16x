@@ -37,9 +37,12 @@ struct PowerSourcesRead: Sendable {
         self.reader = reader
     }
 
-    /// Reads this Mac's power sources, waiting a quarter of a second between attempts. One reader for the app: the
-    /// battery and power sources share it.
-    static let live = PowerSourcesRead(read: PowerSourcesReader.read, pause: .milliseconds(250))
+    /// Reads this Mac's power sources, and its battery's registry entry when it has a battery, waiting a quarter of a
+    /// second between attempts. One reader for the app: the battery and power sources share it.
+    static let live = PowerSourcesRead(
+        read: { PowerSourcesReader.read()?.addingRegistry(from: BatteryRegistryReader.read) },
+        pause: .milliseconds(250)
+    )
 
     /// What one attempt to read came to.
     enum Attempt: Sendable, Equatable {

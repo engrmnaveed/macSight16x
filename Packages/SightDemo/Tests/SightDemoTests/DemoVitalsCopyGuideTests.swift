@@ -20,9 +20,7 @@ struct DemoVitalsCopyGuideTests {
         static let coreKinds = " (performance cores 31%, efficiency cores 9%)"
         /// The Wi-Fi network's name: it needs Location permission, and no source reads it.
         static let wifiName = " \"Studio-5G\""
-        /// Power draw: it waits on a decision about undocumented interfaces (vitals/README.md).
-        static let powerDraw = ", drawing 14.2 W"
-        /// Temperatures, fans and GPU: no source until M1-07.
+        /// Temperatures, fans and GPU: no source until the later parts of M1-07.
         static let sensors = " · CPU 58 °C · Fans 1,450 rpm · GPU 12%"
     }
 
@@ -33,7 +31,7 @@ struct DemoVitalsCopyGuideTests {
             + " · \(Self.memoryPart())"
             + " · \(Self.networkPart())" + LeftOut.wifiName
             + " · \(Self.diskPart())"
-            + " · \(Self.batteryPart())" + LeftOut.powerDraw
+            + " · \(Self.batteryPart())"
             + LeftOut.sensors + "."
         #expect(served == line)
     }
@@ -71,17 +69,12 @@ struct DemoVitalsCopyGuideTests {
         #expect(fields == ["name", "kind", "isUp", "ipv4Addresses", "ipv6Addresses"])
     }
 
-    @Test func `no metric gives the power drawn`() async throws {
-        let capabilities = await Hour.atNow.capabilities()
-        let battery = try #require(capabilities["battery"])
-        let power = try #require(capabilities["power"])
-        #expect(Set(battery.coverage.keys) == [
-            BatteryMetric.charge, BatteryMetric.state, BatteryMetric.timeToEmpty, BatteryMetric.timeToFull,
-            BatteryMetric.current,
-        ])
-        #expect(Set(power.coverage.keys) == [
-            PowerMetric.supply, PowerMetric.adapterRating, PowerMetric.lowPowerMode, PowerMetric.upsCharge,
-        ])
+    @Test func `no metric gives the battery's condition, and its other figures are the frame's`() async throws {
+        let battery = try #require(await Hour.atNow.capabilities(of: "battery"))
+        #expect(battery.coverage(of: BatteryMetric.health) == .unavailable)
+        // "Health 91%" and "Cycles 212" in the battery dropdown's frame (A7e).
+        #expect(try await Self.percent(BatteryMetric.maximumCapacity) == "91%")
+        #expect(try await Hour.value(BatteryMetric.cycles) == 212)
     }
 
     @Test func `no source gives temperatures, fans or the GPU`() async {
@@ -118,6 +111,7 @@ struct DemoVitalsCopyGuideTests {
         #expect(state == .onBattery)
         let left = try await Hour.value(BatteryMetric.timeToEmpty)
         return try await "Battery \(Self.percent(BatteryMetric.charge)), \(format.duration(.seconds(left))) left"
+            + ", drawing \(format.watts(Hour.value(PowerMetric.draw)))"
     }
 
     static func cpuDetail() async throws -> String {
