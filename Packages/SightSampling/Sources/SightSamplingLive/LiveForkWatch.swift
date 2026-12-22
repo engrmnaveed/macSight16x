@@ -89,6 +89,18 @@ public final class LiveForkWatch: ForkWatch {
     }
 
     public func watch(_ key: ProcessKey, waitingAtMost wait: Duration) -> WatchStart {
+        watch(key, waitingAtMost: wait) { registered, began, allowed in
+            registered.wait(timeout: began + allowed)
+        }
+    }
+
+    /// How a watch waits for its registration: on the semaphore the registration signals, from the moment the watch
+    /// began, for no longer than it is allowed.
+    typealias RegistrationWait = (DispatchSemaphore, DispatchTime, DispatchTimeInterval) -> DispatchTimeoutResult
+
+    /// Starts watching a process, waiting for its registration through `awaiting`: a test stands in for the wait to see
+    /// how long it is allowed, or to wait however long a busy Mac takes, since no test decides on the wall clock.
+    func watch(_ key: ProcessKey, waitingAtMost wait: Duration, awaiting: RegistrationWait) -> WatchStart {
         if state.withLock({ $0.sources[key] != nil }) {
             return .watched()
         }
@@ -105,7 +117,7 @@ public final class LiveForkWatch: ForkWatch {
         let allowedNanoseconds = allowed.seconds * 1_000_000_000 + allowed.attoseconds / 1_000_000_000
         let began = DispatchTime.now()
         source.resume()
-        let outcome = registered.wait(timeout: began + .nanoseconds(Int(allowedNanoseconds)))
+        let outcome = awaiting(registered, began, .nanoseconds(Int(allowedNanoseconds)))
         let waited = Duration.nanoseconds(Int64(clamping: DispatchTime.now().uptimeNanoseconds
                 - began.uptimeNanoseconds))
         guard outcome == .success else {
