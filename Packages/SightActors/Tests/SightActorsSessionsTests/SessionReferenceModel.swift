@@ -25,7 +25,8 @@ import SightCore
 /// with when the subscriber last saw it and whether the resync left it out; the rest keep their answers. A process the
 /// subscriber held whose record the table let go of at the marker left what it held open, inside the gap.
 ///
-/// It takes only the streams the generator makes: the opening, then events, gaps that start no resync, and resyncs.
+/// It takes only the streams the generator makes: the opening, then events, gaps that start no resync, and resyncs; and
+/// after a stream that ended, the next, from its opening on (`subscribeAgain(after:)`).
 struct SessionReferenceModel {
     struct Expected: Equatable {
         var firstSeen: Date
@@ -81,6 +82,8 @@ struct SessionReferenceModel {
     /// Inside the opening or a resync, until its marker.
     var inOpening = true
     var inResync = false
+    /// A second opening not read yet.
+    var reopening: Reopening?
     /// What the resync under way reported or ended.
     var seenInRun: Set<ProcessKey> = []
     /// The moment of the latest process event, or of the opening's marker.
@@ -102,6 +105,15 @@ struct SessionReferenceModel {
     }
 
     mutating func apply(_ event: ProcessEvent) {
+        if let reopening {
+            apply(event, in: reopening)
+        } else {
+            take(event)
+        }
+    }
+
+    /// Takes an event outside a second opening.
+    mutating func take(_ event: ProcessEvent) {
         let process: ObservedProcess
         switch event {
         case let .appeared(reported), let .changed(reported), let .exited(reported):
@@ -195,7 +207,7 @@ struct SessionReferenceModel {
     /// Ends the moment under way, as the owner's `settle()` does between moments, and a change put off with it, as of
     /// now.
     mutating func settle() {
-        guard !inOpening, !inResync else { return }
+        guard !inOpening, !inResync, reopening == nil else { return }
         if changePutOff {
             changePutOff = false
             noteRunning(at: table.latest ?? EngineWorld.base)

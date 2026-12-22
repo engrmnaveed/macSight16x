@@ -11,7 +11,8 @@ import SightCore
 /// processes, parents exit before their children, a start reads as no later than the one before it (the same
 /// microsecond, or a wall clock set back), the registry changes, a 33-deep chain appears at one moment, the
 /// provider stops observing for a while with no resync after, the subscriber falls behind and gets a resync, and the
-/// owner settles between moments when the stream goes quiet.
+/// owner settles between moments when the stream goes quiet. In every second stream the provider's stream also ends now
+/// and then, and the owner subscribes again (`reopen()`).
 ///
 /// It is two streams of one world. `events` is what the subscriber was given: where it fell behind, what the provider
 /// sent at the next moment was lost, and it got a gap, a resync of the world as it stood then, and the marker in its
@@ -61,12 +62,18 @@ struct SessionStreamHistory {
     /// Where the owner settles after the event at each index of `events`. Only at a moment's end: the next event is at
     /// a later moment, or a gap.
     var quietSettles: [Int: QuietSettle] = [:]
+    /// Where the provider's stream ends, after the event at each index of `events`, and the owner subscribes again.
+    var streamEnds: Set<Int> = []
+    let hasSecondOpenings: Bool
     var sequence = 1
     var limits = SessionEngineLimits()
     var cases: Set<String> = []
 
-    init(seed: UInt64, steps: Int = 150) {
+    /// The stream of a seed: one with second openings if the seed is even, unless told to have none. The streams that
+    /// have none are drawn as they were before second openings were added.
+    init(seed: UInt64, steps: Int = 150, secondOpenings: Bool = true) {
         self.seed = seed
+        hasSecondOpenings = secondOpenings && seed.isMultiple(of: 2)
         random = SeededGenerator(state: seed)
         quirks = SeededGenerator(state: seed ^ 0x9E37_79B9_7F4A_7C15)
         if random.chance(25) {
@@ -91,6 +98,10 @@ struct SessionStreamHistory {
     }
 
     mutating func step() {
+        if hasSecondOpenings, random.chance(4) {
+            reopen()
+            return
+        }
         // Only where the owner has done nothing after the last event: a change that waits for the next moment would be
         // resolved by the gap at once, as of the moment before, which the same world without falling behind does not.
         if !mustTick, random.chance(4), registryChanges[events.count - 1] == nil,
@@ -288,27 +299,6 @@ struct SessionStreamHistory {
         folderOf[leaf] = "/Users/example/dev/acme-api"
         cases.insert("33-deep chain")
     }
-
-    /// What the owner does after an event, in order: a settle while the stream is quiet, and a change of registry file.
-    enum OwnerStep {
-        case settle
-        case change(AgentMatcher)
-    }
-
-    /// What the owner does after the event at `index` of `events`, in order.
-    func ownerSteps(after index: Int) -> [OwnerStep] {
-        var steps: [OwnerStep] = []
-        if quietSettles[index] == .beforeTheChange {
-            steps.append(.settle)
-        }
-        if let change = registryChanges[index] {
-            steps.append(.change(change))
-        }
-        if quietSettles[index] == .afterTheChange {
-            steps.append(.settle)
-        }
-        return steps
-    }
 }
 
 extension SessionStreamHistory {
@@ -326,7 +316,7 @@ extension SessionStreamHistory {
     }
 
     /// The events given to the subscriber, with those of each moment shuffled, each process's own events kept in order.
-    /// An event stays on its side of a registry change, which may come inside a moment.
+    /// An event stays on its side of a registry change, which may come inside a moment, and in its own stream.
     func permuted(seed: UInt64) -> [ProcessEvent] {
         var generator = SeededGenerator(state: seed)
         guard let opening = events.firstIndex(of: .resynchronized) else { return events }
@@ -352,7 +342,7 @@ extension SessionStreamHistory {
                 flush()
             }
             segment.append(event)
-            if registryChanges[index] != nil {
+            if registryChanges[index] != nil || streamEnds.contains(index) {
                 flush()
             }
         }

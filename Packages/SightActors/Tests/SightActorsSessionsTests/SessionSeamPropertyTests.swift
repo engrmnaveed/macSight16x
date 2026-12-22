@@ -28,7 +28,7 @@ struct SessionSeamPropertyTests {
                         break
                     }
                 }
-                run.finish(providerGaps: events)
+                run.finish()
                 if let problem = run.problems.first {
                     problems.append("seed \(history.seed), \(name), at the end: \(problem)")
                 }
@@ -55,6 +55,9 @@ struct SeamRun {
         "the provider's resync reached the readers", "a reader fell behind", "a slow reader agreed after its resync",
         "a session ended inside a gap", "a resync voided by falling behind again", "a session opened already over",
         "the engine let go of a session before its end was reported", "the focus held agent processes",
+        "observing stopped", "observing stopped inside a resync", "a second opening was read",
+        "a provider gap ended a second opening", "a resync ended a second opening",
+        "a slow reader agreed after a second opening",
     ]
 
     var seam: SessionSeam<AgentMatcher>
@@ -62,7 +65,13 @@ struct SeamRun {
     let slowLimit: Int
     var fastAudit = SessionStreamAudit()
     var slowAudit = SessionStreamAudit()
-    var fastGaps: [ObservationGap] = []
+    /// The gaps the fast reader was given, each with whether an end could not be reported at that step.
+    var fastGaps: [(gap: ObservationGap, withEndNotReported: Bool)] = []
+    var endsNotReported = 0
+    /// The gaps every reader is owed, from the provider's streams alone.
+    var owed = OwedGaps()
+    /// Whether the slow reader has not been held to the fast one since a second opening was read.
+    var slowOwesReopening = false
     /// What the fast reader held going on when a resync began, and the sessions the resync named.
     var fastHeldBeforeRun: Set<SessionRoot> = []
     var fastRunRoots: Set<SessionRoot> = []
@@ -78,11 +87,19 @@ struct SeamRun {
     }
 
     mutating func apply(_ event: ProcessEvent, then steps: [SessionStreamHistory.OwnerStep]) {
+        noteReopening(event)
         seam.apply(event)
+        owed.take(event)
         for step in steps {
             switch step {
             case .settle: seam.settle()
             case let .change(recognizer): seam.replaceRecognizer(recognizer)
+            case .subscribeAgain:
+                if seam.engine.run == .resync {
+                    cases.insert("observing stopped inside a resync")
+                }
+                seam.beginOpening(after: SessionStreamHistory.endReason)
+                owed.subscribeAgain()
             }
         }
         drainFast()
@@ -97,6 +114,17 @@ struct SeamRun {
         }
     }
 
+    /// Notes what the engine reads a second opening at: the first event after its marker.
+    mutating func noteReopening(_ event: ProcessEvent) {
+        guard seam.engine.reopeningWaits else { return }
+        cases.insert("a second opening was read")
+        slowOwesReopening = true
+        if case let .gap(gap) = event {
+            cases.insert(gap.reason.startsResync ? "a resync ended a second opening"
+                : "a provider gap ended a second opening")
+        }
+    }
+
     /// The fast reader takes everything, and is held to the engine.
     mutating func drainFast() {
         var last: [SessionRoot: AgentSession] = [:]
@@ -106,6 +134,7 @@ struct SeamRun {
             }
             takeFast(event)
         }
+        endsNotReported = seam.publisher.endsNotReported
         if let first = fastAudit.violations.first {
             problems.append("the fast reader's stream breaks \(first.rule) at \(first.index)")
         }
@@ -138,7 +167,7 @@ struct SeamRun {
             fastRunRoots.insert(session.root)
         }
         if case let .gap(gap) = event {
-            fastGaps.append(gap)
+            fastGaps.append((gap, seam.publisher.endsNotReported > endsNotReported))
         }
         guard event == .resynchronized, wasInRun else { return }
         for root in fastHeldBeforeRun.subtracting(fastRunRoots) {
@@ -174,8 +203,14 @@ struct SeamRun {
         guard drained, !slowAudit.isInsideRun, !fastAudit.isInsideRun else { return }
         if slowAudit.goingOn != fastAudit.goingOn {
             problems.append("the slow reader, drained, holds other sessions going on than the fast one")
-        } else if behind {
+            return
+        }
+        if behind {
             cases.insert("a slow reader agreed after its resync")
+        }
+        if slowOwesReopening, !seam.isInRun {
+            slowOwesReopening = false
+            cases.insert("a slow reader agreed after a second opening")
         }
     }
 
@@ -215,8 +250,8 @@ struct SeamRun {
         }
     }
 
-    /// At the end: every run ended, nothing settled too early, and every gap of the provider passed on in order.
-    mutating func finish(providerGaps events: [ProcessEvent]) {
+    /// At the end: every run ended, nothing settled too early, and every gap a reader is owed given to it in order.
+    mutating func finish() {
         seam.settle()
         drainFast()
         checkFocus()
@@ -229,22 +264,14 @@ struct SeamRun {
         if seam.publisher.endsNotReported > 0 {
             cases.insert("the engine let go of a session before its end was reported")
         }
-        let given = events.compactMap { event -> ObservationGap? in
-            if case let .gap(gap) = event {
-                gap
-            } else {
-                nil
-            }
-        }
-        // Each in order, as it came, or, for the first of a resync, from the last moment the reader was given.
-        var remaining = given[...]
-        for gap in fastGaps {
-            if let next = remaining.first, gap.to == next.to, gap.reason == next.reason, gap.from <= next.from {
-                remaining = remaining.dropFirst()
-            }
+        var remaining = owed.gaps[...]
+        for (gap, withEndNotReported) in fastGaps
+            where remaining.first?.isMet(by: gap, withEndNotReported: withEndNotReported) ?? false
+        {
+            remaining = remaining.dropFirst()
         }
         if !remaining.isEmpty {
-            problems.append("a gap of the provider did not reach the reader: \(remaining.count) of \(given.count)")
+            problems.append("a gap owed did not reach the reader: \(remaining.count) of \(owed.gaps.count)")
         }
     }
 }

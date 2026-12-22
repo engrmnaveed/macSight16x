@@ -26,15 +26,15 @@ struct SessionEnginePropertyTests {
     @Test func `every generated stream keeps the contract, with its resyncs and without falling behind`() {
         var broken: [String] = []
         for history in Self.histories {
-            for (name, events) in [("given", history.events), ("without falling behind", history.world.events)] {
+            for stream in history.streams {
                 let found = ProcessStreamAudit.violations(
-                    in: events,
+                    in: stream.events,
                     capabilities: .demo,
                     personUserID: 501,
-                    finished: true
+                    finished: stream.isWhole
                 )
                 if let first = found.first {
-                    broken.append("seed \(history.seed), \(name): \(first.rule) at \(first.index)")
+                    broken.append("seed \(history.seed), \(stream.name): \(first.rule) at \(first.index)")
                 }
             }
         }
@@ -79,7 +79,7 @@ struct SessionEnginePropertyTests {
             "after a change, an answer of no session not in doubt", "a session kept at a change",
             "after a change, a walk met the change's very microsecond", "a start shares the latest start's microsecond",
             "a start reads earlier than the latest",
-        ]
+        ] + SessionStreamHistory.secondOpeningCases
         let enough = min(5, Self.histories.count / 20)
         for name in cases {
             #expect(
@@ -122,18 +122,6 @@ struct SessionEnginePropertyTests {
     }
 }
 
-extension Engine {
-    /// Does what the owner does after an event.
-    mutating func take(_ steps: [SessionStreamHistory.OwnerStep]) {
-        for step in steps {
-            switch step {
-            case .settle: settle()
-            case let .change(recognizer): replaceRecognizer(recognizer)
-            }
-        }
-    }
-}
-
 /// One stream through the engine and the reference side by side, and what each must keep to.
 private struct Run {
     var engine: Engine
@@ -165,9 +153,9 @@ private struct Run {
 
     mutating func apply(_ event: ProcessEvent, then steps: [SessionStreamHistory.OwnerStep]) {
         // A gap ends the moment under way, as a settle does, and nothing else: it ends no session and gives no
-        // process an exit.
+        // process an exit. (One that comes first after a second opening has the engine read the opening, which may.)
         var settledOnly: Engine?
-        if case .gap = event {
+        if case .gap = event, !engine.reopeningWaits {
             settledOnly = engine
             settledOnly?.settle()
         }
@@ -193,6 +181,9 @@ private struct Run {
                         cases.insert("a change waited after a gap")
                     }
                 }
+            case .subscribeAgain:
+                engine.beginOpening(after: SessionStreamHistory.endReason)
+                reference.subscribeAgain(after: SessionStreamHistory.endReason)
             }
         }
     }
