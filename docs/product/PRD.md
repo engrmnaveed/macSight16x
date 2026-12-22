@@ -186,7 +186,7 @@ Not planned: weather, clocks and calendar (present in iStat Menus, outside this 
 | INS-3 | Packet list, decoded layers and hex panes, with a plain-language "what this packet is" line | P0 | M4 |
 | INS-4 | Built-in decoders: Ethernet, ARP, IPv4, IPv6, ICMP, TCP, UDP, DNS, mDNS, DHCP, TLS handshake, HTTP/1.1 in clear text; QUIC initial (P1) | P0 | M4 |
 | INS-5 | Follow a conversation for clear-text protocols | P1 | M4 |
-| INS-6 | Filter bar: plain chips plus an expert syntax (`actor:claude-code host:*.github.com dir:out bytes>1MB`) | P0 | M4 |
+| INS-6 | Filter bar: plain chips plus an expert syntax (`actor:claude-code host:*.github.com dir:out bytes:>1MB`) | P0 | M4 |
 | INS-7 | Export pcapng with per-packet process information; "Open in Wireshark" when installed | P0 | M4 |
 | INS-8 | Capture safety: visible recording indicator, local storage only, caps, automatic deletion | P0 | M4 |
 | INS-9 | Decrypted inspection for agent sessions the person opts in, through a local proxy scoped to that session | P2 | Later |

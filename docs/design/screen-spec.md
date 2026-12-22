@@ -246,7 +246,7 @@ The same events as a table at `size-row-compact`. Columns: Time, Actor, What hap
 
 ### B5 — Activity at 16× (D)
 
-Connections table in mono. Columns: Time (ms), Actor, Process and PID, Remote host, Address and port, Protocol, TLS, Sent, Received, Duration, Verdict, Rule. Time and Actor stay pinned while the other ten columns scroll sideways. Right-hand inspector pane (320 px): a compact B10 for the selected connection, with "Open full inspector" and "Copy as filter". The filter bar switches to expert syntax with completion (`verdict:`, `version:`, `actor:`, `process:`, `host:`, `port:`, `tls:`, `sent:>1MB`) and a match count ("13 of 2,318 connections today"). "Record these connections" starts a capture scoped to the current filter. [INS-1, INS-6]
+Connections table in mono. Columns: Time (ms), Actor, Process and PID, Remote host, Address and port, Protocol, TLS, Sent, Received, Duration, Verdict, Rule. Time and Actor stay pinned while the other ten columns scroll sideways. Right-hand inspector pane (320 px): a compact B10 for the selected connection, with "Open full inspector" and "Copy as filter". The filter bar switches to expert syntax with completion (`verdict:`, `actor:`, `process:`, `host:`, `port:`, `tls:`, `sent:>1MB`) and a match count ("13 of 2,318 connections today"). "Record these connections" starts a capture scoped to the current filter. [INS-1, INS-6]
 
 Still to confirm in the build: that pinned columns with sideways scrolling work in a native table.
 
