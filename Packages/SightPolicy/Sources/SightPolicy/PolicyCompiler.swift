@@ -290,8 +290,7 @@ extension PolicyCompiler {
     }
 
     /// What each scored actor and this Mac have already reached, as the table holds it: services, registrable
-    /// domains and addresses, and an exact host for a name with no registrable domain, for one whose registrable
-    /// domain has a public suffix beneath it, and for any name while the suffix list is not known.
+    /// domains and addresses, and an exact host for the names `destination(_:)` keeps as one.
     private func known(_ history: DestinationHistory, policy: Policy) -> Set<KnownName> {
         let isScored = Self.scored(policy)
         var known: Set<KnownName> = []
@@ -311,26 +310,5 @@ extension PolicyCompiler {
             uploads[ActorName(actor)] = bytes
         }
         return uploads
-    }
-
-    /// One destination as the table keeps it: a name as its registrable domain under both sections of the suffix
-    /// list, so that a customer's name under a hosting suffix (`example.github.io`) is its own. A registrable domain
-    /// with a public suffix beneath it (`amazonaws.com`, above `s3.amazonaws.com`) is not kept as a record, since that
-    /// would cover every name under the suffix, which are other customers': the exact host is kept instead, and
-    /// nothing walks up from an exact host (policy-engine §8.2).
-    private func destination(_ known: KnownDestination) -> KnownName.Destination {
-        switch known {
-        case let .service(key): .service(TableString(kind: .serviceKey, text: key.rawValue))
-        case let .name(name):
-            switch suffixes.registrableDomain(of: name, in: .icannAndPrivate) {
-            case let .domain(domain):
-                switch suffixes.publicSuffix(beneath: domain) {
-                case .absent: .registrableDomain(TableString(name: domain))
-                case .present, .notKnown: .host(TableString(name: name))
-                }
-            case .none, .notKnown: .host(TableString(name: name))
-            }
-        case let .address(address): .address(PolicyAddress(address))
-        }
     }
 }
