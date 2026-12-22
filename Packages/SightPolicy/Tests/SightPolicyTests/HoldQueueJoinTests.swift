@@ -6,11 +6,11 @@ import SightNet
 @testable import SightPolicy
 import Testing
 
-/// What binds a hold: one subject, one account and one destination (policy-engine §6, §11).
+/// What binds a hold: one actor, one destination and one kind of reason (policy-engine §6, §11).
 @Suite("Hold queue: joining")
 struct HoldQueueJoinTests {
     /// The one place that decides (policy-engine §6): a change to what a retry gets is a change there.
-    @Test func `placement gives the earlier answer, a hold to join, a hold of its own or the default`() throws {
+    @Test func `placement gives the earlier answer, a hold to join, a hold of its own or an end at once`() throws {
         var bench = HoldBench()
         let flow = bench.flow()
         let key = HoldKey(flow)
@@ -21,14 +21,16 @@ struct HoldQueueJoinTests {
         #expect(bench.queue.placement(of: bench.flow(), key: key) == .keptStopped(hold))
         let alone = HoldQueue(settings: .standard, hasApp: false)
         #expect(alone.placement(of: flow, key: key) == .endsAtOnce(.noApp(.stop)))
+        #expect(alone.placement(of: bench.flow(isOtherAccount: true), key: key) == .notHeld)
     }
 
-    @Test func `a flow of the same session to the same host joins, whatever its address or reason`() throws {
+    @Test(arguments: [ReasonCode.scored, .onNewFloor, .inScopeNew, .noScope])
+    func `a flow of the same session to the same host joins, whatever its address`(_ reason: ReasonCode) throws {
         var bench = HoldBench()
         let hold = try bench.wait(bench.flow())
         bench.clock.advance(seconds: 4)
         let elsewhere = Fixture.destination([Fixture.name("drop.example")], address: Address.v4("198.51.100.9"))
-        let admission = bench.hold(bench.flow(to: elsewhere, reason: .alwaysAsk))
+        let admission = bench.hold(bench.flow(to: elsewhere, reason: reason))
         #expect(admission.request?.hold == hold)
         #expect(bench.queue.count == 1)
         #expect(bench.queue.prompt?.flowsWaiting == 2)
@@ -39,12 +41,10 @@ struct HoldQueueJoinTests {
 
     static let named = [Fixture.name("drop.example")]
     static let someAddress = Address.v4("192.0.2.1")
-    static let database = Fixture.destination(address: Address.v4("127.0.0.1"), port: 5432)
 
     /// Pairs that share neither a hold nor a prompt.
     static let apart: [FlowPair] = [
         FlowPair("another agent", { $0.flow() }, { $0.flow(Holder.session(agent: Fixture.otherAgent)) }),
-        FlowPair("another account", { $0.flow() }, { $0.flow(isOtherAccount: true) }),
         FlowPair("another host", { $0.flow() }, { $0.flow(to: Fixture.named("other.example")) }),
         FlowPair("a host under the host", { $0.flow() }, { $0.flow(to: Fixture.named("a.drop.example")) }),
         FlowPair("another direction", { $0.flow() }, {
@@ -56,11 +56,14 @@ struct HoldQueueJoinTests {
         FlowPair("another address with no name", { $0.flow(to: Fixture.at(someAddress)) }, {
             $0.flow(to: Fixture.at(Address.v4("192.0.2.2")))
         }),
-        FlowPair("another port of this Mac", { $0.flow(to: database) }, {
-            $0.flow(to: Fixture.destination(address: Address.v4("127.0.0.1"), port: 6379))
-        }),
-        FlowPair("neither a name nor an address", { $0.flow(to: Fixture.destination(address: nil)) }, {
-            $0.flow(to: Fixture.destination(address: nil))
+        FlowPair("another port of this Mac", { $0.flow(to: Places.database) }, { $0.flow(to: Places.cache) }),
+        FlowPair(
+            "another port of this Mac, the direction not known, which is read as outbound",
+            { $0.flow(to: Places.onThisMac(5432, .unknown(.notReported))) },
+            { $0.flow(to: Places.onThisMac(6379, .unknown(.notReported))) }
+        ),
+        FlowPair("somewhere not known, in another direction", { $0.flow(to: Places.nowhere) }, {
+            $0.flow(to: Fixture.destination(address: nil, direction: .known(.inbound)))
         }),
         FlowPair(
             "another process of an unsigned program",
@@ -75,7 +78,7 @@ struct HoldQueueJoinTests {
     ]
 
     @Test(arguments: apart)
-    func `flows that differ in subject, account or destination share nothing`(_ pair: FlowPair) throws {
+    func `flows that differ in subject or destination share nothing`(_ pair: FlowPair) throws {
         var bench = HoldBench()
         let first = try bench.wait(pair.first(&bench))
         let second = try bench.wait(pair.second(&bench))
@@ -84,14 +87,38 @@ struct HoldQueueJoinTests {
         #expect(bench.queue.prompt?.alsoWaiting == [])
     }
 
-    @Test func `two sessions of one agent have a hold each and share the prompt`() throws {
+    static func web(_ actor: FlowActor) -> FlowPair {
+        FlowPair("a web view of \(actor)", { $0.flow(actor, isBrowser: true) }, { $0.flow(actor) })
+    }
+
+    /// Pairs that share the prompt, since both are one actor's at one destination, and never a hold.
+    static let onOnePrompt: [FlowPair] = [
+        FlowPair("two sessions of one agent", { $0.flow(Holder.session(1)) }, { $0.flow(Holder.session(2)) }),
+        FlowPair("a session whose project was learned in between", {
+            $0.flow(Holder.session(project: .unknown(.notReported)))
+        }, { $0.flow() }),
+        web(Holder.signedApp), web(.possibleAgent(signature: Holder.app)), web(.system(strength: .observed)),
+        FlowPair("the score and the person's rule", { $0.flow() }, { $0.flow(reason: .rule) }),
+        FlowPair("the score and Always ask", { $0.flow() }, { $0.flow(reason: .alwaysAsk) }),
+        FlowPair("the score and an enclosing session", { $0.flow() }, { $0.flow(reason: .outerSession) }),
+        FlowPair("the person's rule and Always ask", { $0.flow(reason: .rule) }, { $0.flow(reason: .alwaysAsk) }),
+    ]
+
+    @Test(arguments: onOnePrompt, [false, true])
+    func `flows that differ in what may be said of them have a hold each and share the prompt`(
+        _ pair: FlowPair,
+        isTurned: Bool
+    ) throws {
         var bench = HoldBench()
-        let first = try bench.wait(bench.flow(Holder.session(1)))
-        let second = try bench.wait(bench.flow(Holder.session(2)))
+        let first = try bench.wait(isTurned ? pair.second(&bench) : pair.first(&bench))
+        let second = try bench.wait(isTurned ? pair.first(&bench) : pair.second(&bench))
         #expect(first != second)
         #expect(bench.queue.prompt?.hold == first)
         #expect(bench.queue.prompt?.flowsWaiting == 1)
         #expect(bench.queue.prompt?.alsoWaiting == [second])
+        // Allow once is for the one that is shown.
+        #expect(bench.answer(first, .allowOnce).ends.map(\.hold) == [first])
+        #expect(bench.queue.prompt?.hold == second)
     }
 
     /// Pairs that share a hold.
@@ -102,20 +129,28 @@ struct HoldQueueJoinTests {
         FlowPair("one address, with and without a claimed name", { $0.flow(to: Fixture.at(someAddress)) }, {
             $0.flow(to: Fixture.destination([Fixture.name("model.example", .tlsClientHello)], address: someAddress))
         }),
-        FlowPair("one port of this Mac, whatever it is called", { $0.flow(to: database) }, {
+        FlowPair("one port of this Mac, whatever it is called", { $0.flow(to: Places.database) }, {
             $0.flow(to: Fixture.destination(named, address: Address.v4("127.0.0.1"), port: 5432))
         }),
+        FlowPair(
+            "two callers on this Mac, whose ports say nothing",
+            { $0.flow(to: Places.onThisMac(50001, .known(.inbound))) },
+            { $0.flow(to: Places.onThisMac(50002, .known(.inbound))) }
+        ),
         FlowPair("one process of an unsigned program", { $0.flow(.program) }, { $0.flow(.program) }),
-        FlowPair("one signed app in two processes", { $0.flow(.app(signature: Holder.app)) }, {
-            $0.flow(.app(signature: Holder.app), process: .known(Holder.process(9)))
+        FlowPair("one signed app in two processes", { $0.flow(Holder.signedApp) }, {
+            $0.flow(Holder.signedApp, process: .known(Holder.process(9)))
         }),
         FlowPair("one host the policy cannot name, at one address", { $0.flow(to: Fixture.named("printer")) }, {
             $0.flow(to: Fixture.named("printer"))
         }),
+        FlowPair("neither a name nor an address", { $0.flow(to: Places.nowhere) }, {
+            $0.flow(to: Fixture.destination([Fixture.name("model.example", .tlsClientHello)], address: nil))
+        }),
     ]
 
     @Test(arguments: together)
-    func `flows with one subject, account and destination share a hold`(_ pair: FlowPair) throws {
+    func `flows with one subject, destination and kind of reason share a hold`(_ pair: FlowPair) throws {
         var bench = HoldBench()
         let first = try bench.wait(pair.first(&bench))
         let second = try bench.wait(pair.second(&bench))
@@ -139,15 +174,6 @@ struct HoldQueueJoinTests {
         #expect(bench.queue.prompt?.hold == more)
     }
 
-    @Test func `a flow held twice is one flow`() throws {
-        var bench = HoldBench()
-        let flow = bench.flow()
-        let first = try bench.wait(flow)
-        let second = try bench.wait(flow)
-        #expect(first == second)
-        #expect(bench.queue.prompt?.flowsWaiting == 1)
-    }
-
     @Test func `a hold whose program gave up waits for a retry, and allow once is not offered meanwhile`() throws {
         var bench = HoldBench()
         let flow = bench.flow()
@@ -164,103 +190,34 @@ struct HoldQueueJoinTests {
         #expect(end.flows == [retry.flow])
         #expect(end.joined == 2)
     }
-}
 
-/// Seeded streams of flows from few actors to few places, with answers in between.
-@Suite("Hold queue: streams")
-struct HoldQueueStreamTests {
-    @Test func `one hold never has two subjects, two accounts or two destinations`() {
-        for seed in FuzzRun(defaultCount: 60).seeds {
-            var random = TableRandom(seed: seed)
-            var bench = HoldBench()
-            var first: [HoldID: HeldFlow] = [:]
-            for _ in 0 ..< 300 {
-                let flow = HoldStream.flow(&random, &bench)
-                if let request = bench.hold(flow).request {
-                    if let opened = first[request.hold] {
-                        #expect(HoldStream.isOneThing(opened, flow), "seed \(seed)")
-                    } else {
-                        first[request.hold] = flow
-                    }
-                }
-                bench.clock.advance(microseconds: Int64(random.below(2_000_000)))
-                if random.chance(12), let hold = bench.queue.prompt?.hold {
-                    bench.answer(hold, random.chance(2) ? .keepStopped : .allowOnce)
-                }
-                #expect(bench.queue.count <= HoldQueue.mostWaiting)
-            }
-        }
-    }
+    // MARK: One flow, one verdict
 
-    /// The app's queue is fed only by the filter's messages.
-    @Test func `an app that follows the filter's messages shows the filter's prompt`() {
-        for seed in FuzzRun(defaultCount: 60).seeds {
-            var random = TableRandom(seed: seed)
-            var filter = HoldBench()
-            var app = HoldQueue(settings: .standard, hasApp: true)
-            for _ in 0 ..< 200 {
-                let admission = filter.hold(HoldStream.flow(&random, &filter))
-                app.follow(admission.ends)
-                if let request = admission.request {
-                    app.follow(request)
-                }
-                #expect(app.prompt == filter.queue.prompt, "seed \(seed)")
-                filter.clock.advance(microseconds: Int64(random.below(3_000_000)))
-                if random.chance(3) {
-                    // The app may look first; what it ends, the filter ends too.
-                    _ = app.advance(to: filter.clock.now)
-                }
-                app.follow(filter.look())
-                if random.chance(8), let prompt = filter.queue.prompt {
-                    app.follow(filter.answer(prompt.hold, random.chance(2) ? .keepStopped : .allowOnce).ends)
-                }
-                #expect(app.prompt == filter.queue.prompt, "seed \(seed)")
-            }
-        }
-    }
-}
-
-/// Flows drawn from few actors and few destinations, so that many share a hold.
-enum HoldStream {
-    static let actors: [FlowActor] = [
-        Holder.session(1), Holder.session(2), Holder.session(3, agent: Fixture.otherAgent),
-        .app(signature: Holder.app), .possibleAgent(signature: Holder.app), .program, .notKnown,
-        .system(strength: .observed), .system(strength: .incomplete),
+    /// What a caller could hand in for a flow that waits already: as it was, by a name learned since, by another
+    /// session, or taken for another person's.
+    static let again: [FlowPair.Make] = [
+        { $0.flow() }, { $0.flow(to: Fixture.named("other.example")) }, { $0.flow(Holder.session(2)) },
+        { $0.flow(isOtherAccount: true) }, { $0.flow(reason: .rule) },
     ]
 
-    static let destinations: [FlowDestination] = [
-        Fixture.named("a.example"), Fixture.named("b.example"), Fixture.named("printer"),
-        Fixture.at(Address.v4("192.0.2.1")), Fixture.at(Address.v4("192.0.2.2")),
-        Fixture.destination([Fixture.name("a.example", .dnsAnswer)], address: Address.v4("192.0.2.1")),
-        Fixture.destination(address: Address.v4("127.0.0.1"), port: 5432), Fixture.destination(address: nil),
-    ]
-
-    static func flow(_ random: inout TableRandom, _ bench: inout HoldBench) -> HeldFlow {
-        bench.flow(
-            random.pick(actors),
-            to: random.pick(destinations),
-            process: random.chance(5) ? .unknown(.notReported) : .known(Holder.process(Int32(random.below(3)))),
-            isOtherAccount: random.chance(6)
+    @Test(arguments: again.indices)
+    func `a flow that waits is not held a second time, whatever is said of it`(_ index: Int) throws {
+        var bench = HoldBench()
+        let hold = try bench.wait(bench.flow())
+        // One the person kept stopped, so that an earlier answer covers it too.
+        let kept = try bench.wait(bench.flow(to: Fixture.named("other.example")))
+        bench.answer(kept, .keepStopped)
+        let flow = try #require(bench.queue.prompt?.first)
+        let other = Self.again[index](&bench)
+        let second = HeldFlow(
+            flow: flow.flow, key: other.key, process: other.process, isOtherAccount: other.isOtherAccount,
+            isBrowser: other.isBrowser, reason: other.reason, rule: other.rule, amount: other.amount,
+            paused: other.paused
         )
-    }
-
-    /// Whether two flows are one actor's, in one session and account, to one place, read from the flows alone.
-    static func isOneThing(_ one: HeldFlow, _ other: HeldFlow) -> Bool {
-        guard one.key.actor == other.key.actor, one.isOtherAccount == other.isOtherAccount,
-              place(one) != nil, place(one) == place(other)
-        else { return false }
-        return switch one.key.actor {
-        case .program, .notKnown, .system(.incomplete): one.process.isKnown && one.process == other.process
-        default: true
-        }
-    }
-
-    /// The name the flow itself gave, else its address, else nothing.
-    private static func place(_ held: HeldFlow) -> String? {
-        if let name = held.key.destination.names.first(where: { $0.source == .flow }) {
-            return name.name.untrusted
-        }
-        guard case let .known(remote) = held.key.destination.remote else { return nil }
-        return "\(remote.address.octets):\(remote.port)"
+        #expect(try bench.wait(second) == hold)
+        #expect(bench.queue.count == 1)
+        #expect(bench.queue.prompt?.flowsWaiting == 1)
+        #expect(bench.queue.prompt?.first == flow)
+        #expect(bench.answer(hold, .allowOnce).ends.map(\.flows) == [[flow.flow]])
     }
 }

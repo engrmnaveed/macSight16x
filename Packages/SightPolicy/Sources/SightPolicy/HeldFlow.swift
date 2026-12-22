@@ -20,7 +20,12 @@ public struct HeldFlow: Sendable, Equatable, Codable {
     /// The process that opened it. It tells apart programs that nothing else names.
     public let process: Observed<ProcessKey>
 
-    /// Whether the program runs as another account on this Mac. False when that cannot be told.
+    /// Whether the flow is another person's on this Mac: their login's, and in no session of anybody else's. Such a
+    /// flow is never held, asked about or recorded here (`docs/decisions.md` #62 a).
+    ///
+    /// It is not "runs as another user": root and the accounts that belong to macOS are no person's, and what `sudo`
+    /// starts inside the person's own session is the person's. False wherever any of it is not known. One rule tells
+    /// it, where a flow's key is made (M3-02); the holds only read it.
     public let isOtherAccount: Bool
 
     /// Whether the program is a browser, by the app's list of browsers.
@@ -64,5 +69,21 @@ public struct HeldFlow: Sendable, Equatable, Codable {
     /// What an answer to the hold can change in the policy.
     var reach: HoldReach {
         HoldReach(actor: key.actor, destination: key.destination, reason: reason)
+    }
+
+    /// Whether where it goes may be stored. Never for a browser, unless it runs inside an agent's or a bot's session,
+    /// whose activity it then is; and never for another person's program.
+    var keepsPlace: Bool {
+        guard !isOtherAccount else { return false }
+        if case .session = key.actor {
+            return true
+        }
+        return !isBrowser
+    }
+
+    /// The port it reaches, or `nil` if that is not known. The far port of an inbound flow says nothing of what it
+    /// reached.
+    var port: UInt16? {
+        key.destination.direction == .known(.inbound) ? nil : key.destination.port
     }
 }

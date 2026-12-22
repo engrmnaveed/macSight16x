@@ -13,7 +13,8 @@ public enum PolicyChange: Sendable, Hashable, Codable {
 /// One entry added to one list of an actor's scope for a project.
 ///
 /// When the actor has no scope of its own for the project, it gets one: a copy of the scope in effect there, with the
-/// entry added, so that nothing else changes for that project and nothing at all for any other.
+/// entry added, so that nothing else changes for that project and nothing at all for any other. From then on the
+/// project has its own scope, which does not follow later changes to the actor's default one.
 public struct ScopeAddition: Sendable, Hashable, Codable {
     /// The actor whose scope it is.
     public let owner: ActorRef
@@ -31,7 +32,8 @@ public struct ScopeAddition: Sendable, Hashable, Codable {
     public let newScope: ScopeID
 
     /// The preset an actor with no scope at all starts on: the registry's for an agent or bot, else Custom, under
-    /// which the score decides as it does with no scope.
+    /// which the score decides. For an agent that is as before. An app or macOS with no scope passes, so its first
+    /// scope is what has it scored from then on.
     public let startingFrom: PresetKey
 
     /// Makes an addition.
@@ -54,7 +56,8 @@ public struct ScopeAddition: Sendable, Hashable, Codable {
 
 public extension Policy {
     /// The policy with a change made, and its generation raised if that changed anything. A grant or an entry that is
-    /// there already is not added again.
+    /// there already is not added again. A grant that is added takes the place of those that had run out when it was
+    /// issued, so that they do not pile up.
     ///
     /// This policy stays as it is, so the caller still has it if the changed one is refused where it is checked before
     /// it is saved. Only a policy that was saved is sent to the filter, and only then is the hold answered.
@@ -72,6 +75,7 @@ public extension Policy {
 
     private mutating func add(_ grant: Grant) -> Bool {
         guard !grants.contains(grant) else { return false }
+        grants.removeAll { $0.expires <= grant.issued }
         grants.append(grant)
         return true
     }

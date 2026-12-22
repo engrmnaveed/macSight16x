@@ -87,17 +87,39 @@ struct HoldQueueAnswerTests {
         #expect(bench.answer(named, .addToScope).ends.map(\.ending) == [.addedToScope])
     }
 
-    @Test func `an answer names this Mac by address and port, and a host the policy cannot name by address`() throws {
+    @Test func `add to scope names this Mac by address and port, whatever the host is called`() throws {
         var bench = HoldBench()
         let loopback = Address.v4("127.0.0.1")
         let named = Fixture.destination([Fixture.name("db.example")], address: loopback, port: 5432)
         bench.hold(bench.flow(to: named))
-        #expect(try bench.grant().destination == .address(loopback))
         #expect(try bench.addition().entry == ScopeEntry(.address(loopback), ports: PortRange(5432)))
+    }
 
-        var printer = HoldBench()
-        printer.hold(printer.flow(to: Fixture.named("printer")))
-        #expect(try printer.grant().destination == .address(Fixture.documentationAddress))
+    /// A choice for the score is no choice for what the person's rule or Always ask holds, on the same prompt.
+    @Test(arguments: [HoldResolution.Answer.allowOnce, .addToScope], [ReasonCode.rule, .alwaysAsk, .outerSession])
+    func `a flow held for another kind of reason waits on where the answer is not for it`(
+        _ answer: HoldResolution.Answer,
+        other: ReasonCode
+    ) throws {
+        var bench = HoldBench()
+        let named = try bench.wait(bench.flow(to: Places.host("drop.example", port: 443)))
+        let ssh = try bench.wait(bench.flow(to: Places.host("drop.example", port: 22), reason: other))
+        #expect(bench.answer(named, answer).ends.map(\.hold) == [named])
+        #expect(bench.queue.prompt?.hold == ssh)
+        #expect(bench.queue.prompt?.first.reason == other)
+        #expect(bench.queue.prompt?.ports == [22])
+    }
+
+    /// A live grant answers every hold, so it answers these too.
+    @Test func `allow for this session ends that session's holds for the destination, whatever held them`() throws {
+        var bench = HoldBench()
+        let holds = try [ReasonCode.scored, .rule, .alwaysAsk, .outerSession].map {
+            try bench.wait(bench.flow(reason: $0))
+        }
+        #expect(Set(holds).count == 4)
+        let reply = try bench.answer(holds[0], .allowForSession(bench.grant()))
+        #expect(reply.ends.map(\.hold) == holds)
+        #expect(bench.queue.prompt == nil)
     }
 
     @Test func `a claimed name is never what an answer covers`() throws {
@@ -132,6 +154,29 @@ struct HoldQueueAnswerTests {
             byAgent: true,
             byAll: true
         ),
+        // It may be inside the paused agent's session, which is the stricter reading.
+        Paused(
+            actor: Holder.session(
+                4,
+                agent: Fixture.otherAgent,
+                inside: SessionChain(sessions: [], leftOut: 0, isComplete: false)
+            ),
+            byAgent: true,
+            byAll: true
+        ),
+        Paused(
+            actor: Holder.session(
+                5,
+                agent: Fixture.otherAgent,
+                inside: SessionChain(
+                    sessions: [Holder.root(8, agent: Fixture.otherAgent)],
+                    leftOut: 1,
+                    isComplete: true
+                )
+            ),
+            byAgent: true,
+            byAll: true
+        ),
         Paused(actor: .app(signature: Holder.app), byApp: true),
         Paused(actor: .possibleAgent(signature: Holder.app), byApp: true),
         Paused(actor: .system(strength: .incomplete)),
@@ -150,6 +195,6 @@ struct HoldQueueAnswerTests {
         #expect(paused(Fixture.agentActor) == zip(holds, Self.holders).filter(\.1.byAgent).map(\.0))
         #expect(paused(nil) == zip(holds, Self.holders).filter(\.1.byAll).map(\.0))
         #expect(paused(.app(signature: Holder.app)) == zip(holds, Self.holders).filter(\.1.byApp).map(\.0))
-        #expect(paused(.system) == [holds[5]])
+        #expect(paused(.system) == [holds[7]])
     }
 }

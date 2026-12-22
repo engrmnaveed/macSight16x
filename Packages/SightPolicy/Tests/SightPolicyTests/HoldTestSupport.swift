@@ -33,9 +33,37 @@ struct ManualClock {
     }
 }
 
+/// Where a held flow goes, for tables.
+enum Places {
+    /// Two services on this Mac.
+    static let database = onThisMac(5432)
+    static let cache = onThisMac(6379)
+
+    /// A host by a bound name the policy cannot hold.
+    static let unheld = Fixture.named("cdn_1.shared.example")
+
+    /// Neither a name nor an address.
+    static let nowhere = Fixture.destination(address: nil)
+
+    static func onThisMac(_ port: UInt16, _ direction: Observed<Direction> = .known(.outbound)) -> FlowDestination {
+        Fixture.destination(address: Address.v4("127.0.0.1"), port: port, direction: direction)
+    }
+
+    /// A host by its bound name, at a port.
+    static func host(_ name: String, port: UInt16) -> FlowDestination {
+        Fixture.destination([Fixture.name(name)], port: port)
+    }
+}
+
 /// Who a held flow is from, for tables.
 enum Holder {
     static let app = try! AppSignature(team: "EXAMPLETM1", signingIdentifier: "com.example.app")
+    static let signedApp = FlowActor.app(signature: app)
+
+    /// An app told apart from others by its number.
+    static func otherApp(_ number: Int) -> FlowActor {
+        try! .app(signature: AppSignature(team: "EXAMPLETM1", signingIdentifier: "com.example.app\(number)"))
+    }
 
     /// A session of an agent, told apart by its pid.
     static func session(
@@ -112,20 +140,36 @@ struct HoldBench {
         queue.resolve(HoldResolution(hold: hold, answer: answer), at: clock.now)
     }
 
+    /// Answers the shown prompt with one of its choices, with the grant it gives if the choice needs one.
+    mutating func choose(_ choice: HoldChoice) throws -> HoldReply {
+        let hold = try #require(queue.prompt?.hold)
+        return switch choice {
+        case .keepStopped: answer(hold, .keepStopped)
+        case .allowOnce: answer(hold, .allowOnce)
+        case .allowForSession: try answer(hold, .allowForSession(grant()))
+        case .addToScope: answer(hold, .addToScope)
+        }
+    }
+
+    /// Whether a flow like this one would be stopped by an earlier answer if it were held again.
+    func isKeptStopped(_ held: HeldFlow) -> Bool {
+        if case .keptStopped = queue.placement(of: held, key: HoldKey(held)) {
+            true
+        } else {
+            false
+        }
+    }
+
     @discardableResult
     mutating func look() -> [HoldEnd] {
         queue.advance(to: clock.now)
     }
 
     /// The change the shown prompt's choice makes now.
-    func change(_ choice: HoldChoice, startingFrom preset: PresetKey = .codingAgent) -> PolicyChange? {
-        queue.prompt?.change(
-            for: choice,
-            grant: GrantID(rawValue: Fixture.id(0x60001)),
-            at: clock.now.wall,
-            newScope: ScopeID(rawValue: Fixture.id(0x60002)),
-            startingFrom: preset
-        )
+    func change(_ choice: HoldChoice, in classes: DestinationClasses = .none) -> PolicyChange? {
+        queue.prompt?.change(for: choice, at: clock.now.wall, in: classes, startingFrom: .codingAgent) {
+            Fixture.id(0x60001)
+        }
     }
 
     /// The grant the shown prompt gives for the session.
@@ -137,8 +181,8 @@ struct HoldBench {
     }
 
     /// The scope entry the shown prompt adds.
-    func addition() throws -> ScopeAddition {
-        guard case let .addition(addition)? = change(.addToScope) else {
+    func addition(in classes: DestinationClasses = .none) throws -> ScopeAddition {
+        guard case let .addition(addition)? = change(.addToScope, in: classes) else {
             throw Missing()
         }
         return addition

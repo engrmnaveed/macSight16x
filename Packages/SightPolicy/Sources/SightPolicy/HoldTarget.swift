@@ -19,8 +19,9 @@ struct HoldTarget: Sendable, Hashable {
         case host(HostName, InternetAddress?)
         /// An address with no name bound to it.
         case address(InternetAddress)
-        /// Neither a name nor an address is known. Such a flow is alone: nothing says two of them go to one place.
-        case notKnown(ConnectionID)
+        /// Neither a name nor an address is known. All such flows of one program are one target, so that the person
+        /// is not asked about each.
+        case notKnown
     }
 
     /// Where the flow goes.
@@ -29,17 +30,12 @@ struct HoldTarget: Sendable, Hashable {
     /// Which side opened it.
     let direction: Observed<Direction>
 
-    /// Reads the target of a flow.
-    init(_ destination: FlowDestination, flow: ConnectionID) {
-        self = HoldTarget(destination) ?? HoldTarget(place: .notKnown(flow), direction: destination.direction)
-    }
-
-    /// Reads the target of a destination, or `nil` if it has neither a bound name nor an address.
-    init?(_ destination: FlowDestination) {
+    /// Reads the target of a destination.
+    init(_ destination: FlowDestination) {
+        direction = destination.direction
         let address = destination.address
         // A flow whose direction is not known is read as outbound, which counts more addresses as this Mac.
         let side: Direction = destination.direction == .known(.inbound) ? .inbound : .outbound
-        let place: Place
         if let address, AddressRange.thisMac(side).contains(where: { $0.contains(address) }) {
             place = .thisMac(address.internetAddress, port: side == .outbound ? destination.port : nil)
         } else if let host = destination.boundNames.first {
@@ -51,39 +47,58 @@ struct HoldTarget: Sendable, Hashable {
         } else if let address {
             place = .address(address.internetAddress)
         } else {
-            return nil
+            place = .notKnown
         }
-        self.init(place: place, direction: destination.direction)
     }
 
-    private init(place: Place, direction: Observed<Direction>) {
-        self.place = place
-        self.direction = direction
-    }
-
-    /// The destination a grant for it names, or `nil` if a grant cannot cover it: a grant lets through outbound flows
-    /// only. A grant names no port, so one for this Mac covers every port at that address.
+    /// The destination a grant for it names, or `nil` if a grant cannot cover it and nothing wider. A grant lets
+    /// through outbound flows only. It names no port, so one for this Mac would cover every port at that address; and
+    /// one for a host the policy cannot name would cover every other host at that host's address.
     var grantDestination: Grant.Destination? {
         guard direction == .known(.outbound) else { return nil }
         return switch place {
         case let .domain(name): .host(name)
-        case let .thisMac(address, _), let .address(address), let .host(_, address?): .address(address)
-        case .host(_, nil), .notKnown: nil
+        case let .address(address): .address(address)
+        case .thisMac, .host, .notKnown: nil
         }
     }
 
-    /// The scope entry that names it, or `nil` if an entry cannot. On this Mac the entry covers the one port reached.
+    /// The scope entry that names it, or `nil` if an entry cannot name it and nothing wider. On this Mac the entry
+    /// covers the one port reached.
     var entry: ScopeEntry? {
         guard case let .known(direction) = direction else { return nil }
-        switch place {
-        case let .domain(name):
-            return ScopeEntry(.host(name), direction: direction)
+        return switch place {
+        case let .domain(name): ScopeEntry(.host(name), direction: direction)
         case let .thisMac(address, port):
-            return ScopeEntry(.address(address), ports: port.map { PortRange($0) }, direction: direction)
-        case let .address(address), let .host(_, address?):
-            return ScopeEntry(.address(address), direction: direction)
-        case .host(_, nil), .notKnown:
-            return nil
+            ScopeEntry(.address(address), ports: port.map { PortRange($0) }, direction: direction)
+        case let .address(address): ScopeEntry(.address(address), direction: direction)
+        case .host, .notKnown: nil
+        }
+    }
+
+    /// The scope entry an answer adds: for the service the control names, where there is one (`service(in:)`), else
+    /// for the one destination.
+    func entry(in classes: DestinationClasses) -> ScopeEntry? {
+        guard let entry, let service = service(in: classes) else { return entry }
+        return ScopeEntry(.service(service), direction: entry.direction)
+    }
+
+    /// The service the host is on, if an entry for that service covers the host: a domain of the service's own, by a
+    /// name bound to the address. Never one that many customers share, which an entry does not cover, so while the
+    /// suffix list is not known there is none and the host stands for itself.
+    func service(in classes: DestinationClasses) -> ServiceKey? {
+        guard case let .domain(name) = place, let match = classes.match(name.host), !match.isShared else { return nil }
+        return match.service.key
+    }
+
+    /// The one destination, as the person reads it.
+    var answerTarget: AnswerTarget {
+        switch place {
+        case let .domain(name): .host(name.host, address: nil)
+        case let .host(name, address): .host(name, address: address)
+        case let .address(address): .address(address)
+        case let .thisMac(address, port): .thisMac(address, port: port)
+        case .notKnown: .notKnown
         }
     }
 }

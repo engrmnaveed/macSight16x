@@ -19,31 +19,39 @@ public struct KeptStop: Sendable, Hashable, Codable {
 
 /// What the person answered Keep stopped to, so that the program's retries are stopped and not asked about again.
 ///
-/// It only ever stops, and only what the person said to keep stopped: the same subject, account and target. It lives
-/// in the hold queue, never in the decision table, and is gone when the filter restarts. Two things end an entry: the
-/// person allowing that destination, and its horizon, which is the session's end or, for a program with no session, an
-/// hour from the answer. A pause, or the end of one, does not.
+/// It only ever stops, and only what the person said to keep stopped: the same subject and target. It lives in the hold
+/// queue, never in the decision table, and is gone when the filter restarts. Two things end an entry: the person
+/// allowing that destination, and its horizon, which is the session's end or, for a program with no session, an hour
+/// from the answer. A pause, or the end of one, does not.
 struct KeptStops: Sendable, Equatable {
     /// The most answers remembered. Past it the oldest is forgotten, so the person is asked about that one again.
     static let most = 256
 
-    /// How long an answer about a program with no session lasts, in microseconds: one hour, as the one-hour grant.
+    /// How long an answer about a program with no session lasts, in microseconds: one hour, as the one-hour grant. So
+    /// does one about what a session left running when it ended, whose end is past.
     static let withoutSession: Int64 = 60 * 60 * PolicyTime.microsecondsPerSecond
+
+    /// The most ended sessions known. An answer about what an older one left running lasts until it is the oldest of
+    /// `most`.
+    static let mostEnded = 64
 
     /// One answer.
     private struct Entry: Equatable {
         /// The hold answered.
         let hold: HoldID
-        /// What an allowing answer for it would name on the prompt and, where the record keeps less, in review.
-        let reaches: [HoldReach]
+        /// What an allowing answer for it would name.
+        let reach: HoldReach
         /// The steady reading it ends at, or `nil` for a session, whose end ends it.
         let until: Int64?
         /// Where it stands in the order the answers were given.
         let order: UInt64
     }
 
-    private var entries: [HoldKey: Entry] = [:]
+    private var entries: [RetryKey: Entry] = [:]
     private var given: UInt64 = 0
+
+    /// The sessions that ended last, the last one last.
+    private var ended: [SessionRoot] = []
 
     /// How many answers are remembered.
     var count: Int {
@@ -56,25 +64,25 @@ struct KeptStops: Sendable, Equatable {
     }
 
     /// The hold whose answer covers a flow with this key at a steady reading, or `nil` if none does.
-    func hold(for key: HoldKey, at steady: Int64) -> HoldID? {
+    func hold(for key: RetryKey, at steady: Int64) -> HoldID? {
         guard let entry = entries[key], Self.isLive(entry, at: steady) else { return nil }
         return entry.hold
     }
 
-    /// Remembers that a hold was kept stopped. A key no other flow could have is not remembered.
+    /// Remembers that a hold was kept stopped. A key no other flow could have is not remembered. Of two holds with one
+    /// key the later one stands, as it does on their review item.
     mutating func remember(_ waiting: WaitingHold, at moment: HoldMoment) {
-        guard waiting.key.canRepeat, entries[waiting.key] == nil else { return }
+        let key = waiting.key.retry
+        guard key.subject.canRepeat else { return }
+        entries[key] = nil
         if entries.count >= Self.most, let oldest = entries.min(by: { $0.value.order < $1.value.order }) {
             entries[oldest.key] = nil
         }
-        let hour = moment.steady.addingReportingOverflow(Self.withoutSession)
-        let until = hour.overflow ? Int64.max : hour.partialValue
         let reach = waiting.first.reach
-        let recorded = HoldRecord(waiting.first).reach.flatMap { $0 == reach ? nil : $0 }
-        entries[waiting.key] = Entry(
+        entries[key] = Entry(
             hold: waiting.id,
-            reaches: [reach] + (recorded.map { [$0] } ?? []),
-            until: reach.session == nil ? until : nil,
+            reach: reach,
+            until: hasEndToWaitFor(reach.session) ? nil : Self.hour(from: moment.steady),
             order: given
         )
         given &+= 1
@@ -86,10 +94,29 @@ struct KeptStops: Sendable, Equatable {
         entries = entries.filter { Self.isLive($0.value, at: steady) }
     }
 
-    /// Forgets the answers about flows that `test` accepts: those of a session that ended, or that the person now
-    /// allows.
+    /// Forgets the answers about flows that `test` accepts: those the person now allows.
     mutating func forget(where test: (HoldReach) -> Bool) {
-        entries = entries.filter { !$0.value.reaches.contains(where: test) }
+        entries = entries.filter { !test($0.value.reach) }
+    }
+
+    /// Forgets the answers about a session that ended.
+    mutating func sessionEnded(_ root: SessionRoot) {
+        forget { $0.session?.root == root }
+        ended.removeAll { $0 == root }
+        ended.append(root)
+        if ended.count > Self.mostEnded {
+            ended.removeFirst()
+        }
+    }
+
+    /// Whether an answer can last until a session ends: there is one, and it has not ended.
+    private func hasEndToWaitFor(_ session: FlowSession?) -> Bool {
+        session.map { !ended.contains($0.root) } ?? false
+    }
+
+    private static func hour(from steady: Int64) -> Int64 {
+        let hour = steady.addingReportingOverflow(withoutSession)
+        return hour.overflow ? .max : hour.partialValue
     }
 
     private static func isLive(_ entry: Entry, at steady: Int64) -> Bool {

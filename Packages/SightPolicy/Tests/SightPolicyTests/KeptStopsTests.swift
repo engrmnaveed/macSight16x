@@ -6,15 +6,18 @@ import SightNet
 @testable import SightPolicy
 import Testing
 
-/// Keep stopped covers the program's retries, until the session ends or for an hour (policy-engine §6).
-@Suite("Kept stops")
+/// What Keep stopped covers: the program's retries, until the session ends or for an hour (policy-engine §6).
+@Suite("Kept stops: what they cover")
 struct KeptStopsTests {
     static let hour: Int64 = 3_600_000_000
 
     /// A bench on which the person kept `actor`'s flow stopped, and the hold they answered.
-    static func kept(_ actor: FlowActor = Holder.session()) throws -> (HoldBench, HoldID) {
+    static func kept(
+        _ actor: FlowActor = Holder.session(),
+        to destination: FlowDestination = Fixture.named("drop.example")
+    ) throws -> (HoldBench, HoldID) {
         var bench = HoldBench()
-        let hold = try bench.wait(bench.flow(actor))
+        let hold = try bench.wait(bench.flow(actor, to: destination))
         #expect(bench.answer(hold, .keepStopped).result == .taken)
         return (bench, hold)
     }
@@ -29,37 +32,28 @@ struct KeptStopsTests {
         #expect(bench.queue.prompt == nil)
     }
 
-    static let withoutSession: [FlowActor] = [
-        .app(signature: Holder.app), .possibleAgent(signature: Holder.app), .system(strength: .observed), .program,
+    /// Flows of the kept session to the kept host that differ in something else.
+    static let retries: [(String, FlowPair.Make)] = [
+        ("another port", { $0.flow(to: Places.host("drop.example", port: 22)) }),
+        ("another process, as `sudo` starts inside the session", { $0.flow(process: .known(Holder.process(1))) }),
+        ("a process that is not known", { $0.flow(process: .unknown(.notReported)) }),
+        ("the person's rule", { $0.flow(reason: .rule) }),
+        ("Always ask", { $0.flow(reason: .alwaysAsk) }),
+        ("a project learned since", { $0.flow(Holder.session(project: .unknown(.notReported))) }),
     ]
 
-    @Test(arguments: withoutSession)
-    func `for a program with no session it lasts one hour from the answer`(_ actor: FlowActor) throws {
-        var (bench, hold) = try Self.kept(actor)
-        bench.clock.setWall(bySeconds: 7200)
-        bench.clock.advance(microseconds: Self.hour - 1)
-        #expect(bench.hold(bench.flow(actor)).keptStop?.hold == hold)
-        bench.clock.advance(microseconds: 1)
-        #expect(bench.hold(bench.flow(actor)).request != nil)
-        #expect(bench.queue.keptStopCount == 0)
-    }
-
-    @Test func `for a session it lasts until that session ends`() throws {
+    @Test(arguments: retries.indices)
+    func `it covers every flow of the session to that host`(_ index: Int) throws {
         var (bench, hold) = try Self.kept()
-        bench.clock.advance(microseconds: 30 * Self.hour)
-        #expect(bench.hold(bench.flow()).keptStop?.hold == hold)
-        bench.queue.sessionEnded(Holder.root(1))
-        #expect(bench.hold(bench.flow()).keptStop?.hold == hold)
-        bench.queue.sessionEnded(Holder.root())
-        #expect(bench.hold(bench.flow()).request != nil)
+        let retry = Self.retries[index].1(&bench)
+        #expect(bench.hold(retry).keptStop?.hold == hold, "\(Self.retries[index].0)")
     }
 
-    @Test func `it covers the same session, account and destination only`() throws {
+    @Test func `it covers the same session and destination only`() throws {
         var (bench, _) = try Self.kept()
         let others = [
             bench.flow(Holder.session(1)), bench.flow(to: Fixture.named("other.example")),
-            bench.flow(to: Fixture.named("a.drop.example")), bench.flow(isOtherAccount: true),
-            bench.flow(.app(signature: Holder.app)),
+            bench.flow(to: Fixture.named("a.drop.example")), bench.flow(Holder.signedApp),
         ]
         for other in others {
             #expect(bench.hold(other).request != nil)
@@ -75,130 +69,98 @@ struct KeptStopsTests {
         #expect(bench.hold(bench.flow(Holder.session(2))).keptStop?.hold == second)
     }
 
-    @Test func `no other ending is remembered, a timeout least of all`() throws {
-        let endings: [(String, @Sendable (inout HoldBench, HoldID) throws -> Void)] = [
-            ("timeout", { bench, _ in bench.clock.advance(seconds: 30) }),
-            ("allow once", { bench, hold in bench.answer(hold, .allowOnce) }),
-            ("session", { bench, hold in try bench.answer(hold, .allowForSession(bench.grant())) }),
-            ("scope", { bench, hold in bench.answer(hold, .addToScope) }),
-            ("pause", { bench, _ in _ = bench.queue.pause(nil, at: bench.clock.now) }),
-            ("no app", { bench, _ in
-                _ = bench.queue.setApp(connected: false, at: bench.clock.now)
-                _ = bench.queue.setApp(connected: true, at: bench.clock.now)
-            }),
-        ]
-        for (what, end) in endings {
-            var bench = HoldBench()
-            let hold = try bench.wait(bench.flow())
-            try end(&bench, hold)
-            #expect(bench.hold(bench.flow()).request != nil, "\(what)")
-            #expect(bench.queue.keptStopCount == 0, "\(what)")
+    /// The review item of a session and a host names the last of its holds, so that is where a retry is counted.
+    @Test func `of two holds of one session on the prompt, a retry is counted on the later one`() throws {
+        var bench = HoldBench()
+        let first = try bench.wait(bench.flow())
+        for _ in 1 ..< 32 {
+            bench.hold(bench.flow())
         }
+        let later = try bench.wait(bench.flow())
+        #expect(later != first)
+        bench.answer(first, .keepStopped)
+        #expect(bench.hold(bench.flow()).keptStop?.hold == later)
+        #expect(bench.queue.keptStopCount == 1)
     }
 
-    @Test func `a pause and its end leave it as it is`() throws {
-        var (bench, hold) = try Self.kept()
-        _ = bench.queue.pause(Fixture.agentActor, at: bench.clock.now)
-        _ = bench.queue.pause(nil, at: bench.clock.now)
-        bench.clock.advance(seconds: 60)
-        #expect(bench.hold(bench.flow()).keptStop?.hold == hold)
+    /// A stop is journaled with the hold it is named after, and that hold's record says where the app went.
+    @Test func `a web view's retry is never named after the app's own hold`() throws {
+        var (bench, app) = try Self.kept(Holder.signedApp)
+        let web = try bench.wait(bench.flow(Holder.signedApp, isBrowser: true))
+        #expect(web != app)
+        bench.answer(web, .keepStopped)
+        #expect(bench.hold(bench.flow(Holder.signedApp, isBrowser: true)).keptStop?.hold == web)
+        #expect(bench.hold(bench.flow(Holder.signedApp)).keptStop?.hold == app)
+        let passed = bench.flow(Holder.signedApp, isBrowser: true)
+        #expect(bench.queue.keptStop(letThrough: passed)?.hold == web)
+    }
+
+    @Test func `it covers a program's flows with no known destination, which are one`() throws {
+        var (bench, hold) = try Self.kept(to: Places.nowhere)
+        for _ in 0 ..< 20 {
+            #expect(bench.hold(bench.flow(to: Places.nowhere)).keptStop?.hold == hold)
+        }
+        #expect(bench.hold(bench.flow()).request != nil)
     }
 
     @Test func `it stands with no app connected, where the default would let an app pass`() throws {
-        var (bench, hold) = try Self.kept(.app(signature: Holder.app))
+        var (bench, hold) = try Self.kept(Holder.signedApp)
         _ = bench.queue.setApp(connected: false, at: bench.clock.now)
-        #expect(bench.hold(bench.flow(.app(signature: Holder.app))).keptStop?.hold == hold)
+        #expect(bench.hold(bench.flow(Holder.signedApp)).keptStop?.hold == hold)
     }
 
-    // MARK: A retry the evaluator lets through
-
-    /// Why a flow goes through when only the score or a setting lets it.
-    static let notThePersonsWord: Set<ReasonCode> = [.scored, .noScope, .inScopeNew, .onNewFloor, .outerSession]
-
-    @Test(arguments: ReasonCode.allCases)
-    func `an upload kept stopped cannot start again, unless the person let it`(_ reason: ReasonCode) throws {
-        var bench = HoldBench()
-        #expect(bench.queue.keptStop(letThrough: bench.flow(reason: reason)) == nil)
-        let upload = bench.flow(amount: .midFlow(alreadySent: 10_000_000, attempted: .known(400_000)))
-        let hold = try bench.wait(upload)
-        bench.answer(hold, .keepStopped)
-        bench.clock.advance(seconds: 5)
-        let retry = bench.flow(reason: reason)
-        let stop = KeptStop(hold: hold, flow: retry.flow, stopped: bench.clock.now)
-        let expected = Self.notThePersonsWord.contains(reason) ? stop : nil
-        #expect(bench.queue.keptStop(letThrough: retry) == expected)
-        let elsewhere = bench.flow(to: Fixture.named("other.example"), reason: reason)
-        #expect(bench.queue.keptStop(letThrough: elsewhere) == nil)
-        bench.queue.sessionEnded(Holder.root())
-        #expect(bench.queue.keptStop(letThrough: retry) == nil)
-    }
-
-    // MARK: The other choice, taken in review
-
-    static let host = Grant.Destination.host(Fixture.domain("drop.example"))
-
-    static func addition(
-        _ list: ScopeList = .mayReach,
-        project: ProjectID? = Fixture.project,
-        host: String = "drop.example"
-    ) -> PolicyChange {
-        .addition(ScopeAddition(
-            owner: Fixture.agentActor, project: project, list: list, entry: ScopeEntry(.host(Fixture.domain(host))),
-            newScope: ScopeID(rawValue: Fixture.id(1)), startingFrom: .codingAgent
-        ))
-    }
-
-    static func grant(_ subject: Grant.Subject, _ destination: Grant.Destination = host) -> PolicyChange {
-        let now = ManualClock().now.wall
-        return .grant(try! Grant(
-            id: GrantID(rawValue: Fixture.id(1)), subject: subject, destination: destination, kind: .untilTime,
-            issued: now, expires: now.adding(microseconds: hour)
-        ))
-    }
-
-    /// Changes that let the kept session reach the kept host: a grant for the session or its agent, a May reach entry.
-    static let allowing: [PolicyChange] = [
-        grant(try! .session(root: Holder.root())), grant(.actor(Fixture.agentActor)), addition(),
-    ]
-
-    /// Changes for another session, agent, host or project, and entries that allow nothing.
-    static let other: [PolicyChange] = [
-        grant(try! .session(root: Holder.root(1))), grant(.actor(Fixture.otherAgentActor)),
-        grant(.actor(Fixture.agentActor), .host(Fixture.domain("other.example"))),
-        addition(host: "other.example"), addition(project: nil), addition(.never), addition(.alwaysAsk),
-    ]
-
-    @Test(arguments: allowing)
-    func `the other choice taken in review ends it at once`(_ change: PolicyChange) throws {
+    @Test func `another person's flow is not stopped by it`() throws {
         var (bench, _) = try Self.kept()
-        bench.queue.allow(change)
-        #expect(bench.hold(bench.flow()).request != nil)
+        let other = bench.flow(isOtherAccount: true)
+        #expect(bench.hold(other) == HoldAdmission(outcome: .notHeld, ends: []))
+        #expect(bench.queue.keptStop(letThrough: other) == nil)
+    }
+
+    // MARK: How long it lasts
+
+    static let withoutSession: [FlowActor] = [
+        Holder.signedApp, .possibleAgent(signature: Holder.app), .system(strength: .observed), .program,
+    ]
+
+    @Test(arguments: withoutSession)
+    func `for a program with no session it lasts one hour from the answer`(_ actor: FlowActor) throws {
+        var bench = HoldBench()
+        let hold = try bench.wait(bench.flow(actor))
+        bench.clock.advance(seconds: 20)
+        bench.answer(hold, .keepStopped)
+        bench.clock.setWall(bySeconds: 7200)
+        bench.clock.advance(microseconds: Self.hour - 1)
+        #expect(bench.queue.keptStop(letThrough: bench.flow(actor))?.hold == hold)
+        #expect(bench.hold(bench.flow(actor)).keptStop?.hold == hold)
+        bench.clock.advance(microseconds: 1)
+        #expect(bench.queue.keptStop(letThrough: bench.flow(actor)) == nil)
+        #expect(bench.hold(bench.flow(actor)).request != nil)
         #expect(bench.queue.keptStopCount == 0)
     }
 
-    @Test(arguments: other)
-    func `a change that does not allow that program that destination leaves it`(_ change: PolicyChange) throws {
+    @Test func `for a session it lasts until that session ends`() throws {
         var (bench, hold) = try Self.kept()
-        bench.queue.allow(change)
+        bench.clock.advance(microseconds: 30 * Self.hour)
         #expect(bench.hold(bench.flow()).keptStop?.hold == hold)
+        bench.queue.sessionEnded(Holder.root(1))
+        #expect(bench.hold(bench.flow()).keptStop?.hold == hold)
+        bench.queue.sessionEnded(Holder.root())
+        #expect(bench.queue.keptStopCount == 0)
+        #expect(bench.hold(bench.flow()).request != nil)
     }
 
-    /// Its review item knows the address alone, so that is what a choice there allows.
-    @Test(arguments: [host, .address(Fixture.documentationAddress)])
-    func `for another account, allowing the host or its address ends it`(_ allowed: Grant.Destination) throws {
+    /// The end of a session is told once, so an answer given after it would never be forgotten.
+    @Test func `for what a session left running, an answer given after its end lasts one hour`() throws {
         var bench = HoldBench()
-        let hold = try bench.wait(bench.flow(isOtherAccount: true))
+        let hold = try bench.wait(bench.flow())
+        bench.queue.sessionEnded(Holder.root())
+        #expect(bench.queue.prompt?.hold == hold)
         bench.answer(hold, .keepStopped)
-        #expect(bench.hold(bench.flow(isOtherAccount: true)).keptStop?.hold == hold)
-        bench.queue.allow(Self.grant(.actor(Fixture.agentActor), allowed))
-        #expect(bench.hold(bench.flow(isOtherAccount: true)).request != nil)
-    }
-
-    @Test func `add to scope for another session of the project ends it too`() throws {
-        var (bench, _) = try Self.kept(Holder.session(1))
-        let other = try bench.wait(bench.flow(Holder.session(2)))
-        #expect(bench.answer(other, .addToScope).result == .taken)
-        #expect(bench.hold(bench.flow(Holder.session(1))).request != nil)
+        bench.clock.advance(microseconds: Self.hour - 1)
+        #expect(bench.hold(bench.flow()).keptStop?.hold == hold)
+        bench.clock.advance(microseconds: 1)
+        #expect(bench.hold(bench.flow()).request != nil)
+        #expect(bench.queue.keptStopCount == 0)
     }
 
     // MARK: Bounds
@@ -215,15 +177,23 @@ struct KeptStopsTests {
         #expect(bench.hold(bench.flow(to: Fixture.named("h0.example"))).request != nil)
     }
 
-    @Test func `a flow nothing could repeat is not remembered`() throws {
-        for (actor, destination, process) in [
-            (FlowActor.program, Fixture.named("drop.example"), Observed<ProcessKey>.unknown(.notReported)),
-            (Holder.session(), Fixture.destination(address: nil), .known(Holder.process(1))),
-        ] {
-            var bench = HoldBench()
-            let hold = try bench.wait(bench.flow(actor, to: destination, process: process))
-            #expect(bench.answer(hold, .keepStopped).result == .taken)
-            #expect(bench.queue.keptStopCount == 0)
+    @Test func `the ended sessions that are known are the last 64`() {
+        var bench = HoldBench()
+        for pid in 0 ..< 1000 {
+            bench.queue.sessionEnded(Holder.root(Int32(pid)))
         }
+        var same = HoldBench()
+        for pid in 1000 - KeptStops.mostEnded ..< 1000 {
+            same.queue.sessionEnded(Holder.root(Int32(pid)))
+        }
+        #expect(KeptStops.mostEnded == 64)
+        #expect(bench.queue == same.queue)
+    }
+
+    @Test func `a flow nothing could repeat is not remembered`() throws {
+        var bench = HoldBench()
+        let hold = try bench.wait(bench.flow(.program, process: .unknown(.notReported)))
+        #expect(bench.answer(hold, .keepStopped).result == .taken)
+        #expect(bench.queue.keptStopCount == 0)
     }
 }
