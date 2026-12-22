@@ -137,6 +137,7 @@ def main():
         "the App ID is the profile's team, a dot and the identifier": True,
         "the App ID has no wildcard": True,
         "has the entitlement to install a system extension": True,
+        "has the Endpoint Security client entitlement": False,
         "has the Network Extension capability": True,
         "include the development value": True,
         "include the distribution value": False,
@@ -151,6 +152,16 @@ def main():
           devices=[DEVICE])
     check("a device that is not listed is not", development_profile(), {"lists the device you gave": False},
           devices=[OTHER_DEVICE])
+    only = "lists no other device than the ones you gave"
+    both = development_profile(ProvisionedDevices=[DEVICE, OTHER_DEVICE])
+    check("a profile for the device given alone lists no other", development_profile(), {only: True}, devices=[DEVICE])
+    check("a second device in the profile is found", both, {"lists the device you gave": True, only: False},
+          devices=[DEVICE])
+    check("two devices given cover a profile that lists both", both, {only: True}, devices=[OTHER_DEVICE, DEVICE])
+    check("a profile that lists no device does not pass for one that lists no other",
+          development_profile(ProvisionedDevices=None), {only: False}, devices=[DEVICE])
+    expect("with no device given, nothing is said about other devices",
+           not any("other device" in question for question in answers(both)))
 
     check("another team than the local one is no match", development_profile(),
           {"the profile's team is the local team": False}, local_team=OTHER_TEAM)
@@ -185,6 +196,13 @@ def main():
     check("a missing system extension entitlement is found", development_profile(
               entitlements={"com.apple.developer.system-extension.install": None}),
           {"has the entitlement to install a system extension": False})
+    client = "com.apple.developer.endpoint-security.client"
+    check("the Endpoint Security client entitlement is found", development_profile(entitlements={client: True}),
+          {"has the Endpoint Security client entitlement": True})
+    for word, value in (("false", False), ("not a yes or no", "true"), ("a list", [True])):
+        check("an Endpoint Security client entitlement that is {} is no entitlement".format(word),
+              development_profile(entitlements={client: value}),
+              {"has the Endpoint Security client entitlement": False})
 
     check("the exact group covers the group the builds use, and is not the wildcard", development_profile(
               entitlements={"com.apple.security.application-groups": [TEAM + "." + PREFIX]}),

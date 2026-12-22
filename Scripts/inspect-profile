@@ -13,8 +13,10 @@ device identifier, a name or any other value from the profile, so it can be past
 are compared inside this program:
 
   --identifier ID    the identifier the profile's App ID must end with, after the team and a dot. The default is the
-                     bundle identifier prefix in project.yml, which is the app's. The filter's is that, then ".filter".
+                     bundle identifier prefix in project.yml, which is the app's. The filter's is that, then ".filter";
+                     the Endpoint Security client's is that, then ".endpointsecurity".
   --device UDID      a device the profile must list; repeat it for more. The identifier is only compared, never shown.
+                     One more line then says whether the profile lists no other device than those.
   --local-file FILE  the local signing settings that name the team to compare with. The default is
                      Config/Signing.local.xcconfig.
 
@@ -24,9 +26,10 @@ The questions:
     debugging); a Developer ID profile (judged by what it lacks: no devices, no debugging);
   - whether it is still valid, and for how long;
   - whether its team is the one the local settings name, and its App ID is that team, a dot and the identifier;
-  - which capabilities it holds: installing a system extension, the Network Extension capability and which of its
-    values, and app groups: whether each is under the team, and whether one covers the group the builds use (the team,
-    a dot, and the bundle identifier prefix), as an exact group or as the team's wildcard.
+  - which capabilities it holds: installing a system extension, being an Endpoint Security client, the Network Extension
+    capability and which of its values, and app groups: whether each is under the team, and whether one covers the
+    group the builds use (the team, a dot, and the bundle identifier prefix), as an exact group or as the team's
+    wildcard.
 
 Exit status: 0 when the profile was read, whatever the answers; 2 when it could not be read or an argument is wrong.
 
@@ -46,6 +49,7 @@ DEFAULT_LOCAL_FILE = os.path.join(ROOT, "Config", "Signing.local.xcconfig")
 PROJECT_FILE = os.path.join(ROOT, "project.yml")
 
 SYSTEM_EXTENSION_INSTALL = "com.apple.developer.system-extension.install"
+ENDPOINT_SECURITY = "com.apple.developer.endpoint-security.client"
 NETWORK_EXTENSION = "com.apple.developer.networking.networkextension"
 APP_GROUPS = "com.apple.security.application-groups"
 FILTER_VALUE = "content-filter-provider"
@@ -116,6 +120,9 @@ def answer_questions(profile, *, local_team, identifier, prefix, devices, now):
     for index, device in enumerate(devices, start=1):
         which = " (number {})".format(index) if len(devices) > 1 else ""
         answers.append(("lists the device you gave" + which, device in listed_devices))
+    if devices:
+        answers.append(("lists no other device than the ones you gave",
+                        bool(listed_devices) and set(listed_devices) <= set(devices)))
     answers += [
         ("the local settings name a team", local_team is not None),
         ("the profile's team is the local team", team is not None and local_team is not None and team == local_team),
@@ -123,6 +130,7 @@ def answer_questions(profile, *, local_team, identifier, prefix, devices, now):
          team is not None and app_id == "{}.{}".format(team, identifier)),
         ("the App ID has no wildcard", bool(app_id) and "*" not in app_id),
         ("has the entitlement to install a system extension", entitlements.get(SYSTEM_EXTENSION_INSTALL) is True),
+        ("has the Endpoint Security client entitlement", entitlements.get(ENDPOINT_SECURITY) is True),
         ("has the Network Extension capability", bool(network)),
         ("its Network Extension values include the development value ({})".format(FILTER_VALUE),
          FILTER_VALUE in network),
