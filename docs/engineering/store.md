@@ -107,7 +107,7 @@ Each job is one transaction, safe to run again after a crash, and runs in the st
 
 The **single writer** is the `MetricsStore` actor; its writes go through GRDB's asynchronous write on GRDB's own queue, so nothing blocks Swift's shared pool. **Readers** use GRDB's `DatabasePool` (WAL): each read takes its own snapshot and never waits for the writer. A read sees a consistent pair of progress and tiers, because both come from the same snapshot.
 
-Connection settings: `journal_mode=WAL`, `synchronous=FULL`, `fullfsync=OFF`, `checkpoint_fullfsync=ON` (§8), `foreign_keys=ON`, `journal_size_limit` 8 MiB, `temp_store=MEMORY`, 4 KiB pages, no `auto_vacuum` (pages freed by retention are reused by the next day's rows).
+Connection settings: `journal_mode=WAL`, `synchronous=FULL`, `fullfsync=OFF`, `checkpoint_fullfsync=ON` (§8), `foreign_keys=ON`, `journal_size_limit` 8 MiB, `temp_store=MEMORY` (a file for the length of a compaction, §15.8), `secure_delete=ON` (what is deleted is overwritten, §15.8), 4 KiB pages, no `auto_vacuum` (pages freed by retention are reused by the next day's rows).
 
 ## 7. A wrong clock
 
@@ -342,7 +342,7 @@ What a CHECK cannot hold, because it needs another row, another table or the his
 - **Who.** An actor is keyed by the registry exactly when the connection has a session, and is that session's agent; a session's `agent_key` equals its actor's key and its kind is its actor's; strength "none" exactly for an actor nothing is known about; a tool named by its process only when the process's name is known. A registry agent's stored name is replaced when the registry later gives another for the same key.
 - **The run.** `sighted` is NULL exactly for a provider with exact times, and every fact stays within the run's coverage table.
 - **Times.** `last_seen` on `actor`, `destination` and `contact` is the greater of the old and the new, and times are clamped when store time moves back at a start; an end inside a gap never sets `last_seen` below `first_seen`. By ruling, no CHECK holds a session's end against its first sighting or a run's end against its read-through, since store time may move back at a start; the writer clamps.
-- **What an update may write.** A row's first write never has the revised bit. An update never writes the remote end, the local end, the host or the destination, which are fixed at a row's first write (the store refuses an update that would change them), and a row stored as not kept is never made kept again. First-contact columns are never in an UPDATE, with one exception: the browser scrub.
+- **What an update may write.** A row's first write never has the revised bit. The remote end, the local end, the host and the destination are fixed at a row's first write: a later record that would change them is refused, and a row stored as not kept is never made kept again. Only two things clear them, all at once and with first contact: a revision that does not keep the far end, and the browser scrub. The first-contact columns are written by those two, by a revision that names another actor, and on another connection to the same destination whose answer rested on a connection revised or cleared (§15.7, §15.8). A record that is only a later one never writes them.
 - **The browser scrub** is one statement over a browser's stored rows: remote, local and host to NULL with reason 3, both first-contact answers to NULL with reason 3, and the destination re-pointed to destination 1. A test shows that this UPDATE passes every CHECK on a row that was kept, and that an UPDATE leaving the local end, the host, first contact or the destination as they were, or giving this Mac's first contact reason 2, is refused. With it, in the same transaction: the actor's `contact` rows are deleted, destination rows only it named are deleted, its `flow_minute` rows are folded into destination 1, and its `flow_hour` rows for the whole year are folded into class 3 with no service key (§15.8).
 - **Gaps.** Only a `notRunning` or `subscriberFellBehind` gap ends rows inside it.
 - **Revisions and progress.** `rev` stays below `next_rev`, `next_rev` never goes back, and `flow_progress` is updated, never deleted.
@@ -365,7 +365,7 @@ Later pieces of M2-07 add the pipeline that calls the writer, the jobs (roll-ups
 
 ### 15.7 The writer and the reads
 
-`FlowStore` is an actor over the `SightDatabase` that `MetricsStore` uses, and the only writer of the flow tables. It implements `SightFlows`' `FlowSink`: `openRun` records a run and gives back its id, and `write` takes one `FlowBatch`.
+`FlowStore` is an actor over the `SightDatabase` that `MetricsStore` uses, and the only writer of the flow tables. It implements `SightFlows`' `FlowSink`: `openRun` records a run and gives back its id, `write` takes one `FlowBatch`, `scrubFarEnds(of:)` takes the list of browsers, and `compaction` and `compactIfOwed()` say and do what is owed to the files (§15.8).
 
 **A batch is one transaction, all or nothing.** It is written in this order: sessions, the connections' changes in the order given, exits, gaps, minutes of coverage, and last how far each run was read. So the read-through never says more than the rows show. Each write of a connection takes the next revision, from `flow_progress.next_rev` read inside the transaction; a batch that is refused takes none.
 
@@ -376,7 +376,9 @@ Later pieces of M2-07 add the pipeline that calls the writer, the jobs (roll-ups
 
 The log has the refused rule's own name or SQLite's code, never a message, which can carry values.
 
-**Identifiers.** The store mints a random `ActorID` for an actor's key (kind, bytes and cut mark) and a `SessionID` for a session's root the first time it meets each, and finds the row again by those columns. Keys are compared as bytes: two spellings of one path that Swift calls equal are two actors. Nothing is cached between batches but one answer, that the contact history is old enough; row ids never leave the store.
+**Identifiers.** The store mints a random `ActorID` for an actor's key (kind, bytes and cut mark) and a `SessionID` for a session's root the first time it meets each, and finds the row again by those columns. Keys are compared as bytes: two spellings of one path that Swift calls equal are two actors. Row ids never leave the store.
+
+**What is remembered between batches** is three things, in memory only: the browsers the store was last told of (§15.8), how old the contact history is (below), and whether the files must be rebuilt (§15.8). No row or id is cached.
 
 **What each value does:**
 
@@ -395,29 +397,68 @@ The log has the refused rule's own name or SQLite's code, never a message, which
 - **Opened** writes the row, its actor, session, process, destination and contact. The tables allow one open row for a connection's identifier.
 - **Updated** writes the bytes, the last sighting (which never goes back), whether the looks still see it, and the end. An end before the last sighting stored is moved to it and is then not exact. Both ends and the host are compared, not written: a record that would change any of them, or whether they are kept, is refused. Everything else the first record fixed (transport, direction, process, first sighting, attribution, first contact) is left as it was, whatever the later record says.
 - **Ended inside a gap** is the only change that may say so. The end is the gap's, never exact, and the bytes are dropped, with reason 1 where the run has no counts at all and 2 where it has: any other is refused. The last sighting moves to the look the change carries only on a row the looks still saw.
-- **Revised** replaces who a provisional connection is from, once: the attribution, the process's own actor and session, and what the process did not know. It must be about the same process. First contact stays as first worked out. The contact goes to the new actor; the old actor's contact, unless it is older than this connection, is worked out again from the connections it still has, or deleted when it has none.
+- **Revised** replaces who a provisional connection is from, once: the attribution, the process's own actor and session, and what the process did not know. It must be about the same process. What is stored at the connection's destination is then what it would have been had the connection been written with the final answer from the start:
+  - its first contact is the final actor's, worked out against the final actor's own history: an older contact there, or a connection of its own there that was written earlier. An answer that was not known stays so;
+  - the contact goes to the final actor. The first actor's contact is worked out again from the connections it still has, or deleted when it has none. One older than this connection stays, without this connection's last sighting;
+  - an answer that rested on this connection's is put right: a later connection of the final actor's that was called its first there no longer is, and the first actor's next connection there is its first where this one was. So one connection is an actor's first at a destination, whatever order the revisions come in. A connection whose answer changes takes a revision of its own.
+
+  A revision says whether the far end is kept. One that ends on a browser outside a session does not keep it: in the same transaction both ends, the host and first contact are cleared to reason 3, as the scrub clears them, and nothing stored for anyone else tells of it (§15.8). A far end not kept is never brought back.
 
 Every record is held to its run's coverage, as the provider's own table says: its source; a value only where there is coverage, and "not covered" only where there is none; an exact time only from a provider that has them; a name only from a source the run has; and `sighted` exactly for a provider that looks. Demo mode's runs and gaps are refused.
 
-**First contact** is worked out once, inside the transaction, before the connection's own destination and contact are written: new for this Mac when the destination had no row, new for the actor when the pair had no contact. It is not reported (2) until contacts have been kept for 1,440 whole observed minutes: distinct minutes, since the earliest run opened, in which a provider was looking and no gap on its connection stream reached in. A far end not known gives its own reason, and one not kept gives 3. A contact's last sighting follows its connection's writes, so for an open connection only seen again it is as old as the row's.
+**First contact** is worked out when a connection is opened, inside the transaction, before its own destination and contact are written: new for this Mac when the destination had no row, new for the actor when the pair had no contact. It is worked out again only after a revision, and where a far end is cleared. It is not reported (2) until contacts have been kept for 1,440 whole observed minutes: distinct minutes, since the earliest run opened, in which a provider was looking and no gap on its connection stream reached in. Counting them looks for a gap over each minute, which is slow where there are many gaps (11 to 12 seconds for 100 openings with 1,000 gaps, when every opening counted). So they are counted at most once in a batch, and a count that came out short is not taken again until as many minutes of coverage were written as it lacked, or another run was opened. Once the history is old enough it stays so until the store is made again. A far end not known gives its own reason, and one not kept gives 3. A contact's last sighting follows its connection's writes, so for an open connection only seen again it is as old as the row's.
 
 **Reads** run outside the actor, each on one snapshot, and a closed store or a failed read is an error, never an empty page:
 - `changes(after:limit:)` gives each connection changed since a revision once, as it stands now, in the order of the changes, and the revision to go on from.
 - `connections(_:firstSeenIn:limit:)` gives all connections, or an actor's, a session's or a destination's, first seen in a span, the latest first; `openConnections()` gives those with no end.
 - `unfinishedRuns()` and `latestRun(of:)` are what a start needs to end what the last one left open. `observation(over:)` gives the runs, gaps and minutes of a span, which say when Sight was looking. `session(_:)` and `sessions(during:limit:)` read the session history.
 
-A page carries its connections' runs, because nothing is written for a connection only seen again: `FlowRunRecord.lastSeen(of:)` works out an open connection's last sighting from its run's latest look. Every value is made again by its own checked initializer. A row that holds something no type has, such as a reserved code, is counted in `unreadable` and left out, and the cursor passes it. No read of connections walks `flow` or `flow_coverage` whole, which a test reads from SQLite's own program.
+The reads named with a limit return no more than it. `openConnections()`, `unfinishedRuns()` and `observation(over:)` take none: their size is that of what is open, or of the span the caller asks for.
+
+A page carries its connections' runs, because nothing is written for a connection only seen again: `FlowRunRecord.lastSeen(of:)` works out an open connection's last sighting from its run's latest look. Every value is made again by its own checked initializer. A row that holds something no type has, such as a reserved code, is counted in `unreadable` and left out, and the cursor passes it. No read walks `flow` or `flow_coverage` whole, which a test reads from SQLite's own program, and nor does anything a revision or a scrub works out at a destination. `openConnections()` walks the index of the open connections, which it names: left to choose, SQLite walks every connection.
 
 **Times.** A `Date` counts from 2001 and the store from 1970, so a time read back may differ from the one written in its last bits, by less than a microsecond, and is then stable. Comparing a stored time with one in memory must allow for that.
 
-### 15.8 The browser scrub
+### 15.8 The browsers: the list, the scrub and the compaction
 
-`scrubFarEnds(of:)` clears where one app or program connected, when it joins the list of browsers. In one transaction it:
+**The list.** `scrubFarEnds(of:)` takes every browser there is, not only a new one. It is called at each start, before anything is written, and whenever the list changes. The store then refuses a far end of a listed app or program outside a session, whether a connection is opened with it or a revision would keep it. Who is a browser is the pipeline's to say; the refusal makes a slip there a lost batch and not a stored destination. The store does not remember the list when Sight quits, and it cannot know a browser that the pipeline has not named.
+
+**The scrub.** For each listed app or program, in one transaction for them all, it:
 1. clears both ends, the host and the first contact of every connection of the actor, to reason 3, and names destination 1, in one statement (§15.4). Each connection takes a revision of its own, in the order they had, so a reader that goes on from its cursor meets it again;
 2. deletes the actor's contacts, those older than its connections included;
 3. folds its minutes, for each minute, source and session, into one row of destination 1, and its hours into one row of class 3. The rows are added up as they stand and not made again from the connections, since the connections behind an old minute or hour may be gone. A sum of bytes is held at the greatest number the column holds;
-4. deletes each destination nothing names any more, and takes the times of one that others still name from their contacts and connections, or from their minutes when neither is left.
+4. deletes each destination nothing names any more, and takes the times of one that others still name from their contacts and connections, or from their minutes when neither is left;
+5. works out this Mac's first contact again at each place the browser had reached first. The earliest connection still stored there becomes the first, unless a contact left there is older. Without this, another app's row would go on saying that something had been there before it.
+
+What is stored for anyone else is then what it would have been had the browser never been there, but for one thing: a connection whose answer changed takes a new revision, so that a reader meets it again. An answer that was not known stays so.
 
 Times, counts, bytes, the process, the actor and the attribution stay. A second run changes nothing, and an app the store never met has nothing to clear. Only an app's or a program's key is taken: an agent's session is the agent's activity, a browser it ran included, and macOS and an actor not known are not browsers.
 
-After it, a later record of an open connection it cleared is taken only with its far end not kept; one that still carries it is refused. The pipeline must therefore apply the new list to what it holds before it asks for the scrub. What was cleared is gone from every table, and its bytes may stay in the file's free pages and its log until they are reused, as after any delete.
+After it, a later record of an open connection it cleared is taken only with its far end not kept; one that still carries it is refused. The pipeline must therefore apply the new list to what it holds before it asks for the scrub.
+
+**Nothing left in the files.** Clearing a row takes its values out of the tables, and not every copy out of the file. When SQLite moves rows between pages, the old copy can stay in the unused part of a page. Three things together leave none:
+- *What is deleted is overwritten* (`secure_delete=ON`, on always). The system's own setting (`FAST`) leaves a page that becomes free as it was. Neither setting reaches the unused part of a page.
+- *The log is emptied* into the file (`wal_checkpoint(TRUNCATE)`) right after the transaction.
+- *A compaction* rebuilds the file from its rows (`VACUUM`) and empties the log again.
+
+A scrub that cleared anything ends with a compaction. One that cleared nothing only empties the log.
+
+**A revision that ends on a browser** (§15.7) is overwritten and its log emptied at once, and it makes a compaction owed. The compaction runs ten minutes after the first revision that asked for it (`FlowStore.compactionInterval`), once for all that asked meanwhile, so there is at most one in any ten minutes. If one is still owed at an orderly quit it runs then (`compactIfOwed()`). So while Sight runs, and unless a compaction cannot run, a stray copy stays for ten minutes at most. That one is owed is kept in memory only. After a crash or a forced quit the copy can stay until the next compaction: the next scrub that clears something, or the next one a revision asks for.
+
+**A compaction that could not run is said, never passed over.** The scrub's result and `compaction` give the reason: no room on the disk, the database busy with another process's read, not open, or something else. The tables are clear all the same. The compaction stays owed and is tried again after ten minutes.
+
+Measured with made-up days in which the browser's addresses come in no order and rows grow after they are written (`SIGHT_MEASURE=secure-delete`; the system's SQLite, 3.54). The figures are copies left in the file, of the browser's host name and of its addresses; the log held none each time:
+
+| Browser connections cleared | `FAST`, log emptied | `ON`, log emptied | After the compaction |
+|---|---|---|---|
+| 4,800 by a scrub | 14 and 3,768 | 14 and 18 | none |
+| 80,000 by a scrub | 38 and 62,640 | 38 and 73 | none |
+| 4,800 by revisions | 0 and 89 | 0 and 2 | none |
+| 80,000 by revisions | 0 and 166 | 0 and 10 | none |
+
+**What it costs:**
+- *Overwriting, on ordinary writes.* 100,000 connections in 5,002 commits: 2.36 GB written with either setting, under 0.1% apart, and no difference in CPU time beyond that between two runs with the same setting. A day of 250 vitals series: 326 MB written against 301 MB, 8% more, all of it in the jobs that delete. A plain pull writes the same.
+- *A compaction* writes up to three times the size of the rebuilt database: the copy, the log and the file. A database of 170 MB took 1.5 seconds and 510 MB of writes, on a Mac busy with other work. While it runs it needs free space for two more of the database: the copy, which is in the user's temporary folder, and the log. The app's memory grew by 18 MB. With the copy in memory, as the store's sorts are, it grew by 270 MB, so for this statement alone the copy goes to a file and changed pages are written out early.
+- *Everything waits for it.* The writer is held for the whole compaction, and a new read waits too. That is about 9 seconds for each GB, so longer as the connection tables fill. Whoever writes must hold what arrives meanwhile and drop nothing: a wait here is not a gap in what Sight saw.
+
+As with erasing (§6), no program can promise what an SSD keeps in blocks it has not reused, and a backup or a local snapshot made earlier keeps what the file held then.
