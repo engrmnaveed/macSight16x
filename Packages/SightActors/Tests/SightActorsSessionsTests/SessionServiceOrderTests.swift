@@ -56,6 +56,51 @@ struct SessionServiceOrderTests {
         await harness.service.stop()
     }
 
+    @Test func `while a source keeps failing, nothing wakes to settle`() async {
+        var harness = await Harness()
+        harness.world.start(700, .agent)
+        await harness.send([.resynchronized])
+        // The quiet wait and, once the stream ends, the wait to subscribe again.
+        harness.provider.finish()
+        await harness.clock.waitForSleepers(2)
+        harness.clock.advance(by: Self.quiet)
+        await harness.service.waitUntilQuietWakes(1)
+        #expect(await !harness.service.waitsForQuiet)
+        for subscription in 2 ... 6 {
+            harness.clock.advance(by: SessionServiceTests.timing.resubscribeAfter)
+            await harness.provider.waitForSubscriptions(subscription)
+            harness.provider.finish()
+            await harness.clock.waitForSleepers(1)
+        }
+        #expect(await harness.service.quietWakes == 1)
+        #expect(harness.clock.sleepers == 1)
+        #expect(await harness.service.quietSettles == 0)
+        await harness.service.stop()
+    }
+
+    @Test func `a quiet time that passes while it sends attention starts over once it is back at the stream`() async {
+        var harness = await Harness()
+        harness.provider.holdAttention { !$0.focus.isEmpty }
+        await harness.send([.resynchronized])
+        let root = harness.world.start(700, .agent)
+        harness.world.tick()
+        // The first event of the next moment resolves the root's, which asks for attention; nothing comes after it.
+        harness.world.start(701, .shell, parent: root)
+        await harness.send()
+        await harness.provider.waitForHeldAttention()
+        await harness.clock.waitForSleepers(1)
+        harness.clock.advance(by: Self.quiet)
+        await harness.service.waitUntilQuietWakes(1)
+        #expect(await !harness.service.waitsForQuiet)
+        harness.provider.releaseAttention()
+        await harness.clock.waitForSleepers(1)
+        #expect(await harness.service.quietSettles == 0)
+        await harness.goQuiet()
+        #expect(await harness.service.snapshot().sessions.first?.counts.membersRunning == 1)
+        #expect(await harness.service.snapshot().counts.eventsAfterSettle == 0)
+        await harness.service.stop()
+    }
+
     @Test func `the latest attention is the last one sent, when it changes during a send`() async {
         var harness = await Harness()
         harness.provider.holdAttention { !$0.focus.isEmpty }

@@ -34,11 +34,13 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
     var seam: SessionSeam<Recognizer>
 
     private var pump: Task<Void, Never>?
-    private var quietTask: Task<Void, Never>?
+    private(set) var quietTask: Task<Void, Never>?
     /// When the stream counts as quiet, on the clock: the quiet time after the latest event or change of file.
     private var quietAt: Duration = .zero
+    /// Whether an event or a change of file came since the moment under way was last settled.
+    private var settleIsDue = false
     /// Whether the pump waits on the provider's stream: the only time a quiet stream may be settled.
-    private var isParked = false
+    private(set) var isParked = false
     var isStopped = false
     /// What it has done, counted for tests (`SessionService+Counts.swift`).
     var counters = ServiceCounters()
@@ -183,7 +185,7 @@ extension SessionService {
         while !Task.isCancelled, !isStopped {
             var stream = provider.events().makeAsyncIterator()
             while true {
-                isParked = true
+                park()
                 let next = await stream.next()
                 isParked = false
                 guard let event = next, !isStopped else { break }
@@ -191,7 +193,9 @@ extension SessionService {
                 await sendAttention()
             }
             guard !Task.isCancelled, !isStopped else { return }
+            // This settles the moment under way, and until the next stream's opening is read there is none to settle.
             seam.beginOpening(after: .sourceFailed)
+            settleIsDue = false
             afterChange()
             do {
                 try await clock.sleep(until: clock.elapsed() + timing.resubscribeAfter)
@@ -210,19 +214,31 @@ extension SessionService {
 
     /// Settles once no event has come for the quiet time: one task, which waits again while events keep coming.
     private func noteActivity() {
+        settleIsDue = true
+        waitForQuiet()
+    }
+
+    /// Notes that the pump is at the provider's stream. If the quiet time passed while it was away with a settle due,
+    /// events of the moment may have waited there: the quiet time starts over.
+    private func park() {
+        isParked = true
+        if settleIsDue, clock.elapsed() >= quietAt {
+            waitForQuiet()
+        }
+    }
+
+    /// Starts the quiet time, now, and the task that waits for its end, unless one does.
+    private func waitForQuiet() {
         quietAt = clock.elapsed() + timing.quietAfter
         guard quietTask == nil, !isStopped else { return }
         quietTask = Task { await self.settleWhenQuiet() }
     }
 
-    /// Waits until the quiet time has passed since the latest event with the pump waiting on the provider's stream,
-    /// then settles. While the pump is away from the stream (sending attention), events of the moment may wait there:
-    /// it waits the quiet time again.
+    /// Waits until the quiet time has passed, then settles if the pump waits on the provider's stream. While the pump
+    /// is away from it (sending attention, or waiting to subscribe again), events of the moment may wait there: this
+    /// ends without settling, and the pump starts the quiet time again once it is back (`park()`).
     private func settleWhenQuiet() async {
-        while clock.elapsed() < quietAt || !isParked {
-            if clock.elapsed() >= quietAt {
-                quietAt = clock.elapsed() + timing.quietAfter
-            }
+        while clock.elapsed() < quietAt {
             do {
                 try await clock.sleep(until: quietAt)
             } catch {
@@ -233,6 +249,8 @@ extension SessionService {
             resume(counters.quietWakes.increment())
         }
         quietTask = nil
+        guard isParked, settleIsDue else { return }
+        settleIsDue = false
         seam.settle()
         resume(counters.settles.increment())
         afterChange()
