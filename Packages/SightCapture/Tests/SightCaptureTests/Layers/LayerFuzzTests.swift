@@ -58,7 +58,7 @@ struct LayerFuzzTests {
                 ),
                 tags: [hex("8100 0001")]
             ), "ethernet, ipv4, tcp, data (noDecoder)"),
-        ]
+        ] + DHCPReaderTests.messages.map { $0.framed(0x0800) }
 
     @Test(arguments: samples)
     func `a packet cut at any byte is the same packet as far as it goes, and not malformed`(_ sample: PacketCase) {
@@ -109,12 +109,28 @@ enum LayerCut {
             }
         }
         // Fields that take whatever bytes are left are shorter in the cut packet.
-        let rests: Set<LayerFieldName> = [.trailer, .undecoded, .icmpv6(.optionsNotRead)]
+        let rests: Set<LayerFieldName> = [
+            .trailer, .undecoded, .icmpv6(.optionsNotRead), .dhcp(.optionPadding), .dhcp(.optionsNotRead),
+        ]
         let leaves = Set(whole.everyLeaf)
         for leaf in cut.everyLeaf where !rests.contains(leaf.name) && !leaves.contains(leaf) {
-            differences.append("\(leaf.name) at \(leaf.range) is not in the whole")
+            if !isUnsettled(leaf, in: whole) {
+                differences.append("\(leaf.name) at \(leaf.range) is not in the whole")
+            }
         }
         return differences
+    }
+
+    /// Whether a field of a cut DHCP message is one that only the message's end settles. The options say what the name
+    /// fields before them hold, and options there take some of the packet's share; an option that comes again is a part
+    /// of one value; and an option of a wrong length is malformed only when no other part of it can follow.
+    private static func isUnsettled(_ leaf: LayerField, in whole: LayerTree) -> Bool {
+        guard case .dhcp = leaf.name else { return false }
+        if leaf.name == .dhcp(.serverName) || leaf.name == .dhcp(.bootFile) {
+            return leaf.value == .bytes
+        }
+        let ends: Set<LayerFieldName> = [.undecoded, .dhcp(.optionData), .dhcp(.optionsNotRead)]
+        return whole.everyLeaf.contains { ends.contains($0.name) && $0.range.contains(leaf.range) }
     }
 }
 

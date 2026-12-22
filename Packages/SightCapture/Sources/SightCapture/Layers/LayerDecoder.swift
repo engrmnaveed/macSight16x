@@ -111,8 +111,19 @@ struct LayerDecoder {
         case .icmpv6: try readICMPv6(&reader)
         case .tcp: try readTCP(&reader)
         case .udp: try readUDP(&reader, inside: outer)
-        case .data: nil
+        case .dhcp, .data: try readMessage(kind, &reader)
         }
+    }
+
+    /// Reads a message of a protocol that TCP or UDP carries.
+    private mutating func readMessage(
+        _ kind: LayerKind,
+        _ reader: inout FieldReader
+    ) throws(LayerStop) -> CarriedBytes? {
+        if kind == .dhcp {
+            try readDHCP(&reader)
+        }
+        return nil
     }
 }
 

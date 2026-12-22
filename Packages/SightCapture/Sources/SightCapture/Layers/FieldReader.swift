@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
 import SightNet
 
 /// The bytes one layer has: where they start, where the ones that are here end, and where they end on the wire.
@@ -48,6 +49,8 @@ struct FieldReader {
     /// What may be read now: the layer's bytes, or those of one header in it.
     private var limit: Stretch
     private(set) var fields: [LayerField] = []
+    /// Whether the bytes of this layer that are not read may hold a secret, and are recorded as hidden.
+    var hidesUnread = false
 
     init(bytes: [UInt8], stretch: Stretch) {
         self.bytes = bytes
@@ -59,6 +62,11 @@ struct FieldReader {
     /// The bytes from here to the end of what may be read: what the layer carries, once its header is read.
     var rest: Stretch {
         Stretch(start: offset, end: limit.end, wireEnd: limit.wireEnd)
+    }
+
+    /// Those of the bytes from here on that are here, to look at before they are read.
+    var ahead: ArraySlice<UInt8> {
+        bytes[offset ..< limit.end]
     }
 
     // MARK: Lengths
@@ -92,7 +100,7 @@ struct FieldReader {
     }
 
     /// Checks that the next `count` bytes are here.
-    private func require(_ count: Int) throws(LayerStop) {
+    func require(_ count: Int) throws(LayerStop) {
         let needed = offset + count
         guard needed > limit.end else { return }
         throw needed <= limit.wireEnd ?? .max ? .cutShort : .malformed(.endsInside)
@@ -149,11 +157,24 @@ struct FieldReader {
         fields.append(LayerField(name, word.start ..< offset, value: .hardwareAddress(address)))
     }
 
-    /// The next `count` bytes, as bytes. Records nothing when there are none.
-    mutating func bytes(_ count: Int, _ name: LayerFieldName) throws(LayerStop) {
+    /// The next `count` bytes, as bytes, or as hidden. Records nothing when there are none.
+    mutating func bytes(_ count: Int, _ name: LayerFieldName, isHidden: Bool = false) throws(LayerStop) {
         try require(count)
         guard count > 0 else { return }
-        fields.append(LayerField(name, offset ..< offset + count, value: .bytes))
+        fields.append(LayerField(name, offset ..< offset + count, value: isHidden ? .hidden : .bytes))
+        offset += count
+    }
+
+    /// The next `count` bytes, as text. Records nothing when there are none.
+    mutating func text(_ count: Int, _ name: LayerFieldName) throws(LayerStop) {
+        try require(count)
+        guard count > 0 else { return }
+        // One byte past the most that is kept, so that longer text is marked as cut. What is not UTF-8 is replaced and
+        // never refused, which never makes text shorter.
+        let kept = bytes[offset ..< offset + min(count, ObservedString.byteLimit + 1)]
+        // swiftlint:disable:next optional_data_string_conversion
+        let text = String(decoding: kept, as: UTF8.self)
+        fields.append(LayerField(name, offset ..< offset + count, value: .text(ObservedString(text))))
         offset += count
     }
 
@@ -281,7 +302,7 @@ struct FieldReader {
             let end = end ?? reader.limit.end
             while reader.offset < end {
                 guard budget > 0 else {
-                    try reader.bytes(end - reader.offset, notRead)
+                    try reader.bytes(end - reader.offset, notRead, isHidden: reader.hidesUnread)
                     return false
                 }
                 budget -= 1
@@ -303,7 +324,7 @@ struct FieldReader {
     /// Records whatever bytes of the layer are left as one field.
     mutating func finish(as name: LayerFieldName) {
         guard offset < layer.end else { return }
-        fields.append(LayerField(name, offset ..< layer.end, value: .bytes))
+        fields.append(LayerField(name, offset ..< layer.end, value: hidesUnread ? .hidden : .bytes))
         offset = layer.end
     }
 }

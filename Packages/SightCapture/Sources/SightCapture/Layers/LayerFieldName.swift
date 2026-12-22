@@ -21,6 +21,8 @@ public enum LayerFieldName: Sendable, Hashable {
     case tcp(TCP)
     /// A field of a UDP header.
     case udp(UDP)
+    /// A field of a DHCP message.
+    case dhcp(DHCP)
     /// Bytes after what the layer carries, which belong to none of its fields: an Ethernet frame's padding and check
     /// sequence, or bytes past a length that ends sooner.
     case trailer
