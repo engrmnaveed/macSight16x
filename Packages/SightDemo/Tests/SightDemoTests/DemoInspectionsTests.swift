@@ -51,9 +51,18 @@ struct DemoInspectionsTests {
         }
     }
 
-    static func content(_ inspection: ConnectionInspection, at now: Date = Day.now) throws -> InspectorContent {
-        let watermark = Watermark(connections: .known(now), processes: .known(now), now: now)
-        return try #require(InspectorContent(inspection, at: watermark, context: Activity.context))
+    /// What the inspector says at a moment, with the day's gaps in observing by then.
+    static func content(
+        _ inspection: ConnectionInspection,
+        at now: Date = Day.now,
+        in day: Read
+    ) throws -> InspectorContent {
+        try #require(InspectorContent(
+            inspection,
+            gaps: day.inspections.gaps(through: now),
+            at: DemoActivity.watermark(at: now),
+            context: Activity.context
+        ))
     }
 
     /// A field's lines as they are drawn, with the note under each after " / ".
@@ -73,7 +82,7 @@ struct DemoInspectionsTests {
     @Test func `the 09:40 hold reads as B10 and the guide's hold in full have it`() throws {
         let day = try Read()
         let inspection = try #require(try day.inspections.inspect(day.held().id, through: Day.now))
-        let content = try Self.content(inspection)
+        let content = try Self.content(inspection, in: day)
         let nodes = content.path.nodes.map { [$0.title, $0.caption].map { $0?.reading(.styled).text } }
         #expect(nodes == [
             ["Claude Code", "acme-api"],
@@ -108,7 +117,7 @@ struct DemoInspectionsTests {
         let day = try Read()
         let moment = Day.at(9, 40, 19)
         let inspection = try #require(try day.inspections.inspect(day.held().id, through: moment))
-        let content = try Self.content(inspection, at: moment)
+        let content = try Self.content(inspection, at: moment, in: day)
         #expect(content.path.verdict == .held)
         #expect(try Self.lines(content, .heldFor) == ["12 seconds so far"])
         #expect(try day.inspections.inspect(day.held().id, through: Day.at(9, 40, 6)) == nil)
@@ -127,7 +136,7 @@ struct DemoInspectionsTests {
             }
             let inspection = try #require(try day.inspections.inspect(record.id, through: Day.now))
             #expect(inspection.connection == record)
-            let content = try Self.content(inspection)
+            let content = try Self.content(inspection, in: day)
             let fields = InspectorFields.Section.allCases.flatMap { content.fields[$0] }
             #expect(fields.allSatisfy { field in
                 !field.lines.isEmpty && field.lines.allSatisfy { !$0.text.text.isEmpty }
@@ -155,13 +164,13 @@ struct DemoInspectionsTests {
         let bot = try #require(day.records.first { $0.subject.kind == .bot }, "the day has no bot")
         let inspection = try #require(try day.inspections.inspect(bot.id, through: Day.now))
         #expect(inspection.session == .unknown(.notReported))
-        #expect(try Self.lines(Self.content(inspection), .session) == ["Not known"])
+        #expect(try Self.lines(Self.content(inspection, in: day), .session) == ["Not known"])
     }
 
     @Test func `a service's owner is the knowledge base's`() throws {
         let day = try Read()
         let npm = try #require(day.npm.last)
-        let content = try Self.content(#require(try day.inspections.inspect(npm.id, through: Day.now)))
+        let content = try Self.content(#require(try day.inspections.inspect(npm.id, through: Day.now)), in: day)
         #expect(try Self.lines(content, .owner) == ["GitHub"])
         #expect(try Self.lines(content, .category) == ["Package registries"])
     }
@@ -173,7 +182,7 @@ struct DemoInspectionsTests {
         let inspection = try #require(try day.inspections.inspect(other.id, through: Day.now))
         #expect(!inspection.processes.isKnown)
         #expect(inspection.actorProcess == nil)
-        let content = try Self.content(inspection)
+        let content = try Self.content(inspection, in: day)
         #expect(content.path.nodes.map(\.title.text) == [
             "Another account on this Mac", "Name not shown", "192.0.2.17:443",
         ])

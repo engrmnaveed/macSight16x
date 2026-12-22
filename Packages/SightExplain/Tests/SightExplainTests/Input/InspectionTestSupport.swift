@@ -173,12 +173,19 @@ enum Inspections {
         try content(make(connection, processes: processes), now: now)
     }
 
+    /// What the inspector says, with no gap in observing but those a test gives.
     static func content(
         _ inspection: ConnectionInspection,
+        gaps: [StreamGap] = [],
         now: Date = SampleTime.now,
         context: SentenceContext? = nil
     ) throws -> InspectorContent {
-        try #require(InspectorContent(inspection, at: SampleTime.watermark(now), context: context ?? Self.context()))
+        try #require(InspectorContent(
+            inspection,
+            gaps: gaps,
+            at: SampleTime.watermark(now),
+            context: context ?? Self.context()
+        ))
     }
 
     /// A connection to a destination, open and with nothing decided on it, by an app.
@@ -203,6 +210,13 @@ enum Inspections {
             hold: hold,
             remote: remote
         )
+    }
+}
+
+extension HoldFacts.Outcome {
+    /// Whether the hold ended with the connection stopped.
+    var isStopped: Bool {
+        self == .keptStoppedByYou || self == .stoppedAtTimeout
     }
 }
 

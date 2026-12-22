@@ -12,19 +12,26 @@ extension InspectorWording {
             + [inspection.hold.map { InspectorField(.heldFor, held($0)) }].compactMap(\.self)
     }
 
-    /// What was sent, and for a held connection how much it tried to send. "0 bytes of 1.2 MB" is said only when it is
-    /// known that nothing was sent and the hold ended in a stop; otherwise the two amounts are two facts, since what a
-    /// connection sent may count what went out before it was held or after it was let through.
+    /// What was sent, and for a held connection how much it tried to send, as the summary says it: exactly, "at least"
+    /// or not known (`ConnectionForm.Amount`). "0 bytes of 1.2 MB" is said only where the summary says "Nothing was
+    /// sent.", the hold ended in a stop and the connection tried to send something; otherwise the two amounts are two
+    /// facts, since what a connection sent may count what went out before it was held or after it was let through.
     private var sent: InspectorField.Line {
         let cell = AmountCell.sent(burst, formatter: context.formatter)
-        guard let hold = connection.hold else { return line(cell) }
-        guard case let .known(attempted) = hold.attempted,
-              let size = ConnectionForm.size(attempted, context.formatter)
-        else { return line(cell, note: InspectorKey.triedToSendNotKnown.text()) }
-        guard cell.kind == .exact, cell.bytes == 0, attempted > 0, hold.outcome.isStopped else {
-            return line(cell, note: InspectorKey.triedToSend.text(size))
+        guard case let .held(held) = ConnectionForm(burst, at: watermark, formatter: context.formatter) else {
+            return line(cell)
         }
-        return .init(AgentStatusKey.shownOf.text(cell.text, size), note: InspectorKey.neverLeft.text())
+        switch held.amount {
+        case .unknown:
+            return line(cell, note: InspectorKey.triedToSendNotKnown.text())
+        case let .atLeast(size):
+            return line(cell, note: InspectorKey.triedToSend.text(ConnectionPhrase.atLeast.text(size)))
+        case let .exact(size):
+            guard held.nothingSent, held.outcome.isStopped, connection.hold?.attempted != .known(0) else {
+                return line(cell, note: InspectorKey.triedToSend.text(size))
+            }
+            return .init(AgentStatusKey.shownOf.text(cell.text, size), note: InspectorKey.neverLeft.text())
+        }
     }
 
     private func line(_ cell: AmountCell, note: String? = nil) -> InspectorField.Line {
@@ -56,12 +63,12 @@ extension InspectorWording {
     }
 }
 
-extension HoldFacts.Outcome {
+extension ConnectionForm.Outcome {
     /// Whether the hold ended with the connection stopped.
     var isStopped: Bool {
         switch self {
-        case .keptStoppedByYou, .stoppedAtTimeout: true
-        case .waiting, .allowedOnce, .allowedForSession, .addedToScope: false
+        case .keptStopped, .stoppedAtTimeout: true
+        case .waiting, .allowedOnce, .allowedForSession, .addedToScope, .notKnown: false
         }
     }
 }

@@ -9,15 +9,23 @@ import SightCore
 struct InspectorWording {
     let inspection: ConnectionInspection
 
-    /// The connection grouped alone, so that its verdict, its amounts and its summary follow the rules every line's do.
+    /// The connection grouped alone, with the gaps in observing, by the grouper that makes the rows, so that its
+    /// verdict, its amounts and its summary are those of a row of this one connection.
     let burst: Burst
 
     let watermark: Watermark
     let context: SentenceContext
 
     /// The wording of an inspection, or `nil` if the connection makes no line.
-    init?(_ inspection: ConnectionInspection, at watermark: Watermark, context: SentenceContext) {
-        let bursts = BurstGrouper.group([.connection(inspection.connection), .watermark(watermark)])
+    init?(
+        _ inspection: ConnectionInspection,
+        gaps: [StreamGap],
+        at watermark: Watermark,
+        context: SentenceContext
+    ) {
+        let bursts = BurstGrouper.group(
+            [.connection(inspection.connection)] + gaps.map(BurstGrouper.Input.gap) + [.watermark(watermark)]
+        )
         guard let burst = bursts.first, bursts.count == 1 else { return nil }
         self.inspection = inspection
         self.burst = burst

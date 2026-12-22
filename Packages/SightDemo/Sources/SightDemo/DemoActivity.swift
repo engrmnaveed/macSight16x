@@ -91,6 +91,17 @@ public struct DemoActivity: Sendable {
         changes.prefix { $0.time <= moment }.map(\.event) + [.watermark(Self.watermark(at: moment))]
     }
 
+    /// The gaps in observing among the inputs at `moment`, in their order.
+    func gaps(through moment: Date) -> [StreamGap] {
+        changes.prefix { $0.time <= moment }.compactMap { change in
+            if case let .gap(gap) = change.event {
+                gap
+            } else {
+                nil
+            }
+        }
+    }
+
     /// The sessions that started in the sample day by `moment`, in time order.
     public func sessionStarts(through moment: Date) -> [SessionStart] {
         Array(starts.prefix { $0.start <= moment })
