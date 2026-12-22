@@ -90,9 +90,9 @@ public struct FlowSession: Sendable, Hashable {
     /// How it ended, or `nil` while it goes on.
     public let end: FlowSessionEnd?
 
-    /// Makes a session, or refuses an actor that is not its agent, a session started inside itself, a pid below zero,
-    /// or a time that is not a number. An end before the first sighting is not refused: store time may move back at a
-    /// start, and the store clamps it.
+    /// Makes a session, or refuses an actor that is not its agent, a session started inside itself, a host's name that
+    /// was cut, a pid below zero, or a time that is not a number. An end before the first sighting is not refused:
+    /// store time may move back at a start, and the store clamps it.
     public init(
         root: SessionRoot,
         actor: FlowActor,
@@ -107,6 +107,7 @@ public struct FlowSession: Sendable, Hashable {
         try FlowTime.check(firstSeen)
         try FlowPID.check(root.process, outer?.process)
         try Self.check(root: root, actor: actor, outer: outer)
+        try Self.check(hostName: hostName)
         self.root = root
         self.actor = actor
         self.outer = outer
@@ -132,6 +133,10 @@ public struct FlowSession: Sendable, Hashable {
             throw .sessionDisagrees
         }
         guard outer != root else { throw .sessionInsideItself }
+    }
+
+    private static func check(hostName: FlowSessionFact<ObservedString>) throws(FlowValueRefusal) {
+        guard hostName.value?.isTruncated != true else { throw .hostNameCut }
     }
 }
 
