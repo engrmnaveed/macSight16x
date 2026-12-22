@@ -199,7 +199,8 @@ struct DemoActivityTests {
     }
 
     /// The first contacts stated on the traffic agree with the destinations the scenario says are new today: each is
-    /// the first connection of the day to such a destination, and no other connection is one.
+    /// the first connection of the day to such a destination, and no other connection is one. Whether a connection was
+    /// one is not known where its destination is not kept.
     @Test func `first contacts are the first connection to each destination new today, and no other`() throws {
         let first = try Activity.pairs(Activity.make())
             .filter { $0.record.firstContact.forActor == .known(true) }
@@ -218,8 +219,9 @@ struct DemoActivityTests {
         for record in try Activity.records(Activity.make().inputs(through: Day.now))
             where record.firstContact.forActor != .known(true)
         {
-            #expect(record.firstContact.forActor == .known(false))
-            #expect(record.firstContact.forMac == .known(false))
+            let expected: Observed<Bool> = record.destination == .notKept ? .unknown(.notReported) : .known(false)
+            #expect(record.firstContact.forActor == expected)
+            #expect(record.firstContact.forMac == expected)
         }
     }
 

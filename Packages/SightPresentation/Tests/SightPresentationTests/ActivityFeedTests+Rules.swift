@@ -69,7 +69,8 @@ extension ActivityFeedTests {
 
     /// A first contact reads the same at any later moment, open or not, so the tick never words it again (M6). With
     /// nothing new in the stream and the watermark five seconds on, the sample day as it is words its three lines
-    /// that read against the time again; with every connection made a first contact, it words nothing again.
+    /// that read against the time again; with every connection made a first contact, it words nothing again. The
+    /// browser's stay as they are, since none is worked out for a destination that is not kept; none of them is open.
     @Test func `a first contact is never worded again for the time`() async throws {
         let activity = try Self.activity()
         let changes = activity.inputs(through: Self.scenario.now).filter {
@@ -81,7 +82,7 @@ extension ActivityFeedTests {
         }
         let first = try ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(true))
         let firsts = try changes.map { input -> BurstGrouper.Input in
-            guard case let .connection(record) = input else { return input }
+            guard case let .connection(record) = input, record.destination != .notKept else { return input }
             return try .connection(ConnectionActivity(
                 id: record.id, subject: record.subject, tool: record.tool, destination: record.destination,
                 remote: record.remote, direction: record.direction, bytes: record.bytes, firstSeen: record.firstSeen,

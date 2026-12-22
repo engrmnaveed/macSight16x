@@ -38,6 +38,7 @@ struct DemoActivityDestinationTests {
     /// Every named service of the scenario is the knowledge base's, under the same name, but those the knowledge base
     /// cannot know: the person's own service (M2-22), a service on this Mac, which is read from the address, and the
     /// services the guide counts but does not name, which read as their hosts, each the name the scenario gives it.
+    /// Where a browser connected is not kept, and nothing is named for it.
     @Test func `each connection goes where the scenario says, as the knowledge base names it`() throws {
         let activity = try Activity.make()
         for record in Activity.records(activity.inputs(through: Day.now)) {
@@ -50,6 +51,8 @@ struct DemoActivityDestinationTests {
             case (.unrecognized, .host), (.yourOwnService, .host):
                 #expect(record.destination.category == nil)
                 #expect(!record.destination.ownerKnown)
+            case (.notKept, .notKept):
+                #expect(record.destination == .notKept)
             case let (.thisMacOnly, .thisMac(name, port)):
                 #expect(name == nil)
                 #expect(port == .known(5432))

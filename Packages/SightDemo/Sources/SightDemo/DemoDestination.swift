@@ -28,12 +28,15 @@ public struct DemoDestination: Sendable, Codable, Hashable, Identifiable {
         /// A service the copy guide counts but does not name. Its name is its host, under a name reserved for
         /// examples, which no knowledge base lists.
         case unnamed
+        /// The one destination that stands for every one that is not kept: where a browser connected (decision 98). It
+        /// is no service, and nothing says how many places it stands for.
+        case notKept
     }
 
     /// Identifies the destination.
     public let id: DestinationID
 
-    /// The service's name, or `nil` for an address the knowledge base does not recognize.
+    /// The service's name, or `nil` for an address the knowledge base does not recognize and for what is not kept.
     public let service: String?
 
     /// What kind of service it is.

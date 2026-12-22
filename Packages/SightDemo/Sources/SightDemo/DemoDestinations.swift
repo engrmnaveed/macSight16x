@@ -15,6 +15,33 @@ import SightPolicy
 struct DemoDestinations {
     let knowledgeBase: DestinationKnowledgeBase
 
+    /// What an input holds of a connection's far end.
+    struct FarEnd {
+        let destination: Destination
+        let remote: Observed<Endpoint>
+        let firstContact: ConnectionActivity.FirstContact
+    }
+
+    /// What an input holds of a record's far end: where it went, its address and port, and the first contact the tables
+    /// state; or, when it is not kept, nothing at all, whatever the record says (decision 98).
+    func farEnd(
+        of record: ObservedConnection,
+        isKept: Bool,
+        isFirstContact: Bool
+    ) throws(DemoActivityRefusal) -> FarEnd {
+        let destination = isKept ? try destination(of: record) : .notKept
+        let answer: Observed<Bool> = isKept ? .known(isFirstContact) : .unknown(.notReported)
+        do throws(InputRefusal) {
+            return try FarEnd(
+                destination: destination,
+                remote: isKept ? record.remote : .unknown(.notReported),
+                firstContact: ConnectionActivity.FirstContact(forActor: answer, forMac: answer)
+            )
+        } catch {
+            throw .input(error)
+        }
+    }
+
     /// The destination of a record, or a refusal when it has no far end.
     func destination(of record: ObservedConnection) throws(DemoActivityRefusal) -> Destination {
         guard case let .known(remote) = record.remote else { throw .incompleteRecord }

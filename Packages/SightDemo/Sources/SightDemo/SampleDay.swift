@@ -71,4 +71,7 @@ enum SampleService: Hashable {
     case telegram
     /// A service the copy guide counts but does not name, numbered from 1.
     case sample(Int)
+    /// What stands for every place a browser connected, which Sight does not keep (decision 98). No row of traffic
+    /// names it: a row says where the connection went, and the day is made with this in a browser's service's place.
+    case notKept
 }

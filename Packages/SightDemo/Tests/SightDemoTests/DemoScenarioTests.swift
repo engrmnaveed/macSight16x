@@ -26,11 +26,14 @@ struct DemoScenarioTests {
         }
     }
 
-    /// The nine cells of the actors table, worked out from the fixtures as a screen would.
+    /// The nine cells of the actors table, worked out from the fixtures as a screen would: what stands for the
+    /// destinations that are not kept is no service, and what its connections moved is counted with the rest.
     static func row(for actors: [DemoActor]) -> [String] {
         let tracked = actors.count == 1 && [.agent, .bot].contains(actors[0].kind)
         let connections = actors.flatMap { Self.connections(of: $0) }
-        let destinations = Set(connections.compactMap { scenario.destination(of: $0.id)?.id })
+        let destinations = Set(
+            connections.compactMap { scenario.destination(of: $0.id) }.filter { $0.category != .notKept }.map(\.id)
+        )
         let sent = connections.reduce(Int64(0)) { $0 + Int64(Self.bytes($1).sent) }
         let received = connections.reduce(Int64(0)) { $0 + Int64(Self.bytes($1).received) }
         return [
@@ -102,7 +105,9 @@ struct DemoScenarioTests {
         for row in rows {
             try #require(row.count == 4, "Services table row has \(row.count) cells")
             let destination = try #require(
-                Self.scenario.destinations.first { ($0.service ?? "Not recognized") == row[0] },
+                Self.scenario.destinations.first {
+                    $0.service == row[0] || (row[0] == "Not recognized" && $0.category == .unrecognized)
+                },
                 "No fixture destination for \(row[0])"
             )
             listed.insert(destination.id)
@@ -135,6 +140,7 @@ struct DemoScenarioTests {
         case .messaging: "Messaging"
         case .unrecognized: "Unrecognized"
         case .unnamed: "Unnamed sample"
+        case .notKept: "Not kept"
         }
     }
 
@@ -268,18 +274,25 @@ struct DemoScenarioTests {
     ) throws -> [ObservedConnection] {
         let actor = try #require(actor(named: name))
         return connections(of: actor).filter { connection in
-            scenario.destination(of: connection.id)?.service == service
+            Self.reaches(connection, service)
                 && connection.firstSeen >= minute
                 && connection.firstSeen < minute.addingTimeInterval(60)
         }
     }
 
-    /// The first time any process on the sample Mac reached the service.
+    /// The first time any process on the sample Mac reached the service, among the destinations that are kept.
     static func firstContact(with service: String?) -> Date? {
         scenario.connections
-            .filter { scenario.destination(of: $0.id)?.service == service }
+            .filter { Self.reaches($0, service) }
             .map(\.firstSeen)
             .min()
+    }
+
+    /// Whether a connection went to the service. What stands for the destinations that are not kept has no service
+    /// either, and is never the one the guide calls "Not recognized".
+    static func reaches(_ connection: ObservedConnection, _ service: String?) -> Bool {
+        guard let destination = scenario.destination(of: connection.id) else { return false }
+        return destination.category != .notKept && destination.service == service
     }
 
     static func bytes(_ connection: ObservedConnection) -> ByteCounts {

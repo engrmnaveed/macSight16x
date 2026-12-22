@@ -20,7 +20,8 @@ import SightNet
 ///   registry's entry, when the caller passes the registry; every other actor by its name as observed, and macOS by
 ///   none. Agents and bots each have one session for the whole day.
 /// - **Where it went** is what the demo's knowledge base says of its far end and its name, read through the real reader
-///   with the suffix list the caller passes (`SampleDay.knowledgeBaseFile`).
+///   with the suffix list the caller passes (`SampleDay.knowledgeBaseFile`). A browser's, Safari's, is not kept
+///   (decision 98): its inputs hold no far end and no first contact, though the stream reports the far end.
 /// - **The verdicts, the hold and the first contacts** are the sample tables' (`SamplePolicy`, `TrafficRow`), and so is
 ///   which connections read as the sampling provider sees them: OpenClaw's at 03:10, with no counts.
 ///
@@ -138,7 +139,11 @@ public struct DemoActivity: Sendable {
             )
         }
         let subject = try attribution.subject(of: actor, at: record.lastSeen)
-        let destination = try destinations.destination(of: record)
+        let farEnd = try destinations.farEnd(
+            of: record,
+            isKept: scenario.destination(of: record.id)?.category != .notKept,
+            isFirstContact: origin.isFirstContact
+        )
         // A connection the sampling provider saw has no counts and sightings for its times (ruling D4 on M2-11).
         let sampled = origin.isSampled
         let capabilities = sampled ? ProviderCapabilities.sampling : ProviderCapabilities.demo
@@ -147,18 +152,15 @@ public struct DemoActivity: Sendable {
                 id: record.id,
                 subject: subject,
                 tool: attribution.tool(key, of: actor),
-                destination: destination,
-                remote: record.remote,
+                destination: farEnd.destination,
+                remote: farEnd.remote,
                 direction: record.direction,
                 bytes: sampled ? .unknown(.notCovered) : record.bytes,
                 firstSeen: record.firstSeen,
                 firstSeenIsStart: record.firstSeenIsStart && !sampled,
                 lastSeen: record.lastSeen,
                 end: record.end.map { ConnectionEnd(time: $0.time, isExact: $0.isExact && !sampled) },
-                firstContact: ConnectionActivity.FirstContact(
-                    forActor: .known(origin.isFirstContact),
-                    forMac: .known(origin.isFirstContact)
-                ),
+                firstContact: farEnd.firstContact,
                 verdict: policy.verdict,
                 reason: policy.reason,
                 hold: hold,
