@@ -140,6 +140,15 @@ struct InspectorWhoTests {
             signing: Signers.make(.validWithoutAppleAnchor, team: nil, adHoc: true),
             line: "No one / It's signed ad hoc, which names no one."
         ),
+        // It names nobody whether or not the rest of it was checked, and a team beside it is not repeated.
+        Signature(
+            signing: Signers.make(.notChecked, team: nil, adHoc: true),
+            line: "No one / It's signed ad hoc, which names no one."
+        ),
+        Signature(
+            signing: Signers.make(.notChecked, adHoc: true),
+            line: "No one / It's signed ad hoc, which names no one."
+        ),
         Signature(
             signing: Signers.make(.validWithoutAppleAnchor),
             line: "Not confirmed / Its signature names team EXAMPLETM1, which Sight can't confirm.",

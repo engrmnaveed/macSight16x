@@ -47,6 +47,20 @@ struct InspectorWording {
         connection.subject.account == .another
     }
 
+    /// What kind of actor the words call it, for the chip beside its name: never more than the name's own words say
+    /// (`Subject.actorPhrase`). A program left over from an agent's session, or one from a session that is not known to
+    /// be running, is a program there, so it is one here.
+    var kind: Subject.Kind {
+        connection.subject.acts ? kindOfActor : .program
+    }
+
+    /// The kind of the actor the first sightings are about: the agent, also where a program left over from its session
+    /// made the connection. A program that only looks like part of macOS is a program.
+    var kindOfActor: Subject.Kind {
+        let subject = connection.subject
+        return subject.kind == .system && subject.basis.strength != .observed ? .program : subject.kind
+    }
+
     /// The process that made the connection, if it is known.
     var maker: InspectedProcess? {
         guard case let .known(chain) = inspection.processes else { return nil }
