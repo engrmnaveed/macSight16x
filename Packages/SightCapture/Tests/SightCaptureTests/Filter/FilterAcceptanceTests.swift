@@ -65,33 +65,35 @@ struct FilterAcceptanceTests {
     }
 
     static let records: [Record] = [
-        Record(.actor, ["Claude", "\"a b\"", "Cl*"], 109, 109, 0x1158_7693_1427_5537),
-        Record(.process, ["node", "\"a b\"", "n*"], 109, 109, 0x1158_7693_1427_5537),
-        Record(.pid, ["47102", "0"], 83, 83, 0xEF09_1F27_CD1D_B453),
-        Record(.session, ["web", "\"a b\"", "*b"], 109, 109, 0x1158_7693_1427_5537),
-        Record(.host, ["a.com", "*.a.com", "\"a b\"", "a*"], 101, 101, 0x9F42_8C77_C5AD_0457),
-        Record(.address, ["1.2.3.4", "1.2.3.0/24", "::1"], 87, 87, 0xEC10_457C_508F_52EB),
-        Record(.port, ["443", "65536"], 99, 99, 0x68B4_93E4_31C3_E433),
-        Record(.dir, ["out", "IN"], 83, 83, 0x87A6_BD69_4294_22D3),
-        Record(.protocol, ["tcp", "DNS"], 83, 83, 0x87A6_BD69_4294_22D3),
-        Record(.tls, ["1.3", "none"], 91, 75, 0x16DD_D95E_FBB0_0FC3),
-        Record(.verdict, ["held", "in-scope"], 83, 75, 0x4FB6_EC8D_E8E7_45B3),
-        Record(.rule, ["new", "\"a b\"", "n*"], 109, 67, 0xCB78_E04C_648E_0F9B),
-        Record(.sent, ["1MB", "1.5", "1.5kb"], 126, 87, 0x985F_3E8F_B09E_7BE6),
-        Record(.received, ["1MB", "1.5", "1.5kb"], 126, 87, 0x985F_3E8F_B09E_7BE6),
-        Record(.bytes, ["1MB", "1.5", "1.5kb"], 126, 87, 0x985F_3E8F_B09E_7BE6),
-        Record(.duration, ["3s", "1.5", "1.5min"], 117, 87, 0x4FCF_8347_1C5D_8803),
-        Record(.length, ["1MB", "1.5", "1.5kb"], 87, 126, 0xCB5E_2FD0_4E8D_EC9C),
-        Record(.has, ["host", "tls", "length"], 95, 95, 0xE01F_8334_D7E4_8CD3),
+        Record(.actor, ["Claude", "\"a b\"", "Cl*"], 117, 117, 0x7FEF_FF56_BAC1_4627),
+        Record(.process, ["node", "\"a b\"", "n*"], 117, 117, 0x7FEF_FF56_BAC1_4627),
+        Record(.pid, ["47102", "0"], 87, 87, 0x4B37_952B_1918_356B),
+        Record(.session, ["web", "\"a b\"", "*b"], 117, 117, 0x7FEF_FF56_BAC1_4627),
+        Record(.host, ["a.com", "*.a.com", "\"a b\"", "a*"], 109, 109, 0x84CE_CECD_62F4_9407),
+        Record(.address, ["1.2.3.4", "1.2.3.0/24", "::1"], 91, 91, 0xCC4C_0537_FF8E_FB43),
+        Record(.port, ["443", "65536"], 103, 103, 0x0341_D725_81ED_22CB),
+        Record(.dir, ["out", "IN"], 87, 87, 0xE687_BA6A_98F7_CA2B),
+        Record(.protocol, ["tcp", "DNS"], 87, 87, 0xE687_BA6A_98F7_CA2B),
+        Record(.tls, ["1.3", "none"], 95, 79, 0x9C4A_8486_A993_CE1B),
+        Record(.verdict, ["held", "in-scope"], 87, 79, 0x834E_9FD6_9E35_150B),
+        Record(.rule, ["new", "\"a b\"", "n*"], 117, 71, 0xD97A_582A_4BAB_BE1B),
+        Record(.sent, ["1MB", "1.5", "1.5kb"], 130, 91, 0x92B6_1D6F_E651_B05E),
+        Record(.received, ["1MB", "1.5", "1.5kb"], 130, 91, 0x92B6_1D6F_E651_B05E),
+        Record(.bytes, ["1MB", "1.5", "1.5kb"], 130, 91, 0x92B6_1D6F_E651_B05E),
+        Record(.duration, ["3s", "1.5", "1.5min"], 121, 91, 0x8795_4B91_2D5D_ACF3),
+        Record(.length, ["1MB", "1.5", "1.5kb"], 91, 130, 0xAF96_9DFB_18AB_8BF4),
+        Record(.has, ["host", "tls", "length"], 99, 99, 0xB3C6_C501_245D_440B),
     ]
 
     /// Every term of a key these lists can write: with a space or none between its parts, the colon, `=` or nothing
-    /// after the key, a relation, a value of the key's own or one of any key's, and what comes after the value.
+    /// after the key, a relation, a value of the key's own (the first in quotes too) or one of any key's, and what
+    /// comes after the value.
     static func terms(_ record: Record) -> [String] {
+        let quoted = "\"\(record.values[0])\""
         var terms: [String] = []
         for sign in [":", " :", ": ", " : ", "=", " = ", "", " "] {
             for relation in ["", ">", "> ", "<=", "= "] {
-                for value in record.values + ["", "5", "x", "*", "\"x\"", "or"] {
+                for value in record.values + [quoted, "", "5", "x", "*", "\"x\"", "or"] {
                     for tail in ["", " KB", "KB", " s", "s", " x", ")"] {
                         terms.append(record.key.rawValue + sign + relation + value + tail)
                     }
