@@ -50,6 +50,8 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
 
     var nextReader: UInt64 = 0
     var registrations: [ObjectIdentifier: Registration] = [:]
+    /// How many tasks ask for a reader's next event at this moment, by the subscription that owns the reader.
+    var tasksAsking: [ObjectIdentifier: Int] = [:]
     /// The tasks that wait for an event, a reader's: more than one only when tasks share its stream, which they should
     /// not; each is let go when an event comes, and all but one wait again.
     var waiters: [UInt64: [CheckedContinuation<Void, Never>]] = [:]
