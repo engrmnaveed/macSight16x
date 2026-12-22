@@ -31,8 +31,9 @@ Five proofs, in order:
      helper passing no byte of a chunk, or one byte fewer than it was shown, a second data helper in Filter/, a data
      verdict built in the provider outside the helper, a data mode that never expires, and a stopping verdict behind
      an `if` in the data helper; and FB1 to FB4, of the first-bytes mode (piece E2): the reading of a chunk's first
-     bytes with no check of its length (a short chunk would trap), the bytes of every chunk read (a DNS flow's
-     included), a flow's first chunk passed with a peek so that the flow stays watched, and the mode taking every flow.
+     bytes with no check of its length (a chunk too short to hold a record's length would be counted with one), the
+     bytes of every chunk read (a DNS flow's included), a flow's first chunk passed with a peek so that the flow stays
+     watched, and the mode taking every flow.
      Each FB edit is refused by the pin of the file it changes; no tripwire names what they do. DV6 must also be
      refused by a rule (BY_RULE_AT_A_LINE): a finding of rule verdict at a line of the helper, which only a tripwire
      gives, and not only the helper's pin, which names the whole file. The check proves the same with the helper's pin
@@ -186,7 +187,7 @@ EDITS = [
      [(MODE_STATE, IN_FORCE, IN_FORCE.replace(" && now < endNs", ""))], {}, [], ("audited",), "filter"),
     ("DV6: a stopping verdict behind an `if` in the data helper",
      [(DATA_VERDICTS, ALLOW_REST, STOP_BEHIND_IF)], {}, [], ("audited", "verdict"), "filter"),
-    ("FB1: the first-bytes reading with no check of the chunk's length, so that a short chunk traps",
+    ("FB1: the first-bytes reading with no check of the chunk's length, so that a cut header counts a record length",
      [(FIRST_CHUNK, LENGTH_CHECK, "")], {}, [], ("audited",), "filter"),
     ("FB2: the bytes of every chunk read, a DNS flow's included",
      [(FILTER_STATE, FIRST_CHUNK_ANSWER, "        _ = firstBytes()\n" + FIRST_CHUNK_ANSWER)], {}, [], ("audited",),

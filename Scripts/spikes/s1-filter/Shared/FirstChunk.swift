@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Foundation
-
 // The first-bytes mode (piece E2; rulings Dt2 and L7): what the first outbound chunk of a TCP flow to port 443, or to
 // the lab's port, says from three of its bytes. Byte 0 says whether the chunk starts with a TLS handshake record
-// (0x16); bytes 3 and 4, read only then, give the record's length. No other byte is read, nothing is parsed past byte
-// 4, and no byte is kept, logged or sent: only the counts below leave this file, with the sums and largest values of
-// the lengths. The chunk is read with `Data`'s own bounds-checked indexing, after its length is checked, so no chunk of
-// any length can make the reading trap.
+// (0x16); bytes 3 and 4, looked at only then, give the record's length. The reading is given the chunk's head and never
+// the chunk (`ChunkHead`: its length and a copy of its first five bytes), so nothing past byte 4 can be read here;
+// bytes 1 and 2 are in the head and are not looked at. No byte is kept, logged or sent: only the counts below leave
+// this file, with the sums and largest values of the lengths. The head always holds five places, and the chunk's length
+// is checked before a byte is taken from one, so no chunk of any length can make the reading trap.
 
 /// What a flow's first outbound chunk says, from its length and at most three of its bytes.
 struct FirstChunk: Sendable, Equatable {
@@ -32,22 +31,21 @@ struct FirstChunk: Sendable, Equatable {
     let length: Int
     let kind: Kind
 
-    /// The facts of a chunk. Reads byte 0; reads bytes 3 and 4 only when byte 0 is 0x16 and the chunk holds five
-    /// bytes; never reads a byte past 4. Each index is checked against the chunk's length before it is read, and
-    /// counts from the chunk's own first index, so a slice reads the same as a copy of it.
-    static func of(_ chunk: Data) -> FirstChunk {
-        let length = chunk.count
+    /// The facts of a chunk, from its head. Looks at byte 0, and at bytes 3 and 4 only when byte 0 is 0x16 and the
+    /// chunk holds five bytes. The chunk's length is checked before each: a place of the head that the chunk had no
+    /// byte for holds zero, which is not a byte of the chunk.
+    static func of(_ head: ChunkHead) -> FirstChunk {
+        let length = head.length
         guard length > 0 else {
             return FirstChunk(length: 0, kind: .empty)
         }
-        let first = chunk.startIndex
-        guard chunk[first] == handshakeType else {
+        guard head.bytes[0] == handshakeType else {
             return FirstChunk(length: length, kind: .notHandshake)
         }
         guard length >= headerLength else {
             return FirstChunk(length: length, kind: .handshakeHeaderCut)
         }
-        let recordLength = Int(chunk[first + 3]) << 8 | Int(chunk[first + 4])
+        let recordLength = Int(head.bytes[3]) << 8 | Int(head.bytes[4])
         return FirstChunk(length: length, kind: .handshake(recordLength: recordLength))
     }
 

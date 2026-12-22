@@ -21,9 +21,9 @@ struct StartFacts: Sendable {
 /// Five locks, nested only in one order (identification, then the path buffer's, then state); `modes` is never held
 /// with another:
 /// - `state` is the lock the hot path counts under. Every holder of it only copies or adds numbers (and a data
-///   callback, for the first outbound chunk of a flow the first-bytes mode watched, reads three bytes of that chunk),
-///   allocates nothing and makes no system call. A snapshot copies fixed fields under it (`HotCounts`) and builds its
-///   arrays after;
+///   callback, for the first outbound chunk of a flow the first-bytes mode watched, copies that chunk's first five
+///   bytes and looks at three), allocates nothing and makes no system call. A snapshot copies fixed fields under it
+///   (`HotCounts`) and builds its arrays after;
 /// - `modes` holds the data mode the host set. The hot path takes it once per new flow and per data callback, to read
 ///   the mode in force; the XPC service, to set one; a snapshot, to copy it. Each holder reads or writes a few numbers;
 /// - `pathBuffer` guards the one path buffer, and is held across the background reader's process reads. Only the
@@ -73,24 +73,19 @@ final class FilterCore: Sendable {
         state.withLock { $0.recordReport(report) }
     }
 
-    /// The data mode in force now. Called from `handleNewFlow` and the data callbacks: the continuous clock, then the
-    /// `modes` lock, held to compare two numbers.
+    /// The data mode in force now (`DataCallbacks.modeNow`). Called from `handleNewFlow`: the continuous clock, then
+    /// the `modes` lock, held to compare two numbers.
     func modeNow() -> ModeInForce {
-        let now = continuousNanoseconds()
-        return modes.withLock { $0.current(now: now) }
+        DataCallbacks.modeNow(modes)
     }
 
-    /// Counts a data callback's call and gives its answer in the mode in force (`FilterState.recordData`). Called from
+    /// Counts a data callback's call and gives its answer in the mode in force (`DataCallbacks.record`). Called from
     /// the data callbacks, with the flow's key and the chunk, empty for the complete callbacks: the `modes` lock, then
-    /// the `state` lock once. The chunk is counted by its length; three of its bytes are read (`FirstChunk.of`) only
-    /// when it is the first outbound chunk of a flow the first-bytes mode watched, which the table says under the lock.
+    /// the `state` lock once.
     func recordData(_ callback: DataCallback, key: FlowKey, chunk: Data, began: UInt64) -> DataStep {
-        let mode = modeNow()
-        return state.withLock { state in
-            state.recordData(callback, key: key, shown: chunk.count, mode: mode, began: began) {
-                FirstChunk.of(chunk)
-            }
-        }
+        DataCallbacks.record(
+            callback, key: key, chunk: chunk, began: began, modes: modes, state: state, reader: LiveFirstChunkReader()
+        )
     }
 
     /// Sets a data mode for ten minutes from now, or ends one with `off`. Called from the XPC service.
