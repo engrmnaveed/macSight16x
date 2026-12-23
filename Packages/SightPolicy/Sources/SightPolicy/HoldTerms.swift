@@ -7,7 +7,7 @@ public struct HoldTerms: Sendable, Hashable, Codable {
     public let countdownSeconds: UInt16
 
     /// The steady reading it ends at whether it was shown or not: the cap, counted from the pause.
-    public let latest: Int64
+    public private(set) var latest: Int64
 
     /// What its flows become when the prompt named it for its whole countdown and nobody answered.
     public let onTimeout: PolicySettings.TimeoutVerdict
@@ -28,6 +28,17 @@ public struct HoldTerms: Sendable, Hashable, Codable {
             settings.appTimeout
         }
         onTimeoutUnshown = HoldKind(held.reason).isAskedFor ? .stop : onTimeout
+    }
+
+    /// These terms for a flow an answer left waiting, on a hold of its own from then on: the settings it was paused
+    /// under, with the cap counted from its own pause and not from that of `answered`, the first flow of the hold the
+    /// answer was for. It never ends before that hold would have, so never before the answer.
+    func leaving(_ held: HeldFlow, from answered: HeldFlow) -> HoldTerms {
+        let later = held.paused.steady.subtractingReportingOverflow(answered.paused.steady)
+        let end = latest.addingReportingOverflow(later.overflow ? 0 : max(0, later.partialValue))
+        var terms = self
+        terms.latest = end.overflow ? .max : end.partialValue
+        return terms
     }
 
     /// Whether a hold the prompt named, in sight, from `shown` on had its whole countdown there by a steady reading.

@@ -12,11 +12,16 @@ import Testing
 struct HoldDrawnTests {
     /// A hold whose prompt was drawn with some flows, and that others joined five seconds later.
     struct Drawn {
-        var bench = HoldBench()
+        var bench: HoldBench
         let prompt: HoldPrompt
         let later: [HeldFlow]
 
-        init(_ drawn: [HoldAmount] = [.atStart], later: [HoldAmount] = [.atStart]) throws {
+        init(
+            _ drawn: [HoldAmount] = [.atStart],
+            later: [HoldAmount] = [.atStart],
+            settings: PolicySettings = .standard
+        ) throws {
+            bench = HoldBench(settings: settings)
             for amount in drawn {
                 bench.hold(bench.flow(amount: amount))
             }
@@ -93,15 +98,48 @@ struct HoldDrawnTests {
         #expect(bench.look().map(\.flows) == [[oldest.flow]])
     }
 
-    @Test func `a setting changed since then is for what an answer left waiting`() throws {
+    /// Its flows were paused under the older settings. A cap made shorter would else have ended them at 10 seconds,
+    /// before the answer, with nobody asked.
+    @Test func `a setting changed since a flow was paused is not for what an answer left waiting`() throws {
         var drawn = try Drawn()
+        let older = drawn.bench.queue.settings
         drawn.bench.queue.settings = try PolicySettings(
-            noteFrom: 3, holdFrom: 6, holdTimeoutSeconds: 10, holdCapSeconds: 20, agentTimeout: .pass, appTimeout: .pass
+            noteFrom: 3, holdFrom: 6, holdTimeoutSeconds: 5, holdCapSeconds: 5, agentTimeout: .pass, appTimeout: .pass
         )
+        drawn.bench.clock.advance(seconds: 16)
         let reply = drawn.allowOnce()
-        #expect(reply.left.first?.terms == HoldTerms(settings: drawn.bench.queue.settings, for: drawn.later[0]))
+        #expect(reply.left.map(\.terms) == [HoldTerms(settings: older, for: drawn.later[0])])
+        #expect(drawn.bench.look().isEmpty)
+        #expect(drawn.bench.queue.prompt?.deadline == ManualClock.start + 51_000_000)
+        drawn.bench.clock.advance(seconds: 30)
+        let end = try #require(drawn.bench.look().first)
+        #expect(end.ending == .timedOut(.stop))
+        #expect(end.wasShown)
+    }
+
+    /// The older cap was 20 seconds, and still is for a flow paused at 5.
+    @Test func `nor does a cap made longer keep it waiting longer`() throws {
+        var drawn = try Drawn(settings: PolicySettings(
+            noteFrom: 3, holdFrom: 6, holdTimeoutSeconds: 20, holdCapSeconds: 20, agentTimeout: .stop, appTimeout: .pass
+        ))
+        drawn.bench.queue.settings = .standard
         drawn.bench.clock.advance(seconds: 10)
-        #expect(drawn.bench.look().map(\.ending) == [.timedOut(.pass)])
+        #expect(drawn.allowOnce().left.first?.terms.latest == ManualClock.start + 25_000_000)
+        #expect(drawn.bench.queue.prompt?.deadline == ManualClock.start + 25_000_000)
+    }
+
+    /// No list of flows, and no order they came in, gives what is left an end that was over when it was answered.
+    @Test func `what is left never ends before the hold that was answered would have`() throws {
+        var bench = HoldBench()
+        let early = bench.flow()
+        bench.clock.advance(seconds: 8)
+        let first = bench.flow()
+        let hold = try bench.wait(first)
+        #expect(try bench.wait(early) == hold)
+        let deadline = first.paused.steady + 60_000_000
+        let reply = bench.answer(hold, .allowOnce([first.flow]))
+        #expect(reply.left.map(\.flow) == [early])
+        #expect(reply.left.map(\.terms.latest) == [deadline])
     }
 
     // MARK: What the answer names

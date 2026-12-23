@@ -190,7 +190,7 @@ public extension HoldQueue {
             }
             let others = waiting[index].keep(only: Set(flows))
             if let first = others.first {
-                let terms = HoldTerms(settings: settings, for: first)
+                let terms = named.terms.leaving(first, from: named.first)
                 left = others.map { HoldRequest(hold: newHold, flow: $0, terms: terms) }
             }
             ends += end(at: now, leaving: left) { $0.id == named.id ? .allowedOnce : nil }
