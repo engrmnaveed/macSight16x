@@ -8,7 +8,7 @@ import Testing
 
 /// The session service over a provider and a clock the test drives. Every wait is on something the service, the
 /// provider or the clock does, never on time, and ends when the test's task is cancelled, as its time limit does.
-@Suite("Session service", .timeLimit(.minutes(1)))
+@Suite("Session service", .hangCeiling)
 struct SessionServiceTests {
     typealias Service = SessionService<AgentMatcher>
     static let timing = SessionServiceTiming()
@@ -48,7 +48,7 @@ struct SessionServiceTests {
         /// Lets the stream go quiet: once the service is back at the stream, the clock passes the quiet time, and the
         /// service settles. A quiet time that passed before it was back would start over.
         func goQuiet() async {
-            await giveWay { await service.isParked }
+            await provider.waitUntilAsked()
             let settled = await service.quietSettles
             await clock.waitForSleepers(1)
             clock.advance(by: SessionServiceTests.timing.quietAfter)
@@ -273,9 +273,11 @@ struct SessionServiceTests {
             }
             return count
         }
-        await harness.service.stop()
+        // The reader has its opening's marker and waits for more: what ends its stream is the stop.
+        await service.waitUntilReaderWaits(1)
+        await service.stop()
         let taken = await value(of: task)
-        #expect(taken.map { $0 <= 1 } ?? false, "\(String(describing: taken)) events, or the stream never ended")
+        #expect(taken == 1, "\(String(describing: taken)) events, or the stream never ended")
     }
 
     @Test func `a provider that reports every start exactly makes starts exact; one that looks does not`() {

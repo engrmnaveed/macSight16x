@@ -77,14 +77,6 @@ final class WatchedState<State: Sendable>: Sendable {
     }
 }
 
-/// Gives way to other tasks until a condition holds, or the waiting task is cancelled: for what no fixture is told of,
-/// such as that another task has begun to wait.
-func giveWay(until condition: () async -> Bool) async {
-    while !Task.isCancelled, await !condition() {
-        await Task.yield()
-    }
-}
-
 /// The value a task gives, or `nil` when the task that waits for it is cancelled first. `Task.value` does not answer
 /// cancellation, so a test never waits on it alone: the task may be the very thing that is broken.
 func value<Success: Sendable>(of task: Task<Success, Never>) async -> Success? {
