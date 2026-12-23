@@ -89,10 +89,10 @@ struct AgentsDisclosureRow: View {
         .contentShape(shape)
         .frameProbe("others.\(place)")
         if group.isExpandable {
+            // The button is the element: one put in its place would be read and could not be pressed.
             Button(action: toggle) { row }
                 .buttonStyle(.plain)
                 .onHover { isHovered = $0 }
-                .accessibilityElement(children: .ignore)
                 .spoken(AgentsSpoken.disclosure(group, isOpen: isOpen))
         } else {
             row
