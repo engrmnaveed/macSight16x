@@ -79,6 +79,9 @@ public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     case badDisplayText
     /// An entry of kind `app` says it starts sessions, which only agents and bots do.
     case appStartsSessions
+    /// An entry with the surface `browser` says it starts sessions, whatever its kind. Where a browser connects is not
+    /// stored outside a session, and an agent's session is stored, so no entry may be both.
+    case browserStartsSessions
     /// An entry has no rules, or more than `RegistryLimits.rules`.
     case badRuleCount
     /// A team identifier is not ten upper-case letters and digits.
@@ -110,12 +113,21 @@ public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     /// An entry lists the same model host twice.
     case repeatedHost
 
-    /// What the refusal means to a person.
+    /// What the refusal means to a person. The switch has no default, so a refusal added later has to be given its
+    /// meaning here.
     public var kind: Kind {
         switch self {
         case .tooLarge: .tooLarge
         case .newerSchema: .newerSchema
-        default: .malformed
+        case .notUTF8, .notJSON, .nestedTooDeep, .duplicateKey, .tooManyMembers, .textTooLong,
+             .unsupportedSchema, .wrongFileKind, .unknownField, .missingField, .wrongType, .unknownValue, .placeholder,
+             .badSequence, .badDate, .tooManyEntries, .tooCostlyForTable,
+             .badKey, .reservedKey, .repeatedKey, .repeatedName, .badDisplayText,
+             .appStartsSessions, .browserStartsSessions,
+             .badRuleCount, .badTeam, .badSigningIdentifier, .repeatedSignature,
+             .badPath, .systemFolder, .sharedFolder, .interpreter, .repeatedPath,
+             .badHost, .tooManyHosts, .repeatedHost:
+            .malformed
         }
     }
 }
