@@ -89,6 +89,8 @@ struct PersonsAnswersContractTests {
             try await answers.keep(.bot, for: Fixture.program(0))
             try await answers.keep(.app, for: more)
             await #expect(throws: AnswerRefusal.tooManyAgentsAndBots) { try await answers.keep(.agent, for: more) }
+            // What was said of it before the refused change stands.
+            #expect(try await answers.answers()[more] == .app)
             try await answers.keep(.app, for: Fixture.program(0))
             try await answers.keep(.agent, for: more)
         }
