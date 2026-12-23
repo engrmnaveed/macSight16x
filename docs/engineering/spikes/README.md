@@ -13,7 +13,7 @@ Reports are public. They contain nothing specific to the machine or the person t
 
 | Spike | Report | Probe or prototype |
 |---|---|---|
-| S1 Content filter, watch-only | Not written yet: it follows the sessions on the test Mac | [`Scripts/spikes/s1-filter`](../../../Scripts/spikes/s1-filter) |
+| S1 Content filter, watch-only | [S1-network-filter.md](S1-network-filter.md), for macOS 27.2.1; macOS 26 is still to be run | [`Scripts/spikes/s1-filter`](../../../Scripts/spikes/s1-filter) |
 | S3 Capture path | Not written yet: it follows the sittings on the test Mac | [`Scripts/spikes/s3-capture`](../../../Scripts/spikes/s3-capture) |
 | S7 Observation without entitlements | [S7-no-entitlement.md](S7-no-entitlement.md) | [`Scripts/spikes/s7-probe`](../../../Scripts/spikes/s7-probe) |
 | S5 Menu bar meter | [S5-meter.md](S5-meter.md) | [`Scripts/spikes/s5-meter`](../../../Scripts/spikes/s5-meter) |
