@@ -19,13 +19,14 @@ struct SourceFactsTests {
     @Test func `every source's facts are its own type, read through the protocol, and the battery has none`(
     ) async throws {
         let network = StandInNetworkReaders(Readers.interfaces)
-        let sources: [any MetricSource] = [
+        let sources: [any MetricSource] = await [
             CPUSource(),
             MemorySourceTests.source(),
             PowerSource(reads: ScriptedPowerSources(Self.charging).read),
             DiskSpaceSource(reader: { _ throws(SampleFailure) in DiskSpaceSourceTests.snapshot }),
             DiskIOSource { () throws(SampleFailure) in DriveSnapshot(drives: [DiskFixtures.drive("disk0")]) },
             NetworkSource(readers: network.readers),
+            FanSourceTests.found().0,
         ]
         for source in sources {
             let facts = try #require(try await source.readFacts(), "\(source.id.text)")
@@ -204,6 +205,7 @@ struct SourceFactsTests {
             DiskSpaceFacts.self,
             DiskIOFacts.self,
             NetworkFacts.self,
+            FanFacts.self,
         ]
         for type in decodeOnly {
             #expect(!Self.isEncodable(type), "\(type)")

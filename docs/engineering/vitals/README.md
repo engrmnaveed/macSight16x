@@ -12,9 +12,10 @@ Each source in `Packages/SightVitals` reads one part of the Mac through the samp
 | `gpu` | M1-07 | How busy the GPU is, and the memory it is using | [gpu.md](gpu.md) |
 | `thermal` | M1-07 | The Mac's thermal level: a state, not a temperature | [thermal.md](thermal.md) |
 | `temperature` | M1-07 | Temperatures of the battery, the SSD, and a set of numbered sensors whose place is not known | [temperature.md](temperature.md) |
+| `fans` | M1-07 | The speed of each fan, and the limits it turns within | [fans.md](fans.md) |
 | — (`ProcessSampler`) | M1-08 | CPU, memory, disk and energy of each of the person's own processes, grouped by app; not a source (decision #28) | [processes.md](processes.md) |
 
-**`gpu`, `thermal` and `temperature` are built and tested, and the app does not read them yet.** They join its list of sources (`VitalsWiring`), and demo mode, in M1-07's last part, with the sources for fans and power rails, which are not built yet.
+**`gpu`, `thermal`, `temperature` and `fans` are built and tested, and the app does not read them yet.** They join its list of sources (`VitalsWiring`), and demo mode, in M1-07's last part, with the source for power rails, which is not built yet.
 
 Demo mode serves the metrics of the sources the app reads from fixtures, and no others: its table for each source is the live table on an Apple silicon laptop on battery, and a test compares the two (`../architecture.md` §15.1). A ticket that adds or removes a metric of a source changes demo mode too.
 
@@ -26,7 +27,7 @@ These were settled when the first five sources were reviewed together (`../../de
 
 1. A metric name is lowercase words joined by dots and starts with its source's id: `disk.io.drive.read.rate`.
 2. A name carries no unit. A byte counter is the bare name (`network.received`), its rate adds `.rate`, and a part of a whole adds `.share` (`memory.used.share`).
-3. A value is a `Double` in a base unit: bytes, bytes per second, seconds, watts, volts, amperes, degrees Celsius. A share runs from 0 to 1. A state is a small whole number with a Swift enum beside it.
+3. A value is a `Double` in a base unit: bytes, bytes per second, seconds, watts, volts, amperes, degrees Celsius. A fan's speed is in revolutions per minute, the unit everyone gives it in. A share runs from 0 to 1. A state is a small whole number with a Swift enum beside it.
 4. A metric that is one minus another is not stored. CPU idle is 1 minus usage.
 
 **Unknown, missing and failed**
@@ -38,8 +39,8 @@ These were settled when the first five sources were reviewed together (`../../de
 
 **Reading**
 
-9. Documented interfaces only: a public header or Apple documentation. Anything else is listed under "needs a decision" in the source's notes and stays out of the code until the project decides (see below). What a decision allows is read key by key, and a test records every key asked for and fails on any other ([battery.md](battery.md) §2, [gpu.md](gpu.md) §2). A new reader of the I/O registry goes through `DeviceRegistry`, which names nothing itself. The reader takes it as a finder and never calls it by name, so a test's stand-in for the finder sees everything the source asks for; `DeviceRegistryTests` reads the code and fails on any mention of `DeviceRegistry` but the lines that hand it over. `Scripts/check-imports.swift` holds the sources to that: it refuses any IOKit function outside `DeviceRegistry.swift`, except the documented power sources interface and the calls the reader of drives needs, and in that file a copy of a whole entry, a write, or anything else but its four calls. It holds the HID event system the same way to `Temperature/HIDEventSystem.swift` and the eight functions that read a temperature, and no other file may load a C function by its name ([temperature.md](temperature.md) §2). Neither check sees every way a call can be written, so `PinnedCodeTests` compares the code of those two files, line for line, with a copy kept in the tests: a change to either is made in both places, and is reviewed against decision #42.
-10. A read that can block runs off Swift's shared pool, answers a cancelled caller at once, and never lets a stuck call hold more than one thread. The framework's `OffPoolReader` gives all three, and every such read goes through one: `disk.space`; `battery` and `power`, which share one; `temperature`; and the network source's request to System Configuration ([disk.md](disk.md) §3). Sources that ask the same service share a reader. A source that starts a request outside the sampler's schedule gives it a limit of its own, counted in the sampler's time ([network.md](network.md) §3).
+9. Documented interfaces only: a public header or Apple documentation. Anything else is listed under "needs a decision" in the source's notes and stays out of the code until the project decides (see below). What a decision allows is read key by key, and a test records every key asked for and fails on any other ([battery.md](battery.md) §2, [gpu.md](gpu.md) §2). A new reader of the I/O registry goes through `DeviceRegistry`, which names nothing itself. The reader takes it as a finder and never calls it by name, so a test's stand-in for the finder sees everything the source asks for; `DeviceRegistryTests` reads the code and fails on any mention of `DeviceRegistry` but the lines that hand it over. `Scripts/check-imports.swift` holds the sources to that: it refuses any IOKit function outside `DeviceRegistry.swift`, except the documented power sources interface and the calls the reader of drives needs, and in that file a copy of a whole entry, a write, or anything else but its four calls. It holds the HID event system the same way to `Temperature/HIDEventSystem.swift` and the eight functions that read a temperature, and no other file may load a C function by its name ([temperature.md](temperature.md) §2). Only `Fans/SMCConnection.swift` may connect to a driver, and only the fan source uses it; the driver can also be written to, so what is sent is a type that can only ask ([fans.md](fans.md) §2). Neither check sees every way a call can be written, so `PinnedCodeTests` compares the code of those three files, and of the two that say what can be sent to the fans' driver, line for line, with a copy kept in the tests: a change to any is made in both places, and is reviewed against decision #42.
+10. A read that can block runs off Swift's shared pool, answers a cancelled caller at once, and never lets a stuck call hold more than one thread. The framework's `OffPoolReader` gives all three, and every such read goes through one: `disk.space`; `battery` and `power`, which share one; `temperature`; `fans`; and the network source's request to System Configuration ([disk.md](disk.md) §3). Sources that ask the same service share a reader. A source that starts a request outside the sampler's schedule gives it a limit of its own, counted in the sampler's time ([network.md](network.md) §3).
 11. A source is a reader plus pure functions. The pure functions are tested on fixtures. Tests against the live system assert only what holds on every Mac, because continuous integration runs on a virtual Mac. Comparisons with system tools and cost measurements run only when asked for (`SIGHT_MEASURE`).
 
 **Privacy**
@@ -54,7 +55,7 @@ These were settled when the first five sources were reviewed together (`../../de
 
 ## Left out until a decision
 
-Decision #42 (`../../decisions.md`) allows four undocumented, read-only interfaces for sensors (spike S2, report §7, A to D). Of the first, the battery's registry entry and the GPU's statistics are read; of the second, the temperatures of sensors named by part. The sources for fans and power rails (the rest of M1-07) will read the other two, and this table changes with them. Until then, and for everything the decision does not cover, these are not read, and the screens that would show them show nothing:
+Decision #42 (`../../decisions.md`) allows four undocumented, read-only interfaces for sensors (spike S2, report §7, A to D). Of the first, the battery's registry entry and the GPU's statistics are read; of the second, the temperatures of sensors named by part; of the third, the speed and the limits of the fans. The source for power rails (the rest of M1-07) will read the fourth, and this table changes with it. Until then, and for everything the decision does not cover, these are not read, and the screens that would show them show nothing:
 
 | What | Why no documented interface gives it | Notes |
 |---|---|---|
@@ -63,7 +64,7 @@ Decision #42 (`../../decisions.md`) allows four undocumented, read-only interfac
 | Battery condition, on Macs whose battery does not publish it | Neither the documented keys nor the registry keys looked at give it there | [battery.md](battery.md) §8 |
 | Bluetooth accessory batteries | The documented power-source list does not include them | [battery.md](battery.md) |
 | Disk health | The NVMe S.M.A.R.T. header ships in the SDK but has no documentation page, and needs a small C module target | [disk.md](disk.md) |
-| Fan speeds, power rails | Spike S2 | `../spikes/` |
+| Power rails | Spike S2 | `../spikes/` |
 | Temperatures of the processor, of the GPU, of the enclosure, or of one core | Spike S2: no sensor is named for them | [temperature.md](temperature.md) §6 |
 | GPU time per process, the GPU's power | Spike S2 | [gpu.md](gpu.md) §6 |
 

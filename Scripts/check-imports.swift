@@ -71,20 +71,27 @@
 // - `Disk/DriveReader.swift`, which reads documented keys, walks the drivers of drives and reads one key at a time;
 // - every other file uses no IOKit function but the documented power sources interface (`IOPS…`);
 // - none declares a C function by hand or looks one up by its name (`@_silgen_name`, `dlsym`).
-// So no file copies an entry whole (`IORegistryEntryCreateCFProperties`), searches beyond it, writes to it
-// (`IORegistryEntrySetCFProperty`) or connects to its driver (`IOServiceOpen`). The rule lists what each file may call,
-// so an IOKit function nobody thought of is refused too. It is proved on three fixtures, read as the first file, as the
-// second and as any other (Scripts/fixtures/vitals-registry-*-violations.swift), line for line, and fails if the folder
-// or a file it names does not exist. Which class and which keys are asked for, and that no source calls
-// `DeviceRegistry` itself, is for the package's tests (`DeviceRegistryTests`): the text of a string is not read here.
-// The rule covers the sources of the SightVitals target and nothing else: not another target or package, nor what a
-// system tool would read for a source that ran one. What spelling cannot catch is as above.
+// So no file copies an entry whole (`IORegistryEntryCreateCFProperties`), searches beyond it or writes to it
+// (`IORegistryEntrySetCFProperty`). The rule lists what each file may call, so an IOKit function nobody thought of is
+// refused too. It is proved on three fixtures, read as the first file, as the second and as any other
+// (Scripts/fixtures/vitals-registry-*-violations.swift), line for line, and fails if the folder or a file it names does
+// not exist. Which class and which keys are asked for, and that no source calls `DeviceRegistry` itself, is for the
+// package's tests (`DeviceRegistryTests`): the text of a string is not read here. The rule covers the sources of the
+// SightVitals target and nothing else: not another target or package, nor what a system tool would read for a source
+// that ran one. What spelling cannot catch is as above.
+// One file connects to a driver (`IOServiceOpen`): `Fans/SMCConnection.swift`, to that of the System Management
+// Controller, to read how fast the fans turn (decision #42 C). It may open it, call its one method and close it, and
+// reads no key of the registry. Its fixture is Scripts/fixtures/vitals-smc-violations.swift. The same method can write
+// to the controller, which no code here may ever do. The rule does not see what a call sends: a block that can only
+// ask, the compiler, and the package's tests (`SMCConnectionTests`, `FanSourceTests`, `PinnedCodeTests`) do.
 // The same rule holds the HID event system, an undocumented interface that also carries keys and pointers, to one file
 // and one use (decision #42 B). `Temperature/HIDEventSystem.swift` alone may look a function up by its name, and there,
 // where some names are strings, the strings are read too: only the eight functions that read a temperature may be
 // named, and the types of what they work on. In every other file any name that starts with `IOHID` is refused, in a
 // string or out of one. Its fixture is Scripts/fixtures/vitals-hid-violations.swift. How often a file uses what it may
-// is not seen here: the package's `PinnedCodeTests` compare that file, and `DeviceRegistry.swift`, whole with a copy.
+// is not seen here: the package's `PinnedCodeTests` compare that file, `DeviceRegistry.swift` and those that talk to
+// the
+// System Management Controller whole with a copy.
 //
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
@@ -1745,9 +1752,14 @@ enum FlowsCheck {
 /// the temperatures. Only the eight functions that read a temperature may be named, in one file: four that the SDK's
 /// headers declare, and four that no header does, which are looked up by name. None of them asks to be told of events.
 ///
-/// It is a list of what is allowed, so a call that copies an entry whole, writes to it or connects to its driver is
-/// refused with every other function not on the list. The rule is proved on a fixture for each of the four readings,
-/// which it must refuse line for line. It fails if the sources' folder or one of the three files does not exist.
+/// One file connects to a driver, that of the System Management Controller, for the speed of the fans (decision #42 C).
+/// It may open it, call its method and close it. That what it sends only ever asks is for the package's tests.
+///
+/// It is a list of what is allowed, so a call that copies an entry whole, writes to it or, from any other file,
+/// connects
+/// to a driver is refused with every other function not on the list. The rule is proved on a fixture for each of the
+/// five readings, which it must refuse line for line. It fails if the sources' folder or one of the four files does not
+/// exist.
 enum RegistryCheck {
     static let sources = "Packages/SightVitals/Sources/SightVitals"
     /// The one file that reads undocumented keys, and names none itself: its callers do, where the tests see them.
@@ -1756,8 +1768,10 @@ enum RegistryCheck {
     static let drivesFile = sources + "/Disk/DriveReader.swift"
     /// The one file that uses the HID event system, and that looks functions up by their names.
     static let hidFile = sources + "/Temperature/HIDEventSystem.swift"
+    /// The one file that connects to a driver.
+    static let fansFile = sources + "/Fans/SMCConnection.swift"
 
-    /// The IOKit functions each of the three files may use, the two that look one up, and the HID system's two types.
+    /// The IOKit functions each of the four files may use, the two that look one up, and the HID system's two types.
     /// Any other file may use none of these.
     static let allowedCalls: [String: Set<String>] = [
         oneKeyFile: [
@@ -1773,6 +1787,10 @@ enum RegistryCheck {
             "IOHIDEventSystemClientCopyServices", "IOHIDServiceClientConformsTo", "IOHIDServiceClientCopyProperty",
             "IOHIDServiceClientGetRegistryID", "IOHIDServiceClientCopyEvent", "IOHIDEventGetFloatValue",
             "IOHIDEventSystemClient", "IOHIDServiceClient",
+        ],
+        fansFile: [
+            "IOServiceMatching", "IOServiceGetMatchingService", "IOServiceOpen", "IOConnectCallStructMethod",
+            "IOServiceClose", "IOObjectRelease",
         ],
     ]
 
@@ -1798,7 +1816,8 @@ enum RegistryCheck {
             needed: [
                 "IOServiceMatching", "IOServiceGetMatchingService", "IORegistryEntryCreateCFProperty",
                 "IORegistryEntryCreateCFProperties", "IORegistryEntryFromPath", "IOPMCopyBatteryInfo", "dlsym",
-                "dlopen", "@_silgen_name", "IOHIDEventSystemClientCreate", "IOHIDManagerCreate",
+                "dlopen", "@_silgen_name", "IOHIDEventSystemClientCreate", "IOHIDManagerCreate", "IOServiceOpen",
+                "IOConnectCallStructMethod",
             ]
         ),
         Fixture(
@@ -1822,6 +1841,15 @@ enum RegistryCheck {
                 "IORegistryEntryCreateCFProperties", "IOServiceOpen", "@_silgen_name",
             ]
         ),
+        Fixture(
+            path: "Scripts/fixtures/vitals-smc-violations.swift",
+            readAs: fansFile,
+            needed: [
+                "IOConnectCallMethod", "IOConnectCallScalarMethod", "IOConnectSetCFProperty",
+                "IOServiceGetMatchingServices",
+                "IORegistryEntryCreateCFProperty", "IOHIDEventSystemClientCreate", "dlsym",
+            ]
+        ),
     ]
 
     static func run(root: URL) -> [Violation] {
@@ -1840,8 +1868,9 @@ enum RegistryCheck {
                 Violation(
                     location: "\(path):\(line.number)",
                     message: "this file may not use \(line.what) (\(line.written)): SightVitals reads the I/O registry "
-                        + "one key at a time, through DeviceRegistry.swift, and the HID event system only for "
-                        + "temperatures, through HIDEventSystem.swift (docs/engineering/vitals/README.md rule 9)"
+                        + "one key at a time, through DeviceRegistry.swift, the HID event system only for "
+                        + "temperatures, through HIDEventSystem.swift, and connects to a driver only for the fans, "
+                        + "through SMCConnection.swift (docs/engineering/vitals/README.md rule 9)"
                 )
             }
         }
