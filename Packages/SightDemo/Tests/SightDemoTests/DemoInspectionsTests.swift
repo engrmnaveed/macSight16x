@@ -201,6 +201,7 @@ struct DemoInspectionsTests {
             "Another account on this Mac", "Name not shown", "192.0.2.17:443",
         ])
         #expect(!content.summary.text.contains("sync-helper"))
+        #expect(try Self.lines(content, .firstSeen) == ["Not known"], "its record says there was one before")
         let persons = day.inspections.connections(to: other.destination, through: Day.now, limit: 10)
         #expect(persons.isEmpty)
         let others = day.inspections.connections(

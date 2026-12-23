@@ -11,10 +11,11 @@ import SightNet
 /// first sight, architecture §16.2, "Records"), or the record that moved it there, so that its host is always one of
 /// the burst's destination. So is its first contact, but for a move that changes only the line: a connection that is
 /// held or stopped keeps the first contact it had, since "new" is about its subject and its destination, which did not
-/// change, and a later record need not repeat it (the lead's follow-up on merging the grouping). Its sighting is when
-/// it was placed: its first sighting, or the moment of the record that moved it, which is never called a start (the
-/// lead's ruling W2). Its counts, and what the policy decided for it, are those of its latest record. It is not known
-/// to be outbound once any record of the connection, in this burst or one it moved from, did not say it was
+/// change, and a later record need not repeat it (the lead's follow-up on merging the grouping). Another account's
+/// connection has none to tell (`ConnectionActivity.shownFirstContact`). Its sighting is when it was placed: its first
+/// sighting, or the moment of the record that moved it, which is never called a start (the lead's ruling W2). Its
+/// counts, and what the policy decided for it, are those of its latest record. It is not known to be outbound once any
+/// record of the connection, in this burst or one it moved from, did not say it was
 /// (`ConnectionActivity.isKnownOutbound`), so that a line never says the subject reached out on the word of one record
 /// when another said otherwise (ruling R3).
 struct BurstShare: Sendable {
@@ -76,7 +77,7 @@ struct BurstShare: Sendable {
             tool = .notKnown
         }
         host = record.destination.naming.boundHost
-        firstContact = record.firstContact
+        firstContact = record.shownFirstContact
         bytes = record.bytes
         notKnownOutbound = !record.isKnownOutbound
         decision = Burst.Decision(record)

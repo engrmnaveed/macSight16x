@@ -122,8 +122,9 @@ import SwiftUI
         ]
 
         /// Another account's program, as the sample day gives it: its address and no site name, said to be another
-        /// account's in the row and in its strip, and "Seen only", since the person's policy decides nothing for it
-        /// (decision 62). Its words are the feed's, pinned as `events` says.
+        /// account's in the row, in its strip and in its sentence, and "Seen only", since the person's policy decides
+        /// nothing for it (decision 62). Nothing is said of a first contact: First seen reads "Not known". Its words
+        /// are the feed's, pinned as `events` says.
         static let anotherAccount: ActivityTableRow = Sample(
             id: 42, actor: .other, secondsAgo: 830, who: "sync-helper",
             what: [.words("Exchanged data with an address")],
@@ -132,9 +133,9 @@ import SwiftUI
             verdict: .notDecided, verdictText: "Seen only",
             sentence: [
                 .name("sync-helper"),
-                .words(" sent 12 KB to an address Sight doesn't recognize (192.0.2.17) and received 48 KB."),
+                .words(", in another account on this Mac, sent 12 KB to 192.0.2.17 and received 48 KB."),
             ],
-            firstSeen: seenBefore, port: "443", account: [.words("Another account on this Mac")]
+            firstSeen: notKnown.text, port: "443", account: [.words("Another account on this Mac")]
         ).row
 
         /// "Seen before", the strip's First seen for a destination the actor reached before.

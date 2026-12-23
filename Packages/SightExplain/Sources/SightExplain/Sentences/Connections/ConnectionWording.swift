@@ -67,22 +67,44 @@ struct ConnectionWording {
         !SentenceName.holdsBracket(name: tool)
     }
 
-    /// The actor's words. At 16× (`through`) the one tool follows an actor that acts ("Claude Code, through curl,",
-    /// B10), in quotation marks as a reading quotes a name outside brackets (N2, G2); a tool whose name holds a bracket
-    /// is not
-    /// named there at all (N4), nor in brackets. A subject that does not act carries the tool in brackets at every
-    /// depth (`Subject.actorPhrase`), or no tool when either name may not stand there.
-    func actor(atStart: Bool, through: Bool = false, slot: NameSpan.Slot = .actor) -> String {
-        let subject = burst.subject
-        guard subject.acts else { return subject.actorPhrase(atStart: atStart, tool: bracketedTool, context: context) }
-        let phrase = subject.actorPhrase(atStart: atStart, tool: nil, context: context, slot: slot)
-        guard through, let tool = slotTool else { return phrase }
-        return JoinPhrase.throughTool.text(phrase, Subject.toolPhrase(tool, context: context))
+    /// Whether the connections are another account's (`../decisions.md` #62 a), whose sentences say whose they are and
+    /// where they went by the address alone.
+    var isAnotherAccounts: Bool {
+        burst.subject.account == .another
     }
 
-    /// Where the connections went, at 1× and 16×.
+    /// The actor's words in a sentence. At 16× (`through`) the one tool follows an actor that acts ("Claude Code,
+    /// through curl,", B10), in quotation marks as a reading quotes a name outside brackets (N2, G2); a tool whose name
+    /// holds a bracket is not named there at all (N4), nor in brackets. For another account's connection the words say
+    /// so after the actor and before the tool: "sync-helper, in another account on this Mac,".
+    func actor(atStart: Bool, through: Bool = false, slot: NameSpan.Slot = .actor) -> String {
+        let phrase = actorAlone(atStart: atStart, slot: slot)
+        let tool = through && burst.subject.acts ? slotTool.map { Subject.toolPhrase($0, context: context) } : nil
+        return switch (isAnotherAccounts, tool) {
+        case (false, nil): phrase
+        case let (false, tool?): JoinPhrase.throughTool.text(phrase, tool)
+        case (true, nil): JoinPhrase.inAnotherAccount.text(phrase)
+        case let (true, tool?): JoinPhrase.inAnotherAccountThroughTool.text(phrase, tool)
+        }
+    }
+
+    /// The actor's words with nothing after them, as a column or a field names it, where the cells beside it say whose
+    /// account it is and which tool it used. A subject that does not act carries the one tool in brackets at every
+    /// depth (`Subject.actorPhrase`), or no tool when either name may not stand there.
+    func actorAlone(atStart: Bool, slot: NameSpan.Slot = .actor) -> String {
+        let subject = burst.subject
+        guard subject.acts else { return subject.actorPhrase(atStart: atStart, tool: bracketedTool, context: context) }
+        return subject.actorPhrase(atStart: atStart, tool: nil, context: context, slot: slot)
+    }
+
+    /// Where the connections went, at 1× and 16×. Another account's address stands as it is ("192.0.2.17"): Sight looks
+    /// for no name there, so it says neither that it doesn't recognize the address, which marks a destination worth a
+    /// look, nor that it can't name it yet.
     var destination: String {
-        burst.destination.sentencePhrase(context)
+        if isAnotherAccounts, case let .address(address, _) = burst.destination.naming {
+            return address.sentenceText
+        }
+        return burst.destination.sentencePhrase(context)
     }
 
     /// Where the connections went, in a row at 4×.

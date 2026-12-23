@@ -37,7 +37,7 @@ struct LineReader {
         "had a connection", "exchanged data", "started working", "through", "for the first time", "waiting for you",
         "kept it stopped", "kept them stopped", "kept stopped", "no one answered", "stopped by itself",
         "stopped by themselves", "allowed it", "allowed them", "allowed once", "added it to", "added to its scope",
-        "outside its scope", "nothing was sent", "sight held",
+        "outside its scope", "nothing was sent", "sight held", "in another account",
         // The patterns that are not a connection's (pull request E).
         "read your", "accepts connections", "any device on your network", "this mac only", "used your", "was given",
         "can read", "can use", "can record", "can control", "hasn't in", "sight can see", "not what it does",

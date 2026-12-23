@@ -246,6 +246,7 @@ struct InspectorPlaceTests {
             "Name not shown / Sight shows another account's connection by its address alone.",
         ])
         #expect(try content.lines(.addressAndPort) == ["192.0.2.17:443"])
+        #expect(try content.lines(.firstSeen) == ["Not known"])
         #expect(content.path.nodes.map(\.title.text) == [
             "Another account on this Mac", "Name not shown", "192.0.2.17:443",
         ])

@@ -236,7 +236,7 @@ import Foundation
                     .host, "Name not shown", note: "Sight shows another account's connection by its address alone."
                 ),
                 fact(.addressAndPort, .words("[2001:db8:85a3::8a2e:370:7334]:443")),
-                fact(.firstSeen, .words("Seen before"), note: [.words("for this program and for this Mac")]),
+                notKnown(.firstSeen),
             ],
             amount: [fact(.sent, .words("4.1 KB")), fact(.received, .words("88 KB"))]
         )

@@ -24,7 +24,7 @@ extension InspectorWording {
 
     /// The actor as every row names it.
     private var actor: InspectorField.Line {
-        .init(ConnectionWording(burst: burst, context: context).actor(atStart: true))
+        .init(ConnectionWording(burst: burst, context: context).actorAlone(atStart: true))
     }
 
     /// The session's project and start: "acme-api · started 9:12 AM", with the day when it is not today.

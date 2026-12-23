@@ -105,9 +105,12 @@ extension InspectorWording {
     }
 
     /// When the destination was first seen, for the actor and for this Mac: one line where both say the same, else a
-    /// line each. No first contact is worked out where the destination is not kept.
+    /// line each. No first contact is worked out where the destination is not kept, and nothing is said of one for
+    /// another account's connection (`ConnectionActivity.shownFirstContact`), a date that a source holds included:
+    /// "Not known", for no one in particular.
     private var firstSeen: [InspectorField.Line] {
         guard !isNotKept else { return [.notKept] }
+        guard !isAnotherAccounts else { return [.notKnown()] }
         let contact = connection.firstContact
         let forActor = firstSeen(contact.forActor, inspection.firstSightings.forActor)
         let forMac = firstSeen(contact.forMac, inspection.firstSightings.forMac)
