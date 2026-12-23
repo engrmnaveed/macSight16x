@@ -3,6 +3,7 @@
 import CryptoKit
 import Foundation
 import SightActorsCore
+import SightActorsSessions
 import SightCore
 @testable import SightDemo
 import SightExplain
@@ -39,9 +40,10 @@ enum Activity {
     static func make(
         suffixes: PublicSuffixList = Bundled.suffixes,
         registry: AgentRegistry? = Bundled.registry,
-        scenario: DemoScenario = Day.scenario
+        scenario: DemoScenario = Day.scenario,
+        answers: [ActorID: PersonsAnswer] = [:]
     ) throws -> DemoActivity {
-        try DemoActivity(scenario: scenario, suffixes: suffixes, registry: registry)
+        try DemoActivity(scenario: scenario, suffixes: suffixes, registry: registry, answers: answers)
     }
 
     /// The words of the sample day, as the copy guide's examples write them: 24-hour, on the sample day's clock.

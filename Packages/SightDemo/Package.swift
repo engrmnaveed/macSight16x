@@ -43,6 +43,7 @@ let package = Package(
                 "SightDemo",
                 .product(name: "SightCore", package: "SightCore"),
                 .product(name: "SightActorsCore", package: "SightActors"),
+                .product(name: "SightActorsSessions", package: "SightActors"),
                 .product(name: "SightExplain", package: "SightExplain"),
                 .product(name: "SightNet", package: "SightNet"),
                 .product(name: "SightPolicy", package: "SightPolicy"),

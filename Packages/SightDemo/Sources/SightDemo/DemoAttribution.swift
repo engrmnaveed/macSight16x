@@ -2,6 +2,7 @@
 
 import Foundation
 import SightActorsCore
+import SightActorsSessions
 import SightCore
 import SightExplain
 import SightNet
@@ -32,7 +33,14 @@ struct DemoAttribution: Sendable {
 
     /// States who each actor is. An agent the registry lists is named by its entry, with the strongest kind of rule
     /// that entry has; with no registry, or an entry it does not list, by its name as observed.
-    init(scenario: DemoScenario, registry: AgentRegistry?) throws(DemoActivityRefusal) {
+    ///
+    /// `answers` is what the person said the sample day's possible agents are, by actor. It says nothing about any
+    /// other actor, and no actor's name.
+    init(
+        scenario: DemoScenario,
+        registry: AgentRegistry?,
+        answers: [ActorID: PersonsAnswer] = [:]
+    ) throws(DemoActivityRefusal) {
         let rows = SampleDay.actorRows
         guard rows.count == scenario.actors.count,
               zip(rows, scenario.actors).allSatisfy({ $0.name == $1.name.untrusted })
@@ -43,7 +51,7 @@ struct DemoAttribution: Sendable {
         var facts: [ActorID: Facts] = [:]
         for (index, (row, actor)) in zip(rows, scenario.actors).enumerated() {
             let entry = row.registryKey.flatMap { key in registry?.entries.first { $0.key.rawValue == key } }
-            let kind = Self.kind(actor.kind)
+            let kind = Self.kind(actor.kind, said: answers[actor.id])
             var name = Subject.Name.observed(actor.name)
             var rule: MatchRule?
             if let entry, let strongest = entry.rules.map(\.kind).max() {
@@ -142,14 +150,18 @@ struct DemoAttribution: Sendable {
         }
     }
 
-    /// The kind of subject a sample actor is.
-    private static func kind(_ kind: DemoActor.Kind) -> Subject.Kind {
-        switch kind {
-        case .agent: .agent
-        case .bot: .bot
-        case .app: .app
-        case .system: .system
-        case .possibleAgent: .possibleAgent
+    /// The kind of subject a sample actor is: what the tables say, and of a possible agent what the person said, if
+    /// they said anything.
+    private static func kind(_ kind: DemoActor.Kind, said answer: PersonsAnswer?) -> Subject.Kind {
+        switch (kind, answer) {
+        case (.agent, _): .agent
+        case (.bot, _): .bot
+        case (.app, _): .app
+        case (.system, _): .system
+        case (.possibleAgent, nil): .possibleAgent
+        case (.possibleAgent, .agent): .agent
+        case (.possibleAgent, .bot): .bot
+        case (.possibleAgent, .app): .app
         }
     }
 
