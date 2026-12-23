@@ -153,12 +153,12 @@ private extension PolicyEvaluator {
     func liveGrant(for member: FlowMember, _ question: Question) -> Outcome? {
         guard !member.isDoubtful else { return nil }
         let waiting = question.moment.waitingGrants.prefix(EvaluationMoment.waitingGrantsRead)
-        if let session = member.session, !question.moment.endedSessions.contains(session.root) {
+        if let session = member.session {
             let id = session.inTable.flatMap { grant(for: .session($0), question) } ?? waiting.first {
                 guard case let .session(root) = $0.subject.kind, root == session.root else { return false }
                 return $0.isLive(at: question.moment.time) && $0.matches(question.destination)
             }?.id
-            if let id {
+            if let id, !question.moment.hasEnded(session.root) {
                 return Outcome(finding: Finding(verdict: .pass, reason: .grant, grant: id), isSessionsOwn: true)
             }
         }

@@ -78,6 +78,25 @@ extension PolicyEvaluator {
 
         /// Whether a rule that names this very session answered, or a grant that does is live beside the answer.
         var isSessionsOwn = false
+
+        /// Whether another scope the member may be under gives the same verdict for a reason of its own.
+        var isOneOfSeveral = false
+
+        /// Whether this, an outer session's outcome, gives a flow's own verdict once more and would go on giving it
+        /// after the person changed the one limit the flow's own rests on. The outer session is then the one to name.
+        ///
+        /// Not so for a pass, which nobody has to change; nor where the person's own command stops the flow, a pause
+        /// or a Stop rule, which is the reason to give; nor where both rest on that one limit, a scope or a rule of
+        /// the same actor or a rule for everyone.
+        func stillHolds(besides own: Finding, isSameActor: Bool) -> Bool {
+            guard finding.verdict == own.verdict, own.verdict != .pass else { return false }
+            return switch own.reason {
+            case .pausedActor, .pausedAllAgents: false
+            case .rule where own.verdict == .stop: false
+            // A rule that gives two actors the same finding is one for everyone.
+            default: finding != own || isOneOfSeveral || (!isSameActor && own.rule == nil)
+            }
+        }
     }
 
     /// The strictest of what the flow's own actor and every session around it get: an agent held to a scope does not
@@ -97,15 +116,15 @@ extension PolicyEvaluator {
             if outer != nil, strictest.verdict == .stop {
                 break
             }
-            let found: Finding? = answer.isSessionsOwn
-                ? stop(namedFor: member, question)
-                : outcome(for: member, question, in: mode).finding
+            let found = answer.isSessionsOwn
+                ? stop(namedFor: member, question).map { Outcome(finding: $0) }
+                : outcome(for: member, question, in: mode)
             guard let found, let session = member.session else { continue }
             let isSameActor = member.actor == own.actor
             let holdsToo = outer == nil && found.stillHolds(besides: answer.finding, isSameActor: isSameActor)
-            if holdsToo || found.verdict.isStricter(than: strictest.verdict) {
-                strictest = found
-                outer = Decision.Outer(root: session.root, reason: found.reason)
+            if holdsToo || found.finding.verdict.isStricter(than: strictest.verdict) {
+                strictest = found.finding
+                outer = Decision.Outer(root: session.root, reason: found.finding.reason)
             }
         }
         return Decision(strictest, outer: outer)
@@ -126,6 +145,6 @@ extension PolicyEvaluator {
             }
             return ruled
         }
-        return ruled ?? Outcome(finding: scoped(member, question, floors: floors, in: mode))
+        return ruled ?? scoped(member, question, floors: floors, in: mode)
     }
 }
