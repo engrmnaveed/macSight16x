@@ -165,17 +165,6 @@ private extension BurstGrouper.Input {
     }
 }
 
-extension GapReason {
-    /// Whether connections may have been made, or more carried, while observing had stopped for this reason. Every
-    /// reason there is today says only that Sight was not observing, a Mac that slept through it included
-    /// (architecture §6.2), so none tells of a time in which nothing could move. A reason that does says `false` here.
-    var mayHaveMissed: Bool {
-        switch self {
-        case .notRunning, .switchedOff, .fellBehind, .sourceFailed, .subscriberFellBehind: true
-        }
-    }
-}
-
 extension ActorsToday: PlaceholderPrinting {
     /// A fixed placeholder. The names are never printed.
     public static let placeholder = "<actors today>"
