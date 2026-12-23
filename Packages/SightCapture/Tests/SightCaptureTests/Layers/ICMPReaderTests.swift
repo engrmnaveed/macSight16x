@@ -296,10 +296,10 @@ struct NeighborDiscoveryTests {
         """)
     }
 
-    /// Nothing in the first fragment of a message says where the message ends, so its options are read as far as they
-    /// go.
-    @Test(arguments: [(0, "icmpv6"), (3, "icmpv6 (cut short)")])
-    func `the options of a message whose end is not known are read as far as they go`(missing: Int, last: String) {
+    /// Nothing in the first fragment of a message says where the message ends, only that it goes on. Its options are
+    /// read as far as they go, and the message is cut short, between two options as inside one.
+    @Test(arguments: [0, 3])
+    func `the options of a message whose end is not known are read as far as they go`(missing: Int) {
         let message = Packet.icmp(133, 0, hex("00000000 0101") + Packet.here + hex("0201") + Packet.there)
         let packet = Packet.ipv6(
             44,
@@ -307,10 +307,20 @@ struct NeighborDiscoveryTests {
                 + message.dropLast(missing)
         )
         let tree = decode(packet, .ipv6)
-        #expect(tree.summary == "ipv6, " + last)
+        #expect(tree.summary == "ipv6, icmpv6 (cut short)")
         #expect(tree.layer(.icmpv6)?.fields.count { $0.name == .icmpv6(.option) } == 2)
         #expect(tree.layer(.icmpv6)?.field(.icmpv6(.optionsNotRead)) == nil)
         #expect(tree.layer(.icmpv6)?.missingBytes == .unknown(.notReported))
+        #expect(LayerTreeCheck.problems(of: tree).isEmpty)
+    }
+
+    /// More to come does not excuse what is here: an option of length zero is a fault wherever the message ends.
+    @Test func `an option that breaks the format is a fault in a message whose end is not known`() {
+        let message = Packet.icmp(133, 0, hex("00000000 0101") + Packet.here + hex("0200") + Packet.there)
+        let fragment = Packet.fragmentHeader(next: 58, offset: 0, hasMore: true) + message
+        let tree = decode(Packet.ipv6(44, fragment), .ipv6)
+        #expect(tree.summary == "ipv6, icmpv6 (malformed optionLength)")
+        #expect(tree.layer(.icmpv6)?.fields.last?.name == .undecoded)
         #expect(LayerTreeCheck.problems(of: tree).isEmpty)
     }
 
