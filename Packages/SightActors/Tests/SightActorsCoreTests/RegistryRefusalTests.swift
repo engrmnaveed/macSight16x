@@ -145,6 +145,9 @@ enum FaultCases {
         FaultCase("a key with a space", withEntry(File.entry(key: "example agent")), .badKey),
         FaultCase("a key with a Cyrillic letter", withEntry(File.entry(key: "ex\u{0430}mple")), .badKey),
         FaultCase("a key as a number", withEntry(File.entry(key: 7)), .wrongType),
+        FaultCase("a key kept for programs the person named", withEntry(File.entry(key: "told-agent")), .reservedKey),
+        FaultCase("the reserved start alone", withEntry(File.entry(key: "told-")), .reservedKey),
+        FaultCase("a told app", withEntry(File.entry(key: "told-app", kind: "app", sessionRoot: false)), .reservedKey),
         FaultCase(
             "a repeated key",
             File.file(agents: [File.entry(), File.entry(match: [File.signature(id: "com.example.b")])]),
@@ -351,6 +354,11 @@ struct RegistryRefusalTests {
         ])
 
         #expect(File.refusal(file) == nil)
+    }
+
+    @Test(arguments: ["told", "toldagent", "my-told-agent", "tol-d"])
+    func `a key that does not start as a reserved one does reads`(key: String) {
+        #expect(File.refusal(File.file(agents: [File.entry(key: .string(key))])) == nil)
     }
 
     @Test func `one team with two signing identifiers reads`() {

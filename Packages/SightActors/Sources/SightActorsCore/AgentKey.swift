@@ -2,8 +2,12 @@
 
 import SightCore
 
-/// Names an agent in the registry, such as `example-agent`. It comes from the registry, never from a process.
+/// Names an agent: one in the registry, such as `example-agent`, or one the person told Sight about. It comes from the
+/// registry or is made from the signature the person's answer is kept by, never from what a process says of itself.
 public struct AgentKey: TypedIdentifier {
+    /// How the key of an agent the person told Sight about starts. No registry file may list such a key.
+    public static let toldPrefix = "told-"
+
     public let rawValue: String
 
     /// Wraps a registry key as an agent key.

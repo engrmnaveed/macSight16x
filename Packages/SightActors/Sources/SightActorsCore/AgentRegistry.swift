@@ -131,6 +131,7 @@ extension AgentRegistry {
 
         let key = try fields.string(Field.key)
         guard RegistryText.isKey(key) else { throw .badKey }
+        guard !key.utf8.starts(with: AgentKey.toldPrefix.utf8) else { throw .reservedKey }
         let name = try fields.string(Field.name)
         let vendor = try fields.string(Field.vendor)
         guard RegistryText.isDisplayText(name), RegistryText.isDisplayText(vendor) else { throw .badDisplayText }
