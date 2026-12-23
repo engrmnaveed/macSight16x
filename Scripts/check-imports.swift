@@ -14,9 +14,12 @@
 //   Scripts/check-packages builds packages into shared build folders, where an undeclared module another package
 //   built would still be found (`DependencyCheck`; in the probe tool's package and every spike's too);
 // - interface frameworks (SwiftUI, AppKit and the like) are imported only where allowed:
-//   SwiftUI in SightUI, nothing anywhere else, but for two test files, each named by its whole path, that may import
-//   AppKit (`ImportRules.uiFileImports`). The rule for them is proved on a fixture of deliberate mistakes, read as each
-//   of them and as files it must not reach (`FileImportCheck`, Scripts/fixtures/window-test-imports-violations.swift).
+//   SwiftUI and CoreText in SightUI, nothing in any other module, and in the app everything but CoreText. That is
+//   proved on a fixture of deliberate mistakes, read as a source of each (`InterfaceImportCheck`,
+//   Scripts/fixtures/interface-imports-violations.swift). Two test files of SightUI's, each named by its whole path,
+//   may import AppKit too (`ImportRules.uiFileImports`). The rule for them is proved on a fixture of its own, read as
+//   each of them and as files it must not reach (`FileImportCheck`,
+//   Scripts/fixtures/window-test-imports-violations.swift).
 //   `import SwiftUI` gives AppKit's types too, which this check cannot see: in SightUI's tests `ImageSourceTests`
 //   refuses their names in a file that does not say `import AppKit`.
 // The network filter's folder gets its own rule once it exists, and it may import no third-party module.
@@ -178,10 +181,14 @@ enum ImportRules {
     ]
 
     /// Interface frameworks. A module may import one only if `uiImports` lists it for that module.
-    static let uiFrameworks: Set<String> = ["AppKit", "Charts", "Cocoa", "SwiftUI", "UIKit", "WebKit"]
+    static let uiFrameworks: Set<String> = ["AppKit", "Charts", "Cocoa", "CoreText", "SwiftUI", "UIKit", "WebKit"]
 
-    /// The interface frameworks each module may import.
-    static let uiImports: [String: Set<String>] = ["SightUI": ["SwiftUI"]]
+    /// The interface frameworks each module may import. CoreText measures a name in the font it is drawn in, so that
+    /// the hold prompt gives it no more than its room (views.md §12.13); nothing but a view has a font to ask.
+    static let uiImports: [String: Set<String>] = ["SightUI": ["CoreText", "SwiftUI"]]
+
+    /// The interface frameworks the app and the helper may import: every one but CoreText, which is SightUI's alone.
+    static let appFrameworks = uiFrameworks.subtracting(["CoreText"])
 
     /// The files that may import an interface framework their module may not, each by its path from the repository's
     /// root and by a lead's ruling: what reads the accessibility tree of a view in a window and sends it a key (M3-10),
@@ -222,8 +229,8 @@ enum ImportRules {
     /// GRDB stays inside SightStore, and root code is our code only (hard rule 9).
     static let folderRules: [(path: String, allowed: ImportCheck.Allowed)] = [
         ("Extensions/NetworkFilter", .init(sight: filterImports, interface: [], outside: [])),
-        ("App", .init(sight: Set(sightImports.keys), interface: uiFrameworks, outside: [])),
-        ("Helper", .init(sight: Set(sightImports.keys), interface: uiFrameworks, outside: [])),
+        ("App", .init(sight: Set(sightImports.keys), interface: appFrameworks, outside: [])),
+        ("Helper", .init(sight: Set(sightImports.keys), interface: appFrameworks, outside: [])),
     ]
     /// The Sight modules the network filter may link (architecture §3).
     static let filterImports: Set<String> = ["SightCore", "SightIPC", "SightActorsCore", "SightNet", "SightPolicy"]
@@ -554,6 +561,58 @@ enum ImportCheck {
             sources: json["sources"] as? [String],
             exclude: json["exclude"] as? [String] ?? []
         )
+    }
+}
+
+/// That each interface framework is imported only where `ImportRules` lets it be. A fixture of deliberate mistakes that
+/// is never built has a line for each framework, marked with the places it passes in, and is read as a source of every
+/// module and of every folder with a rule of its own.
+enum InterfaceImportCheck {
+    static let fixture = "Scripts/fixtures/interface-imports-violations.swift"
+    static let mark = "// expect: passes in"
+    static let passesInSightUI = "passes in SightUI"
+    static let passesInTheApp = "passes in the app"
+
+    static func run(root: URL) -> [Violation] {
+        guard let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8) else {
+            return [Violation(location: fixture, message: "could not read the fixture")]
+        }
+        let marked = FileImportCheck.lines(of: text, marked: mark)
+        var problems: [Violation] = []
+        if marked.count != ImportRules.uiFrameworks.count {
+            problems.append(Violation(location: fixture, message: "an interface framework has no line of its own"))
+        }
+        for module in ImportRules.sightImports.keys.sorted() {
+            let allowed = ImportCheck.Allowed(
+                sight: ["SightCore"], interface: ImportRules.uiImports[module] ?? [], outside: []
+            )
+            let passing = module == "SightUI" ? FileImportCheck.lines(of: text, marked: passesInSightUI) : []
+            let path = "Packages/\(module)/Sources/\(module)/Fixture.swift"
+            problems += check(text, readAs: path, allowed: allowed, refused: marked.subtracting(passing))
+        }
+        for rule in ImportRules.folderRules {
+            let isFilter = rule.path == "Extensions/NetworkFilter"
+            let passing = isFilter ? [] : FileImportCheck.lines(of: text, marked: passesInTheApp)
+            let path = "\(rule.path)/Fixture.swift"
+            problems += check(text, readAs: path, allowed: rule.allowed, refused: marked.subtracting(passing))
+        }
+        if problems.isEmpty {
+            print("Refused the \(marked.count) deliberate lines in \(fixture) wherever they may not stand.")
+        }
+        return problems
+    }
+
+    /// Checks that the rule refuses exactly these lines of the fixture, read as a file at a path.
+    private static func check(
+        _ text: String, readAs path: String, allowed: ImportCheck.Allowed, refused: Set<Int>
+    ) -> [Violation] {
+        let violations = ImportCheck.checkImports(in: text, readAs: path, owner: path, allowed: allowed)
+        let found = Set(violations.compactMap { $0.location.split(separator: ":").last.flatMap { Int($0) } })
+        return refused.symmetricDifference(found).sorted().map { line in
+            let what = found.contains(line) ? "refused" : "missed"
+            let message = "read as \(path), the import rule \(what) this line"
+            return Violation(location: "\(fixture):\(line)", message: message)
+        }
     }
 }
 
@@ -2328,7 +2387,7 @@ enum AnswerCheck {
 
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let violations = (
-    ImportCheck.run(root: root) + FileImportCheck.run(root: root)
+    ImportCheck.run(root: root) + InterfaceImportCheck.run(root: root) + FileImportCheck.run(root: root)
         + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
         + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root) + RegistryCheck.run(root: root)
         + AnswerCheck.run(root: root)

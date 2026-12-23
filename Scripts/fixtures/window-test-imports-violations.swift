@@ -10,6 +10,7 @@
 import AppKit // expect: passes in the named files
 import Charts // expect: refused
 import Cocoa // expect: refused
+import CoreText
 import Foundation
 import GRDB // expect: refused
 import SightCore
