@@ -190,8 +190,9 @@ public final class GlanceFeed {
     // MARK: - Opening, closing and routes
 
     /// Opens on the strip: holds the per-process sampler, builds the first model, then builds the route shown every
-    /// `refreshInterval` until `close()`. Returns once the first model is built, so the panel can show with it.
-    public func open() async {
+    /// `refreshInterval` until `close()`. Returns once the first model is built, so the panel can show with it. The
+    /// app opens with `open(while:)`.
+    func open() async {
         guard !isOpen else { return }
         isOpen = true
         openedAt = now()
