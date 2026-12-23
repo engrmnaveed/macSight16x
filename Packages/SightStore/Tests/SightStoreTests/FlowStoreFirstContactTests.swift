@@ -98,6 +98,20 @@ struct FlowStoreFirstContactTests {
         }
     }
 
+    /// Connections count in the order they were written, and one held longer may have been first seen earlier.
+    @Test func `an agent's connection seen earlier but written later is not its first contact as well`() async throws {
+        let fixture = try await Self.aged()
+        let agent = try Agent(1, at: 5)
+        let own = try MadeFlow.seen(2, at: 3, Made.agent(Made.root(4001), process: Made.process(4001)))
+        try await fixture.write(agent.open(fixture), own.opened(fixture.looks))
+        #expect(try await Self.answers(own, fixture) == [true, false], "nothing of the agent's was stored yet")
+        let before = try await fixture.record(own).revision
+        try await fixture.write(agent.revise())
+        #expect(try await Self.answers(agent.flow, fixture) == [true, true])
+        #expect(try await Self.answers(own, fixture) == [false, false])
+        #expect(try await fixture.record(own).revision > before, "so a reader meets it")
+    }
+
     @Test func `the first actor's next connection is its first contact once the earlier one was the agent's`(
     ) async throws {
         let fixture = try await Self.aged()
