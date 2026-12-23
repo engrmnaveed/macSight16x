@@ -17,9 +17,9 @@ struct MainSectionTests {
 
     /// M1-13 builds System; each later ticket flips its own section (Now M2-14, Activity M2-11, Agents M2-12,
     /// Network M2-13, Scopes M3, Access M5).
-    @Test func `only Activity, Agents and System are built`() {
-        #expect(MainSection.allCases.filter(\.isBuilt) == [.activity, .agents, .system])
-        #expect(MainSection.built == [.activity, .agents, .system])
+    @Test func `only Activity, Agents, Network and System are built`() {
+        #expect(MainSection.allCases.filter(\.isBuilt) == [.activity, .agents, .network, .system])
+        #expect(MainSection.built == [.activity, .agents, .network, .system])
     }
 
     /// The built sections keep the frames' order, so a section built later takes its own place in the sidebar.
@@ -41,7 +41,8 @@ struct MainSectionTests {
         ("system", MainSection.system),
         ("activity", .activity),
         ("agents", .agents),
-        ("network", .system),
+        ("network", .network),
+        ("access", .system),
         ("now", .system),
         ("scopes", .system),
         ("System", .system),
@@ -64,14 +65,17 @@ struct MainSectionTests {
     }
 
     /// Activity offers 1× and 4× until its 16× is built (the lead's ruling on M2-11's review), and Agents 1× alone,
-    /// since its list reads the same at every depth (ruling Q18 on M2-12), until a session's page is built at 4×; every
-    /// other section offers all three depths (System: a lead's ruling on M1-13, where 16× adds the PID).
-    @Test func `the Activity section offers 1× and 4×, Agents 1×, and every other section all three depths`() {
+    /// since its list reads the same at every depth (ruling Q18 on M2-12), until a session's page is built at 4×; so
+    /// does Network (the lead's ruling on M2-13), until what stands deeper is built; every other section offers all
+    /// three depths (System: a lead's ruling on M1-13, where 16× adds the PID).
+    @Test func `the Activity section offers 1× and 4×, Agents and Network 1×, and every other all three depths`() {
         #expect(MainSection.activity.depths == [.glance, .detail])
         #expect(MainSection.activity.depthNotOffered == ActivityText.depthNotYet)
         #expect(MainSection.agents.depths == [.glance])
         #expect(MainSection.agents.depthNotOffered == WindowText.depthNotYetAgents)
-        for section in MainSection.allCases where ![.activity, .agents].contains(section) {
+        #expect(MainSection.network.depths == [.glance])
+        #expect(MainSection.network.depthNotOffered == WindowText.depthNotYetNetwork)
+        for section in MainSection.allCases where ![.activity, .agents, .network].contains(section) {
             #expect(section.depths == Depth.allCases, "\(section)")
             #expect(section.depthNotOffered == nil, "\(section)")
         }
@@ -83,7 +87,7 @@ struct MainSectionTests {
         (MainSection.now, false, Depth.allCases),
         (.activity, true, [.glance, .detail]),
         (.agents, true, [.glance]),
-        (.network, false, Depth.allCases),
+        (.network, true, [.glance]),
         (.access, false, Depth.allCases),
         (.scopes, false, Depth.allCases),
         (.system, true, Depth.allCases),
@@ -119,14 +123,14 @@ struct MainSectionTests {
             #expect(!MainSection.built.contains(section), "\(section)")
             #expect(MainSection.restored(section.rawValue) == MainSection.opening, "\(section)")
         }
-        #expect(MainSection.built == [.activity, .agents, .system])
+        #expect(MainSection.built == [.activity, .agents, .network, .system])
     }
 
-    /// The toolbar shows the depth dial wherever the section offers more than one depth: in every section but Agents,
-    /// which offers 1× alone.
-    @Test func `the depth dial is shown in every section but Agents`() {
+    /// The toolbar shows the depth dial wherever the section offers more than one depth: in every section but Agents
+    /// and Network, which offer 1× alone.
+    @Test func `the depth dial is shown in every section but Agents and Network`() {
         for section in MainSection.allCases {
-            #expect(section.showsDepthDial == (section != .agents), "\(section)")
+            #expect(section.showsDepthDial == ![.agents, .network].contains(section), "\(section)")
         }
     }
 

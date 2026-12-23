@@ -102,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return SectionFeedMakers(
             activity: activityFeeds(day, wiring.provider),
             agents: agentsFeeds(day, wiring.provider),
+            network: networkFeeds(day, wiring.provider),
             system: { [wiring, board] in wiring.makeSystemFeed(board: board, range: $0) }
         )
     }
@@ -129,6 +130,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return { AgentsFeed.unavailable() }
         }
         let feeds = DemoAgentsFeeds(day: day, vitals: vitals)
+        return { feeds.makeFeed() }
+    }
+
+    /// How the main window makes its Network feed. Live mode has no source of the day's connections yet (M2-13, P7), so
+    /// Network says so and reads nothing. Demo mode feeds it from the sample day (`DemoNetworkFeeds`).
+    private static func networkFeeds(_ day: DemoDay?, _ vitals: any VitalsProvider)
+        -> @MainActor () -> NetworkFeed
+    {
+        guard let day else {
+            return { NetworkFeed.unavailable() }
+        }
+        let feeds = DemoNetworkFeeds(day: day, vitals: vitals)
         return { feeds.makeFeed() }
     }
 

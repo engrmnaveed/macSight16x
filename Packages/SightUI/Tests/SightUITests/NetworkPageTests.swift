@@ -48,6 +48,13 @@ struct NetworkPageTests {
         #expect(rects["summary.sentence"] == nil && rects["note.1"] == nil && rects["row.0"] != nil)
     }
 
+    /// The day's amounts move on, and so does what the page may say of now, so it asks for a newer page at least once a
+    /// minute while it is given a way to (`SystemRefresh`, which its own test holds to its interval and its end).
+    @Test func `the page asks for a newer one at least once a minute`() {
+        #expect(NetworkPageView.refreshInterval <= .seconds(60))
+        #expect(NetworkPageView.refreshInterval > .zero)
+    }
+
     /// In the app the page scrolls, and a day opened to its two hundred places makes the rows in view and not all of
     /// them, which would hold the window for a third of a second.
     @Test func `in the app only the rows in view are made`() {

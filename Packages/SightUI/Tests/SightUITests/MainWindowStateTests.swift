@@ -25,7 +25,7 @@ struct MainWindowStateTests {
         #expect(state.depth == .glance)
         #expect(state.systemRange == .hour)
         #expect(state.systemRoute == .overview)
-        #expect(state.sections == [.activity, .agents, .system])
+        #expect(state.sections == [.activity, .agents, .network, .system])
         #expect(state.title == "System")
         #expect(state.backTitle == nil)
     }
@@ -34,8 +34,9 @@ struct MainWindowStateTests {
         #expect(MainWindowState(section: .system).section == .system)
         #expect(MainWindowState(section: .activity).section == .activity)
         #expect(MainWindowState(section: .agents).section == .agents)
-        #expect(MainWindowState(section: .network).section == .system)
-        #expect(MainWindowState(section: .network, sections: MainSection.allCases).section == .network)
+        #expect(MainWindowState(section: .network).section == .network)
+        #expect(MainWindowState(section: .access).section == .system)
+        #expect(MainWindowState(section: .access, sections: MainSection.allCases).section == .access)
     }
 
     // MARK: Sections
@@ -96,12 +97,14 @@ struct MainWindowStateTests {
     @Test func `the items follow the section shown`() {
         let state = Self.everySection(.system)
         state.setDepth(.inspect)
-        state.select(.network)
+        state.select(.access)
         #expect(state.canDeepen)
         #expect(!state.canShallow)
-        state.select(.agents)
-        #expect(!state.canDeepen, "Agents offers 1× alone")
-        #expect(!state.canShallow)
+        for section in [MainSection.agents, .network] {
+            state.select(section)
+            #expect(!state.canDeepen, "\(section) offers 1× alone")
+            #expect(!state.canShallow)
+        }
         state.select(.system)
         #expect(!state.canDeepen)
         #expect(state.canShallow)
@@ -162,14 +165,14 @@ struct MainWindowStateTests {
     @Test func `each section keeps its own depth`() {
         let state = Self.everySection(.system)
         state.setDepth(.inspect)
-        state.select(.network)
+        state.select(.access)
         #expect(state.depth == .glance)
         state.deepen()
         #expect(state.depth == .detail)
         state.select(.system)
         #expect(state.depth == .inspect)
-        #expect(state.depth(of: .network) == .detail)
-        #expect(state.depth(of: .agents) == .glance)
+        #expect(state.depth(of: .access) == .detail)
+        #expect(state.depth(of: .scopes) == .glance)
     }
 
     /// B16 and B17 share System's depth: the frames show 4× on B16 and 16× on B17 as one dial.
