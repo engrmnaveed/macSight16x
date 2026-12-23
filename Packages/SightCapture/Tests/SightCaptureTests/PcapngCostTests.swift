@@ -41,16 +41,27 @@ struct PcapngCostTests {
         var total = Duration.zero
     }
 
-    /// The process's memory footprint now, and the most it has been since the process started, in bytes.
-    static func footprint() -> (current: Int, peak: Int) {
+    /// What the system has counted for this process, or nil if it does not say.
+    private static func usage() -> rusage_info_v4? {
         var info = rusage_info_v4()
         let result = withUnsafeMutablePointer(to: &info) { pointer in
             pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
                 proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
             }
         }
-        guard result == 0 else { return (0, 0) }
+        return result == 0 ? info : nil
+    }
+
+    /// The process's memory footprint now, and the most it has been since the process started, in bytes.
+    static func footprint() -> (current: Int, peak: Int) {
+        guard let info = usage() else { return (0, 0) }
         return (Int(info.ri_phys_footprint), Int(info.ri_lifetime_max_phys_footprint))
+    }
+
+    /// The instructions the process has completed. Unlike a time, it hardly moves with the load, the core or its
+    /// clock. A virtual machine may count none.
+    static func instructions() -> UInt64 {
+        usage()?.ri_instructions ?? 0
     }
 
     static func seconds(_ duration: Duration) -> Double {
@@ -265,13 +276,17 @@ struct PcapngCostTests {
             try handle.close()
 
             var took: [Double] = []
+            var instructions: [Double] = []
             for _ in 0 ..< 5 {
                 var reader = try PcapngReader(fileHandle: FileHandle(forReadingFrom: url))
+                let before = Self.instructions()
                 try took.append(Self.seconds(processorTime { while try reader.next() != nil {} }))
+                instructions.append(Double(Self.instructions() - before) / Double(count))
                 #expect(reader.report.skipped.total == count)
             }
             print("\(count) blocks of \(block.count) bytes, skipped")
             print("  read, processor time of five reads: \(took.map { String(format: "%.3f s", $0) })")
+            print("  instructions for each block: \(instructions.map { String(format: "%.1f", $0) })")
         }
     }
 
