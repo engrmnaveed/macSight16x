@@ -63,6 +63,9 @@ public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLo
 
     /// An entry's key is not 1 to 64 lower-case letters, digits and hyphens.
     case badKey
+    /// An entry's key starts with `told-`, which is kept for programs the person told Sight about
+    /// (`AgentKey.toldPrefix`): no file may name one of those.
+    case reservedKey
     /// Two entries have the same key.
     case repeatedKey
     /// Two entries have the same name, compared under canonical equivalence (an accent written as one character or
