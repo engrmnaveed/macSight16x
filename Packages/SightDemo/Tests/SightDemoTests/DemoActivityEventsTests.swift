@@ -201,11 +201,11 @@ struct DemoActivityEventsTests {
         #expect(!scenarioIDs.contains(record.id), "a connection of its own: no other shares its identifier")
     }
 
-    /// It passes with no scope, as an app does, and is no first contact: nothing is held, stopped or noted for it.
+    /// It passes for the evaluator's own reason, and is no first contact: nothing is held, stopped or noted for it.
     @Test func `nothing follows from it being another account's`() throws {
         let activity = try Activity.make()
         for record in Activity.otherAccountRecords(activity.inputs(through: Day.now)) {
-            #expect(record.verdict == .pass && record.reason == .noScope)
+            #expect(record.verdict == .pass && record.reason == .otherAccount)
             #expect(record.hold == nil)
             #expect(record.firstContact.forActor == .known(false))
         }

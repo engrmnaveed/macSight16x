@@ -35,6 +35,19 @@ struct DemoPolicyDecisionTests {
         #expect(seen.count == Day.scenario.connections.count + 1)
     }
 
+    /// No scope is asked about it, and nothing is said to have been noticed (`../decisions.md` #62 a).
+    @Test func `another account's connection passes for being another account's`() throws {
+        let activity = try Activity.make()
+        let demo = try SampleDayPolicy.make(activity)
+        let others = Activity.otherAccountRecords(activity.inputs(through: Day.now))
+        #expect(!others.isEmpty)
+        for record in others {
+            let decision = try #require(demo.decision(of: record.id, through: Day.now))
+            #expect(decision.verdict == .pass && decision.reason == .otherAccount)
+            #expect(decision.signals.isEmpty && decision.onNew == nil && decision.hold == nil)
+        }
+    }
+
     @Test func `a connection that is not in the sample day has no decision`() throws {
         #expect(try SampleDayPolicy.make().decision(of: ConnectionID(rawValue: UUID()), through: Day.now) == nil)
     }

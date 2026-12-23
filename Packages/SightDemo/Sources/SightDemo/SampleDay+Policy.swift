@@ -18,10 +18,13 @@ enum SamplePolicy: Sendable, Equatable {
     /// hold, in full"). `attempted` is what it tried to send, in bytes.
     case heldThenKeptStopped(attempted: UInt64)
 
+    /// Another account's, which is only shown: it passes before any scope is asked (`docs/decisions.md` #62 a).
+    case shownOnly
+
     /// Whether the connection reached its destination.
     var letsThrough: Bool {
         switch self {
-        case .passed, .notedAsNew: true
+        case .passed, .notedAsNew, .shownOnly: true
         case .heldThenKeptStopped: false
         }
     }
@@ -33,6 +36,7 @@ enum SamplePolicy: Sendable, Equatable {
         case .passed: (.pass, hasScope ? .inScope : .noScope)
         case .notedAsNew: (.note, .scored)
         case .heldThenKeptStopped: (.hold, .scored)
+        case .shownOnly: (.pass, .otherAccount)
         }
     }
 
@@ -51,7 +55,7 @@ enum SamplePolicy: Sendable, Equatable {
     /// session read before the connection, and how long before.
     func signals(lastRead: (thing: SensitiveThing, before: Duration)?) throws(DecisionRefusal) -> [DecisionSignal] {
         switch self {
-        case .passed:
+        case .passed, .shownOnly:
             return []
         case .notedAsNew:
             return try [
