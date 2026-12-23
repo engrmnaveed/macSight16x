@@ -58,6 +58,12 @@ enum LedgerSummaryKey: WordsKey {
     case gapAround
     /// "Sight may have missed connections at 5 times today." Proposal.
     case manyGaps
+    /// "Sight has read connections only through 08:00, so any made since then may not be counted yet.": the connections
+    /// were read less far than now. Proposal.
+    case readOnlyThrough
+    /// "Sight hasn't read the latest connections yet, so some may not be counted.": the same, where they were never
+    /// read, or only through a time before the day began. Proposal.
+    case latestNotRead
     /// "Sight looked every 5 seconds from 03:00 to 03:25, so short connections may have been missed." Proposal.
     case looked
     /// "Sight looked at intervals from 03:00 to 03:25, so short connections may have been missed." Proposal.
@@ -169,6 +175,16 @@ enum LedgerSummaryKey: WordsKey {
             LocalizedStringResource(
                 "Sight may have missed connections at \(first) times today.",
                 comment: "Under the day's summary, in place of a line each. The argument is how many (4 or more)."
+            )
+        case .readOnlyThrough:
+            LocalizedStringResource(
+                "Sight has read connections only through \(first), so any made since then may not be counted yet.",
+                comment: "Under the day's summary, while Sight catches up. The argument is a time, such as 08:00."
+            )
+        case .latestNotRead:
+            LocalizedStringResource(
+                "Sight hasn't read the latest connections yet, so some may not be counted.",
+                comment: "Under the day's summary, before Sight has read any of the day's connections."
             )
         case .looked:
             LocalizedStringResource(

@@ -38,6 +38,7 @@ struct LedgerWordsSourceTests {
             "talkedToday": ["41 services"], "talkedSoFar": ["1 service"], "sawToday": ["26 services"],
             "addressesStopped": ["2"], "addressStopped": ["1"], "gapNotRunning": ["03:25", "07:41"],
             "gap": ["03:25", "07:41"], "gapAround": ["03:25"], "manyGaps": ["5"], "shortMissed": ["5 seconds"],
+            "readOnlyThrough": ["08:00"],
             "looked": ["5 seconds", "03:00", "03:25"], "lookedAtIntervals": ["03:00", "03:25"],
             "talkedSince": ["26 services", "14:00"], "sawSince": ["26 services", "14:00"],
             "nothingSince": ["14:00"], "nothingSeenSince": ["14:00"], "erased": ["14:00"],

@@ -52,6 +52,9 @@ public struct LedgerCoverage: Sendable, Equatable {
     /// How far the connection stream has been read, or why that is not known.
     public let readThrough: Observed<Date>
 
+    /// The moment the day is given at (`DestinationLedger.day(at:)`): what it says is said of the time until then.
+    public let moment: Date
+
     /// Records of open connections the ledger could not follow, because more connections were open than the stream
     /// contract allows (`ProviderStream.openRecordLimit`): a count of records, not of connections. Such a connection is
     /// counted once it ends.
@@ -71,6 +74,7 @@ public struct LedgerCoverage: Sendable, Equatable {
         looksLeftOut: Int,
         hasSightings: Bool,
         readThrough: Observed<Date>,
+        moment: Date,
         notFollowed: Int
     ) {
         self.time = time
@@ -85,23 +89,31 @@ public struct LedgerCoverage: Sendable, Equatable {
         self.looksLeftOut = looksLeftOut
         self.hasSightings = hasSightings
         self.readThrough = readThrough
+        self.moment = moment
         self.notFollowed = notFollowed
+    }
+
+    /// Whether the connection stream was read less far than the time covered reaches at that moment, by more than a
+    /// tick of the pages (`CoveredTime.isBehind(readThrough:at:)`): connections made since are not in the ledger yet.
+    public var isBehind: Bool {
+        time.isBehind(readThrough: readThrough, at: moment)
     }
 
     /// Whether connections may have been made in the time covered that the ledger does not count, whatever told of
     /// those it does: every count and every amount is then the least there may have been.
     ///
-    /// The time covered says so (`CoveredTime`), as it does for the Agents list's totals. A gap or a stretch of looks
-    /// that is not listed is taken to hide some, and so is a record the ledger could not follow.
+    /// The time covered says so (`CoveredTime`), as it does for the Agents list's totals, and so does a stream that is
+    /// behind. A gap or a stretch of looks that is not listed is taken to hide some, and so is a record the ledger
+    /// could not follow.
     public var mayHaveMissed: Bool {
         // The ledger asked the time of each sighting as it came, and keeps only the answer.
-        gapsLeftOut > 0 || looksLeftOut > 0 || notFollowed > 0 || hasSightings
+        gapsLeftOut > 0 || looksLeftOut > 0 || notFollowed > 0 || hasSightings || isBehind
             || time.mayHaveMissed(gaps: gaps, looks: looks, sightings: [])
     }
 
     /// Whether a count of the connections, or of the places they went, may be said without "at least" or a line that
     /// says what was missed: the system told of every one, and of whose it was, and nothing in the time covered was
-    /// missed. False for a day with no connection, which says nothing of its providers.
+    /// missed or is still to be read. False for a day with no connection, which says nothing of its providers.
     public var countsEveryConnection: Bool {
         existence == [.exact] && processes == [.exact] && !mayHaveMissed
     }

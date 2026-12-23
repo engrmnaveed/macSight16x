@@ -165,8 +165,9 @@ enum NetworkFixtureFailure: Error {
     case otherPage
 }
 
-/// A source whose answers a test writes out, one for each time it is asked, the last of them again and again. It notes
-/// the positions it was asked with, and holds the calls a test names at a gate, whatever they are told.
+/// A source whose answers a test writes out, one for each time it is asked, the last of them again and again, each
+/// read up to the moment it is asked for. It notes the positions it was asked with, and holds the calls a test names at
+/// a gate, whatever they are told.
 final class ScriptedLedger: Sendable {
     typealias Answer = @Sendable (LedgerPosition?) -> LedgerInputs
 
@@ -187,7 +188,7 @@ final class ScriptedLedger: Sendable {
     }
 
     @Sendable
-    func inputs(after position: LedgerPosition?, at _: Date) async -> LedgerInputs {
+    func inputs(after position: LedgerPosition?, at moment: Date) async -> LedgerInputs {
         let call = asked.withLock { asked in
             asked.append(position)
             return asked.count
@@ -199,7 +200,7 @@ final class ScriptedLedger: Sendable {
                 stopped.add()
             }
         }
-        return answers[min(call, answers.count) - 1](position)
+        return answers[min(call, answers.count) - 1](position).read(through: moment)
     }
 }
 
@@ -243,5 +244,21 @@ extension LedgerInputs {
             return LedgerInputs(book: book, mark: mark, inputs: inputs, coverage: coverage, hasMore: hasMore)
         }
         return LedgerInputs(after: position, mark: mark, inputs: inputs, coverage: coverage, hasMore: hasMore)
+    }
+
+    /// The same, ending as every source's do: with how far the connections were read.
+    func read(through moment: Date) -> LedgerInputs {
+        let mark = BurstGrouper.Input.watermark(
+            Watermark(connections: .known(moment), processes: .known(moment), now: moment)
+        )
+        guard let follows else {
+            return LedgerInputs(
+                book: position.book, mark: position.mark, inputs: inputs + [mark], coverage: coverage,
+                hasMore: hasMore
+            )
+        }
+        return LedgerInputs(
+            after: follows, mark: position.mark, inputs: inputs + [mark], coverage: coverage, hasMore: hasMore
+        )
     }
 }

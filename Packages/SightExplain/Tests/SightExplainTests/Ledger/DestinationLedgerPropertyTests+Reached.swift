@@ -100,6 +100,8 @@ extension DestinationLedgerPropertyTests {
             counts["looks that go on", default: 0] += day.coverage.looks.count { $0.to == nil }
             counts["looks left out", default: 0] += day.coverage.looksLeftOut
             counts["looks proven alone", default: 0] += day.coverage.hasSightings && day.coverage.looks.isEmpty ? 1 : 0
+            counts["read up to the moment", default: 0] += day.coverage.isBehind ? 0 : 1
+            counts["read less far", default: 0] += day.coverage.isBehind ? 1 : 0
             counts["open when the day began", default: 0] += day.entries.count { $0.firstSeen == day.start }
             counts["one subject", default: 0] += day.scope != .wholeDay && !day.entries.isEmpty ? 1 : 0
             guard case .session = day.scope, !day.entries.isEmpty else { return }

@@ -16,13 +16,13 @@ struct DemoNetworkTests {
         network = try DemoNetwork(scenario: Day.scenario, activity: Activity.make())
     }
 
-    /// A ledger of what was told, each part applied as it came.
-    static func day(_ parts: [LedgerInputs]) throws -> LedgerDay {
+    /// The day of what was told, each part applied as it came, read at a moment.
+    static func day(_ parts: [LedgerInputs], at moment: Date = Day.now) throws -> LedgerDay {
         var ledger = try DestinationLedger(start: #require(parts.first).position.book.start)
         for part in parts {
             ledger.apply(part.inputs)
         }
-        return ledger.day
+        return ledger.day(at: moment)
     }
 
     /// The day told at several moments, each going on from the one before.
@@ -58,9 +58,10 @@ struct DemoNetworkTests {
     /// With the clock set back, some of what was told has not happened yet, so the day is told from its start.
     @Test func `with the clock set back the day begins again`() throws {
         let later = network.inputs(after: nil, at: Day.now)
-        let earlier = network.inputs(after: later.position, at: Day.at(8, 30))
+        let half = Day.at(8, 30)
+        let earlier = network.inputs(after: later.position, at: half)
         #expect(earlier.follows == nil && earlier.position.mark < later.position.mark)
-        #expect(try Self.day([earlier]) == Self.day([network.inputs(after: nil, at: Day.at(8, 30))]))
+        #expect(try Self.day([earlier], at: half) == Self.day([network.inputs(after: nil, at: half)], at: half))
     }
 
     @Test func `another book's position is never gone on from`() {

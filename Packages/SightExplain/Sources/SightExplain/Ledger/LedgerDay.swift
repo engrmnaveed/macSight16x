@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// The day's connections rolled up by destination, as a ledger gives them at a moment (`DestinationLedger.day`).
+/// The day's connections rolled up by destination, as a ledger gives them at a moment (`DestinationLedger.day(at:)`).
 ///
 /// It is a value of facts, never words: the sentences, the order of the rows, which of them fold and what may be said
 /// of the day as a whole are the words' to decide.

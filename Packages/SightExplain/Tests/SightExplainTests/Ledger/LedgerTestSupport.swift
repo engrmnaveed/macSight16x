@@ -159,17 +159,27 @@ enum Actors {
     }
 }
 
+extension DestinationLedger {
+    /// The day for a test that says nothing of how far the connections were read: at the day's own start, when no time
+    /// of it has passed that could be unread (`CoveredTime.isBehind(readThrough:at:)`).
+    var day: LedgerDay {
+        day(at: start)
+    }
+}
+
 /// Ledgers made in one call, and one entry of a day.
 enum Ledgers {
+    /// The day of these inputs `at` a moment, or as `DestinationLedger.day` has it when a test gives none.
     static func day(
         _ inputs: [BurstGrouper.Input],
         start: Double = 0,
         scope: LedgerScope = .wholeDay,
-        limits: DestinationLedger.Limits = .standard
+        limits: DestinationLedger.Limits = .standard,
+        at moment: Double? = nil
     ) -> LedgerDay {
         var ledger = DestinationLedger(start: Clock.at(start), scope: scope, limits: limits)
         ledger.apply(inputs)
-        return ledger.day
+        return moment.map { ledger.day(at: Clock.at($0)) } ?? ledger.day
     }
 
     static func day(
@@ -177,9 +187,10 @@ enum Ledgers {
         and others: [BurstGrouper.Input] = [],
         start: Double = 0,
         scope: LedgerScope = .wholeDay,
-        limits: DestinationLedger.Limits = .standard
+        limits: DestinationLedger.Limits = .standard,
+        at moment: Double? = nil
     ) throws -> LedgerDay {
-        try day(records.map { try $0.input } + others, start: start, scope: scope, limits: limits)
+        try day(records.map { try $0.input } + others, start: start, scope: scope, limits: limits, at: moment)
     }
 
     /// The one entry of a day that has one.

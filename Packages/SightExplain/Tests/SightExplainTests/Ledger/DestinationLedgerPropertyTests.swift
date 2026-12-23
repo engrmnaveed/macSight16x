@@ -32,7 +32,7 @@ struct DestinationLedgerPropertyTests {
         }
 
         var reference: ReferenceLedger {
-            ReferenceLedger(start: start, scope: scope, limits: limits)
+            ReferenceLedger(start: start, scope: scope, limits: limits, moment: start)
         }
     }
 
@@ -85,17 +85,19 @@ struct DestinationLedgerPropertyTests {
         for (number, call) in run.calls.enumerated() {
             ledger.apply(call)
             reference.inputs += call
-            if let difference = try difference(ledger.day, reference.day) {
+            reference.moment = moment(after: call, or: reference.moment, &random)
+            if let difference = try difference(ledger.day(at: reference.moment), reference.day) {
                 return "after call \(number): \(difference)"
             }
         }
+        let moment = reference.moment
         let expected = try reference.day
         reached.note(expected, limits: run.limits)
         let all = reference.inputs
         reached.note(all, start: run.start)
         var batch = run.ledger
         batch.apply(all.shuffled(using: &random))
-        if let difference = difference(batch.day, expected) {
+        if let difference = difference(batch.day(at: moment), expected) {
             return "one batch in a random order: \(difference)"
         }
         var pieces = run.ledger
@@ -108,14 +110,23 @@ struct DestinationLedgerPropertyTests {
             }
         }
         pieces.apply(piece.shuffled(using: &random))
-        if let difference = difference(pieces.day, expected) {
+        if let difference = difference(pieces.day(at: moment), expected) {
             return "time order cut and shuffled: \(difference)"
         }
         var single = run.ledger
         for input in interleaved(all, &random) {
             single.apply([input])
         }
-        return difference(single.day, expected).map { "one input a call, in another order: \($0)" }
+        return difference(single.day(at: moment), expected).map { "one input a call, in another order: \($0)" }
+    }
+
+    /// When the day is read after a call: at its latest moment, or up to an hour and a half later, so that what was
+    /// read is now up to that moment and now behind it.
+    private static func moment(
+        after call: [BurstGrouper.Input], or last: Date, _ random: inout SplitMix
+    ) -> Date {
+        let latest = call.compactMap(\.moment).max() ?? last
+        return latest.addingTimeInterval([0, 0, 30, 60, 61, 90, 5400].randomElement(using: &random) ?? 0)
     }
 
     /// Time order, a connection's records at a moment before a gap that starts at it. A watermark that read nothing
