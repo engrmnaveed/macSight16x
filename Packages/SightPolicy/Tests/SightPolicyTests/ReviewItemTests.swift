@@ -7,7 +7,7 @@ import SightNet
 @testable import SightPolicy
 import Testing
 
-/// Every hold that ends leaves an item that offers the other choice, and holds only what may be stored.
+/// Every hold that ends leaves an item that says how it ended, and holds only what may be stored.
 @Suite("Review items")
 struct ReviewItemTests {
     static func item(_ held: HeldFlow, _ ending: HoldEnding, at moment: HoldMoment? = nil) -> ReviewItem {
@@ -30,55 +30,14 @@ struct ReviewItemTests {
         return bench.flow(actor, isBrowser: isBrowser, reason: reason, rule: rule)
     }
 
-    static let permits: Set<ReviewAction> = [.addToScope, .allowForSession, .allowForOneHour]
-
     @Test(arguments: HoldEnding.samples)
-    func `every ending leaves an item that offers the other choice`(_ ending: HoldEnding) {
+    func `every ending leaves an item that says how and when it ended`(_ ending: HoldEnding) {
         let item = Self.item(Self.held(), ending)
-        // To let such flows through next time if these were stopped, and to stop them whatever became of these.
-        let offers = Set(item.offers)
-        #expect(ending.verdict != .stop || offers.isSuperset(of: Self.permits))
-        #expect(offers.contains(.stop))
         #expect(item.cause == .held(ending, wasShown: ending.isPersons))
         #expect(item.firstSeen == item.record.paused.wall)
         #expect(item.lastSeen == item.firstSeen.adding(microseconds: 30_000_000))
-    }
-
-    @Test func `an answer that lasts is not offered again`() {
-        let grant = GrantID(rawValue: Fixture.id(3))
-        #expect(Self.item(Self.held(), .allowedOnce).offers == ReviewAction.allCases)
-        #expect(Self.item(Self.held(), .allowedForSession(grant)).offers == [.addToScope, .stop])
-        #expect(Self.item(Self.held(), .addedToScope).offers == [.stop])
-    }
-
-    @Test func `an item offers only what would change the next answer`() {
-        let rule = Self.held(reason: .rule, rule: RuleID(rawValue: Fixture.id(4)))
-        #expect(Self.item(rule, .timedOut(.stop)).offers == [.allowForSession, .allowForOneHour])
-        #expect(Self.item(rule, .allowedOnce).offers == [.allowForSession, .allowForOneHour])
-        #expect(Self.item(Self.held(reason: .alwaysAsk), .allowedOnce).offers == [
-            .allowForSession, .allowForOneHour, .stop,
-        ])
-        let app = Self.held(.app(signature: Holder.app))
-        #expect(Self.item(app, .timedOut(.pass)).offers == [.addToScope, .allowForOneHour, .stop])
-        #expect(Self.item(Self.held(.program), .timedOut(.pass)).offers.isEmpty)
-        // Only a grant that names the session stands against an enclosing session's limits.
-        #expect(Self.item(Self.held(reason: .outerSession), .timedOut(.stop)).offers == [.allowForSession, .stop])
-        #expect(Self.item(Self.held(.system(strength: .observed), reason: .outerSession), .timedOut(.stop))
-            .offers == [.stop])
-    }
-
-    static let destinations: [(FlowDestination, [ReviewAction])] = [
-        (Places.database, [.addToScope, .stop]), (Places.unheld, []), (Places.nowhere, []),
-        (Fixture.at(Fixture.documentationAddress), ReviewAction.allCases),
-    ]
-
-    @Test(arguments: destinations)
-    func `an item offers nothing that would reach wider than its destination`(
-        _ destination: FlowDestination,
-        offers: [ReviewAction]
-    ) {
-        var bench = HoldBench()
-        #expect(Self.item(bench.flow(to: destination), .timedOut(.stop)).offers == offers)
+        // Only an answer of Keep stopped has retries to count.
+        #expect(item.keptStopped.isEmpty == (ending != .keptStopped))
     }
 
     @Test func `an item says whether the person was ever shown its hold`() throws {
@@ -108,7 +67,7 @@ struct ReviewItemTests {
         let expected = held.paused.wall.adding(microseconds: max(seconds, 0) * 1_000_000)
         #expect(item.firstSeen == held.paused.wall)
         #expect(item.lastSeen == expected)
-        try item.count(KeptStop(hold: #require(item.hold), flow: held.flow, stopped: bench.clock.now))
+        try item.count(KeptStop(hold: #require(item.keptStopped.first), flow: held.flow, stopped: bench.clock.now))
         #expect(item.lastSeen == expected)
         #expect(item.flows == 2)
     }
@@ -125,14 +84,12 @@ struct ReviewItemTests {
         let end = try #require(bench.answer(hold, .keepStopped).ends.first)
         var item = ReviewItem(id: ReviewItemID(rawValue: Fixture.id(2)), end)
         #expect(item.flows == 2)
-        let offers = item.offers
         bench.clock.advance(seconds: 40)
         let stop = try #require(bench.hold(bench.flow()).keptStop)
         item.count(stop)
         #expect(item.flows == 3)
         #expect(item.lastSeen == bench.clock.now.wall)
         #expect(item.firstSeen == end.record.paused.wall)
-        #expect(item.offers == offers)
         let before = item
         item.count(KeptStop(hold: HoldID(rawValue: Fixture.id(9)), flow: stop.flow, stopped: stop.stopped))
         #expect(item == before)
@@ -175,9 +132,6 @@ struct ReviewItemTests {
             #expect(!coded.contains(trace), "\(trace)")
         }
         #expect(coded.contains("notKept"))
-        for ending in HoldEnding.samples {
-            #expect(Self.item(browser, ending).offers.isEmpty)
-        }
         // The same flow of another app is kept whole, so the check above looks for what would be there.
         let kept = try Self.stored(Self.site(.app(signature: Holder.app), isBrowser: false))
         for trace in traces {

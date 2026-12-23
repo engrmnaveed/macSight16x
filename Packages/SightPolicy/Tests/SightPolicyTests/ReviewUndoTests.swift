@@ -6,8 +6,8 @@ import SightNet
 @testable import SightPolicy
 import Testing
 
-/// Undo gives back exactly the policy before the action, and the items, until the queue view is left (policy-engine
-/// §9).
+/// Undo gives back exactly the policy before the action, and the items, until the queue view is left
+/// (policy-engine §9).
 @Suite("Review undo")
 struct ReviewUndoTests {
     /// A policy with something in every list, so that a change in the wrong place would show.
@@ -16,7 +16,7 @@ struct ReviewUndoTests {
             Preset.assistantBot.scope(
                 id: ScopeID(rawValue: Fixture.id(1)), owner: Fixture.agentActor, project: nil
             ),
-            Preset.codingAgent.scope(
+            Preset.modelOnly.scope(
                 id: ScopeID(rawValue: Fixture.id(2)), owner: Fixture.otherAgentActor, project: Fixture.project
             ),
         ])
@@ -86,21 +86,24 @@ struct ReviewUndoTests {
     /// The policy is checked and saved between the two calls, and the person may leave the view then.
     @Test func `an action saved after the view was left cannot be undone`() throws {
         var bench = try Self.bench()
-        let proposal = try bench.propose(.stop)
+        let change = try bench.change(.stop)
         bench.queue.leaveView()
-        let decided = bench.queue.accept(proposal)
+        let decided = try bench.queue.accept(change)
         #expect(decided.count == 4)
-        #expect(bench.queue.proposeUndo(in: proposal.policy, live: bench.live) == nil)
+        #expect(!bench.canUndo)
     }
 
     @Test func `an undo saved after the view was left still brings its items back`() throws {
         var bench = try Self.bench()
         let waiting = bench.queue.items
         try bench.take(.stop)
-        let proposal = try #require(bench.queue.proposeUndo(in: bench.policy, live: bench.live))
+        let proposal = try #require(bench.queue.proposeUndo(bench.context))
+        let change = try bench.queue.change(bench.policy, by: proposal)
         bench.queue.leaveView()
-        bench.queue.accept(proposal)
+        try bench.queue.accept(change)
         #expect(bench.queue.items == waiting)
+        // One not worked out by then is over: what the person decided stands.
+        #expect(throws: ReviewRefusal.outOfDate) { try bench.queue.change(bench.policy, by: proposal) }
     }
 
     @Test(arguments: ReviewAction.allCases)
@@ -164,7 +167,7 @@ struct ReviewUndoTests {
 
     /// The grants an undo gives back need room that something else may have taken since.
     @Test func `a refused undo changes nothing, and can be made later`() throws {
-        var bench = try ReviewBench.withServices()
+        var bench = try ReviewBench.withServices(scopes: [ReviewActionTests.scope()])
         try bench.note("packages.example")
         try bench.note("packages-files.example")
         try bench.take(.allowForSession)
@@ -202,35 +205,42 @@ struct ReviewUndoTests {
         #expect(back.lastSeen == bench.flows.clock.now.wall)
     }
 
-    @Test func `an old undo proposal is not taken twice`() throws {
+    @Test func `an undo is not taken twice, and says so`() throws {
         var bench = try Self.bench()
+        try bench.take(.addToScope)
+        try bench.note("later.example")
         try bench.take(.stop)
-        let proposal = try #require(bench.queue.proposeUndo(in: bench.policy, live: bench.live))
-        bench.queue.accept(proposal)
+        let proposal = try #require(bench.queue.proposeUndo(bench.context))
+        let change = try bench.queue.change(bench.policy, by: proposal)
+        try bench.queue.accept(change)
         let once = bench.queue
-        bench.queue.accept(proposal)
+        #expect(throws: ReviewRefusal.outOfDate) { try bench.queue.accept(change) }
+        // Nor does it undo the action before, which is the last one now.
+        #expect(throws: ReviewRefusal.outOfDate) { try bench.store(proposal) }
         #expect(bench.queue == once)
     }
 
     @Test func `items that expire while an action is checked do not come back as decided`() throws {
         var bench = try Self.bench()
         let proposal = try bench.propose(.stop)
+        let change = try bench.queue.change(bench.policy, by: proposal)
         bench.flows.clock.advance(microseconds: 7 * ReviewBench.day)
         let expired = bench.queue.expire(at: bench.flows.clock.now.wall)
         #expect(expired.count == 4)
-        let decided = bench.queue.accept(proposal)
+        #expect(throws: ReviewRefusal.notOffered) { try bench.queue.change(bench.policy, by: proposal) }
+        let decided = try bench.queue.accept(change)
         #expect(decided.isEmpty)
         // The policy did change, so it can still be undone.
-        #expect(bench.queue.proposeUndo(in: proposal.policy, live: bench.live) != nil)
+        #expect(bench.canUndo)
     }
 
     @Test func `at most 100 actions can be undone`() throws {
         var bench = ReviewBench()
-        for index in 0 ... ReviewQueue.mostUndone {
+        for index in 0 ... ReviewUndo.mostActions {
             try bench.note("h\(index).example")
             try bench.take(.stop)
         }
-        #expect(ReviewQueue.mostUndone == 100)
+        #expect(ReviewUndo.mostActions == 100)
         var undone = 0
         while bench.canUndo {
             try bench.undo()
@@ -238,5 +248,19 @@ struct ReviewUndoTests {
         }
         #expect(undone == 100)
         #expect(bench.policy.scopes.map(\.never.count) == [1])
+    }
+
+    /// Whoever stores the items knows them by their identifiers, so one that goes must be named.
+    @Test func `an item taken into one that comes back is given to the caller`() throws {
+        var bench = try Self.bench()
+        let back = try #require(bench.queue.items.first)
+        try bench.take(.stop)
+        bench.flows.clock.advance(seconds: 5)
+        try bench.note("packages.example")
+        let since = try #require(bench.queue.items.first)
+        let left = try bench.undo()
+        #expect(left == [ReviewedItem(item: since, outcome: .joined(back.id))])
+        #expect(bench.queue.items.contains { $0.id == back.id })
+        #expect(!bench.queue.items.contains { $0.id == since.id })
     }
 }

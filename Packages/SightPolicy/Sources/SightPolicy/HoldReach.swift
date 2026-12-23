@@ -5,7 +5,8 @@ import SightCore
 
 /// What a grant or a scope entry could do for flows like a held one: whether each would change the next answer.
 ///
-/// The hold prompt offers a choice, and a review item offers an action, only if it would (policy-engine §6).
+/// The hold prompt offers a choice only if it would (policy-engine §6): it is asked about a flow that waits now, whose
+/// reason still stands. A review item can be days old, so what it offers comes from the policy (`PolicyReading`).
 struct HoldReach: Sendable, Equatable {
     /// The actor as the policy names it, or `nil` if it cannot: a program with no signature of its own, or macOS on an
     /// attribution that is in doubt.
@@ -43,29 +44,16 @@ struct HoldReach: Sendable, Equatable {
         session == nil ? nil : target.grantDestination
     }
 
-    /// The destination of a grant for the actor until a time, or `nil` if the policy cannot name the one or cover the
-    /// other. Only a grant that names the session stands against an enclosing session's limits (`docs/decisions.md`
-    /// #50 e).
-    var actorGrant: Grant.Destination? {
-        owner == nil || reason == .outerSession ? nil : target.grantDestination
-    }
-
     /// The May reach entry that would let such flows through, or `nil` if none would. May reach is read last of the
     /// scope's lists and after the rules, and an enclosing session's limits stand whatever this scope says.
     var mayReach: ScopeEntry? {
         guard owner != nil else { return nil }
         return switch reason {
-        case .inScopeNew, .scored, .onNewFloor, .noScope, .lockdown: target.entry
-        case .rule, .alwaysAsk, .never, .outerSession: nil
-        // A pause comes before any scope, and the others let the flow through already.
-        case .pausedActor, .pausedAllAgents, .grant, .watch, .inScope: nil
+        case .inScopeNew, .scored, .onNewFloor, .noScope: target.entry
+        case .rule, .alwaysAsk, .outerSession: nil
+        // None of these holds a flow.
+        case .pausedActor, .pausedAllAgents, .grant, .watch, .inScope, .never, .lockdown: nil
         }
-    }
-
-    /// The Never entry that would stop such flows, or `nil` if none would. Never is read before the other lists, and
-    /// after the rules: a flow the person's own rule holds is held whatever a scope says.
-    var never: ScopeEntry? {
-        owner == nil || reason == .rule ? nil : target.entry
     }
 
     /// Whether a May reach entry for the other's flows, in the scope of its actor and project, is one for these too.

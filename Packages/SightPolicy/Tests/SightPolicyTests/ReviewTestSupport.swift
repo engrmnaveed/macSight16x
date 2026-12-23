@@ -7,8 +7,8 @@ import SightNet
 @testable import SightPolicy
 import Testing
 
-/// A review queue on a manual clock, with the policy its actions change. The caller's part, checking and saving what
-/// a proposal gives, is `take` and `undo` here.
+/// A review queue on a manual clock, with the policy its actions change. The caller's part, working out a change on the
+/// policy in force, checking and saving it, is `take` and `undo` here.
 struct ReviewBench {
     static let day = 24 * 60 * 60 * PolicyTime.microsecondsPerSecond
 
@@ -28,12 +28,13 @@ struct ReviewBench {
     var live: Set<SessionRoot> = [Holder.root(), Holder.root(1), Holder.root(2)]
     /// The projects of the sessions that are not in the example project.
     var projects: [SessionRoot: Observed<ProjectID>] = [:]
+    /// What the sessions that were started inside others were started inside.
+    var chains: [SessionRoot: SessionChain] = [:]
     var compiler = HoldBench.noServices
-    var presets: [ActorRef: PresetKey] = [:]
     private var made = 0
 
-    init(scopes: [Scope] = [], grants: [Grant] = []) {
-        policy = CompileCase.policy(scopes: scopes, grants: grants)
+    init(scopes: [Scope] = [], grants: [Grant] = [], rules: [Rule] = []) {
+        policy = CompileCase.policy(scopes: scopes, rules: rules, grants: grants)
     }
 
     /// The bench with the services above, read by the knowledge base's own reader.
@@ -47,6 +48,8 @@ struct ReviewBench {
         made += 1
         return ReviewItemID(rawValue: Fixture.id(0x70000 + made))
     }
+
+    // MARK: What comes in
 
     /// Queues what became of a flow decided now.
     @discardableResult
@@ -71,72 +74,124 @@ struct ReviewBench {
         return left
     }
 
+    // MARK: What the person does
+
     /// A session as the policy is compiled with it.
     private func session(_ root: SessionRoot) -> FlowSession {
-        try! FlowSession(root: root, kind: .agent, chain: .none, project: projects[root] ?? .known(Fixture.project))
-    }
-
-    var context: ReviewContext {
-        ReviewContext(
-            moment: flows.clock.now.wall, sessions: live.map(session), compiler: compiler, presets: presets
+        try! FlowSession(
+            root: root, kind: .agent, chain: chains[root] ?? .none, project: projects[root] ?? .known(Fixture.project)
         )
     }
 
-    /// What an action on the items, or on all of them, would do.
+    var context: ReviewContext {
+        ReviewContext(moment: flows.clock.now.wall, sessions: live.map(session), compiler: compiler)
+    }
+
+    var cards: [ReviewCard] {
+        queue.cards(in: policy, context)
+    }
+
+    /// What each item offers under the policy in force, in the queue's order.
+    var offers: [[ReviewAction]] {
+        let reading = PolicyReading(policy, context)
+        return queue.items.map { reading.choices(for: $0).offers }
+    }
+
+    /// Asks for an action on the items, or on all of them.
     func propose(_ action: ReviewAction, for items: [ReviewItemID]? = nil) throws(ReviewRefusal) -> ReviewProposal {
-        var next = 0x80000 + made * 0x100
-        return try queue.propose(action, for: items ?? queue.items.map(\.id), in: policy, context) {
+        var next = 0x80000 + made * 0x1000
+        return try queue.propose(action, for: items ?? queue.items.map(\.id), context) {
             next += 1
             return Fixture.id(next)
         }
     }
 
-    /// Takes an action: proposes it, puts the policy it gives in force and counts the items as decided. If the policy
-    /// is refused, nothing is taken.
+    /// What an action on the items, or on all of them, would do now.
+    func change(_ action: ReviewAction, for items: [ReviewItemID]? = nil) throws(ReviewRefusal) -> ReviewChange {
+        try queue.change(policy, by: propose(action, for: items))
+    }
+
+    /// Works out what was asked for on the policy in force, saves that and counts the items as decided. If either is
+    /// refused, nothing is taken.
+    @discardableResult
+    mutating func store(_ proposal: ReviewProposal) throws -> [ReviewedItem] {
+        let change = try queue.change(policy, by: proposal)
+        try policy.store(change.policy, compiler: compiler)
+        made += 1
+        return try queue.accept(change)
+    }
+
+    /// Takes an action on the items, or on all of them.
     @discardableResult
     mutating func take(_ action: ReviewAction, for items: [ReviewItemID]? = nil) throws -> [ReviewedItem] {
-        let proposal = try propose(action, for: items)
-        try policy.store(proposal.policy, compiler: KnowledgeBaseFixture.compiler(Self.services))
-        made += 1
-        return queue.accept(proposal)
+        try store(propose(action, for: items))
     }
 
     /// Whether there is an action to undo.
     var canUndo: Bool {
-        queue.proposeUndo(in: policy, live: live) != nil
+        queue.proposeUndo(context) != nil
     }
 
     /// Undoes the last action. A failure if there is none.
-    mutating func undo() throws {
-        let proposal = try #require(queue.proposeUndo(in: policy, live: live))
-        try policy.store(proposal.policy, compiler: KnowledgeBaseFixture.compiler(Self.services))
-        queue.accept(proposal)
+    @discardableResult
+    mutating func undo() throws -> [ReviewedItem] {
+        try store(#require(queue.proposeUndo(context)))
     }
+
+    // MARK: What the filter does
 
     /// The verdict the compiled policy gives a flow of the example agent now, with the score left out.
     func verdict(
         _ host: String,
         session: SessionRoot = Holder.root(),
-        suffixes: PublicSuffixList = TableFixture.suffixes
+        compiler other: PolicyCompiler? = nil
     ) throws -> Verdict {
         let sessions = [Holder.root(), Holder.root(1), Holder.root(2)].map(self.session)
-        // The reference makes each grant again for an actor, which a grant of the session kind refuses. The kind
-        // decides no verdict: the subject and the times do.
+        return try verdict(
+            policy, .session(self.session(session)), Fixture.named(host), other ?? compiler, sessions
+        )
+    }
+
+    /// The verdict a policy would give the flow of an item now, with the score left out. A session that has ended is
+    /// taken as its flow was seen, without the grants it had.
+    func verdict(_ policy: Policy, _ item: ReviewItem) throws -> Verdict {
+        var actor = item.record.actor
         var policy = policy
-        policy.grants = try policy.grants.map { grant in
-            try Grant(
-                id: grant.id, subject: grant.subject, destination: grant.destination, kind: .untilTime,
-                issued: grant.issued, expires: grant.expires
-            )
+        var sessions = live.map(session)
+        if let seen = actor.asSession {
+            if live.contains(seen.root) {
+                actor = .session(session(seen.root))
+            } else {
+                sessions.append(seen)
+                policy.grants.removeAll { $0.subject == (try? .session(root: seen.root)) }
+            }
         }
-        let table = try KnowledgeBaseFixture.compiler(Self.services, suffixes: suffixes)
-            .compile(policy, generation: 1, sessions: sessions)
-        return TableReference(table).verdict(.init(
-            actor: Fixture.agentActor,
-            session: session,
-            destination: Fixture.named(host),
+        return try verdict(policy, actor, #require(item.record.place.destination), compiler, sessions)
+    }
+
+    private func verdict(
+        _ policy: Policy,
+        _ actor: FlowActor,
+        _ destination: FlowDestination,
+        _ compiler: PolicyCompiler,
+        _ sessions: [FlowSession]
+    ) throws -> Verdict {
+        let flow = TableReference.Flow(
+            // No scope, rule or grant can name such a program, and the reference looks an actor up by its name.
+            actor: actor.policyOwner ?? .app(signature: Holder.otherSignature(99)),
+            session: actor.asSession?.root,
+            destination: destination,
             now: flows.clock.now.wall
-        ))
+        )
+        return try TableReference(compiler.compile(policy, generation: 1, sessions: sessions)).verdict(flow)
+    }
+}
+
+extension FlowActor {
+    /// The session, if it is one.
+    var asSession: FlowSession? {
+        guard case let .session(session) = self else { return nil }
+        return session
     }
 }
 

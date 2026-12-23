@@ -7,7 +7,8 @@ import SightCore
 /// for next time. One session of an agent, or one app, and one destination (`ReviewKey`).
 ///
 /// It holds only what may be stored (`HoldRecord`). For a browser it says that something was noted, held or stopped,
-/// and offers nothing, since it does not say where.
+/// and never where. What the person can do about it is on its line (`ReviewLine.offers`), and comes from the policy in
+/// force and never from what decided the item's flows, which may be days ago.
 public struct ReviewItem: Sendable, Equatable, Codable {
     /// What happened.
     public enum Cause: Sendable, Hashable, Codable {
@@ -37,8 +38,10 @@ public struct ReviewItem: Sendable, Equatable, Codable {
     /// The last flow, and why it got its verdict.
     public private(set) var record: HoldRecord
 
-    /// The last hold, or `nil` if there was none.
-    public private(set) var hold: HoldID?
+    /// The holds answered Keep stopped whose retries it counts, the last one last. One is enough where all of them were
+    /// at one place, since a later answer there takes the place of the earlier. A browser's item is for every site, so
+    /// it keeps as many as the filter remembers (`KeptStops.most`): an identifier says nothing of where.
+    public private(set) var keptStopped: [HoldID]
 
     /// How many flows it stands for, with the retries stopped since by an answer of Keep stopped.
     public private(set) var flows: Int
@@ -56,7 +59,7 @@ public struct ReviewItem: Sendable, Equatable, Codable {
         self.id = id
         cause = .held(end.ending, wasShown: end.wasShown)
         record = end.record
-        hold = end.hold
+        keptStopped = end.ending == .keptStopped ? [end.hold] : []
         flows = end.joined
         firstSeen = end.record.paused.wall
         lastSeen = max(end.record.paused.wall, end.endedToStore ?? end.record.paused.wall)
@@ -74,28 +77,30 @@ public struct ReviewItem: Sendable, Equatable, Codable {
         }
         self.id = id
         record = HoldRecord(flow)
-        hold = nil
+        keptStopped = []
         flows = 1
         firstSeen = flow.paused.wall
         lastSeen = flow.paused.wall
     }
 
-    /// Counts a retry that the same answer stopped. One that another answer stopped is not counted.
+    /// Counts a retry that an answer it knows stopped. One that another answer stopped is not counted.
     public mutating func count(_ stop: KeptStop) {
-        guard stop.hold == hold else { return }
+        guard keptStopped.contains(stop.hold) else { return }
         add(flows: 1)
         lastSeen = max(lastSeen, stop.stopped.wall)
     }
 
     /// Takes in another item with the same key. This one keeps its identifier, and says what happened last.
     mutating func absorb(_ other: ReviewItem) {
+        let answers: [HoldID]
         if other.lastSeen >= lastSeen {
             cause = other.cause
             record = other.record
-            hold = other.hold ?? hold
+            answers = keptStopped + other.keptStopped
         } else {
-            hold = hold ?? other.hold
+            answers = other.keptStopped + keptStopped
         }
+        keptStopped = answers.suffix(record.place == .notKept ? KeptStops.most : 1)
         add(flows: other.flows)
         firstSeen = min(firstSeen, other.firstSeen)
         lastSeen = max(lastSeen, other.lastSeen)
@@ -115,55 +120,6 @@ public struct ReviewItem: Sendable, Equatable, Codable {
         case .held: .queue
         case .stopped: record.reason.isPersonsCommand ? .history : .queue
         }
-    }
-}
-
-// MARK: What it offers
-
-public extension ReviewItem {
-    /// The choices for next time, if the session still runs: only what would change the next answer, and reaches no
-    /// wider than where the item's flows went.
-    var offers: [ReviewAction] {
-        guard let reach = record.reach, !isSettled else { return [] }
-        return ReviewAction.allCases.filter { action in
-            switch action {
-            case .addToScope: !lets(.scope) && reach.mayReach != nil
-            case .allowForSession: !lets(.session) && reach.sessionGrant != nil
-            case .allowForOneHour: !lets(.session) && reach.actorGrant != nil
-            case .stop: reach.never != nil
-            }
-        }
-    }
-
-    /// The choices while these sessions run. Nothing can be allowed for a session that has ended.
-    func offers(live: Set<SessionRoot>) -> [ReviewAction] {
-        let isLive = record.reach?.session.map { live.contains($0.root) } ?? false
-        return isLive ? offers : offers.filter { $0 != .allowForSession }
-    }
-
-    /// Whether the person's own word stands whatever a scope or a grant says: a command that stopped the flow, or a
-    /// rule that notes it.
-    private var isSettled: Bool {
-        switch cause {
-        case .noted: record.reason == .rule
-        case .stopped: place == .history
-        case .held: false
-        }
-    }
-
-    /// How far an answer already lets the next flow through.
-    private enum Lasting: Int {
-        case notAtAll, session, scope
-    }
-
-    /// Whether the answer already lets the next flow through at least that far.
-    private func lets(_ far: Lasting) -> Bool {
-        let given: Lasting = switch cause {
-        case .held(.addedToScope, _): .scope
-        case .held(.allowedForSession, _): .session
-        case .noted, .stopped, .held: .notAtAll
-        }
-        return given.rawValue >= far.rawValue
     }
 }
 
