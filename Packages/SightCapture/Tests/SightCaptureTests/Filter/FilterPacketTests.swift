@@ -84,6 +84,12 @@ struct FilterPacketTests {
         Ends("a later fragment with a packet in it", Framed.ipv6(44, laterFragment(of: 41)), address: nil, port: nil),
         Ends("too many packets in one another", Packet.ethernet(0x0800, nestedTooDeep), address: nil, port: nil),
         Ends("too many extension headers", Framed.ipv6(60, tooManyHeaders), address: nil, port: nil),
+        // Each extension header by itself, named by the header before it and not there.
+        Ends("no Hop-by-Hop header", Framed.ipv6(0, []), address: nil, port: nil),
+        Ends("no Routing header", Framed.ipv6(43, []), address: nil, port: nil),
+        Ends("no Fragment header", Framed.ipv6(44, []), address: nil, port: nil),
+        Ends("no Authentication header", Framed.ipv6(51, []), address: nil, port: nil),
+        Ends("no Destination Options header", Framed.ipv6(60, []), address: nil, port: nil),
         Ends("an extension header", Framed.ipv6(60, header(6) + Packet.tcp()), address: there6, port: 443),
         Ends("a frame of another type", Packet.ethernet(0x88CC, tcp4), address: nil, port: nil),
         Ends("a link type with no decoder", hex("02000000") + tcp4, .null, address: nil, port: nil),
