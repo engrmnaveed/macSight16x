@@ -631,7 +631,7 @@ An hour of minutes (4,166 entries) reads in 10 to 27 ms, a whole day of them in 
 
 ## 16. What the person said a program is
 
-Migration `answers-1` (M2-28) adds two tables to the same file, after `flows-1`: `program_answer`, the person's answers about programs ([actors-and-agents.md](actors-and-agents.md) §5), and `program_answer_debt`, the mark that says a clean-up is owed after one that is gone (below). `ProgramAnswerStore` is their only reader and writer. Nothing in the app calls it yet. The tables and every statement that names one are in `StoreSQL+Answers.swift`; `schema-after-answers-1.sql` is the snapshot. In `program_answer`:
+Migration `answers-1` (M2-28) adds two tables to the same file, after `flows-1`: `program_answer`, the person's answers about programs ([actors-and-agents.md](actors-and-agents.md) §5), and `program_answer_debt`, the mark that says a clean-up is owed after one that is gone (below). `ProgramAnswerStore` is their only reader and writer, and is reached through `PersonsAnswers` (actors-and-agents §5). Nothing in the app calls it yet. The tables and every statement that names one are in `StoreSQL+Answers.swift`; `schema-after-answers-1.sql` is the snapshot. In `program_answer`:
 
 | Column | Holds |
 |---|---|
@@ -680,6 +680,6 @@ A copy that was written over in part counts as one. Of an answer that is kept th
 
 What it does not do: two processes that write the same file could take away each other's mark between steps 3 and 4; Sight has one. What §15.8 says of SSDs and backups holds here too.
 
-"Delete everything" in Settings (E5) must call `eraseAll()` beside the vitals' and the connections' erase, and then give the recognizer no answers: this store changes what is kept, not what runs.
+**This store changes what is kept, not what runs.** "Delete everything" in Settings (E5) erases the answers with the vitals and the connections, all or none, which needs one transaction over the three that is not built yet; it marks this clean-up too. After it, `AnsweredSessions` must let go of the answers it uses (`readAgain()` finds none), or the next change would put the erased ones back in use.
 
 **An older Sight** does not know `answers-1`, refuses the whole file as a newer one and leaves it as it was (§11). It then shows no history at all, and recognizes programs by the registry alone. The newer version finds everything again.
