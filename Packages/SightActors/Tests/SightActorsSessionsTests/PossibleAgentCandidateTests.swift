@@ -295,19 +295,54 @@ extension PossibleAgentCandidateTests {
         return try PossibleAgentRule.finding(for: activity(of: helper, in: driver, contacts: [helper]))
     }
 
-    @Test func `after a new registry file, a program under a terminal opened before it is not known`() throws {
+    @Test func `after a new registry file, a program under a terminal opened before it is judged as before`() throws {
         var driver = SeamDriver()
         let window = Self.terminal(in: &driver)
+        // A second tab, whose shell ran another agent the file in use does not know, and is a shell again.
+        let secondTab = driver.world.start(520, .shell, parent: window.shell)
+        driver.seam.replaceRecognizer(EngineRegistry.matcher(other: false))
         driver.run()
+        for program in [EngineProgram.otherAgent, .shell] {
+            driver.world.tick()
+            driver.world.exec(secondTab, program)
+            driver.run()
+        }
         let before = try Self.finding(600, under: window.shell, in: &driver)
         #expect(PossibleAgentReference.Answer(before) == .proposed)
 
         driver.seam.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
+        // The program that was running then, and one started later in the same terminal.
+        let helper = try #require(driver.world.records.keys.first { $0.pid == 600 })
+        driver.run()
+        let theSame = try Self.activity(of: helper, in: driver, contacts: [helper])
+        #expect(PossibleAgentReference.Answer(PossibleAgentRule.finding(for: theSame)) == .proposed)
         let underTheOld = try Self.finding(610, under: window.shell, in: &driver)
-        #expect(underTheOld == .notKnown(.session))
-        // One with nothing above it that ran before the change is judged as ever.
-        let afresh = try Self.finding(620, in: &driver)
+        #expect(PossibleAgentReference.Answer(underTheOld) == .proposed)
+        // In the second tab there may have been a session, which the new file would have found: that stays not known.
+        #expect(try Self.finding(620, under: secondTab, in: &driver) == .notKnown(.session))
+        let afresh = try Self.finding(630, in: &driver)
         #expect(PossibleAgentReference.Answer(afresh) == .proposed)
+    }
+
+    @Test func `after a new registry file, an app one of whose helpers had exited is judged as before`() throws {
+        var driver = SeamDriver()
+        let app = driver.world.start(600, .chat)
+        let ended = driver.world.start(601, .chatHelper("Example Chat Helper"), parent: app)
+        driver.world.start(602, .shell, parent: app)
+        driver.run()
+        driver.world.tick()
+        driver.world.exit(ended)
+        driver.run()
+        let before = try PossibleAgentRule.finding(for: Self.activity(of: app, in: driver, contacts: [app]))
+        #expect(PossibleAgentReference.Answer(before) == .proposed)
+
+        driver.seam.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
+        // Until the change is applied, the helper's answer is in doubt, and so nothing is said of the app.
+        let atOnce = try PossibleAgentRule.finding(for: Self.activity(of: app, in: driver, contacts: [app]))
+        #expect(atOnce == .notKnown(.session))
+        driver.run()
+        let after = try PossibleAgentRule.finding(for: Self.activity(of: app, in: driver, contacts: [app]))
+        #expect(PossibleAgentReference.Answer(after) == .proposed)
     }
 
     @Test func `once Sight had to let go of one process of a session, no program is known to be in none`() throws {

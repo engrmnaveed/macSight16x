@@ -7,8 +7,9 @@ import Testing
 
 // When the doubt of a change of registry file ends (docs/engineering/actors-and-agents.md §2, "When the doubt of a
 // change ends"). The change is compared with the latest start of any process a walk read before it. A chain built
-// afterwards, a join and an answer of no session keep the doubt unless the walk reached launchd or a remembered process
-// and every process it reached, the parent it stopped at included, started later. Equal is no later.
+// afterwards and a join keep the doubt unless the walk reached launchd or a remembered process and every process it
+// reached, the parent it stopped at included, started later. Equal is no later. So does an answer of no session with a
+// table that keeps no programs a process left, as the snapshot here; SessionEngineReplacedProgramTests has the rest.
 
 @Suite("When the doubt of a registry change ends")
 struct LineageAfterRegistryChangeTests {
@@ -134,7 +135,7 @@ struct LineageAfterRegistryChangeTests {
         #expect(root.enclosing == SessionChain.none)
     }
 
-    @Test func `an answer of no session after a change is in doubt unless its walk reached launchd and is later`() {
+    @Test func `with a table that keeps no past, only a walk that started later leaves no session out of doubt`() {
         var resolved = Self.changed()
         let fresh = resolved.tree.add(800, at: 40, parent: Tree.launchd, .worker)
         let underOld = resolved.tree.add(801, at: 41, parent: Tree.key(502, at: 12), .worker)
@@ -147,6 +148,18 @@ struct LineageAfterRegistryChangeTests {
 
         #expect(doubts.allSatisfy { $0.answer.session == nil })
         #expect(doubts.map(\.mayHaveLostSession) == [false, true, true, true])
+    }
+
+    @Test func `of a process the table does not hold, no session is in doubt after a change, and not before one`() {
+        var resolved = AttributionMemoryRegistryChangeTests.Resolved()
+        let gone = Tree.key(900, at: 50)
+        let table = resolved.tree.snapshot
+        #expect(!Fixture.resolver.resolveNotingLoss(gone, in: table, memory: &resolved.memory).mayHaveLostSession)
+
+        resolved.memory.noteRegistryChange()
+        #expect(Fixture.resolver.resolveNotingLoss(gone, in: table, memory: &resolved.memory).mayHaveLostSession)
+        // Nor can anything be asked about an answer kept for one.
+        #expect(Fixture.resolver.mayHaveMissedSession(of: gone, in: table, memory: resolved.memory))
     }
 
     @Test func `before any change, and with no loss, an answer of no session is not in doubt`() {

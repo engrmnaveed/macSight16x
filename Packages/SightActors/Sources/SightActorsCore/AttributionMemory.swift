@@ -65,9 +65,10 @@ public struct AttributionMemory: Sendable {
     /// Whether a session it once held, or should have held, may be gone above some process: it has dropped a process
     /// or let go of a chain it kept for a root, or the registry changed. A session that rested only on the memory, for
     /// a process handed to `launchd` or one that replaced its program, is then lost without a trace; and a registry
-    /// file used before may have missed a session the new one would have seen. So nothing it misses can be taken to
-    /// mean "no session". After a change of file alone, an answer whose walk shows that everything above it started
-    /// later than `latestStartBeforeChange` is not in that doubt (`mayHaveLostSessions(above:)`).
+    /// file used before may have missed a session the new one would have seen. After a change of file alone, a chain
+    /// whose walk shows that everything above it started later than `latestStartBeforeChange` is not in that doubt
+    /// (`mayHaveLostSessions(above:)`). An answer of no session has a rule of its own, for which a chain let go counts
+    /// for nothing (`LineageResolver.mayHaveMissedSession(on:in:memory:)`).
     public var mayHaveLostSessions: Bool {
         evictions > 0 || rootChainsLetGo > 0 || registryChanges > 0
     }
@@ -272,7 +273,7 @@ extension AttributionMemory {
         process.startMicroseconds <= beganMicroseconds
     }
 
-    /// Whether a process may have been in a session the memory lost, or that a registry file used before missed, given
+    /// Whether a chain may miss a session the memory lost, or that a registry file used before missed, given
     /// what the walk its answer rests on shows above it: `reach` is the earliest start among every process the walk
     /// reached, the parent it stopped at included, when the walk reached `launchd` or a remembered process, and `nil`
     /// when it stopped anywhere else and so could not compare what lies above (`Walk.reach`).
@@ -289,9 +290,13 @@ extension AttributionMemory {
         return reach <= changedAfter
     }
 
-    /// Notes the latest start among the processes a walk read, the ones a registry file was applied to.
+    /// Notes what a walk an answer rests on read: the latest start among its processes, the ones a registry file was
+    /// applied to, and a use of the entry it ended at.
     mutating func noteRead(_ walk: Walk) {
         latestStartRead = max(latestStartRead, walk.latest)
+        if let seed = walk.seed {
+            _ = recall(seed.process)
+        }
     }
 
     /// A moment in whole microseconds since 1970, rounded up. A moment that is not a number counts as the latest

@@ -14,7 +14,8 @@ import SightCore
 ///   be asked about after a short life (nothing orders the connection stream against this one). A record its owner
 ///   says it still needs is kept the same way, as if a record named it (`hold(_:)`);
 /// - at most `exitedLimit` exited records. Past that it lets go of the exit that came first, even one still named as
-///   a parent, held by its owner, or still within `keptAfterExit`, and counts it in `exitsDroppedAtLimit`.
+///   a parent, held by its owner, or still within `keptAfterExit`, and counts it in `exitsDroppedAtLimit`;
+/// - with each record, the few programs the process ran before the one it gives (`past(of:)`).
 ///
 /// It lets an exit go for its time only when an event of a moment later than any before begins that moment: before it
 /// takes that event, it lets go of every exit nothing names whose `keptAfterExit` is up at that moment. A parent past
@@ -56,6 +57,8 @@ public struct ProcessTableState: ProcessTable, Sendable, Equatable {
 
     /// Every record the table holds, by key.
     private var records: [ProcessKey: ObservedProcess] = [:]
+    /// What the processes that left a program were before, by key: kept as long as the process's record.
+    private var pasts: [ProcessKey: ProcessPast] = [:]
     /// How many records name each key as their parent: those the table holds, and those its owner keeps outside it.
     private var namedAsParent: [ProcessKey: Int] = [:]
     /// The processes the owner said it still needs, as it last said.
@@ -79,6 +82,11 @@ public struct ProcessTableState: ProcessTable, Sendable, Equatable {
     /// The record for this process, or `nil` if the table has none.
     public func process(_ key: ProcessKey) -> ObservedProcess? {
         records[key]
+    }
+
+    /// The programs this process left while the table held its record, or nothing kept if it holds none.
+    public func past(of key: ProcessKey) -> ProcessPast {
+        pasts[key] ?? (records[key] == nil ? .notKept : .nothingLeft)
     }
 
     /// How many records the table holds.
@@ -275,11 +283,15 @@ private extension ProcessTableState {
         recentExits.insertSorted(ExitOrder(time: exit.time, key: process.key))
     }
 
-    /// Puts a record in place of the one with its key, keeping count of the parents records name.
+    /// Puts a record in place of the one with its key, keeping count of the parents records name, and what the process
+    /// left by it.
     mutating func replace(with process: ObservedProcess) {
         let key = process.key
         if let previous = records[key] {
             unname(parent: previous.parent, of: key)
+            var past = past(of: key)
+            past.note(previous, replacedBy: process)
+            pasts[key] = past == .nothingLeft ? nil : past
         }
         records[key] = process
         if case let .known(parent) = process.parent, parent != key {
@@ -313,16 +325,6 @@ private extension ProcessTableState {
     mutating func advance(to time: Date) {
         if latest.map({ time > $0 }) ?? true {
             latest = time
-        }
-    }
-
-    /// The moment an event is at, by the table's clock; none for a marker.
-    static func moment(of event: ProcessEvent) -> Date? {
-        switch event {
-        case let .appeared(process), let .changed(process): process.lastSeen
-        case let .exited(process): process.exit?.time ?? process.lastSeen
-        case let .gap(gap): gap.to
-        case .resynchronized: nil
         }
     }
 
@@ -376,6 +378,7 @@ private extension ProcessTableState {
         var next: ProcessKey? = key
         while let current = next, let record = records.removeValue(forKey: current) {
             next = nil
+            pasts[current] = nil
             released.append(current)
             unnamedHeld.remove(current)
             if let exit = record.exit {
@@ -388,13 +391,5 @@ private extension ProcessTableState {
                 next = parent
             }
         }
-    }
-}
-
-private extension Duration {
-    /// The duration in seconds, as a time interval.
-    var timeInterval: TimeInterval {
-        let parts = components
-        return TimeInterval(parts.seconds) + TimeInterval(parts.attoseconds) / 1e18
     }
 }

@@ -15,15 +15,20 @@ enum EngineRegistry {
     static let pathAgent = AgentKey(rawValue: "path-agent")
     static let bot = AgentKey(rawValue: "example-bot")
 
-    /// The file of this sequence. Without `other`, it does not know the other agent; with `agentPath`, the agent has a
-    /// path rule beside its signature rule.
-    static func matcher(sequence: Int = 1, other: Bool = true, agentPath: Bool = false) -> AgentMatcher {
+    /// The file of this sequence. Without `agent` or `other`, it does not know the agent or the other one; with
+    /// `agentPath`, the agent has a path rule beside its signature rule.
+    static func matcher(
+        sequence: Int = 1,
+        agent: Bool = true,
+        other: Bool = true,
+        agentPath: Bool = false
+    ) -> AgentMatcher {
         let agentPathRule = #",{"kind":"executablePath","directory":"/opt/example/bin","name":"example-agent"}"#
         let entries = [
-            entry(
+            agent ? entry(
                 "example-agent", "Example Agent", "agent", "cli",
                 sig("EXAMPLETM1", "com.example.agent") + (agentPath ? agentPathRule : "")
-            ),
+            ) : nil,
             other ? entry("other-agent", "Other Agent", "agent", "desktop", sig("EXAMPLETM2", "com.example.other")) :
                 nil,
             entry(
@@ -106,6 +111,14 @@ struct EngineProgram: Hashable {
         "/Applications/Example Terminal.app/Contents/MacOS/Example Terminal", "com.example.terminal", team: "EXAMPLETM5"
     )
     static let unreadable = EngineProgram(path: .unknown(.notReported), signing: .unknown(.notReported))
+
+    /// The program at the agent's path, signed by another team.
+    static let atTheAgentsPath = signed("/opt/example/bin/example-agent", "com.example.copy", team: "EXAMPLETM6")
+
+    /// The program as a provider reports it before it has read its signature.
+    var unread: EngineProgram {
+        EngineProgram(path: path, signing: .unknown(.notReported))
+    }
 }
 
 /// A process world written as a stream, one event at a time, on a stream clock that the test moves.
@@ -138,7 +151,8 @@ struct EngineWorld {
         parent: ProcessKey? = nil,
         cwd: String? = "/Users/example/dev/acme-api",
         startedAt: Int64? = nil,
-        unknownParent: Bool = false
+        unknownParent: Bool = false,
+        responsible: ProcessKey? = nil
     ) -> ProcessKey {
         started += 1000
         let key = ProcessKey(pid: pid, startMicroseconds: Self.boot + (startedAt ?? started))
@@ -151,7 +165,7 @@ struct EngineWorld {
             name: .unknown(.notReported),
             signing: program.signing,
             workingDirectory: cwd.map { .known(ObservedString($0)) } ?? .unknown(.notReported),
-            responsible: .unknown(.notReported),
+            responsible: responsible.map { .known($0) } ?? .unknown(.notReported),
             firstSeen: time,
             lastSeen: time,
             exit: nil
@@ -236,6 +250,11 @@ extension Engine {
         }
         start = world.events.count
         settle()
+    }
+
+    /// Every process with an answer, and whether an answer of no session may have lost one.
+    var doubts: [ProcessKey: Bool] {
+        tracked.mapValues(\.mayHaveLostSession)
     }
 
     /// The session of this root, which the test expects the engine to keep.

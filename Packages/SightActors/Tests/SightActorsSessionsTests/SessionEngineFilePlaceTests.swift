@@ -104,6 +104,8 @@ struct SessionEngineFilePlaceTests {
                 differences.append("seed \(history.seed): the sessions differ")
             } else if inside.tracked.mapValues(\.answer) != elsewhere.engine.tracked.mapValues(\.answer) {
                 differences.append("seed \(history.seed): the answers differ")
+            } else if inside.doubts != elsewhere.engine.doubts {
+                differences.append("seed \(history.seed): the answers differ in whether they may have lost a session")
             } else if inside.memory.entries != elsewhere.engine.memory.entries {
                 differences.append("seed \(history.seed): the memories differ")
             }

@@ -16,6 +16,8 @@ struct PlainProcessTable {
     let exitedLimit: Int
     let keptAfterExit: TimeInterval
     var all: [ProcessKey: ObservedProcess] = [:]
+    /// Every record kept of each process, in order, since the table came to hold it.
+    var said: [ProcessKey: [ObservedProcess]] = [:]
     var lettingGo: Set<ProcessKey> = []
     var latest: Date?
     var dropped = 0
@@ -99,11 +101,13 @@ struct PlainProcessTable {
         if lettingGo.contains(process.key) {
             lettingGo.remove(process.key)
             all[process.key] = nil
+            said[process.key] = nil
         }
         if all[process.key]?.exit != nil {
             return
         }
         all[process.key] = process
+        said[process.key, default: []].append(process)
     }
 
     /// Holds these keys for the owner, in place of those held before, and lets go of what was found past its time and

@@ -9,10 +9,11 @@ public struct ProcessAnswer: Sendable, Hashable {
     /// file changes: its answer's chain then says it may be incomplete.
     public let attribution: Attribution
 
-    /// Whether the answer names no session while the attribution memory may have lost one above the process: the
-    /// process may have been in a session the memory dropped, or one a registry file used before missed, and the walk
-    /// does not show otherwise (actors-and-agents §2, "When the doubt of a change ends"), so "no session" is not known
-    /// to be true. The answer itself cannot carry this, so it travels beside it. Never set for an answer that names a
-    /// session, whose chain says it instead.
+    /// Whether the answer names no session though there may have been one, so that "no session" is not known to be
+    /// true: the memory dropped a process; or, after a change of registry file, a walk stopped before `launchd`, or a
+    /// process on it left a program the file in use knows as an agent, or more than are kept (actors-and-agents §2, "An
+    /// answer of no session has a rule of its own"). For a process that had exited at the change it is also set until
+    /// the moment under way is resolved. The answer itself cannot carry this, so it travels beside it. Never set for an
+    /// answer that names a session, whose chain says it instead.
     public let mayHaveLostSession: Bool
 }

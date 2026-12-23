@@ -54,7 +54,8 @@ public extension SessionEngine {
     /// Changes the recognizer. When it reads another registry file, the memory keeps what it holds and is told of the
     /// change at once, so every chain it holds, and every chain built after that, says it may be incomplete; and every
     /// running process with no news is noted to be resolved again with the moment under way. One that has exited is
-    /// not: the answer kept for it says at once that it may have missed a session. A process remembered in a
+    /// not: the answer kept for it says at once that it may have missed a session, and one of no session stops saying
+    /// so when the moment under way is resolved, if the file shows that it missed none. A process remembered in a
     /// session keeps it, unless the new file recognizes it as another agent (a session of its own inside the one it
     /// was in) or as the agent of a session that ended (the same). A session whose agent the new file does not
     /// recognize goes on while its root runs, as the end rule says, with its processes.
@@ -82,30 +83,18 @@ public extension SessionEngine {
                 restatesAwaitNextMoment = true
             }
             restate(table.processes.filter { $0.exit == nil }.map(\.key))
-            doubtAnswersNotRestated()
-        }
-    }
-
-    /// Puts the answer kept for each process no longer running in the doubt a change of registry file brings. Only a
-    /// running process is resolved again, so that answer stays the one a file used before gave, and that file may have
-    /// missed a session above the process.
-    private mutating func doubtAnswersNotRestated() {
-        var index = tracked.startIndex
-        while index != tracked.endIndex {
-            if !table.isRunning(tracked[index].key) {
-                tracked.values[index].takeDoubt()
-            }
-            tracked.formIndex(after: &index)
+            doubtKeptAnswers()
         }
     }
 }
 
 extension SessionEngine {
-    /// Resolves every process with news, oldest start first, forgets what the table let go of, and brings each
-    /// session it touched up to date. Whether the moment it ends is closed is the caller's to say.
+    /// Resolves every process with news, oldest start first, forgets what the table let go of, asks about the answers
+    /// kept over a change of registry file, and brings each session it touched up to date. Whether the moment it ends
+    /// is closed is the caller's to say.
     mutating func resolveMoment() {
         restatesAwaitNextMoment = false
-        guard !news.isEmpty || !released.isEmpty else { return }
+        guard !news.isEmpty || !released.isEmpty || keptAnswersWait else { return }
         var touched: Set<SessionRoot> = []
         for key in news.keys.sorted(by: Self.startsFirst) {
             if let item = news[key] {
@@ -114,6 +103,7 @@ extension SessionEngine {
         }
         news.removeAll(keepingCapacity: true)
         forgetReleased(touched: &touched)
+        askKeptAnswers()
         bringUpToDate(touched)
     }
 

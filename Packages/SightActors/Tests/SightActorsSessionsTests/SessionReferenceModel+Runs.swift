@@ -10,7 +10,7 @@ extension SessionReferenceModel {
     /// `counted` when its owner gave another reason for it.
     mutating func take(_ gap: ObservationGap, countedAs counted: ObservationGap? = nil) {
         settle()
-        released += table.apply(.gap(gap))
+        released += takeIntoTable(.gap(gap))
         if gap.reason.startsResync {
             inResync = true
             seenInRun = []
@@ -30,7 +30,7 @@ extension SessionReferenceModel {
         let heldBefore = Dictionary(uniqueKeysWithValues: table.processes.filter { $0.exit == nil }.map {
             ($0.key, $0)
         })
-        released += table.apply(.resynchronized)
+        released += takeIntoTable(.resynchronized)
         inOpening = false
         inResync = false
         moment = table.latest

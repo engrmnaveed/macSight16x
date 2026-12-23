@@ -130,7 +130,7 @@ struct SessionReferenceModel {
             enter(time)
         }
         let before = table.process(process.key)
-        released += table.apply(event)
+        released += takeIntoTable(event)
         if inResync {
             seenInRun.insert(process.key)
         }
@@ -224,6 +224,7 @@ struct SessionReferenceModel {
         }
         reported = [:]
         forgetLetGo()
+        askKeptAnswers()
         var named: [SessionRoot: [ProcessKey]] = [:]
         for (key, answer) in answers {
             if let session = answer.session, session.process != key {
@@ -239,8 +240,7 @@ struct SessionReferenceModel {
     mutating func forgetLetGo() {
         for key in released {
             memory.forget(key)
-            doubt.shadow.forget(key)
-            doubt.floors[key] = nil
+            doubt.forget(key)
             answers[key] = nil
             doubts[key] = nil
             holding[key] = nil
