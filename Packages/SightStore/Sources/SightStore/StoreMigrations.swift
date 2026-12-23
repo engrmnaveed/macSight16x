@@ -8,7 +8,7 @@ import GRDB
 /// is a new migration at the end of the list. The database is never erased because its schema changed.
 enum StoreMigrations {
     /// Every migration's name, oldest first.
-    static let identifiers = ["metrics-1", "flows-1"]
+    static let identifiers = ["metrics-1", "flows-1", "answers-1"]
 
     /// A migrator that knows every migration of this version.
     static func migrator() -> DatabaseMigrator {
@@ -18,6 +18,9 @@ enum StoreMigrations {
         }
         migrator.registerMigration("flows-1") { connection in
             try connection.execute(sql: StoreSQL.flows1)
+        }
+        migrator.registerMigration("answers-1") { connection in
+            try connection.execute(sql: StoreSQL.answers1)
         }
         return migrator
     }
