@@ -2,7 +2,7 @@
 
 Ticket M0-03. **M0-03 stays open: it asks for results on macOS 26 and 27, and macOS 26 was not run.** Every result here is from macOS 27.2.1. Question from [`roadmap.md`](../../planning/roadmap.md) §3: does a content filter work end to end in watch-only mode, what is it told about each connection, what does it cost, and what happens when it crashes, hangs, is replaced or is removed?
 
-Measured in four sessions between 11 and 23 December 2026, all on one dedicated Apple silicon test Mac with macOS 27.2.1 (26B131), with a filter that can only watch. The filter, its host app, the lab tool and the runbook are in [`Scripts/spikes/s1-filter`](../../../Scripts/spikes/s1-filter). Treat the figures as sizes, not constants. **Verify** marks what was not tested here.
+Measured in four sessions between 11 and 23 December 2026, and at the removal of the extension after the last, all on one dedicated Apple silicon test Mac with macOS 27.2.1 (26B131), with a filter that can only watch. The filter, its host app, the lab tool and the runbook are in [`Scripts/spikes/s1-filter`](../../../Scripts/spikes/s1-filter). Treat the figures as sizes, not constants. **Verify** marks what was not tested here.
 
 **Not established here, and not to be claimed.** §11 has the smaller questions.
 
@@ -14,7 +14,7 @@ Measured in four sessions between 11 and 23 December 2026, all on one dedicated 
 | Whether the filter starts before the login | A restart with the login's time noted, and one with FileVault off |
 | What the filter costs against no filter | `nq` and `loopback` with the filter turned off, next to the same rows with it on, on a faster link too |
 | Whether the extension must be sandboxed | One sitting with a build of the filter without the sandbox: whether it activates and starts |
-| How to remove the extension for good | The try under way (§8.3); then the same from a fresh install, with the list read after every step |
+| Whether the removal that worked once (§8.3) works each time, and from a filter that is on | The same from a fresh install with the filter on, with the list read after every step |
 
 ## 1. The answer
 
@@ -29,7 +29,7 @@ Measured in four sessions between 11 and 23 December 2026, all on one dedicated 
 7. **A crash heals itself in 5 to 6 seconds, and is felt.** The system started the filter again three times out of three. Meanwhile new connections failed at once. Of the two crashes in which open connections were watched, one cut them all and the other spared the one connection watched (§7.2).
 8. **A hang does not heal.** Stopped for about 20 seconds, the filter was neither ended nor replaced. Open connections did not notice; new ones waited (§7.3).
 9. **Turning the filter off in System Settings → Network → Filters asked for no password**, in the one try made (§8.2).
-10. **Removal is open.** The app was moved to the Trash, macOS was given its authorization to remove the extension, the Mac was restarted, and the extension was still listed as enabled (§8.3).
+10. **The app has to remove its own extension, and a restart finishes it.** The app was moved to the Trash, macOS was given its authorization to remove the extension, the Mac was restarted, and the extension was still listed as enabled. With the app put back, its own **Deactivate** and a restart left nothing on the list. Each was tried once (§8.3).
 
 Recommendation, in full in §10: **keep the plan, with seven changes.** The product stays a content filter that watches, reads first bytes only, and never watches a whole flow all the time. What changes is how an update and a crash are handled, what the app says about being turned off and removed, and what a close without counts means.
 
@@ -50,7 +50,7 @@ The runbook is [`Scripts/spikes/s1-filter/README.md`](../../../Scripts/spikes/s1
 | 5 Bytes | Session 1 step 9; 2b.3 to 2b.8; `s1-lab hold` against `labFlows` in 3.3; 3.4; 3.5 |
 | 6 Cost | `s1-lab nq --runs 5`, `s1-lab loopback`, `s1-lab rr` in 2b.4 to 2b.8 and 3.3 to 3.4 |
 | 7 Replacing, crash, hang, restart | 2a.2, 2b.2, 3.2, 3.6, 3.7, 3.8, with `s1-lab hold` and `s1-lab burst` |
-| 8 Turning it off, and removal | Session 1 step 8; 3.9 |
+| 8 Turning it off, and removal | Session 1 step 8; 3.9; after session 3, the end of rung 5 |
 
 Limits that hold for every figure:
 
@@ -94,6 +94,7 @@ The runbook numbers its questions and the roadmap does not, so the roadmap's are
 | — | j | Must the extension be sandboxed | **Not established** | — | Only a sandboxed one was run |
 | — | — | A second account on the Mac | **Not established** | — | Never run |
 | — | — | Rung 5: is it gone after the Trash and a restart | **No** (§8.3) | 3 | 1 try |
+| — | — | Rung 4: is it gone after **Deactivate** and a restart | **Yes**, with the extension switched off beforehand (§8.3) | After 3 | 1 try |
 
 ## 4. What a flow says
 
@@ -347,13 +348,15 @@ The sandboxed extension wrote, read back and deleted a small file in its tempora
 | System Settings → … → Extensions (rung 3) | Extension disabled, configuration removed | Yes | About 80 s, mostly the password |
 | The app's **Deactivate** (rung 4) | Extension deactivated, configuration removed; listed as "terminated waiting to uninstall on reboot" | Not written down | 49.6 s |
 
-The network kept working through all of it. Each was tried once, in session 1, with the account that was logged in; an account without administrator rights was not tried. Rung 2 came seven minutes after an approval in System Settings on the same account, and whether that is why it asked for no password is not known. The system told the host app each time that its configuration had changed, so an app can notice.
+The network kept working through all of it. Each was tried once, in session 1, on a filter that was on and healthy, with the account that was logged in; an account without administrator rights was not tried. Rung 2 came seven minutes after an approval in System Settings on the same account, and whether that is why it asked for no password is not known. The system told the host app each time that its configuration had changed, so an app can notice. **Deactivate** was pressed once more after session 3, with the extension already switched off, and took 4.5 s (§8.3); what the 49.6 s in session 1 were spent on is not known.
 
-Copies that were deactivated (session 1) or replaced (2a, 2b, 3) stayed on the list as "terminated waiting to uninstall on reboot" and were gone from it after the Mac's next restart. Each time a newer copy was active, so this did not show a Mac with nothing left.
+Copies that were deactivated (session 1) or replaced (2a, 2b, 3) stayed on the list as "terminated waiting to uninstall on reboot" and were gone from it after the Mac's next restart. Each time a newer copy was active, so none of them showed a Mac with nothing left. The removal after session 3 showed one (§8.3).
 
 ### 8.3 Removing it
 
-What a person would do was tried once, on one Mac, with macOS 27.2.1:
+**The app's own Deactivate and a restart removed the extension. Moving the app to the Trash did not.** Each was tried once, both on 23 December 2026, on one Mac with macOS 27.2.1 (26B131).
+
+What a person would do came first:
 
 1. The filter was turned off and the app moved from `/Applications` to the Trash in Finder.
 2. Finder said that the app "is hosting system extensions" and that they "will be removed if you continue". **Continue** was clicked, and macOS asked for a password or Touch ID, which was given. The session's file does not record that request; the person at the Mac confirmed it after the session.
@@ -363,9 +366,24 @@ What a person would do was tried once, on one Mac, with macOS 27.2.1:
 
 The network worked at every step. Why the extension stayed is not established. The list was not read between steps 2 and 3, the Trash was not emptied, and the button beside the extension's switch was not tried.
 
-**Being tried now:** putting the app back, opening it, pressing its own **Deactivate**, restarting and looking again. In session 1 a copy deactivated that way did leave the list (§8.2). The result will be added here.
+Then the app was put back, to remove its extension itself. This began where step 5 had ended: the extension listed as `[activated disabled]`, the app in the Trash, and no filter configuration.
 
-Until then the truthful sentence is: turning the filter off works at once and in several ways; **how to remove the extension for good has not been shown**, and moving the app to the Trash is not enough.
+1. Finder offered **Put Back** for the app in the Trash, and it was in `/Applications` again at once. Nothing was asked.
+2. The app was opened. It showed that no filter configuration was saved, and nothing about the extension.
+3. **Deactivate** was pressed once. After 4.5 s the system told the app that the deactivation had completed. It had asked for no approval, named no restart and given no error, and no prompt was seen.
+4. The list now read `[terminated waiting to uninstall on reboot]`.
+5. The app was quit and moved to the Trash. This time Finder showed no dialog, and nothing was asked.
+6. The Mac was restarted. **The list was empty: "0 extension(s)".** Network settings had no Filters row any more, and a web page loaded.
+
+So the extension was gone only after the restart, although the system's answer to the app did not say that one was needed. An app that goes by that answer alone would call the extension removed too early.
+
+Not seen, and so **Verify**:
+
+- **The same from a filter that is on, to an empty list.** In session 1 **Deactivate** was pressed on a healthy filter that was on. It turned the filter off, and that copy left the list at the next restart, but by then a newer copy was active (§8.2).
+- **A deactivation that macOS wants approved.** The system never told the app of one. Whether a prompt was on the screen during session 1's 49.6 s was not written down.
+- **A removal on macOS 26**, or a second one on any version.
+
+The truthful sentence is: turning the filter off works at once and in several ways; to remove the extension, its own app deactivates it and the Mac restarts, which worked in the one try; and moving the app to the Trash is not enough.
 
 ## 9. Every Verify
 
@@ -423,7 +441,7 @@ What the documents and the runbook left for this spike. "Held" and "refuted" are
 | `git-remote-https` cut to 15 characters | **Open.** The report does not say which line matched |
 | Whether Xcode adds a profile's two identifiers | **Open.** The answer was not in the results |
 | Rungs 6 and 7, and Safe Mode | **Open.** Never needed |
-| Whether the system removes the extension's folders | **Open.** It waits for a removal that works |
+| Whether the system removes the extension's folders | **Open.** They were not looked at after the removal that worked (§8.3) |
 
 ## 10. What follows
 
@@ -437,7 +455,7 @@ Recommendation: **keep the plan, with these changes.** They are consequences to 
 | 4 | **Say when protection was turned off elsewhere.** It took no password, and the system tells the app at once (§8.2). The app says it, and no text suggests that it cannot be done. | M2-01, security-privacy §2 |
 | 5 | **"Not known" is a value.** A close without counts is stored and shown as not known, never as 0. The last report of the open flow, where there is one, is a lower bound. | M2-02, store |
 | 6 | **Ask for reports with both verdicts, and do not watch whole flows all the time.** First bytes of new TCP flows to port 443, then allow the rest. Mid-flow watching is for the flows a rule needs, with a peek well above 16 KiB, and its cost and its lost counts are part of that ticket's measurement. | M2-02, M3-17, policy-engine §5 |
-| 7 | **Removal needs words that are true.** No screen, README or uninstall guide says that moving the app to the Trash removes the network extension. | ONB-5, copy guide E6, M6 |
+| 7 | **The app removes its own extension, in words that are true.** It deactivates the extension before the app is deleted, and says that the Mac must restart before the extension is gone, even where the system's answer does not say so. No screen, README or uninstall guide says that moving the app to the Trash removes the network extension. | ONB-5, copy guide E6, M6 |
 
 Also, by area:
 
@@ -454,10 +472,10 @@ These were corrected with this report.
 | Document | Said | Found |
 |---|---|---|
 | Runbook, ladder rung 5 | After the Trash and a restart the extension's line "is simply gone" | Still listed as enabled (§8.3) |
-| Runbook, ladder rung 6 | In Safe Mode, "do rung 5" | Rungs 2 and 3 first: they turned the filter off. Rung 5 left the extension enabled, and was tried only with the filter already off |
+| Runbook, ladder rung 6 | In Safe Mode, "do rung 5" | Rungs 2, 3 and 4 instead: each turned the filter off, and rung 4 with a restart took the extension off the list. Rung 5 left it enabled, and was tried only with the filter already off |
 | Runbook | Data callbacks stay at zero with no mode set | Three complete callbacks in one start (§6.6) |
 | landscape §2 | Flows already allowed keep going in a crash | Open connections were cut in one of two crashes, and in a replacement |
-| landscape §2 | An extension is removed by removing its app, or in System Settings | Neither removed it |
+| landscape §2 | An extension is removed by removing its app, or in System Settings | Neither removed it. The app's own **Deactivate** and a restart did (§8.3) |
 | architecture §5.1 | The process's start time is read at flow time, and byte counts come with every close | Not read there (#83); some closes carry no counts |
 | architecture §5.4 | The effects of a crash, a hang and an update | Now as measured |
 | actors-and-agents §2, S7 | The filter reports the app behind a web view | It names WebKit's process twice |
