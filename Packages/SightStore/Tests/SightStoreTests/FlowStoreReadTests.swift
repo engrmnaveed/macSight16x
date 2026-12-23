@@ -169,7 +169,8 @@ struct FlowStoreReadTests {
     // MARK: - What cannot be read
 
     /// The codes `flows-1` leaves room for: a later version may have written them, and this one must not guess.
-    @Test func `a row with a reserved code is counted and left out, and the rest is read`() async throws {
+    /// `FlowStoreUnknownCodeTests` takes each code of the runs, the gaps and the coverage by itself.
+    @Test func `a row with a reserved code is counted, and left out but for a gap`() async throws {
         let fixture = try await FlowStoreFixture.make()
         try await fixture.write(
             MadeFlow(1).opened(fixture.looks),
@@ -191,18 +192,15 @@ struct FlowStoreReadTests {
         #expect(page.revision == 3, "the cursor passes what could not be read")
         let observation = try await fixture.store.observation(over: Self.day)
         #expect(observation.coverage.count == 2)
-        #expect(observation.gaps.isEmpty)
-        #expect(observation.unreadable == 2)
+        #expect(observation.gaps.map(\.reason) == [.unknown(.notReported)])
+        #expect(observation.unreadable == 1)
+        #expect(observation.unrecognized == 1)
     }
 
     @Test func `a run that cannot be read is counted, and what it would hold is not said to be whole`() async throws {
         let fixture = try await FlowStoreFixture.make()
         try await fixture.write(MadeFlow.exact().opened(fixture.exact))
-        try await fixture.flows.pool.write { connection in
-            try connection.execute(sql: "UPDATE flow_run SET name_sources = 128 WHERE id = ?", arguments: [
-                fixture.exact.rawValue,
-            ])
-        }
+        try await fixture.damage("UPDATE flow_run SET scope = 2 WHERE id = \(fixture.exact.rawValue)")
         #expect(try await fixture.store.observation(over: Self.day).unreadable == 1)
         #expect(try await fixture.store.latestRun(of: .contentFilter) == nil)
         #expect(try await fixture.store.openConnections().runs.isEmpty)

@@ -50,14 +50,19 @@ public struct FlowObservation: Sendable, Hashable {
     /// The runs that were going on, oldest first.
     public let runs: [FlowRunRecord]
 
-    /// The gaps that reach into the span. Nothing was observed inside one, on its stream.
-    public let gaps: [FlowGap]
+    /// The gaps that reach into the span. Nothing was observed inside one, on its stream, whether or not its reason is
+    /// known.
+    public let gaps: [FlowGapRecord]
 
     /// Each minute of each run, by run and then by minute. A minute with none was not observed.
     public let coverage: [CoverageReading]
 
     /// How many runs, gaps and minutes could not be read. While it is not zero, the span is not known whole.
     public let unreadable: Int
+
+    /// How many stored runs and gaps were read though they hold a code this version does not know, as when a later
+    /// version wrote them. Each is in `runs` or `gaps`, with no more said of it than is known.
+    public let unrecognized: Int
 }
 
 /// Stored sessions, the latest first.

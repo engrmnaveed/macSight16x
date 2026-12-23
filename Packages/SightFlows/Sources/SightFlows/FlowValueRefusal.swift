@@ -65,6 +65,8 @@ public enum FlowValueRefusal: Error, Sendable, Hashable, CaseIterable {
     /// An end inside a gap of a reason that never ends a connection: only a start's `notRunning` gap and a resync's
     /// `subscriberFellBehind` do.
     case gapCannotEndFlow
+    /// A gap whose end is before its start: the two times came from a clock that went back.
+    case gapEndsBeforeItStarts
     /// An end inside a gap whose counts are "not kept": they are not known because nobody counted them, never because
     /// Sight dropped them.
     case bytesReasonDoesNotFit

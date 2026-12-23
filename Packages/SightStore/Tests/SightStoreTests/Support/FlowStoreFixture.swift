@@ -121,6 +121,15 @@ struct FlowStoreFixture: Sendable {
         try await refusal(of: FlowBatch(changes: changes), browsers: browsers)
     }
 
+    /// Changes stored rows past every CHECK, as a later version's table or damage on disk would.
+    func damage(_ sql: String) async throws {
+        try await flows.pool.writeWithoutTransaction { connection in
+            try connection.execute(sql: "PRAGMA ignore_check_constraints = ON")
+            defer { try! connection.execute(sql: "PRAGMA ignore_check_constraints = OFF") }
+            try connection.execute(sql: sql)
+        }
+    }
+
     /// The values of some columns, a row an array, each as text: for what no read of the store returns.
     func rows(_ sql: String) async throws -> [[String]] {
         try await flows.pool.read { connection in

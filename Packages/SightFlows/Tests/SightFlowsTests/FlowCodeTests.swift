@@ -130,6 +130,9 @@ struct FlowCodeTests {
                 try NameSourceMask.sources(code: mask)
             })
         }
+        #expect(NameSourceMask.knownSources(in: 8).isEmpty, "a later source is left out")
+        #expect(NameSourceMask.knownSources(in: 8 | 2) == [.dnsAnswer], "and the others stay")
+        #expect(NameSourceMask.knownSources(in: 7) == Set(NameSource.allCases))
     }
 
     func roundTrip<Coded: FlowCoded>(_: Coded.Type) throws {

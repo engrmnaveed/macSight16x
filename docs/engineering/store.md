@@ -326,7 +326,7 @@ Indexes on `flow`: `first_seen`; `rev` (unique); `connection` where `end_time IS
 | `flow_coverage.state` | 0 looking, 1 a look overdue, 2 switched off; 3 to 7 reserved |
 | `flow_hour.class` | 0 unrecognized, 1 this Mac, 2 a service, 3 not kept, 4 not known; 5 to 15 reserved |
 
-The large tables' codes leave room: `flow`, `flow_gap`, `flow_coverage` and `flow_hour` will hold millions of rows, and a CHECK can be widened only by rebuilding its table. A reserved code is accepted by the CHECK, written by nothing, and refused by the reader (`SightFlows`), until a later piece defines it. A run's mask of name sources leaves the same room, so a run can list a later host source. Every other code list is exact.
+The large tables' codes leave room: `flow`, `flow_gap`, `flow_coverage` and `flow_hour` will hold millions of rows, and a CHECK can be widened only by rebuilding its table. A reserved code is accepted by the CHECK and written by nothing until a later piece defines it. So a store a later version wrote can hold one, with no migration that would keep this version from opening it. `SightFlows` refuses it as a value; what a reader then says of the row is in §15.7. A run's mask of name sources leaves the same room, so a run can list a later host source. Every other code list is exact.
 
 Classes 5 to 15 of `flow_hour` can only be classes with no service key: `service_key_for_service` ties a key to class 2 alone. That is accepted. The hour tier is ruled never to hold a host or an address, and a service is the one named destination it may keep; every other class says what kind of destination a connection had, not which one. A later class that needed a key of its own would need the table rebuilt.
 
@@ -417,6 +417,18 @@ Every record is held to its run's coverage, as the provider's own table says: it
 The reads named with a limit return no more than it. `openConnections()`, `unfinishedRuns()` and `observation(over:)` take none: their size is that of what is open, or of the span the caller asks for.
 
 A page carries its connections' runs, because nothing is written for a connection only seen again: `FlowRunRecord.lastSeen(of:)` works out an open connection's last sighting from its run's latest look. Every value is made again by its own checked initializer. A row that holds something no type has, such as a reserved code, is counted in `unreadable` and left out, and the cursor passes it. No read walks `flow` or `flow_coverage` whole, which a test reads from SQLite's own program, and nor does anything a revision or a scrub works out at a destination. `openConnections()` walks the index of the open connections, which it names: left to choose, SQLite walks every connection.
+
+**A code this version does not know**, from a later version or a damaged row, never makes a read fail. In the tables that say when Sight was looking, the row is read so that no more is said to have been observed than is known:
+
+| The code | What is read | Counted in |
+|---|---|---|
+| A gap's reason | The gap, with a reason that is not known. Something may have been missed inside it, as inside any gap, so a count over it is the least there was | `unrecognized` |
+| A gap's source or stream | The gap, once for each provider or each stream it could be of | `unrecognized` |
+| A run's sources of host names | The run, with the sources that are known | `unrecognized` |
+| Any other code or flag of a run | Nothing: the run is left out with its minutes, which then read as not observed | `unreadable` |
+| A minute's state, or the reason one of its counts is not known | Nothing: the minute was not observed | `unreadable` |
+
+A gap is kept because leaving it out would say that Sight was looking; a run and a minute are left out because they are what says so. A gap whose times make no sense is still left out and counted in `unreadable`, since nothing says where it was. The numbers are in `FlowObservation`, and a read that finds such rows logs them as numbers. Nothing is written for a run that holds such a code. What a reader does with one in `flow`, `session`, `process` and `actor` is as said above: the connection or the session is counted and left out.
 
 **Times.** A `Date` counts from 2001 and the store from 1970, so a time read back may differ from the one written in its last bits, by less than a microsecond, and is then stable. Comparing a stored time with one in memory must allow for that.
 

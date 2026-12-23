@@ -87,6 +87,16 @@ struct FlowReader {
 
     /// A run, or `nil` when the store has none by that id or cannot read it.
     func run(_ id: FlowRunID) throws -> FlowRunRecord? {
+        try stored(id)?.value
+    }
+
+    /// A run as a write goes by it, or `nil` also when the run holds a code this version does not know: what was left
+    /// out of it then cannot be told from what it never had.
+    func runToWrite(_ id: FlowRunID) throws -> FlowRunRecord? {
+        try stored(id).flatMap { $0.hasUnknownCode ? nil : $0.value }
+    }
+
+    private func stored(_ id: FlowRunID) throws -> SafeReading<FlowRunRecord>? {
         let statement = try connection.cachedStatement(sql: StoreSQL.runByID)
         return try readable(FlowRow.fetchAll(statement, ["id": id.rawValue])) { try $0.runRecord() }.values.first
     }
@@ -94,31 +104,36 @@ struct FlowReader {
     /// The latest run of a source.
     func latestRun(of source: ConnectionProviderID) throws -> FlowRunRecord? {
         let statement = try connection.cachedStatement(sql: StoreSQL.runLatest)
-        return try readable(FlowRow.fetchAll(statement, ["source": source.code])) { try $0.runRecord() }.values.first
+        return try runs(FlowRow.fetchAll(statement, ["source": source.code])).values.first
     }
 
     /// The runs with no end.
     func unfinishedRuns() throws -> [FlowRunRecord] {
-        let rows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.runsUnfinished), [:])
-        return try readable(rows) { try $0.runRecord() }.values
+        try runs(FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.runsUnfinished), [:])).values
     }
 
     /// What was observed over a span.
     func observation(over span: Range<Date>) throws -> FlowObservation {
         let range: FlowColumns = ["from": span.lowerBound.stored, "to": span.upperBound.stored]
-        let runRows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.runsDuring), range)
-        let runs = try readable(runRows) { try $0.runRecord() }
+        let runs = try runs(FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.runsDuring), range))
         let gapRows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.gapsDuring), range)
-        let gaps = try readable(gapRows) { try $0.flowGap() }
+        let gaps = try safelyReadable(gapRows, "gaps") { try $0.flowGaps() }
         let statement = try connection.cachedStatement(sql: StoreSQL.coverageDuring)
         let minuteRows = try runs.values.flatMap { try FlowRow.fetchAll(statement, range + ["run": $0.id.rawValue]) }
-        let minutes = try readable(minuteRows) { try $0.coverageReading() }
+        let minutes = try safelyReadable(minuteRows, "minutes of coverage") {
+            try SafeReading(value: $0.coverageReading(), hasUnknownCode: false)
+        }
         return FlowObservation(
             runs: runs.values,
-            gaps: gaps.values,
+            gaps: gaps.values.flatMap(\.self),
             coverage: minutes.values,
-            unreadable: runs.unreadable + gaps.unreadable + minutes.unreadable
+            unreadable: runs.unreadable + gaps.unreadable + minutes.unreadable,
+            unrecognized: runs.unrecognized + gaps.unrecognized
         )
+    }
+
+    private func runs(_ rows: [FlowRow]) throws -> Readable<FlowRunRecord> {
+        try safelyReadable(rows, "runs") { try $0.runRecord() }
     }
 
     // MARK: - Sessions
@@ -145,10 +160,34 @@ struct FlowReader {
 
     // MARK: - Reading what may not be readable
 
-    /// What could be read of some rows, and how many could not.
+    /// What could be read of some rows, how many could not, and how many were read though they hold a code this version
+    /// does not know.
     private struct Readable<Value> {
         var values: [Value] = []
         var unreadable = 0
+        var unrecognized = 0
+    }
+
+    /// Reads the rows that say when Sight was looking, and logs how many of them were not read, or not wholly: only the
+    /// numbers, never what a row holds.
+    private func safelyReadable<Value>(
+        _ rows: [FlowRow],
+        _ what: StaticString,
+        _ read: (FlowRow) throws -> SafeReading<Value>
+    ) throws -> Readable<Value> {
+        let readings = try readable(rows, read)
+        let unrecognized = readings.values.count(where: \.hasUnknownCode)
+        if readings.unreadable > 0 || unrecognized > 0 {
+            FlowStore.log.error("""
+            Of the stored \(what, privacy: .public), \(readings.unreadable, privacy: .public) could not be read and \
+            \(unrecognized, privacy: .public) hold a code this version does not know
+            """)
+        }
+        return Readable(
+            values: readings.values.map(\.value),
+            unreadable: readings.unreadable,
+            unrecognized: unrecognized
+        )
     }
 
     /// Reads each row, counting one whose values make no sense. A failure of the database itself is thrown.

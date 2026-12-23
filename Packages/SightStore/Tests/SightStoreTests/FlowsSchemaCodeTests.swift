@@ -48,7 +48,7 @@ struct FlowsSchemaCodeTests {
     ]
 
     /// Codes of the large tables that leave room, so a new code needs no table of millions of rows rebuilt: the range
-    /// each CHECK accepts, and the codes in use. The rest are reserved: nothing writes them and a reader refuses them.
+    /// each CHECK accepts, and the codes in use. The rest are reserved: nothing writes them, and no value has them.
     static let ranges: [String: ClosedRange<Int>] = [
         "flow.transport": 0 ... 7, "flow.host_source": 0 ... 7, "flow_hour.class": 0 ... 15,
         "flow_coverage.state": 0 ... 7, "flow_gap.reason": 0 ... 15,

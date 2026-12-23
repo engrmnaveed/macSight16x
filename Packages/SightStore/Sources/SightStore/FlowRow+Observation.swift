@@ -59,13 +59,17 @@ extension FlowRow {
 
     // MARK: - Runs, gaps and coverage
 
-    /// A row of `flow_run`.
-    func runRecord() throws -> FlowRunRecord {
+    /// A row of `flow_run`. A source of host names this version does not know is left out of the run's, since the table
+    /// leaves room for later ones. Any other code it does not know refuses the row: a run says that Sight was looking,
+    /// so one that is left out claims nothing.
+    func runRecord() throws -> SafeReading<FlowRunRecord> {
+        let nameSources: Int64 = try value("name_sources")
+        let known = NameSourceMask.knownSources(in: nameSources)
         let run = try FlowRun(
             source: coded("source"),
             started: time("started"),
             streamOffset: value("stream_offset"),
-            offsetSettled: value("offset_settled"),
+            offsetSettled: flag("offset_settled"),
             scope: coded("scope"),
             coverage: ConnectionCoverage(
                 existence: coded("cov_existence"),
@@ -76,27 +80,44 @@ extension FlowRow {
                 startAndEnd: coded("cov_start_end"),
                 direction: coded("cov_direction")
             ),
-            nameSources: NameSourceMask.sources(code: value("name_sources")),
-            canEnforce: value("can_enforce")
+            nameSources: known,
+            canEnforce: flag("can_enforce")
         )
-        return try FlowRunRecord(
+        let record = try FlowRunRecord(
             id: FlowRunID(rawValue: value("id")),
             run: run,
             readThrough: time("read_through"),
             latestLook: optionalTime("latest_look"),
             ended: optionalTime("ended")
         )
+        return SafeReading(value: record, hasUnknownCode: NameSourceMask.code(of: known) != nameSources)
     }
 
-    /// A row of `flow_gap`.
-    func flowGap() throws -> FlowGap {
-        guard let gap = try ObservationGap(from: time("start"), to: time("finish"), reason: coded("reason")) else {
-            throw FlowRowRefusal.malformed
+    /// A row of `flow_gap`. It is read whatever its codes are, since leaving a gap out would say that Sight was
+    /// looking. A reason this version does not have reads as not known. A provider or a stream it does not have could
+    /// be any, so the gap is given for each.
+    func flowGaps() throws -> SafeReading<[FlowGapRecord]> {
+        let source: ConnectionProviderID? = try codedIfKnown("source")
+        let stream: FlowStream? = try codedIfKnown("stream")
+        let reason: GapReason? = try codedIfKnown("reason")
+        let sources = source.map { [$0] } ?? ConnectionProviderID.allCases.filter { $0 != .demo }
+        let streams = stream.map { [$0] } ?? FlowStream.allCases
+        let records = try sources.flatMap { source in
+            try streams.map { stream in
+                try FlowGapRecord(
+                    source: source,
+                    stream: stream,
+                    from: time("start"),
+                    to: time("finish"),
+                    reason: reason.map { .known($0) } ?? .unknown(.notReported)
+                )
+            }
         }
-        return try FlowGap(source: coded("source"), stream: coded("stream"), gap: gap)
+        return SafeReading(value: records, hasUnknownCode: source == nil || stream == nil || reason == nil)
     }
 
-    /// A row of `flow_coverage`.
+    /// A row of `flow_coverage`. A code this version does not know refuses it: a minute says what a provider was doing,
+    /// and one with no reading was not observed.
     func coverageReading() throws -> CoverageReading {
         let interval: Int64? = try optional("interval_ms")
         return try CoverageReading(
