@@ -52,6 +52,9 @@ packages that hang ends by itself and names them. What they do not give: with th
 minutes; and where every step takes 1.5 times as long, one that hangs can make it 89 and two more than 100. A limit
 that is raised, or an order that starts a long package late, adds to all of these.
 
+Environment. swift gets every variable of this script's but those that hold the repository's path, such as PWD, and
+GITHUB_WORKSPACE on GitHub. The repository is the folder this script is started in.
+
 Stopping. SIGTERM, SIGHUP (the terminal closed) or SIGINT (Control-C) stops every package under way, with what it
 started, as far as that can be found. So does the end of the process that started this script, seen within two seconds,
 so that a Scripts/check that is killed does not leave its packages running. `swift test` starts the test process in a
@@ -213,6 +216,17 @@ def error_lines(lines):
         else:
             after_error = False
     return kept
+
+
+def environment(variables, root):
+    """The variables that swift and the tests are given: all but those that hold a path in the repository at `root`,
+    however it is spelled. PATH stays: swift is found by it."""
+    root = os.path.realpath(root)
+
+    def leads_there(value):
+        return root in value or any((os.path.realpath(part) + "/").startswith(root + "/")
+                                    for part in value.split(":") if part.startswith("/"))
+    return {name: value for name, value in variables.items() if name == "PATH" or not leads_there(value)}
 
 
 def swap_in_use():
@@ -379,7 +393,7 @@ class Package:
             # test start.
             self.process = subprocess.Popen(self.command(phase), stdin=subprocess.DEVNULL, stdout=log,
                                             stderr=subprocess.STDOUT, start_new_session=True,
-                                            env=dict(os.environ, NSUnbufferedIO="YES"))
+                                            env=dict(environment(os.environ, "."), NSUnbufferedIO="YES"))
         except OSError as error:
             log.write("check-packages: could not run swift: {}\n".format(error).encode())
             self.process = None

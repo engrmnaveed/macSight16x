@@ -14,9 +14,10 @@ script itself does: the order of what it prints, that a package's lines are prin
 exit status (of a swift killed by a signal too) and the list of failures, how many packages are under way at once, that
 no two share a build folder, the order they start in, whose list of the longest packages must name packages of this
 repository, that a package that is over its limit is given up on and the others go on, that a run that is stopped or
-given up on leaves none of a stand-in's processes behind, and that the script asks about no process but its own and
-starts nothing but swift and sysctl. One case uses the real swift, on a package of one test that never ends; otherwise
-building and testing for real are covered by Scripts/check, which runs the script on every package.
+given up on leaves none of a stand-in's processes behind, that swift is given no variable that holds the repository's
+path, and that the script asks about no process but its own and starts nothing but swift and sysctl. One case uses the
+real swift, on a package of one test that never ends; otherwise building and testing for real are covered by
+Scripts/check, which runs the script on every package.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
@@ -136,10 +137,12 @@ def expect(name, ok, detail=""):
 
 
 class Sandbox:
-    """Made-up packages in a folder of their own, and the stand-in swift."""
+    """Made-up packages in a repository of their own, and beside it the stand-in swift and what it writes, which has to
+    lie outside the repository: the script tells swift nothing of where that is."""
 
     def __init__(self, folder):
-        self.folder = folder
+        self.folder = os.path.join(folder, "repository")
+        os.makedirs(self.folder)
         self.bin = os.path.join(folder, "bin")
         os.makedirs(self.bin)
         path = os.path.join(self.bin, "swift")
@@ -151,7 +154,7 @@ class Sandbox:
         self.stub_log = os.path.join(folder, "stub.log")
         self.stub_processes = os.path.join(folder, "processes.log")
         self.failures = os.path.join(folder, "failures.txt")
-        self.logs = os.path.join(folder, "logs")
+        self.logs = os.path.join(self.folder, "logs")
 
     def package(self, name, depends_on=(), **behaviour):
         folder = os.path.join(self.folder, "Packages", name)
@@ -166,7 +169,7 @@ class Sandbox:
     def command(self, folders, arguments=(), path=None, jobs_variable=None):
         env = {
             "PATH": (self.bin + ":/usr/bin:/bin") if path is None else path,
-            "HOME": self.folder,
+            "HOME": os.path.dirname(self.folder),
             "STUB_LOG": self.stub_log,
             "STUB_PROCESSES": self.stub_processes,
             "STUB_RUNNING": self.running,
@@ -570,11 +573,42 @@ def case_timer():
             command, env = box.command([box.package("A", test=test)], path=path)
             command = driven(command, {"LIMIT_MINUTES": SHORT_LIMIT}, box.marks(A="test")) if test == "hang" \
                 else driven(command, {})
-            result = subprocess.run(command, cwd=folder, env=env, capture_output=True, timeout=120)
+            result = subprocess.run(command, cwd=box.folder, env=env, capture_output=True, timeout=120)
             out = result.stdout.decode(errors="replace")
             expect("after a run {}, its timer is off".format(name),
                    result.returncode == wanted and out.splitlines()[-1:] == ["timer left: 0.0 0.0"],
                    "exit {}: {}{}".format(result.returncode, out, result.stderr.decode(errors="replace")))
+
+
+def case_environment():
+    with tempfile.TemporaryDirectory() as folder:
+        folder = os.path.realpath(folder)
+        box = Sandbox(folder)
+        top = box.folder
+        os.symlink(top, os.path.join(folder, "linked"))
+        gone = {"PWD": top, "OLDPWD": os.path.join(top, "docs"), "MADE_LIST": "/opt/example:" + top + "/docs",
+                "MADE_ADDRESS": "file://" + top + "/docs", "MADE_OPTION": "--root=" + top,
+                "MADE_LINK": os.path.join(folder, "linked"), "MADE_DOTS": os.path.join(top, "Scripts", "..")}
+        kept = {"PATH": "/usr/bin:" + top, "HOME": folder, "MADE_UP": "made up", "MADE_EMPTY": "", "MADE_TOP": "/"}
+        found = script().environment(dict(gone, **kept), top)
+        expect("swift is given no variable that holds the repository's path, however it is spelled, and every other "
+               "one, with PATH as it is", found == kept, str(sorted(set(found) ^ set(kept))))
+
+        # The same through the whole script, for a build and for its tests.
+        package = box.package("A")
+        with open(os.path.join(top, package, "behaviour"), "a", encoding="utf-8") as handle:
+            handle.write('echo "$phase ${MADE_WORKSPACE:-none} ${MADE_UP:-none}" >>"$STUB_RUNNING/../given"\n')
+        command, env = box.command([package])
+        result = subprocess.run(command, cwd=top, env=dict(env, MADE_WORKSPACE=top, MADE_UP="kept"),
+                                capture_output=True, timeout=120)
+        try:
+            with open(os.path.join(folder, "given"), "r", encoding="utf-8") as handle:
+                given = handle.read().splitlines()
+        except OSError:
+            given = []
+        expect("neither its build nor its tests see one, and they see the others",
+               result.returncode == 0 and given == ["build none kept", "test none kept"],
+               "exit {}: {}".format(result.returncode, given))
 
 
 def case_no_swift():
@@ -604,7 +638,7 @@ def case_stopped(signum, name):
         box = Sandbox(folder)
         folders = [box.package("A", pause=60), box.package("B", pause=60)]
         command, env = box.command(folders, ["--jobs", "2"])
-        process = subprocess.Popen(command, cwd=folder, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        process = subprocess.Popen(command, cwd=box.folder, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         started = []
         for _ in range(100):
             started = [event for event in box.events() if event[0] == "start"]
@@ -657,7 +691,7 @@ def case_stopped_in_tests():
             box = Sandbox(folder)
             command, env = box.command([box.package(package, test="hang", stubborn=stubborn) for package in "AB"],
                                        ["--jobs", "2"])
-            process = subprocess.Popen(driven(command, values), cwd=folder, env=env, stdout=subprocess.PIPE,
+            process = subprocess.Popen(driven(command, values), cwd=box.folder, env=env, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE)
             for _ in range(600):
                 started = [box.processes(package, "test") for package in "AB"]
@@ -698,7 +732,7 @@ def case_limits():
     with tempfile.TemporaryDirectory() as folder:
         box = Sandbox(folder)
         for name, minutes in (("A", module.DEFAULT_LIMIT_MINUTES), ("SightUI", module.LIMIT_MINUTES["SightUI"])):
-            package = module.Package(os.path.join(folder, box.package(name)), folder, 1)
+            package = module.Package(os.path.join(box.folder, box.package(name)), folder, 1)
             package.process = types.SimpleNamespace(pid=name)
             package.step_started = 1000
             package.look(1000 + minutes * 60 - 1)
@@ -731,7 +765,7 @@ def case_given_up():
                    box.package("C", pause=0.1)]
         command, env = box.command(folders, ["--jobs", "2"])
         result = subprocess.run(driven(command, {"LIMIT_MINUTES": SHORT_LIMIT}, box.marks(B="test", D="build")),
-                                cwd=folder, env=env, capture_output=True, timeout=120)
+                                cwd=box.folder, env=env, capture_output=True, timeout=120)
         out, err = result.stdout.decode(errors="replace"), result.stderr.decode(errors="replace")
         lines = out.splitlines()
         started = {**{"B " + kind: number for kind, number in box.processes("B", "test").items()},
@@ -1038,7 +1072,7 @@ def case_parent_gone():
         quoted = " ".join(shlex.quote(part) for part in driven(command, {}))
         output = os.path.join(folder, "output")
         with open(output, "wb") as handle:
-            shell = subprocess.Popen(["/bin/bash", "-c", quoted + " & wait"], cwd=folder, env=env, stdout=handle,
+            shell = subprocess.Popen(["/bin/bash", "-c", quoted + " & wait"], cwd=box.folder, env=env, stdout=handle,
                                      stderr=subprocess.STDOUT)
         started = []
         for _ in range(100):
@@ -1071,7 +1105,7 @@ def case_usage():
     with tempfile.TemporaryDirectory() as folder:
         box = Sandbox(folder)
         package = box.package("A")
-        os.makedirs(os.path.join(folder, "Empty"))
+        os.makedirs(os.path.join(box.folder, "Empty"))
         for name, arguments, folders in (
             ("no folder", [], []),
             ("a folder with no Package.swift", [], ["Empty"]),
@@ -1097,6 +1131,7 @@ def main():
     case_longest_first()
     case_order_by_times()
     case_timer()
+    case_environment()
     case_no_swift()
     case_stopped(signal.SIGTERM, "SIGTERM")
     case_stopped(signal.SIGHUP, "SIGHUP")
