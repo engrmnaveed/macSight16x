@@ -30,16 +30,46 @@ public struct Destination: Sendable, Equatable {
     /// Whether the knowledge base names an owner for it. A service with no known owner shows "Owner not known" (B9).
     public let ownerKnown: Bool
 
+    /// Who runs it, as the knowledge base names them, or `nil`: for a destination with no known owner, and for one
+    /// whose maker said that the owner is known and not who it is, which shows no owner and never "Owner not known".
+    public let owner: ServiceOwner?
+
     /// The destination that stands for every one that is not kept: no name, claim, category or owner. A connection is
     /// refused with any other whose naming says it is not kept (`ConnectionActivity`).
     public static let notKept = Destination(naming: .notKept, claim: nil, category: nil, ownerKnown: false)
 
-    /// Makes a destination.
+    /// Makes a destination, without who its owner is.
     public init(naming: Naming, claim: ClaimedName?, category: CategoryKey?, ownerKnown: Bool) {
+        self.init(naming: naming, claim: claim, category: category, ownerKnown: ownerKnown, owner: nil)
+    }
+
+    /// Makes a destination with the owner the knowledge base names, which is then known, or with none known.
+    ///
+    /// The owner of another service is not its owner, and a destination that names no service has none
+    /// (`ServiceOwner.isOwner(of:)`): such a one is left out, and none is known.
+    public init(naming: Naming, claim: ClaimedName?, category: CategoryKey?, owner: ServiceOwner?) {
+        let named = Destination(naming: naming, claim: claim, category: category, ownerKnown: true)
+        let own = owner.flatMap { $0.isOwner(of: named) ? $0 : nil }
+        self.init(naming: naming, claim: claim, category: category, ownerKnown: own != nil, owner: own)
+    }
+
+    private init(
+        naming: Naming,
+        claim: ClaimedName?,
+        category: CategoryKey?,
+        ownerKnown: Bool,
+        owner: ServiceOwner?
+    ) {
         self.naming = naming
         self.claim = claim
         self.category = category
         self.ownerKnown = ownerKnown
+        self.owner = owner
+    }
+
+    /// The same destination named by `naming`, without a name the program only claimed.
+    func withoutClaim(named naming: Naming) -> Destination {
+        Destination(naming: naming, claim: nil, category: category, ownerKnown: ownerKnown, owner: owner)
     }
 }
 

@@ -108,7 +108,7 @@ private extension Destination {
         case let .address(address, reason): .address(address.ipv4MappedAsIPv4, nameUnknown: reason)
         case .host, .thisMac, .notKept: naming
         }
-        return Destination(naming: naming, claim: nil, category: category, ownerKnown: ownerKnown)
+        return withoutClaim(named: naming)
     }
 }
 

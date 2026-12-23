@@ -84,11 +84,8 @@ struct LedgerTally: Sendable {
 
     private func destination(_ first: Destination) -> Destination {
         guard case let .address(address, _) = first.naming else { return first }
-        return Destination(
-            naming: .address(address, nameUnknown: namesWereCovered ? .notReported : .notCovered),
-            claim: nil,
-            category: first.category,
-            ownerKnown: first.ownerKnown
+        return first.withoutClaim(
+            named: .address(address, nameUnknown: namesWereCovered ? .notReported : .notCovered)
         )
     }
 }
