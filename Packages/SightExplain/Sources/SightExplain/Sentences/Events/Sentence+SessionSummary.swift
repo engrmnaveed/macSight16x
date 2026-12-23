@@ -16,17 +16,13 @@ public extension Sentence {
     /// "(0 new)" is left out, and so are more new services than services: both exact, they are refused as input
     /// (`InputRefusal.moreNewServicesThanServices`). Addresses with no name are counted beside the services: "talked
     /// to 3 services (1 new) and 2 addresses". A size above `Int64.max` bytes, which the formatter cannot take, is too
-    /// large to word and is left out as one not known. Counts and sizes come only from the formatter, and each part's
-    /// plural from `Plural`. The agent is named as the session's (`Subject.agentPhrase`), whether or not its root still
+    /// large to word and is left out as one not known. "Received 0 bytes" is said only beside what was sent: alone it
+    /// would read as if nothing had moved. Counts and sizes come only from the formatter, and each part's plural from
+    /// `Plural`. The agent is named as the session's (`Subject.agentPhrase`), whether or not its root still
     /// runs.
     static func sessionSummary(_ summary: SessionSummary, depth _: Depth, context: SentenceContext) -> Sentence? {
         let formatter = context.formatter
-        let sizes: [(SummaryKey, Figure<UInt64>)] = [(.sent, summary.sent), (.received, summary.received)]
-        var parts = [talkedTo(summary, formatter)].compactMap(\.self)
-        parts += sizes.compactMap { key, size in
-            guard let size = size.said, let bytes = Int64(exactly: size.number) else { return nil }
-            return key.text(part(formatter.byteSize(bytes), isWhole: size.isWhole, leading: false))
-        }
+        var parts = [talkedTo(summary, formatter)].compactMap(\.self) + carried(summary, formatter)
         if let commands = summary.commands.said {
             parts.append(Plural.key(for: commands.number, one: SummaryKey.command, other: .commands)
                 .text(part(formatter.count(commands.number), isWhole: commands.isWhole, leading: false)))
@@ -38,6 +34,19 @@ public extension Sentence {
         case .today: .today
         }
         return Sentence(body: key.text(agent, list))
+    }
+
+    /// "sent 3.4 MB" and "received 61 MB", each where there is a size to say, and nothing one way only where the other
+    /// way is said too.
+    private static func carried(_ summary: SessionSummary, _ formatter: SightFormatter) -> [String] {
+        let sizes = [(SummaryKey.sent, summary.sent), (.received, summary.received)].compactMap { key, size in
+            size.said.flatMap { said in
+                Int64(exactly: said.number).map { (key: key, bytes: $0, isWhole: said.isWhole) }
+            }
+        }
+        return sizes.filter { $0.bytes > 0 || sizes.count == 2 }.map { size in
+            size.key.text(part(formatter.byteSize(size.bytes), isWhole: size.isWhole, leading: false))
+        }
     }
 
     /// "talked to 14 services (2 new)", "talked to at least 3 services and 2 addresses", "talked to 2 addresses", or

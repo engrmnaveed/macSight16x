@@ -118,6 +118,32 @@ struct SessionSummarySentenceTests {
             == Self.text(Self.summary(new: Self.figure(0))))
     }
 
+    /// "Received 0 bytes" alone would read as if nothing had moved, where what was sent is not known. A zero is said
+    /// only beside what is said of the other way.
+    @Test func `nothing one way is not said where the other way is not known`() throws {
+        func text(_ sent: Figure<UInt64>, _ received: Figure<UInt64>) throws -> String? {
+            try Self.text(Self.summary(new: Self.figure(0), sent: sent, received: received))
+        }
+        let nothing = try Self.figure(UInt64(0))
+        let neither = "In this session Claude Code talked to 14 services and ran 212 commands."
+        for unsaid in try [
+            Self.notKnown(UInt64.self), Self.figure(0, .sampled), Self.figure(900, .inferred),
+            Self.figure(UInt64(Int64.max) + 1),
+        ] {
+            #expect(try text(unsaid, nothing) == neither && text(nothing, unsaid) == neither)
+        }
+        #expect(try text(nothing, nothing)
+            == "In this session Claude Code talked to 14 services, sent 0 bytes, received 0 bytes, "
+            + "and ran 212 commands.")
+        #expect(try text(Self.figure(900, .sampled), nothing)
+            == "In this session Claude Code talked to 14 services, sent at least 900 bytes, received 0 bytes, "
+            + "and ran 212 commands.")
+        #expect(try Self.text(Self.summary(
+            services: Self.notKnown(Int.self), sent: nothing, received: Self.notKnown(UInt64.self),
+            commands: Self.notKnown(Int.self)
+        )) == nil)
+    }
+
     /// Addresses with no name are no services, so they are counted beside them, as in the list.
     @Test func `addresses with no name are counted apart from the services`() throws {
         func text(_ services: Int, new: Int = 0, _ addresses: Figure<Int>) throws -> String? {
