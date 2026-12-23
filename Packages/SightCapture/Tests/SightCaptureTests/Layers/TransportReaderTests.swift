@@ -48,15 +48,23 @@ struct TransportReaderTests {
         """)
     }
 
-    @Test(arguments: zip(0 ..< 8, [
+    /// The last of them is the one RFC 9768 §3.1.1 made of the reserved bit next to the others.
+    @Test(arguments: zip(0 ..< 9, [
         LayerFieldName.TCP.finish, .synchronize, .reset, .push, .acknowledge, .urgent, .congestionEcho,
-        .congestionWindowReduced,
+        .congestionWindowReduced, .accurateCongestion,
     ]))
     func `each flag is the bit the header gives it`(bit: Int, flag: LayerFieldName.TCP) throws {
-        let tree = decode(Packet.ipv4(6, Packet.tcp(flags: 1 << UInt8(bit))), .ipv4)
+        let tree = decode(Packet.ipv4(6, Packet.tcp(flags: 1 << bit)), .ipv4)
         let flags = try #require(tree.layer(.tcp)?.field(.tcp(.flags)))
-        #expect(flags.parts.count == 8)
+        #expect(flags.parts.count == 9)
         #expect(flags.parts.filter { $0.value == .flag(true) }.map(\.name) == [.tcp(flag)])
+        #expect(tree.layer(.tcp)?.field(.tcp(.reserved))?.value == .number(0))
+    }
+
+    @Test func `the three bits before the flags are reserved`() {
+        let tcp = decode(Packet.ipv4(6, Packet.tcp(flags: 0xA00)), .ipv4).layer(.tcp)
+        #expect(tcp?.field(.tcp(.reserved))?.value == .number(5))
+        #expect(tcp?.field(.tcp(.flags))?.parts.allSatisfy { $0.value == .flag(false) } == true)
     }
 
     static let segments: [Case] = [
@@ -86,26 +94,29 @@ struct TransportReaderTests {
         Case("an option one past the header", tcp("fd050000", [1, 2, 3]), "ipv4, tcp (malformed optionLength)"),
         Case("an option to the header's end", tcp("fd040000", [1]), "ipv4, tcp, data (noDecoder)"),
         Case("an option with no room for its length", tcp("010101fd"), "ipv4, tcp (malformed endsInside)"),
-        Case("a largest segment of the wrong length", tcp("02030100"), "ipv4, tcp (malformed optionLength)"),
-        Case("a window scale of the wrong length", tcp("03040100"), "ipv4, tcp (malformed optionLength)"),
+        Case("a largest segment too short", tcp("02030100"), "ipv4, tcp (malformed optionLength)"),
+        Case("a largest segment too long", tcp("02050100 00010101"), "ipv4, tcp (malformed optionLength)"),
+        Case("a window scale too short", tcp("03020101"), "ipv4, tcp (malformed optionLength)"),
+        Case("a window scale too long", tcp("03040100"), "ipv4, tcp (malformed optionLength)"),
         Case(
-            "selective acknowledgment allowed, of the wrong length",
+            "selective acknowledgment allowed, too long",
             tcp("04030100"),
             "ipv4, tcp (malformed optionLength)"
         ),
-        Case("runs received, of half a run", tcp("05060000 00010101"), "ipv4, tcp (malformed optionLength)"),
         Case("runs received, of none", tcp("05020101"), "ipv4, tcp (malformed optionLength)"),
-        Case("timestamps of the wrong length", tcp("08080000 00010000"), "ipv4, tcp (malformed optionLength)"),
+        Case("runs received, of half a run", tcp("05060000 00010101"), "ipv4, tcp (malformed optionLength)"),
+        Case(
+            "runs received, of a run and a half",
+            tcp("050e0000 00010000 00020000 00030101"),
+            "ipv4, tcp (malformed optionLength)"
+        ),
+        Case("timestamps too short", tcp("08080000 00010000"), "ipv4, tcp (malformed optionLength)"),
+        Case("timestamps too long", tcp("080c0000 00010000 00020000"), "ipv4, tcp (malformed optionLength)"),
     ]
 
     static let datagrams: [Case] = [
         Case("a datagram of its header", Packet.ipv4(17, Packet.udp()), "ipv4, udp"),
         Case("a length under the header", Packet.ipv4(17, Packet.udp([1], length: 7)), "ipv4, udp (malformed length)"),
-        Case(
-            "a length of zero, in a packet that is not a jumbo",
-            Packet.ipv4(17, Packet.udp([1], length: 0)),
-            "ipv4, udp (malformed length)"
-        ),
         Case(
             "a length one past the packet",
             Packet.ipv4(17, Packet.udp([1], length: 10)),

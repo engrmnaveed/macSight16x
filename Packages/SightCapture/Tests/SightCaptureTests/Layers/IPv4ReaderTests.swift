@@ -41,6 +41,11 @@ struct IPv4ReaderTests {
         Case("a header longer than the packet", Packet.ipv4(17, udp, headerWords: 15), "ipv4 (malformed headerLength)"),
         Case("a total length of zero", Packet.ipv4(17, udp, totalLength: 0), "ipv4 (malformed length)"),
         Case("a total length inside the header", Packet.ipv4(17, udp, totalLength: 19), "ipv4 (malformed length)"),
+        Case(
+            "a total length inside the options",
+            Packet.ipv4(17, udp, options: [1, 1, 1, 1], totalLength: 22),
+            "ipv4 (malformed headerLength), data (noDecoder)"
+        ),
         Case("a total length one past the packet", Packet.ipv4(17, udp, totalLength: 33), "ipv4 (malformed length)"),
         Case("the greatest total length", Packet.ipv4(17, udp, totalLength: 65535), "ipv4 (malformed length)"),
         Case("a header only", Packet.ipv4(253, []), "ipv4"),

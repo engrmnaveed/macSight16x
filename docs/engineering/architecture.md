@@ -431,9 +431,15 @@ Either way: captures are scoped to a process set, time- and size-capped, written
 - **Four conditions**, kept apart because they mean different things to a person:
   - `decoded`.
   - `cutShort`: the fields go on past the bytes that are here. The capture kept only the packet's start, an ICMP error quotes only the start of one, or the rest is in later fragments. The packet is not at fault.
-  - `malformed`, with one of seven fixed reasons that carry nothing from the packet: the layer breaks its format. It keeps the fields read before the fault and its other bytes, and carries nothing.
+  - `malformed`, with one of eight fixed reasons that carry nothing from the packet: the layer breaks its format. It keeps the fields read before the fault and its other bytes, and carries nothing.
   - `notDecoded`, with the reason: no decoder, a link type no decoder reads, a later fragment, an encrypted payload, or a limit.
-- **Lengths.** Each length is checked against the bytes on the wire before it is used. One that ends before the fields it covers, or past the layer around it, is malformed. IPv4's and TCP's fixed fields are read before their lengths are judged, so a packet with a wrong length still says who sent it to whom. What a length leaves over belongs to the layer around it.
+- **Lengths.** Each length is checked against the bytes on the wire before it is used. One that ends before the fields it covers, or past the layer around it, is malformed. IPv4's and TCP's fixed fields are read before their lengths are judged, so a packet with a wrong length still says who sent it to whom. What a length leaves over belongs to the layer around it. Two lengths of 0 have a meaning, both from RFC 2675:
+  - An IPv6 packet's payload length is 0 when a jumbo payload option in its Hop-by-Hop Options header gives the length. The packet is malformed if it has neither length or both, if the header could have said the option's length, or if it also has a Fragment header (§3's four errors). The option's number in a Destination Options header is another option (RFC 8200 §4.2), shown as bytes.
+  - A UDP datagram's length of 0 in IPv6 is the rest of the packet, whatever the packet's size: the RFC lets only a sender with more than 65,535 bytes write it, and tells a receiver to take it from any (§4). In IPv4 it is malformed.
+- **Bytes the capture did not keep.** Each layer says how many of its own bytes are missing, and the tree how many of the packet's (`LayerTree.missingBytes`). They can differ: when a packet's IP length ends before the frame does and nothing is around it, bytes missing after it belong to no layer.
+- **Broken rules that are not judged**, so that the value shows and the layer is not called malformed: a fragment with more to come whose length is not a multiple of 8 bytes, or whose offset and length pass 65,535 (RFC 8200 §4.5); an IPv6 Authentication Header whose length is not a multiple of 8 bytes (RFC 4302 §2.2); a Neighbor Discovery prefix longer than 128 bits; TCP padding after the last option that is not zero; reserved bits that are not zero.
+- **Reserved bits** are the ones no RFC in the table gives a meaning. TCP's flag for accurate congestion notification and a router advertisement's flags for a home agent, a default router's preference and a proxy have names of their own, though later RFCs added them. A prefix information option's reserved bits are shown as one number, although later RFCs give some of them a meaning, such as RFC 6275 §7.2's router address flag.
+- **A tree that is printed shows no value.** A field's value, a field and a hardware address print only what kind of value they hold (`<address>`), so a tree that reaches a log or a failure message by mistake says how the packet is built, and no address, port or byte of it (hard rule 4). A view reads the values themselves.
 - **Limits** (`LayerLimits`), each past what real traffic has: 16 layers inside one another, 16 extension headers in one IPv6 packet, 2 VLAN tags in a frame, and 256 options in a packet, all its layers together. What is past a limit is kept as bytes and says so; it is never an error. No byte is read as two fields, so the work is bounded by the packet's length, and a tree by the limits: at most 4,272 fields without parts.
 - **Fragments** are not put together. The first is decoded as far as it goes, and a later one is `laterFragment`.
 - **Checksums are shown and not checked.** A packet that a Mac sends can be captured before its network interface has filled them in, so a wrong one would accuse a good packet. For the same reason a packet whose IPv4 length is 0 because the interface will cut it up shows as malformed. **Verify** with spike S3 whether captures on macOS have such packets; if they do, this needs a rule.
@@ -441,25 +447,25 @@ Either way: captures are scoped to a process set, time- and size-capped, written
 
   | Layer | From |
   |---|---|
-  | Ethernet | RFC 894, RFC 2464 §3, RFC 9542 §3; the tag's layout from IEEE 802.1Q |
+  | Ethernet | RFC 894, RFC 2464 §3, RFC 9542 §3; the VLAN tag's layout from RFC 7178 §2.1, and its second type, 0x88A8, from IANA's IEEE 802 Numbers |
   | ARP | RFC 826 |
   | IPv4 | RFC 791 §3.1, RFC 2474 §3, RFC 3168 §5; packets inside packets from RFC 2003 and RFC 4213 |
   | IPv6 | RFC 8200 §3 and §4, RFC 4302 §2 (Authentication Header), RFC 2675 (jumbo payloads); IPv6 inside IPv6 from RFC 2473 §5. That RFC gives no number for IPv4 inside IPv6, which has the same one as in IPv4 (RFC 2003 §3.1; IANA's protocol numbers) |
   | ICMP | RFC 792 types 0, 3, 4, 5, 8, 11 to 14; RFC 1191 §4; RFC 4884 §4 |
-  | ICMPv6 | RFC 4443 types 1 to 4, 128, 129; RFC 4884 §4; Neighbor Discovery (133 to 137) from RFC 4861 §4 |
-  | TCP | RFC 9293 §3.1 and §3.2; RFC 7323 §2.2 and §3.2; RFC 2018 §2 and §3 |
+  | ICMPv6 | RFC 4443 types 1 to 4, 128, 129; RFC 4884 §4; Neighbor Discovery (133 to 137) from RFC 4861 §4, a router advertisement's flags from RFC 5175 §3 |
+  | TCP | RFC 9293 §3.1 and §3.2; RFC 7323 §2.2 and §3.2; RFC 2018 §2 and §3; the ninth flag from RFC 9768 §3.1.1 |
   | UDP | RFC 768, RFC 2675 §4 |
 
-- **Tests.** Whole expected trees for each protocol, from packets built in the tests on documentation addresses only (RFC 5737, RFC 3849, RFC 9542 §2.1); a table of packets that break each rule, one at a time and at its edge; each limit at its value and one past it; 51 packets cut at every byte, both as a capture that kept only their start, which must give the same layers and fields as far as they go and never call one malformed that was not, and as packets that end there. A seeded test makes 6,000 packets a run (random bytes, valid packets of random shape, and the same with up to four changes), and requires of each tree that every bit has one owner, that every value is what its bits say, and that decoding again gives the same. It names its seed when one fails, and fails if fewer than 40% of the changed packets reach TCP, UDP or ICMP (seeds 0 to 5,999 reach 47%, where unchanged packets reach 66%), or if any condition above, but for the link type, is not reached. `SIGHT_FUZZ_SEED` and `SIGHT_FUZZ_COUNT` set a longer run. Each of 46 checks and rules was switched off once, and with the seeded test left out another test failed each time.
+- **Tests.** Whole expected trees for each protocol, from packets built in the tests on documentation addresses only (RFC 5737, RFC 3849, RFC 9542 §2.1); every ICMP and ICMPv6 message read, with a value of its own in each field and each field's place as its RFC's figure gives it; a table of packets that break each rule, one at a time and at its edge; each limit at its value and one past it; 51 packets cut at every byte, both as a capture that kept only their start, which must give the same layers and fields as far as they go and never call one malformed that was not, and as packets that end there. A seeded test makes 6,000 packets a run (random bytes, valid packets of random shape, and the same with up to four changes), and requires of each tree that every bit has one owner, that every value is what its bits say, and that decoding again gives the same. It names its seed when one fails, and fails if fewer than 40% of the changed packets reach TCP, UDP or ICMP (seeds 0 to 5,999 reach 48%, where unchanged packets reach 67%), or if any condition above, but for the link type, is not reached. `SIGHT_FUZZ_SEED` and `SIGHT_FUZZ_COUNT` set a longer run. The source was broken in 79 ways, one at a time (a check or a rule switched off or moved, two fields swapped), and with the seeded test left out another test failed each time.
 - **Costs**, in a release build on the development Mac, in processor time (`LayerCostTests` reproduces them).
 
   | Packet | Fields | One decoding |
   |---|---|---|
-  | A TCP segment of 1,000 bytes with timestamps, in IPv4 and Ethernet | 41 | 1.7 µs |
+  | A TCP segment of 1,000 bytes with timestamps, in IPv4 and Ethernet | 42 | 1.6 µs |
   | A UDP datagram of 100 bytes, in IPv6 and Ethernet | 16 | 0.8 µs |
-  | An ICMP error that quotes a UDP datagram | 43 | 1.7 µs |
-  | Fifteen IPv6 packets inside one another, each with sixteen extension headers (62 KB) | 1,578 | 45 µs |
-  | A router advertisement of 2,000 options, 256 of them read (64 KB) | 2,583 | 56 µs |
+  | An ICMP error that quotes a UDP datagram | 43 | 1.6 µs |
+  | Fifteen IPv6 packets inside one another, each with sixteen extension headers (62 KB) | 1,578 | 41 µs |
+  | A router advertisement of 2,000 options, 256 of them read (64 KB) | 2,586 | 52 µs |
 
   So a list of a million packets takes a second or two to decode, and no packet takes much more than an ordinary one for its size. A field takes 88 bytes, so a view decodes the packets it shows and keeps the bytes, not the trees.
 

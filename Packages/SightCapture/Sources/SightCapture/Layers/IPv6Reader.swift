@@ -5,8 +5,9 @@
 ///
 /// The extension headers are fields of the IPv6 layer. The chain is followed in whatever order it comes, up to
 /// `LayerLimits.extensionHeaders`, except that a Hop-by-Hop Options header can only come first. An Encapsulating
-/// Security Payload is left as bytes, and so is a header of any other kind: those RFC 6275, RFC 7401 and RFC 5533
-/// define carry nothing after them.
+/// Security Payload is left as bytes, and so is a header of any other kind. Of those, the ones RFC 6275 and RFC 7401
+/// define carry nothing after them. The one RFC 5533 §5.2 defines may carry a packet's payload, but a receiver must
+/// replace the packet's addresses before it reads that, and what it replaces them with is not in the packet.
 extension LayerDecoder {
     /// What a next header value stands for, when it is an extension header (the IANA registry "IPv6 Extension Header
     /// Types").
@@ -24,10 +25,15 @@ extension LayerDecoder {
     private static let fixedHeader = 40
     /// The most a payload length of two bytes can say. A jumbo payload is longer.
     private static let greatestPayload = 65535
+    /// The type of a jumbo payload option (RFC 2675 §2).
+    private static let jumboPayload: UInt64 = 0xC2
 
     /// What a chain of extension headers has said so far.
     private struct Chain {
         var next: UInt64
+        /// Whether the packet's length is in a jumbo payload option, because the header's is zero before a Hop-by-Hop
+        /// Options header (RFC 2675 §3).
+        var isJumbo: Bool
         /// The length a jumbo payload option gave.
         var jumboLength: Int?
         /// Whether options were left unread, so that a length one of them gives may be missing.
@@ -43,14 +49,13 @@ extension LayerDecoder {
         reader.number(first, 12 ..< 32, .ipv6(.flowLabel))
         guard version == 6 else { throw .malformed(.version) }
         let payloadLength = try reader.size(2, .ipv6(.payloadLength))
-        var chain = try Chain(next: reader.number(1, .ipv6(.nextHeader)))
+        let next = try reader.number(1, .ipv6(.nextHeader))
         try reader.number(1, .ipv6(.hopLimit))
         try reader.address(.ipv6, .ipv6(.source))
         try reader.address(.ipv6, .ipv6(.destination))
 
-        // A length of zero before a Hop-by-Hop Options header says that header has the real one.
-        let isJumbo = payloadLength == 0 && chain.next == Extension.hopByHop.rawValue
-        if !isJumbo {
+        var chain = Chain(next: next, isJumbo: payloadLength == 0 && next == Extension.hopByHop.rawValue)
+        if !chain.isJumbo {
             try reader.setLength(Self.fixedHeader + payloadLength)
         }
         var count = 0
@@ -60,10 +65,10 @@ extension LayerDecoder {
             try readExtension(kind, &reader, &chain)
             count += 1
             if kind == .hopByHop {
-                if isJumbo, chain.jumboLength == nil, chain.hasUnreadOptions {
+                if chain.isJumbo, chain.jumboLength == nil, chain.hasUnreadOptions {
                     return .data(reader.rest, .limit)
                 }
-                try Self.setJumboLength(chain.jumboLength, isExpected: isJumbo, &reader)
+                try Self.setJumboLength(chain.jumboLength, isExpected: chain.isJumbo, &reader)
             }
         }
         if chain.isLaterFragment {
@@ -94,11 +99,11 @@ extension LayerDecoder {
         switch kind {
         case .hopByHop:
             try reader.group(.ipv6(.hopByHopOptions)) { reader throws(LayerStop) in
-                try readOptions(&reader, &chain)
+                try readOptions(&reader, &chain, mayBeJumbo: true)
             }
         case .destination:
             try reader.group(.ipv6(.destinationOptions)) { reader throws(LayerStop) in
-                try readOptions(&reader, &chain)
+                try readOptions(&reader, &chain, mayBeJumbo: false)
             }
         case .routing:
             try reader.group(.ipv6(.routing)) { reader throws(LayerStop) in
@@ -126,7 +131,8 @@ extension LayerDecoder {
         }
     }
 
-    /// A Fragment header. It always has eight bytes.
+    /// A Fragment header. It always has eight bytes. A jumbo payload is never sent in fragments, and RFC 2675 §3 has a
+    /// receiver report a packet with both as a format error.
     private func readFragment(_ reader: inout FieldReader, _ chain: inout Chain) throws(LayerStop) {
         chain.next = try reader.number(1, .ipv6(.nextHeader))
         try reader.number(1, .ipv6(.reserved))
@@ -135,6 +141,7 @@ extension LayerDecoder {
         reader.number(word, 13 ..< 15, .ipv6(.reserved))
         let hasMore = reader.flag(word, 15, .ipv6(.moreFragments))
         try reader.number(4, .ipv6(.identification))
+        guard !chain.isJumbo else { throw .malformed(.jumboFragment) }
         chain.isLaterFragment = fragmentOffset > 0
         if hasMore {
             reader.openEnd()
@@ -143,7 +150,14 @@ extension LayerDecoder {
 
     /// A Hop-by-Hop or Destination Options header: the next header and the length, then options of a type, the length
     /// of their data and the data. A type of zero is one byte of padding, with no length (RFC 8200 §4.2).
-    private mutating func readOptions(_ reader: inout FieldReader, _ chain: inout Chain) throws(LayerStop) {
+    ///
+    /// Both headers take their types from one list, and an option may be for one of them only. The jumbo payload
+    /// option is for Hop-by-Hop Options (RFC 2675 §2): in the other its type is a number like any, and it says nothing.
+    private mutating func readOptions(
+        _ reader: inout FieldReader,
+        _ chain: inout Chain,
+        mayBeJumbo: Bool
+    ) throws(LayerStop) {
         let start = reader.offset
         chain.next = try reader.number(1, .ipv6(.nextHeader))
         let length = try reader.size(1, .ipv6(.headerLength), unit: 8, base: 8)
@@ -159,7 +173,7 @@ extension LayerDecoder {
             guard type != 0 else { return true }
             let length = try reader.size(1, .ipv6(.optionLength))
             try reader.requireOption(length)
-            if type == 0xC2 {
+            if mayBeJumbo, type == Self.jumboPayload {
                 guard length == 4 else { throw .malformed(.optionLength) }
                 jumboLength = try reader.size(4, .ipv6(.jumboLength))
             } else {

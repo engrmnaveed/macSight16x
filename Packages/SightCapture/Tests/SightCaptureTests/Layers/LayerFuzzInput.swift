@@ -78,6 +78,13 @@ struct LayerFuzzInput {
     }
 
     private static func ipv6(depth: Int, _ random: inout SeededGenerator) -> [UInt8] {
+        if depth == 0, random.chance(1) {
+            // A jumbo payload, half of them with a Fragment header, which it may not have.
+            let datagram = Packet.udp([UInt8](repeating: 1, count: 65528 + random.below(2000)), length: 0)
+            let isFragment = random.chance(50)
+            let fragment = isFragment ? Packet.fragmentHeader(next: 17, offset: 0, hasMore: random.chance(50)) : []
+            return JumboPayloadTests.jumbo(isFragment ? 44 : 17, fragment + datagram)
+        }
         var (next, payload) = carried(depth: depth, isIPv6: true, &random)
         let headers = random.chance(35) ? random.below(random.chance(10) ? 20 : 4) : 0
         for index in 0 ..< headers {
@@ -103,8 +110,8 @@ struct LayerFuzzInput {
             }
         }
         if random.chance(2) {
-            payload = Packet.optionsHeader(next: next, hex("c204") + Packet.u32(payload.count + 8)) + payload
-            return Packet.ipv6(0, payload, payloadLength: 0)
+            // Too short for one.
+            return JumboPayloadTests.jumbo(next, payload)
         }
         return Packet.ipv6(next, payload)
     }
@@ -127,7 +134,7 @@ struct LayerFuzzInput {
         }
         switch random.below(10) {
         case 0 ... 3: return (6, Packet.tcp(data, options: segmentOptions(&random)))
-        case 4 ... 6: return (17, Packet.udp(data))
+        case 4 ... 6: return (17, Packet.udp(data, length: random.chance(5) ? 0 : nil))
         case 7: return (random.chance(50) ? 50 : 59, data)
         default: return isIPv6 ? (58, icmpv6(depth: depth, data, &random)) : (1, icmp(depth: depth, data, &random))
         }

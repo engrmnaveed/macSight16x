@@ -50,6 +50,20 @@ struct LayerLimitsTests {
         #expect(LayerTreeCheck.problems(of: tree).isEmpty)
     }
 
+    /// The sixteenth layer is an ICMP error, so the packet it quotes is not read. It is still not this packet's own.
+    @Test func `a quoted packet past the limit is bytes that say they are quoted`() throws {
+        let error = Packet.icmp(11, 0, hex("00000000") + Packet.ipv4(17, Packet.udp()))
+        let packet = (0 ..< LayerLimits.depth - 1).reduce(error) { inner, depth in
+            Packet.ipv4(depth == 0 ? 1 : 4, inner)
+        }
+        let tree = decode(packet, .ipv4)
+        let last = try #require(tree.everyLayer.last)
+        #expect(last.condition == .notDecoded(.limit))
+        #expect(last.isQuoted)
+        #expect(tree.path.last?.kind == .icmp)
+        #expect(LayerTreeCheck.problems(of: tree).isEmpty)
+    }
+
     /// A Destination Options header of 256 or more options of one byte, then a segment with one of its own.
     @Test func `a packet's options are read up to 256, those of all its layers together`() throws {
         func packet(_ count: Int) -> [UInt8] {
@@ -94,7 +108,7 @@ struct LayerLimitsTests {
 
     /// The header says its length is in an option, and the option is past the packet's share.
     @Test func `a jumbo payload whose length is past the options read is at a limit and not malformed`() {
-        let options = [UInt8](repeating: 0, count: 260) + IPv6ReaderTests.jumbo(70000)
+        let options = [UInt8](repeating: 0, count: 260) + Packet.jumboOption(70000)
         let packet = Packet.ipv6(0, Packet.optionsHeader(next: 17, options) + Packet.udp(), payloadLength: 0)
         let tree = decode(packet, .ipv6)
         #expect(tree.summary == "ipv6, data (limit)")
@@ -109,8 +123,8 @@ struct LayerLimitsTests {
             #expect(LayerTreeCheck.problems(of: tree).isEmpty)
             return tree.everyLeaf.count
         }
-        // Sixteen times 9 fields and sixteen headers of 6; then 9, 10, 256 options of 10 and the rest in one.
-        #expect(most == [1680, 2580])
+        // Sixteen times 9 fields and sixteen headers of 6; then 9, 13, 256 options of 10 and the rest in one.
+        #expect(most == [1680, 2583])
     }
 }
 

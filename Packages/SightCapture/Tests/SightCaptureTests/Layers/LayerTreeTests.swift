@@ -42,8 +42,9 @@ struct LayerTreeTests {
           - sequence 38..<42 = 287454020
           - acknowledgment 42..<46 = 1432778632
           - headerLength 46..<47 bits 0..<4 = 36 bytes (9)
-          - reserved 46..<47 bits 4..<8 = 0
-          - flags 47..<48 bits 0..<8
+          - reserved 46..<47 bits 4..<7 = 0
+          - flags 46..<48 bits 7..<16
+            - accurateCongestion 46..<47 bits 7..<8 = no
             - congestionWindowReduced 47..<48 bits 0..<1 = no
             - congestionEcho 47..<48 bits 1..<2 = no
             - urgent 47..<48 bits 2..<3 = no
@@ -129,6 +130,7 @@ struct LayerTreeTests {
         #expect(decode([], .raw).layers.isEmpty)
         let notKept = decode([], originalLength: 60)
         #expect(notKept.outline == "ethernet 0..<0 cut short, 60 missing")
+        #expect(notKept.missingBytes == 60)
     }
 
     @Test func `bytes past the end of an IP packet with nothing around it are a layer of their own`() {
@@ -137,6 +139,24 @@ struct LayerTreeTests {
         #expect(tree.summary == "ipv4, udp, data (noDecoder), data (noDecoder)")
         #expect(tree.layers.map(\.range) == [0 ..< 29, 29 ..< 32])
         #expect(tree.path.map(\.kind) == [.ipv4, .udp, .data])
+    }
+
+    /// An IP packet of 29 bytes, with `kept` bytes after it here and `length` in all on the wire. Around it an
+    /// Ethernet frame counts what is missing; with nothing around it, the layer of the bytes after it does; and with
+    /// none of those, only the tree.
+    @Test(arguments: [(0, 129, [0]), (3, 129, [0, 97]), (3, 32, [0, 0]), (0, 29, [0])])
+    func `bytes missing after an IP packet are counted`(kept: Int, length: Int, layers: [Int]) {
+        let packet = Packet.ipv4(17, Packet.udp([1])) + [UInt8](repeating: 9, count: kept)
+        let raw = decode(packet, .raw, originalLength: length)
+        #expect(raw.layers.map(\.missingBytes) == layers.map { .known($0) })
+        #expect(raw.missingBytes == length - packet.count)
+        let framed = decode(Packet.ethernet(0x0800, packet), originalLength: 14 + length)
+        #expect(framed.layers.map(\.missingBytes) == [.known(length - packet.count)])
+        #expect(framed.missingBytes == length - packet.count)
+        #expect(framed.layer(.ipv4)?.missingBytes == .known(0))
+        for tree in [raw, framed] {
+            #expect(LayerTreeCheck.problems(of: tree).isEmpty)
+        }
     }
 
     @Test func `the path stops before a quoted packet`() throws {
@@ -173,9 +193,22 @@ struct LayerTreeTests {
         let tree = LayerTree(decoding: packet, linkType: .raw)
         #expect(tree.summary == "ipv4, udp, data (noDecoder)")
         #expect(tree.everyLayer.map(\.missingBytes) == [.known(78), .known(78), .known(78)])
-        // A stated length below the bytes kept, which the reader lets through, is not believed.
-        let short = decode(bytes, .raw, originalLength: 10)
-        #expect(short == decode(bytes, .raw))
+        #expect(tree.missingBytes == 78)
+    }
+
+    /// The reader lets through a packet whose stated length is below the bytes it has. The bytes are there, so the
+    /// length is not believed, down to a length of nothing.
+    @Test(arguments: [PcapngLinkType.ethernet, .raw, .null], [0, 10, 28])
+    func `a length on the wire below the bytes kept is taken as theirs`(linkType: PcapngLinkType, length: UInt32) {
+        // An IP packet of 28 bytes with four after it.
+        let packet = Packet.ipv4(17, Packet.udp()) + [1, 2, 3, 4]
+        let bytes = PcapngBytes(linkType == .ethernet ? Packet.ethernet(0x0800, packet) : packet)
+        let stated = PcapngPacket(interfaceID: 0, timestamp: 0, originalLength: length, data: bytes)
+        let tree = LayerTree(decoding: stated, linkType: linkType)
+        #expect(tree == LayerTree(decoding: bytes, originalLength: bytes.count, linkType: linkType))
+        #expect(tree.missingBytes == 0)
+        #expect(tree.everyLayer.allSatisfy { $0.missingBytes == .known(0) })
+        #expect(LayerTreeCheck.problems(of: tree).isEmpty)
     }
 
     @Test func `every name is its own and belongs to a layer`() {

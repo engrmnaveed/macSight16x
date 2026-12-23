@@ -49,6 +49,19 @@ struct LinkReaderTests {
         #expect(odd.layer(.arp)?.field(.arp(.senderProtocol)) == nil)
     }
 
+    /// Hardware type 6 is IEEE 802 networks and protocol type 0x86DD is IPv6: neither is what the lengths suggest.
+    @Test func `ARP addresses of the usual lengths and other kinds are bytes`() {
+        let addresses = Packet.here + Packet.source4 + Packet.there + Packet.destination4
+        let hardware = decode(Packet.ethernet(0x0806, hex("0006 0800 06 04 0001") + addresses)).layer(.arp)
+        #expect(hardware?.field(.arp(.senderHardware))?.value == .bytes)
+        #expect(hardware?.field(.arp(.targetHardware))?.value == .bytes)
+        #expect(hardware?.field(.arp(.senderProtocol))?.value == .address(.ipv4(192, 0, 2, 10)))
+        let other = decode(Packet.ethernet(0x0806, hex("0001 86dd 06 04 0001") + addresses)).layer(.arp)
+        #expect(other?.field(.arp(.senderHardware))?.value == .hardwareAddress(HardwareAddress(value: 0x5E00_5301)))
+        #expect(other?.field(.arp(.senderProtocol))?.value == .bytes)
+        #expect(other?.field(.arp(.targetProtocol))?.value == .bytes)
+    }
+
     @Test func `a provider's tag and a customer's are both read`() {
         let tags = [hex("88a8 2064"), hex("8100 0fff")]
         let tree = decode(Packet.ethernet(0x0800, Packet.ipv4(17, Packet.udp()), tags: tags))

@@ -61,8 +61,8 @@ struct LayerDecoder {
         return [first, layer(CarriedBytes(next: .data(.noDecoder), stretch: after))]
     }
 
-    /// One layer, with what it carries.
-    private mutating func layer(_ carried: CarriedBytes) -> Layer {
+    /// One layer, with what it carries. `outer` is the kind of the layer that carries it, if one does.
+    private mutating func layer(_ carried: CarriedBytes, inside outer: LayerKind? = nil) -> Layer {
         let kind: LayerKind
         switch resolve(carried) {
         case let .kind(known): kind = known
@@ -75,8 +75,8 @@ struct LayerDecoder {
         var condition = LayerCondition.decoded
         var inner: [Layer] = []
         do throws(LayerStop) {
-            if let next = try read(kind, &reader) {
-                let child = layer(next)
+            if let next = try read(kind, inside: outer, &reader) {
+                let child = layer(next, inside: kind)
                 reader.pass(to: child.range.upperBound)
                 // Bytes that are not decoded and not here have nothing to show. How many are missing, this layer says.
                 inner = child.kind == .data && child.range.isEmpty ? [] : [child]
@@ -97,7 +97,11 @@ struct LayerDecoder {
     }
 
     /// Reads one protocol's header and says what it carries, or `nil` when it carries nothing.
-    private mutating func read(_ kind: LayerKind, _ reader: inout FieldReader) throws(LayerStop) -> CarriedBytes? {
+    private mutating func read(
+        _ kind: LayerKind,
+        inside outer: LayerKind?,
+        _ reader: inout FieldReader
+    ) throws(LayerStop) -> CarriedBytes? {
         switch kind {
         case .ethernet: try readEthernet(&reader)
         case .arp: try readARP(&reader)
@@ -106,7 +110,7 @@ struct LayerDecoder {
         case .icmp: try readICMP(&reader)
         case .icmpv6: try readICMPv6(&reader)
         case .tcp: try readTCP(&reader)
-        case .udp: try readUDP(&reader)
+        case .udp: try readUDP(&reader, inside: outer)
         case .data: nil
         }
     }

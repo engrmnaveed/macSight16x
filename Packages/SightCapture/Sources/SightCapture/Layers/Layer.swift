@@ -93,6 +93,8 @@ public enum LayerMalformation: String, Sendable, Hashable, CaseIterable {
     case typeOrLength
     /// A Hop-by-Hop Options header is not the first after the IPv6 header (RFC 8200 §4.1).
     case hopByHopNotFirst
+    /// An IPv6 packet has a jumbo payload option and a Fragment header, which never go together (RFC 2675 §3).
+    case jumboFragment
 }
 
 /// Why bytes were not decoded. None of these is a fault in the packet.

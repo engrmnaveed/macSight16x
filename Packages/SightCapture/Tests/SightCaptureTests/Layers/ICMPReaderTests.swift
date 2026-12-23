@@ -221,7 +221,10 @@ struct NeighborDiscoveryTests {
           - hopLimit 44..<45 = 64
           - managedAddresses 45..<46 bits 0..<1 = yes
           - otherSettings 45..<46 bits 1..<2 = no
-          - reserved 45..<46 bits 2..<8 = 0
+          - isHomeAgent 45..<46 bits 2..<3 = no
+          - routerPreference 45..<46 bits 3..<5 = 0
+          - isProxy 45..<46 bits 5..<6 = no
+          - reserved 45..<46 bits 6..<8 = 0
           - routerLifetime 46..<48 = 1800
           - reachableTime 48..<52 = 1
           - retransmitTime 52..<56 = 2

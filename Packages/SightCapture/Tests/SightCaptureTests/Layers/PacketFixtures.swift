@@ -104,15 +104,21 @@ enum Packet {
         [next, 0] + u16(offset << 3 | (hasMore ? 1 : 0)) + hex("01020304")
     }
 
+    /// A jumbo payload option (RFC 2675 §2), which begins at a multiple of four bytes and two.
+    static func jumboOption(_ length: Int) -> [UInt8] {
+        hex("c204") + u32(length)
+    }
+
+    /// A TCP segment. `flags` is the twelve bits after the header's length.
     static func tcp(
         _ payload: [UInt8] = [],
         options: [UInt8] = [],
-        flags: UInt8 = 0x18,
+        flags: Int = 0x18,
         headerWords: Int? = nil
     ) -> [UInt8] {
         precondition(options.count.isMultiple(of: 4), "options that do not fill their last word")
         let words = headerWords ?? 5 + options.count / 4
-        return u16(49152) + u16(443) + u32(0x1122_3344) + u32(0x5566_7788) + [UInt8(words << 4), flags]
+        return u16(49152) + u16(443) + u32(0x1122_3344) + u32(0x5566_7788) + u16(words << 12 | flags)
             + u16(4096) + hex("beef") + u16(0) + options + payload
     }
 
@@ -164,6 +170,25 @@ extension LayerTree {
             field.parts.isEmpty ? [field] : field.parts.flatMap(leaves)
         }
         return everyLayer.flatMap(\.fields).flatMap(leaves)
+    }
+}
+
+extension Layer {
+    /// The layer's own fields as text, one a line, where each is counted from the layer's first byte, as the RFCs'
+    /// figures count: the name, the bytes, which of their bits, and the value.
+    var layout: String {
+        fields.map { field in
+            let place = field.range.lowerBound - range.lowerBound ..< field.range.upperBound - range.lowerBound
+            let bits = field.bits.map { " bits \($0)" } ?? ""
+            return "\(field.name.parts.name) \(place)\(bits)\(Outline.text(field.value))"
+        }.joined(separator: "\n")
+    }
+}
+
+/// A failed test says what a value is, which the value itself never does.
+extension LayerFieldValue: CustomTestStringConvertible {
+    public var testDescription: String {
+        description + Outline.text(self)
     }
 }
 
