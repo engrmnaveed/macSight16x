@@ -77,6 +77,26 @@ struct ReviewReadingTests {
         }
     }
 
+    /// The rule's project may be the session's own, so the rule is a floor: what it stops or holds stays so, and it
+    /// lets nothing through that the agent's scopes note.
+    @Test func `a rule for a project only tightens for a session whose project is not known`() throws {
+        let subject = try RuleSubject.agentInProject(agent: Fixture.agent, project: TableFixture.otherProject)
+        let offers: [Verdict: [ReviewAction]] = [
+            .stop: [],
+            .hold: [.allowForSession, .allowForOneHour, .stop],
+            .pass: ReviewAction.allCases,
+        ]
+        for (verdict, offered) in offers {
+            var bench = ReviewBench(
+                scopes: [ReviewActionTests.scope()], rules: [ReviewOfferTests.rule(verdict, subject)]
+            )
+            bench.projects = [Holder.root(): .unknown(.notReported)]
+            try bench.note("a.example")
+            #expect(try bench.verdict("a.example") == (verdict == .pass ? .note : verdict))
+            #expect(bench.offers == [offered], "\(verdict)")
+        }
+    }
+
     @Test func `of several enclosing sessions that refuse, the strictest is named, and the nearest of equals`() throws {
         let agents = (0 ..< 3).map { AgentKey(rawValue: "outer-\($0)") }
         let roots = agents.map { Holder.root(9, agent: $0) }

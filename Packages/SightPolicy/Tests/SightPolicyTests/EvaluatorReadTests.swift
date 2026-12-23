@@ -106,6 +106,61 @@
             }
         }
 
+        /// One more session of an agent, with another agent's between the two, takes a session's own share and no more.
+        /// The fault: only the session just before is asked whether it is of the same agent.
+        @Test func `an agent's rules and grants are read once with another agent's session between two of its own`() {
+            let roots = [Fixture.agent, DecisionCase.unlisted, Fixture.agent].enumerated().map { place, agent in
+                TableFixture.root(pid: Int32(800 + place), agent: agent)
+            }
+            let agent = Fixture.agentActor
+            let policy = DecisionCase.policy(
+                rules: (0 ..< 100).map {
+                    DecisionCase.rule(EvaluatorCostTests.address($0), .hold, id: $0, for: .actor(agent))
+                },
+                grants: (0 ..< 100).map { DecisionCase.grant("reached\($0).example", id: $0, for: .actor(agent)) }
+            )
+            let elsewhere = Fixture.destination([Fixture.name("new.example")], address: SignalCase.elsewhere)
+            let reads = (1 ... 3).map { count in
+                let sessions = (0 ..< count).map { place in
+                    DecisionCase.session(roots[place], inside: Array(roots[(place + 1) ..< count]))
+                }
+                let counter = Counter()
+                let evaluator = counter.evaluator(DecisionCase.table(policy, sessions: sessions))
+                let flow = SignalCase.flow(elsewhere, from: .session(sessions[0]))
+                _ = evaluator.evaluate(flow, facts: SignalCase.quiet, at: EvaluationMoment(time: DecisionCase.now))
+                return counter.reads
+            }
+            // The 100 rules are on an address each, and the scope the registry gives the agent has four more.
+            #expect(reads.map { $0[.addressEntries] } == [104, 104, 108])
+            // Finding where the agent's 100 grants begin and end takes 13, and that a session has none 14. That the
+            // other agent has none, nor its session, takes 20.
+            #expect(reads.map { $0[.grants] } == [127, 147, 161])
+        }
+
+        /// The flow has more domains than are only searched, so a list of this length is gone through, and its first
+        /// entry decides. The fault: it is gone through to its end.
+        @Test func `a list is read up to the entry that decides, and no further`() {
+            let site = DecisionLookupTests.site
+            let host = DecisionCase.host(DecisionLookupTests.names[0])
+            var scope = DecisionCase.scope()
+            scope.mayReach = DecisionLookupTests.domains.map {
+                ScopeEntry(.domain(Fixture.domain($0)), ports: PortRange(22))
+            }
+            scope.never = [ScopeEntry(host)] + (0 ..< 200).map { place in
+                ScopeEntry(host, ports: PortRange(UInt16(1000 + place)))
+            }
+            let session = DecisionCase.session()
+            let counter = Counter()
+            let evaluator = counter.evaluator(DecisionCase.table(
+                DecisionCase.policy(scopes: [scope]), sessions: [session]
+            ))
+            #expect(scope.never.count <= evaluator.keys(of: site).names.mostEntries)
+            let flow = SignalCase.flow(site, from: .session(session))
+            let moment = EvaluationMoment(time: DecisionCase.now)
+            #expect(evaluator.evaluate(flow, facts: SignalCase.quiet, at: moment).decision.reason == .never)
+            #expect(counter.reads[.nameEntries] == 2)
+        }
+
         @Test func `a probe is told of each read, and changes no answer`() throws {
             for seed in FuzzRun(defaultCount: 100).seeds {
                 var drawn = try RandomDecision(seed: seed)

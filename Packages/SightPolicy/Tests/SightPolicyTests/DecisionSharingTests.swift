@@ -31,12 +31,13 @@ struct DecisionSharingTests {
         try! .session(root: root)
     }
 
-    /// The decision on a flow of `inner`, started inside `outer`, both of one agent and known to the table.
+    /// The decision on a flow of `inner`, started inside `outer`, both of one agent and in the table but for one that
+    /// is `missing` from it.
     static func decide(
         _ inner: FlowSession,
         inside outer: FlowSession,
         under policy: Policy,
-        _ destination: FlowDestination = site,
+        missing: SessionRoot? = nil,
         moment: EvaluationMoment = EvaluationMoment(time: Case.now)
     ) -> Decision {
         let session = try! FlowSession(
@@ -46,10 +47,10 @@ struct DecisionSharingTests {
             project: inner.project
         )
         return Case.decide(
-            destination,
+            site,
             from: .session(session),
             under: policy,
-            sessions: [session, outer],
+            sessions: [session, outer].filter { $0.root != missing },
             moment: moment
         )
     }
@@ -167,19 +168,11 @@ struct DecisionSharingTests {
     }
 
     /// The same rule counts as certain for the session in its project and as a floor for the one whose project nobody
-    /// knows.
+    /// knows, because the table lists that session with none or because it does not list it.
     @Test func `a rule for a project is certain for one session and only a floor for another`() {
         let subject = Self.inProject
         let known = Case.session(Self.one, project: Fixture.project)
-        let notKnown = Case.session(Self.other, project: nil)
         let passing = Case.policy(scopes: [Self.holding], rules: [Case.rule(Self.host, .pass, for: subject)])
-        // The session whose project is not known is not let through by it, inside or around the other.
-        #expect(Self.decide(known, inside: notKnown, under: passing).outer?.root == Self.other)
-        #expect(Self.decide(notKnown, inside: known, under: passing).answer == Answer(
-            verdict: .hold,
-            reason: .alwaysAsk
-        ))
-
         let noting = Case.policy(rules: [
             Case.rule(Self.host, .note, id: 1, for: subject),
             Case.rule(Self.host, .hold, id: 2, for: .actor(Fixture.agentActor)),
@@ -187,7 +180,18 @@ struct DecisionSharingTests {
         let twin = Case.session(TableFixture.root(pid: 63), project: Fixture.project)
         let first = Self.decide(known, inside: twin, under: noting)
         #expect(first.answer == Answer(verdict: .note, reason: .rule) && first.isConfirmed)
-        let second = Self.decide(notKnown, inside: known, under: noting)
-        #expect(second.answer == Answer(verdict: .hold, reason: .rule) && second.rule == TableFixture.ruleID(2))
+
+        let listed = Case.session(Self.other, project: nil)
+        let missing = Case.session(Self.other, project: Fixture.project)
+        for (notKnown, left) in [(listed, nil), (missing, Self.other)] {
+            // The session whose project is not known is not let through by it, inside or around the other.
+            let outer = Self.decide(known, inside: notKnown, under: passing, missing: left)
+            #expect(outer.verdict == .hold && outer.outer?.root == Self.other, "\(outer.summary)")
+            let own = Self.decide(notKnown, inside: known, under: passing, missing: left)
+            #expect(own.answer == Answer(verdict: .hold, reason: .alwaysAsk), "\(own.summary)")
+            let second = Self.decide(notKnown, inside: known, under: noting, missing: left)
+            #expect(second.answer == Answer(verdict: .hold, reason: .rule), "\(second.summary)")
+            #expect(second.rule == TableFixture.ruleID(2), "\(second.summary)")
+        }
     }
 }
