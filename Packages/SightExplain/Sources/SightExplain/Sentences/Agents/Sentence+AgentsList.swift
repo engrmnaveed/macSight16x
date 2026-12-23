@@ -43,9 +43,12 @@ public extension Sentence {
     }
 
     /// What a row sent today, for the long form of the list, which has room for no more (F3, Very much): "sent 3.4 MB",
-    /// or "sent at least 640 KB". `nil` when there is no figure to say.
+    /// or "sent at least 640 KB". Of a session that began before today it is "sent 640 KB today", since the row also
+    /// says how long the session has run. `nil` when there is no figure to say.
     static func sentToday(_ totals: ServiceTotals, context: SentenceContext) -> Sentence? {
-        sentPart(totals, context.formatter).map { Sentence(body: SummaryKey.sent.text($0)) }
+        sentPart(totals, context.formatter).map { sent in
+            Sentence(body: totals.isTodaysPart ? AgentsListKey.sentToday.text(sent) : SummaryKey.sent.text(sent))
+        }
     }
 
     /// The line under a list too long to draw whole: "3 more rows aren't shown.", and then what a person would want to

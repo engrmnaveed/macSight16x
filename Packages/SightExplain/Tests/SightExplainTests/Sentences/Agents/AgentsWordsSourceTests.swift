@@ -60,6 +60,7 @@ struct AgentsWordsSourceTests {
             // AgentsListKey
             "connection": ["1"], "anotherAccountAnd": ["1 connection · sent 12 KB"], "rowsNotShown": ["3"],
             "rowNotShown": ["1"], "programsMayBeAgents": ["2"], "programMayBeAnAgent": ["1"],
+            "todaysPart": ["9 services · sent 640 KB"], "sentToday": ["640 KB"],
             // SessionKey
             "placesNotKept": ["3"], "placeNotKept": ["1"], "moreInScope": ["6"], "oneMoreInScope": ["1"],
             "more": ["6"], "grouped": ["14 services"], "commands": ["212"], "command": ["1"],

@@ -7,8 +7,9 @@ import SightNet
 /// not known of it.
 ///
 /// What is a service, and what is only an address, is `Destination.Naming.counted`. A service is told apart as the
-/// timeline tells it (`BurstKey.Destination`), so the Agents list and Activity count one place as one. A destination
-/// that is not kept is counted as a connection and never as a place (`../decisions.md` #98).
+/// timeline tells it (`BurstKey.Destination`), so the Agents list and Activity count one place as one, but for the
+/// reason a port of this Mac is not known (`BurstKey.Destination.countedOnce`). A destination that is not kept is
+/// counted as a connection and never as a place (`../decisions.md` #98).
 struct ConnectionSum: Equatable {
     /// How many connections there were.
     private(set) var connections = 0
@@ -39,7 +40,7 @@ struct ConnectionSum: Equatable {
         let naming = record.destination.naming
         switch naming.counted {
         case .service:
-            named[BurstKey.Destination(naming), default: BurstTally.Fact()].count(connection.isNew, 1)
+            named[BurstKey.Destination(naming).countedOnce, default: BurstTally.Fact()].count(connection.isNew, 1)
         case let .address(address):
             addresses.insert(address)
         case .notKept:
@@ -124,13 +125,15 @@ extension ServiceTotals {
     /// its connections (the owner's ruling of 16 December 2026 on browsers; for macOS, the lead's on the feed's
     /// review). An agent's or a bot's session is told by the places that are kept, as the least there were, which is
     /// what its page says of it (`SessionSummary`); and by its connections only when none is kept.
-    init(_ sum: ConnectionSum, isSession: Bool = false) {
+    ///
+    /// `isTodaysPart` says that a session began before today, so that these are not of all of it.
+    init(_ sum: ConnectionSum, isSession: Bool = false, isTodaysPart: Bool = false) {
         if sum.notKept == 0 {
-            self.init(places: sum, of: sum)
+            self.init(places: sum, of: sum, isTodaysPart: isTodaysPart)
         } else if isSession, sum.connections > sum.notKept {
-            self.init(places: sum.missingSome(true), of: sum)
+            self.init(places: sum.missingSome(true), of: sum, isTodaysPart: isTodaysPart)
         } else {
-            self.init(places: nil, of: sum)
+            self.init(places: nil, of: sum, isTodaysPart: isTodaysPart)
         }
     }
 
@@ -141,12 +144,22 @@ extension ServiceTotals {
     }
 
     /// What `sum` sent, told by the places of `places`, or with none by its connections.
-    private init(places: ConnectionSum?, of sum: ConnectionSum) {
+    private init(places: ConnectionSum?, of sum: ConnectionSum, isTodaysPart: Bool = false) {
         services = places?.services ?? Figure(notKnown: .notCovered)
         newServices = places?.newServices ?? Figure(notKnown: .notCovered)
         addresses = places?.addressCount ?? Figure(notKnown: .notCovered)
         connections = places == nil ? sum.connectionCount : nil
         sent = sum.bytesSent
+        self.isTodaysPart = isTodaysPart
+    }
+}
+
+extension BurstKey.Destination {
+    /// The same place for every reason a port of this Mac is not known, as an address with no name is one, and as the
+    /// day's ledger has it (`LedgerPlace`). The timeline tells the reasons apart, since its lines can say them.
+    var countedOnce: Self {
+        guard case let .thisMac(port) = self, !port.isKnown else { return self }
+        return .thisMac(.unknown(.notReported))
     }
 }
 

@@ -9,9 +9,14 @@ struct FollowedConnection {
     /// The latest record.
     private(set) var record: ConnectionActivity
 
-    /// Whether the actor had not been seen to contact the destination before. As the timeline has it, this is what the
+    /// Whether the actor contacted the destination today for the first time. As the timeline has it, this is what the
     /// record that first named the actor and the destination said: a later record need not repeat it (`BurstShare`).
+    /// One first seen before the day was no first contact of today's, whatever its records say, which is the day's
+    /// ledger's rule too (`LedgerFirstContact`).
     private(set) var isNew: Observed<Bool>
+
+    /// Whether it was first seen before the day began.
+    private let wasOpenBefore: Bool
 
     /// The latest moment it opened, closed or carried more, which is what counts as activity of the session it belongs
     /// to (actors-and-agents §4). A later sighting of a connection that carries nothing more is not activity. Where
@@ -51,7 +56,8 @@ struct FollowedConnection {
         count = LedgerCount(record, start: dayStart)
         carried = nil
         lastKnownOpen = record.lastKnownOpen
-        isNew = record.firstContact.forActor
+        wasOpenBefore = record.firstSeen < dayStart
+        isNew = wasOpenBefore ? .known(false) : record.firstContact.forActor
         latestActivity = record.firstSeen
         // A source that looks at intervals never sees a start: the look that first finds a connection stands for it.
         note(record.firstSeen, isSeen: record.firstSeenIsStart || record.interval != nil)
@@ -70,7 +76,7 @@ struct FollowedConnection {
     mutating func follow(_ next: ConnectionActivity, order: Int) {
         let before = BurstKey(record)
         let after = BurstKey(next)
-        if before.subject != after.subject || before.destination != after.destination {
+        if !wasOpenBefore, before.subject != after.subject || before.destination != after.destination {
             isNew = next.firstContact.forActor
         }
         noteCarried(by: next)

@@ -18,6 +18,11 @@ enum AgentsListKey: WordsKey {
     case browsersNotKept
     /// "Another account on this Mac · 1 connection · sent 12 KB". Proposal (`../decisions.md` #62 a).
     case anotherAccountAnd
+    /// "Today: 9 services · sent 640 KB". Proposal: the figures of a session that began before today, which are of
+    /// today's part of it. The colon is the guide's for a word that says what follows ("New: ", "Held: ").
+    case todaysPart
+    /// "sent 640 KB today". Proposal: the same in the long form of the list, where the size stands alone.
+    case sentToday
     /// "3 more rows aren't shown." Proposal.
     case rowsNotShown
     /// "1 more row isn't shown." Proposal.
@@ -60,6 +65,16 @@ enum AgentsListKey: WordsKey {
             LocalizedStringResource(
                 "Another account on this Mac · \(first)",
                 comment: "A program another account runs. The argument is what it did, such as '1 connection'."
+            )
+        case .todaysPart:
+            LocalizedStringResource(
+                "Today: \(first)",
+                comment: "A session that began before today: what it did today, such as '9 services · sent 640 KB'."
+            )
+        case .sentToday:
+            LocalizedStringResource(
+                "sent \(first) today",
+                comment: "A session that began before today: what it sent today, '1 MB' or 'at least 1 MB'."
             )
         case .rowsNotShown:
             LocalizedStringResource(
