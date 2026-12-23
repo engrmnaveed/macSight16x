@@ -2379,7 +2379,7 @@ Before there was a limit, 50,000 places held 99 MB. One more connection takes ab
 
 **Data today** (ruling Q6) is both directions together for a service, this Mac and the browsers' row, and what was sent for a place Sight does not recognize. Since the column's title says neither, the second says so: “120 KB sent”. "At least" is said wherever the ledger's amount is a lower bound, and "Not known" where no count says anything, never zero. "Nothing sent" is said only when every connection's count is known to be zero and none can have been missed, and “Nothing sent yet” while one of them is open.
 
-**First seen** (ruling Q16) reads "New today, 09:26" for an actor's first contact, or this Mac's where the actor's is not known; "Seen before"; "Not known"; or "Not kept" for the browsers' row. No earlier date is said.
+**First seen** (ruling Q16) reads "New today, 09:26" for an actor's first contact, or this Mac's where the actor's is not known; "Seen before"; "Not known"; or "Not kept" for the browsers' row. No earlier date is said. The time is always that of a recorded first contact, never the place's own first sighting (held by a test over generated days). Another account's row says nothing of a first contact, whatever its connections' records hold: it reads "Not known", with no mark and no time (`../decisions.md` #62 a).
 
 **Status** is `VerdictWord`, by the timeline's own rules (§13.7) and no second set of them: connections that were in no hold earn a flowing line's word, those of each hold outcome a held line's, and the place takes the strictest. So one stopped connection among many reads "Stopped", "In scope" is said only when a scope passed every one, and a place with one connection reads as that connection's line of the timeline does (held by a test). "Stopped" stands before "Stopped by you" where a place has both, since the second would not be true of all that was stopped.
 
@@ -2424,7 +2424,7 @@ Before there was a limit, 50,000 places held 99 MB. One more connection takes ab
 | Analytics | Toolchain telemetry | Claude Code | At least 10 KB | New today, 09:26 | New |
 | This Mac | This Mac | Claude Code | At least 108 KB | Seen before | In scope |
 | Browsers | Not kept | Safari | At least 92 MB | Not kept | Allowed |
-| Unrecognized | Another account on this Mac | Not known | At least 12 KB sent | Seen before | Seen only |
+| Unrecognized | Another account on this Mac | Not known | At least 12 KB sent | Not known | Seen only |
 | Unrecognized | files.drop.example | Claude Code | Not known | New today, 09:40 | Stopped by you |
 | Unrecognized | staging.acme-api.example | Claude Code | At least 180 KB sent | Seen before | In scope |
 | Unrecognized | cache.audio-stream.example | Spotify | At least 100 KB sent | Seen before | Allowed |
@@ -2434,7 +2434,7 @@ Above it: “Sight saw this Mac talk to 26 services today.” and “At least 1 
 **Where the words depart from B9:**
 
 - The numbers are the sample day's own (ruling Q2): 26 places and one stopped, where B9 has 41 and two.
-- Thirteen rows show before "Show all", where B9 has twelve: another account's takes none of the twelve.
+- Thirteen rows show before "Show all" where B9 draws twelve, on purpose: the person's own twelve stay twelve, and another account's rows stand beside them, so that another account's traffic never hides the person's.
 - The day reads "Sight saw", and its amounts and what was stopped "At least", for the gap (ruling Q7, §15.1). The stopped upload's amount is "Not known" there; the agent's session, which began after the gap, says "Nothing sent" as B9 does.
 - Postgres on this Mac is "This Mac", and Acme staging the host it is, until a person's own services are known (ruling Q5). Slack is not in the demo's knowledge base.
 - Gmail and Anthropic read "Allowed": a program with no scope used each (ruling Q18).
@@ -2462,7 +2462,7 @@ From the guide, not proposals: "Owner not known", and the names of the categorie
 - On a day past its limits, "Show all 1,024" stands above “And 976 more places, not listed here.”: "all" is all that are listed, and the two are to be drawn together (N5).
 - A source that starts for the first time in the middle of a day must give a gap from the day's start, or the day's sentence would claim the hours before it (the feed's, N4).
 
-**Tests.** `DemoLedgerWordsTests` in `SightDemo` holds the table above, the sentences, GitHub's lines and the session's whole amounts; `DestinationRowTests`, `DestinationRowHostsTests`, `DestinationUsersTests` (hostile names in both readings), `LedgerVerdictWordTests`, `LedgerSummaryTests` (every state of the coverage), `LedgerSummaryLeftOutTests`, `LedgerFoldTests` and `LedgerRestSentencesTests` go by rule; `LedgerWordsSourceTests` holds every word to the guide, a frame or the list above.
+**Tests.** `DemoLedgerWordsTests` in `SightDemo` holds the table above, the sentences, GitHub's lines and the session's whole amounts; `DestinationRowTests`, `LedgerFirstSeenTests`, `DestinationRowHostsTests`, `DestinationUsersTests` (hostile names in both readings), `LedgerVerdictWordTests`, `LedgerSummaryTests` (every state of the coverage), `LedgerSummaryLeftOutTests`, `LedgerFoldTests` and `LedgerRestSentencesTests` go by rule; `LedgerWordsSourceTests` holds every word to the guide, a frame or the list above.
 
 ### 15.3 B9: the destinations card at 1× (N3)
 
