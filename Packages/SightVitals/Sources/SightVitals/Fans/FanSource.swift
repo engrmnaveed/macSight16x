@@ -6,8 +6,8 @@ import SightCore
 /// (docs/engineering/vitals/fans.md).
 ///
 /// The controller's keys are not documented, so a macOS release can take them away: the source is then unavailable. The
-/// connection to it is kept between reads and opened anew after a refusal. Every call runs off the shared pool
-/// (`OffPoolReader`).
+/// connection to it is kept between reads, opened anew after a refusal, and closed when a run ends. Every call runs off
+/// the shared pool (`OffPoolReader`).
 public actor FanSource: MetricSource {
     /// How many times a request looks before it concludes that this Mac has no fans, or does not say how they turn.
     static let attempts = 3
@@ -35,6 +35,8 @@ public actor FanSource: MetricSource {
     private var latest = LatestCapabilities()
     /// The connection, while there is one that no call was refused on.
     private var reader: FanReader?
+    /// How many times the source has let go, so that a call begun before that does not bring its connection back.
+    private var letGos = 0
     /// How many fans the Mac has, once a request in this run has found some. From then on a request that finds none is,
     /// like one failed read, no proof that they are gone (docs/decisions.md #30 d): fans do not leave. The last answer
     /// stands, and the reads show gaps until the fans are back or the run ends.
@@ -114,6 +116,12 @@ public actor FanSource: MetricSource {
         try await FanFacts(fans: read { reader, count throws(SMCFailure) in try reader.limits(of: count) })
     }
 
+    /// Closes the connection to the controller, when a run ends. One that a call still uses is closed after that call.
+    public func letGo() async {
+        letGos += 1
+        reader = nil
+    }
+
     // MARK: - The connection
 
     /// Asks for something of each fan, over the connection there is or a new one. Fails when a call is refused, and the
@@ -150,8 +158,12 @@ public actor FanSource: MetricSource {
     ) async throws(SampleFailure) -> Result<Value, SMCFailure> {
         let open = open
         let kept = reader
+        let before = letGos
         let (answer, after) = try await reads.run { FanReader.ask(kept, orOpen: open, for: question) }
-        reader = after
+        // A connection from before the source let go is not kept after it.
+        if before == letGos {
+            reader = after
+        }
         return answer
     }
 
@@ -171,6 +183,8 @@ public actor FanSource: MetricSource {
             Self.log.notice("No fan speeds: the controller refused with status \(status, privacy: .public)")
         case .noDriver:
             Self.log.notice("No fan speeds: the controller was not found")
+        case .notAQuestion:
+            Self.log.error("No fan speeds: this app made a block that is not a question, and did not send it")
         case nil:
             Self.log.notice("No fan speeds: the controller gave none that can be used")
         }

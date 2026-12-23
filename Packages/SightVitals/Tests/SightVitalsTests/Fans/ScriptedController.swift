@@ -196,9 +196,13 @@ enum FanFixtures {
         .odd(type: "ui32", bytes: [0, 0, 9, 96]), .odd(type: "flt ", bytes: [0, 0]), .cutShort, .refused(-536_870_206),
     ]
 
-    /// Every state a source can meet: each number of fans that can and cannot be, and for two fans, each key of the
-    /// first in every odd state, with the second well and with the second odd too. A source may ask for something only
-    /// because something else is missing or odd, so a test that notes what is asked for goes through all of these.
+    /// Speeds a fan has while it starts, stops or runs away: figures, but unusual ones.
+    static let unusual: [ScriptedController.Value?] = [1, 500, 999, 1200, 2199, 7501, 10000].map { .float($0) }
+
+    /// Every kind of state a source can meet: each number of fans that can and cannot be, and for two fans, each key of
+    /// the first in every odd and unusual state, with the second well and with the second the same. A source may ask
+    /// for something only because something else is missing, odd or slow, so a test that notes what is asked for goes
+    /// through all of these.
     static let everyState: [Keys] = {
         let counts: [ScriptedController.Value?] = [0, 1, 2, 3, 10, 11, 255].map { .byte($0) } + odd
         var states = [none, [:]] + counts.map { value in
@@ -206,7 +210,7 @@ enum FanFixtures {
             state["FNum"] = value
             return state
         }
-        for value in odd {
+        for value in odd + unusual {
             for keys in [["F0Ac"], ["F0Mn"], ["F0Mx"], ["F0Ac", "F1Ac"], ["F0Mn", "F0Mx", "F1Mn", "F1Mx"]] {
                 var state = turning
                 for key in keys {
