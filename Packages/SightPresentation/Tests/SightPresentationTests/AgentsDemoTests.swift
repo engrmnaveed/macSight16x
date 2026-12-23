@@ -87,8 +87,8 @@ struct AgentsDemoTests {
         let list = try await AgentsDay.list(AgentsDay.page())
         #expect(list.others.map(\.kind) == [.apps, .system])
         let apps = try #require(list.others.first)
-        #expect(apps.title == "Apps (at least 5)")
-        #expect(apps.summary == "0 online now · at least 9 services · sent at least 5.2 MB")
+        #expect(apps.title == "Apps (at least 6)" && apps.entries.count == 6)
+        #expect(apps.summary == "0 online now · at least 9 services and at least 1 address · sent at least 5.2 MB")
         #expect(apps.note == "Sight doesn't keep where browsers connect.")
         #expect(apps.entries.map { [AgentsDay.drawn($0.name), AgentsDay.drawn($0.detail)] } == [
             ["Safari", "At least 8 connections · sent at least 2.0 MB"],
@@ -103,19 +103,19 @@ struct AgentsDemoTests {
         #expect(system.summary == "At least 12 services · sent at least 1.4 MB")
     }
 
-    /// `../decisions.md` #62 a: another account's program is listed as another account's, by its connections alone,
-    /// and is counted in nothing of the person's.
-    @Test func `another account's program is no agent, no possible agent and none of the person's apps`() async throws {
+    /// `../decisions.md` #62 a: another account's program is listed as another account's, by its connections alone. The
+    /// Apps row counts it, since it lists it, and no word of it is an agent's.
+    @Test func `another account's program is no agent nor a possible one, and the Apps row counts it`() async throws {
         let list = try await AgentsDay.list(AgentsDay.page())
         let rows = list.agents + list.possibleAgents + list.bots
         #expect(!rows.contains { AgentsDay.drawn($0.name) == "sync-helper" })
-        // With its connections alone, the row counts no app, and no word of it is an agent's.
         let inputs = try AgentsDay.connections { $0.account == .another }
         #expect(!inputs.isEmpty)
         let alone = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(inputs: inputs)))
         #expect(alone.status == "No agents found.")
         let apps = try #require(alone.others.first)
-        #expect(apps.title == "Apps" && apps.summary == "Online today" && apps.note == nil && apps.entries.count == 1)
+        #expect(apps.title == "Apps (1)" && apps.note == nil && apps.entries.count == 1)
+        #expect(apps.summary == "0 online now · 1 address · sent 12 KB")
     }
 
     /// A name is drawn in its own style and quoted only where it is heard (§12.3).
@@ -144,7 +144,10 @@ struct AgentsDemoTests {
         for agent in list.agents {
             #expect(try AgentsDay.drawn(agent.totals) == totals(#require(AgentsDay.drawn(agent.name))))
         }
-        #expect(try list.others.first?.summary == "0 online now · " + totals("Safari", atLeast: "at least "))
+        // The guide counts no other account's program. The row lists one, whose one place has no name.
+        let apps = try totals("Safari", atLeast: "at least ")
+            .replacingOccurrences(of: " services", with: " services and at least 1 address")
+        #expect(list.others.first?.summary == "0 online now · " + apps)
         #expect(try list.others.last?.summary.lowercased() == totals("macOS", atLeast: "at least ").lowercased())
     }
 

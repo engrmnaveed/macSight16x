@@ -260,7 +260,7 @@ struct ActorsTodayTests {
 
 /// Apps, macOS and other accounts.
 extension ActorsTodayTests {
-    @Test func `the Apps row counts apps, programs and what is not known, and no one else`() throws {
+    @Test func `the Apps row counts what it lists, another account's program among it, and no one else`() throws {
         let place = try Places.address(.ipv4(203, 0, 113, 1))
         let app = try Subjects.observed("app-a")
         let program = try Subjects.observed("tool-a", kind: .program)
@@ -278,22 +278,37 @@ extension ActorsTodayTests {
         }
         let today = ActorsToday(inputs + [Marks.watermark(20)])
         #expect(today.apps.map(\.subject.id) == [app, program].map(\.id))
-        #expect(today.appsSummary?.apps.exact == 2)
-        #expect(today.appsSummary?.onlineNow.exact == 0)
-        #expect(today.appsSummary?.totals.addresses.exact == 1, "one place two apps reached is one")
-        #expect(today.appsSummary?.totals.sent.exact == 200)
-        #expect(today.macOS?.sent.exact == 100)
         #expect(today.otherAccounts.map(\.subject) == [others[4]])
+        #expect(today.appsRow.map(\.subject.id) == [app, program, others[4]].map(\.id))
+        #expect(today.appsSummary?.apps.exact == 3)
+        #expect(today.appsSummary?.onlineNow.exact == 0)
+        #expect(today.appsSummary?.totals.addresses.exact == 1, "one place three programs reached is one")
+        #expect(today.appsSummary?.totals.sent.exact == 300)
+        #expect(today.macOS?.sent.exact == 100)
         // One Sight knows nothing about may be several apps.
         let withNotKnown = try ActorsToday(inputs + [Flow.ended(notKnown, place, from: 0, to: 1), Marks.watermark(20)])
         #expect(withNotKnown.apps.count == 3)
-        #expect(withNotKnown.appsSummary?.apps.value == .known(3) && withNotKnown.appsSummary?.apps.exact == nil)
+        #expect(withNotKnown.appsSummary?.apps.value == .known(4) && withNotKnown.appsSummary?.apps.exact == nil)
+    }
+
+    /// The row then has figures of its own, as with any app: it lists one program, whose place has no name.
+    @Test func `another account's program alone is counted, and online while it is connected`() throws {
+        let app = try Subjects.observed("app-a")
+        let other = try Subject(
+            id: app.id, session: nil, kind: .app, name: app.name, basis: app.basis, account: .another
+        )
+        let open = try BurstGrouper.Input.connection(Flow.record(
+            subject: other, destination: Places.address(.ipv4(203, 0, 113, 1)), firstSeen: 0
+        ))
+        let row = try #require(ActorsToday([open, Marks.watermark(10)]).appsSummary)
+        #expect(row.apps.exact == 1 && row.onlineNow.exact == 1)
+        #expect(row.totals.services.exact == 0 && row.totals.addresses.exact == 1)
     }
 
     @Test func `with no app, no macOS and no other account there is nothing to say of them`() {
         let today = ActorsToday([Marks.watermark(0)])
         #expect(today.appsSummary == nil && today.macOS == nil)
-        #expect(today.apps.isEmpty && today.otherAccounts.isEmpty && today.actors.isEmpty)
+        #expect(today.apps.isEmpty && today.otherAccounts.isEmpty && today.appsRow.isEmpty && today.actors.isEmpty)
     }
 
     @Test func `apps come by what they sent, one not known last, and ties as they first appeared`() throws {

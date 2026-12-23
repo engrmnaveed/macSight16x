@@ -134,11 +134,10 @@ extension ServiceTotals {
         }
     }
 
-    /// Several apps' totals: the places of those whose places are kept, and what all of them sent. That a browser's
-    /// are not among them is a line of its own on the page (`Sentence.browsersNotKept`). Nothing on it says so of
-    /// another app's that are not kept, so with one the places are the least there were.
-    init(ofKept sum: ConnectionSum) {
-        self.init(places: sum.missingSome(sum.notKept > sum.ofBrowser), of: sum)
+    /// Several programs' totals: the places that are kept, and what all of them sent. With `leavesOut`, nothing on the
+    /// page says that some of their places are not kept, so those that are count as the least there were.
+    init(ofKept sum: ConnectionSum, leavesOut: Bool) {
+        self.init(places: sum.missingSome(leavesOut), of: sum)
     }
 
     /// What `sum` sent, told by the places of `places`, or with none by its connections.

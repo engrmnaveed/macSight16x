@@ -3,7 +3,8 @@
 import SightCore
 
 /// What the Agents list's Apps row says (B6): how many apps were online today, how many are online now, and what they
-/// talked to and sent (`ServiceTotals`, whose count of new services this row does not say).
+/// talked to and sent (`ServiceTotals`, whose count of new services this row does not say). "Apps" are the programs the
+/// row opens to, another account's among them (`ActorsToday.appsRow`).
 ///
 /// It takes its figures as values and decides nothing about which apps they count: how a browser counts there is
 /// decided where the figures are made (the owner's ruling of 16 December 2026, Q20). A figure that is not known or

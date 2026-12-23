@@ -177,3 +177,67 @@ struct ActorsTodayPropertyTests {
         }
     }
 }
+
+/// The Apps row and the rows it opens to.
+extension ActorsTodayPropertyTests {
+    /// Over the ledger's generated days, which have programs of two accounts: the title counts the rows, those online
+    /// now are among them, the places are theirs, each once, and what was sent is what they sent.
+    @Test func `the Apps row says of its programs what the rows it opens to add up to`() throws {
+        var (mixed, whole) = (0, 0)
+        for offset in 0 ..< BurstGrouperPropertyTests.count {
+            let seed = BurstGrouperPropertyTests.firstSeed &+ UInt64(offset)
+            let generated = try GeneratedDay(seed: seed)
+            let today = ActorsToday(generated.calls.flatMap(\.self), dayStart: Clock.at(generated.start))
+            let rows = today.appsRow
+            #expect((today.appsSummary == nil) == rows.isEmpty, "seed \(seed)")
+            guard let row = today.appsSummary else { continue }
+            #expect(row.apps.value == .known(rows.count), "seed \(seed)")
+            if case let .known(online) = row.onlineNow.value {
+                #expect(online == rows.count(where: \.isOnlineNow), "seed \(seed)")
+            }
+            // The places, each once however many rows reached it.
+            let services = Set(rows.flatMap(\.sum.named.keys))
+            let addresses = Set(rows.flatMap(\.sum.addresses))
+            if services.isEmpty, addresses.isEmpty {
+                #expect(!row.totals.services.value.isKnown && !row.totals.addresses.value.isKnown, "seed \(seed)")
+            } else {
+                #expect(row.totals.services.value == .known(services.count), "seed \(seed)")
+                #expect(row.totals.addresses.value == .known(addresses.count), "seed \(seed)")
+            }
+            // Exact only where no row has a place that no line on the page says is left out.
+            let isLeftOut = rows.contains { !$0.keepsDestinations && !$0.isBrowser }
+            #expect(!isLeftOut || row.totals.services.exact == nil, "seed \(seed)")
+
+            let sent = rows.compactMap(\.totals.sent.number)
+            #expect(row.totals.sent.number == (sent.isEmpty ? nil : sent.sumClamped), "seed \(seed)")
+            let isWhole = rows.allSatisfy { $0.totals.sent.exact != nil }
+            #expect((row.totals.sent.exact != nil) == isWhole, "seed \(seed)")
+            // Every program of another account is listed, and no program twice.
+            let listed = Set(rows.map { BurstKey.Subject($0.subject) })
+            #expect(listed.count == rows.count, "seed \(seed): a program is listed twice")
+            #expect(today.actors.allSatisfy { actor in
+                actor.subject.account == .person || listed.contains(BurstKey.Subject(actor.subject))
+            }, "seed \(seed): another account's program is not listed")
+            mixed += Set(rows.map(\.subject.account)).count == 2 ? 1 : 0
+            whole += isWhole ? 1 : 0
+        }
+        if BurstGrouperPropertyTests.count >= 100 {
+            #expect(mixed > 0 && whole > 0, "no day has programs of both accounts, or none is seen whole")
+        }
+    }
+}
+
+private extension Figure {
+    /// The number it holds, whole or not.
+    var number: Value? {
+        guard case let .known(value) = value else { return nil }
+        return value
+    }
+}
+
+private extension [UInt64] {
+    /// Their sum, or the most a figure can hold.
+    var sumClamped: UInt64 {
+        UInt64(clamping: reduce(0) { $0 + UInt128($1) })
+    }
+}

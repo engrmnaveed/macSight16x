@@ -145,9 +145,10 @@ struct DemoAgentsTests {
         let today = try ActorsToday(Self.reading().inputs, dayStart: Day.scenario.dayStart)
         let context = Activity.context
         let apps = try #require(today.appsSummary)
-        #expect(Sentence.appsTitle(apps, context: context).text == "Apps (at least 5)")
+        // The five apps of the guide's table, and another account's program, whose one place has no name.
+        #expect(Sentence.appsTitle(apps, context: context).text == "Apps (at least 6)")
         #expect(Sentence.appsTotals(apps, context: context)?.text
-            == "0 online now · at least 9 services · sent at least 5.2 MB")
+            == "0 online now · at least 9 services and at least 1 address · sent at least 5.2 MB")
         #expect(try Sentence.macOSTotals(#require(today.macOS), context: context)?.text
             == "At least 12 services · sent at least 1.4 MB")
         #expect(today.apps.map { Sentence.appName($0, context: context).text }
@@ -183,14 +184,35 @@ struct DemoAgentsTests {
         let context = Activity.context
         let day = ActorsToday(inputs.filter { Night($0) == nil }, dayStart: Day.scenario.dayStart)
         let apps = try #require(day.appsSummary)
-        #expect(Sentence.appsTitle(apps, context: context).text == "Apps (5)")
-        #expect(Sentence.appsTotals(apps, context: context)?.text == "0 online now · 9 services · sent 5.2 MB")
+        #expect(Sentence.appsTitle(apps, context: context).text == "Apps (6)")
+        #expect(Sentence.appsTotals(apps, context: context)?.text
+            == "0 online now · 9 services and 1 address · sent 5.2 MB")
         #expect(try Sentence.macOSTotals(#require(day.macOS), context: context)?.text == "12 services · sent 1.4 MB")
         for night in Night.allCases {
             let some = inputs.filter { Night($0) == nil || Night($0) == night }
             let apps = try #require(ActorsToday(some, dayStart: Day.scenario.dayStart).appsSummary)
-            #expect(Sentence.appsTitle(apps, context: context).text == "Apps (at least 5)", "\(night)")
+            #expect(Sentence.appsTitle(apps, context: context).text == "Apps (at least 6)", "\(night)")
         }
+    }
+
+    /// The row counts the programs it opens to, and adds up what they have: no two of the day's programs reach one
+    /// place, so the places add up too. A browser's row has none.
+    @Test func `the Apps row's figures are its rows' own, added up`() throws {
+        let today = try ActorsToday(Self.reading().inputs, dayStart: Day.scenario.dayStart)
+        let apps = try #require(today.appsSummary)
+        let rows = today.appsRow
+        #expect(rows.map { Self.name($0.subject) } == ["Safari", "Slack", "Mail", "Xcode", "Spotify", "sync-helper"])
+        #expect(apps.apps.value == .known(rows.count))
+        #expect(apps.onlineNow.value == .known(rows.count(where: \.isOnlineNow)))
+        func sum<Value: AdditiveArithmetic>(_ figure: (ServiceTotals) -> Figure<Value>) -> Observed<Value> {
+            .known(rows.reduce(.zero) { sum, row in
+                guard case let .known(value) = figure(row.totals).value else { return sum }
+                return sum + value
+            })
+        }
+        #expect(apps.totals.services.value == sum(\.services) && apps.totals.services.value == .known(9))
+        #expect(apps.totals.addresses.value == sum(\.addresses) && apps.totals.addresses.value == .known(1))
+        #expect(apps.totals.sent.value == sum(\.sent))
     }
 
     /// Two rows of the night, OpenClaw's at 03:10, are as the sampling provider sees them, which counts no byte.
