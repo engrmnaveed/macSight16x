@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 public extension PolicyEvaluator {
     /// What was noticed about a flow and what becomes of it: `signals(for:facts:)` and `decide(_:_:at:)` in one, which
     /// looks the destination up once for both.
@@ -37,8 +39,14 @@ extension PolicyEvaluator {
         }
         let keys = DestinationKeys(flow.destination, places, table: table, index: index)
         let members = table.members(of: flow.actor)
+        let project: ProjectID? = if case let .session(session) = flow.actor {
+            session.scopeProject
+        } else {
+            nil
+        }
         let question = Question(
             destination: flow.destination,
+            project: project,
             keys: keys,
             reading: members.count > 1
                 ? reading ?? DestinationReading(flow.destination, places, table: table, index: index) : nil,
@@ -57,6 +65,10 @@ extension PolicyEvaluator {
     /// Everything one evaluation reads besides the table.
     struct Question {
         let destination: FlowDestination
+
+        /// The project whose scope takes an entry the person adds for this flow, or `nil` for the agent's default one
+        /// (`ScopeAddition`).
+        let project: ProjectID?
         let keys: DestinationKeys
 
         /// What the signals of a session around the flow's own are read from; `nil` where there is none.
@@ -88,9 +100,10 @@ extension PolicyEvaluator {
         /// after the person changed the one limit the flow's own rests on. The outer session is then the one to name.
         ///
         /// Not so for a pass, which nobody has to change; nor where the person's own command stops the flow, a pause
-        /// or a Stop rule, which is the reason to give; nor where both rest on that one limit, a scope or a rule of
-        /// the same actor or a rule for everyone.
-        func stillHolds(besides own: Finding, isSameActor: Bool) -> Bool {
+        /// or a Stop rule, which is the reason to give; nor where both rest on that one limit, a rule or a scope.
+        /// `sharesScope` is asked only where a scope, or having none, gave both the same finding: whether changing it
+        /// for the flow's own session changes it for this one (`PolicyEvaluator.sharesScope`).
+        func stillHolds(besides own: Finding, sharesScope: @autoclosure () -> Bool) -> Bool {
             guard finding.verdict == own.verdict, own.verdict != .pass else { return false }
             switch own.reason {
             case .pausedActor, .pausedAllAgents: return false
@@ -99,7 +112,7 @@ extension PolicyEvaluator {
             }
             // One rule is one limit, though it may be certain that it covers the one session and not the other. Where
             // it covers two actors, it is a rule for everyone.
-            let isOneLimit = own.rule.map { $0 == finding.rule } ?? (isSameActor && finding == own)
+            let isOneLimit = own.rule.map { $0 == finding.rule } ?? (finding == own && sharesScope())
             return !isOneLimit || isOneOfSeveral
         }
     }
@@ -125,8 +138,10 @@ extension PolicyEvaluator {
                 ? stop(named: rules).map { Outcome(finding: $0) }
                 : outcome(for: member, rules, question, in: mode)
             guard let found, let session = member.session else { continue }
-            let isSameActor = member.actor == own.actor
-            let holdsToo = outer == nil && found.stillHolds(besides: answer.finding, isSameActor: isSameActor)
+            let holdsToo = outer == nil && found.stillHolds(
+                besides: answer.finding,
+                sharesScope: sharesScope(member, question, answer.finding)
+            )
             if holdsToo || found.finding.verdict.isStricter(than: strictest.verdict) {
                 strictest = found.finding
                 outer = Decision.Outer(root: session.root, reason: found.finding.reason)
