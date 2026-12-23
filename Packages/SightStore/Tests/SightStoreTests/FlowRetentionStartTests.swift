@@ -89,6 +89,17 @@ struct FlowRetentionStartTests {
         #expect(try await fixture.daysStored().isEmpty)
     }
 
+    /// The clock is never right in between, nor does it show four weeks going by.
+    @Test func `one set to another day before each start takes two days each time`() async throws {
+        let fixture = try await Self.lived()
+        for start in 0 ..< 8 {
+            try await fixture.start(at: 40 + Self.year + Double(start) * 1.01)
+        }
+        let reached = try await fixture.reference() / Self.day
+        #expect(abs(reached - 55.875) < 0.001)
+        #expect(try await fixture.daysStored() == Array(26 ... 39))
+    }
+
     /// The first of them began four weeks ago by the clock of the second.
     @Test func `two starts within an hour can take everything`() async throws {
         let fixture = try await Self.lived()
@@ -121,6 +132,9 @@ struct FlowRetentionStartTests {
         #expect(left.last?.oldest.rounded() == 59)
         let after = try await fixture.live(LivedRun.each([69]))
         #expect(after.last?.stored == Array(12 ... 39) + [69])
+        let later = try await fixture.live(LivedRun.each(70 ... 90))
+        #expect(later[12].stored.first == 38)
+        #expect(later[13].stored.first == 69, "the fifteenth day's work with the clock right takes the last of them")
     }
 }
 
