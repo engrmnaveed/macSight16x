@@ -69,6 +69,19 @@ struct FlowRow {
         try Value(code: value(column))
     }
 
+    /// An enumeration's value, or `nil` for a code no case has: for a column whose row is read all the same.
+    func codedIfKnown<Value: FlowCoded>(_ column: String) throws -> Value? {
+        let code: Int64 = try value(column)
+        return try? Value(code: code)
+    }
+
+    /// A flag that is 0 or 1. Another number is refused, where a plain `Bool` would read it as yes.
+    func flag(_ column: String) throws -> Bool {
+        let stored: Int64 = try value(column)
+        guard stored == 0 || stored == 1 else { throw FlowValueRefusal.unknownCode }
+        return stored == 1
+    }
+
     /// A fact and its reason.
     func fact<Value>(_ value: Value?, reason column: String) throws -> FlowFact<Value> {
         try FlowFact(value: value, unknownCode: optional(column))

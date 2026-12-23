@@ -98,7 +98,7 @@ struct FlowWriter {
         if let run = runs[id] {
             return run
         }
-        guard let run = try FlowReader(connection).run(id)?.run else { throw FlowRefusal.unknownRun }
+        guard let run = try FlowReader(connection).runToWrite(id)?.run else { throw FlowRefusal.unknownRun }
         runs[id] = run
         return run
     }

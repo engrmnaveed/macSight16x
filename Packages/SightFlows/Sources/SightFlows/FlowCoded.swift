@@ -66,7 +66,8 @@ extension AttributionStrength: FlowCoded {
 
 extension GapReason: FlowCoded {
     /// 0 not running, 1 switched off, 2 fell behind, 3 source failed, 4 subscriber fell behind. The tables leave room
-    /// up to 15, so a later reason needs no table rebuilt; until one is defined here, a decoder refuses it.
+    /// up to 15, so a later reason needs no table rebuilt; until one is defined here, a reader gives the gap with a
+    /// reason that is not known (`FlowGapRecord`).
     public var code: Int64 {
         switch self {
         case .notRunning: 0
@@ -187,8 +188,14 @@ public enum NameSourceMask {
 
     /// Reads a stored mask, or refuses one with a bit no source has.
     public static func sources(code: Int64) throws(FlowValueRefusal) -> Set<NameSource> {
-        let sources = Set(NameSource.allCases.filter { code & bit(of: $0) != 0 })
+        let sources = knownSources(in: code)
         guard self.code(of: sources) == code else { throw .unknownCode }
         return sources
+    }
+
+    /// The sources of a stored mask that this version has. One a later version added is left out, so that no more is
+    /// said of a run than is known.
+    public static func knownSources(in code: Int64) -> Set<NameSource> {
+        Set(NameSource.allCases.filter { code & bit(of: $0) != 0 })
     }
 }

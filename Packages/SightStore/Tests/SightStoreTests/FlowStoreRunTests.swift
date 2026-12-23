@@ -104,7 +104,7 @@ struct FlowStoreRunTests {
         let others = try [gap(to: 12, .switchedOff), gap(to: 13, .fellBehind, .processes)]
         try await fixture.store.write(FlowBatch(gaps: others))
         let observation = try await fixture.store.observation(over: Made.time(0) ..< Made.time(60))
-        #expect(try Set(observation.gaps) == Set(others + [gap(to: 30, .fellBehind)]))
+        #expect(try Set(observation.gaps) == Set((others + [gap(to: 30, .fellBehind)]).map(FlowGapRecord.init)))
         let after = try await fixture.store.observation(over: Made.time(30) ..< Made.time(60))
         #expect(after.gaps.isEmpty)
     }
