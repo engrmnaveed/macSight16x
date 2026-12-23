@@ -119,8 +119,11 @@ struct FlowSignalsTests {
         #expect(Case.signals(Fixture.destination([Fixture.name("code.example", .dnsAnswer)])).bareAddress
             == .onlyClaimedNames)
         #expect(Case.signals(Fixture.named("else.example")).bareAddress == nil)
+        #expect(Case.signals(Fixture.destination([Fixture.name("x.example", .dnsAnswer), Fixture.name("y.example")]))
+            .bareAddress == nil)
+        // A bound name that the server name contradicts is no longer one to go by.
         #expect(Case.signals(Fixture.destination([Self.claimed("x.example"), Fixture.name("y.example")])).bareAddress
-            == nil)
+            == .onlyClaimedNames)
         // Text that is no name is no name, claimed or not.
         #expect(Case.signals(Fixture.destination([Self.claimed("not a name")])).bareAddress == .noName)
         // With no address there is nothing to call bare.

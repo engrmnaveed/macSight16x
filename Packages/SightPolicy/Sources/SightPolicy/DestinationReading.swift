@@ -8,10 +8,15 @@ import SightNet
 /// What can only raise the score may rest on anything given for the destination. What can lower it, or keep a signal
 /// from counting (whether the destination is new, recognized, or on a port its service uses), rests only on a name
 /// bound to the address or, where there is none, on the address: never on a name the program claimed, never through a
-/// domain many customers share, and through no service at all while the public suffix list is not known.
+/// domain many customers share, and through no service at all while the public suffix list is not known. A name that
+/// the flow's server name contradicts is no evidence for that, and still speaks against it: such a flow is let off
+/// nothing that its own name alone would not have been let off.
 struct DestinationReading {
     /// The names tied to the address, as places in the table.
     let boundNames: [NamePlaces]
+
+    /// The names that would be tied to the address if the flow's server name were not another one.
+    let contradictedNames: [NamePlaces]
 
     /// The address, if it is known.
     let address: PolicyAddress?
@@ -19,12 +24,15 @@ struct DestinationReading {
     /// Whether the far end is this Mac. It is read from the address and never from a name.
     let isThisMac: Bool
 
-    /// The service each bound name belongs to or, with no bound name, the address does; `nil` where one belongs to
-    /// none. Empty when neither is known.
+    /// The service the address belongs to, or `nil` if it belongs to none or is not known.
+    let addressService: UInt32?
+
+    /// The service each bound name belongs to or, with no bound name, the address does, and then each contradicted
+    /// name's; `nil` where one belongs to none.
     let services: [UInt32?]
 
-    /// Whether the knowledge base names a service for a bound name or, with none, for the address, even one that does
-    /// not say whose the destination is.
+    /// Whether the knowledge base names a service for any of those, even one that does not say whose the destination
+    /// is.
     let isNamed: Bool
 
     /// Whether anything given for the destination, a claimed name included, is a kind of service often used to move
@@ -36,33 +44,35 @@ struct DestinationReading {
         !boundNames.isEmpty || address != nil
     }
 
-    /// Whether the destination is recognized: every bound name belongs to a service or, with none, the address does.
+    /// Whether the destination is recognized: every bound name belongs to a service or, with none, the address does,
+    /// and so does every contradicted name.
     var isRecognized: Bool {
-        !services.isEmpty && services.allSatisfy { $0 != nil }
+        isKnown && services.allSatisfy { $0 != nil }
     }
 
     init(_ destination: FlowDestination, table: DecisionTable, index: TableIndex) {
-        let bound = destination.boundNames.map(table.pool.places(of:))
-        let claimed = destination.claimedNames.map(table.pool.places(of:))
         func blockService(_ address: PolicyAddress) -> UInt32? {
             table.blockService(address, lengths: index.classes.lengths(address.family))
         }
-        boundNames = bound
+        let isReadByAddress = destination.boundNames.isEmpty && destination.address != nil
+        let atAddress = destination.address.flatMap(blockService)
+        // While the suffix list is not known any domain may be a public suffix, so no class may lower anything.
+        let isAnyoneKnown = !table.header.suffixListNotKnown
+
+        boundNames = destination.boundNames.map(table.pool.places(of:))
+        contradictedNames = destination.contradictedNames.map(table.pool.places(of:))
         address = destination.address
         isThisMac = Self.isThisMac(destination)
-        services = if table.header.suffixListNotKnown {
-            // Any domain may be a public suffix then, so no class may lower anything.
-            bound.isEmpty && destination.address == nil ? [] : [nil]
-        } else if !bound.isEmpty {
-            bound.map { name in table.longestClass(name).flatMap { $0.isShared ? nil : $0.service } }
-        } else {
-            destination.address.map { [blockService($0)] } ?? []
-        }
-        isNamed = bound.isEmpty
-            ? destination.address.flatMap(blockService) != nil
-            : bound.contains { table.longestClass($0) != nil }
-        let given = (bound + claimed).compactMap { table.longestClass($0)?.service }
-            + [destination.address, destination.nat64Address].compactMap(\.self).compactMap(blockService)
+        addressService = isAnyoneKnown ? atAddress : nil
+
+        let classes = (boundNames + contradictedNames).map(table.longestClass)
+        let owners = classes.map { found in found.flatMap { $0.isShared || !isAnyoneKnown ? nil : $0.service } }
+        services = (isReadByAddress ? [addressService] : []) + owners
+        isNamed = isReadByAddress && atAddress != nil || classes.contains { $0 != nil }
+
+        let claimed = destination.claimedNames.map(table.pool.places(of:))
+        let given = (classes + claimed.map(table.longestClass)).compactMap { $0?.service }
+            + [atAddress, destination.nat64Address.flatMap(blockService)].compactMap(\.self)
         movesDataOut = given.contains { table.services[Int($0)].counts(.movesDataOut) }
     }
 

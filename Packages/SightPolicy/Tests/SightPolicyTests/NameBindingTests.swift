@@ -58,9 +58,19 @@ struct NameBindingTests {
             codeDomain, nil, .unconfirmed
         ),
         Case(
-            "a bound name in the entry and a claimed name elsewhere",
-            [Fixture.name("api.code.example", .flow), Fixture.name("docs.example", .tlsClientHello)],
+            "a bound name in the entry and a DNS answer elsewhere",
+            [Fixture.name("api.code.example", .flow), Fixture.name("docs.example", .dnsAnswer)],
             codeDomain, .confirmed, .confirmed
+        ),
+        Case(
+            "a bound name in the entry and a server name elsewhere, which contradicts it",
+            [Fixture.name("api.code.example", .flow), Fixture.name("docs.example", .tlsClientHello)],
+            codeDomain, nil, .unconfirmed
+        ),
+        Case(
+            "a bound name and a server name, both in the entry and not the same",
+            [Fixture.name("api.code.example", .flow), Fixture.name("code.example", .tlsClientHello)],
+            codeDomain, nil, .unconfirmed
         ),
         Case(
             "a claimed name that is no name",
@@ -218,7 +228,7 @@ struct NameBindingTests {
         #expect(two.names.count == 2)
         #expect(never.use(for: two, verdict: .stop, agent: nil, expansion: Self.expansion) == .decides)
 
-        let flood = (0 ..< 20).map { Fixture.name("n\($0).example", .tlsClientHello) }
+        let flood = (0 ..< 20).map { Fixture.name("n\($0).example", .dnsAnswer) }
             + [Fixture.name("named.example", .flow)]
         let capped = Fixture.destination(flood)
         #expect(FlowDestination.namesPerSource == 16)

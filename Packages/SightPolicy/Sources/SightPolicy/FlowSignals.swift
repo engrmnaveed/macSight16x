@@ -120,13 +120,8 @@ extension FlowSignals: Codable {
     /// Whether these signals agree with each other and with the limits of policy-engine §4. Stored ones are said to a
     /// person as facts, so a contradiction is not believed. Not every set that passes is one the evaluator can give.
     private var isPossible: Bool {
-        // What the actor reached, an app on this Mac reached; and where newness is known for one it is for the other.
-        let isNewnessPossible = switch newForActor {
-        case .notNew: newForMac == .notNew
-        case .new: newForMac != .notKnown
-        case .notKnown: true
-        }
-        return isNewnessPossible
+        // What the actor reached, an app on this Mac reached.
+        (newForActor != .notNew || newForMac == .notNew)
             && isUploadPossible
             && unusualPort.map { ![0, 80, 443].contains($0) } ?? true
             && localDevices.map { $0 >= SignalLimits.localDevices } ?? true

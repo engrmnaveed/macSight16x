@@ -122,14 +122,17 @@ private extension PolicyEvaluator {
 
     /// Whether the destination is new, read by its bound names alone or, with none, by its address: it is not new only
     /// if every bound name was reached. A claimed name counts in neither direction: the history never takes one, so it
-    /// would look new at every visit.
+    /// would look new at every visit. A contradicted one that was not reached is new still, wherever the flow goes; one
+    /// that was says nothing.
     func newness(of reading: DestinationReading, in history: History) -> Newness {
         guard !reading.isThisMac else { return .notNew }
-        guard reading.isKnown else { return .notKnown }
+        guard reading.isKnown || !reading.contradictedNames.isEmpty else { return .notKnown }
         switch history {
         case .notKept: return .notKnown
         case .empty, .guessed: return .new
         case let .kept(owner):
+            guard reading.contradictedNames.allSatisfy({ hasReached($0, owner) }) else { return .new }
+            guard reading.isKnown else { return .notKnown }
             let isReached = reading.boundNames.isEmpty
                 ? reading.address.map { hasReached($0, reading, owner) } ?? false
                 : reading.boundNames.allSatisfy { hasReached($0, owner) }
@@ -155,9 +158,9 @@ private extension PolicyEvaluator {
 
     /// Whether an address was reached: the address itself, or the service it belongs to.
     func hasReached(_ address: PolicyAddress, _ reading: DestinationReading, _ owner: UInt32) -> Bool {
-        table.holds(address, for: owner) || reading.services.contains { service in
-            service.map { table.holds(.service, table.services[Int($0)].key, for: owner) } ?? false
-        }
+        table.holds(address, for: owner) || reading.addressService.map { service in
+            table.holds(.service, table.services[Int(service)].key, for: owner)
+        } ?? false
     }
 }
 
@@ -173,7 +176,7 @@ private extension PolicyEvaluator {
 
     /// Whether no service can be said to be the destination's owner, and why.
     func unrecognized(_ reading: DestinationReading) -> Unrecognized? {
-        guard reading.isKnown, !reading.isThisMac, !reading.isRecognized else { return nil }
+        guard !reading.isThisMac, reading.services.contains(where: { $0 == nil }) else { return nil }
         return reading.isNamed ? .ownerNotCertain : .noService
     }
 
@@ -237,7 +240,7 @@ private extension PolicyEvaluator {
     /// this Mac itself: a name on a loopback address comes from a hosts file, a local resolver or a proxy, and is no
     /// sign of the service it names.
     func lowering(_ reading: DestinationReading) -> LoweringCategory? {
-        guard !reading.isThisMac else { return nil }
+        guard reading.isKnown, !reading.isThisMac else { return nil }
         var category: LoweringCategory?
         for service in reading.services {
             guard let service else { return nil }

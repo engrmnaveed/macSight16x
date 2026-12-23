@@ -74,7 +74,9 @@ struct FlowSignalsPropertyTests {
             )
             let without = evaluator.signals(for: flow, facts: facts)
             let with = evaluator.signals(for: claiming, facts: facts)
-            #expect(Set(with.kinds).isSuperset(of: without.kinds), "seed \(seed): \(claiming)")
+            // What lowers the score may go: another server name takes it away.
+            let raising = without.kinds.filter { $0.role != .lowers }
+            #expect(Set(with.kinds).isSuperset(of: raising), "seed \(seed): \(claiming)")
             #expect(with.score >= without.score, "seed \(seed): \(claiming)")
         }
     }

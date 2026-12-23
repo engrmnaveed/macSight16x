@@ -8,7 +8,8 @@ import SightNet
 /// A claimed name can make a verdict stricter and never looser: an agent could open a connection to any address and
 /// name a service already in its scope.
 public enum NameBinding: Sendable, Hashable, CaseIterable {
-    /// Tied to the address by something other than the program: it may match any entry.
+    /// Tied to the address by something other than the program: it may match any entry, unless the flow's server name
+    /// is another one (`FlowDestination.contradictedNames`).
     case bound
     /// Supplied by the program: it may match only an entry that tightens.
     case claimed

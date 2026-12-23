@@ -189,10 +189,14 @@ struct NewnessTests {
             #expect(newness([Fixture.name("a.example", source)], other) == [.new, .new], "\(source)")
             #expect(newness([Fixture.name("c.example", source)], Case.elsewhere) == [.notNew, .notNew], "\(source)")
             #expect(newness([Fixture.name("a.example", source)], nil) == [.notKnown, .notKnown], "\(source)")
-            // Beside a bound name it changes nothing either.
-            let both = [Fixture.name("a.example"), Fixture.name("c.example", source)]
-            #expect(newness(both, other) == [.notNew, .notNew], "\(source)")
         }
+        // Beside a bound name a DNS answer changes nothing either. Another server name does: the bound name then
+        // vouches for nothing, and the address, which nothing reached, is new.
+        func both(_ source: NameSource) -> [ObservedHostName] {
+            [Fixture.name("a.example"), Fixture.name("c.example", source)]
+        }
+        #expect(newness(both(.dnsAnswer), other) == [.notNew, .notNew])
+        #expect(newness(both(.tlsClientHello), other) == [.new, .new])
     }
 
     @Test func `an address is read in its one form, and NAT64 is an address of its own`() {
