@@ -68,7 +68,30 @@ struct FlowRollUpReadTests {
         #expect(page.actors == [record.actorID: attribution.actor])
     }
 
-    /// A later version may write a class this one has no name for, and a damaged row may name nothing.
+    /// A later version may write a class this one has no name for. The connections were made all the same.
+    @Test(arguments: 5 ... 15)
+    func `an hour of a class this version does not know is kept, as not classified`(code: Int) async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.write(
+            MadeFlow.exact(1).opened(fixture.exact), MadeFlow.exact(2).opened(fixture.exact),
+            MadeFlow.seen(3, at: 3600).opened(fixture.looks)
+        )
+        try await fixture.store.runJobs(at: Made.time(900))
+        let span = Made.time(0) ..< Made.time(7200)
+        let before = try await fixture.store.hours(in: span)
+        #expect(before.entries.map(\.destinations) == [.known(.unrecognized), .known(.unrecognized)])
+        #expect(before.unclassified == 0)
+        try await fixture.flows.pool.write { connection in
+            try connection.execute(sql: "UPDATE flow_hour SET class = ? WHERE connections = 2", arguments: [code])
+        }
+        let after = try await fixture.store.hours(in: span)
+        #expect(after.entries.map(\.destinations) == [.unknown(.notReported), .known(.unrecognized)])
+        #expect(after.entries.map(\.tally) == before.entries.map(\.tally))
+        #expect(after.unclassified == 1 && after.unreadable == 0)
+        #expect(after.actors == before.actors)
+    }
+
+    /// A damaged row may name nothing.
     @Test func `a row that cannot be read is counted and left out`() async throws {
         let fixture = try await FlowStoreFixture.make()
         try await fixture.write(
@@ -76,14 +99,14 @@ struct FlowRollUpReadTests {
         )
         try await fixture.store.runJobs(at: Made.time(900))
         try await fixture.flows.pool.write { connection in
-            try connection.execute(sql: "UPDATE flow_hour SET class = 9")
             try connection.execute(sql: "UPDATE destination SET key = x'0320' WHERE id = 3")
         }
         let span = Made.time(0) ..< Made.time(3600)
         let minutes = try await fixture.store.minutes(in: span)
         #expect(minutes.entries.count == 1 && minutes.unreadable == 1)
+        try await fixture.flows.pool.write { try $0.execute(sql: "UPDATE actor SET key = x'FF'") }
         let hours = try await fixture.store.hours(in: span)
-        #expect(hours.entries.isEmpty && hours.unreadable == 1)
+        #expect(hours.entries.isEmpty && hours.unreadable == 1 && hours.unclassified == 0)
     }
 
     @Test func `a closed store or a failed read is an error, never an empty page`() async throws {
@@ -146,5 +169,7 @@ struct FlowRollUpReadTests {
         try await read(fixture.exact, FlowStoreFixture.exactRun, to: 30, ended: 30)
         #expect(try await isComplete(until: 60))
         #expect(try await !isComplete(until: 60.5))
+        try await fixture.damage("UPDATE flow_run SET scope = 2 WHERE source = 1")
+        #expect(try await !isComplete(until: 60), "a run that cannot be read may have been looking")
     }
 }

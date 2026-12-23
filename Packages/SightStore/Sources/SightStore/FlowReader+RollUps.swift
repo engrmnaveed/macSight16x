@@ -24,17 +24,18 @@ extension FlowReader {
         }
     }
 
-    /// The hours that begin in a span.
+    /// The hours that begin in a span. A class this version does not have is read as not known, and its row is kept.
     func hours(in span: Range<Date>, classifier: DestinationClassifier) throws -> FlowRollUpPage<FlowHour> {
         var names = RollUpNames(connection)
         return try page(.hour, in: span, classifier: classifier, &names) { start, key, counts, names in
             guard case let .kind(code, service) = key.place else { throw FlowRowRefusal.malformed }
+            let destinations = try? DestinationClass(code: code)
             return try FlowHour(
                 hour: start,
                 source: ConnectionProviderID(code: key.source),
                 actorID: names.actor(key.actor),
                 sessionID: key.session.map { try names.session($0) },
-                destinations: DestinationClass(code: code),
+                destinations: destinations.map { .known($0) } ?? .unknown(.notReported),
                 serviceKey: service,
                 tally: FlowTally(counts)
             )

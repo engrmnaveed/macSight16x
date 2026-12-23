@@ -67,6 +67,9 @@ public struct FlowObservation: Sendable, Hashable {
     /// Whether everything seen before a time of the span is stored: each run that was looking then has ended, or was
     /// read up to that time. Until then a minute may still count too few. Only a resync adds to an earlier minute, and
     /// only inside its own gap.
+    ///
+    /// It is also true where no run was looking, as between a provider's start and its run reaching the store. Ask
+    /// `runs` first whether there was one.
     public func isComplete(until time: Date) -> Bool {
         unreadable == 0 && runs.allSatisfy { $0.progress.ended != nil || $0.progress.readThrough >= time }
     }

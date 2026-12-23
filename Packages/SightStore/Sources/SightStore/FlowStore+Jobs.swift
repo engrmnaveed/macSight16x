@@ -12,9 +12,10 @@ public extension FlowStore {
     internal static let transactionsPerRun = 10
 
     /// Does the work that is due at a store time. The app calls it once a minute, whether or not anything is watched,
-    /// but not while store time may still be corrected after a start. It stops early when its task is cancelled.
+    /// but not while store time may still be corrected after a start.
     ///
-    /// When a step fails, the call says so, and the calls of the next ten minutes do nothing.
+    /// When a step fails, the call says so, and the calls of the next ten minutes do nothing. When its task is
+    /// cancelled it stops: between two steps without an error, and in one as if that step had failed.
     func runJobs(at time: Date) async throws(FlowSinkError) {
         guard jobs.isRollUpDue(at: time) else { return }
         jobs.isRunning = true

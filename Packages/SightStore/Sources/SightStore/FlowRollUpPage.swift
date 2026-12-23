@@ -66,8 +66,10 @@ public struct FlowHour: Sendable, Hashable {
     /// The session they were made in, or `nil` when there is none.
     public let sessionID: SessionID?
 
-    /// What kind of destination they went to, as the knowledge base had it when the hour was last made.
-    public let destinations: DestinationClass
+    /// What kind of destination they went to, as the knowledge base had it when the hour was last made. Not known where
+    /// the store holds a class this version does not have, as one a later version wrote. One actor may have several
+    /// such entries in an hour, one for each class.
+    public let destinations: Observed<DestinationClass>
 
     /// The key of their service in the knowledge base, for `.service` alone, and `nil` for any other class.
     public let serviceKey: String?
@@ -88,4 +90,12 @@ public struct FlowRollUpPage<Entry: Sendable & Hashable>: Sendable, Hashable {
 
     /// How many entries could not be read. They are left out of `entries`.
     public let unreadable: Int
+}
+
+public extension FlowRollUpPage where Entry == FlowHour {
+    /// How many entries are of a class this version does not have. They are in `entries`, with their class not known:
+    /// the connections were made all the same.
+    var unclassified: Int {
+        entries.count { !$0.destinations.isKnown }
+    }
 }

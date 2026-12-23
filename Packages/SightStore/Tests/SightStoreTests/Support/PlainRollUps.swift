@@ -28,6 +28,12 @@ struct PlainRollUps {
         case known(DestinationKey)
         case notKnown
         case kind(DestinationClass)
+
+        /// The class an hour was read with, or `nil` for one that is not known: these worlds write none.
+        init?(_ destinations: Observed<DestinationClass>) {
+            guard case let .known(kind) = destinations else { return nil }
+            self = .kind(kind)
+        }
     }
 
     struct Key: Hashable {

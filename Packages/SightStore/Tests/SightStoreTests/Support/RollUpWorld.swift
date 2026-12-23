@@ -282,7 +282,7 @@ struct RollUpWorld {
     private mutating func read(_ page: FlowRollUpPage<FlowHour>) async throws -> [Int64: PlainRollUps.Rows] {
         var rows: [Int64: PlainRollUps.Rows] = [:]
         for entry in page.entries {
-            let place = PlainRollUps.Place.kind(entry.destinations)
+            let place = try #require(PlainRollUps.Place(entry.destinations))
             let key = try await key(entry.source, entry.actorID, entry.sessionID, place, in: page.actors)
             #expect(rows[entry.hour, default: [:]].updateValue(entry.tally, forKey: key) == nil)
             #expect(entry.serviceKey == nil)
