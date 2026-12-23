@@ -64,8 +64,7 @@ extension LineageResolver {
         while index < walk.count {
             guard let record = table.record(walk.keys[index]),
                   case let .known(signing) = record.signing,
-                  signing.isPlatformBinary,
-                  signing.validity == .anchoredToApple
+                  signing.isPartOfMacOS
             else { return false }
             index += 1
         }

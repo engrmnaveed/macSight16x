@@ -178,7 +178,7 @@ Each refusal is one value of a fixed list (`RegistryRefusal`) that carries nothi
 **The matcher.** `AgentMatcher` is an immutable value that conforms to `SessionRootRecognizer`. It reads a process's signature and the path of its program, and nothing else: not its name (anyone can name a file anything), its working folder, its parent (lineage is the resolver's) or its arguments. It builds nothing from observed text.
 
 - Signature rules are looked up first, then path rules, and the first hit is the answer, so a weaker kind never outranks a stronger one.
-- A platform program matches nothing: no entry may claim a part of macOS.
+- A part of macOS matches nothing: no entry may claim one. The platform flag counts only on a signature anchored to Apple (`SigningIdentity.isPartOfMacOS`), the one meaning the resolver (§2 step 5) and the rule for possible agents (§5) use too. On any other signature the flag is ignored and the program is matched like any other. **What was wrong until M2-27:** the flag alone was enough, whatever the check of the signature gave. Whoever signs a file writes that flag, so an agent known by a path rule, signed ad hoc with the flag set, matched nothing: it started no session, and what bounds a session did not hold it.
 - Observed text that was cut, or that is not ASCII, matches nothing. Every match is decided byte for byte: Swift's `==` on text calls canonically equivalent text equal, and would call the Kelvin sign (U+212A) the letter `K`.
 - An entry with a signature rule does not match by its path a program validly signed by another team.
 
@@ -332,7 +332,7 @@ A contact lasts from its first sighting to its last, so a connection held open c
 **Never judged, whatever the evidence**, in this order: a program in another person's login (root or a service account is not another person by itself; the caller states this fact); a browser the registry lists, by a signature that verifies; a part of macOS; a program in a session of an agent the registry knows; a program the registry has an entry for, of any kind.
 
 - **A browser**, for this rule, is one half of the list of `../decisions.md` #98. The other half is every app registered to open web links, and an app registers itself, so that alone would let any app silence the rule for itself. An app on the list only for that reason (`BrowserStanding.opensWebLinks`) is judged like any program. So a browser the registry does not list is asked about when it has a contact of its own and started a shell or three tools.
-- **Part of macOS** is the platform flag of a signature that is anchored to Apple, as the resolver reads it (§2 step 5). Whoever signs a file writes that flag, so on a signature that is ad hoc, not valid or not anchored it says nothing and the program is judged like any other. On one that was not checked, who signed it is not known.
+- **Part of macOS** is the platform flag of a signature that is anchored to Apple, as the resolver and the matcher read it (§2 step 5, §3). Whoever signs a file writes that flag, so on a signature that is ad hoc, not valid or not anchored it says nothing and the program is judged like any other. On one that was not checked, who signed it is not known.
 
 **Not known is said as not known.** If one of those facts is missing, or the program's whole path, or whether it reached a provider, the answer names the first missing fact and nothing is proposed. With no usable registry nothing is proposed, or Sight would ask about every agent it normally knows. A program whose answer from the resolver may have lost a session (`mayHaveLostSession`), or whose walk did not reach `launchd`, whoever that answer names, is not known either, since an agent may stand above it. Nor is an app while one of its own processes below it has no answer yet: an app that ships a known agent would otherwise be asked about for that agent's work.
 
@@ -365,7 +365,7 @@ The proposal appears once, in Agents and as a quiet notice, with the evidence. T
 ### Verify
 
 - Whether the apps Apple sells in the App Store carry the platform flag. If they do not, they are judged like any other app.
-- Whether a Developer ID signature with the platform flag set checks as anchored to Apple, and whether its team identifier tells it from a part of macOS, which would then have none. Until it is known, such a program is taken for macOS, by this rule and by the resolver.
+- Whether a Developer ID signature with the platform flag set checks as anchored to Apple, and whether its team identifier tells it from a part of macOS, which would then have none. Until it is known, such a program is taken for macOS, by this rule, by the resolver and by the registry's matcher.
 - Which path a provider reports for a script started through a `#!` line: the interpreter's, as the rule assumes. The rule reads the path only, never the short name.
 - Whether an interpreter installed as a framework runs from a bundle of its own (`Python.app`), as the fixtures assume. The rule gives the same answer either way.
 - The constants, on real installs: how soon after a contact a real agent starts its tools, and how many ordinary apps pass the rule in a day.

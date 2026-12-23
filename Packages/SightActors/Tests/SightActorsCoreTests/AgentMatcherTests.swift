@@ -245,12 +245,54 @@ struct ChangedSignatureTests {
 struct PlatformProgramTests {
     @Test func `a platform program with an entry's exact team and identifier matches nothing`() {
         #expect(Matched.found("/opt/example/moved/x", Record.signing(platform: true)) == nil)
-        #expect(Matched.found("/opt/example/moved/x", Record.signing(validity: .invalid, platform: true)) == nil)
     }
 
     @Test func `a platform program at a path rule's location matches nothing`() {
         #expect(Matched.found(Matched.agentPath, Record.signing(team: nil, id: "com.example.x", platform: true)) == nil)
         #expect(Matched.found(Matched.pathAgentPath, Record.signing(team: nil, platform: true)) == nil)
+    }
+
+    /// Signatures that say the program is part of macOS and were not shown to lead to Apple. Whoever signs a file
+    /// writes that flag.
+    static let claims: [(String, Observed<SigningIdentity>)] = [
+        ("ad hoc", Record.signing(team: nil, validity: .validWithoutAppleAnchor, adHoc: true, platform: true)),
+        ("valid but not anchored to Apple", Record.signing(validity: .validWithoutAppleAnchor, platform: true)),
+        ("invalid", Record.signing(validity: .invalid, platform: true)),
+        ("not checked", Record.signing(validity: .notChecked, platform: true)),
+    ]
+
+    @Test(arguments: claims)
+    func `a program that only says it is part of macOS is matched like any other`(
+        _ name: String,
+        signing: Observed<SigningIdentity>
+    ) {
+        for path in [Matched.agentPath, Matched.pathAgentPath] {
+            var plain = signing
+            if case var .known(identity) = signing {
+                identity.isPlatformBinary = false
+                plain = .known(identity)
+            }
+            #expect(Matched.found(path, signing)?.0 == Matched.found(path, plain)?.0, "\(name)")
+            #expect(Matched.found(path, signing)?.1 == .executablePath, "\(name)")
+        }
+        // The signature itself still names nobody.
+        #expect(Matched.found("/opt/example/moved/x", signing) == nil, "\(name)")
+    }
+
+    @Test(arguments: claims)
+    func `an agent known by its path starts its session, whatever its signature says of macOS`(
+        _ name: String,
+        signing: Observed<SigningIdentity>
+    ) {
+        var tree = Tree()
+        let shell = Fixture.terminalShell(in: &tree)
+        let program = Program(path: .known(ObservedString(Matched.pathAgentPath)), signing: signing)
+        let agent = tree.add(700, at: 20, parent: shell, program)
+        let tool = tree.add(701, at: 21, parent: agent, .curl)
+        var memory = AttributionMemory()
+        let resolver = LineageResolver(recognizer: Matched.matcher)
+
+        #expect(resolver.resolve(tool, in: tree.snapshot, memory: &memory).session?.process == agent, "\(name)")
     }
 }
 

@@ -64,7 +64,7 @@ public enum PossibleAgentRule {
         if activity.browser == .known(.inTheRegistry) {
             return .browser
         }
-        if platformClaim(of: activity.candidate) == .anchoredToApple {
+        if case let .known(signing) = activity.candidate.signing, signing.isPartOfMacOS {
             return .partOfMacOS
         }
         if answer(in: activity)?.attribution.session != nil {
@@ -84,9 +84,10 @@ public enum PossibleAgentRule {
         if !activity.browser.isKnown {
             return .browser
         }
-        if !activity.candidate.signing.isKnown || platformClaim(of: activity.candidate) == .notChecked {
-            return .signer
-        }
+        // One that says it is part of macOS, and was not checked, may be.
+        guard case let .known(signing) = activity.candidate.signing,
+              !(signing.isPlatformBinary && signing.validity == .notChecked)
+        else { return .signer }
         // A walk cut short may have missed an agent above the candidate, whoever the answer names.
         guard let answer = answer(in: activity), !answer.mayHaveLostSession, answer.attribution.walkEnd == .launchd,
               activity.inAgentsSessions.isKnown
@@ -96,14 +97,6 @@ public enum PossibleAgentRule {
         }
         guard case let .known(path) = activity.candidate.executablePath, !path.isTruncated else { return .program }
         return nil
-    }
-
-    /// How far the signature was checked of a program that says it is part of macOS, or `nil` if it does not say so.
-    /// Whoever signs a file writes that flag, so it counts only on a signature anchored to Apple, as the resolver
-    /// reads it.
-    private static func platformClaim(of candidate: ObservedProcess) -> SignatureValidity? {
-        guard case let .known(signing) = candidate.signing, signing.isPlatformBinary else { return nil }
-        return signing.validity
     }
 
     /// The seam's answer about the candidate, if there is one. One about another process says nothing of it.
