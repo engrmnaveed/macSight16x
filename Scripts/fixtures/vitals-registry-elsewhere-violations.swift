@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Deliberate mistakes for the SightVitals registry rule in Scripts/check-imports.swift (`RegistryCheck`), read as any
-// file of the package but the four that have calls of their own. The check fails unless it refuses exactly the lines
+// file of the package but the five that have calls of their own. The check fails unless it refuses exactly the lines
 // marked `expect` below. This file is never built: no target or package includes Scripts/. Unmarked lines must pass:
 // the power sources interface, constants, types, and calls only in comments or strings.
 
@@ -47,6 +47,10 @@ let sent = IOConnectCallStructMethod(connection, 2, nil, 0, nil, nil) // expect:
 let client = IOHIDEventSystemClientCreate(kCFAllocatorDefault) // expect: refused
 let manager = IOHIDManagerCreate(kCFAllocatorDefault, 0) // expect: refused
 let name = "IOHIDEventSystemClientCopyServices" // expect: refused
+
+// Nor the library of energy counters: only ReportLibrary.swift may, for the power of components.
+let samples = IOReportCreateSamples(client, nil, nil) // expect: refused
+let channels = "IOReportCopyChannelsInGroup" // expect: refused
 
 // IOServiceMatching("ExampleClass")
 /* IORegistryEntryCreateCFProperties(service, nil, nil, 0) */
