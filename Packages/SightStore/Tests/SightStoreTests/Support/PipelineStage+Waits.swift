@@ -3,25 +3,18 @@
 @testable import SightFlows
 import SightStore
 import Synchronization
+import Testing
 
-/// How a test waits for the pipeline and the store: for the thing itself, however long the machine takes for it. How
-/// often a wait has looked does not say whether the store is still at work.
+/// How a test waits for the pipeline and the store: for the thing itself, as every test here that waits (`Waits`).
 ///
-/// A wait is given up only when:
-/// - A step of the store has failed. None may here, and the pipeline takes it again only when its clock moves.
-/// - The ceiling is reached, which all the tests on the stage share: a fault that makes every one of them hang costs
-///   the run nine minutes, and not nine for each.
-/// - The test is stopped, as its own time limit does.
-///
-/// The test then fails, and says what it waited for, which step the store was at, and how many steps had failed.
+/// Beside the ceiling, a wait here is given up at once when a step of the store has failed. None may in these tests,
+/// and the pipeline takes it again only when its clock moves. The test then fails, and says what it waited for, which
+/// step the store was at, and how many steps had failed.
 extension PipelineStage {
     /// A wait that was given up, and all there is to say of it.
     struct GaveUp: Error, CustomStringConvertible {
         let description: String
     }
-
-    /// Nine minutes after the first wait of them all began.
-    private static let ceiling = ContinuousClock.now + .seconds(540)
 
     /// The databases of the tests that gave up. They are left open: closing one waits for what is under way in it, and
     /// that may be what hangs.
@@ -58,14 +51,17 @@ extension PipelineStage {
         _ isSo: @escaping @Sendable () async throws -> Bool
     ) async throws {
         try await finish(what) {
-            for _ in 0 ..< Int(seconds * 10) {
+            let end = clock.now.offset + .seconds(seconds)
+            while true {
                 try await Self.look(isAtRest)
                 if try await isSo() {
                     return
                 }
+                guard clock.now.offset < end else {
+                    throw gaveUp(what, "not so after \(seconds) seconds of the clock, with the pipeline at rest")
+                }
                 clock.advance(by: .milliseconds(100))
             }
-            try await Self.look(isSo)
         }
     }
 
@@ -94,24 +90,21 @@ extension PipelineStage {
             if let result = outcome.withLock(\.self) {
                 return try result.get()
             }
-            if let why = whyGiveUp {
+            if let why = watched.hasFailed ? "given up since a step of the store failed" : Waits.whyOver {
                 task.cancel()
                 Self.abandoned.withLock { $0.append(flows) }
-                throw GaveUp(description: "\(what): \(why), at second \(now) of the pipeline's clock. \(watched.said)")
+                let gaveUp = gaveUp(what, why)
+                if Task.isCancelled {
+                    // Nothing says what a test throws once its own limit has stopped it.
+                    Issue.record(gaveUp)
+                }
+                throw gaveUp
             }
             try? await Task.sleep(for: .milliseconds(1))
         }
     }
 
-    private var whyGiveUp: String? {
-        if watched.hasFailed {
-            "given up since a step of the store failed"
-        } else if ContinuousClock.now > Self.ceiling {
-            "not so when the nine minutes of all these tests were over"
-        } else if Task.isCancelled {
-            "not so when the test was stopped"
-        } else {
-            nil
-        }
+    private func gaveUp(_ what: String, _ why: String) -> GaveUp {
+        GaveUp(description: "\(what): \(why), at second \(now) of the pipeline's clock. \(watched.said)")
     }
 }

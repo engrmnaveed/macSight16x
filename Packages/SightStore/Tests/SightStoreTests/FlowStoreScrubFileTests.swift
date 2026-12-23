@@ -8,6 +8,8 @@ import SightFlows
 import Testing
 
 /// What the database's files hold after far ends were cleared: not their bytes either (store.md §15.8).
+/// The limit is a ceiling for a test that hangs, not a time the tests are held to.
+@Suite(.timeLimit(.minutes(10)))
 struct FlowStoreScrubFileTests {
     private static let browser = Made.appKey("/Applications/Browser.app")
 

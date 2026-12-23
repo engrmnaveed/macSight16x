@@ -110,6 +110,7 @@ struct FlowPipelineOverStoreTests {
         #expect(counts.farEndsTakenBack.afterStored == 1)
         #expect(counts.farEndsUnsettled == FlowCounts.FarEndsUnsettled())
         #expect(counts.changesRefused == 0)
+        #expect(counts.writesFailed == 0)
     }
 
     /// The person erases the history while connections are open and others wait to be written.

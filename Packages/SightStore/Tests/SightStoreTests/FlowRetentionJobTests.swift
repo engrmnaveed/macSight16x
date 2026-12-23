@@ -8,6 +8,8 @@ import Synchronization
 import Testing
 
 /// When the day's deletions run, how much of them at a time, and what is left when one is cut off (store.md §15.11).
+/// The limit is a ceiling for a test that hangs, not a time the tests are held to.
+@Suite(.timeLimit(.minutes(10)))
 struct FlowRetentionJobTests {
     private static let day = FlowStoreFixture.day
     private static let marks = "SELECT retained_on, retention_reference - \(FlowRows.start) FROM flow_progress"

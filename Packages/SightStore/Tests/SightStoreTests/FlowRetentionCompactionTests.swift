@@ -7,6 +7,8 @@ import SightFlows
 import Testing
 
 /// That what the day's deletions leave in the unused parts of the file goes too, and when (store.md §15.11).
+/// The limit is a ceiling for a test that hangs, not a time the tests are held to.
+@Suite(.timeLimit(.minutes(10)))
 struct FlowRetentionCompactionTests {
     private static let interval = FlowStore.compactionInterval
 

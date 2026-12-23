@@ -10,6 +10,8 @@ import Synchronization
 import Testing
 
 /// When the flow store's jobs run, how much of them at a time, and what is left when one is cut off (store.md §15.10).
+/// The limit is a ceiling for a test that hangs, not a time the tests are held to.
+@Suite(.timeLimit(.minutes(10)))
 struct FlowJobTests {
     private static let rolled = "SELECT ifnull(rolled_through_rev, 0) FROM flow_progress"
     private static let rollUps = [
@@ -116,16 +118,12 @@ struct FlowJobTests {
         }
         for await _ in held.stream {}
         let first = Task { try await store.runJobs(at: Made.time(0)) }
-        while await !store.jobs.isRunning {
-            await Task.yield()
-        }
+        #expect(await eventually { await store.jobs.isRunning })
         let second = Task {
             defer { isSecondOver.withLock { $0 = true } }
             try await store.runJobs(at: Made.time(0))
         }
-        for _ in 0 ..< 1_000_000 where !isSecondOver.withLock(\.self) {
-            await Task.yield()
-        }
+        #expect(await eventually { isSecondOver.withLock(\.self) }, "it waits for the first")
         release.signal()
         try await holder.value
         try await first.value
