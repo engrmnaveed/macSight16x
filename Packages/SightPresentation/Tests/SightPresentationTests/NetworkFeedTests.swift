@@ -12,8 +12,9 @@ import Testing
 
 /// When the Network feed reads and what it publishes (views.md §15.4): only while Network can be seen, off the main
 /// actor, and never a read that something later made stale. `NetworkFeedLimitTests` holds what a source that is slow,
-/// or never answers, cannot do, and `LedgerKeeperTests` how its ledger is kept. A test waits for things to happen,
-/// never for time to pass, and has a limit, so that one waiting for what never comes fails.
+/// or never answers, cannot do, `NetworkFeedOpenTests` what "Show all" does, `NetworkDayPageTests` what page a day
+/// becomes, and `LedgerKeeperTests` how its ledger is kept. A test waits for things to happen, never for time to pass,
+/// and has a limit, so that one waiting for what never comes fails.
 @Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct NetworkFeedTests {
@@ -21,10 +22,10 @@ struct NetworkFeedTests {
 
     // MARK: - The sample day
 
-    /// B9 at 10:02 as the ledger's words give it, all 28 rows: until the page says how many a shorter list leaves out
-    /// (N5), it leaves out none. The four rows written out are one of each form.
+    /// B9 at 10:02 as the ledger's words give it, all 28 rows after "Show all". The four rows written out are one of
+    /// each form.
     @Test func `at 10:02 the card is the sample day's, row by row`() async throws {
-        let rows = try await NetworkDay.rows(NetworkDay.page()).map(NetworkDay.cells)
+        let rows = try await NetworkDay.rows(NetworkDay.page(isOpen: true)).map(NetworkDay.cells)
         let expected = try NetworkRowMappingTests.rows().map { NetworkDay.cells($0.row) }
         #expect(rows == expected && rows.count == 28)
         let host = "An address Sight doesn't recognize. Owner not known."
@@ -43,7 +44,7 @@ struct NetworkFeedTests {
 
     /// The groups stand together and in the ledger's order, so each is named once on the card.
     @Test func `each group of the sample day stands in one place`() async throws {
-        let kinds = try await NetworkDay.rows(NetworkDay.page()).map(\.group.kind)
+        let kinds = try await NetworkDay.rows(NetworkDay.page(isOpen: true)).map(\.group.kind)
         let runs = kinds.reduce(into: [NetworkGroup.Kind]()) { runs, kind in
             if runs.last != kind {
                 runs.append(kind)
@@ -56,7 +57,7 @@ struct NetworkFeedTests {
     }
 
     @Test func `no identity says anything of its place`() async throws {
-        let rows = try await NetworkDay.rows(NetworkDay.page())
+        let rows = try await NetworkDay.rows(NetworkDay.page(isOpen: true))
         #expect(rows.allSatisfy { UInt64($0.id.rawValue) != nil })
         #expect(Set(rows.map(\.id)).count == rows.count)
     }
@@ -74,10 +75,10 @@ struct NetworkFeedTests {
         feed.setShown(true)
         await feed.settle()
         #expect(feed.started == 1 && feed.published == 1)
-        #expect(try NetworkDay.rows(feed.page).count == 28)
+        #expect(try NetworkDay.rows(feed.page).count == 13)
     }
 
-    /// Later in the day there are more places and larger amounts, and every place listed before is the row it was.
+    /// Later in the day there are more places and larger amounts, and a place that shows on both pages is one row.
     @Test func `later the rows have moved on and keep their identities`() async throws {
         let network = try NetworkDay.network()
         let clock = Clock(NetworkDay.at(8, 40))
@@ -89,9 +90,10 @@ struct NetworkFeedTests {
         feed.refresh()
         await feed.settle()
         let second = try NetworkDay.rows(feed.page)
-        #expect(second.count == 28 && first.count < second.count && feed.published == 2)
+        #expect(second.count == 13 && first.count < second.count && feed.published == 2)
         let ids = Dictionary(uniqueKeysWithValues: second.map { (NetworkDay.service($0), $0.id) })
-        #expect(first.allSatisfy { ids[NetworkDay.service($0)] == $0.id })
+        let onBoth = first.filter { ids[NetworkDay.service($0)] != nil }
+        #expect(!onBoth.isEmpty && onBoth.allSatisfy { ids[NetworkDay.service($0)] == $0.id })
         #expect(try await second.map(NetworkDay.cells) == NetworkDay.rows(NetworkDay.page()).map(NetworkDay.cells))
     }
 
@@ -211,7 +213,7 @@ struct NetworkFeedTests {
     @Test func `a read that was made before it was dropped is not published either`() async throws {
         let network = try NetworkDay.network()
         let made = try #require(
-            await NetworkDay.keeper { network.inputs(after: $0, at: $1) }.read(at: NetworkDay.now, identities: .init())
+            await NetworkDay.keeper { network.inputs(after: $0, at: $1) }.read(at: NetworkDay.now)
         )
         let feed = NetworkDay.feed { network.inputs(after: $0, at: $1) }
         feed.setShown(true)
@@ -271,9 +273,8 @@ struct NetworkFeedTests {
         }
     }
 
-    /// The words for an empty day are the next piece's (F4, N5). Until then there is no page, never an empty card, also
-    /// when a new day begins under a page with rows.
-    @Test func `a day with nothing in it has no page`() async throws {
+    /// Midnight passes under a page with rows: the new day is an empty page in words, never an empty card.
+    @Test func `a day with nothing in it yet is an empty page`() async throws {
         let input = try NetworkDay.connection(after: 60)
         let next = NetworkDay.book(midnight: NetworkDay.midnight.addingTimeInterval(86400))
         let source = ScriptedLedger([
@@ -286,22 +287,23 @@ struct NetworkFeedTests {
         #expect(try NetworkDay.rows(feed.page).count == 1)
         feed.refresh()
         await feed.settle()
-        #expect(feed.page == nil && feed.published == 2)
+        #expect(try NetworkDay.empty(feed.page).title == "Nothing yet." && feed.published == 2)
     }
 
     // MARK: - The rows' numbers
 
-    @Test func `a number is kept while its place is listed and never given to another`() throws {
+    @Test func `a number is kept while the day lists its place and never given to another`() throws {
         let records = try [NetworkDay.Site.gitHub, .npm].map { try #require($0.records().first) }
         let places = records.map { LedgerPlace($0.destination, account: .person) }
         var identities = NetworkIdentities()
         let first = identities.identity(of: places[0])
         #expect(identities.identity(of: places[0]) == first)
         #expect(identities.identity(of: places[1]) != first)
-        identities.endRead()
+        identities.keep(places)
+        #expect(identities.identity(of: places[0]) == first, "listed, whether it shows or not")
+        identities.keep([places[0]])
         #expect(identities.identity(of: places[0]) == first)
-        identities.endRead()
         let again = identities.identity(of: places[1])
-        #expect(again == NetworkRow.Identity("3"), "gone for a read, it has a new number")
+        #expect(again == NetworkRow.Identity("3"), "gone from the day for a read, it has a new number")
     }
 }

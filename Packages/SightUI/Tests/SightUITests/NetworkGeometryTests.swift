@@ -22,7 +22,7 @@ struct NetworkGeometryTests {
     }
 
     func rects(
-        _ page: NetworkPage? = NetworkSamples.page,
+        _ page: NetworkPage? = NetworkSamples.cardPage,
         size: CGSize = NetworkPreviewContent.first
     ) -> [String: CGRect] {
         WindowCheck.rects(of: NetworkPreviewContent.content(page, size: size))
@@ -58,13 +58,10 @@ struct NetworkGeometryTests {
         #expect(abs(card.maxY - end) <= 0.5, "the card ends with its last row")
     }
 
-    /// Before the feed's first page the content area is empty, as System's and Activity's are, which says nothing that
-    /// could be taken for data; an empty ledger draws its header alone.
-    @Test func `before the first page nothing is drawn`() {
-        let none = rects(nil)
-        #expect(none["card"] == nil && none["header"] == nil && none["row.0"] == nil)
-        let empty = rects(.ledger(NetworkLedger(rows: [])))
-        #expect(empty["card"] != nil && empty["header"] != nil && empty["row.0"] == nil)
+    /// A ledger with no row is never handed to the view (an empty day is a page of its own); it draws its header alone.
+    @Test func `an empty ledger draws its header alone`() {
+        let empty = rects(NetworkSamples.card(NetworkLedger(rows: [])))
+        #expect(empty["card"] != nil && empty["header"] != nil && empty["row.0"] == nil && empty["fold"] == nil)
     }
 
     /// Rows follow one another with nothing between them: a group's hairline is drawn inside the row (B9's
@@ -194,7 +191,7 @@ struct NetworkGeometryTests {
             title: NetworkSamples.cell("GitHub"), detail: NetworkSamples.cell("GitHub, Inc."), users: crowd,
             data: NetworkSamples.size("28 MB"), firstSeen: "Seen before", status: .inScope, statusText: "In scope"
         )
-        let rects = rects(.ledger(NetworkLedger(rows: [row])))
+        let rects = rects(NetworkSamples.card(NetworkLedger(rows: [row])))
         let column = try #require(rects["row.0.usedBy"])
         #expect(rects["row.0.mark.0"] != nil && rects["row.0.mark.1"] != nil && rects["row.0.mark.2"] == nil)
         let count = try #require(rects["row.0.more"], "the count")
@@ -252,9 +249,9 @@ struct NetworkGeometryTests {
             id: "none", group: NetworkSamples.codeHosting, title: "Service", detail: "Owner",
             users: NetworkSamples.users([], "Not known"), data: NetworkSamples.notKnown
         ).row
-        let bare = self.rects(.ledger(NetworkLedger(rows: [none])))
+        let bare = self.rects(NetworkSamples.card(NetworkLedger(rows: [none])))
         #expect(bare["row.0.mark.0"] == nil && bare["row.0.more"] == nil)
-        let given = self.rects(.ledger(NetworkLedger(rows: [NetworkSamples.services[0]])))
+        let given = self.rects(NetworkSamples.card(NetworkLedger(rows: [NetworkSamples.services[0]])))
         #expect(given["row.0.mark.0"] != nil && given["row.0.mark.1"] != nil && given["row.0.mark.2"] == nil)
     }
 

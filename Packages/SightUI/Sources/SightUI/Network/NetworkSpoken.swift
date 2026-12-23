@@ -29,6 +29,12 @@ enum NetworkSpoken {
         SpokenElement(label: [words.title, words.detail].compactMap(\.self).joined(separator: " "))
     }
 
+    /// A day with nothing to list, as one element: its title, its detail, then each thing that may have been missed, so
+    /// that "nothing" is never heard without them.
+    static func empty(_ words: NetworkEmpty) -> SpokenElement {
+        SpokenElement(label: ([words.title, words.detail].compactMap(\.self) + words.notes).joined(separator: " "))
+    }
+
     /// The help tags of a row's cells that can be cut: each one's whole plain reading, never the drawn text, the same
     /// words VoiceOver gets. A service and its owner share one line and one tag.
     static func help(_ row: NetworkRow) -> NetworkHelp {

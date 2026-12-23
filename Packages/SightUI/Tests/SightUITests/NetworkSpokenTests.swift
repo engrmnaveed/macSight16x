@@ -109,4 +109,17 @@ struct NetworkSpokenTests {
             label: "Connections aren't visible yet. Turn on network visibility to see who your Mac is talking to."
         ))
     }
+
+    /// What may have been missed is heard with "nothing", in the same element.
+    @Test func `an empty day reads its title, its detail and what may have been missed`() {
+        #expect(NetworkSpoken.empty(NetworkSamples.empty) == SpokenElement(
+            label: "Nothing yet. Destinations appear here as soon as something on your Mac goes online."
+        ))
+        #expect(NetworkSpoken.empty(NetworkSamples.emptyWithGaps) == SpokenElement(
+            label: "Sight has seen nothing go online today. Sight wasn't running from 3:25\u{202F}AM to "
+                + "7:41\u{202F}AM, so any connections made then may not be counted. Sight looks every 5 seconds, so "
+                + "short connections can be missed."
+        ))
+        #expect(NetworkText.loading == "Loading destinations")
+    }
 }

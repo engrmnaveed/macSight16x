@@ -179,18 +179,6 @@ import Foundation
         /// The sample day at 10:02.
         static let ledger = NetworkLedger(rows: rows)
 
-        /// The sample day as the feed gives it.
-        static let page = NetworkPage.ledger(ledger)
-
-        /// While this build has no source of connections (F4's first sentence alone: nothing can be turned on yet).
-        static let unavailable = NetworkUnavailable(title: "Connections aren't visible yet.")
-
-        /// F4's Unavailable as the frame words it.
-        static let unavailableFramed = NetworkUnavailable(
-            title: "Connections aren't visible yet.",
-            detail: "Turn on network visibility to see who your Mac is talking to."
-        )
-
         /// One row of every group, for checking each group's symbol.
         static let kinds = NetworkLedger(rows: NetworkGroup.Kind.allCases.map { kind in
             Sample(

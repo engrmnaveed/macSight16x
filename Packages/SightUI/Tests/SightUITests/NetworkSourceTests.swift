@@ -130,6 +130,7 @@ struct NetworkSourceTests {
             "NetworkRow.swift", "NetworkLedger.swift", "NetworkPage.swift", "NetworkLedgerView.swift",
             "NetworkLayout.swift", "NetworkText.swift", "NetworkSpoken.swift", "NetworkCells.swift",
             "NetworkGroup.swift", "NetworkStatus.swift", "NetworkSamples.swift", "NetworkPreviews.swift",
+            "NetworkList.swift", "NetworkPageSamples.swift", "NetworkPageView.swift", "NetworkStateViews.swift",
         ] {
             #expect(names.contains(name), "\(name)")
         }

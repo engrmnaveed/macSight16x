@@ -8,14 +8,15 @@ import SightExplain
 import SightUI
 import Testing
 
-/// What a row kept from an earlier read may not bring with it (views.md §15.4): a number that is another row's by now,
-/// words of another time zone, what the source said before, or the number of a place that had left the list.
+/// What a row kept from an earlier read may not bring with it (views.md §15.4): words of another time zone, what the
+/// source said before, or the number of a place that had left the list. And that a read which is never published
+/// leaves every place its own number.
 @Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct LedgerKeeperRowTests {
-    /// A read that is made and never published gives its numbers back, and the next read gives them out again. A row
-    /// worded for the first has then the number of another place, and the card would leave one of the two out.
-    @Test func `a row worded for a read that was dropped takes the next read's number`() async throws {
+    /// A place first met by a read that was made and never published keeps the number it got there, and the next read
+    /// gives that number to nothing else: two rows of one number, and the card would leave one of them out.
+    @Test func `a read that was dropped leaves every place a number of its own`() async throws {
         let inputs = try [
             NetworkDay.connection(after: 60), NetworkDay.connection(after: 90, to: .npm),
             NetworkDay.connection(after: 120, to: .anthropic),
@@ -26,12 +27,12 @@ struct LedgerKeeperRowTests {
             { .onward($0, mark: 3, [inputs[2]]) },
         ])
         let keeper = NetworkDay.keeper(source.inputs)
-        let published = try await LedgerKeeperTests.read(keeper)
-        let dropped = try await LedgerKeeperTests.read(keeper, published.identities)
-        #expect(try Self.numbers(dropped).count == 2)
-        let next = try await Self.numbers(LedgerKeeperTests.read(keeper, published.identities))
-        #expect(next.count == 3 && Set(next.values).count == 3)
-        #expect(try next["Code hosting"] == Self.numbers(published)["Code hosting"])
+        let published = try await Self.numbers(LedgerKeeperTests.read(keeper))
+        let dropped = try await Self.numbers(LedgerKeeperTests.read(keeper))
+        let next = try await Self.numbers(LedgerKeeperTests.read(keeper))
+        #expect([published, dropped, next].map { Set($0.values).count } == [1, 2, 3])
+        #expect(next["Code hosting"] == published["Code hosting"])
+        #expect(next["Package registries"] == dropped["Package registries"])
     }
 
     /// The number of each row of a read, by its group: the places of these tests are each of another one.
@@ -59,10 +60,10 @@ struct LedgerKeeperRowTests {
         move(to: "UTC")
         let first = try await LedgerKeeperTests.read(keeper)
         #expect(try times(first).contains("New today, 09:26"))
-        let same = try await LedgerKeeperTests.read(keeper, first.identities)
+        let same = try await LedgerKeeperTests.read(keeper)
         #expect(try same.worded == 0 && times(same) == times(first))
         move(to: "Asia/Tokyo")
-        let moved = try await LedgerKeeperTests.read(keeper, same.identities)
+        let moved = try await LedgerKeeperTests.read(keeper)
         #expect(try times(moved).contains("New today, 18:26") && !times(moved).contains("New today, 09:26"))
     }
 
@@ -84,10 +85,10 @@ struct LedgerKeeperRowTests {
             { .onward($0, mark: 0, [], coverage: .exact) }, { .onward($0, mark: 0, [], coverage: .sampled) },
         ])
         let keeper = NetworkDay.keeper(source.inputs)
-        let first = try await LedgerKeeperTests.read(keeper)
-        #expect(first.summary?.headline?.text == "Nothing yet.")
-        let second = try await LedgerKeeperTests.read(keeper, first.identities)
-        #expect(second.summary?.headline?.text == "Sight has seen nothing go online today.")
+        let first = try await NetworkDay.empty(LedgerKeeperTests.read(keeper).page)
+        #expect(first.title == "Nothing yet.")
+        let second = try await NetworkDay.empty(LedgerKeeperTests.read(keeper).page)
+        #expect(second.title == "Sight has seen nothing go online today.")
         #expect(source.marks == [nil, 0])
     }
 
@@ -102,12 +103,9 @@ struct LedgerKeeperRowTests {
             }
         })
         let keeper = NetworkDay.keeper(source.inputs)
-        var identities = NetworkIdentities()
         var ids: [[String: NetworkRow.Identity]] = []
         for _ in 0 ..< 3 {
-            let read = try await LedgerKeeperTests.read(keeper, identities)
-            identities = read.identities
-            try ids.append(Self.numbers(read))
+            try await ids.append(Self.numbers(LedgerKeeperTests.read(keeper)))
         }
         #expect(ids.map(\.count) == [2, 1, 2])
         #expect(Set(ids.map { $0["Code hosting"] }).count == 1, "GitHub was on every page")

@@ -88,12 +88,44 @@ enum NetworkLayout {
 
     // MARK: The page
 
-    /// Around the card (B9: `.view`, 20 above and below, 24 at the sides), the content's insets. The summary sentence
-    /// the frame draws above the card, with 16 between, comes with a later piece.
+    /// Around the page (B9: `.view`, 20 above and below, 24 at the sides), the content's insets.
     static let pageInsets = WindowLayout.contentInsets
 
-    /// The widest the detail of the Unavailable state is before it wraps (F4: `max-width: 340px`).
-    static let unavailableDetailWidth: CGFloat = 340
+    /// Between the parts of the page (B9: `.view`, `gap: 16px`): the banner, the day's sentences, the card and the
+    /// closing line. F4's crops have 12, in a drawing smaller than a window.
+    static let pageGap = SightSpacing.space4
+
+    /// Between the day's sentence and the lines under it, which no frame draws.
+    static let summaryGap = SightSpacing.space2
+
+    /// Between those lines.
+    static let noteGap: CGFloat = 2
+
+    /// Between the lines of the card's last row, where it has more than one.
+    static let foldLineGap: CGFloat = 2
+
+    /// The widest the words of a page with no card are before they wrap (F4: `max-width: 340px`).
+    static let stateTextWidth: CGFloat = 340
+
+    // MARK: The skeleton (F4, Loading)
+
+    /// How many rows of blocks there are.
+    static let skeletonRows = 6
+
+    /// The two blocks in the header.
+    static let skeletonHeaderWidths: [CGFloat] = [56, 48]
+
+    /// The block of the category's name in each row, from the first.
+    static let skeletonCategoryWidths: [CGFloat] = [96, 80, 112, 104, 72, 88]
+
+    /// The service's in each row.
+    static let skeletonServiceWidths: [CGFloat] = [120, 152, 88, 136, 104, 128]
+
+    /// The amount's in each row.
+    static let skeletonAmountWidths: [CGFloat] = [48, 40, 48, 36, 48, 40]
+
+    /// The status's block.
+    static let skeletonStatusWidth: CGFloat = 64
 
     // MARK: Narrow windows
 

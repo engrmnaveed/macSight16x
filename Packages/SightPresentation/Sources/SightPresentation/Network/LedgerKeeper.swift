@@ -14,20 +14,30 @@ import SightUI
 /// dropped, or passed by another while it waited, leaves nothing half done: whatever it applied before it was dropped
 /// stays, and the next read goes on from there.
 ///
-/// **Words, once per place.** A row is worded again only when its place's facts change, or what its words hang on
-/// besides them (`ActivityWording.GapWords`): the day, and the Mac's time zone, calendar, locale and clock.
+/// **Words, once per place.** Only the rows that show are worded (`LedgerFold`). A row is worded again only when its
+/// place's facts change, or what its words hang on besides them (`ActivityWording.GapWords`): the day, and the Mac's
+/// time zone, calendar, locale and clock.
+///
+/// **The pages have an order.** A page is made at a read, and again from the ledger held when "Show all" is chosen,
+/// which may be while a read is out. Each has a number, larger than that of every page made before it, and the rows'
+/// numbers are given here, one page after another, so no two pages give one number to two places.
 actor LedgerKeeper {
     private let source: LedgerSource
     private let context: SentenceContext
     private var held: Held?
     private var rows: [LedgerPlace: Worded] = [:]
     private var wordedWith: ActivityWording.GapWords?
+    private var identities = NetworkIdentities()
+    private var isOffline = false
+    private var pages: UInt64 = 0
 
     /// The ledger of a book, as far as it was told.
     private struct Held {
         let ledger: DestinationLedger
         let position: LedgerPosition
         let coverage: Coverage?
+        /// Whether the source had told all it had, or has more of the day to give.
+        let isWhole: Bool
     }
 
     /// A place's row, with the facts it was made from.
@@ -36,15 +46,13 @@ actor LedgerKeeper {
         let row: NetworkRow
     }
 
-    /// One read: the page, and what the feed keeps of it once it is published.
+    /// One page of the day, and what the feed goes by when it publishes it.
     struct Read: Sendable {
-        /// The rows, or `nil` for a day with none: the card is never drawn empty, and the words for such a day are the
-        /// next piece's (F4, N5).
-        let page: NetworkPage?
-        /// The day in sentences, which the next piece draws over the rows (N5).
-        let summary: LedgerSummary?
-        /// The number of every place it lists.
-        let identities: NetworkIdentities
+        let page: NetworkPage
+        /// Whether it is the page after "Show all".
+        let isOpen: Bool
+        /// Where it stands among the pages made: one made later has a larger number.
+        let number: UInt64
         /// How many rows were worded for it. For tests and measurement.
         let worded: Int
     }
@@ -55,24 +63,18 @@ actor LedgerKeeper {
     }
 
     /// The page at a moment, or `nil` when there is none to give: the read was told to stop, or its source gave what
-    /// it was not asked for. `identities` are those of the read published last, so that a row on both pages is one row.
-    func read(at moment: Date, identities: NetworkIdentities) async -> Read? {
+    /// it was not asked for. `isOpen` says that "Show all" was chosen, `isOffline` that the Mac was offline then.
+    func read(at moment: Date, isOpen: Bool = false, isOffline: Bool = false) async -> Read? {
         guard let held = await catchUp(at: moment) else { return nil }
-        let day = held.ledger.day
-        var identities = identities
-        let made = rows(of: day, identities: &identities)
-        identities.endRead()
-        return Read(
-            page: made.rows.isEmpty ? nil : .ledger(NetworkLedger(rows: made.rows)),
-            summary: LedgerSummary(
-                day,
-                source: held.coverage,
-                beganAtErase: held.position.book.beganAtErase,
-                context: context
-            ),
-            identities: identities,
-            worded: made.worded
-        )
+        self.isOffline = isOffline
+        return read(of: held, isOpen: isOpen)
+    }
+
+    /// The page made again from the ledger held, asking the source for nothing, or `nil` while none is held or the day
+    /// has been told only in part: the read that is out, or the next one, then gives the page.
+    func page(isOpen: Bool) -> Read? {
+        guard let held, held.isWhole else { return nil }
+        return read(of: held, isOpen: isOpen)
     }
 
     // MARK: - The ledger
@@ -107,25 +109,47 @@ actor LedgerKeeper {
         // Let go of the one held first, so that the ledger is changed in place and not copied.
         held = nil
         ledger.apply(given.inputs)
-        let now = Held(ledger: ledger, position: given.position, coverage: given.coverage)
+        let now = Held(
+            ledger: ledger, position: given.position, coverage: given.coverage, isWhole: !given.hasMore
+        )
         held = now
         return now
     }
 
-    // MARK: - The rows
+    // MARK: - The page
 
-    /// The day's rows in the list's order, and how many of them were worded now. Every place is listed, since nothing
-    /// on the page says yet how many a shorter list leaves out (`LedgerFold.footer`, N5).
-    private func rows(
-        of day: LedgerDay,
-        identities: inout NetworkIdentities
-    ) -> (rows: [NetworkRow], worded: Int) {
+    private func read(of held: Held, isOpen: Bool) -> Read {
+        let day = held.ledger.day
+        let fold = LedgerFold(day, isOpen: isOpen, context: context)
+        let made = rows(fold.shown, of: day)
+        pages += 1
+        return Read(
+            page: NetworkPage(
+                day: LedgerSummary(
+                    day,
+                    source: held.coverage,
+                    beganAtErase: held.position.book.beganAtErase,
+                    context: context
+                ),
+                rows: made.rows,
+                fold: NetworkFold(fold),
+                notListed: day.placesNotListed(context: context).map(\.text),
+                isOffline: isOffline
+            ),
+            isOpen: isOpen,
+            number: pages,
+            worded: made.worded
+        )
+    }
+
+    /// The rows of the places that show, in the list's order, and how many of them were worded now.
+    private func rows(_ shown: [LedgerEntry], of day: LedgerDay) -> (rows: [NetworkRow], worded: Int) {
         let words = ActivityWording.GapWords(at: day.start, formatter: context.formatter)
         let kept = words == wordedWith ? rows : [:]
         var made: [LedgerPlace: Worded] = [:]
         var listed: [NetworkRow] = []
         var worded = 0
-        for entry in LedgerFold(day, context: context).all {
+        for entry in shown {
             let place = entry.place
             let id = identities.identity(of: place)
             if let row = kept[place], row.entry == entry, row.row.id == id {
@@ -140,6 +164,7 @@ actor LedgerKeeper {
         }
         rows = made
         wordedWith = words
+        identities.keep(day.entries.map(\.place))
         return (listed, worded)
     }
 }

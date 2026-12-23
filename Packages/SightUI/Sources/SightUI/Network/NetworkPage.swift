@@ -2,13 +2,24 @@
 
 import Foundation
 
-/// What the Network section shows, as the feed gives it. Until the pieces after the ledger's rows (the summary sentence
-/// and the other states of F4), it is the ledger, or why there is none; they add their cases and what goes with them.
+/// What the Network section shows, as the feed gives it (B9, F4; views.md §15.5): one case for each thing F4 draws.
+///
+/// | F4 state | The page |
+/// |---|---|
+/// | Loading | `nil`: the feed has given none yet |
+/// | Unavailable | `unavailable` |
+/// | Empty | `empty`: a day with nothing to list has words of its own, never a list with no row |
+/// | Very little | `list`, with its closing line |
+/// | Offline | `empty` or `list`, with `isOffline`: a banner over the rest |
+///
+/// F4's Very much, thousands of places in groups with a filter, is a later piece's.
 public enum NetworkPage: Sendable, Hashable {
     /// The day's destinations cannot be shown now, with the reason in words that name no observed text.
     case unavailable(NetworkUnavailable)
+    /// There is nothing to list.
+    case empty(NetworkEmpty)
     /// The day's destinations, by service.
-    case ledger(NetworkLedger)
+    case list(NetworkList)
 }
 
 /// Why the destinations cannot be shown, in words the page's maker chose: "Connections aren't visible yet." while this
@@ -25,5 +36,30 @@ public struct NetworkUnavailable: Sendable, Hashable {
     public init(title: String, detail: String? = nil) {
         self.title = title
         self.detail = detail
+    }
+}
+
+/// A day with nothing to list (F4, Empty), in words the page's maker chose: "Nothing yet." only where every connection
+/// would have been told of, and otherwise that Sight has seen nothing, with a line for each thing it may have missed.
+/// They name no observed text.
+public struct NetworkEmpty: Sendable, Hashable {
+    /// What there is to say, in `heading`: "Nothing yet."
+    public let title: String
+
+    /// The line under it, in `body`, or `nil`: "Destinations appear here as soon as something on your Mac goes online."
+    public let detail: String?
+
+    /// What may have been missed, or what was erased, a line each.
+    public let notes: [String]
+
+    /// Whether this Mac is offline: the banner over the words.
+    public let isOffline: Bool
+
+    /// Makes the words of an empty day.
+    public init(title: String, detail: String? = nil, notes: [String] = [], isOffline: Bool = false) {
+        self.title = title
+        self.detail = detail
+        self.notes = notes
+        self.isOffline = isOffline
     }
 }

@@ -2792,15 +2792,14 @@ From the guide, not proposals: "Owner not known", and the names of the categorie
 **For the pieces that follow:**
 
 - "At least 999 KB sent" is wider than the Data today column and wraps before "sent" (§15.3), so that it is whole. Whether the column, or the form of the words, is to change is for the look at the page (N5).
-- The view places the footer, "Show all", the summary, its lines and the places not listed (N5), and shows `LedgerFold.shown` until "Show all" is chosen.
-- A day past its limits has two counts under its list: the footer's, of the places listed and not shown, and “And 976 more places, not listed here.”. They are to be drawn together (N5).
+- Where the footer, "Show all", the summary, its lines and the places not listed stand on the page is §15.5's.
 - What the day covers is its source's to give, or the day's sentence claims hours Sight did not watch (§15.1, §15.4): the day's start, the gap before Sight first ran, and the stretches in which it only looked.
 
 **Tests.** `DemoLedgerWordsTests` in `SightDemo` holds the table above, the sentences, GitHub's lines and the session's whole amounts; `DestinationRowTests`, `LedgerFirstSeenTests`, `DestinationRowHostsTests`, `DestinationUsersTests` (hostile names in both readings), `LedgerVerdictWordTests`, `LedgerSummaryTests` (every state of the coverage), `LedgerSummaryLooksTests`, `LedgerSummaryLeftOutTests`, `LedgerSummaryErasedTests`, `LedgerNoticeTests`, `LedgerFoldTests`, `LedgerFoldOpenTests` (over every mix of places, that no row leaves the list when it opens) and `LedgerRestSentencesTests` go by rule; `LedgerWordsSourceTests` holds every word to the guide, a frame or the list above.
 
 ### 15.3 B9: the destinations card at 1× (N3)
 
-`SightUI/Network/`: the card of B9 with its header and its rows, from a value, with no sentence of its own, no fold and no chevron. The summary sentence, the "N more services" line and the states of F4 are N5's; the chevron and the open row are N6's (the lead's ruling Q8: no chevron at 1×).
+`SightUI/Network/`: the card of B9 with its header and its rows, from a value, with no sentence of its own and no chevron. The summary sentence, the "N more services" line and the states of F4 are §15.5's; the chevron and the open row are N6's (the lead's ruling Q8: no chevron at 1×).
 
 The independent review of this piece found three inputs cut where a person needs to read them (an amount, a host, an address), and the lead ruled one fix round, F1 to F8; what it changed is written into the paragraphs below (the Data today column, the lines each kind of text takes, the marks, the count of omitted rows) and gathered in **The fix round** at the end.
 
@@ -2819,11 +2818,11 @@ The Used by column is the timeline's marks (`ActivityActorMark`, unchanged), 20 
 
 **The page's values, for the pieces that follow.** All `public`, `Sendable` and `Hashable`, and none prints its words.
 
-- `NetworkPage`: `.ledger(NetworkLedger)`, or `.unavailable(NetworkUnavailable)` with its words, drawn as F4's Unavailable: the sentence in `heading` over its detail in `body` and `ink-2`, centred, with no "Turn on" while there is nothing to turn on. N5 adds the other states.
-- `NetworkLedger(rows:)`: the rows in the order drawn; a row whose identity an earlier row has is left out, and `omitted` counts how many (a value a later piece can test and log: a count, never a name). Groups are runs of one kind: a kind that comes again after another starts a group again, and the view puts nothing in another order. **An empty ledger is never handed to the view in place of the empty state**: it draws a header with no rows, which says nothing and can be taken for "nothing happened". "Nothing yet." and its gap and coverage lines are the next pieces' (N5); until then the feed gives the view `nil` or a ledger with a row.
+- `NetworkPage`, `NetworkList` and `NetworkEmpty`: the page around the card, and the states with no card (§15.5).
+- `NetworkLedger(rows:)`: the rows in the order drawn; a row whose identity an earlier row has is left out, and `omitted` counts how many (a value a later piece can test and log: a count, never a name). Groups are runs of one kind: a kind that comes again after another starts a group again, and the view puts nothing in another order. **An empty ledger is never handed to the view in place of the empty state**: it draws a header with no rows, which says nothing and can be taken for "nothing happened". An empty day is a page of its own, in words (§15.5).
 - `NetworkRow` (`id: Identity`, `group`, `form`, `title`, `titleContent`, `detail`, `detailContent`, `users`, `data`, `firstSeen`, `status`, `statusText`): `Identity` is an opaque string, never drawn, spoken or printed (a row that opens is held by it, N6); `title` and `detail` are `ActivityCellText`, with `titleContent` and `detailContent` saying whether each is `words`, a `host` or an `address` (which picks the type, the lines it takes and where it is cut: a host is observed text and an address is written from its bytes); `Users` holds the marks given, how many more there are and how they read ("Claude Code, Cursor and 2 more"); `data` is a `NetworkAmount` (`exact`, `atLeast`, `notKnown`, `nothingSent`, with its words).
 - `NetworkGroup` (`kind`, `title`) and `NetworkStatus` (`inScope`, `allowed`, `new`, `noted`, `held`, `stopped`, `stoppedByYou`, `seenOnly`, with the word given beside it as `statusText`).
-- `NetworkLedgerView(_:)`: the card alone, at the width it is given. `NetworkPageView(page:)`: the card in the content's insets (20 above and below, 24 at the sides), scrolling unless `networkPageScrolls` is false; `nil` is the empty content area. N5 adds the summary above the card, with 16 between (`.view`'s `gap: 16px`).
+- `NetworkLedgerView(_:fold:notListed:showAll:)`: the card alone, at the width it is given. `NetworkPageView(page:showAll:)`: the page in the content's insets (20 above and below, 24 at the sides), scrolling unless `networkPageScrolls` is false.
 - Previews and samples are debug-only: `NetworkSamples.rows` is the sample day at 10:02 as 12 rows (a subset of the demo's 26 destinations, with the "Not kept" row, whose connections the demo has since M2-07's B0 (§12.10), and another account's, which it has since M2-11's P7b-2; the samples' figures for both are still stand-ins), and `NetworkPreviewContent.content(_:size:)` draws it in the content area.
 
 **Sizes that are not tokens** (`NetworkLayout`, each citing B9's `.nr`, `.cat`, `.who` and `.st`):
@@ -2842,7 +2841,9 @@ The Used by column is the timeline's marks (`ActivityActorMark`, unchanged), 20 
 | A host's line 16 | `p.t-data` with `line-height: 16px` |
 | The Service column's floor 160 and the narrowest row with First seen, 840 | a proposal (below) |
 | A row that outgrows its height keeps 4 above and below | a proposal: the frame's cells never outgrow their rows |
-| The detail of the Unavailable state at most 340 wide | F4 (`max-width: 340px`) |
+| The words of a page with no card at most 340 wide | F4 (`max-width: 340px`) |
+| The skeleton's six rows of blocks, with their widths | F4, Loading (the inline `width` of each `.skel`) |
+| The lines under the day's sentence 2 apart, and those of the card's last row | a proposal (§15.5): no frame draws more than one |
 
 Weight 600 beside `caption` (the category's name, `.lbl`, and a status in a status color) is no token: it is built from `caption`'s own family, size and line height with the weight changed (`networkType`), as `ActivityStyle.nameFont` does for `data-small`.
 
@@ -2876,7 +2877,7 @@ An address that two lines cannot hold at the smallest window takes three: "2001:
 **Where the build departs from B9**, each with its ruling:
 
 - No chevron at 1×, and its 28 pt column kept empty so that nothing moves with the depth (ruling Q8). The frame draws one on every row.
-- No summary, no "By service / By actor" switch (ruling Q9: the switch is not shown), no fold line and no "Show all 41" (rulings Q3 and Q4: N5's).
+- No "By service / By actor" switch (ruling Q9: the switch is not shown).
 - First seen is 112, not 104, and in the person's format ("New today, 9:26 AM", ruling Q16), where B9's column fits "New today, 09:26".
 - A place's title and second line wrap onto the lines they need, and its row grows (B9 cuts everything with `.trunc`): words two lines then cut at their end, a host and an address as many lines as they need and never cut (the fix round's F2 to F4 and H1; the table above). A service's owner is still the first thing to give way on its line.
 - Data today is 100 wide, not 84, so that no amount is cut (F1); the room comes from the Service column.
@@ -2915,7 +2916,7 @@ What makes the card's rows from the day's connections: in demo mode from the sam
 |---|---|---|
 | The source | `LedgerSource` (`SightPresentation/Network`), a function from a position and a moment to a `LedgerInputs` (`SightExplain`); `DemoNetwork` (`SightDemo`) is demo mode's | gives what the day has gained since a position, as the timeline's own inputs, or a book from its start |
 | The ledger | `LedgerKeeper`, an actor | keeps one `DestinationLedger`, applies each input once, reads the day when a page is made, and words its rows |
-| The feed | `NetworkFeed`, on the main actor | asks, compares and publishes, and keeps of a read it publishes the rows' numbers |
+| The feed | `NetworkFeed`, on the main actor | asks, compares and publishes, and holds whether "Show all" was chosen (§15.5) |
 
 **A ledger is kept, not made again**, unlike the Agents list's totals (§14.5): a day has far more connections than a minute, and applying is what a day costs. Nothing is ever taken out of a ledger, and a connection given twice after its end is counted as two. So what the source gives says what it goes on from:
 
@@ -2928,16 +2929,11 @@ What makes the card's rows from the day's connections: in demo mode from the sam
 
 **When it reads, and what no source can do**, are §14.5's rules for the Agents list, word for word: only while Network can be seen, on coming into sight and at the view's minute tick; only the last read asked for is published; a page equal to the one shown is not published again; a read has ten seconds (`NetworkFeed.readLimit`), after which the page is “Sight couldn't read today's connections.” until the next one; and shown again after that, it starts with no page. Hidden, it keeps its ledger, so that coming back reads only what it missed.
 
-**A row keeps its number** for as long as its place stays listed, and no number is given twice (`NetworkIdentities`). A number says nothing of the host or the address it stands for.
+**A row keeps its number** from the first page its place shows on for as long as the day lists it, whether it shows or is behind "Show all", and no number is given twice (`NetworkIdentities`). A number says nothing of the host or the address it stands for. The keeper gives the numbers, one page after another, so that a page made from the ledger held and one made by a read that is out cannot give one number to two places.
 
-**A row is worded again** only when its place's facts change, or the Mac's time zone, calendar, locale or clock do.
+**Only the rows that show are worded**, thirteen of the sample day's 28 before "Show all", and a row is worded again only when its place's facts change, or the Mac's time zone, calendar, locale or clock do.
 
-**Until N5:**
-
-- The card lists every row of the day, 28 in the sample day, and not the thirteen B9 shows before "Show all": to leave out fifteen without the line that says so would be silent.
-- A day with nothing in it has no page, never a card with no row. The day's sentences are made with each read (`LedgerKeeper.Read.summary`) and not published.
-
-**Limits, for P7:** a day at the ledger's limits is thousands of rows, all of them worded and compared; N5's fold brings that to those drawn. What a read of such a day costs, and how much a part may hold, has not been measured.
+**Limits, for P7:** a day at the ledger's limits is thousands of places, all of them put in order at each page, though at most two hundred are worded. What a read of such a day costs, and how much a part may hold, has not been measured.
 
 **From a place's words to its row** (`NetworkRow+Destination.swift`, `SightPresentation/Network`): one to one, every word taken whole, nothing counted or left out.
 
@@ -2950,7 +2946,43 @@ What makes the card's rows from the day's connections: in demo mode from the sam
 | `data`, `firstSeen` | the cell's kind and words | none |
 | `status` | `VerdictWord` | held and then answered in a way Sight does not know is drawn as Held, and its word says so; with nothing decided it is Seen only |
 
-**Tests.** `LedgerBookTests` in `SightExplain` (what makes another book). `DemoNetworkTests` in `SightDemo`: the day told in parts is the day told at once, and what every source keeps to. In `SightPresentation`: `NetworkRowMappingTests` (each part, and the sample day's 28 rows cell by cell), `LedgerKeeperTests` (each input once, over the sample day as it goes, in parts, dropped between two parts, passed by another read and told in another book; a row worded once; an erase, the first day and the source's coverage in the day's sentences), `LedgerKeeperRowTests` (what a kept row may not bring with it: a dropped read's number, another time zone's words, the number of a place that had left the list), `NetworkFeedTests` (nothing read unseen, every way the window hides, stale, hidden and closed reads, no source, a day with nothing, the numbers) and `NetworkFeedLimitTests` (a source that never answers, answers late, gives a day too heavy for one read, or gives what it was not asked for). `ActivitySourceScanTests` reads the Network folder too.
+**Tests.** `LedgerBookTests` in `SightExplain` (what makes another book). `DemoNetworkTests` in `SightDemo`: the day told in parts is the day told at once, and what every source keeps to. In `SightPresentation`: `NetworkRowMappingTests` (each part, and the sample day's 28 rows cell by cell), `LedgerKeeperTests` (each input once, over the sample day as it goes, in parts, dropped between two parts, passed by another read and told in another book; only the rows that show worded, and each once), `LedgerKeeperRowTests` (what a kept row may not bring with it: another time zone's words, the number of a place that had left the list; and that a dropped read's numbers stay with their places), `NetworkFeedTests` (nothing read unseen, every way the window hides, stale, hidden and closed reads, no source, a day with nothing, the numbers) and `NetworkFeedLimitTests` (a source that never answers, answers late, gives a day too heavy for one read, or gives what it was not asked for). `ActivitySourceScanTests` reads the Network folder too.
+
+### 15.5 B9 whole, and F4's states (N5)
+
+What stands around the card, and what stands in its place. No window opens it yet.
+
+**One rule says which state a day is in** (`NetworkPage(day:rows:fold:notListed:isOffline:)`, `SightPresentation/Network`), so that no view decides it from an empty list:
+
+| F4 | The page | When |
+|---|---|---|
+| Loading | `nil` | before the feed's first page |
+| Unavailable | `.unavailable` | there is no source of connections; the source says that nothing was watching and the day has none; or a read took too long or went wrong (§15.4) |
+| Empty | `.empty` | the day has no place in it, and its first sentence says what can be said of that |
+| Very little | `.list` with its closing line | one place, on a day watched whole |
+| Offline | `.empty` or `.list`, `isOffline` | the network path's last reading says not connected (`ActivityConnectivity`, as the Agents and Activity feeds read it) |
+| Very much | `.list` of at most two hundred rows | N9's: thousands of places in groups, with a filter |
+
+- **"Nothing yet." is said only where every connection would have been told of.** Over a time Sight missed, or where it only looks now and then, the page says “Sight has seen nothing go online today.”, with a line for each thing that may have been missed under it, and VoiceOver hears both in one element. The rule is `LedgerSummary`'s (§15.2); the page adds none.
+- **A day whose places are none of them counted** (a browser's alone, another account's) has rows and no sentence. It draws the rows and the notes, which say why.
+- Places that are counted and not listed are a list, whatever its rows: such a day is never empty.
+
+**The page, from the top** (`NetworkPageView`; `.view`'s `gap: 16px` between the parts):
+
+- The Offline banner, `AgentsBanner` with the words the other sections have. F4 also draws a "Last seen" column on that crop; it is not built, since the ledger's row has no such cell and everything else on the page stays true offline.
+- The day's sentence in `heading`, a heading for VoiceOver, with what was stopped after it on the same line as B9 writes them; then each note in `caption` and `ink-2`, 8 under the sentence and 2 apart. No frame draws the notes, so their type and place are a proposal.
+- The card (§15.3), and as its last line (B9: 28 high, 16 at the sides, a hairline above) how many places do not show, with "Show all 28" at the trailing edge, a word and not a box, 28 high for the pointer. **What the day does not list stands in that same line, under the count**, so that "all" is always read beside what it leaves out.
+- F4's closing line in `caption` and `ink-3`.
+
+**"Show all" is the feed's** (the lead's ruling on N5), since only the rows that show are worded. Choosing it (`NetworkFeed.showAll()`) makes the page again from the ledger the keeper holds, and asks the source for nothing, so it does not wait for a read that is out. The list stays open through every read and while the window is hidden, until another section is chosen (`fold()`, which the section's controller calls) or the window closes; there is no "Show fewer". After it the list shows every place. Of more than two hundred it shows that many (§15.2): the button then says “Show the first 200” and never "all", and the line under the rows counts the rest.
+
+What two pages in the making cannot do to each other: each page the keeper makes has a number and says whether it is the open one. The feed publishes a page only when it is for the choice that stands and was made after the one shown. A read asked for before the press, and answered after it, is made again rather than published. While the day has been told only in part no page is made from it, and the read that brings the rest gives it open. A read that is given up says that the day could not be read, whatever was pressed; the next one gives the list open as it was.
+
+**The skeleton** is F4's Loading: a block where the sentence comes, and the card with its header and six rows of blocks, laid out by the card's own columns, so that nothing moves aside when the rows come, at any width. It is one element, "Loading destinations" (F4's `aria-label`), and never a spinner. **The states with no card** are F4's `.empty`: 32 around the words, 8 between them, at most 340 wide, in the middle of the content; no action, and no "Turn on" while there is nothing to turn on.
+
+**Rows in the app are made as they come into view** (`LazyVStack`), and at once in a picture, where nothing scrolls.
+
+**Tests.** `NetworkDayPageTests` in `SightPresentation` (which page a day becomes, over the sample day, one place, none, a gap, a source that only looks, no source, an erase, a first run, offline, more than two hundred places), `NetworkFeedOpenTests` (the press asks for nothing, stays through reads and hiding, folds when another section is chosen, while a read is out, while the day is told in part, a page made before the one shown or for the other choice, closed, given up) and `NetworkFeedLimitTests`. In `SightUI`: `NetworkPageTests` (where each part stands, the last line's height with one line and with four, nothing past the page at the smallest window, the banner moving the rest down by its own height and nothing else, the skeleton's blocks in the rows' columns at both widths, each sentence's ink), `NetworkSpokenTests`, and `NetworkReferenceTests`: B9 whole, and each state, in light and dark. That the button and the banner work under a pointer and that VoiceOver reads the parts in order are for the look at the app.
 
 ### 15.7 B10: what the inspector shows without capture (N7)
 
@@ -3061,7 +3093,7 @@ What draws §15.7's values: a list of connections, and beside it, while one is s
 
 **The list.** A row is the time to the second with its day beneath when it is not today, the far end, and the verdict's glyph: 28 high with its hairline inside, as in B9's card (§15.3), or what its words need. The far end is the host when a name is tied to the address, and otherwise the address: a column of "Name hidden" would not tell one connection from another. So another account's connection stands by its address alone (`../decisions.md` #62 a). "This Mac" is words, and so is "Not kept", for a destination that is not kept (§12.10); its pane says the same in the path, Host, Address and port, and First seen, quietly, and draws the rest whole. Under the list, "Newest first. The selected connection is shown on the right."; a list that its limit cut short also says "Only the newest 200 are listed.", so that where it ends is not read as where the connections end.
 
-The six states of a list (screen specification, section F) are not built here: they come with F4's, in N5. An empty list draws a header and "Newest first.", which can be taken for "nothing happened", so it is never given to the view in place of the empty state.
+The six states of a list (screen specification, section F) are not built here: F4's are the destinations list's (§15.5), and this list's come with the piece that feeds it. An empty list draws a header and "Newest first.", which can be taken for "nothing happened", so it is never given to the view in place of the empty state.
 
 **The pane.** The path, the summary, Who beside Where, and How much under Where, where the frame has it beside How. In the path the verdict's glyph and word stand over the part of the line before the address, and that part is broken and in the status color only where nothing goes through: a stop, or a hold that waits. For "Held, answer not known" it is whole, since a broken line would say more than is known; for a pass and for New it is whole and plain. A status color is never without its glyph and its word. Another account's connection has no process node and no mark. A fact's label is `ink-3`, its value `ink`, words that stand where a fact is missing `body` in `ink-2` (the frame's Owner), a note `caption` in `ink-3`.
 
