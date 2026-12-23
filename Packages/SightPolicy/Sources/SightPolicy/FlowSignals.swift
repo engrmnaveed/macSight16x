@@ -91,7 +91,7 @@ public struct FlowSignals: Sendable, Hashable {
 }
 
 extension FlowSignals: Codable {
-    /// Decodes signals, refusing any the evaluator could not have given (`isPossible`).
+    /// Decodes signals, refusing ones that contradict each other or §4's limits (`isPossible`).
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(
@@ -117,8 +117,8 @@ extension FlowSignals: Codable {
         }
     }
 
-    /// Whether the evaluator could have given these signals (policy-engine §4). Stored ones are said to a person as
-    /// facts, so a value no flow can give is not believed.
+    /// Whether these signals agree with each other and with the limits of policy-engine §4. Stored ones are said to a
+    /// person as facts, so a contradiction is not believed. Not every set that passes is one the evaluator can give.
     private var isPossible: Bool {
         // What the actor reached, an app on this Mac reached; and where newness is known for one it is for the other.
         let isNewnessPossible = switch newForActor {
