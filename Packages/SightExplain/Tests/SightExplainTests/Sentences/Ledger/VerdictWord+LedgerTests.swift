@@ -109,6 +109,33 @@ struct LedgerVerdictWordTests {
         #expect(try LedgerWords.row([record]).status == VerdictWord(burst))
     }
 
+    /// Decision 62 a: another account's connections are there to be seen, and the person's policy decides nothing for
+    /// them. So nothing the list says of them, listed, hidden or only counted, tells of a decision, whatever their
+    /// records hold.
+    @Test(arguments: cases.flatMap(\.decided))
+    func `nothing said of another account's connections says that anything was decided`(_ decided: Decided) throws {
+        let (other, context) = try (Actors.otherAccount(), LedgerWords.context)
+        let records = try (1 ... 130).map { try decided.record(other, LedgerWords.address($0)) }
+        for listed in [0, 130] {
+            let day = try Ledgers.day(of: records, limits: Ledgers.limits(anotherAccountsPlaces: listed))
+            #expect(day.entries.count == listed)
+            let rows = day.entries.map { DestinationRow($0, context: context) }
+            #expect(rows.allSatisfy { $0.status.text == "Seen only" })
+            let fold = LedgerFold(day, context: context)
+            #expect(fold.footer?.text == (listed > 0 ? "30 more addresses." : nil))
+            let summary = try #require(LedgerSummary(day, source: nil, context: context))
+            let sentences = [fold.footer, fold.showAll, summary.headline, summary.stopped, summary.closing]
+                .compactMap(\.self) + summary.notes + day.placesNotListed(context: context)
+            let cells = rows.flatMap { [$0.service(), $0.users.text.text, $0.data.text, $0.firstSeen.text] }
+            let lines = day.entries.flatMap { DestinationRow.lines($0, context: context).map(\.connections) }
+            let said = sentences.map(\.text) + cells + lines
+            #expect(!said.isEmpty)
+            for word in ["allowed", "scope", "held", "stopped", "noted"] {
+                #expect(!said.contains { $0.lowercased().contains(word) }, "\(word)")
+            }
+        }
+    }
+
     @Test func `every word has its place in the order, and only the passes are not worth a look`() {
         #expect(VerdictWord.byStrictness.count == VerdictWord.allCases.count)
         #expect(Set(VerdictWord.byStrictness) == Set(VerdictWord.allCases))

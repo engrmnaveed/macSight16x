@@ -10,7 +10,14 @@ public extension VerdictWord {
     /// strictest of them. So a place with one stopped connection among many reads "Stopped", and "In scope" is said
     /// only when a scope passed every one. "New" is said only of a note that is an actor's first contact, never of a
     /// place that is not kept, for which no first contact is worked out (`../decisions.md` #98).
+    ///
+    /// Another account's place reads "Seen only", whatever its connections' records say: it is shown for visibility
+    /// alone, and the person's policy decides nothing for it (`../decisions.md` #62 a).
     init(_ entry: LedgerEntry) {
+        guard entry.account == .person else {
+            self = .notDecided
+            return
+        }
         let isNew = (entry.kept?.firstContact.noted ?? 0) > 0
         var words = entry.decisions.holds.map { hold in
             Self.held(hold.outcome, closed: hold.openConnections == 0, decisions: hold.decisions)

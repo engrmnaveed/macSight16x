@@ -50,7 +50,7 @@ struct DemoLedgerWordsTests {
         "Browsers | Not kept / Sight doesn't keep where browsers connect. | Safari | At least 92 MB | Not kept "
             + "| Allowed",
         "Unrecognized | Another account on this Mac / 192.0.2.17 | Not known | At least 12 KB sent | Seen before "
-            + "| Allowed",
+            + "| Seen only",
         "Unrecognized | files.drop.example / \(host) | Claude Code | Not known | New today, 09:40 | Stopped by you",
         "Unrecognized | staging.acme-api.example / \(host) | Claude Code | At least 180 KB sent | Seen before "
             + "| In scope",

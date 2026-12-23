@@ -12,7 +12,7 @@ import SightCore
 ///   port is the open row's (`lines(_:context:)`).
 /// - **The browsers' row** reads "Not kept", since Sight keeps no place a browser reached (`../decisions.md` #98).
 /// - **Another account's place** reads "Another account on this Mac" over the address alone, with no site name and no
-///   program named (`../decisions.md` #62 a).
+///   program named, and its status is always "Seen only" (`../decisions.md` #62 a).
 ///
 /// It decides no color and no layout, and it is made from facts only: every name keeps its span, so a view draws it in
 /// a style of its own and never searches the text.
