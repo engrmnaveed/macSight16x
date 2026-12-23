@@ -102,7 +102,7 @@ struct SessionTimelineMarksTests {
         let layout = try Lanes.layout(Samples.watched)
         let read = try #require(layout.reads.first)
         #expect(layout.reads.count == 1 && read.count == 1 && !read.isFlipped)
-        #expect(abs(read.middle - 680 * 27.8 / 50) < 0.001)
+        #expect(abs(read.middle - 680 * 1675 / 3000) < 0.001)
         #expect(abs(read.wordsLeading + read.room - 680) < 0.001)
         #expect(read.wordsLeading == read.middle + 12 && read.diamondLeading == read.middle - 4)
     }
@@ -127,8 +127,31 @@ struct SessionTimelineMarksTests {
         width: CGFloat = 680,
         zone: String = "UTC"
     ) throws -> [SessionAxis.Tick] {
-        let scale = SessionTimeScale(span: start ... start.addingTimeInterval(minutes * 60), width: width)
-        return try SessionAxis.ticks(scale: scale, calendar: Lanes.calendar(zone))
+        let end = start.addingTimeInterval(minutes * 60)
+        let scale = SessionTimeScale(span: start ... end, width: width)
+        return try SessionAxis.ticks(scale: scale, calendar: Lanes.calendar(zone), today: end)
+    }
+
+    /// Every length of a session read on 6 January, so that its first days are of the year before: at whatever step,
+    /// a day with its year has the room it needs, and the day after New Year is told without one.
+    @Test(arguments: [CGFloat(680), 460], [1.0, 3, 7, 9, 12, 16, 25, 60, 200, 700])
+    func `days of another year have the room for it, and none runs into the next`(width: CGFloat, days: Double) throws {
+        let calendar = try Lanes.calendar()
+        let end = try #require(DateComponents(
+            calendar: calendar, timeZone: calendar.timeZone, year: 2027, month: 1, day: 6, hour: 10
+        ).date)
+        let start = end.addingTimeInterval(-days * 86400)
+        let ticks = try Self.ticks(from: start, minutes: days * 1440, width: width)
+        let isOneYear = calendar.isDate(start, equalTo: end, toGranularity: .year)
+        let room = isOneYear ? SessionLayout.tickRoom : SessionLayout.yearRoom
+        #expect(!ticks.isEmpty && ticks.allSatisfy { $0.room == room })
+        for (one, two) in zip(ticks, ticks.dropFirst()) {
+            #expect(one.leading + one.room <= two.leading + 0.001)
+        }
+        for tick in ticks {
+            #expect(tick.leading >= SessionLayout.startRoom)
+            #expect(tick.leading + tick.room <= width - SessionLayout.endRoom)
+        }
     }
 
     @Test(arguments: [CGFloat(680), 460])

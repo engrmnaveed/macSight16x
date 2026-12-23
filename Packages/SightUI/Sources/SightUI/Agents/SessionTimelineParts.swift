@@ -205,9 +205,9 @@ struct SessionAxisView: View {
                     .frameProbe("axis.start")
             }
             ForEach(Array(layout.ticks.enumerated()), id: \.offset) { place, tick in
-                label(SessionSpoken.label(tick, end: timeline.span.upperBound, formatter: formatter))
+                label(SessionSpoken.label(tick, in: timeline, formatter: formatter))
                     .frameProbe("axis.\(place)")
-                    .frame(width: SessionLayout.tickRoom)
+                    .frame(width: tick.room)
                     .offset(x: tick.leading)
             }
             label(SessionSpoken.end(timeline, formatter: formatter))

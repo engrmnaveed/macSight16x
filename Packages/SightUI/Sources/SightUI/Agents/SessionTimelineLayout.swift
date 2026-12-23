@@ -100,7 +100,7 @@ struct SessionTimelineLayout: Equatable {
         network = SessionNetworkBars(timeline.network, scale: scale)
         marks = Self.marks(timeline.network, scale: scale)
         reads = Self.reads(timeline.files, scale: scale)
-        ticks = SessionAxis.ticks(scale: scale, calendar: calendar)
+        ticks = SessionAxis.ticks(scale: scale, calendar: calendar, today: timeline.today)
         showsStart = scale.duration > 0
     }
 
@@ -284,9 +284,11 @@ struct SessionNetworkBars: Equatable {
         let whole = Double(slices[most].bytes)
         tallest = slices[most].bar
         bars = slices.filter { $0.bytes > 0 }.map { slice in
-            Bar(
-                leading: SessionTimeScale.pixel(slice.start),
-                width: max(SessionLayout.barLeast, SessionTimeScale.pixel(slice.width - SessionLayout.barGap)),
+            let width = max(SessionLayout.barLeast, SessionTimeScale.pixel(slice.width - SessionLayout.barGap))
+            return Bar(
+                // One in the span's last moments stands inside the lane's end, as the command lines do.
+                leading: max(0, min(SessionTimeScale.pixel(slice.start), scale.width - width)),
+                width: width,
                 height: max(SessionLayout.barLeast, SessionLayout.barHeight * CGFloat(Double(slice.bytes) / whole))
             )
         }

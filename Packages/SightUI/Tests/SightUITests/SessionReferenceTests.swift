@@ -12,19 +12,23 @@ import Testing
 @MainActor
 struct SessionReferenceTests {
     /// What a reference shows.
+    @MainActor
     struct Shot {
         let page: AgentSessionPage
-        var isMinimum = false
+        var size = AgentsPreviewContent.first
         var showsAll = false
     }
+
+    /// The first window's width, and high enough that every row of the ledger is in the image.
+    static let tall = CGSize(width: AgentsPreviewContent.first.width, height: 800)
 
     static let shots: [String: Shot] = [
         "session-b7": Shot(page: SessionSamples.pageWatched),
         "session-b7-contrast": Shot(page: SessionSamples.pageWatched),
-        "session-b7-minimum": Shot(page: SessionSamples.pageWatched, isMinimum: true),
+        "session-b7-minimum": Shot(page: SessionSamples.pageWatched, size: AgentsPreviewContent.minimum),
         "session-files-off": Shot(page: SessionSamples.page),
         "session-files-off-contrast": Shot(page: SessionSamples.page),
-        "session-show-all": Shot(page: SessionSamples.page, showsAll: true),
+        "session-show-all": Shot(page: SessionSamples.page, size: tall, showsAll: true),
         "session-bot": Shot(page: SessionSamples.bot),
     ]
 
@@ -35,9 +39,16 @@ struct SessionReferenceTests {
 
     static func render(_ name: String, scheme: ColorScheme) throws -> CGImage {
         let shot = try #require(shots[name], "no reference is named \(name)")
-        let size = shot.isMinimum ? AgentsPreviewContent.minimum : AgentsPreviewContent.first
-        let view = SessionPreviewContent.content(shot.page, size: size, showsAll: shot.showsAll)
+        let view = SessionPreviewContent.content(shot.page, size: shot.size, showsAll: shot.showsAll)
         return try WindowCheck.image(of: view, scheme: scheme, increasedContrast: name.hasSuffix("-contrast"))
+    }
+
+    @Test func `the image with every row has room for the last one, the stopped one`() throws {
+        let shot = try #require(Self.shots["session-show-all"])
+        let view = SessionPreviewContent.content(shot.page, size: shot.size, showsAll: shot.showsAll)
+        let rects = WindowCheck.rects(of: view)
+        #expect(try #require(rects["row.13"]).maxY <= shot.size.height)
+        #expect(try #require(rects["ledger"]).maxY <= shot.size.height)
     }
 
     @Test(

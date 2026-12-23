@@ -4,9 +4,9 @@ import Foundation
 
 /// One destination of a session (B7): its category, its name, what the policy did with it and how much data moved.
 ///
-/// It is made of the parts the destinations ledger has (`NetworkRow`, B9), without the columns B7 does not draw. A row
-/// can stand for destinations that are not named: a browser's reads "Not kept", with `Content.words`, since where a
-/// browser connects is not stored (decision #98).
+/// It is made of the parts the destinations ledger has (`NetworkRow`, B9), without the columns B7 does not draw. A
+/// browser that runs inside the session is the agent's activity and is kept like any other (decision #98), so its
+/// destinations are rows as the rest are.
 public struct AgentSessionRow: Sendable, Hashable, Identifiable {
     /// The row's identity, opaque and never printed.
     public let id: NetworkRow.Identity
@@ -14,14 +14,14 @@ public struct AgentSessionRow: Sendable, Hashable, Identifiable {
     /// The category, named on the first row of its group.
     public let group: NetworkGroup
 
-    /// The destination: a service's name, a host, an address, "Not kept".
+    /// The destination: a service's name, a host, an address, "This Mac".
     public let name: ActivityCellText
 
     /// Whether the name is words, a host or an address, which picks its type.
     public let content: NetworkRow.Content
 
-    /// Words under the name, or `nil` where the name says it all: "this Mac only" for what stays on this Mac, as on
-    /// the destinations card.
+    /// What goes with the name, after it on its line, or `nil`: "this Mac only" after "This Mac", as on the
+    /// destinations card (`NetworkRow.detail` of a service's row).
     public let detail: ActivityCellText?
 
     /// What the policy did, which picks the glyph and the color.

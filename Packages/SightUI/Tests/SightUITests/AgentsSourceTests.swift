@@ -38,9 +38,7 @@ struct AgentsSourceTests {
 
     static let sizing = [".frame(", ".padding(", ".offset(", "spacing:", "cornerRadius:", "lineWidth:", ".system(size:"]
 
-    static let layoutFiles: Set = [
-        "AgentsLayout.swift", "AgentsSamples.swift", "SessionLayout.swift", "SessionSamples.swift",
-    ]
+    static let layoutFiles: Set = ["AgentsLayout.swift", "AgentsSamples.swift"]
 
     static let colors = "red|blue|green|orange|yellow|purple|pink|gray|grey|black|white|primary|secondary"
         + "|accentColor|mint|teal|cyan|indigo|brown"

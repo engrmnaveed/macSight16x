@@ -60,8 +60,6 @@ struct SessionWrapTests {
             Part(name: "header.name", text: Self.name, style: .title),
             Part(name: "row.0.name", text: Self.host, style: .dataSmall),
             Part(name: "row.1.name", text: Self.address, style: .dataSmall),
-            Part(name: "row.2.name", text: Self.service, style: .body),
-            Part(name: "row.2.detail", text: Self.service, style: .caption),
             Part(name: "row.0.amount", text: "sent at least 1,023 MB", style: .caption),
             Part(name: "read.0.words", text: Self.words, style: .caption),
         ]
@@ -72,6 +70,16 @@ struct SessionWrapTests {
         }
         let host = try #require(rects["row.0.name"])
         #expect(host.height > 14, "the host takes more than a line")
+        // A name and what goes with it are one line of text in two styles, and wrap as one.
+        let row = try #require(Self.page.ledger?.rows.last)
+        let drawn = try #require(rects["row.2.name"])
+        let line = Text(NetworkServiceCell.line(title: row.name, owner: row.detail))
+            .sightType(.body)
+            .frame(width: drawn.width, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frameProbe("line")
+        let unlimited = try #require(WindowCheck.rects(of: line)["line"]).height
+        #expect(drawn.height >= unlimited - 0.5 && unlimited > 36, "\(drawn.height), it needs \(unlimited)")
     }
 
     @Test(arguments: sizes)
@@ -82,7 +90,7 @@ struct SessionWrapTests {
             let (above, below) = try (#require(rects[one]), #require(rects[two]))
             #expect(abs(below.minY - (above.maxY + 16)) <= 0.5, "\(two)")
         }
-        for (place, part) in [(0, "name"), (0, "amount"), (1, "name"), (2, "name"), (2, "detail")] {
+        for (place, part) in [(0, "name"), (0, "amount"), (1, "name"), (2, "name")] {
             let row = try #require(rects["row.\(place)"])
             let words = try #require(rects["row.\(place).\(part)"])
             #expect(row.minY + 4 <= words.minY + 0.5 && words.maxY + 4 <= row.maxY + 0.5, "row \(place), \(part)")

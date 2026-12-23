@@ -41,7 +41,7 @@ struct SessionTimelineView: View {
             if case let .notWatched(words) = timeline.files {
                 SessionFilesLine(words: words)
                     .accessibilityElement(children: .ignore)
-                    .spoken(SessionSpoken.files(timeline.files, formatter: formatter))
+                    .spoken(SessionSpoken.files(timeline, formatter: formatter))
             }
         }
         .padding(SessionLayout.timelinePadding)
@@ -90,7 +90,7 @@ struct SessionTimelineView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .spoken(SessionSpoken.network(timeline.network, tallest: layout.network.tallest, formatter: formatter))
+        .spoken(SessionSpoken.network(timeline, tallest: layout.network.tallest, formatter: formatter))
     }
 
     /// The Files lane, while files are watched. While they are not, `SessionFilesLine` says so under the lanes.
@@ -102,7 +102,7 @@ struct SessionTimelineView: View {
                     .frame(minHeight: SessionLayout.filesHeight, alignment: .topLeading)
             }
             .accessibilityElement(children: .ignore)
-            .spoken(SessionSpoken.files(timeline.files, formatter: formatter))
+            .spoken(SessionSpoken.files(timeline, formatter: formatter))
         }
     }
 }

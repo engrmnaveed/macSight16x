@@ -44,6 +44,13 @@ public struct AgentSessionTimeline: Sendable, Hashable {
         self.files = files
     }
 
+    /// The day the timeline's days are told from: the span's end while that is the present. A span that ended does not
+    /// say which day is today, so its days are told from three days after its end, which writes each as its date and
+    /// never as "Today" or "Yesterday".
+    var today: Date {
+        endsNow ? span.upperBound : span.upperBound.addingTimeInterval(3 * 86400)
+    }
+
     // MARK: Commands
 
     /// The Commands lane: how densely commands ran, or why that is not known.

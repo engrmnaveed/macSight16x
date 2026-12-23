@@ -6,7 +6,7 @@ import Foundation
 /// given, grouped by category, with the calm rows folded into one line until the person asks for them.
 ///
 /// The order, the grouping and which rows fold are the maker's. This type keeps two things true whatever it is given:
-/// no identity is drawn twice, and a row that is new, held or stopped is never folded away.
+/// no identity is drawn twice, and a row that is new, held or stopped is never out of sight.
 public struct AgentSessionLedger: Sendable, Hashable {
     /// The rows that start out of sight, and the line that stands for them.
     public struct Fold: Sendable, Hashable {
@@ -70,14 +70,20 @@ public struct AgentSessionLedger: Sendable, Hashable {
 
     /// What is drawn before "Show all" is pressed, and after.
     ///
-    /// Folded: the rows the fold does not name and every notable row, at most `limit`. The fold's words are used only
-    /// where exactly its rows are out of sight; a row it named that must be shown, or a row past the limit, makes them
-    /// untrue.
+    /// Folded: every notable row, wherever it stands and however many there are, and of the rows the fold does not
+    /// name the first that bring what is drawn to `limit`. So only calm rows are ever out of sight. The fold's words
+    /// are used only where exactly its rows are; a row it named that must be shown, or a row past the limit, makes
+    /// them untrue.
     func shown(all: Bool, limit: Int = AgentsPage.rowsShown) -> Shown {
         guard !all else { return Shown(entries: Self.entries(rows), hidden: 0, words: nil) }
         let folded = fold?.rows ?? []
         let open = rows.filter { !folded.contains($0.id) || $0.status.isNotable }
-        let drawn = Array(open.prefix(max(0, limit)))
+        var room = limit - open.count(where: \.status.isNotable)
+        let drawn = open.filter { row in
+            guard !row.status.isNotable else { return true }
+            room -= 1
+            return room >= 0
+        }
         let hidden = rows.count - drawn.count
         let isFoldAlone = open.count == drawn.count && hidden == folded.count
         return Shown(entries: Self.entries(drawn), hidden: hidden, words: isFoldAlone ? fold?.words : nil)

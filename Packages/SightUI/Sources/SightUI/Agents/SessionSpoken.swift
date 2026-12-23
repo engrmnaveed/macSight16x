@@ -40,22 +40,22 @@ enum SessionSpoken {
 
     /// The Network lane: its total, the most data at once, then each mark with its time.
     static func network(
-        _ network: AgentSessionTimeline.Network,
+        _ timeline: AgentSessionTimeline,
         tallest: AgentSessionTimeline.Bar?,
         formatter: SightFormatter
     ) -> SpokenElement {
-        switch network {
+        switch timeline.network {
         case let .seen(_, marks, total):
             let most = tallest.flatMap { bar in
                 bar.amount.known.map { bytes in
                     SessionText.mostData(
                         formatter.byteSize(bytes),
-                        at: formatter.clockTime(bar.start),
+                        at: time(bar.start, in: timeline, formatter: formatter),
                         isAtLeast: bar.amount.isLowerBound
                     )
                 }
             }
-            let events = events(marks, formatter: formatter) { ($0.time, $0.spoken) }
+            let events = events(marks, in: timeline, formatter: formatter) { ($0.time, $0.spoken) }
             let figures = VitalsText.sentences([total] + [most].compactMap(\.self))
             return SpokenElement(label: SessionText.network, value: ([figures] + events).joined(separator: " "))
         case let .notWatched(words):
@@ -64,10 +64,12 @@ enum SessionSpoken {
     }
 
     /// The Files lane, or the line in its place: its total, then each read with its time.
-    static func files(_ files: AgentSessionTimeline.Files, formatter: SightFormatter) -> SpokenElement {
-        switch files {
+    static func files(_ timeline: AgentSessionTimeline, formatter: SightFormatter) -> SpokenElement {
+        switch timeline.files {
         case let .seen(reads, total):
-            let events = events(reads, formatter: formatter) { ($0.time, VitalsText.sentences([$0.words.spoken])) }
+            let events = events(reads, in: timeline, formatter: formatter) { read in
+                (read.time, VitalsText.sentences([read.words.spoken]))
+            }
             let figures = VitalsText.sentences([total])
             return SpokenElement(label: SessionText.files, value: ([figures] + events).joined(separator: " "))
         case let .notWatched(words):
@@ -78,15 +80,24 @@ enum SessionSpoken {
     /// Events by time, each as its time and its sentence, and how many more there are.
     private static func events<Event>(
         _ events: [Event],
+        in timeline: AgentSessionTimeline,
         formatter: SightFormatter,
         reading: (Event) -> (time: Date, sentence: String)
     ) -> [String] {
         let all = events.map(reading).sorted { $0.time < $1.time }
         let read = all.prefix(eventsRead).map { event in
-            VitalsText.sentences([formatter.clockTime(event.time)]) + " " + event.sentence
+            VitalsText.sentences([time(event.time, in: timeline, formatter: formatter)]) + " " + event.sentence
         }
         let rest = all.count - read.count
         return read + (rest > 0 ? [VitalsText.sentences([SessionText.moreEvents(formatter.count(rest))])] : [])
+    }
+
+    /// The time of something on a lane: the clock time, with its day where that is not the day the span ends on, so
+    /// that two events at one time of two days are told apart.
+    static func time(_ time: Date, in timeline: AgentSessionTimeline, formatter: SightFormatter) -> String {
+        let clock = formatter.clockTime(time)
+        guard !formatter.calendar.isDate(time, inSameDayAs: timeline.span.upperBound) else { return clock }
+        return SessionText.time(clock, on: formatter.day(time, now: timeline.today, context: .middleOfSentence))
     }
 
     // MARK: The words of the timeline that depend on how it came out
@@ -99,8 +110,12 @@ enum SessionSpoken {
     }
 
     /// The label of a time on the axis: the clock time, or the day where one starts.
-    static func label(_ tick: SessionAxis.Tick, end: Date, formatter: SightFormatter) -> String {
-        tick.startsDay ? formatter.day(tick.time, now: end) : formatter.clockTime(tick.time)
+    static func label(
+        _ tick: SessionAxis.Tick,
+        in timeline: AgentSessionTimeline,
+        formatter: SightFormatter
+    ) -> String {
+        tick.startsDay ? formatter.day(tick.time, now: timeline.today) : formatter.clockTime(tick.time)
     }
 
     /// The label at the end of the axis.
@@ -133,7 +148,7 @@ enum SessionSpoken {
     // MARK: The ledger
 
     /// A row, as one element: its category on every row, whether or not it is drawn there, since a row read alone has
-    /// no group above it; then its name with its second line, its status and its amount, in the order drawn.
+    /// no group above it; then its name with what goes with it, its status and its amount, in the order drawn.
     static func row(_ row: AgentSessionRow) -> SpokenElement {
         let destination = [row.group.title, row.name.spoken] + (row.detail.map { [$0.spoken] } ?? [])
         return SpokenElement(label: VitalsText.listing(destination + [row.statusText, row.amount]))

@@ -190,6 +190,15 @@ enum SessionText {
             )
     }
 
+    /// A time on another day than the timeline's end, as "9:40 AM, yesterday" or "9:40 AM, Dec 9". Proposed.
+    static func time(_ time: String, on day: String) -> String {
+        String(
+            localized: "\(time), \(day)",
+            bundle: .module,
+            comment: "VoiceOver, when something on a session's timeline was: a clock time, then 'yesterday' or a date."
+        )
+    }
+
     /// How many marks or reads a lane's reading leaves out. Proposed.
     static func moreEvents(_ count: String) -> String {
         String(

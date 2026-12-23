@@ -167,6 +167,16 @@ struct SessionTimelineLayoutTests {
         #expect(lane.tallest?.amount == .exact(10), "what is not drawn is not the scale")
     }
 
+    @Test func `a bar in the span's last moments stands inside the lane's end`() throws {
+        let lane = try Self.network([
+            Samples.bar(61, .exact(10)),
+            Timeline.Bar(start: Samples.now.addingTimeInterval(-1), end: Samples.now, amount: .exact(10)),
+        ])
+        #expect(lane.bars.count == 2)
+        #expect(lane.bars.allSatisfy { $0.leading >= 0 && $0.leading + $0.width <= Self.width })
+        #expect(lane.bars.last.map { $0.leading + $0.width } == Self.width)
+    }
+
     @Test func `a lane that was not watched lays nothing out and is not a figure that is not known`() throws {
         let layout = try Self.layout(Samples.timeline(commands: .notWatched("no"), network: .notWatched("no")))
         #expect(layout.commands.lines.isEmpty && layout.network.bars.isEmpty && layout.marks.isEmpty)
