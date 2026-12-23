@@ -5,8 +5,8 @@ import GRDB
 @testable import SightStore
 import Synchronization
 
-/// Keeps work on a database's connection where it is until the test lets it go. After a minute it lets go by itself,
-/// so that a test in which something waits for it by mistake fails and does not hang.
+/// Keeps work on a database's connection where it is until the test lets it go. It lets go by itself some seconds after
+/// every wait was given up (`Waits.ceiling`), so that a test in which something waits for it by mistake still ends.
 final class Hold: Sendable {
     private struct State {
         var begun = 0
@@ -37,8 +37,7 @@ final class Hold: Sendable {
             state.isInside = true
         }
         defer { state.withLock { $0.isInside = false } }
-        let deadline = ContinuousClock.now + .seconds(60)
-        while state.withLock(\.isHeld), ContinuousClock.now < deadline {
+        while state.withLock(\.isHeld), ContinuousClock.now < Waits.ceiling + .seconds(10) {
             try connection.execute(sql: "SELECT 1")
             Thread.sleep(forTimeInterval: 0.001)
         }

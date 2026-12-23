@@ -8,6 +8,8 @@ import SightFlows
 import Testing
 
 /// What waits for a compaction and what does not: reads, writes, a start and a quit (store.md §15.8).
+/// The limit is a ceiling for a test that hangs, not a time the tests are held to.
+@Suite(.timeLimit(.minutes(10)))
 struct FlowCompactionHoldTests {
     private static let browser = Made.appKey("/Applications/Browser.app")
     private static let interval = FlowStore.compactionInterval

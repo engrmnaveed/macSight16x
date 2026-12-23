@@ -85,14 +85,3 @@ final class HandClock: Clock {
         }
     }
 }
-
-/// Waits until something is so, or ten seconds have passed. Returns whether it is.
-func eventually(_ isSo: () async throws -> Bool) async rethrows -> Bool {
-    for _ in 0 ..< 10000 {
-        if try await isSo() {
-            return true
-        }
-        try? await Task.sleep(for: .milliseconds(1))
-    }
-    return false
-}
