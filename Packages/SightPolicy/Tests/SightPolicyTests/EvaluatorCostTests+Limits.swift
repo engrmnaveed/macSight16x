@@ -21,8 +21,14 @@ extension EvaluatorCostTests {
         var moment = EvaluationMoment(time: DecisionCase.now)
 
         /// What gives the verdict in Guard, for the flow's own actor or for a session around it. It is the last thing
-        /// asked, after every list, rule and grant: none of those ended the walk early.
+        /// asked, after every list, rule and grant, or an entry or a rule that is only a floor and is named because
+        /// the last thing asked holds the flow too: none of them ended the walk early.
         var reason = ReasonCode.scored
+
+        /// Whether the reason is a floor, which no confirmed match is.
+        var isFloor: Bool {
+            [.rule, .alwaysAsk].contains(reason)
+        }
     }
 
     /// An address no flow here goes to.
@@ -50,7 +56,9 @@ extension EvaluatorCostTests {
             classes: LongestWalk.classes(names),
             history: LongestWalk.history(names, of: actors),
             actor: .session(around.key),
-            records: around.records
+            records: around.records,
+            // No rule for the flow's own agent is on a whole name, so what it meets first is its Always ask lists.
+            reason: kind == .claimed ? .alwaysAsk : .scored
         )
     }
 
@@ -89,7 +97,7 @@ extension EvaluatorCostTests {
             name: "4,096 rules on addresses for \(subjects.count) subjects, address not known",
             policy: DecisionCase.policy(rules: LongestWalk.rules(subjects, .addresses, names)),
             destination: names.destination(nil),
-            reason: .destinationNotKnown
+            reason: .rule
         )
     }
 
@@ -135,6 +143,7 @@ extension EvaluatorCostTests {
                 if mode == .guard {
                     let decision = evaluator.evaluate(flow, facts: SignalCase.quiet, at: item.moment).decision
                     #expect((decision.outer?.reason ?? decision.reason) == item.reason, "\(item.name)")
+                    #expect(decision.isConfirmed != item.isFloor, "\(item.name)")
                 }
                 let times = Self.times(evaluator, asked, item.moment)
                 Self.report("\(item.name), \(mode)", times)

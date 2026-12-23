@@ -605,7 +605,7 @@ So beside a very large policy, a pause can take the app a noticeable part of a s
 | 40 names of 120 labels | 754 | 916 |
 | 40 names of 120 labels, only the shortest domain a class | 705 | 748 |
 
-The fourth row takes 1.02 ms without them and 1.24 ms with them at the 99th percentile. It needs a knowledge base with 4,760 domains nested in one another and a flow with 40 names of 120 labels. The limits on a flow's names and on their labels (above) leave no such flow: the second row is the most a flow has, and the rows after it were measured without the limits. Measured together with them, on the longest decision known then, the median went from 546 to 549 µs, and at the 99th percentile from 702 to 701. In three more cases like it the median moved by 20 µs at the most, down in two and up in one, and the 99th percentile stayed under 0.7 ms.
+The fourth row takes 1.02 ms without them and 1.24 ms with them at the 99th percentile. It needs a knowledge base with 4,760 domains nested in one another and a flow with 40 names of 120 labels. The limits on a flow's names and on their labels (above) leave no such flow: the second row is the most a flow has, and the rows after it were measured without the limits. Measured together with them, on the longest decision known then, the median went from 546 to 549 µs, and at the 99th percentile from 702 to 701. In three more cases like it the median moved by 20 µs at the most, down in two and up in one, and the 99th percentile stayed under 0.7 ms. On the longest decision found since they add more, and the figures below say how much.
 
 **Measured,** in a run that is asked for (`EvaluatorCostTests`, `SIGHT_MEASURE=policy`, release build with `-enable-testing`, 23 December 2026, on one Mac with much other work running: a load average of 288 as its build began and 105 as it ended), signals and decision together, in microseconds of processor time:
 
@@ -619,7 +619,9 @@ The fourth row takes 1.02 ms without them and 1.24 ms with them at the 99th perc
 
 Each flow is decided in five passes. The first two columns take the least time of each flow, which is nearest to what deciding it costs; the last takes every single decision, to which a busy Mac adds. The table is one run, and the run compares these figures with nothing. The flows are drawn at random: four in five from an agent's session, one in five of those inside up to four others, with at most one name from each source, some of them listed, some known and some neither. A million decisions leave no memory behind.
 
-**At the caps the longest decision found takes 0.72 to 0.78 ms in the median and 0.93 to 1.05 ms at the 99th percentile of single decisions, on a Mac with much other work running.** `handleNewFlow` may take 1 ms, so on such a Mac the longest decision is under it in the median and not always. A Mac with nothing else to do has not been measured (**Verify**). Those are six runs, at load averages between 80 and 288: four of the review of this code, which found this decision, and two since. The slowest single decision of them all took 1.47 ms.
+**At the caps the longest decision found takes 0.76 to 0.86 ms in the median and 1.00 to 1.17 ms at the 99th percentile of single decisions, on a Mac with much other work running.** `handleNewFlow` may take 1 ms, so on such a Mac the longest decision is under it in the median and over it at least once in a hundred times. A Mac with nothing else to do has not been measured (**Verify**). Those are nine runs of 23 and 24 December 2026, at load averages between about 120 and 230. The slowest single decision of them all took 1.30 ms.
+
+**Of that, the carve-outs are 0.04 to 0.05 ms, or 5 to 7 percent.** Seven of the nine runs were made in turn with the same evaluator without them, which took 0.71 to 0.81 ms in the median and 0.95 to 1.11 ms at the 99th percentile, and went past 1 ms there in six of its seven runs. The difference is between the medians of each flow's least time, which a busy Mac moves least. In four of those turns the other cases below were compared as well: with the carve-outs they took between 5 percent less and 6 percent more. Six earlier runs without the carve-outs, four of them by the review that found this decision, gave 0.72 to 0.78 ms and 0.93 to 1.05 ms at loads between 80 and 288, with one single decision of 1.47 ms.
 
 It has all that makes a decision long at once:
 
@@ -630,7 +632,7 @@ It has all that makes a decision long at once:
 - a knowledge base filled to its share of the table's strings (§8.5), and grants on 1,550 hosts, all with names that differ from the flow's only at the end of the first label, so that every search compares long names that are nearly alike;
 - a live grant on the flow's address for each of the nine sessions, all of which have ended since the table was made and stand last of the 1,024 that are read, and 64 more grants that wait to reach the table.
 
-The other cases in the table are as long but for the last two points: their knowledge base and their grants have the flow's own domains and no others, no session has a grant or has ended, and no grant waits. The names are as above unless another length is stated. The app would save each of these policies. In milliseconds of processor time over every single decision, in the slower of Guard and Watch, from the run above:
+The other cases in the table are as long but for the last two points: their knowledge base and their grants have the flow's own domains and no others, no session has a grant or has ended, and no grant waits. The names are as above unless another length is stated. The app would save each of these policies. In milliseconds of processor time over every single decision, in the slower of Guard and Watch, from the run of the table above, which was made without the carve-outs:
 
 | What the scopes' entries and the rules are on | Median | 99th percentile |
 |---|---|---|
@@ -649,7 +651,7 @@ The other cases in the table are as long but for the last two points: their know
 | No scopes, and 4,096 rules on addresses for a flow whose address is not known | 0.06 | 0.09 |
 
 - **It is the longest found, not proven to be the longest there is.** The cases were found by making each part of the walk as long as its cap allows, alone and then together, and the review found a longer one by filling what the others had left empty. A case found later that takes longer belongs in `EvaluatorCostTests`.
-- **This run is the only place where a time is compared with 1 ms.** It fails when the 99th percentile of any of its cases is over it, as the longest one's was in both runs here (1.01 and 1.04 ms), so only a Mac with nothing else to do can say whether the longest decision keeps to it. No ordinary test run compares a time with anything; what they hold a decision to is the count above.
+- **This run is the only place where a time is compared with 1 ms.** It fails when the 99th percentile of any of its cases is over it, as the longest one's was in each of the nine runs, and no other's was, so only a Mac with nothing else to do can say whether the longest decision keeps to it. No ordinary test run compares a time with anything; what they hold a decision to is the count above.
 
 ### 8.7 What the next pull requests must take from the table
 
