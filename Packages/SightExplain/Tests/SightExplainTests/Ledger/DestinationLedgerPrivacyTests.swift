@@ -29,7 +29,7 @@ struct DestinationLedgerPrivacyTests {
         #expect(entry.place.site == .notKept)
         #expect(entry.destination == .notKept)
         #expect(entry.kept == nil)
-        #expect(entry.connections == 3)
+        #expect(entry.connections == .exact(3))
         #expect(entry.bytes == LedgerBytes(sent: .exact(300), received: .exact(600)))
         #expect(entry.users.named.map(\.connections).sorted() == [1, 2])
     }
@@ -56,10 +56,9 @@ struct DestinationLedgerPrivacyTests {
         }
         // Nor in what it keeps: the places it has are the other program's and the one that stands for what is not kept.
         #expect(ledger.followed.isEmpty)
-        #expect(try Set(ledger.ended.listed.keys) == [
-            LedgerPlace(.notKept, account: .person), LedgerPlace(Places.host("news.example"), account: .person),
-        ])
-        #expect(try ledger.ended.listed[LedgerPlace(Places.host("news.example"), account: .person)]?.connections == 1)
+        let kept = try LedgerPlace(Places.host("news.example"), account: .person)
+        #expect(Set(ledger.ended.listed.map(\.place)) == [LedgerPlace(.notKept, account: .person), kept])
+        #expect(ledger.ended.listed.first { $0.place == kept }?.tally.connections == 1)
     }
 
     @Test func `where a browser was while its record named it is gone from an open connection too`() throws {
@@ -84,7 +83,7 @@ struct DestinationLedgerPrivacyTests {
             Record(Actors.otherAccount(), address).with { $0.verdict = .stop },
         ])
         #expect(day.entries.map(\.account) == [.person, .another])
-        #expect(day.entries.map(\.connections) == [1, 2])
+        #expect(day.entries.map(\.connections.number) == [1, 2])
         #expect(day.entries.map(\.decisions.withoutHold.stopped) == [0, 1])
     }
 
@@ -99,6 +98,6 @@ struct DestinationLedgerPrivacyTests {
     @Test func `another account's connection that is not kept is not counted with the person's`() throws {
         let day = try Ledgers.day(of: [Record(browser, .notKept), Record(Actors.otherAccount(), .notKept)])
         #expect(day.entries.map(\.account) == [.person, .another])
-        #expect(day.entries.allSatisfy { $0.kept == nil && $0.connections == 1 })
+        #expect(day.entries.allSatisfy { $0.kept == nil && $0.connections == .exact(1) })
     }
 }

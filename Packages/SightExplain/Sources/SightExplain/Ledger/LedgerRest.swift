@@ -2,8 +2,8 @@
 
 import SightCore
 
-/// The places a day reached past the most it lists (`DestinationLedger.Limits.places`), added up for one account: how
-/// many there were, and everything their connections carried and were decided, so that nothing past the limit is lost
+/// The places a day reached past the most it lists (`DestinationLedger.Limits`), added up for one account: how many
+/// there were, and everything their connections carried and were decided, so that nothing past the limit is lost
 /// without a word. A stop or a hold among them is still counted here.
 ///
 /// It names none of them. Another account's are added up apart, since nothing is to follow from its connections
@@ -12,11 +12,12 @@ public struct LedgerRest: Sendable, Equatable {
     /// Whose account made the connections.
     public let account: Subject.Account
 
-    /// How many places there were.
-    public let places: LedgerPlaceCount
+    /// How many places there were. The least there may have been also when there were more than are told apart
+    /// (`DestinationLedger.Limits.countedPlaces`).
+    public let places: LedgerCounted
 
     /// How many connections went to them.
-    public let connections: Int
+    public let connections: LedgerCounted
 
     /// How many of those are open as far as the providers know.
     public let openConnections: Int
@@ -33,8 +34,8 @@ public struct LedgerRest: Sendable, Equatable {
     /// Makes the rest of a day, or refuses parts that contradict each other.
     public init(
         account: Subject.Account,
-        places: LedgerPlaceCount,
-        connections: Int,
+        places: LedgerCounted,
+        connections: LedgerCounted,
         openConnections: Int,
         bytes: LedgerBytes,
         decisions: LedgerDecisions,
@@ -55,8 +56,8 @@ public struct LedgerRest: Sendable, Equatable {
     /// Makes a rest of parts that are known to agree: the ledger's own, which its tests make again through `init`.
     init(
         unchecked account: Subject.Account,
-        places: LedgerPlaceCount,
-        connections: Int,
+        places: LedgerCounted,
+        connections: LedgerCounted,
         openConnections: Int,
         bytes: LedgerBytes,
         decisions: LedgerDecisions,
@@ -72,29 +73,15 @@ public struct LedgerRest: Sendable, Equatable {
     }
 
     private func check() throws(LedgerRefusal) {
-        guard connections > 0 else { throw .noConnection }
+        let number = connections.number
+        guard number > 0 else { throw .noConnection }
         guard places.number > 0 else { throw .countNotPositive }
-        guard places.number <= connections else { throw .countsDisagree }
-        try LedgerEntry.checkPart(openConnections, of: connections)
-        try LedgerEntry.checkAmounts(bytes)
-        try LedgerEntry.checkDecisions(decisions, connections: connections, openConnections: openConnections)
+        guard places.number <= number else { throw .countsDisagree }
+        guard connections.isExact || !places.isExact else { throw .exactOfSome }
+        try LedgerEntry.checkPart(openConnections, of: number)
+        try LedgerEntry.checkAmounts(bytes, of: connections)
+        try LedgerEntry.checkDecisions(decisions, connections: number, openConnections: openConnections)
         try LedgerEntry.checkPart(noted, of: decisions.noted)
-    }
-}
-
-/// A count of places: all of them, or the least there may be.
-public enum LedgerPlaceCount: Sendable, Hashable {
-    /// Every place.
-    case exact(Int)
-
-    /// More than are told apart (`DestinationLedger.Limits.countedPlaces`).
-    case atLeast(Int)
-
-    /// The number, whichever it is.
-    public var number: Int {
-        switch self {
-        case let .exact(number), let .atLeast(number): number
-        }
     }
 }
 
@@ -108,6 +95,8 @@ struct LedgerRestTally: Sendable {
     private var hasMore = false
     private var connections = 0
     private var openConnections = 0
+    /// As `LedgerTally.isToldOfAll`.
+    private var isToldOfAll = true
     private var sent = LedgerAmountTally()
     private var received = LedgerAmountTally()
     private var decisions = LedgerDecisionTally()
@@ -127,6 +116,7 @@ struct LedgerRestTally: Sendable {
         }
         connections += tally.connections
         openConnections += tally.openConnections
+        isToldOfAll = isToldOfAll && tally.isToldOfAll
         sent.merge(tally.sent)
         received.merge(tally.received)
         decisions.merge(tally.decisions)
@@ -135,10 +125,11 @@ struct LedgerRestTally: Sendable {
 
     /// The rest, with `allLeast` as `LedgerTally.entry(account:allLeast:)` takes it.
     func value(account: Subject.Account, allLeast: Bool) -> LedgerRest {
-        LedgerRest(
+        let allLeast = allLeast || !isToldOfAll
+        return LedgerRest(
             unchecked: account,
-            places: hasMore ? .atLeast(places.count) : .exact(places.count),
-            connections: connections,
+            places: LedgerCounted(places.count, isExact: !allLeast && !hasMore),
+            connections: LedgerCounted(connections, isExact: !allLeast),
             openConnections: openConnections,
             bytes: LedgerBytes(sent: sent.value(allLeast: allLeast), received: received.value(allLeast: allLeast)),
             decisions: LedgerDecisions(decisions),

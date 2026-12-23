@@ -11,8 +11,7 @@ import Testing
 ///
 /// Each day comes in as generated, one call a moment, and is read after every call; as one batch in a random order;
 /// in time order cut at random points, each piece shuffled; and one input a call in a random order that keeps the
-/// ledger's contract: a connection's records in their own order, and a gap before the end of a connection that was
-/// open when it began.
+/// ledger's contract: a connection's records in their own order.
 ///
 /// It names the seed of the first day that fails. `SIGHT_FUZZ_SEED` sets the first seed (default 0) and
 /// `SIGHT_FUZZ_COUNT` the number of days (default 100), as for the grouper; when the count is set, it prints what the
@@ -127,36 +126,22 @@ struct DestinationLedgerPropertyTests {
         }.map(\.element)
     }
 
-    /// Any order that keeps the ledger's contract: each input takes a random place, then a connection's records take
-    /// theirs in time order, and an end that has to follow a gap waits for it.
+    /// Any order that keeps the ledger's contract: a random one of the inputs that wait, unless an earlier record of
+    /// its
+    /// connection waits too.
     static func interleaved(_ inputs: [BurstGrouper.Input], _ random: inout SplitMix) -> [BurstGrouper.Input] {
         var waiting = inOrder(inputs)
-        var gaps = waiting.compactMap { input -> Date? in
-            if case .gap = input {
-                input.moment
-            } else {
-                nil
-            }
-        }
         var result: [BurstGrouper.Input] = []
         while !waiting.isEmpty {
             // The earliest input can always come, so this ends.
             let index = Int.random(in: 0 ..< min(waiting.count, 40), using: &random)
-            let place = canCome(waiting, index, gaps) ? index : 0
-            let input = waiting.remove(at: place)
-            if case .gap = input, let moment = input.moment, let given = gaps.firstIndex(of: moment) {
-                gaps.remove(at: given)
-            }
-            result.append(input)
+            result.append(waiting.remove(at: canCome(waiting, index) ? index : 0))
         }
         return result
     }
 
-    private static func canCome(_ waiting: [BurstGrouper.Input], _ index: Int, _ gaps: [Date]) -> Bool {
+    private static func canCome(_ waiting: [BurstGrouper.Input], _ index: Int) -> Bool {
         guard case let .connection(record) = waiting[index] else { return true }
-        if record.end != nil, let moment = waiting[index].moment, gaps.contains(where: { $0 < moment }) {
-            return false
-        }
         return !waiting[..<index].contains { input in
             if case let .connection(other) = input {
                 other.id == record.id

@@ -165,7 +165,8 @@ struct DestinationLedgerAmountTests {
         }
         let entry = try Ledgers.only(Ledgers.day(of: open + [ended]))
         #expect(entry.bytes.sent == item.expected)
-        #expect(entry.connections == 1)
+        // Its own amount falls short, and it is still every connection there was.
+        #expect(entry.connections == .exact(1))
         #expect(entry.firstSeen == Clock.start)
         #expect(entry.lastActivity == Clock.at(20))
     }

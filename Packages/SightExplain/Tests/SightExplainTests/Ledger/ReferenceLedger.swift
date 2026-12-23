@@ -31,10 +31,14 @@ struct ReferenceLedger {
                 places.append(history.place)
             }
             places.sort { Order($0.orderBytes) < Order($1.orderBytes) }
-            let entries = try places.prefix(limits.places).map { place in
+            let left = places.filter { place in
+                guard let most = most(of: place) else { return false }
+                // As many of its kind come before it as the day lists.
+                return places.prefix { $0 != place }.count { areOneKind($0, place) } >= most
+            }
+            let entries = try places.filter { !left.contains($0) }.map { place in
                 try entry(place, counted.filter { $0.place == place })
             }
-            let left = places.dropFirst(limits.places)
             return try LedgerDay(
                 start: start,
                 scope: scope,
@@ -67,46 +71,29 @@ struct ReferenceLedger {
         }
     }
 
-    private var gapsOfTheDay: [ObservationGap] {
-        inputs.compactMap { input in
-            guard case let .gap(gap) = input, gap.stream == .connections, gap.gap.to >= start else { return nil }
-            return gap.gap
+    // MARK: Which places are listed
+
+    /// The most places the day lists of a place's kind, or `nil` when it lists them all.
+    private func most(of place: LedgerPlace) -> Int? {
+        if place.site == .notKept {
+            nil
+        } else if place.account == .another {
+            limits.anotherAccountsPlaces
+        } else {
+            isThisMac(place) ? limits.thisMacPorts : limits.places
         }
     }
 
-    // MARK: Coverage
-
-    private var listedGaps: [ObservationGap] {
-        Array(Set(gapsOfTheDay).sorted {
-            ($0.from, $0.to, $0.reason.rawValue) < ($1.from, $1.to, $1.reason.rawValue)
-        }.prefix(limits.gaps))
+    private func areOneKind(_ one: LedgerPlace, _ two: LedgerPlace) -> Bool {
+        guard one.site != .notKept, two.site != .notKept, one.account == two.account else { return false }
+        return one.account == .another || isThisMac(one) == isThisMac(two)
     }
 
-    private func coverage(of counted: [History]) -> LedgerCoverage {
-        let latest = counted.map(\.last)
-        var readings: [Observed<Date>] = []
-        for case let .watermark(mark) in inputs {
-            readings.append(mark.connections)
+    private func isThisMac(_ place: LedgerPlace) -> Bool {
+        switch place.site {
+        case .thisMac, .thisMacPortNotKnown: true
+        case .notKept, .service, .host, .address: false
         }
-        let known = readings.compactMap { reading -> Date? in
-            if case let .known(time) = reading {
-                time
-            } else {
-                nil
-            }
-        }
-        let unknown: UnknownReason = readings.contains(.unknown(.notCovered)) ? .notCovered : .notReported
-        let listed = listedGaps
-        return LedgerCoverage(
-            existence: Set(latest.map(\.coverage.existence)),
-            names: Set(latest.map(\.coverage.hostName)),
-            bytes: Set(latest.map(\.coverage.bytes)),
-            longestInterval: latest.compactMap(\.interval).max(),
-            gaps: listed,
-            gapsLeftOut: gapsOfTheDay.count { !listed.contains($0) },
-            readThrough: known.max().map { .known($0) } ?? .unknown(unknown),
-            notFollowed: 0
-        )
     }
 
     // MARK: Entries
@@ -120,7 +107,7 @@ struct ReferenceLedger {
             destination: destination(first.last.destination, members),
             account: place.account,
             users: users(place, members),
-            connections: members.count,
+            connections: areAll(members) ? .exact(members.count) : .atLeast(members.count),
             openConnections: members.count { $0.isOpen },
             bytes: LedgerBytes(sent: sum(\.sent, members), received: sum(\.received, members)),
             firstSeen: seen,
@@ -135,10 +122,12 @@ struct ReferenceLedger {
     }
 
     private func rest(_ account: Subject.Account, places: Int, _ members: [History]) throws -> LedgerRest {
-        try LedgerRest(
+        let areAll = areAll(members)
+        let told = min(places, limits.countedPlaces)
+        return try LedgerRest(
             account: account,
-            places: places > limits.countedPlaces ? .atLeast(limits.countedPlaces) : .exact(places),
-            connections: members.count,
+            places: areAll && told == places ? .exact(told) : .atLeast(told),
+            connections: areAll ? .exact(members.count) : .atLeast(members.count),
             openConnections: members.count { $0.isOpen },
             bytes: LedgerBytes(sent: sum(\.sent, members), received: sum(\.received, members)),
             decisions: decisions(members),
@@ -276,7 +265,7 @@ struct ReferenceLedger {
 private extension ReferenceLedger {
     /// A sum of what connections carried, which stops at the largest number and says when it did.
     func sum(_ side: KeyPath<ByteCounts, UInt64>, _ members: [History]) -> LedgerAmount {
-        let amounts = members.map { $0.carried(side, since: start, gaps: listedGaps) }
+        let amounts = members.map { $0.carried(side, since: start) }
         let numbers = amounts.compactMap { amount -> UInt64? in
             switch amount {
             case let .exact(number), let .atLeast(number): number
@@ -297,7 +286,7 @@ private extension ReferenceLedger {
             isTooLarge = isTooLarge || number > room
             total += min(number, room)
         }
-        let isWhole = areExact && !isTooLarge && gapsOfTheDay.allSatisfy(listedGaps.contains)
+        let isWhole = areExact && !isTooLarge && areAll(members)
         if isWhole, !numbers.isEmpty {
             return .exact(total)
         }

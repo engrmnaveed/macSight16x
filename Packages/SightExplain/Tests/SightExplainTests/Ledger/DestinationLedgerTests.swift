@@ -24,7 +24,7 @@ struct DestinationLedgerTests {
         let first = last.open(at: 10).with { $0.bytes = Record.carrying(0, 0) }
         let middle = last.open(at: 15).with { $0.bytes = Record.carrying(300, 4000) }
         let entry = try Ledgers.only(Ledgers.day(of: [first, middle, last]))
-        #expect(entry.connections == 1)
+        #expect(entry.connections == .exact(1))
         #expect(entry.openConnections == 0)
         #expect(entry.bytes == LedgerBytes(sent: .exact(700), received: .exact(9000)))
         #expect(entry.firstSeen == Clock.at(10))
@@ -126,7 +126,7 @@ struct DestinationLedgerTests {
     func `two destinations are one entry only when they are one place`(_ pair: Pair) throws {
         let day = try Ledgers.day(of: pair.make().map { Record(app, $0) })
         #expect(day.entries.count == (pair.areOne ? 1 : 2))
-        #expect(day.entries.map(\.connections) == (pair.areOne ? [2] : [1, 1]))
+        #expect(day.entries.map(\.connections.number) == (pair.areOne ? [2] : [1, 1]))
         #expect(Set(day.entries.map(\.place)).count == day.entries.count)
     }
 
@@ -205,7 +205,7 @@ struct DestinationLedgerTests {
         try ledger.apply([open.input])
         #expect(try Ledgers.only(ledger.day).openConnections == 1)
         try ledger.apply([open.open(at: 13).input])
-        #expect(try Ledgers.only(ledger.day).connections == 1)
+        #expect(try Ledgers.only(ledger.day).connections == .exact(1))
         #expect(try Ledgers.only(ledger.day).lastActivity == Clock.at(13))
     }
 

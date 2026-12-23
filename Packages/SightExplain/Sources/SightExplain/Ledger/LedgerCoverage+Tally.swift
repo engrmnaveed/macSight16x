@@ -7,12 +7,14 @@ import SightNet
 /// What the providers of the connections counted cover, added up in any order.
 struct LedgerCoverageTally: Sendable {
     private(set) var existence: Set<Coverage> = []
+    private(set) var processes: Set<Coverage> = []
     private(set) var names: Set<Coverage> = []
     private(set) var bytes: Set<Coverage> = []
     private(set) var longestInterval: Duration?
 
     mutating func count(_ connection: LedgerConnection) {
         existence.insert(connection.coverage.existence)
+        processes.insert(connection.coverage.process)
         names.insert(connection.coverage.hostName)
         bytes.insert(connection.coverage.bytes)
         if let interval = connection.interval {
@@ -60,24 +62,5 @@ struct LedgerGap: LedgerListed {
 
     mutating func merge(_ other: LedgerGap) {
         count += other.count
-    }
-}
-
-extension LedgerNames<LedgerGap> {
-    /// Whether a listed gap began in a connection's life: from its first sighting on, and before its end if it has one.
-    func beganDuring(_ connection: LedgerConnection) -> Bool {
-        // The gaps are in the order they began, so the first that did not begin before the connection decides.
-        var low = 0
-        var high = items.count
-        while low < high {
-            let middle = (low + high) / 2
-            if items[middle].key.gap.from < connection.firstSeen {
-                low = middle + 1
-            } else {
-                high = middle
-            }
-        }
-        guard low < items.count else { return false }
-        return connection.isOpen || items[low].key.gap.from < connection.lastActivity
     }
 }

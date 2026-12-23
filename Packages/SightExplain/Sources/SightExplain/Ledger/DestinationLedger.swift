@@ -13,21 +13,19 @@ import SightNet
 /// keeps a ledger starts a new one at midnight, and also when inputs already given are to be taken back, as when the
 /// list of browsers changes, since nothing is ever taken out of a ledger.
 ///
-/// **The order inputs come in** changes nothing, inside one call or across calls, as long as
+/// **What its totals claim.** They are of the time the ledger covers: the day from `start` on, or for a session the
+/// part of it the session ran for (`LedgerScope`). With a gap in that time in which something may have been missed, or
+/// a session Sight first saw already running, every total is the least there may have been (`LedgerEntry`).
 ///
-/// - a connection's records come in the order of their moments, and none after the one that ends it, and
-/// - a gap in the connection stream comes before the end of a connection that was open when the gap began.
-///
-/// Inside one call any order will do. The store's time order keeps both, but for one case: after its clock was moved
-/// back, a gap can be written after an end that reads later than the gap began. That connection's amount then reads
-/// exact where it should read at least.
+/// **The order inputs come in** changes nothing, inside one call or across calls, as long as a connection's records
+/// come in the order of their moments, and none after the one that ends it. Inside one call any order will do.
 ///
 /// **What it holds.** The open connections, up to a limit; one tally a place, up to a limit, whose lists have limits of
 /// their own; and the gaps, up to a limit. So it never grows with a day's connections, and what is past a limit is
 /// counted (`Limits`): the places past theirs are added up in `LedgerDay.rest`. Of a place that is not kept it holds
 /// nothing that says where the place is (`LedgerEntry`).
 public struct DestinationLedger: Sendable {
-    /// When the day began.
+    /// When the day began, or whatever moment it counts from: a session's page can count from the session's start.
     public let start: Date
 
     /// Whose connections it counts.
@@ -71,7 +69,7 @@ public struct DestinationLedger: Sendable {
         for arrival in arrivals {
             switch inputs[arrival.offset] {
             case let .connection(record): receive(record)
-            case let .gap(gap) where gap.gap.to >= start: gaps.add(LedgerGap(gap.gap))
+            case let .gap(gap) where scope.holds(gap.gap, since: start): gaps.add(LedgerGap(gap.gap))
             case .gap, .watermark: break
             }
         }
@@ -80,14 +78,14 @@ public struct DestinationLedger: Sendable {
     /// The day as the inputs so far give it.
     public var day: LedgerDay {
         var places = ended
-        var coverage = coverage
+        var tally = coverage
         for connection in followed.values where scope.holds(connection.user) {
             places.count(connection, carried: carried(by: connection), start: start)
-            coverage.count(connection)
+            tally.count(connection)
         }
-        // A connection not followed or a gap not listed can have carried or hidden some of any amount. A place not
-        // listed cannot: its connections are counted whole, in the rest.
-        let allLeast = notFollowed > 0 || gaps.leftOut > 0
+        let coverage = coverage(tally)
+        // One rule for every total of the ledger: what may have been missed may have gone to any place.
+        let allLeast = coverage.mayHaveMissed
         let entries = places.listed.compactMap { place, tally in
             tally.entry(account: place.account, allLeast: allLeast).map { (order: LedgerOrder(place), entry: $0) }
         }
@@ -98,16 +96,22 @@ public struct DestinationLedger: Sendable {
                 .sorted { ($0.entry.firstSeen, $0.order) < ($1.entry.firstSeen, $1.order) }
                 .map(\.entry),
             rest: places.rest(allLeast: allLeast),
-            coverage: LedgerCoverage(
-                existence: coverage.existence,
-                names: coverage.names,
-                bytes: coverage.bytes,
-                longestInterval: coverage.longestInterval,
-                gaps: gaps.items.map(\.key.gap),
-                gapsLeftOut: gaps.leftOut,
-                readThrough: reading.value,
-                notFollowed: notFollowed
-            )
+            coverage: coverage
+        )
+    }
+
+    private func coverage(_ tally: LedgerCoverageTally) -> LedgerCoverage {
+        LedgerCoverage(
+            existence: tally.existence,
+            processes: tally.processes,
+            names: tally.names,
+            bytes: tally.bytes,
+            longestInterval: tally.longestInterval,
+            gaps: gaps.items.map(\.key.gap),
+            gapsLeftOut: gaps.leftOut,
+            startWasSeen: scope.startWasSeen,
+            readThrough: reading.value,
+            notFollowed: notFollowed
         )
     }
 
@@ -133,14 +137,12 @@ public struct DestinationLedger: Sendable {
     }
 
     /// What a connection carried in the day. Its counts are the whole of it only when its start was seen or lay before
-    /// the day, no gap began while it was open, and its end, if it has one, was seen.
+    /// the day, and its end, if it has one, was seen. What a gap can have hidden is the whole day's to say (`day`).
     private func carried(by connection: LedgerConnection) -> LedgerBytes {
         let wasOpenBefore = connection.firstSeen < start
         return connection.carried.bytes(
             wasOpenBefore: wasOpenBefore,
-            sawAll: (wasOpenBefore || connection.firstSeenIsStart)
-                && (connection.end?.isExact ?? true)
-                && !gaps.beganDuring(connection)
+            sawAll: (wasOpenBefore || connection.firstSeenIsStart) && (connection.end?.isExact ?? true)
         )
     }
 }

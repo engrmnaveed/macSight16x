@@ -14,7 +14,8 @@ import Testing
 /// that begins in the middle of connections, ends that are not exact, counts read at looks or worked out, another
 /// account's programs, a program found to be a browser while its connection is open, several addresses and ports for
 /// one host, and a relaunch after which the clock reads earlier. Its limits are small, so that every one is reached
-/// but the one on open connections.
+/// but the one on open connections. Half the days have no gap, and half have only providers that miss no connection, so
+/// that some totals are exact. A session's life begins and ends at any moment of the day, whatever its connections do.
 struct GeneratedDay {
     let start: Double
     let limits: DestinationLedger.Limits
@@ -31,13 +32,15 @@ struct GeneratedDay {
         start = Bool.random(using: &maker.random) ? 0 : inside
         limits = Ledgers.limits(
             places: [2, 5, 9, 1024, 1024, 1024].randomElement(using: &maker.random) ?? 1024,
+            thisMacPorts: [0, 1, 1024, 1024].randomElement(using: &maker.random) ?? 1024,
+            anotherAccountsPlaces: [0, 1, 1024, 1024].randomElement(using: &maker.random) ?? 1024,
             countedPlaces: [1, 3, 1024].randomElement(using: &maker.random) ?? 1024,
             users: Int.random(in: 0 ... 4, using: &maker.random),
             hosts: Int.random(in: 0 ... 3, using: &maker.random),
             endpoints: Int.random(in: 0 ... 3, using: &maker.random),
             gaps: [1, 2, 1024].randomElement(using: &maker.random) ?? 1
         )
-        scopes = maker.subjects.map { LedgerScope($0) } + maker.subjects.map {
+        scopes = maker.subjects.map { LedgerScope($0, life: maker.life()) } + maker.subjects.map {
             LedgerScope.actor($0.id, account: $0.account)
         }
     }
@@ -48,6 +51,9 @@ extension GeneratedDay {
         var random: SplitMix
         let subjects: [Subject]
         let destinations: [Destination]
+        /// How often of a hundred a moment has a gap, and a connection comes from a provider that can miss some.
+        let gaps: Int
+        let missed: Int
         var live: [Record] = []
         var time = 0.0
         /// The latest moment reached: after the clock went back, no gap starts before it.
@@ -73,11 +79,23 @@ extension GeneratedDay {
             destinations = try GeneratedStream.Maker.destinations() + ["b", "c", "d", "e"].map {
                 try Places.service("svc-a", host: "\($0).a.example")
             }
+            gaps = Bool.random(using: &random) ? 10 : 0
+            missed = Bool.random(using: &random) ? 30 : 0
             self.random = random
         }
 
         mutating func chance(_ percent: Int) -> Bool {
             Int.random(in: 0 ..< 100, using: &random) < percent
+        }
+
+        /// A session's life, once the day is made.
+        mutating func life() -> LedgerScope.Life {
+            let start = Double.random(in: -5 ... max(time, 0), using: &random)
+            let end = Double.random(in: start ... max(time, start) + 5, using: &random)
+            return LedgerScope.Life(
+                start: chance(80) ? .began(Clock.at(start)) : .seenSince(Clock.at(start)),
+                end: chance(50) ? Clock.at(end) : nil
+            )
         }
 
         mutating func calls(moments: Int) throws -> [[BurstGrouper.Input]] {
@@ -87,7 +105,7 @@ extension GeneratedDay {
                 for _ in 0 ..< Int.random(in: 0 ... 3, using: &random) {
                     try call.append(newConnection().input)
                 }
-                if chance(10), time >= latest {
+                if chance(gaps), time >= latest {
                     let end = time + Double(Int.random(in: 0 ... 20, using: &random))
                     let reason = GapReason.allCases.randomElement(using: &random) ?? .fellBehind
                     let gap = try Marks.gap(time, end, reason)
@@ -127,7 +145,7 @@ extension GeneratedDay {
             record.id = ConnectionID(rawValue: GeneratedStream.Maker.uuid(&random))
             record.firstSeen = chance(15) ? time - Double(Int.random(in: 1 ... 30, using: &random)) : time
             record.firstSeenIsStart = chance(85)
-            record.interval = chance(70) ? nil : .seconds(Int.random(in: 1 ... 5, using: &random))
+            record.interval = chance(missed) ? .seconds(Int.random(in: 1 ... 5, using: &random)) : nil
             record.bytes = Record.carrying(0, 0)
             place(&record)
             decide(&record)
@@ -228,6 +246,7 @@ extension GeneratedDay {
             }
             given.coverage = Record.coverage(
                 existence: record.interval == nil ? .exact : .sampled,
+                processes: chance(missed / 3) ? .inferred : .exact,
                 names: chance(90) ? .exact : .inferred
             )
             hideCount(&given)

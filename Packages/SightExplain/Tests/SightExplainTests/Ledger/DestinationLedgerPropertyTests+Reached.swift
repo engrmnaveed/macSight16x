@@ -33,7 +33,7 @@ extension DestinationLedgerPropertyTests {
         /// The things of a day's rest are listed here, since a day with no rest says nothing of them.
         private var counts = [
             "places left out": 0, "another account's places left out": 0, "places left out not all told apart": 0,
-            "a noted first contact left out": 0, "an open connection left out": 0,
+            "a noted first contact left out": 0, "an open connection left out": 0, "all places left out counted": 0,
         ]
 
         /// Every thing worth reaching, and whether an entry reached it.
@@ -44,6 +44,11 @@ extension DestinationLedgerPropertyTests {
                 ("exact", entry.bytes.sent.isExact), ("at least", entry.bytes.sent.isAtLeast),
                 ("not known", !entry.bytes.sent.isExact && !entry.bytes.sent.isAtLeast),
                 ("too large", entry.bytes.total == .atLeast(.max)),
+                ("every connection", entry.connections.isExact), ("connections at least", !entry.connections.isExact),
+                (
+                    "an amount short on its own",
+                    entry.connections.isExact && (entry.bytes.sent.isAtLeast || entry.bytes.received.isAtLeast)
+                ),
                 ("not kept", entry.kept == nil), ("another account", entry.account == .another),
                 ("several users", entry.users.named.count > 1), ("users left out", entry.users.leftOut > 0),
                 ("several hosts", (hosts?.named.count ?? 0) > 1), ("hosts left out", (hosts?.leftOut ?? 0) > 0),
@@ -64,7 +69,7 @@ extension DestinationLedgerPropertyTests {
             ]
         }
 
-        mutating func note(_ day: LedgerDay, limits _: DestinationLedger.Limits) {
+        mutating func note(_ day: LedgerDay, limits: DestinationLedger.Limits) {
             for entry in day.entries {
                 for (thing, isReached) in Self.things(entry) {
                     counts[thing, default: 0] += isReached ? 1 : 0
@@ -73,7 +78,9 @@ extension DestinationLedgerPropertyTests {
             for rest in day.rest {
                 let isAnothers = rest.account == .another
                 counts[isAnothers ? "another account's places left out" : "places left out", default: 0] += 1
-                counts["places left out not all told apart", default: 0] += rest.places.isAtLeast ? 1 : 0
+                let isMore = rest.connections.isExact && rest.places == .atLeast(limits.countedPlaces)
+                counts["places left out not all told apart", default: 0] += isMore ? 1 : 0
+                counts["all places left out counted", default: 0] += rest.places.isExact ? 1 : 0
                 counts["a noted first contact left out", default: 0] += rest.noted > 0 ? 1 : 0
                 counts["an open connection left out", default: 0] += rest.openConnections > 0 ? 1 : 0
             }
@@ -81,6 +88,11 @@ extension DestinationLedgerPropertyTests {
             counts["gaps left out", default: 0] += day.coverage.gapsLeftOut
             counts["open when the day began", default: 0] += day.entries.count { $0.firstSeen == day.start }
             counts["one subject", default: 0] += day.scope != .wholeDay && !day.entries.isEmpty ? 1 : 0
+            guard case .session = day.scope, !day.entries.isEmpty else { return }
+            counts["a session seen from its start", default: 0] += day.coverage.startWasSeen ? 1 : 0
+            counts["a session already running", default: 0] += day.coverage.startWasSeen ? 0 : 1
+            counts["a session with no gap", default: 0] += day.coverage.gaps.isEmpty ? 1 : 0
+            counts["a session with a gap", default: 0] += day.coverage.gaps.isEmpty ? 0 : 1
         }
 
         /// What no day reached.
@@ -103,16 +115,6 @@ private extension LedgerAmount {
         }
     }
 
-    var isAtLeast: Bool {
-        if case .atLeast = self {
-            true
-        } else {
-            false
-        }
-    }
-}
-
-private extension LedgerPlaceCount {
     var isAtLeast: Bool {
         if case .atLeast = self {
             true

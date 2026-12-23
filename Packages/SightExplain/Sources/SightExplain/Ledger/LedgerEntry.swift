@@ -21,10 +21,15 @@ import SightNet
 /// entry of its own whatever the person's own programs reached, and nothing is to follow from it: it is never counted
 /// as stopped in a summary and never alerted on.
 ///
-/// Its amounts are of the connections Sight saw. What the day's gaps and a provider that looks at intervals can have
-/// missed altogether is the day's to say (`LedgerDay.coverage`).
+/// **Exact, or at least.** Its connections and its amounts are totals over the time the ledger covers, so where Sight
+/// may have missed some of that time they are the least there may have been: when a gap in which something may have
+/// been
+/// missed lies in it (`GapReason.mayHaveMissed`), wherever the place's own connections fall, since Sight cannot say
+/// that the place was not reached while nobody watched; and when a provider that only looks at intervals told of one of
+/// the connections, or of whose it was. It is the rule every total in the product follows.
 public struct LedgerEntry: Sendable, Equatable {
-    /// Where the connections went: the destination's naming, category and owner, as its first connection gives them.
+    /// Where the connections went: the destination's naming, category and owner, as its first connection gives them,
+    /// and neither of the last two for what is not kept.
     /// It holds no name a program only claimed, and no one host for a service (its naming's host is not known here,
     /// since its connections can be named by several): `Kept.hosts` lists them. An address is `notReported` when a
     /// provider that covers names gave none for any connection, and `notCovered` only when names were covered for none.
@@ -37,8 +42,9 @@ public struct LedgerEntry: Sendable, Equatable {
     public let users: LedgerUsers
 
     /// How many there were. A connection is counted once, however many records it had, in the place its latest record
-    /// says it went to.
-    public let connections: Int
+    /// says it went to. The counts of its parts below are of the same connections, so they are the least there may have
+    /// been wherever this is.
+    public let connections: LedgerCounted
 
     /// How many of them are open as far as the providers know. Their amounts are those last reported.
     public let openConnections: Int
@@ -87,7 +93,7 @@ public struct LedgerEntry: Sendable, Equatable {
         destination: Destination,
         account: Subject.Account,
         users: LedgerUsers,
-        connections: Int,
+        connections: LedgerCounted,
         openConnections: Int,
         bytes: LedgerBytes,
         firstSeen: Date,
@@ -117,7 +123,7 @@ public struct LedgerEntry: Sendable, Equatable {
         unchecked destination: Destination,
         account: Subject.Account,
         users: LedgerUsers,
-        connections: Int,
+        connections: LedgerCounted,
         openConnections: Int,
         bytes: LedgerBytes,
         firstSeen: Date,

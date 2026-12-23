@@ -31,7 +31,7 @@ struct DestinationLedgerLimitTests {
         #expect(listed.named.map(\.host.untrusted) == ["b.a.example", "a.a.example", "c.a.example"])
         #expect(listed.named.map(\.connections) == [2, 1, 1])
         #expect(listed.leftOut == 2)
-        #expect(try Ledgers.only(day).connections == 6)
+        #expect(try Ledgers.only(day).connections == .exact(6))
         #expect(try Ledgers.day(of: records.reversed(), limits: limits) == day)
     }
 
@@ -85,7 +85,7 @@ struct DestinationLedgerLimitTests {
             limits: limits
         )
         let entry = try Ledgers.only(day)
-        #expect(entry.connections == 1)
+        #expect(entry.connections == .atLeast(1))
         #expect(entry.users == LedgerUsers(named: [], leftOut: 1))
         #expect(entry.kept?.hosts.leftOut == 1)
         #expect(day.coverage.gapsLeftOut == 1 && day.coverage.notFollowed == 1)
@@ -93,7 +93,7 @@ struct DestinationLedgerLimitTests {
 
     // MARK: What is followed
 
-    @Test func `a connection past the most followed is counted once, when it ends, and no amount is exact`() throws {
+    @Test func `a connection past the most followed is counted once, when it ends, and no total is exact`() throws {
         let limits = Ledgers.limits(openConnections: 1)
         let one = Record(app, service)
         let two = Record(app, service)
@@ -101,10 +101,10 @@ struct DestinationLedgerLimitTests {
         try ledger.apply([one.open(at: 11).input, two.open(at: 12).input, two.open(at: 13).input])
         #expect(ledger.day.coverage.notFollowed == 2)
         #expect(!ledger.day.coverage.countsEveryConnection)
-        #expect(try Ledgers.only(ledger.day).connections == 1)
+        #expect(try Ledgers.only(ledger.day).connections == .atLeast(1))
         #expect(try Ledgers.only(ledger.day).bytes.sent == .atLeast(100))
         try ledger.apply([one.input, two.input])
-        #expect(try Ledgers.only(ledger.day).connections == 2)
+        #expect(try Ledgers.only(ledger.day).connections == .atLeast(2))
         #expect(try Ledgers.only(ledger.day).bytes.sent == .atLeast(200))
     }
 
@@ -136,7 +136,8 @@ struct DestinationLedgerLimitTests {
             }
             #expect(ledger.followed.isEmpty)
             #expect(ledger.ended.listed.count == 10001)
-            let busy = try #require(ledger.ended.listed[LedgerPlace(hosts[0], account: .person)])
+            let service = LedgerPlace(hosts[0], account: .person)
+            let busy = try #require(ledger.ended.listed.first { $0.place == service }?.tally)
             #expect(busy.connections == 2000 * round)
             #expect(busy.users.items.count == 4)
             #expect(busy.kept?.hosts.items.count == 5)

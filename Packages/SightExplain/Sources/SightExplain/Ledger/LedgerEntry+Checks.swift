@@ -7,14 +7,14 @@ import SightNet
 extension LedgerEntry {
     /// Refuses parts that contradict each other, or that say more than an entry may hold (`LedgerRefusal`).
     func check() throws(LedgerRefusal) {
-        guard connections > 0 else { throw .noConnection }
+        guard connections.number > 0 else { throw .noConnection }
         try checkDestination()
         try checkUsers()
-        try Self.checkAmounts(bytes)
+        try Self.checkAmounts(bytes, of: connections)
         for part in [openConnections, notKnownOutbound] {
-            try Self.checkPart(part, of: connections)
+            try Self.checkPart(part, of: connections.number)
         }
-        try Self.checkDecisions(decisions, connections: connections, openConnections: openConnections)
+        try Self.checkDecisions(decisions, connections: connections.number, openConnections: openConnections)
         if let kept {
             try checkHosts(kept.hosts)
             try checkFirstContact(kept.firstContact)
@@ -27,7 +27,10 @@ extension LedgerEntry {
         if case .service(_, _, .known) = destination.naming {
             throw .hostGivenWithService
         }
-        guard (destination.naming == .notKept) == (kept == nil) else { throw .keptDisagreesWithDestination }
+        // `Destination.notKept` has no category and no owner: either would say what kind of place it was.
+        guard kept == nil ? destination == .notKept : destination.naming != .notKept else {
+            throw .keptDisagreesWithDestination
+        }
         // `namesNoSite` is the rule a connection of another account's is held to when it is made.
         guard account == .person || destination.namesNoSite else { throw .namedForAnotherAccount }
     }
@@ -36,13 +39,17 @@ extension LedgerEntry {
         guard users.named.allSatisfy({ $0.subject.account == .person }), account == .person || users.named.isEmpty
         else { throw .namedForAnotherAccount }
         guard Set(users.named.map(\.subject.ledgerOrderBytes)).count == users.named.count else { throw .listedTwice }
-        try Self.check(users.named.map(\.connections), and: [users.leftOut], add: connections)
+        try Self.check(users.named.map(\.connections), and: [users.leftOut], add: connections.number)
     }
 
-    /// Refuses a lower bound of nothing.
-    static func checkAmounts(_ bytes: LedgerBytes) throws(LedgerRefusal) {
-        for amount in [bytes.sent, bytes.received] where amount == .atLeast(0) {
-            throw .leastOfNothing
+    /// Refuses a lower bound of nothing, and an exact amount of connections that may not be all there were.
+    static func checkAmounts(_ bytes: LedgerBytes, of connections: LedgerCounted) throws(LedgerRefusal) {
+        for amount in [bytes.sent, bytes.received] {
+            switch amount {
+            case .atLeast(0): throw .leastOfNothing
+            case .exact where !connections.isExact: throw .exactOfSome
+            case .exact, .atLeast, .notKnown: break
+            }
         }
     }
 
@@ -63,7 +70,7 @@ extension LedgerEntry {
     private func checkHosts(_ hosts: LedgerHosts) throws(LedgerRefusal) {
         guard Set(hosts.named.map(\.host)).count == hosts.named.count else { throw .listedTwice }
         let notNamed = try Self.connections(hosts.notNamed)
-        try Self.check(hosts.named.map(\.connections), and: [hosts.leftOut, notNamed], add: connections)
+        try Self.check(hosts.named.map(\.connections), and: [hosts.leftOut, notNamed], add: connections.number)
         for host in hosts.named {
             guard try Self.connections(host.endpoints) == host.connections else { throw .countsDisagree }
         }

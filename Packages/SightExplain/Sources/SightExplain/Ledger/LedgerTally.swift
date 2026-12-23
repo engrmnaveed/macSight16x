@@ -11,6 +11,9 @@ struct LedgerTally: Sendable {
     private let limits: DestinationLedger.Limits
     private(set) var connections = 0
     private(set) var openConnections = 0
+    /// Whether the system told of every connection, and of whose it was. A provider that looks at intervals misses
+    /// some.
+    private(set) var isToldOfAll = true
     private var notKnownOutbound = 0
     private(set) var sent = LedgerAmountTally()
     private(set) var received = LedgerAmountTally()
@@ -36,6 +39,7 @@ struct LedgerTally: Sendable {
         let seen = max(connection.firstSeen, start)
         connections += 1
         openConnections += connection.isOpen ? 1 : 0
+        isToldOfAll = isToldOfAll && connection.coverage.existence == .exact && connection.coverage.process == .exact
         notKnownOutbound += connection.isNotKnownOutbound ? 1 : 0
         sent.count(bytes.sent)
         received.count(bytes.received)
@@ -58,15 +62,16 @@ struct LedgerTally: Sendable {
         kept?.count(connection, seen: seen, isNew: connection.firstSeen >= start)
     }
 
-    /// The entry, or `nil` when nothing was counted. With `allLeast`, some of the day's connections or gaps are not
-    /// counted, so no amount is exact.
+    /// The entry, or `nil` when nothing was counted. With `allLeast`, connections may have been made in the time the
+    /// ledger covers that it does not count, so neither the connections nor an amount is exact.
     func entry(account: Subject.Account, allLeast: Bool) -> LedgerEntry? {
         guard let first, let firstSeen, let lastActivity else { return nil }
+        let allLeast = allLeast || !isToldOfAll
         return LedgerEntry(
             unchecked: destination(first.destination),
             account: account,
             users: LedgerUsers(named: users.asSeen.map(\.value), leftOut: users.leftOut),
-            connections: connections,
+            connections: LedgerCounted(connections, isExact: !allLeast),
             openConnections: openConnections,
             bytes: LedgerBytes(sent: sent.value(allLeast: allLeast), received: received.value(allLeast: allLeast)),
             firstSeen: firstSeen,
