@@ -223,7 +223,8 @@ enum ClientSamples {
         )
     }
 
-    /// A watch list with one home entry, for the tests of the home folder (the real list's home entries have no paths
-    /// yet).
-    static let watchPaths: [WatchPath] = WatchList.paths + [WatchPath(.keys, .home, "/.example-keys/", .folder)]
+    /// A watch list of the decoys and one made-up home entry, for the tests of the home folder: they count its mute
+    /// targets, and what they show does not depend on how many places the real list has.
+    static let watchPaths: [WatchPath] = WatchList.paths.filter { $0.base == .fixed }
+        + [WatchPath(.keys, .home, "/.example-keys/", .folder)]
 }

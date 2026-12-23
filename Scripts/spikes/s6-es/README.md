@@ -608,7 +608,7 @@ In the saved files. The report's fields are described under "What a report holds
 | 5. How much there is on a working day, and what the client uses | `minutes[]`: `events`, `lost`, `lostByClient`, `handling` and `cost` for each minute of 3.6 and 3.7; `cost` over the run (`userCPUNs`, `systemCPUNs`, `peakResidentBytes`); `run.reportLockHeld` |
 | 6. Restart and crash | `clientStarted`, and `clients[].firstMessage`, whose `continuousNs` counts from the Mac's start, in the report of 2.11; the times of 2.10 and 2.12 in the notes; the approval's steps in 1.7, 2.3 and 3.5 |
 
-**What the sittings do not answer.** In this build the watch list is the decoy folder alone, and no browser is known by its signature ("Placeholders still to confirm" below), so question 4 has no figure for keys, cloud logins or browser profiles, and a browser's opens are counted as another team's or Apple's. An hour of an agent's work is not a person's working day. Microphone, camera and screen capture in use are not asked of Endpoint Security at all: it has no event for them. The answers go into `docs/engineering/spikes/S6-permission-watch.md`, with each **Verify** of this file confirmed, corrected or carried on.
+**What the sittings do not answer.** No browser is known by its signature in this build ("Placeholders still to confirm" below), so the opens in a browser's profile are counted, but as another team's or Apple's, and not as that browser's own. An hour of an agent's work is not a person's working day. Microphone, camera and screen capture in use are not asked of Endpoint Security at all: it has no event for them. The answers go into `docs/engineering/spikes/S6-permission-watch.md`, with each **Verify** of this file confirmed, corrected or carried on.
 
 ## The client
 
@@ -666,7 +666,7 @@ A program is counted as ours (`ourLab`, `ours`) only with our team, not ad hoc, 
 - **A lost end leaves its process in the table.** Nothing else says the process is gone, so its entry stays for the rest of the run. The table never grows past 16,384 entries for it: once full, each new process is counted as `tableFull` and not kept, and its fork, start and end go unmatched. The report's `tableHeld` and `tableFull`, and the lost ends counted from the sequence numbers, show how far a run got.
 - **A power loss may lose the newest report.** The writer syncs with `fsync(2)`, which on macOS hands the data to the disk without waiting for the disk to store it (`F_FULLFSYNC` would).
 - **Every account on the test Mac can read the report.** It is mode 0644 in a folder of mode 0755, by choice, so that the owner can copy it without `sudo`; that includes its per-minute timeline. The test Mac is used for the spike alone.
-- **Per-minute counts of file opens are a timeline of activity.** Each minute's row counts the file opens heard. Today the watch list is the decoy folder alone; once the home entries have paths (keys, cloud logins, browser profiles), those rows show, minute by minute, when the test account's programs opened those files, browsers among them. The plan bounds this: the client runs only on the dedicated test Mac, with no personal account signed in while it runs, under the fixed workload of each session; the report holds counts and fixed cases only, never a path, a site, a name or a process; and the watch paths are used only to choose which opens are counted.
+- **Per-minute counts of file opens are a timeline of activity.** Each minute's row counts the file opens heard. The watch list names the usual places for keys, cloud logins and browser profiles, so once the home folder is known those rows show, minute by minute, when the test account's programs opened files there, browsers among them. The plan bounds this: the client runs only on the dedicated test Mac, with no personal account signed in while it runs, under the fixed workload of each session; the report holds counts and fixed cases only, never a path, a site, a name or a process; and the watch paths are used only to choose which opens are counted.
 
 ### To confirm on the test Mac (Verify)
 
@@ -682,6 +682,7 @@ A program is counted as ours (`ourLab`, `ours`) only with our team, not ad hoc, 
 - Whether Endpoint Security gives a team for a program signed on the Mac, as against an empty team.
 - That an inverted client F with no mute target hears nothing (`ESClient.h` says so); with every target refused it still subscribes.
 - Which default mutes apply to client P.
+- That the programs on the test Mac keep their files in the places the watch list names ("The watch list" below), and that a target mute is taken for a folder that is not there: a refused one is counted (`addTargetMute`).
 - Whether paths arrive in the case they have on disk, or as they were typed.
 - The access control lists the new report folder inherits from `/Library/Application Support/` (the writer reads mode bits only).
 - The mode and owner of `/Library/Application Support/`, that no symbolic link stands in the report folder's path (the writer refuses one anywhere in it), and the extension's umask, which decides whether the host can read the report.
@@ -730,6 +731,26 @@ Numbers and fixed cases only. `ReportSchemaTests` walks a fully filled report an
 
 Never kept: paths, names, bundle, signing or team identifiers, user names, permission subjects, audit tokens, process numbers. Observed text is handed to the classifiers as a `Span`, which a function can read and cannot keep; it is compared byte for byte with constants and dropped.
 
+## The watch list
+
+The folders whose file opens client F is told of (`Shared/WatchList.swift`). The list is fixed when the client is built, and none of it comes from any account: each place is the default that public documentation names, read in December 2026. A path only chooses which opens are counted. No folder and no file on the list is ever opened, looked for, stored or reported by the client.
+
+| Entry | Folder | Where it is documented |
+|---|---|---|
+| `decoys` | `/Users/Shared/S6-decoys/` | The lab tool's own |
+| `keys` | `~/.ssh/` | `ssh(1)`, "Files" |
+| | `~/.gnupg/` | [The GnuPG manual](https://www.gnupg.org/documentation/manuals/gnupg/GPG-Configuration.html), and [its page on the agent](https://www.gnupg.org/documentation/manuals/gnupg/Agent-Configuration.html) for the private keys inside it |
+| | `~/Library/Keychains/` | Apple's [TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains), which names the login keychain's file there |
+| `cloudLogins` | `~/.aws/` | [AWS SDKs and Tools Reference Guide](https://docs.aws.amazon.com/sdkref/latest/guide/file-location.html) |
+| | `~/.config/gcloud/` | [Google Cloud](https://docs.cloud.google.com/sdk/docs/configurations) |
+| | `~/.azure/` | [Microsoft Learn](https://learn.microsoft.com/en-us/cli/azure/azure-cli-configuration) |
+| | `~/.kube/` | [Kubernetes](https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/) |
+| `safariProfile` | `~/Library/Safari/`, and `Safari/` and `Cookies/` in `~/Library/Containers/com.apple.Safari/Data/Library/` | No page of Apple's that names them was found. They are the folders [Chromium's importer of Safari's data](https://chromium.googlesource.com/chromium/src/+/main/chrome/common/importer/safari_importer_utils.mm) names, in its public source |
+| `chromeProfile` | `~/Library/Application Support/Google/Chrome/` | [Chromium's documentation](https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md) |
+| `firefoxProfile` | `~/Library/Application Support/Firefox/Profiles/` | [Firefox Source Docs](https://source.firefox.dev/docs/toolkit/profile/) |
+
+`~` is the test account's home folder, which the client learns as "The home folder" above says; until then, client F is told of the decoys alone. A folder that a program was told to use instead is not watched. Neither are the browsers' caches, which they keep elsewhere, nor Safari's website data, which no source read here names, so what the list says of a browser is the least it opens, not all of it. `PlaceholderTests` holds the list, so a change to it is a deliberate one, with its test, its pin and its row here.
+
 ## Bounds
 
 | Table | Bound | Past it |
@@ -748,7 +769,6 @@ Every table is made in full at start, and nothing the handler calls grows one. T
 The spike's plan does not give these, and the project does not guess identifiers (hard rule 8). Each is held by `PlaceholderTests`, so filling one in is a deliberate change with its test:
 
 - **The browsers' signatures** (`BrowserSigning`): none is filled in, so no opener is counted as Safari, Chrome or Firefox until the probe has read each from a real install on the test Mac. A browser is its signing identifier with its signer, never the identifier alone: Safari's signer is the platform, each other browser's its team, and a signature cannot be made without its signer. A process is that browser only with a validation category of the kind its signer gives (`ESTypes.h`): the platform for Safari, Developer ID or the App Store for the others. A program signed on the Mac can carry any team, so it is never a browser; nor is anything below message version 10, which carries no category (`ESMessageCore.h`).
-- **The watch list's home entries** (`WatchList`): keys, cloud logins, and the Safari, Chrome and Firefox profiles in the test account's home folder. Only the decoy folder, `/Users/Shared/S6-decoys/`, has a path; the home entries match nothing and mute nothing until their paths are filled in.
 - **The form of a permission change's service text**: the classifier knows the service names Apple documents for the privacy preferences policy control payload, and accepts each alone or after a lead of letters; it counts which form it saw, so the first session settles it without keeping any text.
 - **The first process's number** (`FirstProcess`), 1, by which the lab's open helper is recognised: `launchd(8)` says launchd runs as the first process, not its number.
 

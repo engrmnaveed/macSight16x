@@ -245,9 +245,11 @@ struct ClassifierTests {
     func `anything else is not a home folder`(path: String) {
         #expect(withObserved(path) { HomeFolder.validated($0) } == nil)
     }
+}
 
-    // MARK: Watch list
+// MARK: Watch list
 
+extension ClassifierTests {
     @Test func `a path is matched to its watch-list entry, or said not to be on it`() throws {
         let home = try Samples.home()
         func target(_ path: String) -> WatchTarget {
@@ -259,6 +261,32 @@ struct ClassifierTests {
         #expect(target("/Users/Shared/S6-decoys-not/x") == .notOnList)
         #expect(target("/Users/tester/Documents/x") == .notOnList)
         #expect(target("/Users/Shared/S6-decoys/.../x") == .decoys)
+    }
+
+    @Test(arguments: [
+        ("/.ssh/id_made_up", WatchTarget.keys), ("/.gnupg/private-keys-v1.d/x", .keys),
+        ("/Library/Keychains/login.keychain-db", .keys), ("/.aws/credentials", .cloudLogins),
+        ("/.config/gcloud/application_default_credentials.json", .cloudLogins), ("/.azure/config", .cloudLogins),
+        ("/.kube/config", .cloudLogins), ("/Library/Safari/History.db", .safariProfile),
+        ("/Library/Containers/com.apple.Safari/Data/Library/Safari/SafariTabs.db", .safariProfile),
+        ("/Library/Containers/com.apple.Safari/Data/Library/Cookies/Cookies.binarycookies", .safariProfile),
+        ("/Library/Application Support/Google/Chrome/Default/History", .chromeProfile),
+        ("/Library/Application Support/Firefox/Profiles/x/places.sqlite", .firefoxProfile),
+        // Beside them, and not in them.
+        ("/.sshd/x", .notOnList), ("/.ssh", .notOnList), ("/.config/other/x", .notOnList),
+        ("/Library/Caches/Google/Chrome/Default/x", .notOnList),
+        ("/Library/Containers/com.apple.Safari/Data/Library/WebKit/x", .notOnList),
+        ("/Library/Application Support/Firefox/profiles.ini", .notOnList),
+    ])
+    func `a path in the home folder is matched to its entry, for the known home alone`(
+        path: String, expected: WatchTarget
+    ) throws {
+        let home = try Samples.home()
+        let own = home.bytes + Array(path.utf8)
+        #expect(withObserved(own) { WatchList.target(of: $0, home: home) } == expected)
+        // Another account's, and before a home folder is known.
+        #expect(withObserved("/Users/someone" + path) { WatchList.target(of: $0, home: home) } == .notOnList)
+        #expect(withObserved(own) { WatchList.target(of: $0, home: nil) } == .notOnList)
     }
 
     @Test(arguments: [
@@ -278,10 +306,15 @@ struct ClassifierTests {
         #expect(withObserved(long) { WatchList.target(of: $0, home: nil) } == .tooLong)
     }
 
-    @Test func `the mute targets are the decoy folder alone while the home entries have no paths`() throws {
-        let expected = [MuteTarget(bytes: Array("/Users/Shared/S6-decoys/".utf8), match: .folder)]
-        #expect(WatchList.muteTargets(home: nil) == expected)
-        #expect(try WatchList.muteTargets(home: Samples.home()) == expected)
+    @Test func `the mute targets are the decoy folder alone until a home folder is known, then the home's places too`(
+    ) throws {
+        let decoys = MuteTarget(bytes: Array("/Users/Shared/S6-decoys/".utf8), match: .folder)
+        #expect(WatchList.muteTargets(home: nil) == [decoys])
+        let home = try Samples.home()
+        let known = WatchList.muteTargets(home: home)
+        #expect(known.first == decoys)
+        #expect(known.count == WatchList.paths.count)
+        #expect(known.dropFirst().map(\.bytes) == WatchList.paths.dropFirst().map { home.bytes + $0.text })
     }
 }
 

@@ -570,8 +570,8 @@ AUDITED = {
         "the state each message updates",
     ),
     "Shared/WatchList.swift": (
-        "e43dceb1f4dc4741ae6e6a678ea6a177dbab55399cef4b1b560b74b7f6b8879c",
-        "the decoy folder and the usual places for secrets in the test account's home (placeholders)",
+        "e1aaf840f6e7a0c87501dc26cb624a631a1e1ad627283f7fb66f14c5d6365451",
+        "the decoy folder and the usual places for secrets in the test account's home, each with its public source",
     ),
 }
 # The files that act on the system, which the guard's first round pinned. The clean fixture holds copies of them, the
