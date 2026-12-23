@@ -153,7 +153,7 @@ import SightCore
             limit: nil,
             waiting: [],
             pause: pause([agent]),
-            details: details(address: "203.0.113.9:443", signals: signals)
+            details: details(address: "203.0.113.77:443", signals: signals)
         )
     }
 

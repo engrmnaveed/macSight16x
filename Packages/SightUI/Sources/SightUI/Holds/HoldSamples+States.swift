@@ -32,7 +32,7 @@
                 caption(.words("The reasons are the first connection's.")),
                 caption(.words("2 more holds for the same place are waiting. Keep stopped covers them too.")),
             ],
-            details: details(address: "203.0.113.9:443", note: "The first connection's.", signals: signals)
+            details: details(address: "203.0.113.77:443", note: "The first connection's.", signals: signals)
         )
 
         /// Once the program gave up: there is nothing left to allow once.

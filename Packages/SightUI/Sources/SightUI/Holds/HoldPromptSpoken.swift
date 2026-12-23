@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
+public extension HoldPromptContent {
+    /// What VoiceOver says once, as the prompt comes: "Held. Claude Code tried to send 1.2 MB to an address Sight
+    /// doesn't recognize. Stops by itself in 0:24."
+    func announcement(countdown: ActivityCellText) -> String {
+        [VitalsText.sentences([held.spoken]), sentence.spoken, VitalsText.sentences([countdown.spoken])]
+            .joined(separator: " ")
+    }
+}
+
 /// What VoiceOver reads for the hold prompt (views.md §12.13). The views attach these and compose nothing themselves,
 /// so each is pinned word for word by `HoldPromptSpokenTests`, and `HoldPromptAccessibilityTests` finds each in the
 /// tree the view gives. Every name is read from its plain reading.

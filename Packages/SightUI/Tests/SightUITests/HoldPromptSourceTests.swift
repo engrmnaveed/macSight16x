@@ -27,6 +27,7 @@ struct HoldPromptSourceTests {
         "HoldNameFit.swift", "HoldPreviews.swift", "HoldPromptActions.swift", "HoldPromptContent.swift",
         "HoldPromptDetails.swift", "HoldPromptForms.swift", "HoldPromptSpoken.swift", "HoldPromptState.swift",
         "HoldSamples+Answers.swift", "HoldSamples+Long.swift", "HoldSamples+States.swift", "HoldSamples.swift",
+        "HoldWindow.swift",
     ]
 
     /// What would let a key answer: a shortcut, a default or a cancel button, or a key read by hand.
