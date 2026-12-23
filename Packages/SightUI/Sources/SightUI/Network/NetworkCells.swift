@@ -138,7 +138,8 @@ struct NetworkUsersCell: View {
 /// The Data today column (B9): at the column's trailing edge, a size in `body` and `ink` (`t-body`); "At least 14 MB"
 /// in `caption` and `ink`; "Nothing sent" in `caption` and `ink-2` (`t-caption ink2`); "Not known" in `caption` and
 /// `ink-3`, since a word takes the text style and what is not known is quiet. Tabular figures. An amount is never cut:
-/// one wider than the column wraps, "At least 180 KB" over "sent", and the row grows if it has to.
+/// one wider than the column wraps, "At least 180" over "KB sent" (no line is left with one short word), and the row
+/// grows if it has to.
 struct NetworkAmountCell: View {
     let amount: NetworkAmount
     let place: Int
