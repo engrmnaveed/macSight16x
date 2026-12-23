@@ -91,6 +91,31 @@ struct HoldPromptTests {
         ))
     }
 
+    // MARK: Who a pause covers
+
+    /// Who holds a flow, and who a pause given on its prompt covers.
+    static let owners: [(actor: FlowActor, owner: ActorRef?)] = [
+        (Holder.session(), try! .agent(key: Fixture.agent)),
+        (Holder.signedApp, .app(signature: Holder.app)),
+        (.possibleAgent(signature: Holder.app), .app(signature: Holder.app)),
+        (.app(signature: nil), nil),
+        (.system(strength: .observed), .system),
+        (.system(strength: .remembered), nil),
+        (.program, nil),
+        (.notKnown, nil),
+    ]
+
+    /// The prompt gives nobody it could not pause: `pause` with what it gives ends its hold.
+    @Test(arguments: owners.indices)
+    func `it says who a pause covers, and a pause of them ends the hold`(_ index: Int) {
+        let (actor, owner) = Self.owners[index]
+        var bench = HoldBench()
+        bench.hold(bench.flow(actor, reason: .rule))
+        #expect(bench.queue.prompt?.owner == owner)
+        guard let owner else { return }
+        #expect(bench.queue.pause(owner, at: bench.clock.now).map(\.ending) == [.stoppedByPause])
+    }
+
     // MARK: Where a choice reaches
 
     static let serviceKey = try! ServiceKey("example-files")

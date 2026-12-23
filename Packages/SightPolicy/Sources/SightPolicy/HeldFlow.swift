@@ -72,8 +72,9 @@ public struct HeldFlow: Sendable, Equatable, Codable {
     }
 
     /// Whether where it goes may be stored. Never for a browser, unless it runs inside an agent's or a bot's session,
-    /// whose activity it then is; and never for another person's program.
-    var keepsPlace: Bool {
+    /// whose activity it then is; and never for another person's program. An entry the person adds for one of those is
+    /// kept all the same, as their rule, and the prompt says so (policy-engine §6).
+    public var keepsPlace: Bool {
         guard !isOtherAccount else { return false }
         if case .session = key.actor {
             return true

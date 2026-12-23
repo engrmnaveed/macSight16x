@@ -4,19 +4,21 @@ import Foundation
 @testable import SightExplain
 import Testing
 
-/// Where each sentence of the reasons, the signals and the detail comes from, held against the documents it says it
-/// comes from: the copy guide, policy-engine §4's "Sentence shown" column, or neither (a proposal), and against the
-/// list in `docs/engineering/views.md` §12.9 that says so. Changing a sentence in §4, or in the guide, or adding a
-/// sentence that no list names, fails here.
+/// Where each sentence of the reasons, the signals, the detail and the hold prompt comes from, held against the
+/// documents it says it comes from: the copy guide, policy-engine §4's "Sentence shown" column, the screen spec's C1,
+/// or none (a proposal), and against the lists in `docs/engineering/views.md` §12.9 and §12.11 that say so. Changing a
+/// sentence in one of them, or adding a sentence that no list names, fails here.
 ///
-/// Each key of the words of this ticket is in exactly one list: `guide` for a sentence the guide has, `§4` for one
-/// policy-engine §4 has that the guide does not, `proposal` for every other. A guide sentence is a whole string the
-/// guide quotes or holds in a table cell, or one of its sentences; a §4 sentence is a whole cell of §4's column, with
-/// its `{amount}` and `{n}` standing for the values. A proposal is a whole string of neither.
+/// Each key of these words is in exactly one list: `guide` for a sentence the guide has, `§4` for one policy-engine §4
+/// has that the guide does not, `C1` for one of the hold prompt's that only C1 has, `proposal` for every other. A
+/// guide sentence is a whole string the guide quotes, holds in a table cell or lists between middle dots, or one of
+/// its sentences; a §4 sentence is a whole cell of §4's column, with its `{amount}` and `{n}` standing for the values;
+/// a C1 sentence is a whole string C1 quotes. A proposal is a whole string of none.
 struct SentenceSourcesTests {
     enum Source: String, CaseIterable {
         case guide
         case policy = "§4"
+        case frame = "C1"
         case proposal
     }
 
@@ -34,7 +36,7 @@ struct SentenceSourcesTests {
         }
     }
 
-    /// Every key of this ticket's words by its name, with the key itself.
+    /// Every key of these words by its name, with the key itself.
     static var keys: [(id: String, key: any WordsKey)] {
         var all: [(id: String, key: any WordsKey)] = []
         all += ReasonKey.allCases.map { (id: "ReasonKey.\($0)", key: $0 as any WordsKey) }
@@ -43,7 +45,7 @@ struct SentenceSourcesTests {
         all += NounKey.allCases.map { (id: "NounKey.\($0)", key: $0 as any WordsKey) }
         all += StrengthKey.allCases.map { (id: "StrengthKey.\($0)", key: $0 as any WordsKey) }
         all.append((id: "AnswerKey.outsideScope", key: AnswerKey.outsideScope))
-        return all
+        return all + holdKeys
     }
 
     /// The sources, by key. A sentence the guide has is in the guide's list even where §4 has it too.
@@ -64,7 +66,7 @@ struct SentenceSourcesTests {
         Row("SignalKey.unusualPort", .policy, ["{port}"]),
         Row("SignalKey.manyDevices", .policy, ["{n}"]),
         Row("SignalKey.away", .policy),
-    ]
+    ] + holdRows
 
     /// The source of a key: listed above, or a proposal.
     static func source(of id: String) -> Source {
@@ -73,7 +75,8 @@ struct SentenceSourcesTests {
 
     // MARK: Reading the documents
 
-    /// The guide's sentences: what it quotes, what its tables hold in a cell, and each sentence of those.
+    /// The guide's sentences: what it quotes, what its tables hold in a cell and what two of its lines list
+    /// (`guideLists`), and each sentence of those.
     static func guideSentences() throws -> Set<String> {
         let text = try #require(String(validating: Repository.bytes("docs/design/copy-guide.md"), as: UTF8.self))
         var whole: [String] = text.matches(of: /"([^"\n]+)"/).map { String($0.output.1) }
@@ -81,6 +84,7 @@ struct SentenceSourcesTests {
             let cells = line.split(separator: "|", omittingEmptySubsequences: true)
             whole += cells.map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "`", with: "") }
         }
+        whole += try guideLists()
         var all = Set(whole)
         for string in whole {
             for sentence in sentences(of: string) {
@@ -129,7 +133,8 @@ struct SentenceSourcesTests {
         let source: String
     }
 
-    /// The rows of the table in `views.md` §12.9: a key, its words with `{…}` where a value goes, and its source.
+    /// The rows of the tables in `views.md` §12.9 and §12.11: a key, its words with `{…}` where a value goes, and its
+    /// source.
     static func documentedRows() throws -> [DocumentedRow] {
         let text = try #require(String(validating: Repository.bytes("docs/engineering/views.md"), as: UTF8.self))
         let lines = text.components(separatedBy: "\n")
@@ -238,14 +243,26 @@ struct SentenceSourcesTests {
         }
     }
 
-    /// A proposal is a whole string of neither the guide nor §4: no sentence is said to be new that one of them has.
-    @Test func `a proposal is a whole string of neither the guide nor section 4`() throws {
+    @Test func `a sentence of C1 is one it quotes, and the guide does not have it`() throws {
+        let frame = try Self.frameSentences()
+        let guide = try Self.guideSentences()
+        for row in Self.rows where row.source == .frame {
+            let key = try #require(Self.keys.first { $0.id == row.id }?.key)
+            let words = Self.instantiated(key, row.documentArguments)
+            #expect(frame.contains(words), "\(row.id): \(words)")
+            #expect(!guide.contains(words), "\(row.id) is the guide's: \(words)")
+        }
+    }
+
+    /// A proposal is a whole string of no document: no sentence is said to be new that one of them has.
+    @Test func `a proposal is a whole string of neither the guide, section 4 nor C1`() throws {
         let guide = try Self.guideSentences()
         let policy = try Self.policySentences()
+        let frame = try Self.frameSentences()
         var checked = 0
         for (id, key) in Self.keys where Self.source(of: id) == .proposal {
             let template = Self.template(key)
-            for string in guide.union(policy) {
+            for string in guide.union(policy).union(frame) {
                 #expect(!Self.matches(template, string), "\(id) is a whole string of a document: \(string)")
             }
             checked += 1
