@@ -595,7 +595,9 @@ So the figures to plan with, for the whole pipeline at its worst, are 24 MB with
 **When, and how much at a time.** Every 15 minutes, and at the first call after a start. One step reads up to 2,000 changed connections, makes the minutes and hours of the first four hours it meets among them, and is one transaction together with the revision it reached. A call makes ten steps at the most, with the pipeline's batches in between, and the next call goes on from there.
 - Four hours, because a step costs what the hours it makes again hold, and not what changed in them.
 - What ends together ends in no order, as when a provider stops, so the changes of one hour lie all through the others. A call therefore remembers the minutes its steps have made, and passes over a change that is already in one. Without that, a step would stop at the first change of a fifth hour, a few changes on: 2,000 ends over twelve hours took 393 steps, and take three. The saved revision stays before the first change that is left, so nothing rests on what a call remembers.
-- A quit or a crash costs the step it met, which leaves nothing. The next start goes on from the last whole one.
+- Each call forgets. So ends in no order that are spread over more than 40 hours, which is more than ten steps make again, take many calls: 1,000 of them took 13 to 23, and 8,000 took 92 to 176, a call a minute. What is read stays right meanwhile. It takes a Mac that ran for days with very many old connections, and a provider that stops.
+- A step uses at most 0.15 seconds of processor time. By the clock it takes longer by as much as the Mac is busy (below).
+- A quit or a crash costs the step it met, which leaves nothing: at most those 0.15 seconds of work. The next start goes on from the last whole one.
 - A step that fails, as on a full disk, leaves nothing. The call says so, and the calls of the next ten minutes do nothing.
 - A call that comes while another is at work does nothing. When store time was set back, the work is due at once.
 
@@ -620,7 +622,7 @@ So the figures to plan with, for the whole pipeline at its worst, are 24 MB with
 | CPU time in the day | 13.0 s | 15.9 and 16.1 s |
 | The database afterwards | 28.5 MB | 36.2 MB |
 
-The longest call took 0.17 seconds. That is for this day's even pace, at which a step only ever touches the latest hours. A step costs more when much changes that was first seen over a whole busy day: with 70,000 connections over twelve hours, 2,000 of which then end at once, each of the three steps uses 0.09 to 0.10 seconds of processor time. How long it holds the writer depends on what else the Mac does: 0.10 to 0.28 seconds in one run, and up to 0.47 in one with the Mac under a much heavier load. With twelve hours to a step it was one step of 0.5 to 1.2 seconds.
+The longest call took 0.17 seconds. That is for this day's even pace, at which a step only ever touches the latest hours. A step costs more when much changes that was first seen over a whole busy day: with 70,000 connections over twelve hours, 2,000 of which then end at once, each of the three steps used 0.09 to 0.10 seconds of processor time, in every run. How long that holds the writer depends on what else the Mac does. By the clock it was 0.10 to 0.28 seconds in one run, up to 0.47 in one under a much heavier load, and 0.18 to 0.89 in others on the same loaded Mac. So the bound is stated in processor time, which does not show a wait for the disk. With twelve hours to a step it was one step of 0.5 to 1.2 seconds by the clock.
 
 An hour of minutes (4,166 entries) reads in 10 to 27 ms, a whole day of them in 0.3 to 0.6 seconds, a day of hours in 10 to 36 ms, and what a day lacks in 3 ms. The reads were made with a quarter of an hour still to be counted.
 
