@@ -67,8 +67,9 @@ struct LedgerKeeperRowTests {
         #expect(try times(moved).contains("New today, 18:26") && !times(moved).contains("New today, 09:26"))
     }
 
-    /// Sets the time zone this process takes for the Mac's, which a formatter that follows it reads from then on.
-    private static func move(to zone: String) {
+    /// Sets the time zone this process takes for the Mac's, which a formatter that follows it reads from then on. For a
+    /// process of its own alone.
+    static func move(to zone: String) {
         setenv("TZ", zone, 1)
         NSTimeZone.resetSystemTimeZone()
     }

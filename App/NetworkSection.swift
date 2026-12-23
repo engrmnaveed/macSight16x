@@ -26,8 +26,8 @@ final class NetworkSectionController {
     /// Makes the controller with the way to make a feed.
     init(makeFeed: @escaping @MainActor () -> NetworkFeed) {
         self.makeFeed = makeFeed
-        // The system posts it at midnight, on waking after one, and when the clock or the time zone is set to
-        // another day.
+        // The system posts it when the calendar day changes, and on waking after a midnight. Whether it does when the
+        // clock or the time zone is set to another day is to be verified. The feed's next read finds out either way.
         midnight = NotificationCenter.default.addObserver(
             forName: .NSCalendarDayChanged, object: nil, queue: .main
         ) { [weak self] _ in

@@ -31,7 +31,8 @@ import SightUI
 ///
 /// **When the day begins again** (`dayBeganAgain()`), at an erase and at midnight, the page and the ledger go at once,
 /// whether the list can be seen or not, and nothing asked for before then is ever shown. A read finds out by itself
-/// that the day has turned since the last one, so a list that comes into sight the next morning begins with no page.
+/// that the date is another than at the last one, so a list that comes into sight the next morning, or in a time zone
+/// where it is another date, begins with no page.
 ///
 /// The section reads at 1× alone, so the feed has no depth.
 @MainActor
@@ -65,8 +66,9 @@ public final class NetworkFeed {
 
     /// How many times the day has begun again: which of the keeper's days is asked for.
     @ObservationIgnored private var day = 0
-    /// The moment the day was last read at, or `nil` while it was not.
-    @ObservationIgnored private var lastRead: Date?
+    /// The date the day was last read on, as the calendar had it then, or `nil` while it was not read. It is not the
+    /// moment, whose date changes when the Mac goes to another time zone.
+    @ObservationIgnored private var dateRead: DateComponents?
     /// The keeper being told that the day began again. Tests wait for it.
     @ObservationIgnored private(set) var beginning: Task<Void, Never>?
 
@@ -259,26 +261,26 @@ private extension NetworkFeed {
         drop()
         remaking?.cancel()
         hasGivenUp = false
-        lastRead = nil
+        dateRead = nil
         day += 1
         let day = day
         beginning = Task { await keeper.begin(day) }
         publish(nil)
     }
 
-    /// Whether a moment is of another day than the one last read.
-    func isAnotherDay(_ moment: Date) -> Bool {
-        guard let calendar, let lastRead else { return false }
-        return !calendar.isDate(lastRead, inSameDayAs: moment)
+    /// The date of a moment where the Mac is now, whole, so that the same day of another month is another date.
+    func date(of moment: Date) -> DateComponents? {
+        calendar?.dateComponents([.era, .year, .month, .day], from: moment)
     }
 
     func read() {
         guard let keeper, !isClosed else { return }
         let moment = now()
-        if isAnotherDay(moment) {
+        let date = date(of: moment)
+        if let dateRead, dateRead != date {
             beginAgain()
         }
-        lastRead = moment
+        dateRead = date
         drop()
         let request = latest
         let (connectivity, isOpen, day, waitForLimit) = (connectivity, isOpen, day, waitForLimit)
