@@ -13,15 +13,11 @@ import Testing
 ///     SIGHT_MEASURE=policy swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightPolicy --filter EvaluatorCostTests
 ///
-/// The results are printed; the figures in docs/engineering/policy-engine.md §8.6 come from this test.
+/// The results are printed and compared with nothing, since a busy Mac takes longer: the figures in
+/// docs/engineering/policy-engine.md §8.6 come from this test. What every run holds a decision to is how much of the
+/// table it looks at (`EvaluatorVisitTests`).
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "policy"))
 struct EvaluatorCostTests {
-    /// A guard against slowdowns, in microseconds, not a target met: the test fails if the 99th percentile of the least
-    /// times (`Times.least`) on the stated large policy passes it. That figure lies close under it, and by every single
-    /// decision the 99th percentile is above it, so on a busy Mac a run may fail by chance: repeat it alone before
-    /// looking for a cause. No ordinary build can fail by it, since the suite runs only when a measure is asked for.
-    static let slowdownBound = 20.0
-
     struct Asked {
         let flow: FlowKey
         let facts: SignalFacts
@@ -151,12 +147,10 @@ struct EvaluatorCostTests {
             return session.chain.sessions.count == 4
         }
         Self.report("  in five sessions", Self.times(evaluator, nested, now))
-        #expect(times.least[times.least.count * 99 / 100] <= Self.slowdownBound)
     }
 
-    /// Tables with one long part each, for a flow inside no other session and with its address known. They have no
-    /// bound to pass, and they are not the longest walks there are: those found so far are in
-    /// `deciding a flow under policies near the caps`.
+    /// Tables with one long part each, for a flow inside no other session and with its address known. They are not the
+    /// longest walks there are: those found so far are in `deciding a flow under policies near the caps`.
     @Test func `deciding a flow on tables with one long part`() throws {
         let session = DecisionCase.session()
         let elsewhere = Asked(

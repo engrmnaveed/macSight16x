@@ -7,7 +7,7 @@ import SightNet
 import Testing
 
 /// What deciding a flow costs near the caps of the table and of the flow itself. They are the longest walks found so
-/// far; nothing shows that there is none longer. They have no bound to pass.
+/// far; nothing shows that there is none longer.
 extension EvaluatorCostTests {
     /// A policy near the caps, and where the flow goes that it takes longest over.
     struct NearCap {

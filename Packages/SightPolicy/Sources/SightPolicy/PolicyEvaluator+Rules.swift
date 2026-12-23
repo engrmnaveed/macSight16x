@@ -94,7 +94,7 @@ extension PolicyEvaluator {
     }
 
     /// Rules that name a member in one way, in the order they are applied in.
-    private struct RuleGroup {
+    struct RuleGroup {
         let places: [UInt32]
 
         /// Whether they name the member's own session.
@@ -106,7 +106,7 @@ extension PolicyEvaluator {
 
     /// The rules that name a member: its session's, its agent's in its project, then its actor's. That is the table's
     /// own order, since a rule's subject comes first in it, and those for everyone come after them all.
-    private func rules(naming member: FlowMember) -> [RuleGroup] {
+    func rules(naming member: FlowMember) -> [RuleGroup] {
         guard let place = member.place else { return [] }
         var groups: [RuleGroup] = []
         if let session = member.session {
@@ -147,6 +147,16 @@ extension PolicyEvaluator {
 
 // MARK: Grants
 
+extension PolicyEvaluator {
+    /// Where the table's grants for a subject stand. The others are never looked at.
+    func grants(of subject: TableGrant.Subject) -> Range<Int> {
+        let start = subject.order
+        let first = TableSearch.first(in: 0 ..< table.grants.count) { table.grants[$0].order < start }
+        let end = TableSearch.first(in: first ..< table.grants.count) { table.grants[$0].subject == subject }
+        return first ..< end
+    }
+}
+
 private extension PolicyEvaluator {
     /// The first live grant that covers the flow: one for the session before one for its actor, and the table's before
     /// one that waits to reach it. macOS on doubtful ground gets none, since a grant only loosens.
@@ -171,15 +181,11 @@ private extension PolicyEvaluator {
 
     /// The first live grant of the table for a subject that covers the flow.
     func grant(for subject: TableGrant.Subject, _ question: Question) -> GrantID? {
-        let start = subject.order
         let now = question.moment.time
-        var place = TableSearch.first(in: 0 ..< table.grants.count) { table.grants[$0].order < start }
-        while place < table.grants.count, table.grants[place].subject == subject {
-            let grant = table.grants[place]
-            if grant.issued <= now, now < grant.expires, covers(grant, question.keys) {
-                return GrantID(rawValue: grant.id)
-            }
-            place += 1
+        for grant in table.grants[grants(of: subject)]
+            where grant.issued <= now && now < grant.expires && covers(grant, question.keys)
+        {
+            return GrantID(rawValue: grant.id)
         }
         return nil
     }
