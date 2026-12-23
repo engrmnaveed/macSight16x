@@ -141,12 +141,22 @@ struct SessionEngineLeavingTests {
         #expect(engine.session(root)?.end?.lastSeen == later)
     }
 
-    /// The agent exits at one lost moment, and its shell runs the agent at the next. The session ended at the first,
-    /// and the shell's run is a session of its own. A resync shows both at once, so the shell counts as holding the
-    /// session open, and the end is when the shell leaves, inside the gap or long after it (actors-and-agents §4, "A
-    /// resync"). One lost moment cannot do it: what leaves and what joins at one moment is one session.
-    @Test(arguments: [true, false])
-    func `after two lost moments an end can be exact and wrong`(shellLeavesInsideTheGap: Bool) throws {
+    /// The shortest streams of two lost moments after which an end is exact and wrong. The agent exits at the first,
+    /// and a shell it started runs the agent: at the second, so that the session had ended and the shell's run is a
+    /// session of its own, or at the first, so that it held the session open.
+    enum LostMoments: CaseIterable {
+        /// The resync shows the shell as if it had held the session open, until it left inside the gap: too late.
+        case theShellHeldNothingAndLeftInside
+        /// The same, until it leaves long after the gap: too late.
+        case theShellHeldNothingAndLeavesAfterwards
+        /// It runs a shell again at the second. The resync shows it as it was before the gap: too early.
+        case theShellHeldItAndStoppedInside
+    }
+
+    /// One whole lost moment cannot do it: what leaves and what joins at one moment is one session
+    /// (actors-and-agents §4, "A resync").
+    @Test(arguments: LostMoments.allCases)
+    func `after two lost moments an end can be exact and wrong`(lost: LostMoments) throws {
         var world = EngineWorld()
         var live = Engine.fixture()
         var applied = 0
@@ -155,28 +165,39 @@ struct SessionEngineLeavingTests {
         live.run(world, from: &applied)
         var given = live
         let from = world.time
+
         world.tick()
         world.exit(root)
-        live.run(world, from: &applied)
-        let ended = world.time
-        world.tick()
-        world.exec(shell, .agent)
-        if shellLeavesInsideTheGap {
-            world.exit(shell)
+        if lost == .theShellHeldItAndStoppedInside {
+            world.exec(shell, .agent)
         }
         live.run(world, from: &applied)
+        var ended = world.time
+        world.tick()
+        switch lost {
+        case .theShellHeldNothingAndLeftInside:
+            world.exec(shell, .agent)
+            world.exit(shell)
+        case .theShellHeldNothingAndLeavesAfterwards:
+            world.exec(shell, .agent)
+        case .theShellHeldItAndStoppedInside:
+            world.exec(shell, .shell)
+            ended = world.time
+        }
+        live.run(world, from: &applied)
+
         let shown = try #require(world.records[shell])
         try SessionEngineResyncTests.resync(&given, &world, since: from, restating: [
-            .exited(#require(world.records[root])), shellLeavesInsideTheGap ? .exited(shown) : .appeared(shown),
+            .exited(#require(world.records[root])), shown.exit == nil ? .appeared(shown) : .exited(shown),
         ])
-        if !shellLeavesInsideTheGap {
+        if lost == .theShellHeldNothingAndLeavesAfterwards {
             world.tick()
             world.exit(shell)
             given.run(world, from: &applied)
         }
         #expect(live.session(root)?.end == AgentSession.End(lastSeen: ended, foundGone: ended, isExact: true))
         let end = try #require(given.session(root)?.end)
-        withKnownIssue("Nothing yet marks a process that came to hold a session open inside a gap.") {
+        withKnownIssue("Nothing yet marks a process that may have held a session open inside a gap only.") {
             #expect(!end.isExact && end.lastSeen <= ended && ended <= end.foundGone)
         }
     }
