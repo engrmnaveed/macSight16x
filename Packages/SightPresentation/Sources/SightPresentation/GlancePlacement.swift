@@ -66,6 +66,37 @@ public enum GlancePlacement {
         return CGRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
     }
 
+    /// Glance's frame while the hold prompt is up: beside the prompt, its top edge where it is. The two hang from the
+    /// same item, and the prompt never moves, since a click may be on its way to it (views.md §12.14).
+    ///
+    /// The left side comes first, then the right one, whichever has the room. On a display with room on neither Glance
+    /// takes the side with more, inside the visible frame, and what they share is the prompt's: it is a level higher.
+    ///
+    /// - Parameters:
+    ///   - prompt: The prompt's window, or `nil` while none is up.
+    ///   - glance: Where Glance is, or would open.
+    ///   - screens: The displays.
+    public static func beside(_ prompt: CGRect?, _ glance: CGRect, screens: [GlanceScreen]) -> CGRect {
+        let gap = gapBelowItem
+        guard let prompt,
+              let screen = screens.first(where: { $0.frame.contains(CGPoint(x: glance.midX, y: glance.midY)) }),
+              screen.frame.intersects(prompt),
+              glance.minX < prompt.maxX + gap, glance.maxX > prompt.minX - gap
+        else { return glance }
+        let visible = screen.visibleFrame
+        var frame = glance
+        if prompt.minX - gap - glance.width >= visible.minX {
+            frame.origin.x = prompt.minX - gap - glance.width
+        } else if prompt.maxX + gap + glance.width <= visible.maxX {
+            frame.origin.x = prompt.maxX + gap
+        } else if prompt.minX - visible.minX > visible.maxX - prompt.maxX {
+            frame.origin.x = visible.minX
+        } else {
+            frame.origin.x = visible.maxX - glance.width
+        }
+        return frame
+    }
+
     /// What Glance hangs from, and the display it is on: the item, or the click when it was on another display.
     private static func anchor(
         item: CGRect,

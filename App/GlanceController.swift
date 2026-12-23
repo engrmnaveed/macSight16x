@@ -22,6 +22,8 @@ final class GlanceController {
     /// The panel and what hosts Glance in it, made at the first opening and kept.
     private var shown: (panel: GlancePanel, hosting: NSHostingController<GlanceRootView>)?
     private var observers: [any NSObjectProtocol] = []
+    /// Where the hold prompt stands while one is up.
+    private var holdPrompt: CGRect?
 
     /// What Glance's "Open 16x Sight" and a dropdown's "Open System" do once Glance has closed: the main window hooks
     /// in here (`MainWindowController`), and is told where to open. The footers and their buttons are shown only with
@@ -55,6 +57,18 @@ final class GlanceController {
     func meterVisibilityChanged(_ visibility: MeterVisibility) {
         if !visibility.canBeSeen {
             handle(.meterHidden)
+        }
+    }
+
+    /// Takes where the hold prompt stands, or `nil` once it has gone. An open Glance gives way to it at once, and stays
+    /// where it then is until it closes: it is what the person is reading.
+    func holdPromptStands(at frame: CGRect?) {
+        holdPrompt = frame
+        guard toggle.isOpen, let panel = shown?.panel, panel.isVisible else { return }
+        panel.stands(underPrompt: frame != nil)
+        let beside = GlancePlacement.beside(frame, panel.frame, screens: NSScreen.screens.map(GlanceScreen.init))
+        if beside != panel.frame {
+            panel.setFrame(beside, display: true)
         }
     }
 
@@ -93,12 +107,14 @@ final class GlanceController {
         let (panel, hosting) = shown ?? makePanel()
         shown = (panel, hosting)
         guard let item = statusItem.buttonFrameOnScreen else { return }
-        let screens = NSScreen.screens.map { GlanceScreen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
+        let screens = NSScreen.screens.map(GlanceScreen.init)
         let room = GlancePlacement.room(item: item, click: click, screens: screens)
         hosting.rootView.heightLimit = min(GlanceWindow.maximumHeight, room ?? .infinity)
         hosting.rootView.opening += 1
         let size = CGSize(width: GlanceWindow.width, height: Self.contentHeight(in: hosting))
-        panel.setFrame(GlancePlacement.frame(size: size, item: item, click: click, screens: screens), display: true)
+        let own = GlancePlacement.frame(size: size, item: item, click: click, screens: screens)
+        panel.stands(underPrompt: holdPrompt != nil)
+        panel.setFrame(GlancePlacement.beside(holdPrompt, own, screens: screens), display: true)
         // Key without activating the app: the person's app stays in front.
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(hosting.view)

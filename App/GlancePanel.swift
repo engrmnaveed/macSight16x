@@ -52,6 +52,12 @@ final class GlancePanel: NSPanel {
         setAccessibilityLabel(GlanceWindow.accessibilityLabel)
     }
 
+    /// Puts Glance under the hold prompt or back over everything but it: whatever the two share on a small display is
+    /// the prompt's (views.md §12.14).
+    func stands(underPrompt isUnder: Bool) {
+        level = isUnder ? NSWindow.Level(rawValue: HoldPromptWindow.promptLevel.rawValue - 1) : .popUpMenu
+    }
+
     override var canBecomeKey: Bool {
         true
     }
