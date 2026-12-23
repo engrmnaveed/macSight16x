@@ -73,7 +73,9 @@ struct SecureDeleteMeasurementTests {
     @Test(.timeLimit(.minutes(30))) func `what a scrub leaves, and what a compaction does`() async throws {
         for setting in ["FAST", "ON"] {
             for count in [6000, 100_000] {
-                let fixture = try await FlowStoreFixture.make(rebuild: { _ in false })
+                let fixture = try await FlowStoreFixture.make(rebuild: { _ in
+                    throw DatabaseError(resultCode: .SQLITE_BUSY)
+                })
                 try await Self.set(setting, fixture.flows.pool)
                 for batch in try LongDay(fixture).batches(count) {
                     try await fixture.store.write(batch)
@@ -81,11 +83,11 @@ struct SecureDeleteMeasurementTests {
                 let clock = ContinuousClock()
                 let scrub = try await clock.measure {
                     try await fixture.store.scrubFarEnds(of: [Made.appKey("/Applications/Browser.app")])
-                    await fixture.store.emptyLog()
+                    await fixture.flows.database.emptyLog()
                 }
                 let left = try LongDay.copies(in: fixture)
-                let compaction = try await clock.measure {
-                    _ = try await fixture.flows.pool.barrierWriteWithoutTransaction(SightDatabase.rebuild)
+                let compaction = await clock.measure {
+                    #expect(await fixture.flows.database.compact(by: SightDatabase.rebuild) == .done)
                 }
                 let after = try LongDay.copies(in: fixture)
                 StoreMeasurementTests.report(
@@ -134,9 +136,10 @@ struct SecureDeleteMeasurementTests {
             let time = try await ContinuousClock().measure {
                 _ = try await pool.barrierWriteWithoutTransaction { connection in
                     if place == "file" {
-                        return try SightDatabase.rebuild(connection)
+                        try SightDatabase.rebuild(connection)
+                    } else {
+                        try connection.execute(sql: StoreSQL.vacuum)
                     }
-                    try connection.execute(sql: StoreSQL.vacuum)
                     return try SightDatabase.truncateWAL(connection)
                 }
             }

@@ -24,6 +24,10 @@ public final class SightDatabase: Sendable {
     /// What came of the compaction that was owed when the database was opened, if one was (`compactAtStart(_:by:)`).
     let compactionAtStart: FlowCompaction
 
+    /// The compaction that is owed, as the mark in the file has it, whichever store owes it. It is changed inside a
+    /// write transaction, or while the writer is held.
+    let debt: Mutex<CompactionDebt>
+
     private let closed = Mutex(false)
 
     /// Whether `close()` has been called.
@@ -35,11 +39,17 @@ public final class SightDatabase: Sendable {
         self.url = url
         self.pool = pool
         self.compactionAtStart = compactionAtStart
+        let reason: CompactionReason? = switch compactionAtStart {
+        case .notOwed, .done: nil
+        case .owed: .aged
+        case .failed: .cleared
+        }
+        debt = Mutex(CompactionDebt(reason))
     }
 
     /// Opens the database at a file URL, creating the file and its folder if needed, and brings its schema up to date.
     /// If its files must still be rebuilt without something that was cleared, or cleaned of an answer that is gone,
-    /// that is done here, before anything is read or written (store.md §15.8, §16).
+    /// that is done here, before anything is read or written (store.md §15.8, §16). What only went by its age waits.
     ///
     /// It reads the whole file once to check it, so it always runs away from the caller's actor, never on the main
     /// one.

@@ -22,11 +22,9 @@ public extension FlowStore {
             try await database.writeUnchecked { [self] connection in
                 try connection.execute(sql: StoreSQL.eraseFlows)
                 try connection.execute(sql: StoreSQL.eraseMarks, arguments: ["time": time.stored])
-                try SightDatabase.oweCompaction(connection)
-                memory.withLock { memory in
-                    memory.history = ContactHistory()
-                    memory.owesCompaction = true
-                }
+                try SightDatabase.oweCompaction(connection, for: .cleared)
+                database.debt.withLock { $0.owe(.cleared) }
+                memory.withLock { $0.history = ContactHistory() }
             }
         } catch {
             throw Self.sinkError(error, "erase the connection history")

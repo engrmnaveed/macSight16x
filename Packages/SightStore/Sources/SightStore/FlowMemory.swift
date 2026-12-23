@@ -12,10 +12,6 @@ struct FlowMemory {
     /// How old the contact history is.
     var history = ContactHistory()
 
-    /// Whether the files must be rebuilt because they may hold a copy of a far end that was cleared (store.md §15.8):
-    /// what the database's own mark says, which outlives this one. Only a compaction that ran takes it back.
-    var owesCompaction = false
-
     /// Refuses any write before the browsers are known.
     func checkBrowsersNamed() throws(FlowRefusal) {
         guard browsers != nil else { throw .browsersNotNamed }
@@ -24,8 +20,5 @@ struct FlowMemory {
     /// Takes in what a batch that is about to be committed leaves.
     mutating func take(_ writer: FlowWriter) {
         history = writer.memory.history
-        if writer.hasCleared {
-            owesCompaction = true
-        }
     }
 }

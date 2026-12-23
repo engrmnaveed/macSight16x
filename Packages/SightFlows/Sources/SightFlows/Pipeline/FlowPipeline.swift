@@ -80,7 +80,8 @@ public actor FlowPipeline {
     }
 
     /// Stops for good, as when Sight quits: hands over what is held, writes what waits, and rebuilds the store's files
-    /// if that is owed. What a failing store does not take is lost, and the next start's gap says so.
+    /// if that is owed for something cleared. What a failing store does not take is lost, and the next start's gap says
+    /// so.
     ///
     /// It runs to its end though the caller is cancelled, since a cancelled write stores nothing. It waits for the
     /// store and for each provider and session seam to come back from what they were asked: one that never does hangs
@@ -134,6 +135,8 @@ public actor FlowPipeline {
 
     /// The work of `stop()`.
     private func writeAndClose() async -> FlowCompaction {
+        // First of all: a write under way may be waiting for what this ends.
+        await sink.prepareToQuit()
         await close()
         defer { reopen() }
         guard !isStopped else { return await sink.compaction }

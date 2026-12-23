@@ -33,7 +33,7 @@ struct FlowStoreFixture: Sendable {
     /// how the files are rebuilt.
     static func make(
         clock: any Clock<Duration> = ContinuousClock(),
-        rebuild: @escaping @Sendable (Database) throws -> Bool = SightDatabase.rebuild
+        rebuild: @escaping SightDatabase.Rebuild = SightDatabase.rebuild
     ) async throws -> FlowStoreFixture {
         let flows = try await FlowsDatabase.make(withGraph: false)
         let store = FlowStore(database: flows.database, clock: clock, rebuild: rebuild)

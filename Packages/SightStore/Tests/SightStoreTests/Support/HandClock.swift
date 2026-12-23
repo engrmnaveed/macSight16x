@@ -33,7 +33,7 @@ final class HandClock: Clock {
 
     private let state = Mutex(State())
 
-    let minimumResolution = Duration.zero
+    let minimumResolution: Swift.Duration = .zero
 
     var now: Instant {
         state.withLock(\.now)

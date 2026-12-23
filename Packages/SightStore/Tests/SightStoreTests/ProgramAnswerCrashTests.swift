@@ -18,7 +18,7 @@ struct ProgramAnswerCrashTests {
     private typealias Answers = [ProgramSignature: PersonsAnswer]
 
     /// A store of 200 answers, and what empties its log.
-    private static func answered() async throws -> (fixture: AnswerFixture, emptyings: Rebuilds) {
+    private static func answered() async throws -> (fixture: AnswerFixture, emptyings: Rebuilds<Bool>) {
         let emptyings = Rebuilds(by: SightDatabase.truncateWAL)
         let fixture = try await AnswerFixture.make(emptyLog: emptyings.run)
         try await fixture.fill(0 ..< 200, .app)
@@ -61,7 +61,7 @@ struct ProgramAnswerCrashTests {
     /// that only what the change took away has, stands nowhere in its files once it was opened.
     private static func cutEverywhere(
         _ fixture: AnswerFixture,
-        _ emptyings: Rebuilds,
+        _ emptyings: Rebuilds<Bool>,
         gone: String,
         _ change: (ProgramAnswerStore) async throws -> Void
     ) async throws -> Seen {

@@ -48,7 +48,7 @@ struct FlowStoreRestartTests {
     }
 
     private static func isMarked(_ database: SightDatabase) async throws -> Bool {
-        try await database.pool.read(SightDatabase.owesCompaction)
+        try await database.pool.read(SightDatabase.owedCompaction) != nil
     }
 
     @Test func `after a crash the next start leaves no byte of where a browser revealed late went`() async throws {
