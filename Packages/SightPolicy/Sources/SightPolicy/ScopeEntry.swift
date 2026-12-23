@@ -99,7 +99,8 @@ public struct ScopeEntry: Sendable, Hashable, Codable {
     /// What a match of the entry with the destination rests on, or `nil` if they do not match for an entry of this
     /// effect: the weaker of what the port and direction admit it on and the strongest basis of any of its
     /// patterns. An entry that loosens matches only on what is confirmed. It expands the target first, which may
-    /// allocate; each comparison after that does not.
+    /// allocate; each comparison after that does not. For a category or a service it takes every pattern alike, also
+    /// where another service's lies beneath (`TargetExpansion`).
     public func match(
         _ destination: FlowDestination,
         effect: EntryEffect,

@@ -206,10 +206,34 @@ struct PolicyReading {
         return Answer(verdict: outside, source: .nothing).atLeast(floor)
     }
 
-    /// What a match of an entry rests on, as the compiled table has it. While the suffix list is not known, a name that
-    /// is only under a domain matches an entry that tightens unconfirmed, and one that loosens not at all (§8.2). An
-    /// entry that would let a whole public suffix through is in no table (§8.3).
+    /// What a match of an entry rests on, as the evaluator reads the compiled table. An entry on a category or a
+    /// service covers what lies beneath another's domain or block only to tighten, and unconfirmed (§8.2).
     private func match(
+        _ entry: ScopeEntry,
+        _ destination: FlowDestination,
+        verdict: Verdict,
+        agent: AgentKey?
+    ) -> MatchBasis? {
+        let basis = listed(entry, destination, verdict: verdict, agent: agent)
+        guard basis == .confirmed, !isOwn(entry.target, destination) else { return basis }
+        return verdict == .pass ? nil : .unconfirmed
+    }
+
+    /// Whether a destination that a category or a service matches is its own. Any other target is what the person
+    /// named, whatever lies beneath it.
+    private func isOwn(_ target: ScopeEntry.Target, _ destination: FlowDestination) -> Bool {
+        lazy var owners = context.compiler.classes.owners(of: destination, namesOnly: context.namesOnly != nil)
+        return switch target {
+        case let .category(key): owners.contains { $0.category == key }
+        case let .service(key): owners.contains { $0.key == key }
+        default: true
+        }
+    }
+
+    /// What a match of an entry with any domain or block it stands for rests on. While the suffix list is not known, a
+    /// name that is only under a domain matches an entry that tightens unconfirmed, and one that loosens not at all
+    /// (§8.2). An entry that would let a whole public suffix through is in no table (§8.3).
+    private func listed(
         _ entry: ScopeEntry,
         _ destination: FlowDestination,
         verdict: Verdict,

@@ -40,7 +40,8 @@ struct DestinationClassesPropertyTests {
         init?(seed: UInt64) {
             var random = TableRandom(seed: seed)
             let count = 1 + random.below(5)
-            let categories = DestinationCategory.allCases
+            // In one file of three only two categories, so that services of one category nest too.
+            let categories = DestinationCategory.allCases.prefix(seed.isMultiple(of: 3) ? 2 : .max)
             var drawn: [(own: [String], shared: [String])] = Array(repeating: ([], []), count: count)
             func make() -> [KnowledgeService] {
                 (0 ..< count).map {

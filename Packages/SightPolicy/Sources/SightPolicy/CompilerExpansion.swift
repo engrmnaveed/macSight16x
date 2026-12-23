@@ -4,8 +4,9 @@ import SightActorsCore
 import SightCore
 
 /// What the entries that name a group of destinations stand for, read from what the policy is compiled with: the
-/// knowledge base for a category or a service, the registry for an agent's own model provider. It says what the
-/// compiled table says, so a policy can be read without one.
+/// knowledge base for a category or a service, the registry for an agent's own model provider. These are the domains,
+/// hosts and blocks the compiled table holds for them, so a policy can be read without one. Whose a destination is that
+/// several of them cover, `DestinationClasses.owners(of:namesOnly:)` says.
 struct CompilerExpansion: TargetExpansion {
     private var categories: [CategoryKey: [DestinationPattern]] = [:]
     private var services: [ServiceKey: [DestinationPattern]] = [:]

@@ -55,6 +55,38 @@ struct ReviewReadingTests {
         #expect(bench.offers == [ReviewAction.allCases])
     }
 
+    /// Another service's name beneath its domain, and a customer's page on a shared one, pass by nothing in the scope,
+    /// so the person can still let them through; and it is that service, and that page, which are then added.
+    @Test func `a service in May reach covers no name beneath its domain that is another's`() throws {
+        var bench = Self.bench(SuffixListNotKnownTests.service("example-cloud"))
+        bench.compiler = try KnowledgeBaseFixture.compiler(KnowledgeBaseFixture.nesting)
+        for host in ["api.cloud.example", "x.models.cloud.example", "customer.pages.cloud.example"] {
+            try bench.note(host)
+            bench.flows.clock.advance(seconds: 1)
+        }
+        #expect(bench.offers == [[.stop], ReviewAction.allCases, ReviewAction.allCases])
+        try bench.take(.addToScope)
+        let verdicts = try ["y.models.cloud.example", "customer.pages.cloud.example", "other.pages.cloud.example"]
+            .map { try bench.verdict($0) }
+        #expect(verdicts == [.pass, .pass, .note])
+    }
+
+    /// Held at least by the entry on the service, and not decided by it: a Never read later may still stop it.
+    @Test func `an entry that holds a service overrules no Stop at another's name beneath its domain`() throws {
+        var bench = ReviewBench(rules: [
+            ReviewOfferTests.rule(.hold, .everyone, ScopeEntry(SuffixListNotKnownTests.service("example-cloud"))),
+        ])
+        bench.compiler = try KnowledgeBaseFixture.compiler(KnowledgeBaseFixture.nesting)
+        for host in ["api.cloud.example", "x.models.cloud.example"] {
+            try bench.note(host)
+            bench.flows.clock.advance(seconds: 1)
+        }
+        #expect(bench.offers == [
+            [.allowForSession, .allowForOneHour],
+            [.allowForSession, .allowForOneHour, .stop],
+        ])
+    }
+
     // MARK: Several scopes and sessions
 
     /// It is stopped only while it is not known which scope the session is under, which its own scope does not say.

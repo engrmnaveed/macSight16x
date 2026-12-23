@@ -75,9 +75,9 @@ struct SuffixListNotKnownTests {
         }
     }
 
-    /// The verdict for a name bound to the flow, with one entry and then a later step that stops, or one that passes.
-    static func verdict(_ kind: Kind, _ item: Case, laterStops: Bool, suffixes: PublicSuffixList) throws -> Verdict {
-        let entry = ScopeEntry(item.target)
+    /// A policy with one entry and then a later step that stops, or one that passes.
+    static func policy(_ kind: Kind, on target: ScopeEntry.Target, laterStops: Bool) -> Policy {
+        let entry = ScopeEntry(target)
         var scope = CompileCase.scope(1, mayReach: laterStops ? [] : [ScopeEntry(.anywhere)])
         scope.onNew = .stop
         var rules: [Rule] = []
@@ -93,8 +93,13 @@ struct SuffixListNotKnownTests {
                 verdict: kind.verdict
             )]
         }
+        return CompileCase.policy(scopes: [scope], rules: rules)
+    }
+
+    /// The verdict for a name bound to the flow under such a policy.
+    static func verdict(_ kind: Kind, _ item: Case, laterStops: Bool, suffixes: PublicSuffixList) throws -> Verdict {
         let table = try KnowledgeBaseFixture.compiler(KnowledgeBaseFixture.nesting, suffixes: suffixes)
-            .compile(CompileCase.policy(scopes: [scope], rules: rules))
+            .compile(policy(kind, on: item.target, laterStops: laterStops))
         // What the filter would read: the table's bytes, which the decoder checks.
         let decoded = try TableDecoder.decode(TableEncoder.encode(table))
         return TableReference(decoded)

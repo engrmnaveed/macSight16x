@@ -13,9 +13,14 @@ import SightNet
 /// Each entry is read back into a `ScopeEntry` and matched by the model's own matching, as its flags say: an entry
 /// that tightens may match unconfirmed, and with bit 4 a name under the entry's domain, or under a class domain,
 /// matches only unconfirmed (policy-engine §8.2). Categories and services match through every class domain and block
-/// of their services, never through a shared domain.
+/// of their services, never through a shared domain, and only unconfirmed where a longer one is not theirs
+/// (`TableReference+CarveOut.swift`).
 struct TableReference {
     let table: DecisionTable
+
+    /// Whether what lies beneath another's domain or block is carved out of an entry on a category or a service. Off
+    /// only to compare with what a table would mean without that.
+    let carvesOut: Bool
 
     /// One entry as the model states it, with its verdict and what it may match on.
     struct Entry {
@@ -27,8 +32,9 @@ struct TableReference {
     let scopeLists: [[[Entry]]]
     let ruleEntries: [[Entry]]
 
-    init(_ table: DecisionTable) {
+    init(_ table: DecisionTable, carvesOut: Bool = true) {
         self.table = table
+        self.carvesOut = carvesOut
         let lists = TableDecoding.lists(
             scopes: table.scopes,
             rules: table.rules,
@@ -121,8 +127,14 @@ struct TableReference {
 
     // MARK: Matching
 
-    /// What a match of one entry rests on, as its record says it may match.
+    /// What a match of one entry rests on, as its record and the carve-outs say it may match.
     func basis(_ item: Entry, _ destination: FlowDestination) -> MatchBasis? {
+        let basis = uncarvedBasis(item, destination)
+        guard carvesOut, basis == .confirmed, !isOwn(item, destination) else { return basis }
+        return item.verdict == .pass ? nil : .unconfirmed
+    }
+
+    private func uncarvedBasis(_ item: Entry, _ destination: FlowDestination) -> MatchBasis? {
         let effect = EntryEffect(item.verdict)
         guard item.underDomainUnconfirmed else {
             return item.entry.match(
