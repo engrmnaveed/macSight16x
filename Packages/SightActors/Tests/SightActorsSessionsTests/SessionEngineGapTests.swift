@@ -107,6 +107,126 @@ struct SessionEngineGapTests {
         #expect(seen.chain == .none && seen.boundsAreKnown)
     }
 
+    /// How a process that runs the other agent some time after a gap came to be known as that agent.
+    struct KnownLater {
+        var name: String
+        /// What it was seen to run before the gap, if it was reported then.
+        var before: EngineProgram?
+        /// What it was seen to run the moment after the gap.
+        var after: EngineProgram
+        /// It started before the gap all the same: over the provider's limit of records, it was held back.
+        var wasHeldBack = false
+        /// Known by a file that comes another moment later, not by what is read of it then.
+        var needsANewFile = false
+        var countsTheGap: Bool
+    }
+
+    @Test(arguments: [
+        KnownLater(name: "read late", before: .otherAgent.unread, after: .otherAgent.unread, countsTheGap: true),
+        KnownLater(
+            name: "known to a new file", before: .otherAgent, after: .otherAgent, needsANewFile: true,
+            countsTheGap: true
+        ),
+        KnownLater(name: "held back", after: .otherAgent, wasHeldBack: true, countsTheGap: true),
+        // The engine keeps no time of the change, so this one takes the stricter reading.
+        KnownLater(
+            name: "a shell ran it after the gap, read late", before: .shell, after: .otherAgent.unread,
+            countsTheGap: true
+        ),
+        KnownLater(name: "a shell ran it after the gap", before: .shell, after: .otherAgent, countsTheGap: false),
+        KnownLater(name: "started after the gap, read late", after: .otherAgent.unread, countsTheGap: false),
+    ])
+    func `a session found after a gap counts it if its agent may have run inside it`(row: KnownLater) throws {
+        var world = EngineWorld()
+        var engine = Engine.fixture(registry: EngineRegistry.matcher(other: !row.needsANewFile))
+        var applied = 0
+        world.start(600, .shell)
+        let reported = row.before.map { world.start(700, $0) }
+        engine.run(world, from: &applied)
+        let before = world.time
+        let gap = try Self.gap(&engine, &world, 30)
+
+        world.tick()
+        let key = reported ?? world.start(700, row.after)
+        if reported != nil {
+            world.exec(key, row.after, cwd: "/Users/example/dev/storefront")
+        } else if row.wasHeldBack {
+            world.records[key]?.firstSeen = before
+            world.events[world.events.count - 1] = try .appeared(#require(world.records[key]))
+        }
+        engine.run(world, from: &applied)
+
+        world.tick()
+        if row.needsANewFile {
+            engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
+        }
+        world.exec(key, .otherAgent, cwd: "/Users/example")
+        engine.run(world, from: &applied)
+
+        let session = try #require(engine.session(key, EngineRegistry.otherAgent), "\(row.name)")
+        let counted = AgentSession.Gaps(count: 1, latest: gap)
+        #expect(session.gaps == (row.countsTheGap ? counted : AgentSession.Gaps()), "\(row.name)")
+        #expect(session.boundsAreKnown == !row.countsTheGap, "\(row.name)")
+    }
+
+    /// Inside the gap a shell runs one agent, which runs another in its place. Nobody saw the first, so the second's
+    /// session began inside a session the engine never knew of. A resync shows the second, and its signature is read
+    /// then or a moment later: either way the session's bounds are not known.
+    @Test(arguments: [true, false])
+    func `an agent a resync shows may have begun inside another's session, whenever it is read`(readLate: Bool) throws {
+        var world = EngineWorld()
+        var engine = Engine.fixture()
+        var applied = 0
+        let key = world.start(700, .shell)
+        engine.run(world, from: &applied)
+        let given = world.time
+        world.tick()
+        world.exec(key, .agent)
+        world.tick()
+        world.exec(key, readLate ? EngineProgram.otherAgent.unread : .otherAgent)
+        world.tick()
+        try SessionEngineResyncTests.resync(&engine, &world, since: given, restating: [
+            .appeared(#require(world.records[key])),
+        ])
+        applied = world.events.count
+        world.tick()
+        world.exec(key, .otherAgent)
+        engine.run(world, from: &applied)
+
+        let session = try #require(engine.session(key, EngineRegistry.otherAgent))
+        #expect(session.gaps.count == 1)
+        #expect(!session.chain.isComplete && !session.boundsAreKnown)
+    }
+
+    /// The same through the service, for a program a registry file lists and one the person said is an agent.
+    @Test(.hangCeiling, arguments: [true, false])
+    func `the service counts the gap an agent ran in before it was read`(byTheAnswer: Bool) async throws {
+        var harness = await AnsweredHarness(
+            ScriptedAnswers(byTheAnswer ? [ToldFixture.helper: .agent] : [:]),
+            registry: ToldFixture.matcher(byTheAnswer ? .nothing : .agent)
+        )
+        await harness.settle([.resynchronized])
+        let early = harness.world.start(700, EngineProgram.helper.unread)
+        await harness.settle()
+        let from = harness.world.time
+        harness.world.tick(30)
+        let gap = try #require(ObservationGap(from: from, to: harness.world.time, reason: .sourceFailed))
+        await harness.settle([.gap(gap)])
+        harness.world.tick()
+        let later = harness.world.start(701, EngineProgram.helper.unread)
+        await harness.settle()
+        harness.world.tick()
+        harness.world.exec(early, .helper)
+        harness.world.exec(later, .helper)
+        await harness.settle()
+
+        let ranInIt = try #require(await harness.session(early))
+        #expect(ranInIt.gaps == AgentSession.Gaps(count: 1, latest: gap) && !ranInIt.boundsAreKnown)
+        let startedAfter = try #require(await harness.session(later))
+        #expect(startedAfter.gaps == AgentSession.Gaps() && startedAfter.boundsAreKnown)
+        await harness.sessions.service.stop()
+    }
+
     @Test func `quiet is counted from the end of the latest gap, never from before it`() throws {
         var world = EngineWorld()
         let root = world.start(700, .agent)

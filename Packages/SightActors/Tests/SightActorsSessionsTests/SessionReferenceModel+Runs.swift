@@ -79,11 +79,15 @@ extension SessionReferenceModel {
             replaced: own && left != named ? left : nil
         )
         expected.project.observe(rootRecord.workingDirectory, rule: ProjectFixture.rule)
-        // First seen by the end of the latest gap: it may have begun unseen inside it, and its root may have run other
-        // agents in its place there.
-        if let gap = latestGap, rootRecord.lastSeen <= gap.to {
-            expected.gaps.count(gap)
-            expected.chain.isComplete = false
+        // It may have begun unseen inside the latest gap, and its root may have run other agents in its place there,
+        // unless all of it came after: the root itself, or the program the root was just seen to change to.
+        if let gap = latestGap {
+            let rootCameAfter = rootRecord.firstSeen > gap.to
+            let programCameAfter = own && report.ranAnother && rootRecord.lastSeen > gap.to
+            if !rootCameAfter, !programCameAfter {
+                expected.gaps.count(gap)
+                expected.chain.isComplete = false
+            }
         }
         return expected
     }
