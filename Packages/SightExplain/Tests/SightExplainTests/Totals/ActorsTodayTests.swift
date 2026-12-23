@@ -235,7 +235,10 @@ extension ActorsTodayTests {
                 account: .another
             ),
         ]
-        let inputs = try ([app, program] + others).map { try Flow.ended($0, place, from: 0, to: 1) }
+        // Each a second after the one before: two that began at one moment are ordered by their identifiers alone.
+        let inputs = try ([app, program] + others).enumerated().map { second, subject in
+            try Flow.ended(subject, place, from: Double(second), to: Double(second) + 1)
+        }
         let today = ActorsToday(inputs + [Marks.watermark(20)])
         #expect(today.apps.map(\.subject.id) == [app, program].map(\.id))
         #expect(today.appsSummary?.apps.exact == 2)
