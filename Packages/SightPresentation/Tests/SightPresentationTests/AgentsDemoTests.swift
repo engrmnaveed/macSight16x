@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightDemo
+@testable import SightExplain
+@testable import SightPresentation
+import SightUI
+import Testing
+
+/// Demo mode's sample day as the Agents feed shows it (B6), read as the app reads it: with the bundled registry and
+/// public suffix list, in the copy guide's 24-hour format. Its figures are the guide's "Actors today" (§8), and the
+/// same ones Activity's bursts give.
+@MainActor
+struct AgentsDemoTests {
+    /// A row as a person reads it, cell by cell.
+    struct Row: Equatable {
+        var name: String?
+        var state: String?
+        var project: String?
+        var totals: String?
+        var sent: String?
+        var exposure: String?
+
+        init(_ row: AgentRow) {
+            name = AgentsDay.drawn(row.name)
+            state = AgentsDay.drawn(row.state)
+            project = AgentsDay.drawn(row.project)
+            totals = AgentsDay.drawn(row.totals)
+            sent = AgentsDay.drawn(row.sent)
+            exposure = AgentsDay.drawn(row.exposure)
+        }
+
+        init(
+            _ name: String, _ state: String, project: String? = nil, totals: String? = nil, sent: String? = nil,
+            exposure: String? = nil
+        ) {
+            self.name = name
+            self.state = state
+            self.project = project
+            self.totals = totals
+            self.sent = sent
+            self.exposure = exposure
+        }
+    }
+
+    // MARK: - B6 at 10:02
+
+    /// B6 but for OpenClaw's totals: three of its connections, at 03:10, were only sampled, with no count of what they
+    /// carried, so its figures are not whole and are left out, never said as if they were (views.md §14.5).
+    @Test func `at 10:02 the list is the frame's`() async throws {
+        let list = try await AgentsDay.list(AgentsDay.page())
+        #expect(list.status == "2 agents are working. 1 is idle, and 1 bot is always on.")
+        #expect(list.agents.map(Row.init) == [
+            Row(
+                "Claude Code", "Working for 50 min", project: "acme-api",
+                totals: "14 services, 2 new · sent 3.4 MB", sent: "sent 3.4 MB"
+            ),
+            Row(
+                "Cursor", "Working for 1 h 15 min", project: "storefront-web",
+                totals: "6 services · sent 1.1 MB", sent: "sent 1.1 MB"
+            ),
+            Row(
+                "Codex", "Idle 22 min · active 1 h 35 min today", project: "infra-scripts",
+                totals: "4 services · sent 210 KB", sent: "sent 210 KB"
+            ),
+        ])
+        #expect(list.possibleAgents.map(Row.init) == [
+            Row("aider", "Talks to a model provider and runs other tools."),
+        ])
+        #expect(list.bots.map(Row.init) == [
+            Row("OpenClaw", "Always on · 19 days", exposure: "Reachable from your network"),
+        ])
+        #expect(list.footnote == nil && list.notice == nil && list.rest == nil && !list.isOffline)
+        #expect((list.agents + list.possibleAgents + list.bots).allSatisfy { $0.scope == nil && $0.trend == nil })
+    }
+
+    /// The Apps row of the guide's table, and each app in it. A browser has its connections and no service, and the
+    /// line over the apps says why (the owner's ruling of 16 December 2026).
+    @Test func `the Apps row opens to each app, the browser by its connections alone`() async throws {
+        let list = try await AgentsDay.list(AgentsDay.page())
+        #expect(list.others.map(\.kind) == [.apps, .system])
+        let apps = try #require(list.others.first)
+        #expect(apps.title == "Apps (5)")
+        #expect(apps.summary == "0 online now · 9 services · sent 5.2 MB")
+        #expect(apps.note == "Sight doesn't keep where browsers connect.")
+        #expect(apps.entries.map { [AgentsDay.drawn($0.name), AgentsDay.drawn($0.detail)] } == [
+            ["Safari", "8 connections · sent 2.0 MB"],
+            ["Slack", "2 services · sent 1.5 MB"],
+            ["Mail", "2 services · sent 1.0 MB"],
+            ["Xcode", "3 services · sent 500 KB"],
+            ["Spotify", "2 services · sent 200 KB"],
+            ["sync-helper", "Another account on this Mac · 1 connection · sent 12 KB"],
+        ])
+        let system = try #require(list.others.last)
+        #expect(system.title == "macOS" && system.summary == "12 services · sent 1.4 MB" && !system.isExpandable)
+    }
+
+    /// `../decisions.md` #62 a: another account's program is listed as another account's, by its connections alone,
+    /// and is counted in nothing of the person's.
+    @Test func `another account's program is no agent, no possible agent and none of the person's apps`() async throws {
+        let list = try await AgentsDay.list(AgentsDay.page())
+        let rows = list.agents + list.possibleAgents + list.bots
+        #expect(!rows.contains { AgentsDay.drawn($0.name) == "sync-helper" })
+        // With its connections alone, the row counts no app, and no word of it is an agent's.
+        let inputs = try AgentsDay.connections { $0.account == .another }
+        #expect(!inputs.isEmpty)
+        let alone = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(inputs: inputs)))
+        #expect(alone.status == "No agents found.")
+        let apps = try #require(alone.others.first)
+        #expect(apps.title == "Apps" && apps.summary == "Online today" && apps.note == nil && apps.entries.count == 1)
+    }
+
+    /// A name is drawn in its own style and quoted only where it is heard (§12.3).
+    @Test func `each name has its place, and a project is quoted for VoiceOver`() async throws {
+        let list = try await AgentsDay.list(AgentsDay.page())
+        let claude = try #require(list.agents.first)
+        #expect(claude.name.nameCount == 1 && claude.project?.nameCount == 1)
+        #expect(claude.state?.nameCount == 0 && claude.totals?.nameCount == 0)
+        #expect(claude.project?.spoken == "“acme-api”")
+        #expect(list.others.flatMap(\.entries).allSatisfy { $0.name.nameCount == 1 && $0.detail.nameCount == 0 })
+    }
+
+    // MARK: - The guide, and Activity
+
+    /// The guide's "Actors today": services, new ones and what was sent, for each actor whose figures are whole.
+    @Test func `every total is the guide's`() async throws {
+        let list = try await AgentsDay.list(AgentsDay.page())
+        let table = try CopyGuide.table(after: "**Actors today:**")
+        // "14 services, 2 new · sent 3.4 MB", from the guide's cells for an actor.
+        func totals(_ name: String) throws -> String {
+            let cells = try #require(table.first { $0.first?.hasPrefix(name) == true }, "no \(name)")
+            let new = ["0", "—"].contains(cells[6]) ? "" : ", \(cells[6]) new"
+            return "\(cells[5]) services\(new) · sent \(cells[7])"
+        }
+        for agent in list.agents {
+            #expect(try AgentsDay.drawn(agent.totals) == totals(#require(AgentsDay.drawn(agent.name))))
+        }
+        #expect(try list.others.first?.summary == "0 online now · " + totals("Safari"))
+        #expect(try list.others.last?.summary == totals("macOS"))
+    }
+
+    /// The same inputs, grouped as Activity groups them and added up here, give the numbers the list says
+    /// (`ActorsTodayPropertyTests` holds the rule over generated streams). Activity says what a burst carried only once
+    /// all of it has ended, and the list counts what an open connection has sent so far, so what was sent is compared
+    /// where every burst of the row has ended.
+    @Test func `the list and Activity give the same numbers for the same inputs`() async throws {
+        let formatter = ActivityDemoTests.formatter
+        var whole = 0
+        for moment in [AgentsDay.at(8, 30), AgentsDay.at(9, 20), AgentsDay.now] {
+            let activity = try ActivityDemoTests.activity()
+            let bursts = BurstGrouper.group(activity.inputs(through: moment)).filter { $0.connections > 0 }
+            let list = try await AgentsDay.list(AgentsDay.page(at: moment))
+            for row in list.agents {
+                let name = try #require(AgentsDay.drawn(row.name))
+                let session = try AgentsDay.session(named: name).subject.session
+                let own = bursts.filter { $0.subject.session == session }
+                let places = Set(own.map { BurstKey.Destination($0.destination.naming) }).count
+                let new = Set(own.filter { $0.firstContact.forActor == .known(true) }
+                    .map { BurstKey.Destination($0.destination.naming) }).count
+                let sent = own.map { burst -> Int64? in
+                    if case let .known(bytes) = burst.bytes {
+                        Int64(bytes.sent)
+                    } else {
+                        nil
+                    }
+                }
+                let services = "\(places) service\(places == 1 ? "" : "s")" + (new == 0 ? "" : ", \(new) new")
+                let totals = try #require(AgentsDay.drawn(row.totals))
+                let place: Comment = "\(name) at \(formatter.clockTime(moment))"
+                if sent.contains(nil) {
+                    #expect(totals.hasPrefix("\(services) · sent "), place)
+                } else {
+                    let sum = sent.compactMap(\.self).reduce(0, +)
+                    #expect(totals == "\(services) · sent \(formatter.byteSize(sum))", place)
+                    whole += 1
+                }
+            }
+        }
+        #expect(whole >= 4, "too few rows have only ended bursts to compare what was sent")
+    }
+
+    // MARK: - Other moments of the day
+
+    /// The lead's ruling Q17: a row is a session going on. Before one began it has no row.
+    @Test func `the day's rows come as its sessions begin`() async throws {
+        func names(_ moment: Date) async throws -> [String?] {
+            let list = try await AgentsDay.list(AgentsDay.page(at: moment))
+            return (list.agents + list.possibleAgents + list.bots).map { AgentsDay.drawn($0.name) }
+        }
+        #expect(try await names(AgentsDay.at(3, 0)) == ["OpenClaw"])
+        #expect(try await names(AgentsDay.at(8, 30)) == ["Codex", "OpenClaw"])
+        #expect(try await names(AgentsDay.at(8, 40)) == ["Codex", "aider", "OpenClaw"])
+    }
+
+    /// At 03:00 the bot is all there is, and the list says that it is whole (F3, Very little).
+    @Test func `a list of one row says that others appear when they run`() async throws {
+        let list = try await AgentsDay.list(AgentsDay.page(at: AgentsDay.at(3, 0)))
+        #expect(list.status == "1 bot is always on.")
+        #expect(list.footnote == "Bots and other agents appear here when they run.")
+    }
+}

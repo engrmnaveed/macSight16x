@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightDemo
+import SightExplain
+@testable import SightPresentation
+import SightUI
+import Testing
+
+/// The sample day as the Agents feed's tests read it, and lists made up from its sessions.
+@MainActor
+enum AgentsDay {
+    static let now = ActivityDemoTests.scenario.now
+
+    static func at(_ hour: Int, _ minute: Int, _ second: Int = 0) -> Date {
+        ActivityDemoTests.scenario.dayStart.addingTimeInterval(TimeInterval(hour * 3600 + minute * 60 + second))
+    }
+
+    static func agents() throws -> DemoAgents {
+        try DemoAgents(scenario: ActivityDemoTests.scenario, activity: ActivityDemoTests.activity())
+    }
+
+    /// A feed of a source, with the guide's words and a clock a test moves.
+    static func feed(
+        clock: ActivityFeedTests.Clock = .init(now),
+        connectivity: ActivityConnectivity? = nil,
+        _ reading: @escaping @Sendable (Date) async -> AgentsReading
+    ) -> AgentsFeed {
+        AgentsFeed(
+            source: AgentsSource(reading: reading),
+            context: ActivityDemoTests.context,
+            connectivity: connectivity,
+            now: { clock.now }
+        )
+    }
+
+    /// The page the feed makes of a reading.
+    static func page(_ reading: AgentsReading, isOffline: Bool = false) async -> AgentsPage? {
+        let feed = feed(connectivity: ActivityConnectivity { _ in isOffline }) { _ in reading }
+        feed.setShown(true)
+        await feed.settle()
+        return feed.page
+    }
+
+    /// The page the feed makes of the sample day at a moment.
+    static func page(at moment: Date = now) async throws -> AgentsPage? {
+        try await page(agents().reading(at: moment), at: moment)
+    }
+
+    private static func page(_ reading: AgentsReading, at moment: Date) async -> AgentsPage? {
+        let feed = feed(clock: .init(moment)) { _ in reading }
+        feed.setShown(true)
+        await feed.settle()
+        return feed.page
+    }
+
+    static func list(_ page: AgentsPage?) throws -> AgentsList {
+        guard case let .list(list) = page else { throw AgentsFixtureFailure.otherPage }
+        return list
+    }
+
+    static func crowd(_ page: AgentsPage?) throws -> AgentsCrowd {
+        guard case let .crowd(crowd) = page else { throw AgentsFixtureFailure.otherPage }
+        return crowd
+    }
+
+    /// The words a cell draws.
+    nonisolated static func drawn(_ words: AgentWords?) -> String? {
+        words.map { String($0.drawn(.body).characters) }
+    }
+
+    // MARK: - Lists made up
+
+    /// A session of the sample day by its agent's name.
+    static func session(named name: String) throws -> OngoingSession {
+        try #require(agents().reading(at: now).sessions.first { session in
+            switch session.subject.name {
+            case let .registered(entry): entry.name.untrusted == name
+            case let .observed(observed): observed.untrusted == name
+            case .unnamed: false
+            }
+        }, "the sample day has no \(name)")
+    }
+
+    /// Another session like one of the sample day's: its own identifier, its project and its activity. How long it was
+    /// active today is not known, since the day's figure counts connections that this one did not make.
+    static func another(
+        like session: OngoingSession,
+        exposure: Observed<AgentRun.Reach> = .known(.none)
+    ) throws -> OngoingSession {
+        let subject = session.subject
+        return try OngoingSession(
+            subject: Subject(
+                id: subject.id, session: SessionID(rawValue: UUID()), kind: subject.kind, name: subject.name,
+                basis: subject.basis
+            ),
+            project: session.project,
+            start: session.start,
+            activity: session.activity,
+            exposure: exposure
+        )
+    }
+
+    /// As many sessions like one of the sample day's as asked for.
+    static func sessions(_ count: Int, like name: String) throws -> [OngoingSession] {
+        let session = try session(named: name)
+        return try (0 ..< count).map { _ in try another(like: session) }
+    }
+
+    /// As many programs that may be agents as asked for, each like aider.
+    static func possible(_ count: Int) throws -> [PossibleAgentEvidence] {
+        let aider = try #require(agents().reading(at: now).possibleAgents.first)
+        return try (0 ..< count).map { _ in
+            try PossibleAgentEvidence(
+                program: Subject(
+                    id: ActorID(rawValue: UUID()), session: nil, kind: .possibleAgent, name: aider.program.name,
+                    basis: aider.program.basis
+                ),
+                running: aider.running,
+                provider: aider.provider,
+                tools: aider.tools
+            )
+        }
+    }
+
+    /// A reading of sessions with no connection today, whose streams have been read through 10:02.
+    static func reading(
+        _ sessions: [OngoingSession] = [],
+        possible: [PossibleAgentEvidence] = [],
+        inputs: [BurstGrouper.Input] = [],
+        recognizesBots: Bool = true,
+        notices: Set<AgentsNotice> = []
+    ) -> AgentsReading {
+        AgentsReading(
+            inputs: inputs + [.watermark(DemoActivity.watermark(at: now))],
+            sessions: sessions,
+            possibleAgents: possible,
+            recognizesBots: recognizesBots,
+            notices: notices
+        )
+    }
+
+    /// The sample day's connections of some actors alone.
+    static func connections(where keeps: (Subject) -> Bool) throws -> [BurstGrouper.Input] {
+        try agents().reading(at: now).inputs.filter { input in
+            if case let .connection(record) = input {
+                keeps(record.subject)
+            } else {
+                false
+            }
+        }
+    }
+}
+
+/// What a test that reads one kind of page throws for another.
+enum AgentsFixtureFailure: Error {
+    case otherPage
+}
+
+/// A place where a call waits until a test lets it through, so that a test acts while the feed reads. It ignores being
+/// cancelled, as a source may.
+actor Gate {
+    private var held: [CheckedContinuation<Void, Never>] = []
+    private var waiters: [(count: Int, waiter: AsyncStream<Void>.Continuation)] = []
+
+    /// How many calls have come to the gate.
+    private(set) var arrivals = 0
+
+    /// Waits until the test lets this call through.
+    func pass() async {
+        arrivals += 1
+        for entry in waiters where entry.count <= arrivals {
+            entry.waiter.finish()
+        }
+        waiters.removeAll { $0.count <= arrivals }
+        await withCheckedContinuation { held.append($0) }
+    }
+
+    /// Returns once `count` calls have come to the gate and the last of them waits, or the waiting task is cancelled.
+    func waitForArrivals(_ count: Int) async {
+        guard arrivals < count else { return }
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        waiters.append((count, continuation))
+        for await _ in stream {}
+    }
+
+    /// Lets the call that has waited longest through.
+    func letOneThrough() {
+        guard !held.isEmpty else {
+            Issue.record("no call waits at the gate")
+            return
+        }
+        held.removeFirst().resume()
+    }
+}
