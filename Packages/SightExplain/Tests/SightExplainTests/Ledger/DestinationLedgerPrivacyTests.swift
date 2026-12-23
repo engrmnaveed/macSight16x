@@ -135,10 +135,14 @@ struct DestinationLedgerPrivacyTests {
     }
 
     /// Of another account's programs nothing is said, so not that one is a browser either.
-    @Test func `another account's browser is one of its connections that are not kept`() throws {
+    @Test(arguments: [[Destination.ofBrowser], [.ofBrowser, .notKept], [.notKept, .ofBrowser]])
+    func `another account's browser is one of its connections that are not kept`(
+        _ destinations: [Destination]
+    ) throws {
         let another = try Actors.otherAccount()
-        let entry = try Ledgers.only(Ledgers.day(of: [Record(another, .ofBrowser), Record(another, .notKept)]))
+        let entry = try Ledgers.only(Ledgers.day(of: destinations.map { Record(another, $0) }))
         #expect(entry.place.site == .notKept && entry.destination == .notKept)
-        #expect(entry.connections == .exact(2))
+        #expect(entry.connections == .exact(destinations.count))
+        #expect(LedgerPlace(.ofBrowser, account: .another) == LedgerPlace(.notKept, account: .another))
     }
 }
