@@ -172,6 +172,32 @@ struct ReviewOfferTests {
         #expect(bench.cards[0].lines[0].overruler(of: .allowForSession) == .enclosingSession(Self.outer))
     }
 
+    /// A rule for the agent answers first and names no session. The grant still stands against the enclosing one.
+    @Test func `a grant that names the session is in effect beside a rule that lets its flow through`() throws {
+        var bench = Self.nested()
+        try bench.see(bench.flows.flow(to: Fixture.named("a.example"), reason: .outerSession), .stop)
+        bench.policy.rules = [Self.rule(.pass)]
+        let item = bench.queue.items[0]
+        #expect(try bench.verdict(bench.policy, item) == .stop)
+        #expect(bench.offers == [[.allowForSession]])
+        bench.policy = try bench.change(.allowForSession).policy
+        #expect(try bench.verdict(bench.policy, item) == .pass)
+        #expect(bench.offers == [[]])
+        #expect(bench.cards[0].lines[0].overruler(of: .allowForSession) == nil)
+    }
+
+    /// A rule that names the session is no grant for it: what answered the rule here ends with the hour.
+    @Test func `an hour's grant that answers a rule on the session leaves the session's grant on offer`() throws {
+        var bench = ReviewBench()
+        try bench.note("a.example")
+        bench.policy.rules = try [Self.rule(.hold, .session(root: Holder.root()))]
+        bench.policy = try bench.change(.allowForOneHour).policy
+        #expect(try bench.verdict(bench.policy, bench.queue.items[0]) == .pass)
+        #expect(bench.offers == [[.allowForSession]])
+        bench.policy = try bench.change(.allowForSession).policy
+        #expect(bench.offers == [[]])
+    }
+
     /// Everything the enclosing agent may reach, by a list that names the place, is no limit to what is inside it.
     @Test func `an enclosing session that may reach the place overrules nothing`() throws {
         var bench = Self.nested { $0.mayReach = [Self.host] }
