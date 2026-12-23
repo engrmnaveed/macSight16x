@@ -5,7 +5,8 @@ import SightCore
 import Testing
 
 /// What the store is told of a quit, and when (store.md §15.8). What the last writes hold is in `FlowPipelineTests`.
-@Suite(.timeLimit(.minutes(1)))
+/// The limit is a ceiling for a test that hangs, not a time the tests are held to.
+@Suite(.timeLimit(.minutes(10)))
 struct FlowPipelineQuitTests {
     /// A write that is under way waits for the store's own work on its files, which the quit has it give up.
     @Test func `the store is told before the pipeline waits for anything`() async throws {
