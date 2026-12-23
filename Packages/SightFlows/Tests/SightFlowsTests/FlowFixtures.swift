@@ -32,6 +32,8 @@ enum Fixture {
     static let rootKey = ProcessKey(pid: 4000, startMicroseconds: 1_799_998_000_000_000)
     static let agentKey = AgentKey(rawValue: "example-agent")
     static let root = SessionRoot(process: rootKey, agent: agentKey, rule: .codeSignature)
+    /// The program that session was recognized by, which is on no list of browsers.
+    static let rootProgram = FlowRootProgram(MadeSession.agentProgram, of: root)
     /// One agent key in two Unicode forms, which Swift's text calls equal and whose bytes differ.
     static let composedRoot = SessionRoot(
         process: rootKey,
@@ -99,7 +101,7 @@ enum Fixture {
         try FlowAttribution(
             process: process,
             actor: FlowActor(of: .program(path: programPath), sessionKind: nil),
-            session: nil,
+            rootProgram: nil,
             strength: .observed,
             chainComplete: nil,
             rootRunning: nil,
@@ -115,7 +117,7 @@ enum Fixture {
         try FlowAttribution(
             process: process,
             actor: FlowActor(of: .session(root), sessionKind: .agent),
-            session: root,
+            rootProgram: rootProgram,
             strength: .observed,
             chainComplete: true,
             rootRunning: .known(true),
@@ -135,7 +137,7 @@ enum Fixture {
         end: FlowSessionEnd? = nil
     ) throws(FlowValueRefusal) -> FlowSession {
         try FlowSession(
-            root: root,
+            rootProgram: .notKnown(root),
             actor: actor ?? FlowActor(of: .session(root), sessionKind: .agent),
             outer: outer,
             isChainComplete: true,

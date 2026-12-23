@@ -38,7 +38,7 @@ struct AgentsAndBrowsersOwnListTests {
                 account: .unknown(.notReported)
             ),
             actor: FlowActor(of: .program(path: path), sessionKind: nil),
-            session: nil,
+            rootProgram: nil,
             strength: .observed,
             chainComplete: nil,
             rootRunning: nil,

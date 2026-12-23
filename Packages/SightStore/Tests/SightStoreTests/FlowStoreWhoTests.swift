@@ -87,7 +87,7 @@ struct FlowStoreWhoTests {
             let attribution = try FlowAttribution(
                 process: Made.process(4242),
                 actor: actor,
-                session: nil,
+                rootProgram: nil,
                 strength: .observed,
                 chainComplete: nil,
                 rootRunning: nil,

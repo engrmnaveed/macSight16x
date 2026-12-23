@@ -61,6 +61,11 @@ struct SessionBook: Sendable {
         running[root].map { .known($0.isRootRunning) }
     }
 
+    /// The program a session was recognized by, or `nil` when the feed does not hold the session.
+    func rootProgram(of root: SessionRoot) -> FlowRootProgram? {
+        running[root]?.session.rootProgram
+    }
+
     /// Whether the process stream was not observed at a moment.
     func isInsideGap(_ time: Date) -> Bool {
         notObservedSince.map { $0 <= time } == true || gaps.contains { $0.from <= time && time <= $0.to }
@@ -188,13 +193,15 @@ struct SessionBook: Sendable {
     }
 
     /// What the store keeps of a session. Of one from before the person erased, its project and host are not kept and
-    /// its first sighting is the erase.
+    /// its first sighting is the erase. The program it was recognized by is, as every process's is that connects: it
+    /// says whether where the session connects may be stored.
     private func row(of session: AgentSession, agents: FlowAgents) throws(FlowValueRefusal) -> FlowSession {
         let agent = agents.agent(session.root.agent)
         let firstSeen = storeTime(session.firstSeen)
         let isErased = floor.map { firstSeen < $0 } ?? false
         return try FlowSession(
-            root: session.root,
+            rootProgram: FlowRootProgram(session.rootProgram, of: session.root)
+                .completed(by: rootProgram(of: session.root)),
             actor: FlowActor(
                 of: .session(session.root),
                 sessionKind: agent?.kind ?? session.agent?.kind,

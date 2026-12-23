@@ -53,7 +53,9 @@ extension FlowWriter {
                 return try sessionRow(facts, given: &given)
             }
             let actor = FlowActor(of: .session(root), sessionKind: nil)
-            let made = try FlowSession.made(root, actor: actor, isChainComplete: false, firstSeen: session.firstSeen)
+            let made = try FlowSession.made(
+                .notKnown(root), actor: actor, isChainComplete: false, firstSeen: session.firstSeen
+            )
             return try insert(made, outer: nil)
         }
         guard let id = try sessionRow(of: session.root) else {
@@ -69,12 +71,12 @@ extension FlowWriter {
     /// The row of the session a connection names, made from the connection when the session's own facts have not come:
     /// its project and its host are then not reported.
     func sessionRow(of attribution: FlowAttribution, firstSeen: Date) throws -> Int64? {
-        guard let root = attribution.session else { return nil }
-        if let id = try sessionRow(of: root) {
+        guard let program = attribution.rootProgram else { return nil }
+        if let id = try sessionRow(of: program.session) {
             return id
         }
         let session = try FlowSession.made(
-            root,
+            program,
             actor: attribution.actor,
             isChainComplete: attribution.chainComplete ?? false,
             firstSeen: firstSeen
@@ -183,13 +185,13 @@ extension ProcessKey {
 extension FlowSession {
     /// A session of which only what named it is known.
     static func made(
-        _ root: SessionRoot,
+        _ rootProgram: FlowRootProgram,
         actor: FlowActor,
         isChainComplete: Bool,
         firstSeen: Date
     ) throws(FlowValueRefusal) -> FlowSession {
         try FlowSession(
-            root: root,
+            rootProgram: rootProgram,
             actor: actor,
             outer: nil,
             isChainComplete: isChainComplete,

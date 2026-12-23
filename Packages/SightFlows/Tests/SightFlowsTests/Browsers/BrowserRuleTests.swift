@@ -121,10 +121,7 @@ struct BrowserRuleTests {
     ]
 
     private static func decision(_ test: Case, in list: BrowserList = MadeProcess.browsers) throws -> BrowserDecision {
-        var session: SessionRoot?
-        if case let .session(root) = test.actor {
-            session = root
-        }
+        let isInSession = test.actor == .session(Fixture.root)
         let actor = FlowActor(of: test.actor, sessionKind: nil)
         let attribution = try FlowAttribution(
             process: FlowProcess(
@@ -136,10 +133,10 @@ struct BrowserRuleTests {
                 account: .unknown(.notReported)
             ),
             actor: actor,
-            session: session,
+            rootProgram: isInSession ? Fixture.rootProgram : nil,
             strength: actor.key.kind == .notKnown ? .none : .observed,
-            chainComplete: session == nil ? nil : true,
-            rootRunning: session == nil ? nil : .known(true),
+            chainComplete: isInSession ? true : nil,
+            rootRunning: isInSession ? .known(true) : nil,
             joinFlags: [],
             tool: .subjectItself
         )

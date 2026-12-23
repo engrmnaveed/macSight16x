@@ -84,7 +84,7 @@ extension FlowRow {
         return try FlowAttribution(
             process: process("pid", "start").map(flowProcess),
             actor: flowActor(),
-            session: root,
+            rootProgram: root.map(FlowRootProgram.notKnown),
             strength: coded("strength"),
             chainComplete: optional("chain_complete"),
             rootRunning: root == nil ? nil : fact(running, reason: "root_running_unknown"),

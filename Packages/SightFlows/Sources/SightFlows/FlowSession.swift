@@ -63,8 +63,8 @@ public struct FlowSessionEnd: Sendable, Hashable {
 /// Every fact is the session's latest: the pipeline hands the session again when one changes, and the store takes in
 /// what it learned (store.md §15.7). Times are in store time.
 public struct FlowSession: Sendable, Hashable {
-    /// The session: its root process, its agent and the kind of rule that recognized it.
-    public let root: SessionRoot
+    /// The session, with the program it was recognized by, which may be not known.
+    public let rootProgram: FlowRootProgram
 
     /// The agent, as an actor. A session's kind, an agent's or a bot's, is its actor's.
     public let actor: FlowActor
@@ -94,7 +94,7 @@ public struct FlowSession: Sendable, Hashable {
     /// was cut, a pid below zero, or a time that is not a number. An end before the first sighting is not refused:
     /// store time may move back at a start, and the store clamps it.
     public init(
-        root: SessionRoot,
+        rootProgram: FlowRootProgram,
         actor: FlowActor,
         outer: SessionRoot?,
         isChainComplete: Bool,
@@ -104,11 +104,12 @@ public struct FlowSession: Sendable, Hashable {
         firstSeenIsStart: Bool,
         end: FlowSessionEnd?
     ) throws(FlowValueRefusal) {
+        let root = rootProgram.session
         try FlowTime.check(firstSeen)
         try FlowPID.check(root.process, outer?.process)
         try Self.check(root: root, actor: actor, outer: outer)
         try Self.check(hostName: hostName)
-        self.root = root
+        self.rootProgram = rootProgram
         self.actor = actor
         self.outer = outer
         self.isChainComplete = isChainComplete
@@ -119,6 +120,11 @@ public struct FlowSession: Sendable, Hashable {
         self.end = end
     }
 
+    /// The session: its root process, its agent and the kind of rule that recognized it.
+    public var root: SessionRoot {
+        rootProgram.session
+    }
+
     /// Whether the agent is a bot, as the registry said.
     public var kind: SessionKind {
         actor.kind == .bot ? .bot : .agent
@@ -127,7 +133,7 @@ public struct FlowSession: Sendable, Hashable {
     /// The same session with another end.
     func ended(_ end: FlowSessionEnd?) throws(FlowValueRefusal) -> FlowSession {
         try FlowSession(
-            root: root,
+            rootProgram: rootProgram,
             actor: actor,
             outer: outer,
             isChainComplete: isChainComplete,

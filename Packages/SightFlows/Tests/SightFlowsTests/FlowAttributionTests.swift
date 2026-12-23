@@ -23,7 +23,7 @@ struct FlowAttributionTests {
         try FlowAttribution(
             process: process,
             actor: actor,
-            session: session,
+            rootProgram: session.map(FlowRootProgram.notKnown),
             strength: strength,
             chainComplete: chainComplete,
             rootRunning: rootRunning,
@@ -115,6 +115,7 @@ struct FlowAttributionTests {
         let made = try FlowAttribution(
             answer,
             sessionKind: .agent,
+            rootProgram: Fixture.rootProgram,
             process: Fixture.process(),
             rootRunning: .known(true),
             joinFlags: [],
@@ -175,12 +176,14 @@ struct FlowAttributionTests {
         let made = try FlowAttribution(
             answer,
             sessionKind: .bot,
+            rootProgram: Fixture.rootProgram,
             process: Fixture.process(),
             rootRunning: .known(true),
             joinFlags: [.afterWait],
             tool: .namedByProcess
         )
         #expect(made.session == Fixture.root)
+        #expect(made.rootProgram == Fixture.rootProgram)
         #expect(made.actor.kind == .bot)
         #expect(made.strength == .observed)
         #expect(made.chainComplete == false)
@@ -189,6 +192,7 @@ struct FlowAttributionTests {
             try FlowAttribution(
                 answer,
                 sessionKind: .bot,
+                rootProgram: Fixture.rootProgram,
                 process: Fixture.process(ProcessKey(pid: 1, startMicroseconds: 1)),
                 rootRunning: .known(true),
                 joinFlags: [],
@@ -209,6 +213,7 @@ struct FlowAttributionTests {
         let made = try FlowAttribution(
             answer,
             sessionKind: nil,
+            rootProgram: nil,
             process: nil,
             rootRunning: nil,
             joinFlags: [.mayHaveLostSession],

@@ -13,6 +13,9 @@ struct FlowJoiner: Sendable {
 
         /// Whether the root of the answer's session runs, where the session feed says so.
         var rootRunning: FlowFact<Bool>?
+
+        /// The program of the answer's session, where the pipeline knows it already.
+        var rootProgram: FlowRootProgram?
     }
 
     /// The person's own account.
@@ -57,6 +60,9 @@ struct FlowJoiner: Sendable {
             given.attribution,
             sessionKind: agent?.kind,
             registryName: agent?.name,
+            rootProgram: session.map {
+                FlowRootProgram(given.rootProgram ?? .notKnown, of: $0).completed(by: circumstances.rootProgram)
+            },
             process: program,
             rootRunning: session.map { rootRunning($0, answer.records, circumstances) },
             joinFlags: joinFlags,
@@ -77,7 +83,7 @@ struct FlowJoiner: Sendable {
         try FlowAttribution(
             process: process,
             actor: FlowActor(of: .notKnown(reason), sessionKind: nil),
-            session: nil,
+            rootProgram: nil,
             strength: .none,
             chainComplete: nil,
             rootRunning: nil,

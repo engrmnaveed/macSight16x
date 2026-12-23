@@ -76,7 +76,7 @@ struct FlowRecordTests {
         let revised = try FlowAttribution(
             process: Fixture.process(),
             actor: FlowActor(of: .program(path: Fixture.programPath), sessionKind: nil),
-            session: nil,
+            rootProgram: nil,
             strength: .observed,
             chainComplete: nil,
             rootRunning: nil,
@@ -142,7 +142,7 @@ struct FlowRecordTests {
         let revised = try FlowAttribution(
             process: Fixture.process(),
             actor: FlowActor(of: .session(Fixture.root), sessionKind: .agent),
-            session: Fixture.root,
+            rootProgram: Fixture.rootProgram,
             strength: .observed,
             chainComplete: true,
             rootRunning: .known(true),
