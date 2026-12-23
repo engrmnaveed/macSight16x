@@ -91,6 +91,7 @@ public struct AgentSession: Sendable, Hashable {
     public let firstSeen: Date
 
     /// Whether `firstSeen` is when it began: the provider sees every start exactly, and the engine saw this one live.
+    /// Not so when its root's signature was read only after it began.
     public let firstSeenIsStart: Bool
 
     /// What it was started from, as its root's first sight showed. Never log or encode it.
