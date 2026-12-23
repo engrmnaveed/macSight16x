@@ -93,18 +93,33 @@ public struct AgentsAndBrowsers: Sendable {
     ///
     /// Once a refreshed registry is in use, only another refreshed one takes its place. The chooser answers a file it
     /// refuses with the bundled copy, and with that the browsers only the refreshed one lists would be gone.
+    ///
+    /// A choice made from an older record of files used than the pair's is refused. The chooser holds a file to the
+    /// record it is given, so of two files chosen before either was used, the older could else follow the newer.
     public mutating func use(
         agents: DataFileChoice<AgentRegistry>? = nil,
         browsers: [BrowserSignature]? = nil
     ) throws(AgentsAndBrowsersRefusal) {
-        if let agents, self.agents.outcome.copyInUse == .refreshed, agents.outcome.copyInUse != .refreshed {
-            throw .notRefreshed
+        if let agents {
+            if self.agents.outcome.copyInUse == .refreshed, agents.outcome.copyInUse != .refreshed {
+                throw .notRefreshed
+            }
+            guard Self.keepsPace(agents.accepted[.agents], with: self.agents.accepted[.agents]) else {
+                throw .olderRecord
+            }
         }
         let offered = AgentsAndBrowsers(agents: agents ?? self.agents, elsewhere: browsers ?? elsewhere)
         if let refusal = offered.refusal {
             throw refusal
         }
         self = offered
+    }
+
+    /// Whether the newest registry of a choice's record is the newest used, or newer. It asks what the chooser asks of
+    /// a refreshed file: not an older one, and not another file with the same sequence.
+    private static func keepsPace(_ newest: RegistryIdentity?, with used: RegistryIdentity?) -> Bool {
+        guard let used else { return true }
+        return newest == used || newest.map { $0.sequence > used.sequence } ?? false
     }
 
     private static func isShortEnough(_ browser: BrowserSignature) -> Bool {

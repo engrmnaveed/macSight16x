@@ -87,6 +87,57 @@ struct AgentsAndBrowsersRefreshedTests {
         Self.expectFive(pair)
         try pair.use(browsers: [Self.other])
         Self.expectFive(pair, elsewhere: [Self.other])
+        #expect(throws: AgentsAndBrowsersRefusal.notRefreshed) { try pair.use(agents: spoiled) }
+        Self.expectFive(pair, elsewhere: [Self.other])
+    }
+
+    /// The chooser holds a file to the record it is given, so it lets both through when neither was used yet.
+    @Test func `of two registries chosen before either is used, the older never takes the newer one's place`() throws {
+        var pair = try Self.pair()
+        let record = pair.agents.accepted
+        let six = try MadeRegistry(sequence: 6, [.agent(Self.kite)]).refreshed(over: Self.bundled, record)
+        let seven = MadeRegistry(sequence: 7, [.agent(Self.kite), .browser(Self.lark)])
+        // Another file with the sequence of the one used, which the chooser refuses as well.
+        let otherSeven = try MadeRegistry(sequence: 7, [.agent(Self.kite)]).refreshed(over: Self.bundled, record)
+        try pair.use(agents: seven.refreshed(over: Self.bundled, record))
+        let used = pair.agents.accepted
+        for choice in [six, otherSeven] {
+            #expect(throws: AgentsAndBrowsersRefusal.olderRecord) { try pair.use(agents: choice, browsers: []) }
+            #expect(pair.agents.accepted == used)
+            #expect(pair.agents.inUse?.identity == used[.agents])
+            #expect(try AgentsAndBrowsersOwnListTests.decision(ofLarkIn: pair) == .browser)
+        }
+
+        // The file in use may be given again, however old the record it was chosen with.
+        try pair.use(agents: seven.refreshed(over: Self.bundled, record))
+        #expect(pair.agents.accepted == used)
+    }
+
+    @Test func `two registries chosen before either is used may both be used, the older one first`() throws {
+        var pair = try Self.pair()
+        let record = pair.agents.accepted
+        let choices = try [6, 7].map { sequence in
+            try MadeRegistry(sequence: sequence, [.agent(Self.kite)]).refreshed(over: Self.bundled, record)
+        }
+        for choice in choices {
+            try pair.use(agents: choice)
+        }
+        #expect(pair.agents.inUse?.file.sequence == 7)
+        #expect(pair.agents.accepted[.agents]?.sequence == 7)
+    }
+
+    /// The bundled copy is in use then, and the record says that a newer file was. It is what a later file is held to.
+    @Test func `a choice made without the record the pair was started with is refused`() throws {
+        let kept = try Self.five.refreshed(over: Self.bundled).accepted
+        var pair = try AgentsAndBrowsers(bundledAgents: Self.bundled, kept, bundledBrowsers: [])
+        let four = MadeRegistry(sequence: 4, [.agent(Self.kite)])
+        for choice in try [four.refreshed(over: Self.bundled), Self.bundled.bundled(), MadeRegistry.none()] {
+            #expect(throws: AgentsAndBrowsersRefusal.olderRecord) { try pair.use(agents: choice) }
+            #expect(pair.agents.inUse?.file.sequence == 2)
+            #expect(pair.agents.accepted == kept)
+        }
+        try pair.use(agents: Self.five.refreshed(over: Self.bundled, kept))
+        Self.expectFive(pair)
     }
 
     /// Nothing is lost then, and the outcome in use says what became of the download.

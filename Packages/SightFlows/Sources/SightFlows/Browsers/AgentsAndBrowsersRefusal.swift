@@ -17,4 +17,7 @@ public enum AgentsAndBrowsersRefusal: Error, Sendable, Hashable, CaseIterable, P
     /// A refreshed registry is in use, and the choice offered holds none: the bundled copy, or no copy at all. The
     /// choice's own outcome says why.
     case notRefreshed
+    /// The choice was made from an older record of files used than the pair's, so what it holds may be older than what
+    /// was used since. Choosing again with the pair's own record settles it.
+    case olderRecord
 }
