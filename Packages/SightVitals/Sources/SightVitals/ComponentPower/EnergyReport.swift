@@ -47,12 +47,21 @@ struct EnergyReport: Sendable, Equatable {
         earlier.components.allSatisfy { joules($0, since: earlier) != nil }
     }
 
-    /// The power each of these parts used on average since an earlier report, `seconds` before this one. It is unknown
-    /// for a part without counters in either, with other counters than before, or with one that went backwards, and
-    /// when the figure is one the part cannot have.
-    func readings(of components: Set<PowerComponent>, since earlier: EnergyReport, seconds: Double) -> MetricReadings {
-        var readings = Self.unknown(components)
-        for component in components {
+    /// How many counters each part is the sum of. A part whose counters cannot be used is not in it.
+    var channels: [PowerComponent: Int] {
+        counters.mapValues(\.count)
+    }
+
+    /// The power each of these parts used on average since an earlier report, `seconds` before this one. `whole` says
+    /// how many counters each is the sum of when it has them all: with fewer it is unknown, since the sum of the rest
+    /// would be a smaller figure under the same name. It is unknown too for a part without counters in either report,
+    /// with other counters than before, or with one that went backwards, and when the figure is one the part cannot
+    /// have.
+    func readings(
+        of whole: [PowerComponent: Int], since earlier: EnergyReport, seconds: Double
+    ) -> MetricReadings {
+        var readings = Self.unknown(whole.keys)
+        for (component, count) in whole where counters[component, default: [:]].count >= count {
             guard let joules = joules(component, since: earlier) else { continue }
             let watts = joules / seconds
             if component.canUse(watts) {
@@ -63,7 +72,7 @@ struct EnergyReport: Sendable, Equatable {
     }
 
     /// The readings of these parts while there is nothing to compare a report with.
-    static func unknown(_ components: Set<PowerComponent>) -> MetricReadings {
+    static func unknown(_ components: some Sequence<PowerComponent>) -> MetricReadings {
         var readings: MetricReadings = [:]
         for component in components {
             readings[MetricID(component.metric)] = .unknown(.notReported)

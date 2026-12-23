@@ -49,7 +49,7 @@ struct ComponentPowerMeasurementTests {
         }
         let whole = try (CostRun.Usage.now().cpuSeconds - before.cpuSeconds) / Double(rounds)
 
-        print("Component power source cost, \(subscription.components.count) components")
+        print("Component power source cost, \(subscription.channels.count) components")
         print("| Call | Calls | Mean wall time | Median | 99th percentile | Mean CPU time |")
         print("|---|---|---|---|---|---|")
         print(MemoryCost.row("A report, one read every five seconds", reads))

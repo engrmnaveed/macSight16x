@@ -97,25 +97,26 @@ struct ComponentPowerSamplerTests {
 
     private static let making = """
         private let subscribe: ReportLibrary.Opener
-        private let pause: Duration
+        private let pause: @Sendable () async -> Void
         private let reads: OffPoolReader
         private var latest = LatestCapabilities()
         private var requests: SourceRequests?
         private var subscription: EnergySubscription?
         private var baseline: (report: EnergyReport, age: Duration)?
-        private var found: Set<PowerComponent> = []
+        private var whole: [PowerComponent: Int] = [:]
+        private var readsSinceRequest = readsBetweenRequests
         private var beginnings = 0
         public init() {
             self.init(
                 subscribe: { group, isWanted throws(ReportFailure) in
                     try ReportLibrary.subscribe(to: group, where: isWanted)
                 },
-                pause: .milliseconds(250)
+                pause: { try? await Task.sleep(for: .milliseconds(250)) }
             )
         }
         init(
             subscribe: @escaping ReportLibrary.Opener,
-            pause: Duration = .zero,
+            pause: @escaping @Sendable () async -> Void = {},
             reads: OffPoolReader = OffPoolReader(label: SightProduct.bundleIdentifierPrefix + ".vitals.component-power")
         ) {
             self.subscribe = subscribe

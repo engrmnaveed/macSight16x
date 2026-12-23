@@ -72,10 +72,15 @@ struct VitalsSamplerLettingGoTests {
         await run.stop()
     }
 
-    /// Someone looks again before that read ends. `answersFirst` says whether the new request is answered by then, too.
-    @Test(arguments: [true, false])
+    /// How far a source that was told to let go has come when a read from before ends.
+    enum Progress: CaseIterable {
+        case isLettingGo, isAskedAgain, hasAnswered
+    }
+
+    /// Someone looks again before that read ends.
+    @Test(arguments: Progress.allCases)
     func `a read from before it let go that ends by calling it unavailable does not undo the new answer`(
-        answersFirst: Bool
+        progress: Progress
     ) async {
         let clock = ManualClock()
         let source = TableSource("facts", table: Resting.table, clock: clock, isUsedOnlyWhileWatched: true)
@@ -90,19 +95,27 @@ struct VitalsSamplerLettingGoTests {
         while !Task.isCancelled, await run.sampler.nextWake() != 10 {
             await Task.yield()
         }
+        if progress == .isLettingGo {
+            await source.setLetGoHeld()
+        }
         clock.advance(to: 10)
         await Resting.untilLetGo(source, times: 1)
-        if !answersFirst {
+        if progress == .isAskedAgain {
             await source.setAsksHeld(from: 2)
         }
         clock.advance(to: 11.5)
         await run.sampler.setAttention(Self.watched)
-        await Asking.until(source, askedTimes: 2)
-        if answersFirst {
+        if progress != .isLettingGo {
+            await Asking.until(source, askedTimes: 2)
+        }
+        if progress == .hasAnswered {
             await Self.untilAnswered(run.sampler)
         }
         clock.advance(to: 11.8)
         #expect(await run.next(1) == [.missed("facts", VitalsSamplerTests.gap(clock, 0, 2, .sourceFailed))])
+        #expect(await run.sampler.capabilities(of: "facts") == Resting.table)
+        await source.releaseLetGo()
+        await Asking.until(source, askedTimes: 2)
         await source.releaseAsks()
         await Self.untilAnswered(run.sampler)
         // Undone, that answer would leave the source unavailable, and next asked at 60 seconds.

@@ -44,17 +44,25 @@ enum ReportLibrary {
     /// Subscribes to the channels of this Mac.
     static func subscribe(to group: String, where isWanted: @escaping Choice) throws(ReportFailure) -> Reader {
         guard let functions else { throw .noLibrary }
-        guard let listed = functions.copyChannels(group as CFString, nil, 0, 0, 0)?.takeRetainedValue() else {
-            throw .noChannels
-        }
+        return try subscribe(to: group, where: isWanted, through: functions)
+    }
+
+    /// Subscribes through these functions: this Mac's, or in a test made-up ones.
+    static func subscribe(
+        to group: String, where isWanted: @escaping Choice, through functions: ReportFunctions
+    ) throws(ReportFailure) -> Reader {
+        let given = functions.copyChannels(group as CFString, nil, 0, 0, 0)?.takeRetainedValue()
+        guard let listed = given as? NSDictionary else { throw .noChannels }
         let wanted = functions.channels(in: listed).filter { channel in
             functions.name(of: channel, in: group).map(isWanted) ?? false
         }
         guard !wanted.isEmpty else { throw .noChannels }
-        (listed as NSMutableDictionary)[ReportFunctions.channelsKey] = wanted
-        var answer: Unmanaged<CFMutableDictionary>?
-        let subscription = functions.createSubscription(nil, listed, &answer, 0, nil)?.takeRetainedValue()
-        let subscribed = answer?.takeRetainedValue()
+        // A copy takes the choice, since the library's own list may be one that cannot be changed.
+        let chosen = NSMutableDictionary(dictionary: listed)
+        chosen[ReportFunctions.channelsKey] = wanted
+        var answer: Unmanaged<CFTypeRef>?
+        let subscription = functions.createSubscription(nil, chosen, &answer, 0, nil)?.takeRetainedValue()
+        let subscribed = answer?.takeRetainedValue() as? NSDictionary
         guard let subscription, let subscribed else { throw .refused }
         let handle = Handle(functions: functions, subscription: subscription, channels: subscribed)
         return { handle.read(group, isWanted) }
@@ -75,23 +83,22 @@ enum ReportLibrary {
     private final class Handle: @unchecked Sendable {
         private let functions: ReportFunctions
         private let subscription: CFTypeRef
-        private let channels: CFMutableDictionary
+        private let channels: CFDictionary
 
-        init(functions: ReportFunctions, subscription: CFTypeRef, channels: CFMutableDictionary) {
+        init(functions: ReportFunctions, subscription: CFTypeRef, channels: CFDictionary) {
             self.functions = functions
             self.subscription = subscription
             self.channels = channels
         }
 
         func read(_ group: String, _ isWanted: Choice) -> [ReportedChannel]? {
-            guard let report = functions.createSamples(subscription, channels, nil)?.takeRetainedValue() else {
-                return nil
-            }
+            let given = functions.createSamples(subscription, channels, nil)?.takeRetainedValue()
+            guard let report = given as? NSDictionary else { return nil }
             return functions.channels(in: report).compactMap { channel in
                 guard let name = functions.name(of: channel, in: group), isWanted(name) else { return nil }
                 return ReportedChannel(
                     name: name,
-                    unit: functions.channelUnit(channel)?.takeUnretainedValue() as String?,
+                    unit: functions.channelUnit(channel)?.takeUnretainedValue() as? String,
                     value: functions.integerValue(channel, 0)
                 )
             }
@@ -101,15 +108,18 @@ enum ReportLibrary {
 
 /// The seven functions. Those with Create or Copy in their names give an object the caller owns, so what they return
 /// is taken retained and released by Swift. Those with Get give one that belongs to the channel.
+///
+/// Every object is declared as one of a type that is not known, and is asked what it is before it is used: a macOS
+/// release that gives something else leaves the app without these figures, and does not end it.
 struct ReportFunctions: Sendable {
     typealias CopyChannels = @convention(c) @Sendable (CFString, CFString?, UInt64, UInt64, UInt64)
-        -> Unmanaged<CFMutableDictionary>?
+        -> Unmanaged<CFTypeRef>?
     typealias CreateSubscription = @convention(c) @Sendable (
-        CFAllocator?, CFMutableDictionary, UnsafeMutablePointer<Unmanaged<CFMutableDictionary>?>, UInt64, CFTypeRef?
+        CFAllocator?, CFMutableDictionary, UnsafeMutablePointer<Unmanaged<CFTypeRef>?>, UInt64, CFTypeRef?
     ) -> Unmanaged<CFTypeRef>?
-    typealias CreateSamples = @convention(c) @Sendable (CFTypeRef, CFMutableDictionary, CFTypeRef?)
-        -> Unmanaged<CFDictionary>?
-    typealias ChannelText = @convention(c) @Sendable (CFDictionary) -> Unmanaged<CFString>?
+    typealias CreateSamples = @convention(c) @Sendable (CFTypeRef, CFDictionary, CFTypeRef?)
+        -> Unmanaged<CFTypeRef>?
+    typealias ChannelText = @convention(c) @Sendable (CFDictionary) -> Unmanaged<CFTypeRef>?
     /// The second argument is not known. Spike S2 gave zero.
     typealias IntegerValue = @convention(c) @Sendable (CFDictionary, Int32) -> Int64
 
@@ -144,13 +154,13 @@ struct ReportFunctions: Sendable {
     }
 
     /// The channels in a list or a report, or none when it does not hold them as expected.
-    func channels(in list: CFDictionary) -> [CFDictionary] {
-        ((list as NSDictionary)[Self.channelsKey] as? [NSDictionary] ?? []).map { $0 as CFDictionary }
+    func channels(in list: NSDictionary) -> [NSDictionary] {
+        list[Self.channelsKey] as? [NSDictionary] ?? []
     }
 
     /// The name of a channel, or `nil` when it is not of this group. Then it is not asked for its name.
-    func name(of channel: CFDictionary, in group: String) -> String? {
-        guard channelGroup(channel)?.takeUnretainedValue() as String? == group else { return nil }
-        return channelName(channel)?.takeUnretainedValue() as String?
+    func name(of channel: NSDictionary, in group: String) -> String? {
+        guard channelGroup(channel)?.takeUnretainedValue() as? String == group else { return nil }
+        return channelName(channel)?.takeUnretainedValue() as? String
     }
 }

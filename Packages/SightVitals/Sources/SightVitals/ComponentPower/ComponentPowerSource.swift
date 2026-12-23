@@ -23,6 +23,9 @@ public actor ComponentPowerSource: MetricSource {
     /// How many times a request looks before it concludes that macOS does not give the counters.
     static let attempts = 3
 
+    /// How many reads the source makes, at the least, between two times it asks to be asked again: a minute's.
+    static let readsBetweenRequests = 12
+
     private static let log = SightLog(.vitals)
 
     /// What a request's looks found.
@@ -42,7 +45,7 @@ public actor ComponentPowerSource: MetricSource {
     public nonisolated let isUsedOnlyWhileWatched = true
 
     private let subscribe: ReportLibrary.Opener
-    private let pause: Duration
+    private let pause: @Sendable () async -> Void
     private let reads: OffPoolReader
     private var latest = LatestCapabilities()
     /// The way to the sampler for the run in progress, to say when a subscription is of no more use.
@@ -51,9 +54,13 @@ public actor ComponentPowerSource: MetricSource {
     private var subscription: EnergySubscription?
     /// The report the next figures are made from, and how long before the last read it was made.
     private var baseline: (report: EnergyReport, age: Duration)?
-    /// The parts a request in this run has found counters for. They stay covered for the rest of the run, as one odd
-    /// look is no proof that they are gone (docs/decisions.md #30 d). Without counters their readings are unknown.
-    private var found: Set<PowerComponent> = []
+    /// The parts a request in this run has found counters for, each with the most it had at one time. They stay covered
+    /// for the rest of the run, as one odd look is no proof that they are gone (docs/decisions.md #30 d). A part with
+    /// fewer counters than that is not whole, and unknown until it has as many again: the figure would be too small,
+    /// and neither a reading nor the row that shows one can say "at least".
+    private var whole: [PowerComponent: Int] = [:]
+    /// How many reads were made since the source last asked to be asked.
+    private var readsSinceRequest = readsBetweenRequests
     /// How many times the source was connected or let go, so that nothing a call from before brings is kept.
     private var beginnings = 0
 
@@ -63,14 +70,15 @@ public actor ComponentPowerSource: MetricSource {
             subscribe: { group, isWanted throws(ReportFailure) in
                 try ReportLibrary.subscribe(to: group, where: isWanted)
             },
-            pause: .milliseconds(250)
+            // A cancelled request does not wait. Its next look does not begin.
+            pause: { try? await Task.sleep(for: .milliseconds(250)) }
         )
     }
 
-    /// Makes a source that subscribes through `subscribe`, on `reads`, waiting `pause` between a request's looks.
+    /// Makes a source that subscribes through `subscribe`, on `reads`, waiting for `pause` between a request's looks.
     init(
         subscribe: @escaping ReportLibrary.Opener,
-        pause: Duration = .zero,
+        pause: @escaping @Sendable () async -> Void = {},
         reads: OffPoolReader = OffPoolReader(label: SightProduct.bundleIdentifierPrefix + ".vitals.component-power")
     ) {
         self.subscribe = subscribe
@@ -81,7 +89,8 @@ public actor ComponentPowerSource: MetricSource {
     /// Begins a run, in which no request has found a counter yet.
     public func connect(_ requests: SourceRequests) async {
         self.requests = requests
-        found = []
+        whole = [:]
+        readsSinceRequest = Self.readsBetweenRequests
         drop()
         beginnings += 1
     }
@@ -105,18 +114,18 @@ public actor ComponentPowerSource: MetricSource {
         case .didNotLook:
             return repeatLast(as: ask)
         case let .found(new):
-            let components = found.union(new.components)
+            let most = whole.merging(new.channels, uniquingKeysWith: max)
             let answer = SourceCapabilities(
-                coverage: Dictionary(uniqueKeysWithValues: components.map { ($0.metric, .exact) }), rule: Self.rule
+                coverage: Dictionary(uniqueKeysWithValues: most.keys.map { ($0.metric, .exact) }), rule: Self.rule
             )
             if latest.answer(ask, with: answer) {
-                found = components
+                whole = most
                 subscription = new
                 baseline = nil
             }
             return answer
         case let .nothing(failure):
-            guard found.isEmpty else { return repeatLast(as: ask) }
+            guard whole.isEmpty else { return repeatLast(as: ask) }
             logMissing(failure)
             let answer = SourceCapabilities.unavailable(.interfaceMissing)
             latest.answer(ask, with: answer)
@@ -136,23 +145,40 @@ public actor ComponentPowerSource: MetricSource {
         guard beginning == beginnings else { throw .readFailed }
         let earlier = baseline
         baseline = report.map { ($0, .zero) }
-        let components = report?.components ?? []
-        if !components.isSuperset(of: subscription.components) {
-            // A part has gone from the subscription. A new one shows whether it is still there.
-            drop()
-            requests?.capabilitiesChanged()
-        }
-        guard let report, !components.isEmpty else { throw .readFailed }
-        guard let earlier, let elapsed = context.continuousElapsed else { return EnergyReport.unknown(found) }
+        let channels = report?.channels ?? [:]
+        askAgainIfDue(after: channels)
+        guard let report, !channels.isEmpty else { throw .readFailed }
+        guard let earlier, let elapsed = context.continuousElapsed else { return EnergyReport.unknown(whole.keys) }
         let age = earlier.age + elapsed
         guard age >= Self.shortest else {
             // Too soon for a figure. The next read compares with the same report, unless a counter began anew.
             if report.follows(earlier.report) {
                 baseline = (earlier.report, age)
             }
-            return EnergyReport.unknown(found)
+            return EnergyReport.unknown(whole.keys)
         }
-        return report.readings(of: found, since: earlier.report, seconds: age.timeInterval)
+        return report.readings(of: whole, since: earlier.report, seconds: age.timeInterval)
+    }
+
+    /// Drops the subscription and asks to be asked again when a report has other counters than the source counts on:
+    /// a part, or one counter of a part, has gone, or one that could not be used now can. Only a new subscription
+    /// shows what macOS has. That is done at once, and then about once a minute while it goes on, so that a counter
+    /// that comes back is found while someone still looks. In between, the parts that are whole are read on the
+    /// subscription there is.
+    ///
+    /// One that gives nothing at all is dropped at once, whenever that is. Its reads fail, and so the sampler asks
+    /// again within a minute by itself.
+    private func askAgainIfDue(after channels: [PowerComponent: Int]) {
+        readsSinceRequest += 1
+        guard channels != whole else { return }
+        let isDue = readsSinceRequest >= Self.readsBetweenRequests
+        if isDue || channels.isEmpty {
+            drop()
+        }
+        if isDue {
+            requests?.capabilitiesChanged()
+            readsSinceRequest = 0
+        }
     }
 
     // MARK: - The subscription
@@ -162,16 +188,15 @@ public actor ComponentPowerSource: MetricSource {
         baseline = nil
     }
 
-    /// Subscribes, up to `attempts` times, `pause` apart, until that gives a counter that can be used. The pause
-    /// suspends; it holds no thread.
+    /// Subscribes, up to `attempts` times, with a pause between two, until that gives a counter that can be used. The
+    /// pause suspends; it holds no thread.
     private func look() async -> Look {
         let subscribe = subscribe
         let beginning = beginnings
         var failure = ReportFailure.noLibrary
         for attempt in 1 ... Self.attempts {
             if attempt > 1 {
-                // A cancelled request does not wait. Its next look does not begin.
-                try? await Task.sleep(for: pause)
+                await pause()
             }
             guard beginning == beginnings,
                   let result = try? await reads.run({ Result { () throws(ReportFailure) in
