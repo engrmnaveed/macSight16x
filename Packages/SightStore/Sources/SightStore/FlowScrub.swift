@@ -8,15 +8,15 @@ import SightFlows
 /// Clears where the browsers connected from every flow table, inside one transaction the caller holds, so that nothing
 /// stored for any other actor tells of it either (store.md §15.8).
 struct FlowScrub {
-    private let connection: Database
+    let connection: Database
 
     /// The revision the next connection changed takes.
-    private var next: Int64
+    var next: Int64
 
     /// Whether anything was cleared: a connection, or a contact or a roll-up whose connections are gone.
     private(set) var hasCleared = false
 
-    private var rollUps: FlowRollUps
+    var rollUps: FlowRollUps
 
     init(_ connection: Database, classifier: DestinationClassifier) throws {
         self.connection = connection
@@ -26,16 +26,24 @@ struct FlowScrub {
 
     /// Scrubs every actor that is a listed browser and returns how many connections it cleared.
     mutating func run(_ browsers: BrowserList) throws -> Int {
-        var cleared = 0
+        try clearing { scrub in
+            var cleared = 0
+            for actor in try scrub.actors(in: browsers) {
+                cleared += try scrub.scrub(actor)
+            }
+            return cleared
+        }
+    }
+
+    /// Does some clearing, which returns how many connections it cleared. If it changed anything, saves the next
+    /// revision and makes a compaction owed, in the same transaction.
+    mutating func clearing(_ work: (inout FlowScrub) throws -> Int) throws -> Int {
         let changes = connection.totalChangesCount
-        for actor in try actors(in: browsers) {
-            cleared += try scrub(actor)
-        }
-        hasCleared = connection.totalChangesCount > changes
+        let cleared = try work(&self)
+        guard connection.totalChangesCount > changes else { return cleared }
+        hasCleared = true
         try connection.cachedStatement(sql: StoreSQL.nextRevisionRaise).execute(arguments: ["next": next])
-        if hasCleared {
-            try SightDatabase.oweCompaction(connection, for: .cleared)
-        }
+        try SightDatabase.oweCompaction(connection, for: .cleared)
         return cleared
     }
 
@@ -62,8 +70,10 @@ struct FlowScrub {
         let cleared = connection.changesCount
         next += Int64(cleared)
         try connection.cachedStatement(sql: StoreSQL.scrubContacts).execute(arguments: ["actor": actor])
-        try foldMinutes(of: actor)
-        try foldHours(of: actor)
+        let minutes = try connection.cachedStatement(sql: StoreSQL.scrubMinuteTotals)
+        try fold(.minute, FlowRow.fetchAll(minutes, ["actor": actor]), of: actor)
+        let hours = try connection.cachedStatement(sql: StoreSQL.scrubHourTotals)
+        try fold(.hour, FlowRow.fetchAll(hours, ["actor": actor]), of: actor)
         try rollUps.forgetFarEnds(firstSeen: unrolled)
         for row in places {
             let place = try FlowPlace(id: row.value("destination"), connection: connection)
@@ -77,29 +87,15 @@ struct FlowScrub {
         return cleared
     }
 
-    /// Folds the actor's minutes into one row a minute, source and session, to the destination not kept. What they
-    /// counted stays, a minute whose connections are gone included.
-    private func foldMinutes(of actor: Int64) throws {
-        let rows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.scrubMinuteTotals), ["actor": actor])
-        let delete = try connection.cachedStatement(sql: StoreSQL.scrubMinuteDelete)
-        try fold(rows, of: actor, to: .notKeptDestination, deleting: delete, storing: .minute)
-    }
-
-    /// Folds the actor's hours into one row an hour, source and session, of the class not kept.
-    private func foldHours(of actor: Int64) throws {
-        let rows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.scrubHourTotals), ["actor": actor])
-        let delete = try connection.cachedStatement(sql: StoreSQL.scrubHourDelete)
-        try fold(rows, of: actor, to: .notKeptClass, deleting: delete, storing: .hour)
-    }
-
-    private func fold(
-        _ totals: [FlowRow],
-        of actor: Int64,
-        to place: RollUpKey.Place,
-        deleting delete: Statement,
-        storing tier: RollUpTier
-    ) throws {
+    /// Writes an actor's minutes or hours as one row for each start, source and session, given added up: to the
+    /// destination not kept, or of the class not kept. What they counted stays, a minute whose connections are gone
+    /// included.
+    func fold(_ tier: RollUpTier, _ totals: [FlowRow], of actor: Int64) throws {
         let store = try FlowRollUps.store(tier, connection)
+        let (delete, place): (Statement, RollUpKey.Place) = switch tier {
+        case .minute: try (connection.cachedStatement(sql: StoreSQL.scrubMinuteDelete), .notKeptDestination)
+        case .hour: try (connection.cachedStatement(sql: StoreSQL.scrubHourDelete), .notKeptClass)
+        }
         for row in totals {
             let whose: FlowColumns = try [
                 "start": row.value("start") as Int64, "source": row.value("source") as Int64, "actor": actor,
