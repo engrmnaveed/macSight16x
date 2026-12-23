@@ -16,12 +16,15 @@ enum EngineRegistry {
     static let bot = AgentKey(rawValue: "example-bot")
 
     /// The file of this sequence. Without `agent` or `other`, it does not know the agent or the other one; with
-    /// `agentPath`, the agent has a path rule beside its signature rule.
+    /// `agentPath`, the agent has a path rule beside its signature rule; `otherKey` is the other agent's key, and
+    /// `adding` one more entry, as its JSON.
     static func matcher(
         sequence: Int = 1,
         agent: Bool = true,
         other: Bool = true,
-        agentPath: Bool = false
+        otherKey: AgentKey = otherAgent,
+        agentPath: Bool = false,
+        adding added: String? = nil
     ) -> AgentMatcher {
         let agentPathRule = #",{"kind":"executablePath","directory":"/opt/example/bin","name":"example-agent"}"#
         let entries = [
@@ -29,8 +32,9 @@ enum EngineRegistry {
                 "example-agent", "Example Agent", "agent", "cli",
                 sig("EXAMPLETM1", "com.example.agent") + (agentPath ? agentPathRule : "")
             ) : nil,
-            other ? entry("other-agent", "Other Agent", "agent", "desktop", sig("EXAMPLETM2", "com.example.other")) :
-                nil,
+            other ? entry(
+                otherKey.rawValue, "Other Agent", "agent", "desktop", sig("EXAMPLETM2", "com.example.other")
+            ) : nil,
             entry(
                 "path-agent",
                 "Path Agent",
@@ -40,6 +44,7 @@ enum EngineRegistry {
                     #""directory":"/opt/example/tools","name":"path-agent"}"#
             ),
             entry("example-bot", "Example Bot", "bot", "service", sig("EXAMPLETM3", "com.example.bot")),
+            added,
         ].compactMap(\.self).joined(separator: ",")
         let bytes = AgentsFile.file(sequence: sequence, agents: entries)
         let registry = try! AgentRegistry(decoding: bytes)
@@ -242,7 +247,9 @@ extension Engine {
         }
         return engine
     }
+}
 
+extension SessionEngine {
     /// Applies every event of a world it has not applied yet, from `from`, and settles.
     mutating func run(_ world: EngineWorld, from start: inout Int) {
         for event in world.events[start...] {

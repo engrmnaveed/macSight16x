@@ -66,10 +66,11 @@ public struct AgentSession: Sendable, Hashable {
     /// The session: its root process, its agent and the kind of rule that recognized it.
     public let root: SessionRoot
 
-    /// What the registry said about the agent, or `nil` if it said nothing.
+    /// What the registry or the person said about the agent, or `nil` if neither said anything.
     public let agent: SessionAgentFacts?
 
-    /// The registry file that recognized it.
+    /// The registry file in use when it was recognized. Of an agent only the person told Sight about, that file says
+    /// nothing.
     public let registry: RegistryIdentity
 
     /// The sessions it was started inside, as its answers gave them. Once any answer naming it said the chain may be
@@ -132,10 +133,12 @@ public struct AgentSession: Sendable, Hashable {
         chain.isComplete && chain.leftOut == 0 && bounds.count == chain.sessions.count
     }
 
-    /// The evidence that it runs unattended, for a time `now` on the stream's clock, or `nil` when the registry said
-    /// nothing about its agent.
+    /// The evidence that it runs unattended, for a time `now` on the stream's clock, or `nil` when nothing says where
+    /// its agent is used: the registry does not list it, or said nothing about it.
     public func unattended(at now: Date) -> UnattendedEvidence? {
-        agent.map { UnattendedEvidence(host: host, surface: $0.surface, observedFor: now.timeIntervalSince(firstSeen)) }
+        agent?.surface.map {
+            UnattendedEvidence(host: host, surface: $0, observedFor: now.timeIntervalSince(firstSeen))
+        }
     }
 }
 

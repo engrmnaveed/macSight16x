@@ -4,9 +4,10 @@ import SightActorsCore
 
 /// Whether a session is an agent's or a bot's.
 ///
-/// It follows the registry alone (decision #60 f). How long a session has been alive and how it was started are
-/// evidence of being unattended (`UnattendedEvidence`), shown to the person, and never change this kind: a kind decides
-/// which scope a session gets, and staying alive must not change a scope.
+/// It follows what the person said of the program, and else the registry; nothing observed decides it. How long a
+/// session has been alive and how it was started are evidence of being unattended (`UnattendedEvidence`), shown to the
+/// person, and never change this kind: a kind decides which scope a session gets, and staying alive must not change a
+/// scope.
 public enum SessionKind: String, Sendable, Hashable, Codable, CaseIterable {
     /// An agent: software that acts for a person, in sessions.
     case agent
