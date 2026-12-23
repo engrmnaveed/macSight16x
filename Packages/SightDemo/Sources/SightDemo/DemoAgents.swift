@@ -98,7 +98,7 @@ public struct DemoAgents: Sendable {
     /// demo mode's streams through it.
     public func reading(at moment: Date) -> AgentsReading {
         let inputs = activity.inputs(through: moment)
-        let today = ActorsToday(inputs, dayStart: dayStart)
+        let today = ActorsToday(inputs, dayStart: dayStart, at: moment)
         return AgentsReading(
             inputs: inputs,
             dayStart: dayStart,

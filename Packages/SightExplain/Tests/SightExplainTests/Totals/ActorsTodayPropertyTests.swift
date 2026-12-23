@@ -101,7 +101,7 @@ struct ActorsTodayPropertyTests {
             // The day begins with the first connection. Of one open since before the day, a line in Activity has all
             // it carried, and the list what it carried in the day (`LedgerCount`).
             let dayStart = Self.firstSeen(of: inputs) ?? Clock.start
-            let today = ActorsToday(inputs, dayStart: dayStart, configuration: stream.configuration)
+            let today = ActorsToday(inputs, dayStart: dayStart, at: dayStart, configuration: stream.configuration)
             let given = Dictionary(uniqueKeysWithValues: today.actors.map { actor in
                 let key = BurstKey.Subject(actor.subject)
                 return (key, Self.told(by: actor, sentIsKnown: expected[key]?.sent != nil))

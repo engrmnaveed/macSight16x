@@ -132,9 +132,11 @@ extension ListedRun {
 }
 
 extension ActorsToday {
-    /// The day's inputs added up, on a day that began at `Clock.start`, as every test's does unless it says otherwise.
-    init(_ inputs: some Sequence<BurstGrouper.Input>) {
-        self.init(inputs, dayStart: Clock.start)
+    /// The day's inputs added up, on a day that began at `Clock.start` unless a test says otherwise, for a test that
+    /// says nothing of how far the connections were read: at the day's own start, as `DestinationLedger.day` is, when
+    /// no time of it has passed that could be unread (`CoveredTime.isBehind(readThrough:at:)`).
+    init(_ inputs: some Sequence<BurstGrouper.Input>, dayStart: Date = Clock.start) {
+        self.init(inputs, dayStart: dayStart, at: dayStart)
     }
 }
 

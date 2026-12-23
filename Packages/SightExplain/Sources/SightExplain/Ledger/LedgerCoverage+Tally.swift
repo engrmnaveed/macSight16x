@@ -28,6 +28,12 @@ struct LedgerReading: Sendable {
     private var through: Date?
     private var unknown = BurstTally.Unknown()
 
+    init(_ watermarks: [Watermark] = []) {
+        for watermark in watermarks {
+            note(watermark)
+        }
+    }
+
     mutating func note(_ watermark: Watermark) {
         switch watermark.observedThrough(.connections) {
         case let .known(time) where !time.timeIntervalSinceReferenceDate.isNaN:

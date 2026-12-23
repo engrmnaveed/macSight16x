@@ -19,7 +19,7 @@ import SightNet
 /// - The start of a session that Sight first saw already running, when that was in the day: what it did before is not
 ///   known. One first seen on an earlier day has been watched since the day began.
 /// - What was not read yet: the connection stream read less far than the moment the total is said at
-///   (`isBehind(readThrough:at:)`). The day's ledger asks that too; the Agents list's totals do not yet.
+///   (`isBehind(readThrough:at:)`). The moment is the reader's own, and both are asked for with it.
 public struct CoveredTime: Sendable, Equatable {
     /// How much less far than the moment a total is said at the connection stream may be read, in seconds, and still
     /// count as read up to it: two ticks of the pages (docs/engineering/views.md §15.1). One would be too few: a page

@@ -7,7 +7,8 @@ import SightNet
 import Testing
 
 /// Whether the connection stream was read as far as the moment a total is said at, by the one rule for it: asked of
-/// the rule, and through the day's ledger, whose totals are lower bounds where it was not.
+/// the rule, and through each of the two models that say totals, which are lower bounds where it was not: the day's
+/// ledger and the Agents list's. One table for the three, so that the two can never answer differently.
 struct CoveredTimeReadThroughTests {
     /// How far the stream was read, when the total is said, and what follows. Seconds from the day's start.
     struct Case: Sendable, CustomTestStringConvertible {
@@ -108,15 +109,68 @@ struct CoveredTimeReadThroughTests {
         #expect(entry.bytes.sent == (row.isBehind ? .atLeast(100) : .exact(100)))
     }
 
+    /// A stream of processes read up to now takes nothing back: no connection is learned of there.
+    @Test(arguments: cases)
+    func `the Agents list says at least where the stream was read less far`(_ row: Case) throws {
+        let agent = try Actors.agent(ActorID(), session: SessionID())
+        let moment = Clock.at(row.moment)
+        let today = try ActorsToday([
+            Record(agent, Places.service("svc-a")).with { ($0.firstSeen, $0.end) = (0, 1) }.input,
+            .watermark(Watermark(connections: row.readThrough, processes: .known(moment), now: moment)),
+        ], dayStart: Clock.start, at: moment)
+        #expect((row.life.map { today.mayHaveMissed(during: $0) } ?? today.mayHaveMissed) == row.isBehind)
+        #expect(row.life != nil || today.isBehind == row.isBehind)
+        let totals = try #require(row.life.map { today.totals(of: agent, during: $0) } ?? today.actor(agent)?.totals)
+        #expect(totals.services.value == .known(1) && (totals.services.exact != nil) == !row.isBehind)
+        #expect(totals.sent.value == .known(100) && (totals.sent.exact != nil) == !row.isBehind)
+    }
+
     /// The moment is the reader's own, and never what a watermark says of now: a source that has stopped says nothing
     /// new, and the day goes on all the same.
     @Test func `a source that says nothing more falls behind as the day goes on`() throws {
+        let app = try Actors.app("app-a")
+        let inputs = try [Record(app, Places.service("svc-a")).input, Marks.watermark(100)]
+        let moments = [100.0, 161, 220, 221, 7200]
         var ledger = DestinationLedger(start: Clock.start)
-        try ledger.apply([Record(Actors.app("app-a"), Places.service("svc-a")).input, Marks.watermark(100)])
-        #expect([100.0, 161, 220, 221, 7200].map { ledger.day(at: Clock.at($0)).coverage.isBehind }
+        ledger.apply(inputs)
+        #expect(moments.map { ledger.day(at: Clock.at($0)).coverage.isBehind } == [false, false, false, true, true])
+        #expect(moments.map { ActorsToday(inputs, dayStart: Clock.start, at: Clock.at($0)).isBehind }
             == [false, false, false, true, true])
-        ledger.apply([Marks.watermark(7200)])
+        // Read up to now again, the day is whole again.
+        let later = Marks.watermark(7200)
+        ledger.apply([later])
         #expect(!ledger.day(at: Clock.at(7200)).coverage.isBehind)
+        let today = ActorsToday(inputs + [later], dayStart: Clock.start, at: Clock.at(7200))
+        #expect(!today.isBehind && today.actor(app)?.totals.sent.exact == 100)
+    }
+
+    /// What was read once stays read, whatever a watermark given after it says: for the list as for the ledger, which
+    /// keeps the latest moment that any gave.
+    @Test func `of several watermarks the latest moment counts, in whatever order they come`() throws {
+        let app = try Actors.app("app-a")
+        let connection = try Record(app, Places.service("svc-a")).input
+        let notKnown = BurstGrouper.Input.watermark(Watermark(
+            connections: .unknown(.notReported), processes: .known(Clock.at(1000)), now: Clock.at(1000)
+        ))
+        for marks in [[Marks.watermark(1000), Marks.watermark(100)], [Marks.watermark(1000), notKnown], [notKnown]] {
+            for inputs in [[connection] + marks, [connection] + marks.reversed()] {
+                let today = ActorsToday(inputs, dayStart: Clock.start, at: Clock.at(1000))
+                let day = Ledgers.day(inputs, at: 1000)
+                #expect(today.readThrough == day.coverage.readThrough)
+                #expect(today.isBehind == day.coverage.isBehind && today.isBehind == (marks.count == 1))
+            }
+        }
+    }
+
+    /// Inputs with no watermark say nothing of how far they were read, and so were never read as far as is known.
+    @Test func `the Agents list with no watermark is behind as soon as the day has begun`() throws {
+        let app = try Actors.app("app-a")
+        let inputs = try [Record(app, Places.service("svc-a")).input]
+        for (moment, isBehind) in [(0.0, false), (1, true), (7200, true)] {
+            let today = ActorsToday(inputs, dayStart: Clock.start, at: Clock.at(moment))
+            #expect(today.isBehind == isBehind && today.mayHaveMissed == isBehind)
+            #expect((today.actor(app)?.totals.sent.exact == 100) == !isBehind)
+        }
     }
 
     @Test func `the places past those listed are at least too`() throws {

@@ -90,13 +90,20 @@ public extension Sentence {
         return Sentence(body: key.text(context.formatter.count(count)))
     }
 
-    /// Several notices as the one line that stands under the rows, each its heading and then its detail, in the order
-    /// given (`AgentsNotice.shown(_:listsRows:)`). `nil` for none.
+    /// What stands under the rows as one line: first why their figures are the least there may have been, while the
+    /// connections were read less far than now (`behind`, `Sentence.connectionsBehind(_:context:)`), since that is of
+    /// what the page shows; then several notices, each its heading and then its detail, in the order given
+    /// (`AgentsNotice.shown(_:listsRows:)`), which are of what it cannot show. `nil` for none.
     ///
     /// The long form of the list (F3, Very much) has no closing line, so there `noBotsRecognized` ends this one when
     /// the list of agents names no bot (`recognizesBots`; the lead's ruling Q23 on M2-12).
-    static func agentsNotices(_ notices: [AgentsNotice], recognizesBots: Bool = true) -> Sentence? {
-        let said = notices.flatMap { [$0.heading.body, $0.detail?.body].compactMap(\.self) }
+    static func agentsNotices(
+        _ notices: [AgentsNotice],
+        behind: Sentence?,
+        recognizesBots: Bool = true
+    ) -> Sentence? {
+        let said = [behind?.body].compactMap(\.self)
+            + notices.flatMap { [$0.heading.body, $0.detail?.body].compactMap(\.self) }
         return joined(recognizesBots ? said : said + [noBotsRecognized.body])
     }
 

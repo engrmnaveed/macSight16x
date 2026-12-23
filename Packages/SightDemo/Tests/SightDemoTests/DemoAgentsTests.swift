@@ -27,10 +27,11 @@ struct DemoAgentsTests {
         }
     }
 
-    /// The rows of a moment, in the list's order.
-    static func rows(at moment: Date = Day.now) throws -> [ListedRun] {
+    /// The rows of a moment, in the list's order. Asked for `late` seconds after that moment, of a source that has read
+    /// nothing since.
+    static func rows(at moment: Date = Day.now, late: TimeInterval = 0) throws -> [ListedRun] {
         let reading = try reading(at: moment)
-        let today = ActorsToday(reading.inputs, dayStart: reading.dayStart)
+        let today = ActorsToday(reading.inputs, dayStart: reading.dayStart, at: moment.addingTimeInterval(late))
         let listed = ListedRun.listed(
             reading.sessions,
             today: today,
@@ -143,7 +144,7 @@ struct DemoAgentsTests {
     /// The guide's figures, each said with "at least": these rows are of the whole day, and Sight was not running from
     /// 03:25 to 07:41 (the lead's ruling on the feed's review). How many are online is of this moment, and exact.
     @Test func `apps and macOS are at least the guide's figures, and no app is online at 10:02`() throws {
-        let today = try ActorsToday(Self.reading().inputs, dayStart: Day.scenario.dayStart)
+        let today = try ActorsToday(Self.reading().inputs, dayStart: Day.scenario.dayStart, at: Day.now)
         let context = Activity.context
         let apps = try #require(today.appsSummary)
         // The five apps of the guide's table, and another account's program, whose one place has no name.
@@ -183,7 +184,7 @@ struct DemoAgentsTests {
         let inputs = try Self.reading().inputs
         #expect(Set(inputs.compactMap(Night.init)) == Set(Night.allCases))
         let context = Activity.context
-        let day = ActorsToday(inputs.filter { Night($0) == nil }, dayStart: Day.scenario.dayStart)
+        let day = ActorsToday(inputs.filter { Night($0) == nil }, dayStart: Day.scenario.dayStart, at: Day.now)
         let apps = try #require(day.appsSummary)
         #expect(Sentence.appsTitle(apps, context: context).text == "Apps (6)")
         #expect(Sentence.appsTotals(apps, context: context)?.text
@@ -191,7 +192,7 @@ struct DemoAgentsTests {
         #expect(try Sentence.macOSTotals(#require(day.macOS), context: context)?.text == "12 services · sent 1.4 MB")
         for night in Night.allCases {
             let some = inputs.filter { Night($0) == nil || Night($0) == night }
-            let apps = try #require(ActorsToday(some, dayStart: Day.scenario.dayStart).appsSummary)
+            let apps = try #require(ActorsToday(some, dayStart: Day.scenario.dayStart, at: Day.now).appsSummary)
             #expect(Sentence.appsTitle(apps, context: context).text == "Apps (at least 6)", "\(night)")
         }
     }
@@ -199,7 +200,7 @@ struct DemoAgentsTests {
     /// The row counts the programs it opens to, and adds up what they have: no two of the day's programs reach one
     /// place, so the places add up too. A browser's row has none.
     @Test func `the Apps row's figures are its rows' own, added up`() throws {
-        let today = try ActorsToday(Self.reading().inputs, dayStart: Day.scenario.dayStart)
+        let today = try ActorsToday(Self.reading().inputs, dayStart: Day.scenario.dayStart, at: Day.now)
         let apps = try #require(today.appsSummary)
         let rows = today.appsRow
         #expect(rows.map { Self.name($0.subject) } == ["Safari", "Slack", "Mail", "Xcode", "Spotify", "sync-helper"])
@@ -234,7 +235,7 @@ struct DemoAgentsTests {
 
     /// `../decisions.md` #62 a.
     @Test func `another account's program is apart from the person's apps`() throws {
-        let today = try ActorsToday(Self.reading().inputs, dayStart: Day.scenario.dayStart)
+        let today = try ActorsToday(Self.reading().inputs, dayStart: Day.scenario.dayStart, at: Day.now)
         #expect(today.otherAccounts.map { Self.name($0.subject) } == ["sync-helper"])
         #expect(!today.apps.contains { $0.subject.account == .another })
         #expect(today.otherAccounts.map { Sentence.appDetail($0, context: Activity.context).text }

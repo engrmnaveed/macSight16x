@@ -66,6 +66,37 @@ struct DemoSessionWordsTests {
         ])
     }
 
+    /// The sample day read an hour late, of a source that has read nothing since 10:02: each page says "at least" of
+    /// what its row does, and the two have one line that says why.
+    @Test func `an hour behind, each page and its row say at least, and the same line`() throws {
+        let late = Day.now.addingTimeInterval(3600)
+        let context = Activity.context
+        let inputs = try Activity.make().inputs(through: Day.now)
+        let list = ActorsToday(inputs, dayStart: Day.scenario.dayStart, at: late)
+        let line = "Sight has read connections only through 10:02, so any made since then may not be counted."
+        #expect(Sentence.connectionsBehind(list, context: context)?.text == line)
+        let rows = try DemoAgentsTests.rows(late: 3600)
+        #expect(rows.count == 4)
+        for row in rows {
+            let scope = LedgerScope(row.run.subject, life: LedgerScope.Life(start: row.run.start))
+            let session = DemoLedgerTests.day(of: inputs, scope: scope, at: late)
+            let summary = try SessionSummary(session, of: row.run.subject, commands: Figure(notKnown: .notCovered))
+            let services = try #require(Sentence.sessionNetwork(summary, context: context)).text
+            let totals = try #require(row.totals.flatMap { Sentence.serviceTotals($0, context: context) }).text
+            let said = summary.period == .today ? "today: \(services)" : services
+            #expect(services.lowercased().hasPrefix("at least "), "\(services)")
+            #expect(
+                totals.lowercased().hasPrefix("\(said.lowercased()) · sent at least "),
+                "the row says \(totals), and the page \(services)"
+            )
+            #expect(Sentence.connectionsBehind(session, context: context)?.text == line)
+        }
+        // Asked at 10:02 itself, neither has a line.
+        let now = ActorsToday(inputs, dayStart: Day.scenario.dayStart, at: Day.now)
+        #expect(Sentence.connectionsBehind(now, context: context) == nil)
+        #expect(Sentence.connectionsBehind(day, context: context) == nil)
+    }
+
     /// Departures from B7, each the destinations list's own (`DemoLedgerWordsTests`): Postgres is "This Mac"; Acme
     /// staging reads as the host it is, and so says what was sent to it; the person kept the upload stopped, so it
     /// reads "Stopped by you"; and a size has its formatter's digits ("8.0 KB").
