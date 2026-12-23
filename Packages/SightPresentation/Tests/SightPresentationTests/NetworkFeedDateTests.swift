@@ -112,6 +112,24 @@ struct NetworkFeedDateTests {
         try await Self.expect(row, by: Calendar(identifier: row.calendar), in: zone)
     }
 
+    /// A clock set a day wrong, and put right a minute later: the page goes both times, and the day is read again from
+    /// its start, so that what was read of the wrong day does not stay up.
+    @Test func `a clock set wrong and then put right begins the day again each time`() async {
+        let source = ScriptedLedger([{ .onward($0, mark: 1, []) }])
+        let clock = ActivityFeedTests.Clock(NetworkDay.at(10, 0))
+        let feed = NetworkDay.feed(clock: clock, source.inputs)
+        feed.setShown(true)
+        await feed.settle()
+        for moment in [NetworkDay.at(24 + 10, 1), NetworkDay.at(10, 2)] {
+            #expect(feed.page != nil)
+            clock.set(moment)
+            feed.refresh()
+            #expect(feed.page == nil)
+            await feed.settle()
+        }
+        #expect(feed.page != nil && source.marks == [nil, nil, nil])
+    }
+
     // MARK: - On the way
 
     /// The person flies with Sight running. What was read on the date of one place is not the day of another.
