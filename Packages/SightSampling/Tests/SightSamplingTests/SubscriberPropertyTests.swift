@@ -224,19 +224,20 @@ extension ConnectionEvent {
 }
 
 /// Generated worlds read by subscribers at their own pace. Each world is drawn from a seed, which every failure names.
-@Suite("Subscribers on generated worlds")
+@Suite("Subscribers on generated worlds", .hangCeiling)
 struct SubscriberPropertyTests {
     static let seeds: Range<UInt64> = 0 ..< 150
     static let worlds = makeWorlds(seeds) { SubscriberWorld(seed: $0) }
 
-    @Test func `each stream keeps the contract, stays bounded, and once drained holds what the provider holds`() async {
-        let problems = await Self.worlds.value.flatMap(\.problems)
+    @Test func `each stream keeps the contract, stays bounded, and once drained holds what the provider holds`(
+    ) async throws {
+        let problems = try #require(await value(of: Self.worlds)).flatMap(\.problems)
         #expect(problems.isEmpty, "\(problems.count): \(problems.prefix(5))")
     }
 
-    @Test func `the worlds reach the hard cases`() async {
+    @Test func `the worlds reach the hard cases`() async throws {
         var reached: [String: Int] = [:]
-        for world in await Self.worlds.value {
+        for world in try #require(await value(of: Self.worlds)) {
             for name in world.cases {
                 reached[name, default: 0] += 1
             }

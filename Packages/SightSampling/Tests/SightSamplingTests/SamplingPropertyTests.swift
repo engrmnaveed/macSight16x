@@ -6,35 +6,35 @@ import Testing
 
 /// Generated worlds driven through the scheduler and the pass, look by look. Each world is drawn from a seed, which
 /// every failure names, so a failing world can be made again.
-@Suite("Sampling on generated worlds")
+@Suite("Sampling on generated worlds", .hangCeiling)
 struct SamplingPropertyTests {
     static let seeds: Range<UInt64> = 0 ..< 200
     static let worlds = makeWorlds(seeds) { SampledWorld(seed: $0) }
 
-    @Test func `every look of every world keeps both stream contracts`() async {
-        let broken = await Self.worlds.value.compactMap { world in
+    @Test func `every look of every world keeps both stream contracts`() async throws {
+        let broken = try #require(await value(of: Self.worlds)).compactMap { world in
             world.violations.first.map { "seed \(world.seed): \($0)" }
         }
         #expect(broken.isEmpty, "\(broken.prefix(5))")
     }
 
-    @Test func `a subscriber that joins between two looks gets an opening that keeps both contracts`() async {
-        let broken = await Self.worlds.value.flatMap(\.lateSubscribers)
+    @Test func `a subscriber that joins between two looks gets an opening that keeps both contracts`() async throws {
+        let broken = try #require(await value(of: Self.worlds)).flatMap(\.lateSubscribers)
         #expect(broken.isEmpty, "\(broken.prefix(5))")
     }
 
-    @Test func `every look equals the plain rules: events, counts and what is held`() async {
-        let mismatches = await Self.worlds.value.flatMap(\.mismatches)
+    @Test func `every look equals the plain rules: events, counts and what is held`() async throws {
+        let mismatches = try #require(await value(of: Self.worlds)).flatMap(\.mismatches)
         #expect(mismatches.isEmpty, "\(mismatches.count): \(mismatches.prefix(5))")
     }
 
-    @Test func `no fact appears that the world did not hold`() async {
-        let madeUp = await Self.worlds.value.flatMap(\.madeUp)
+    @Test func `no fact appears that the world did not hold`() async throws {
+        let madeUp = try #require(await value(of: Self.worlds)).flatMap(\.madeUp)
         #expect(madeUp.isEmpty, "\(madeUp.prefix(5))")
     }
 
-    @Test func `the worlds reach every hard case, and the counts are printed`() async {
-        let worlds = await Self.worlds.value
+    @Test func `the worlds reach every hard case, and the counts are printed`() async throws {
+        let worlds = try #require(await value(of: Self.worlds))
         var reached: [String: Int] = [:]
         for world in worlds {
             for name in world.cases {

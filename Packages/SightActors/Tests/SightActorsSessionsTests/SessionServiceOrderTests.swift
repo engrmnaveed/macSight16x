@@ -108,7 +108,7 @@ struct SessionServiceOrderTests {
         await harness.send([.resynchronized])
         await harness.provider.waitForHeldAttention()
         // A screen starts watching while the provider still takes the attention before.
-        await harness.service.setWatched(true)
+        await harness.call { await $0.setWatched(true) }
         harness.provider.releaseAttention()
         await harness.service.waitUntilAttentionRounds(2)
         #expect(harness.provider.attentions.last == Attention(isWatched: true, focus: [root]))
