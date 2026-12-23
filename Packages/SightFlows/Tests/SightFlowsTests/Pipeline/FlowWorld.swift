@@ -289,6 +289,8 @@ struct FlowWorld {
         sessions.stop(bench.sink.sessions)
         closeFeed()
         bench.crash(for: random.seconds(1 ... 20))
+        // The store may take its time at a start too, which must hold back what rests on what it says first.
+        bench.storeAnswers = !random.oneIn(3)
         start()
     }
 

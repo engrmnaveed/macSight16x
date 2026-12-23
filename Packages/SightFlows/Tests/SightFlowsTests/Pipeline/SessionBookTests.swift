@@ -118,6 +118,19 @@ struct SessionBookTests {
             == FlowSessionEnd(lastSeen: Fixture.time(20), foundGone: Fixture.time(60), isExact: false))
     }
 
+    /// However slow the store is at a start: the feed's opening says once which of the sessions left still go on.
+    @Test func `the session feed is not read before the store has said what was left`() {
+        var bench = Self.bench()
+        bench.subscribeToSessions([MadeSession().session])
+        bench.commit()
+        bench.crash()
+        bench.storeAnswers = false
+        bench.tick()
+        #expect(!bench.core.canReadSessions)
+        bench.answerStore()
+        #expect(bench.core.canReadSessions)
+    }
+
     // MARK: - The process stream stops
 
     /// It grows with every commit under one start, and the feed's own gap, once observing has resumed, stands last.

@@ -40,6 +40,21 @@ struct FlowPipelineTests {
         await rig.pipeline.stop()
     }
 
+    /// The process runs a browser's program between the seam's answer and the end of the reading: what was read belongs
+    /// to neither, and is not written.
+    @Test func `an answer that changes while the records are read is asked for again`() async throws {
+        let rig = try await Self.started()
+        let flow = MadeFlow(1, Self.app)
+        let browser = MadeProcess.browser(Self.app.key.pid)
+        rig.sessions.replaceOnceRead(by: browser)
+        rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
+        try await rig.pass(16, until: "It is stored") { await rig.rows().count == 1 }
+        let row = await rig.rows()[flow.id]
+        #expect(row?.attribution.actor.key == ActorKey(of: browser.actor))
+        #expect(row?.facts.isFarEndNotKept == true)
+        await rig.pipeline.stop()
+    }
+
     @Test func `a pipeline that is not started reads and writes nothing`() async {
         let rig = PipelineRig(Self.app)
         #expect(rig.provider.subscriptions == 0)
@@ -154,6 +169,10 @@ struct FlowPipelineTests {
                 await rig.sink.erase()
             }
         }
+        // The reading has ended and the write is still under way: the erase must sit here until the store answers.
+        try await rig.eventually("The erase has its turn") { await !rig.isLive() }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(await rig.sink.inside == 1)
         await rig.sink.release()
         try await erasing.value
         try await rig.eventually("The provider is read again") {

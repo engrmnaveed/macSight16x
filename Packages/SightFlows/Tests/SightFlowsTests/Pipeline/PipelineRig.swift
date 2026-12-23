@@ -145,10 +145,17 @@ final class RigProvider: ConnectionProvider {
 /// The session seam and the process records, from made-up processes.
 final class RigSessions: SessionSource, FlowProcessSource {
     private let processes = Mutex<[ProcessKey: MadeProcess]>([:])
+    /// What takes a process's place as soon as its records have been read once.
+    private let successors = Mutex<[ProcessKey: MadeProcess]>([:])
     private let clock: RigClock
 
     init(_ clock: RigClock) {
         self.clock = clock
+    }
+
+    /// A process runs another program right after its records are read for the first time.
+    func replaceOnceRead(by made: MadeProcess) {
+        successors.withLock { $0[made.key] = made }
     }
 
     func add(_ made: MadeProcess...) {
@@ -174,7 +181,11 @@ final class RigSessions: SessionSource, FlowProcessSource {
     }
 
     func records(along process: ProcessKey) async -> [ObservedProcess] {
-        answer(for: process).records
+        let records = answer(for: process).records
+        if let successor = successors.withLock({ $0.removeValue(forKey: process) }) {
+            add(successor)
+        }
+        return records
     }
 
     private func answer(for process: ProcessKey) -> FlowAnswer {
