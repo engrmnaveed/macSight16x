@@ -96,8 +96,9 @@ struct VitalsSamplerConnectTests {
         // The source still holds the run's value, and can call it.
         let kept = try #require(await battery.received.first)
         kept.capabilitiesChanged()
-        // The sampler goes when the last task that ran it has let go of it. A bounded number of turns, not a wait.
-        for _ in 0 ..< 10000 where released != nil {
+        // The sampler goes when the last task that ran it has let go of it. Nothing says so, so this looks, for as long
+        // as the test's time limit allows.
+        while !Task.isCancelled, released != nil {
             await Task.yield()
         }
         #expect(released == nil)

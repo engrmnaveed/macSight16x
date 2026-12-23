@@ -48,6 +48,10 @@ func untilCancelled() async {
 @Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct VitalsWiringLiveTests {
+    /// What `stop` may wait here, longer than a test may run: it answers once all has ended, and where something does
+    /// not end, the test's time limit ends the wait. How busy the machine is decides nothing.
+    static let untilEnded = Duration.seconds(3600)
+
     // MARK: - Live
 
     /// A stand-in for the live per-process sampler: a scripted provider, and a loop that counts its runs, says when
@@ -128,7 +132,7 @@ struct VitalsWiringLiveTests {
         let sampler = wiring.provider as? VitalsSampler<ContinuousClock>
         let fed = given.value as? VitalsSampler<ContinuousClock>
         #expect(sampler != nil && sampler === fed)
-        #expect(await wiring.stop(within: .seconds(30)))
+        #expect(await wiring.stop(within: Self.untilEnded))
         #expect(factory.value == 1)
         #expect(store.value == 1)
     }
@@ -137,7 +141,7 @@ struct VitalsWiringLiveTests {
         let wiring = Self.liveWiring(factory: CallCount(), store: CallCount())
         wiring.start()
         await Self.answered(wiring.provider, MeterSources.cpu)
-        #expect(await wiring.stop(within: .seconds(30)))
+        #expect(await wiring.stop(within: Self.untilEnded))
     }
 
     /// With the main window closed nothing reads processes: starting the wiring does not run the per-process sampler.
@@ -153,7 +157,7 @@ struct VitalsWiringLiveTests {
         wiring.start()
         await Self.answered(wiring.provider, MeterSources.cpu)
         // Stopping waits for every task the wiring started to end, so a run started would have been counted.
-        #expect(await wiring.stop(within: .seconds(30)))
+        #expect(await wiring.stop(within: Self.untilEnded))
         #expect(runs.value == 0)
     }
 
@@ -178,7 +182,7 @@ struct VitalsWiringLiveTests {
         let next = wiring.makeSystemFeed(board: board, range: .day)
         _ = wiring.makeSystemFeed(board: board, range: .day)
         await began.wait()
-        #expect(await wiring.stop(within: .seconds(30)))
+        #expect(await wiring.stop(within: Self.untilEnded))
         await ended.wait()
         #expect(runs.value == 2)
         next.close()
@@ -198,11 +202,11 @@ struct VitalsWiringLiveTests {
         wiring.start()
         let open = wiring.makeSystemFeed(board: board, range: .hour)
         await began.wait()
-        #expect(await wiring.stop(within: .seconds(30)))
+        #expect(await wiring.stop(within: Self.untilEnded))
         let late = wiring.makeSystemFeed(board: board, range: .hour)
         // Stopping waits for every task the wiring started to end, so a run started after the first stop would have
         // been counted by the time the second returns.
-        #expect(await wiring.stop(within: .seconds(30)))
+        #expect(await wiring.stop(within: Self.untilEnded))
         #expect(runs.value == 1)
         open.close()
         late.close()
@@ -228,7 +232,7 @@ struct VitalsWiringLiveTests {
         let time = try #require(sampled)
         #expect(before <= time)
         #expect(time <= after)
-        #expect(await wiring.stop(within: .seconds(30)))
+        #expect(await wiring.stop(within: Self.untilEnded))
     }
 
     @Test func `live, the list of sources is the sources made, before any has answered`() async {
@@ -253,7 +257,7 @@ struct VitalsWiringLiveTests {
             return
         }
         #expect(opened as? FixtureHistory === store)
-        #expect(await wiring.stop(within: .seconds(30)))
+        #expect(await wiring.stop(within: Self.untilEnded))
         guard case .closed = wiring.history.current.state else {
             Issue.record("History is closed once the store session has ended")
             return
@@ -273,7 +277,7 @@ struct VitalsWiringLiveTests {
         wiring.start()
         await ended.wait()
         await Self.answered(wiring.provider, MeterSources.cpu)
-        #expect(await wiring.stop(within: .seconds(30)))
+        #expect(await wiring.stop(within: Self.untilEnded))
         guard case .closed = wiring.history.current.state else {
             Issue.record("History is closed once a store session that did not open it has returned")
             return

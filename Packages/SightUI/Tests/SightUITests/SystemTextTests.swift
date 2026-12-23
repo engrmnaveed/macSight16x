@@ -108,25 +108,37 @@ struct SystemTextTests {
         #expect(SystemOverviewView.refreshInterval > .zero)
     }
 
+    /// The third call cancels the refresh, so there are three: a refresh that ends early makes fewer, and one that goes
+    /// on makes a fourth. The time limit is for one that neither calls nor ends. It is a long one, because each call
+    /// waits for its turn on the main actor behind every test here that draws, and on a busy Mac those can take half an
+    /// hour.
     @MainActor
-    @Test func `the refresh keeps calling until it is cancelled, and stops then`() async throws {
-        let calls = Counter()
-        let task = Task { @MainActor in
-            await SystemRefresh.every(.milliseconds(5)) { calls.count += 1 }
+    @Test(.timeLimit(.minutes(60)))
+    func `the refresh keeps calling until it is cancelled, and stops then`() async {
+        let (calls, call) = AsyncStream<Void>.makeStream()
+        let counter = Counter()
+        Task { @MainActor in
+            await SystemRefresh.every(.milliseconds(5)) {
+                counter.count += 1
+                if counter.count == 3 {
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+                call.yield()
+            }
+            call.finish()
         }
-        for _ in 0 ..< 400 where calls.count < 3 {
-            try await Task.sleep(for: .milliseconds(5))
+        var made = 0
+        for await _ in calls {
+            made += 1
+            if made > 3 {
+                break
+            }
         }
-        #expect(calls.count >= 3)
-        task.cancel()
-        _ = await task.value
-        let stopped = calls.count
-        try await Task.sleep(for: .milliseconds(40))
-        #expect(calls.count == stopped)
+        #expect(made == 3)
     }
 }
 
-/// A counter the refresh test calls from the main actor.
+/// A counter the refresh test's calls add to, on the main actor.
 @MainActor
 private final class Counter {
     var count = 0

@@ -221,10 +221,8 @@ struct VolumeWatcherTests {
             let space = DiskSpaceSource(reader: volumes.reader, events: fake.events)
             await space.connect(SourceRequests(of: Self.source, on: SourceRequestLine()))
         }
-        // A source goes when the last task that used it lets go: a bounded number of turns, not a wait.
-        for _ in 0 ..< 10000 where fake.active > 0 {
-            await Task.yield()
-        }
+        // A source goes when the last task that used it lets go, and its watch with it.
+        await fake.waitUntilNoneIsActive()
         #expect(fake.started == 100)
         #expect(fake.active == 0)
     }

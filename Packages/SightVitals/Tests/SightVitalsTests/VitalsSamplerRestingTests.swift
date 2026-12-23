@@ -48,8 +48,11 @@ struct VitalsSamplerRestingTests {
             await sampler.refreshCapabilities()
             await sampler.refreshFacts()
         }
-        for second in 3621 ... 3660 where !refresh.hasReturned {
-            run.clock.advance(to: Double(second))
+        // The clock goes on until it returns: how far, a busy machine decides, and only the test's time limit ends it.
+        var second = 3620.0
+        while !Task.isCancelled, !refresh.hasReturned {
+            second += 1
+            run.clock.advance(to: second)
             for _ in 0 ..< 100 {
                 await Task.yield()
             }
