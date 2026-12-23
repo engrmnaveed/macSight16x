@@ -38,7 +38,8 @@ struct FlowRollUpWorldTests {
         #expect(met.keys.sorted() == [
             "ended after its minute was gone", "ended before it was known", "folded at once", "folded for one revised",
             "it had been off for days", "left by the job", "made again at once", "made again by the job",
-            "open after its minute was gone", "revised to it before it was named", "too old",
+            "moved by more than two days", "open after its minute was gone", "revised to it before it was named",
+            "too old",
         ], "\(met)")
     }
 

@@ -22,7 +22,8 @@ struct FlowRetention {
         }
     }
 
-    /// The furthest one day's work moves the reference, so that a wrong clock cannot delete much at once.
+    /// The furthest one day's work moves the reference where that deletes anything, so that a wrong clock cannot delete
+    /// much at once.
     static let furthestMove: Double = 2 * 86400
 
     /// How many days there are to one compaction. What is deleted is overwritten at once, but not the copies of it that
@@ -59,10 +60,36 @@ struct FlowRetention {
         return try FlowRow.fetchOne(statement, [:])?.optional("retained_on")
     }
 
-    /// Moves the reference to a time: never back, and by two days at the most.
+    /// Moves the reference to a time: never back, and by two days at the most, or as far as deletes nothing. The first
+    /// takes the time as it is.
     func save(reference time: Double) throws {
-        let next = reference.map { max($0, min(time, $0 + Self.furthestMove)) } ?? time
+        var next = time
+        if let reference {
+            next = reference + Self.furthestMove
+            if next < time {
+                next = try max(next, furthestFree() ?? next)
+            }
+            next = max(reference, min(time, next))
+        }
         try connection.cachedStatement(sql: StoreSQL.retentionBegin).execute(arguments: ["reference": next])
+    }
+
+    /// How far the reference may move at once, or `nil` when nothing says so. A first day's work under a clock far
+    /// behind would otherwise leave it behind for as many days, and nothing would be deleted until then.
+    ///
+    /// Three things hold it back. Nothing that is stored may be past its time by it. And should the clock be far ahead
+    /// today, neither the day whose work was last done nor the newest connection says so as well: a reference that is
+    /// ahead never comes back, and would take what is stored later as soon as it ended.
+    private func furthestFree() throws -> Double? {
+        guard let last = try Self.lastDay(connection) else { return nil }
+        let ages: FlowColumns = [
+            "month": Expiring.connections.kept, "minutes": Expiring.minutes.kept, "year": Expiring.hours.kept,
+        ]
+        guard let row = try FlowRow.fetchOne(connection.cachedStatement(sql: StoreSQL.retentionFree), ages),
+              let newest: Double = try row.optional("newest")
+        else { return nil }
+        let free: Double? = try row.optional("free")
+        return min(free ?? newest, newest, Double(last))
     }
 
     /// Saves that a day's work is done. In the first of every thirty days it makes a compaction owed, if anything is

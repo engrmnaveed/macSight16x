@@ -26,9 +26,12 @@ struct FlowRetentionPlanTests {
         }
     }
 
-    /// What runs every day, with the tables it goes through. The oldest minute or hour is the first entry of its index:
-    /// that walk ends at its first step.
+    /// What runs every day, with the tables it goes through. The oldest connection, minute or hour is the first entry
+    /// of its index: that walk ends at its first step, or at the first connection that is not open. SQLite calls it a
+    /// search where it goes through a table for a minimum, as the first of these does through the contacts. It runs
+    /// only on a day that is far behind.
     private static let daily: [(sql: String, walks: Set<String>)] = [
+        (StoreSQL.retentionFree, ["flow", "flow_minute", "flow_hour"]),
         (StoreSQL.expiredFlows, []), (StoreSQL.expiredMinutes, ["flow_minute"]), (StoreSQL.expiredMinutesLeft, []),
         (StoreSQL.expiredHours, ["flow_hour"]), (StoreSQL.expiredHoursLeft, []),
         (StoreSQL.expiredCoverage, ["flow_run"]), (StoreSQL.expiredGaps, ["flow_gap"]),

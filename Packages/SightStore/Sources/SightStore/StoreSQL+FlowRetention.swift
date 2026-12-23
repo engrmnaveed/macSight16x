@@ -14,6 +14,27 @@ extension StoreSQL {
 
     static let retentionEnd = "UPDATE flow_progress SET retained_on = :day"
 
+    /// The latest reference by which nothing that is stored is past its time, NULL where nothing ever will be, and the
+    /// newest connection. It is asked only when the reference is more than two days behind.
+    ///
+    /// A contact of a connection that is still open has no part in it: it stays, however old its last sighting is.
+    static let retentionFree = """
+    SELECT (SELECT max(first_seen) FROM flow) AS newest, min(until) AS free FROM (
+      SELECT (SELECT first_seen FROM flow INDEXED BY flow_first_seen WHERE end_time IS NOT NULL
+        ORDER BY first_seen LIMIT 1) + :month AS until
+      UNION ALL SELECT (SELECT minute FROM flow_minute INDEXED BY flow_minute_key ORDER BY minute LIMIT 1) + :minutes
+      UNION ALL SELECT (SELECT hour FROM flow_hour INDEXED BY flow_hour_key ORDER BY hour LIMIT 1) + :year
+      UNION ALL SELECT min((SELECT min(minute) FROM flow_coverage WHERE run = flow_run.id)) + :year FROM flow_run
+      UNION ALL SELECT min(ended) + :year FROM flow_run
+      UNION ALL SELECT min(finish) + :year FROM flow_gap
+      UNION ALL SELECT min(end_found_gone) + :year FROM session
+      UNION ALL SELECT min(end_found_gone) + :month FROM session
+        WHERE project_path IS NOT NULL OR host_name IS NOT NULL
+      UNION ALL SELECT min(last_seen) + :month FROM contact WHERE (actor, destination) NOT IN (
+        SELECT actor, destination FROM flow INDEXED BY flow_open_connection
+        WHERE end_time IS NULL AND destination IS NOT NULL))
+    """
+
     // MARK: - By age
 
     /// Connections that ended before the cut, never one that is open, and never one the roll-ups have yet to count.

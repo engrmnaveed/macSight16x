@@ -49,6 +49,32 @@ struct FlowRetentionTests {
         #expect(try await fixture.rows(counted) == [["\(first)", "2"], ["\(first + 2940)", "1"]])
     }
 
+    /// The cut falls in an hour whose first connections are counted and whose later ones are not.
+    @Test func `what changed in the cut's own hour is counted before what is beside it goes`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.open([MadeFlow.seen(1, at: 100).ended(at: 101)])
+        try await fixture.rollOnly()
+        try await fixture.open([MadeFlow.seen(2, at: 110).ended(at: 111)])
+        try await fixture.measureAges(from: 30 * Self.day + 200)
+        try await fixture.retention { _ = try $0.expire(.connections) }
+        #expect(try await fixture.rows("SELECT rev FROM flow") == [["2"]])
+        try await fixture.rollOnly()
+        #expect(try await fixture.rows("SELECT sum(connections) FROM flow_minute") == [["2"]])
+        #expect(try await fixture.rows("SELECT sum(connections) FROM flow_hour") == [["2"]])
+    }
+
+    /// A connection found gone by a look ends after it was last seen.
+    @Test func `one last seen before the cut that ended after it stays`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        var flow = try MadeFlow.seen(1, at: 100)
+        flow.end = try FlowEnd(time: Made.time(300), isExact: false, isInsideGap: false)
+        try await fixture.open([flow])
+        try await fixture.rollOnly()
+        try await fixture.measureAges(from: 30 * Self.day + 200)
+        try await fixture.retention { _ = try $0.expire(.connections) }
+        #expect(try await fixture.number("SELECT count(*) FROM flow") == 1)
+    }
+
     @Test func `connections go some at a time, the oldest first`() async throws {
         let fixture = try await FlowStoreFixture.make()
         let count = FlowRetention.connectionsAtOnce + 100

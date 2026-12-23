@@ -4,6 +4,7 @@ import Foundation
 import GRDB
 import SightFlows
 @testable import SightStore
+import Synchronization
 import Testing
 
 /// When the day's deletions run, how much of them at a time, and what is left when one is cut off (store.md §15.11).
@@ -144,6 +145,34 @@ struct FlowRetentionJobTests {
         #expect(try await fixture.rows(Self.marks) == [["\(FlowRows.minute + 40 * 86400)", "\(time)"]])
     }
 
+    /// Between two steps nothing is under way that could fail, so the ten minutes are not waited for either.
+    @Test(arguments: 1 ... 4)
+    func `one cancelled between two steps says no error, and the next call goes on at once`(commits: Int) async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await Self.open(FlowRetention.connectionsAtOnce * 3, in: fixture)
+        let time = 40 * Self.day
+        let store = fixture.store
+        let work = Mutex<Task<Void, any Error>?>(nil)
+        let observer = CommitCounter { count in
+            if count == commits {
+                work.withLock { $0?.cancel() }
+            }
+        }
+        fixture.flows.pool.add(transactionObserver: observer, extent: .observerLifetime)
+        let isReady = Mutex(false)
+        let task = Task {
+            #expect(await eventually { isReady.withLock(\.self) })
+            try await store.runJobs(at: Made.time(time))
+        }
+        work.withLock { $0 = task }
+        isReady.withLock { $0 = true }
+        try await task.value
+        #expect(observer.count == commits)
+        #expect(try await fixture.rows("SELECT retained_on FROM flow_progress") == [["NULL"]])
+        try await fixture.runDay(at: time + 1)
+        #expect(try await fixture.number("SELECT count(*) FROM flow") == 0)
+    }
+
     @Test func `a step that fails leaves nothing, and the day goes on from it ten minutes later`() async throws {
         let fixture = try await FlowStoreFixture.make()
         try await Self.open(20000, in: fixture)
@@ -166,4 +195,33 @@ struct FlowRetentionJobTests {
         #expect(try await fixture.number("SELECT count(*) FROM flow") == 0)
         #expect(try await fixture.rows(Self.marks) == [["\(FlowRows.minute + 40 * 86400)", "\(time)"]])
     }
+}
+
+/// Counts a database's commits, and says each as it is made.
+private final class CommitCounter: TransactionObserver, Sendable {
+    private let commits = Mutex(0)
+    private let onCommit: @Sendable (Int) -> Void
+
+    init(_ onCommit: @escaping @Sendable (Int) -> Void) {
+        self.onCommit = onCommit
+    }
+
+    var count: Int {
+        commits.withLock(\.self)
+    }
+
+    func observes(eventsOfKind _: DatabaseEventKind) -> Bool {
+        false
+    }
+
+    func databaseDidChange(with _: DatabaseEvent) {}
+
+    func databaseDidCommit(_: Database) {
+        onCommit(commits.withLock { commits in
+            commits += 1
+            return commits
+        })
+    }
+
+    func databaseDidRollback(_: Database) {}
 }
