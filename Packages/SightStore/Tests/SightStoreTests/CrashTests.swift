@@ -43,7 +43,10 @@ struct CrashTests {
         for round in 0 ..< Self.rounds {
             let delay = Duration.milliseconds(Int.random(in: 0 ... 1000, using: &random))
             let progress = round == Self.rounds - 1 ? Self.pastFirstJobs : Int64.min
-            let said = try await Self.runAndKill(writer, database: database, past: progress, after: delay)
+            let said = try await Self.runAndKill(
+                writer, [database.path(percentEncoded: false), "20", String(Self.secondsPerPull)],
+                past: progress, after: delay
+            )
             let store = try await MetricsStore.open(at: database)
             let recorded = try await store.recordedThrough().map { Int64($0.timeIntervalSince1970) }
             let state = try await store.database.pool.read { connection in try CrashState(connection) }
@@ -277,16 +280,19 @@ extension CrashTests {
     /// and returns what it said. Nothing is assumed about how fast it runs or where the kill lands.
     static func runAndKill(
         _ writer: URL,
-        database: URL,
+        _ arguments: [String],
         past progress: Int64,
         after delay: Duration
     ) async throws -> Said {
         let process = Process()
         process.executableURL = writer
-        process.arguments = [database.path(percentEncoded: false), "20", String(secondsPerPull)]
+        process.arguments = arguments
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
+        // `waitUntilExit()` at times never came back here, though the process was gone.
+        let (exit, hasExited) = AsyncStream.makeStream(of: Void.self)
+        process.terminationHandler = { _ in hasExited.finish() }
         try process.run()
         try output.fileHandleForWriting.close()
         let identifier = process.processIdentifier
@@ -307,7 +313,7 @@ extension CrashTests {
                 }
             }
         }
-        process.waitUntilExit()
+        for await _ in exit {}
         await killer?.value
         #expect(killer != nil, "the writer stopped before it reached \(progress)")
         return said

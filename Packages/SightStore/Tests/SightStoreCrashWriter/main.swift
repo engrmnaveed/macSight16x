@@ -10,13 +10,30 @@
 // then. Each line is written straight to the pipe, before the step it describes, so where a kill lands needs no
 // assumption.
 // Simulated time carries on from what the database has recorded, so a run after a kill continues the same history.
+//
+//     SightStoreCrashWriter <database path> jobs <first day> <last day>
+//
+// Runs the jobs of the connection history instead, day after day, each day given by its first Unix second. It prints
+// `intends <day>` before a day's calls and `committed <day>` after them.
 
 import Foundation
 import SightStore
 
 let arguments = CommandLine.arguments
+if arguments.count == 5, arguments[2] == "jobs", let first = Int64(arguments[3]), let last = Int64(arguments[4]) {
+    do {
+        try await DailyJobs(URL(filePath: arguments[1])).run(from: first, through: last)
+    } catch {
+        FileHandle.standardError.write(Data("failed: \(error)\n".utf8))
+    }
+    exit(1)
+}
+
 guard arguments.count == 4, let metricCount = Int(arguments[2]), let step = Double(arguments[3]) else {
-    FileHandle.standardError.write(Data("usage: SightStoreCrashWriter <database> <metrics> <seconds per pull>\n".utf8))
+    FileHandle.standardError.write(Data("""
+    usage: SightStoreCrashWriter <database> <metrics> <seconds per pull>
+           SightStoreCrashWriter <database> jobs <first day> <last day>\n
+    """.utf8))
     exit(2)
 }
 

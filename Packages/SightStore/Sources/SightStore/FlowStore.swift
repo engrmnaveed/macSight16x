@@ -33,6 +33,10 @@ public actor FlowStore: FlowSink {
     /// When the jobs are next due.
     var jobs = FlowJobSchedule()
 
+    /// How many rows would have named nothing, had what the last weekly deletion found been deleted: above 0 none of
+    /// it was.
+    var danglingReferences = 0
+
     /// Why the last compaction could not run, until one does.
     var compactionFailure: FlowCompactionFailure?
 

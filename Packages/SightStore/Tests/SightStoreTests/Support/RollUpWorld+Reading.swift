@@ -74,4 +74,32 @@ extension RollUpWorld {
             place: place
         )
     }
+
+    // MARK: - What the retention leaves
+
+    /// Holds the tables to what is left once a day's work is done: the connections the plain reading has, and beside
+    /// them only what something still names.
+    func compareWhatIsLeft() async throws {
+        let connections = plain.connections.keys.sorted()
+        let processes = try await fixture.rows("SELECT pid FROM process ORDER BY pid")
+        try #require(processes == connections.map { ["\(5000 + Int($0))"] }, "each has a process of its own")
+        let stored = try await fixture.number("SELECT count(*) FROM flow")
+        try #require(stored == connections.count)
+        let unnamed = try await fixture.number("""
+        SELECT count(*) FROM destination WHERE id > 1 AND id NOT IN (SELECT destination FROM contact)
+          AND id NOT IN (SELECT ifnull(destination, 0) FROM flow)
+          AND id NOT IN (SELECT ifnull(destination, 0) FROM flow_minute)
+        """)
+        try #require(unnamed == 0)
+        let pairs = "SELECT actor, destination FROM flow WHERE destination > 1"
+        let lost = try await fixture.number(
+            "SELECT count(*) FROM (\(pairs) EXCEPT SELECT actor, destination FROM contact)"
+        )
+        try #require(lost == 0, "a connection's contact stays")
+        let old = try await fixture.number("""
+        SELECT count(*) FROM contact WHERE (actor, destination) NOT IN (\(pairs))
+          AND last_seen < (SELECT retention_reference - 2592000 FROM flow_progress)
+        """)
+        try #require(old == 0)
+    }
 }

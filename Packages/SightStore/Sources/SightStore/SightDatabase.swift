@@ -81,10 +81,12 @@ public final class SightDatabase: Sendable {
 
     // MARK: - Opening
 
-    private static func configuration() -> Configuration {
+    /// What every connection to the database is opened with. All but one kind check references
+    /// (`writeUnchecked(_:)`).
+    static func configuration(checksReferences: Bool = true) -> Configuration {
         var configuration = Configuration()
         configuration.label = "SightStore"
-        configuration.foreignKeysEnabled = true
+        configuration.foreignKeysEnabled = checksReferences
         configuration.busyMode = .timeout(10)
         configuration.prepareDatabase { connection in
             try connection.execute(sql: StoreSQL.connectionPragmas)
