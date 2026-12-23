@@ -36,6 +36,14 @@ extension DestinationLedgerPropertyTests {
             "a noted first contact left out": 0, "an open connection left out": 0, "all places left out counted": 0,
         ]
 
+        /// Counts the connections last seen before the day and only found gone in it, which no entry can show.
+        mutating func note(_ inputs: [BurstGrouper.Input], start: Date) {
+            counts["found gone in the day alone", default: 0] += inputs.count { input in
+                guard case let .connection(record) = input, let end = record.end else { return false }
+                return !end.isExact && end.time >= start && record.lastSeen < start
+            }
+        }
+
         /// Every thing worth reaching, and whether an entry reached it.
         private static func things(_ entry: LedgerEntry) -> [(String, Bool)] {
             let contact = entry.kept?.firstContact

@@ -181,7 +181,8 @@ struct CoveredTimeTests {
     }
 
     /// The same over generated days, whose sessions began, were first seen and were found gone at any moment: whether
-    /// something may have been missed, and how much was sent, to the byte and as exactly.
+    /// something may have been missed, how many connections are the day's, and how much was sent, to the byte and as
+    /// exactly.
     @Test func `the two models agree on every session of a generated day`() throws {
         var answers: Set<Bool> = []
         var amounts: Set<Bool> = []
@@ -191,7 +192,6 @@ struct CoveredTimeTests {
             let inputs = day.calls.flatMap(\.self)
             let start = Clock.at(day.start)
             let today = ActorsToday(inputs, dayStart: start)
-            let listed = ActorsToday(Self.inDay(inputs, from: start), dayStart: start)
             for scope in [.wholeDay] + day.scopes {
                 var ledger = DestinationLedger(start: start, scope: scope)
                 ledger.apply(inputs)
@@ -200,7 +200,7 @@ struct CoveredTimeTests {
                 #expect(mine == theirs, "seed \(seed)")
                 answers.insert(mine)
                 let sent = Sent(ledger.day)
-                #expect(sent == Sent(listed, in: scope, missed: theirs), "seed \(seed)")
+                #expect(sent == Sent(today, in: scope, missed: theirs), "seed \(seed)")
                 if scope == .wholeDay {
                     amounts.insert(sent.isExact)
                 }
@@ -211,14 +211,17 @@ struct CoveredTimeTests {
         }
     }
 
-    /// What a scope's connections sent, as both models can say it: the number, or `nil` when it is not known, and
-    /// whether it is exact.
+    /// How many connections a scope had and what they sent, as both models can say it: the number, or `nil` when it is
+    /// not known, and whether it is exact.
     struct Sent: Equatable {
+        let connections: Int
         let bytes: UInt64?
         let isExact: Bool
 
         /// As the scope's ledger says it, over every place it lists or not.
         init(_ day: LedgerDay) {
+            connections = day.entries.reduce(0) { $0 + $1.connections.number }
+                + day.rest.reduce(0) { $0 + $1.connections.number }
             switch LedgerAmount.sum(day.entries.map(\.bytes.sent) + day.rest.map(\.bytes.sent)) {
             case let .exact(bytes): (self.bytes, isExact) = (bytes, true)
             case let .atLeast(bytes): (self.bytes, isExact) = (bytes, false)
@@ -232,6 +235,7 @@ struct CoveredTimeTests {
             for actor in today.actors where scope.holds(BurstKey.Subject(actor.subject)) {
                 sum.add(actor.sum)
             }
+            connections = sum.connections
             let sent = sum.missingSome(missed).bytesSent
             bytes = if case let .known(bytes) = sent.value {
                 bytes
@@ -239,19 +243,6 @@ struct CoveredTimeTests {
                 nil
             }
             isExact = sent.exact != nil
-        }
-    }
-
-    /// The inputs without the connections that ended before the day, which the ledger leaves out. The Agents list's
-    /// begin with the day (`ActorsToday`).
-    static func inDay(_ inputs: [BurstGrouper.Input], from start: Date) -> [BurstGrouper.Input] {
-        let ended = Set(inputs.compactMap { input -> ConnectionID? in
-            guard case let .connection(record) = input, record.end != nil else { return nil }
-            return record.latestActivity < start ? record.id : nil
-        })
-        return inputs.filter { input in
-            guard case let .connection(record) = input else { return true }
-            return !ended.contains(record.id)
         }
     }
 

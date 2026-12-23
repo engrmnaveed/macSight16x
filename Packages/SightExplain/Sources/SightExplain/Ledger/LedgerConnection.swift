@@ -14,6 +14,8 @@ struct LedgerConnection: Sendable {
     let id: ConnectionID
     let firstSeen: Date
     private(set) var lastActivity: Date
+    /// The latest moment any record knew it to be open, which says whether it is in the day once it is over.
+    private(set) var lastKnownOpen: Date
     private(set) var end: ConnectionEnd?
 
     /// The part of the subject that tells one from another, and the subject with the weakest basis its records gave.
@@ -41,6 +43,7 @@ struct LedgerConnection: Sendable {
         id = record.id
         firstSeen = record.firstSeen
         lastActivity = record.latestActivity
+        lastKnownOpen = record.lastKnownOpen
         end = record.end
         user = BurstKey.Subject(record.subject)
         subject = BurstSubject(record.subject)
@@ -70,6 +73,7 @@ struct LedgerConnection: Sendable {
     mutating func note(_ record: ConnectionActivity) {
         guard record.latestActivity >= lastActivity || record.end != nil else { return }
         lastActivity = max(lastActivity, record.latestActivity)
+        lastKnownOpen = max(lastKnownOpen, record.lastKnownOpen)
         end = record.end
         let nextUser = BurstKey.Subject(record.subject)
         let nextPlace = LedgerPlace(record.destination, account: record.subject.account)

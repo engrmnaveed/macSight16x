@@ -7,17 +7,17 @@ import SightNet
 /// What every actor's connections add up to today, from the inputs the timeline groups (`BurstGrouper.Input`), so that
 /// the Agents list and Activity say the same of the same connections (B6; the copy guide's "Actors today").
 ///
-/// Each connection counts once, as its latest record has it: its actor, its destination. What it has sent is what it
-/// sent in the day, by the rule the day's ledger counts by (`LedgerCount`). The records are read in the order the
-/// grouper reads them (`BurstGrouper.Arrival`), so they may come in any order, and what is one place is what the
-/// timeline has as one (`BurstKey.Destination`).
+/// Each connection of the day counts once, as its latest record has it: its actor, its destination. Which are the
+/// day's, and what each sent in it, go by the rules the day's ledger has (`ConnectionActivity.lastKnownOpen`,
+/// `LedgerCount`). The records are read in the order the grouper reads them (`BurstGrouper.Arrival`), so they may come
+/// in any order, and what is one place is what the timeline has as one (`BurstKey.Destination`).
 ///
 /// **What a figure claims.** A figure is exact when every connection it counts was: that it happened, whose it was and,
 /// for a sum, how much it carried (`ConnectionCoverage`). One connection only sampled, or one with no count, makes it a
 /// lower bound, which the list's words say with "at least" (`Sentence.serviceTotals`). So does anything Sight may have
 /// missed in the time the figure is over, by the rule the day's ledger has too (`CoveredTime`; the lead's ruling on
-/// the feed's review): the day, or for a session the time it has run (`totals(of:during:)`). **Today** is what the
-/// caller's inputs cover, which begin with the day.
+/// the feed's review): the day, or for a session the time it has run (`totals(of:during:)`). **Today** is the day the
+/// caller gives the start of: a connection that was over before it, or only found gone in it, counts nowhere here.
 ///
 /// The inputs are read whole each time, since a source gives the day whole each time: so a clock set back or a new day
 /// needs nothing done here.
@@ -95,7 +95,8 @@ public struct ActorsToday: Sendable {
         self.mayHaveMissed = mayHaveMissed
         processGapEnds = Set(streamGaps.filter { $0.stream == .processes }.map(\.gap.to))
         latestGapEnd = streamGaps.map(\.gap.to).max()
-        actors = Self.actors(of: followed, missed: mayHaveMissed) { connection in
+        let today = followed.filter { $0.isInDay(from: dayStart) }
+        actors = Self.actors(of: today, missed: mayHaveMissed) { connection in
             watermark.map {
                 connection.isOpenNow(at: $0, latestGap: latestGap, allowance: configuration.talkingAllowance)
             } ?? false
