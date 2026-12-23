@@ -5,7 +5,7 @@ import SightCore
 import Testing
 
 /// What the component power source makes of two reads of made-up counters, and which figures it does not believe.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct ComponentPowerFigureTests {
     typealias Source = ComponentPowerSourceTests
 

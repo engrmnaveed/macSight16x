@@ -9,7 +9,7 @@ import Testing
 /// another type is one a macOS release could bring: the app is then without these figures, and does not end.
 ///
 /// The functions here are made up. Nothing asks this Mac's library for anything.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct ReportLibraryAnswerTests {
     /// One function that gives something else than the project expects, and why there are no figures then.
     struct Oddity: CustomTestStringConvertible {

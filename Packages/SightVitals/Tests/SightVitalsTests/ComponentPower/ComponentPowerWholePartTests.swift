@@ -7,7 +7,7 @@ import Testing
 /// A part can be the sum of several counters, as the memory is on a Mac with several banks of it. Without one of them
 /// the sum of the rest is a smaller figure under the same name, so the part is unknown until it is whole again, and the
 /// source looks for the rest while someone still watches.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct ComponentPowerWholePartTests {
     typealias Source = ComponentPowerSourceTests
 

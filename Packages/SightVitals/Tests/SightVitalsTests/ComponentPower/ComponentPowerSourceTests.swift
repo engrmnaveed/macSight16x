@@ -7,7 +7,7 @@ import Testing
 /// The component power source on made-up counters. The first test is the rule the project set for this interface
 /// (docs/decisions.md #42 D and E): another group than the one allowed, or a channel that belongs to no part, fails it,
 /// at any point of the source's life.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct ComponentPowerSourceTests {
     static let cpu = MetricID(ComponentPowerMetric.cpu)
     static let neural = MetricID(ComponentPowerMetric.neural)

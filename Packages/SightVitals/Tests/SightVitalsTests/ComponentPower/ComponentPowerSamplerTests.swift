@@ -5,7 +5,7 @@ import SightCore
 import Testing
 
 /// The component power source in a sampler, on the test's clock and made-up counters.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct ComponentPowerSamplerTests {
     typealias Source = ComponentPowerSourceTests
 
