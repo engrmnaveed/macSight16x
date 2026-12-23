@@ -59,10 +59,10 @@ public struct HoldPrompt: Sendable, Equatable {
     ///
     /// Add to scope reaches the whole service where the host is on a domain of the service's own. Every other choice
     /// is for the one destination, whatever service it is on.
-    public func reach(of choice: HoldChoice, in classes: DestinationClasses) -> AnswerTarget? {
+    public func reach(of choice: HoldChoice, with compiler: PolicyCompiler) -> AnswerTarget? {
         guard choices.contains(choice) else { return nil }
         let target = first.reach.target
-        if choice == .addToScope, let service = target.service(in: classes) {
+        if choice == .addToScope, let service = target.service(with: compiler) {
             return .service(service)
         }
         return target.answerTarget
@@ -73,13 +73,13 @@ public struct HoldPrompt: Sendable, Equatable {
     ///
     /// - Parameters:
     ///   - moment: When the person chose.
-    ///   - classes: The knowledge base the policy is compiled with, which says what service a host is on.
+    ///   - compiler: What the policy is compiled with, which says what service a host is on.
     ///   - preset: The preset the actor starts on if it has no scope at all.
     ///   - newID: Gives an identifier that was never used, for the grant or for a scope the actor had none of.
     public func change(
         for choice: HoldChoice,
         at moment: PolicyTime,
-        in classes: DestinationClasses,
+        with compiler: PolicyCompiler,
         startingFrom preset: PresetKey,
         newID: () -> UUID
     ) -> PolicyChange? {
@@ -94,7 +94,7 @@ public struct HoldPrompt: Sendable, Equatable {
             return (try? Grant.forSession(id: id, root: root, destination: destination, issued: moment))
                 .map(PolicyChange.grant)
         case .addToScope:
-            guard let owner = reach.owner, let entry = reach.target.entry(in: classes) else { return nil }
+            guard let owner = reach.owner, let entry = reach.target.entry(with: compiler) else { return nil }
             return .addition(ScopeAddition(
                 owner: owner,
                 project: reach.project,

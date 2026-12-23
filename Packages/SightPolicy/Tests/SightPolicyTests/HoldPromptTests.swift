@@ -170,31 +170,52 @@ struct HoldPromptTests {
 
     @Test(arguments: reaches)
     func `it says where each choice reaches, and that is what the change names`(_ reach: Reach) throws {
-        let classes = try KnowledgeBaseFixture.classes([Self.service])
+        let compiler = try KnowledgeBaseFixture.compiler([Self.service])
         var bench = HoldBench()
         bench.hold(bench.flow(to: reach.destination))
         let prompt = try #require(bench.queue.prompt)
         for choice in HoldChoice.allCases where choice != .addToScope {
             let expected = prompt.choices.contains(choice) ? reach.other : nil
-            #expect(prompt.reach(of: choice, in: classes) == expected)
+            #expect(prompt.reach(of: choice, with: compiler) == expected)
         }
-        #expect(prompt.reach(of: .addToScope, in: classes) == reach.scope)
-        // With no knowledge base every host stands for itself.
-        #expect(prompt.reach(of: .addToScope, in: .none) == (reach.scope == nil ? nil : reach.other))
+        #expect(prompt.reach(of: .addToScope, with: compiler) == reach.scope)
+        // With no knowledge base every host stands for itself, and also while the suffix list is not known.
+        let listNotKnown = try KnowledgeBaseFixture.compiler([Self.service], suffixes: .notRead)
+        for other in [HoldBench.noServices, listNotKnown] {
+            #expect(prompt.reach(of: .addToScope, with: other) == (reach.scope == nil ? nil : reach.other))
+        }
         if let entry = reach.entry {
-            #expect(try bench.addition(in: classes).entry == entry)
+            #expect(try bench.addition(with: compiler).entry == entry)
         } else {
-            #expect(bench.change(.addToScope, in: classes) == nil)
+            #expect(bench.change(.addToScope, with: compiler) == nil)
         }
+    }
+
+    /// An entry for the service would let through its domains' own names alone then, and the person would be asked
+    /// about this host again.
+    @Test func `with the suffix list not known an entry still lets the host through`() throws {
+        let compiler = try KnowledgeBaseFixture.compiler([Self.service], suffixes: .notRead)
+        var bench = HoldBench()
+        bench.hold(bench.flow(to: Fixture.named("api.files.example")))
+        let addition = try bench.addition(with: compiler)
+        #expect(addition.entry == ScopeEntry(.host(Fixture.domain("api.files.example"))))
+        var policy = CompileCase.policy(scopes: [CompileCase.scope(1)])
+        try policy.store(policy.applying(.addition(addition)), compiler: compiler)
+        let session = try FlowSession(root: Holder.root(), kind: .agent, chain: .none, project: .known(Fixture.project))
+        let table = try TableReference(compiler.compile(policy, generation: 1, sessions: [session]))
+        let flow = TableReference.Flow(
+            actor: Fixture.agentActor, session: session.root, destination: Fixture.named("api.files.example")
+        )
+        #expect(table.verdict(flow) == .pass)
     }
 
     /// The person is asked about each host that waits; the entry they gave is for the flows to come.
     @Test func `an entry for a whole service leaves the holds for its other hosts waiting`() throws {
-        let classes = try KnowledgeBaseFixture.classes([Self.service])
+        let compiler = try KnowledgeBaseFixture.compiler([Self.service])
         var bench = HoldBench()
         let named = try bench.wait(bench.flow(to: Fixture.named("api.files.example")))
         let other = try bench.wait(bench.flow(to: Fixture.named("cdn.files.example")))
-        #expect(try bench.addition(in: classes).entry == ScopeEntry(.service(Self.serviceKey)))
+        #expect(try bench.addition(with: compiler).entry == ScopeEntry(.service(Self.serviceKey)))
         #expect(bench.answer(named, .addToScope).ends.map(\.hold) == [named])
         #expect(bench.queue.prompt?.hold == other)
     }

@@ -76,18 +76,20 @@ struct HoldTarget: Sendable, Hashable {
         }
     }
 
-    /// The scope entry an answer adds: for the service the control names, where there is one (`service(in:)`), else
+    /// The scope entry an answer adds: for the service the control names, where there is one (`service(with:)`), else
     /// for the one destination.
-    func entry(in classes: DestinationClasses) -> ScopeEntry? {
-        guard let entry, let service = service(in: classes) else { return entry }
+    func entry(with compiler: PolicyCompiler) -> ScopeEntry? {
+        guard let entry, let service = service(with: compiler) else { return entry }
         return ScopeEntry(.service(service), direction: entry.direction)
     }
 
     /// The service the host is on, if an entry for that service covers the host: a domain of the service's own, by a
-    /// name bound to the address. Never one that many customers share, which an entry does not cover, so while the
-    /// suffix list is not known there is none and the host stands for itself.
-    func service(in classes: DestinationClasses) -> ServiceKey? {
-        guard case let .domain(name) = place, let match = classes.match(name.host), !match.isShared else { return nil }
+    /// name bound to the address, and never one that many customers share. While the suffix list is not known there is
+    /// none and the host stands for itself: an entry that lets a service through then covers no name under its domains.
+    func service(with compiler: PolicyCompiler) -> ServiceKey? {
+        guard case let .domain(name) = place, compiler.suffixes.refusal == nil,
+              let match = compiler.classes.match(name.host), !match.isShared
+        else { return nil }
         return match.service.key
     }
 

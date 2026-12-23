@@ -87,6 +87,14 @@ enum Holder {
 
 /// A hold queue on a manual clock, with identifiers that count up.
 struct HoldBench {
+    /// The fixture's registry and no service. The example agent starts on Coding agent there, the other on Model only.
+    static let noServices = PolicyCompiler(
+        registry: TableFixture.registry,
+        registryIdentity: TableFixture.registryIdentity,
+        classes: .none,
+        suffixes: TableFixture.suffixes
+    )
+
     var clock = ManualClock()
     var queue: HoldQueue
     private var made = 0
@@ -166,8 +174,8 @@ struct HoldBench {
     }
 
     /// The change the shown prompt's choice makes now.
-    func change(_ choice: HoldChoice, in classes: DestinationClasses = .none) -> PolicyChange? {
-        queue.prompt?.change(for: choice, at: clock.now.wall, in: classes, startingFrom: .codingAgent) {
+    func change(_ choice: HoldChoice, with compiler: PolicyCompiler = noServices) -> PolicyChange? {
+        queue.prompt?.change(for: choice, at: clock.now.wall, with: compiler, startingFrom: .codingAgent) {
             Fixture.id(0x60001)
         }
     }
@@ -181,8 +189,8 @@ struct HoldBench {
     }
 
     /// The scope entry the shown prompt adds.
-    func addition(in classes: DestinationClasses = .none) throws -> ScopeAddition {
-        guard case let .addition(addition)? = change(.addToScope, in: classes) else {
+    func addition(with compiler: PolicyCompiler = noServices) throws -> ScopeAddition {
+        guard case let .addition(addition)? = change(.addToScope, with: compiler) else {
             throw Missing()
         }
         return addition
