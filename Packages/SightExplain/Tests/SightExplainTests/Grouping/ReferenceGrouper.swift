@@ -213,8 +213,9 @@ struct ReferenceGrouper {
         }
         remember(record)
         let item = items[index]
-        // A connection keeps a stricter line than its record says, with the reason it was stopped for.
-        let moves = Self.moves(from: item.line, to: own)
+        // A connection keeps a stricter line than its record says, with the reason it was stopped for, unless the
+        // record says it is another account's.
+        let moves = record.subject.account == .another || Self.moves(from: item.line, to: own)
         let next = moves ? own : item.line
         let reason = moves ? ownReason : item.stopReason
         if item.isOf(record.subject), Self.place(record) == item.place, next == item.line {

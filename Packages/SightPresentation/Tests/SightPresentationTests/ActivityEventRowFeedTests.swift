@@ -88,11 +88,11 @@ struct ActivityEventRowFeedTests {
         ])
         #expect(strings(other) == [
             "9:48:10\(nbsp)AM", "sync-helper", "Exchanged data with an address", "Another account on this Mac",
-            "192.0.2.17", "12 KB", "48 KB", "Allowed", "sync-helper", "Another account on this Mac", "192.0.2.17",
+            "192.0.2.17", "12 KB", "48 KB", "Seen only", "sync-helper", "Another account on this Mac", "192.0.2.17",
             "443", "Seen before",
             "sync-helper sent 12 KB to an address Sight doesn't recognize (192.0.2.17) and received 48 KB.",
             "9:48:10\(nbsp)AM, sync-helper, Exchanged data with an address, Another account on this Mac, 192.0.2.17, "
-                + "Sent 12 KB, Received 48 KB, Allowed",
+                + "Sent 12 KB, Received 48 KB, Seen only",
         ])
     }
 
@@ -255,7 +255,8 @@ struct ActivityEventRowFeedTests {
         #expect(other.destinationDetail?.spoken == "192.0.2.17")
         #expect(other.what.spoken.contains("Sight") == false)
         #expect(other.sent.text == "12 KB" && other.received.text == "48 KB")
-        #expect(other.verdict == .allowed && other.verdictText == "Allowed")
+        // The person's policy decides nothing for it (`ActivityOtherAccountTests`), so it is never "Allowed".
+        #expect(other.verdict == .notDecided && other.verdictText == "Seen only")
         // The strip says it in a field of its own, with the address, the port and the sentence.
         #expect(other.detail.account?.spoken == "Another account on this Mac")
         #expect(other.detail.host?.spoken == "192.0.2.17" && other.detail.port == "443")

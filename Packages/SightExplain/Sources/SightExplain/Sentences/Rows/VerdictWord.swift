@@ -23,6 +23,8 @@ import SightCore
 ///   actor's first contact, else "Noted"; otherwise "Seen only" when nothing decided on one of them (no filter ran, the
 ///   lead's ruling D15); otherwise "Allowed" when anything but a scope passed one, and "In scope" when a scope passed
 ///   every one. A line with nothing counted reads "Seen only", never "In scope".
+/// - **Another account's line** reads "Seen only", whatever its connections' records say: it is there to be seen, and
+///   the person's policy decides nothing for it (`../decisions.md` #62 a), so the grouper counts nothing as decided.
 /// - An event that is not a connection reads "Not a connection".
 public enum VerdictWord: Sendable, Hashable, CaseIterable {
     case inScope

@@ -9,6 +9,9 @@ import SightPolicy
 /// The rules of the reference, each written as plainly as it can be.
 extension ReferenceGrouper {
     static func line(_ record: ConnectionActivity) -> String {
+        if record.subject.account == .another {
+            return "flowing"
+        }
         if let hold = record.hold {
             return "held \(hold.id.rawValue)"
         }

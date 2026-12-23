@@ -29,7 +29,8 @@ extension DemoActivity {
     /// named as it calls itself, a made-up name. Its connection is recorded with its address alone, no site name and no
     /// claim: the destination is `Destination.Naming.address`, which `ConnectionActivity` demands of another account's
     /// connection. It passes for being another account's (`SamplePolicy.shownOnly`), and it is no first contact: it
-    /// raises no alert, and nothing stops it.
+    /// raises no alert, nothing stops it, and its row reads "Seen only", never "Allowed", since the person's policy
+    /// decides nothing for it (`ConnectionActivity.isDecidedForPerson`).
     static func otherAccount(
         _ index: Int,
         _ scenario: DemoScenario

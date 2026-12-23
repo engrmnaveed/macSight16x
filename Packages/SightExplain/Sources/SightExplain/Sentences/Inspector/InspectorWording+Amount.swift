@@ -5,11 +5,13 @@ import SightCore
 
 /// The facts of How much (B10) that need no capture: what was sent and received, and how long Sight held it.
 extension InspectorWording {
-    /// The fields of How much. Held for is there only for a connection that was held.
+    /// The fields of How much. Held for is there only for a connection that was held, and never for another account's,
+    /// whose line says of no decision that it was made (`ConnectionActivity.isDecidedForPerson`).
     var amount: [InspectorField] {
         let received = AmountCell.received(burst, formatter: context.formatter)
+        let hold = connection.isDecidedForPerson ? inspection.hold : nil
         return [InspectorField(.sent, sent), InspectorField(.received, line(received))]
-            + [inspection.hold.map { InspectorField(.heldFor, held($0)) }].compactMap(\.self)
+            + [hold.map { InspectorField(.heldFor, held($0)) }].compactMap(\.self)
     }
 
     /// What was sent, and for a held connection how much it tried to send, as the summary says it: exactly, "at least"

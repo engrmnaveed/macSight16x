@@ -226,7 +226,7 @@ struct DemoActivityEventsTests {
         #expect(fields.host?.text == "192.0.2.17")
         #expect(fields.port == "443")
         #expect(fields.tool == nil)
-        #expect(row.verdict.text == "Allowed")
+        #expect(row.verdict.text == "Seen only", "its record's pass is no decision of the person's")
         #expect(row.sent.text == "12 KB" && row.received.text == "48 KB")
     }
 

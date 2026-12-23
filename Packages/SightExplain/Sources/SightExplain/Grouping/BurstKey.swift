@@ -70,13 +70,14 @@ extension BurstKey {
 
     /// The key a later record of a connection in a burst of this key gives the connection: the subject and destination
     /// the record names, and its line if that is stricter than this key's (`Line.movesTo(_:)`), else this key's line.
-    /// A connection whose key this changes moves to the burst of the new key (the lead's ruling W1).
+    /// A connection whose key this changes moves to the burst of the new key (the lead's ruling W1). One that a record
+    /// says is another account's keeps no line from before: it flows, as all of that account's do.
     func following(_ record: ConnectionActivity) -> BurstKey {
         let next = Line(record)
         return BurstKey(
             subject: Subject(record.subject),
             destination: Destination(record.destination.naming),
-            line: line.movesTo(next) ? next : line
+            line: line.movesTo(next) || !record.isDecidedForPerson ? next : line
         )
     }
 }
@@ -107,8 +108,12 @@ extension BurstKey.Destination {
 
 extension BurstKey.Line {
     /// A record's class: held when it has a hold, whatever its verdict now; stopped when its verdict is stop with no
-    /// hold; flowing otherwise.
+    /// hold; flowing otherwise, and always for another account's connection (`ConnectionActivity.isDecidedForPerson`).
     init(_ record: ConnectionActivity) {
+        guard record.isDecidedForPerson else {
+            self = .flowing
+            return
+        }
         if let hold = record.hold {
             self = .held(hold.id)
         } else if record.verdict == .stop {

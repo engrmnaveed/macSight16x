@@ -7,7 +7,8 @@ import SightPolicy
 public extension Burst {
     /// The class of a line: what the policy did with its connections (plan part 2).
     enum Line: Sendable, Equatable {
-        /// Let through: a pass, a note, or no verdict because no filter decided.
+        /// Let through: a pass, a note, or no verdict because no filter decided. Every line of another account's
+        /// connections, for which the person's policy decides nothing (`../decisions.md` #62 a).
         case flowing
 
         /// Held: one line for each hold, which the connections joined to that hold share while it is not closed, across
