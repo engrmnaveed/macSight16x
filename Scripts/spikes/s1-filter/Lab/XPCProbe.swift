@@ -13,7 +13,9 @@ enum XPCProbe {
     static let plistLimit = 262_144
     static let nameLimit = 128
 
-    static func run(app: URL) async -> XPCProbeRecord {
+    /// The lab gives the filter `timeoutNs` to answer; a test that asks what the answer is, and not how soon it comes,
+    /// gives a slow machine longer.
+    static func run(app: URL, answerWithinNs: UInt64 = timeoutNs) async -> XPCProbeRecord {
         let began = uptimeNanoseconds()
         guard let extensionURL = onlyExtension(in: app) else {
             return XPCProbeRecord(outcome: .extensionNotFound)
@@ -21,7 +23,7 @@ enum XPCProbe {
         guard let service = serviceName(inExtension: extensionURL) else {
             return XPCProbeRecord(outcome: .serviceNameNotFound)
         }
-        let outcome = await probe(service: service)
+        let outcome = await probe(service: service, answerWithinNs: answerWithinNs)
         return XPCProbeRecord(outcome: outcome, elapsedNs: uptimeNanoseconds() - began)
     }
 
@@ -63,9 +65,9 @@ enum XPCProbe {
     }
 
     /// Connects to `service` with no requirement of its own, asks for a snapshot, and gives what happened first: an
-    /// error or an ending (refused), a reply of any kind (accepted), or nothing within `timeoutNs`. Every handler is
-    /// `@Sendable`, since XPC calls them on its own queue.
-    static func probe(service: String) async -> XPCProbeOutcome {
+    /// error or an ending (refused), a reply of any kind (accepted), or nothing within `answerWithinNs`. Every handler
+    /// is `@Sendable`, since XPC calls them on its own queue.
+    static func probe(service: String, answerWithinNs: UInt64 = timeoutNs) async -> XPCProbeOutcome {
         let connection = NSXPCConnection(machServiceName: service, options: [])
         connection.remoteObjectInterface = NSXPCInterface(with: S1FilterControl.self)
         let outcome = await withCheckedContinuation { (continuation: CheckedContinuation<XPCProbeOutcome, Never>) in
@@ -79,7 +81,7 @@ enum XPCProbe {
             connection.invalidationHandler = { @Sendable in finish(.refused) }
             connection.resume()
             let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable _ in finish(.refused) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + .nanoseconds(Int(clamping: timeoutNs))) {
+            DispatchQueue.global().asyncAfter(deadline: .now() + .nanoseconds(Int(clamping: answerWithinNs))) {
                 finish(.noAnswer)
             }
             guard let control = proxy as? S1FilterControl else {
