@@ -34,6 +34,7 @@ struct FlowStoreWhoTests {
         #expect(try await fixture.rows("SELECT count(*) FROM actor") == [["6"]])
 
         let reopened = FlowStore(database: fixture.flows.database)
+        try await reopened.scrubFarEnds(of: [])
         try await reopened.write(FlowBatch(changes: [MadeFlow(20).opened(fixture.looks)]))
         #expect(try await fixture.records().last?.actorID == ids[0])
     }

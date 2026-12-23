@@ -55,6 +55,15 @@ public extension FlowStore {
         try await read { try $0.sessions(during: span, limit: limit) }
     }
 
+    /// What has no end, for a start to end. A read that failed is a failed step of the pipeline's: it asks again.
+    nonisolated func leftOpen() async throws(FlowSinkError) -> FlowLeftovers {
+        do {
+            return try await read { try $0.leftovers() }
+        } catch {
+            throw error == .unavailable ? .notOpen : .writeFailed
+        }
+    }
+
     private nonisolated func read<Value: Sendable>(
         _ work: @escaping @Sendable (FlowReader) throws -> Value
     ) async throws(FlowReadError) -> Value {

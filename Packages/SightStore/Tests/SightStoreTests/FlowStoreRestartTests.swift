@@ -76,7 +76,7 @@ struct FlowStoreRestartTests {
         let fixture = try await FlowStoreFixture.make()
         for batch in try LongDay(fixture, .revised).batches(500) {
             try await fixture.flows.pool.write { connection in
-                var writer = try FlowWriter(connection, memory: FlowMemory())
+                var writer = try FlowWriter(connection, memory: FlowMemory(browsers: []))
                 try writer.write(batch)
             }
         }
@@ -125,6 +125,7 @@ struct FlowStoreRestartTests {
         let store = FlowStore(database: database, clock: clock, rebuild: rebuilds.run)
         #expect(await store.compaction == .failed(.noRoom))
         #expect(try await Self.isMarked(database))
+        try await store.scrubFarEnds(of: [])
         _ = try await store.openRun(FlowStoreFixture.looksRun)
         #expect(await eventually { clock.waiting == [FlowStore.compactionInterval] })
         rebuilds.fail(nil)

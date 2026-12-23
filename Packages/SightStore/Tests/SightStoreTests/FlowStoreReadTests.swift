@@ -236,13 +236,15 @@ struct FlowStoreReadTests {
         let plans = try await fixture.pool.write { connection in
             var plans: [[String]] = []
             for _ in 0 ..< 2 {
-                let rows = try Row.fetchAll(connection, sql: "EXPLAIN QUERY PLAN " + StoreSQL.flowsOpen)
-                plans.append(rows.map { $0["detail"] })
+                for sql in [StoreSQL.flowsOpen, StoreSQL.flowsLeftOpen] {
+                    let rows = try Row.fetchAll(connection, sql: "EXPLAIN QUERY PLAN " + sql)
+                    plans.append(rows.map { $0["detail"] })
+                }
                 try connection.execute(sql: "ANALYZE")
             }
             return plans
         }
-        #expect(plans.count == 2)
+        #expect(plans.count == 4)
         for details in plans {
             #expect(details.first == "SCAN flow USING INDEX flow_open_connection", "\(details)")
         }

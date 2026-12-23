@@ -68,7 +68,8 @@ extension FlowWriter {
     /// Refuses to keep a far end of an app or a program the store was told is a browser. An agent's session never is
     /// one: its key is the agent's.
     private func refuseFarEnd(of actor: FlowActor, isKept: Bool) throws {
-        guard !isKept || !memory.browsers.contains(actor.key) else { throw FlowRefusal.browserFarEnd }
+        try memory.checkBrowsersNamed()
+        guard !isKept || memory.browsers?.contains(actor.key) != true else { throw FlowRefusal.browserFarEnd }
     }
 
     /// Refuses a record outside its run's coverage, or one that places its own end inside a gap.

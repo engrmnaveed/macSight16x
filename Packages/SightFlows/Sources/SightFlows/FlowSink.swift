@@ -4,11 +4,15 @@
 public enum FlowSinkError: Error, Sendable, Hashable {
     /// The store is not open, or was closed.
     case notOpen
-    /// The write failed, as on a full disk. Nothing of the batch was written; the pipeline's fall-behind path applies.
+    /// The write failed, as on a full disk, or what a start asks for could not be read. Nothing of a batch was written;
+    /// the pipeline tries again later, and its fall-behind path applies meanwhile.
     case writeFailed
     /// The store refused a change its tables cannot hold, such as an update of a connection it has no open row for, or
     /// a browser's far end. Nothing of the batch was written, and the same batch is refused again.
     case refused
+    /// The store was not yet told which browsers there are (`FlowSink.scrubFarEnds`), so it takes nothing: it could not
+    /// tell a browser's far end from another's. Nothing was written, and the same write is taken once it knows them.
+    case browsersNotNamed
 }
 
 /// Where the pipeline writes: the store implements it (`FlowStore`, store.md §15.7), and tests fake it.
@@ -17,6 +21,9 @@ public enum FlowSinkError: Error, Sendable, Hashable {
 /// comes with its facts (`FlowBatch.sessions`), or is made from the first connection that names it, its project and
 /// host then not reported until its facts come.
 public protocol FlowSink: Sendable {
+    /// What the store holds with no end, for a start to end.
+    func leftOpen() async throws(FlowSinkError) -> FlowLeftovers
+
     /// Records a run the pipeline has begun reading, and returns the identifier the store minted for it.
     func openRun(_ run: FlowRun) async throws(FlowSinkError) -> FlowRunID
 
@@ -24,7 +31,8 @@ public protocol FlowSink: Sendable {
     func write(_ batch: FlowBatch) async throws(FlowSinkError)
 
     /// Names every browser whose far ends are not kept, and clears what was stored of where each connected. From then
-    /// on a far end of theirs is refused. Each call gives the whole list, and may be made again.
+    /// on a far end of theirs is refused, even if the clearing failed. Each call gives the whole list, and may be made
+    /// again. Before the first one a store takes no run and no batch (`FlowSinkError.browsersNotNamed`).
     @discardableResult
     func scrubFarEnds(of browsers: Set<ActorKey>) async throws(FlowSinkError) -> FlowScrubResult
 

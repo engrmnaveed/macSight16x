@@ -29,13 +29,15 @@ struct FlowStoreFixture: Sendable {
         offsetSettled: false
     )
 
-    /// Makes one. A test of the compactions gives the clock an owed one waits by, and how the files are rebuilt.
+    /// Makes one, told that there are no browsers. A test of the compactions gives the clock an owed one waits by, and
+    /// how the files are rebuilt.
     static func make(
         clock: any Clock<Duration> = ContinuousClock(),
         rebuild: @escaping @Sendable (Database) throws -> Bool = SightDatabase.rebuild
     ) async throws -> FlowStoreFixture {
         let flows = try await FlowsDatabase.make(withGraph: false)
         let store = FlowStore(database: flows.database, clock: clock, rebuild: rebuild)
+        try await store.scrubFarEnds(of: [])
         return try await FlowStoreFixture(
             flows: flows,
             store: store,
