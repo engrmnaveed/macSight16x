@@ -8,135 +8,126 @@ import SightFlows
 @testable import SightStore
 import Testing
 
-/// What a write of an answer that was cut off leaves: what was there before it, or what is there after it. Each test
-/// cuts the log inside the write, at every page of it and part-way through one, and opens what is left.
+/// What a change to the answers that was cut off leaves: the answers as they were, or those after it with a clean-up
+/// marked as owed. Each test cuts the log at every page of the change and of its clean-up, and part-way through each,
+/// and opens what is left.
 struct ProgramAnswerCrashTests {
     /// A frame of the log: its header and one page.
     private static let frame = 24 + 4096
 
-    /// Empties the log and lets it grow, so that what is written next is in it alone. Returns where it starts.
-    private static func holdLog(_ fixture: AnswerFixture) async throws -> Int {
-        try await fixture.flows.pool.writeWithoutTransaction { connection in
-            try connection.execute(sql: "PRAGMA wal_autocheckpoint = 0")
-            _ = try connection.checkpoint(.truncate)
-        }
-        return try CrashTests.walSize(fixture.flows.database.url)
+    private typealias Answers = [ProgramSignature: PersonsAnswer]
+
+    /// A store of 200 answers, and what empties its log.
+    private static func answered() async throws -> (fixture: AnswerFixture, emptyings: Rebuilds) {
+        let emptyings = Rebuilds(by: SightDatabase.truncateWAL)
+        let fixture = try await AnswerFixture.make(emptyLog: emptyings.run)
+        try await fixture.fill(0 ..< 200, .app)
+        return (fixture, emptyings)
     }
 
-    /// A copy with the log cut to `length` bytes, by a name of its own.
-    private static func cut(
-        _ fixture: AnswerFixture,
-        at length: Int,
-        in folder: TemporaryFolder,
-        name: String = "cut"
-    ) throws -> URL {
-        let url = fixture.flows.database.url
-        return try CrashTests.copy(url, walLength: length, to: folder, name: "\(name)-\(length).sqlite")
-    }
-
-    /// Opens a copy with the log cut to `length` bytes, and returns its answers. Nothing is owed once it is open.
-    private static func answers(
-        _ fixture: AnswerFixture,
-        cutAt length: Int,
-        in folder: TemporaryFolder
-    ) async throws -> [ProgramSignature: PersonsAnswer] {
-        let database = try await SightDatabase.open(at: cut(fixture, at: length, in: folder))
-        defer { database.close() }
-        let isWhole = try await database.pool.read { try String.fetchAll($0, sql: "PRAGMA integrity_check") == ["ok"] }
-        #expect(isWhole, "cut at byte \(length)")
-        #expect(try await !database.pool.read(ProgramAnswerStore.owes), "cut at byte \(length)")
-        return try await #require(ProgramAnswerStore(database: database, build: "1")).answers()
-    }
-
-    /// Whether a copy with the log cut to `length` bytes says that a clean-up is owed, before Sight opens it.
-    private static func owes(
-        _ fixture: AnswerFixture,
-        cutAt length: Int,
-        in folder: TemporaryFolder
-    ) async throws -> Bool {
-        let copy = try cut(fixture, at: length, in: folder, name: "seen")
-        let queue = try DatabaseQueue(path: copy.path(percentEncoded: false))
+    /// Whether a database says that a clean-up is owed, before Sight opens it.
+    private static func owes(_ url: URL) async throws -> Bool {
+        let queue = try DatabaseQueue(path: url.path(percentEncoded: false))
         defer { try? queue.close() }
         return try await queue.read(ProgramAnswerStore.owes)
     }
 
-    /// Where a log is cut: before its first frame, at the end of each, and inside each. The last one holds the commit.
+    /// Opens a database, and returns its answers. Nothing is owed once it is open.
+    private static func answers(_ url: URL) async throws -> Answers {
+        let database = try await SightDatabase.open(at: url)
+        defer { database.close() }
+        let isWhole = try await database.pool.read { try String.fetchAll($0, sql: "PRAGMA integrity_check") == ["ok"] }
+        #expect(isWhole)
+        #expect(try await !database.pool.read(ProgramAnswerStore.owes))
+        return try await #require(ProgramAnswerStore(database: database, build: "1")).answers()
+    }
+
+    /// Where a log is cut: before its first frame, at the end of each, inside each, and not at all.
     private static func cuts(_ start: Int, _ end: Int) -> [Int] {
         let first = start == 0 ? 32 : start
         let ends = stride(from: first, to: end, by: frame)
-        return [start] + ends.map(\.self) + ends.map { $0 + 100 } + [end - 1]
+        return [start] + ends.map(\.self) + ends.map { $0 + 100 } + [end - 1, end]
     }
 
-    @Test func `an answer that was being replaced is the old one or the new one`() async throws {
-        let fixture = try await AnswerFixture.make()
-        try await fixture.fill(0 ..< 200, .app)
-        try await fixture.store.keep(.agent, for: AnswerFixture.program(7))
+    /// The answers before a change and after it, and how many of the logs that were cut had the mark.
+    private struct Seen {
+        let before: Answers
+        let after: Answers
+        let owed: Int
+    }
+
+    /// Makes a change, stops its clean-up where the log would be emptied, and cuts the log everywhere before that.
+    /// Every copy has the answers of before, or those of after and the mark. If it had the mark, then `gone`, a text
+    /// that only what the change took away has, stands nowhere in its files once it was opened.
+    private static func cutEverywhere(
+        _ fixture: AnswerFixture,
+        _ emptyings: Rebuilds,
+        gone: String,
+        _ change: (ProgramAnswerStore) async throws -> Void
+    ) async throws -> Seen {
+        let url = fixture.flows.database.url
         let before = try await fixture.store.answers()
-        let start = try await Self.holdLog(fixture)
-        try await fixture.store.keep(.bot, for: AnswerFixture.program(7))
+        // Emptied and then left to grow, the log holds the change alone.
+        try await fixture.flows.pool.writeWithoutTransaction { connection in
+            try connection.execute(sql: "PRAGMA wal_autocheckpoint = 0")
+            _ = try connection.checkpoint(.truncate)
+        }
+        let start = try CrashTests.walSize(url)
+        emptyings.fail(.SQLITE_IOERR)
+        try await change(fixture.store)
         let after = try await fixture.store.answers()
-        let end = try CrashTests.walSize(fixture.flows.database.url)
+        let end = try CrashTests.walSize(url)
         #expect(before != after && end > start)
 
         let folder = try TemporaryFolder()
-        for cut in Self.cuts(start, end) {
-            #expect(try await Self.answers(fixture, cutAt: cut, in: folder) == before, "cut at byte \(cut) of \(end)")
+        var owed: [Bool] = []
+        for (index, cut) in cuts(start, end).enumerated() {
+            let said: Comment = "cut at byte \(cut) of \(end)"
+            let seen = try CrashTests.copy(url, walLength: cut, to: folder, name: "seen-\(index).sqlite")
+            let copy = try CrashTests.copy(url, walLength: cut, to: folder, name: "cut-\(index).sqlite")
+            let owes = try await owes(seen)
+            #expect(try await answers(copy) == (owes ? after : before), said)
+            let copies = try AnswerFixture.copies(of: gone, in: copy)
+            #expect(owes == (copies == (0, 0)), said)
+            owed.append(owes)
         }
-        #expect(try await Self.answers(fixture, cutAt: end, in: folder) == after)
+        #expect(owed.first == false && owed.last == true, "nothing of it, and all of it")
+        return Seen(before: before, after: after, owed: owed.count { $0 })
     }
 
-    /// Killed anywhere, from its first page to just before the log would be emptied, a take-back left the answer as it
-    /// was or a clean-up marked as owed. Where it is owed, opening the file leaves no byte of the answer in it.
+    /// The earlier answer's row is known by a build that no other has.
+    @Test func `a changed answer is the old one, or the new one with a clean-up owed`() async throws {
+        let (fixture, emptyings) = try await Self.answered()
+        let build = "31415926535"
+        let earlier = try #require(ProgramAnswerStore(database: fixture.flows.database, build: build))
+        try await earlier.keep(.agent, for: AnswerFixture.program(150))
+        let seen = try await Self.cutEverywhere(fixture, emptyings, gone: build) { store in
+            try await store.keep(.bot, for: AnswerFixture.program(150))
+        }
+        #expect(seen.before.count == 200)
+        #expect(seen.after == seen.before.merging([AnswerFixture.program(150): .bot]) { $1 })
+        #expect(seen.owed > 4, "cut in the clean-up too")
+    }
+
     @Test func `a take-back leaves the answer whole, or says that a clean-up is owed`() async throws {
-        let emptyings = Rebuilds(by: SightDatabase.truncateWAL)
-        let fixture = try await AnswerFixture.make(emptyLog: emptyings.run)
-        try await fixture.fill(0 ..< 200, .app)
-        let before = try await fixture.store.answers()
-        let start = try await Self.holdLog(fixture)
-        emptyings.fail(.SQLITE_IOERR)
-        try await fixture.store.takeBack(AnswerFixture.program(150))
-        let after = try await fixture.store.answers()
-        #expect(before.count == 200 && after == before.filter { $0.key != AnswerFixture.program(150) })
-        let end = try CrashTests.walSize(fixture.flows.database.url)
-
-        let folder = try TemporaryFolder()
-        var owed = 0
-        for cut in Self.cuts(start, end) + [end] {
-            let said = "cut at byte \(cut) of \(end)"
-            let owes = try await Self.owes(fixture, cutAt: cut, in: folder)
-            #expect(try await Self.answers(fixture, cutAt: cut, in: folder) == (owes ? after : before), "\(said)")
-            let copies = try AnswerFixture.copies(
-                of: "com.example.helper-150",
-                in: folder.file("cut-\(cut).sqlite")
-            )
-            #expect(owes == (copies == (0, 0)), "\(said): \(copies)")
-            owed += owes ? 1 : 0
+        let (fixture, emptyings) = try await Self.answered()
+        let gone = "com.example.helper-150"
+        let seen = try await Self.cutEverywhere(fixture, emptyings, gone: gone) { store in
+            try await store.takeBack(AnswerFixture.program(150))
         }
-        #expect(owed > 4 && owed < Self.cuts(start, end).count, "cut in the take-back, and in the clean-up after it")
+        #expect(seen.before.count == 200)
+        #expect(seen.after == seen.before.filter { $0.key != AnswerFixture.program(150) })
+        #expect(seen.owed > 4, "cut in the clean-up too")
     }
 
-    /// An erase that was cut off took every answer or none, never some. Where it took them, the files are cleaned when
-    /// they are opened, since the mark that says so was written with it.
+    /// An erase that was cut off took every answer or none, never some.
     @Test func `an erase takes every answer or none`() async throws {
-        let emptyings = Rebuilds(by: SightDatabase.truncateWAL)
-        let fixture = try await AnswerFixture.make(emptyLog: emptyings.run)
-        try await fixture.fill(0 ..< 200, .app)
-        let before = try await fixture.store.answers()
-        #expect(before.count == 200)
-        let start = try await Self.holdLog(fixture)
-        emptyings.fail(.SQLITE_IOERR)
-        #expect(try await fixture.store.eraseAll() == .failed(.other))
-        let end = try CrashTests.walSize(fixture.flows.database.url)
-        #expect(end - start > 2 * Self.frame, "the erase wrote several pages")
-
-        let folder = try TemporaryFolder()
-        for cut in Self.cuts(start, end) + [end] {
-            let said = "cut at byte \(cut) of \(end)"
-            let owes = try await Self.owes(fixture, cutAt: cut, in: folder)
-            #expect(try await Self.answers(fixture, cutAt: cut, in: folder) == (owes ? [:] : before), "\(said)")
-            let copies = try AnswerFixture.copies(of: "com.example.helper-", in: folder.file("cut-\(cut).sqlite"))
-            #expect(owes == (copies == (0, 0)), "\(said): \(copies)")
-            #expect(owes || cut < end, "the whole log holds the erase")
+        let (fixture, emptyings) = try await Self.answered()
+        let gone = "com.example.helper-"
+        let seen = try await Self.cutEverywhere(fixture, emptyings, gone: gone) { store in
+            let erased = try await store.eraseAll()
+            #expect(erased == .failed(.other))
         }
+        #expect(seen.before.count == 200 && seen.after == [:])
     }
 }

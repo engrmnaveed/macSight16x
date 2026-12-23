@@ -85,7 +85,8 @@ public struct ProgramAnswerStore: Sendable {
     // MARK: - Writing
 
     /// Keeps what the person said a program is, in place of what they said before. One over a limit is refused
-    /// (`AnswerLimits`), and nothing changes.
+    /// (`AnswerLimits`), and nothing changes. Any other error too means that nothing did; a copy of the earlier answer
+    /// that could not be cleaned out of the files yet is none, and stays owed.
     public func keep(_ answer: PersonsAnswer, for program: ProgramSignature) async throws(AnswerRefusal) {
         let time = clock.now().wall
         try await write("keep an answer") { [build] connection in
@@ -97,6 +98,9 @@ public struct ProgramAnswerStore: Sendable {
             guard answer == .app || agents < AnswerLimits.agentsAndBots else {
                 throw AnswerRefusal.tooManyAgentsAndBots
             }
+            // The answer before it is taken back, and owes what every one that is gone does.
+            try connection.execute(sql: StoreSQL.answerTakeBack, arguments: key.arguments)
+            try Self.oweForWhatIsGone(connection)
             let row: FlowColumns = ["said": answer.storedCode, "said_at": time.stored, "build": build]
             try connection.execute(sql: StoreSQL.answerKeep, arguments: (key + row).arguments)
         }

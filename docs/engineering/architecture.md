@@ -355,7 +355,7 @@ SQLite through GRDB, WAL mode, in the user's Application Support folder. One fil
 | `flow_progress` | Next revision, how far roll-ups have reached, retention's place, where first-contact history begins, last erase |
 | `event` | The timeline: session start and end, bursts, new, held, stopped, sensitive reads, exposure findings |
 | `program_answer` | What the person said a program is (agent, bot or just an app), by the program's team and signing identifier (M2-28, [store.md](store.md) §16). No path and no name |
-| `program_answer_debt` | One row while the files may still hold a copy of an answer that was taken back or erased, and none otherwise |
+| `program_answer_debt` | One row while the files may still hold a copy of an answer that was taken back, changed or erased, and none otherwise |
 | `scope`, `scope_entry`, `rule` | Policy as authored |
 | `review_item` | Notes and resolved holds |
 | `metric_series`, `metric_1m_recent`, `metric_1m`, `metric_15m`, `metric_1h`, `metric_gap`, `metric_progress` | Vitals history (M1-09, [store.md](store.md)) |
