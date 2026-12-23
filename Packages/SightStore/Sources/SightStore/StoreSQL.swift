@@ -40,6 +40,11 @@ enum StoreSQL {
     /// Rebuilds the file so that deleted rows leave nothing behind.
     static let vacuum = "VACUUM"
 
+    /// How large the file is, and how much of it is in use: what that rebuild needs room for.
+    static let pageCount = "PRAGMA page_count"
+    static let freePages = "PRAGMA freelist_count"
+    static let pageSize = "PRAGMA page_size"
+
     /// Held for the length of that rebuild, whose copy is as large as the database: the copy is made in a file, and
     /// changed pages are written out past 2,000 (8 MB), and not past 20,000 as the system's SQLite does.
     static let rebuildPragmas = "PRAGMA temp_store = FILE; PRAGMA cache_spill = 2000"

@@ -58,9 +58,14 @@ public final class SightDatabase: Sendable {
         try await open(at: url, rebuild: rebuild)
     }
 
-    /// Opens the database as `open(at:)` does, and rebuilds its files as the caller says.
+    /// Opens the database as `open(at:)` does, and rebuilds its files as the caller says, on a disk that has as much
+    /// room as the caller says.
     @concurrent
-    static func open(at url: URL, rebuild: @escaping Rebuild) async throws(StoreError) -> SightDatabase {
+    static func open(
+        at url: URL,
+        rebuild: @escaping Rebuild,
+        room: DiskRoom? = nil
+    ) async throws(StoreError) -> SightDatabase {
         let path = url.path(percentEncoded: false)
         try createIfMissing(path: path, folder: url.deletingLastPathComponent())
         try check(url: url)
@@ -77,7 +82,7 @@ public final class SightDatabase: Sendable {
             try? pool.close()
             throw .writeFailed
         }
-        let compaction = await compactAtStart(pool, by: rebuild)
+        let compaction = await compactAtStart(pool, by: rebuild, room: room ?? DiskRoom(at: url))
         _ = await ProgramAnswerStore.payDebt(of: pool, by: truncateWAL)
         restrictPermissions(path: path)
         return SightDatabase(url: url, pool: pool, compactionAtStart: compaction)
