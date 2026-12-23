@@ -38,7 +38,7 @@ enum FrameCheck {
 }
 
 /// Holds what the preference reported. The render runs on the main actor; the lock keeps the type honest.
-private final class RectBox: @unchecked Sendable {
+final class RectBox: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: [String: CGRect] = [:]
 

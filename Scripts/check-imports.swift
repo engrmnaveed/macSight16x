@@ -14,7 +14,9 @@
 //   Scripts/check-packages builds packages into shared build folders, where an undeclared module another package
 //   built would still be found (`DependencyCheck`; in the probe tool's package and every spike's too);
 // - interface frameworks (SwiftUI, AppKit and the like) are imported only where allowed:
-//   SwiftUI in SightUI, nothing anywhere else.
+//   SwiftUI in SightUI, nothing anywhere else, but for one test file, named by its whole path, that may import AppKit
+//   (`ImportRules.uiFileImports`). The rule for that file is proved on a fixture of deliberate mistakes, read as that
+//   file and as files it must not reach (`FileImportCheck`, Scripts/fixtures/window-test-imports-violations.swift).
 // The network filter's folder gets its own rule once it exists, and it may import no third-party module.
 // Demo mode reads nothing of the Mac, its settings or its clock (architecture §15.1): SightDemo's own code, with its
 // comments taken out, imports no system module but Foundation and Synchronization, and not SightSampling; names no type
@@ -160,6 +162,13 @@ enum ImportRules {
 
     /// The interface frameworks each module may import.
     static let uiImports: [String: Set<String>] = ["SightUI": ["SwiftUI"]]
+
+    /// The one file that may import an interface framework its module may not, by its path from the repository's root
+    /// (a lead's ruling on M1-12): the test that Glance is drawn in a window, which only AppKit can host, and not in an
+    /// image alone. No other file of SightUI may, sources or tests; a later need asks for a ruling of its own.
+    static let uiFileImports: [String: Set<String>] = [
+        "Packages/SightUI/Tests/SightUITests/GlanceWindowTests.swift": ["AppKit"],
+    ]
 
     /// A third-party package a Sight package may depend on, pinned to one release.
     struct OutsidePackage {
@@ -391,20 +400,28 @@ enum ImportCheck {
     }
 
     static func checkImports(in file: URL, root: URL, owner: String, allowed: Allowed) -> [Violation] {
-        guard let pattern = importPattern,
-              let text = try? String(contentsOf: file, encoding: .utf8)
-        else {
-            return [Violation(location: relativePath(of: file, root: root), message: "could not read the file")]
+        let path = relativePath(of: file, root: root)
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else {
+            return [Violation(location: path, message: "could not read the file")]
+        }
+        return checkImports(in: text, readAs: path, owner: owner, allowed: allowed)
+    }
+
+    /// The refused imports of a file's text, read as the file at a path from the repository's root.
+    static func checkImports(in text: String, readAs path: String, owner: String, allowed: Allowed) -> [Violation] {
+        guard let pattern = importPattern else {
+            return [Violation(location: path, message: "could not read the file")]
         }
         let knownModules = Set(ImportRules.sightImports.keys)
+        let interface = allowed.interface.union(ImportRules.uiFileImports[path] ?? [])
         var violations: [Violation] = []
         let range = NSRange(text.startIndex..., in: text)
         for match in pattern.matches(in: text, range: range) {
             guard let nameRange = Range(match.range(at: 1), in: text) else { continue }
             let imported = String(text[nameRange])
             let line = text[..<nameRange.lowerBound].count(where: { $0 == "\n" }) + 1
-            let location = "\(relativePath(of: file, root: root)):\(line)"
-            if ImportRules.uiFrameworks.contains(imported) && !allowed.interface.contains(imported)
+            let location = "\(path):\(line)"
+            if ImportRules.uiFrameworks.contains(imported) && !interface.contains(imported)
                 || ImportRules.outsideModules.contains(imported) && !allowed.outside.contains(imported)
             {
                 violations.append(Violation(location: location, message: "\(owner) may not import \(imported)"))
@@ -515,6 +532,78 @@ enum ImportCheck {
             sources: json["sources"] as? [String],
             exclude: json["exclude"] as? [String] ?? []
         )
+    }
+}
+
+/// That the exception for one file (`ImportRules.uiFileImports`) reaches that file and AppKit, and nothing else. A
+/// fixture of deliberate mistakes that is never built is read as the file, where only AppKit passes beside what SightUI
+/// may import anywhere, and as files that are not it, where AppKit is refused as well. It fails, too, if the file does
+/// not exist: an exception nobody uses is taken out.
+enum FileImportCheck {
+    static let fixture = "Scripts/fixtures/window-test-imports-violations.swift"
+    /// How the fixture marks a line that passes in the one file and is refused in any other.
+    static let passesInFileMark = "// expect: passes in the one file"
+
+    /// Files the exception must not reach: its name in another folder, in SightUI's sources and in another package;
+    /// other test files of SightUI, one with a name that starts the same; and its path in another spelling.
+    static let elsewhere = [
+        "Packages/SightUI/Tests/SightUITests/Support/GlanceWindowTests.swift",
+        "Packages/SightUI/Tests/GlanceWindowTests.swift",
+        "Packages/SightUI/Sources/SightUI/Glance/GlanceWindowTests.swift",
+        "Packages/SightPresentation/Tests/SightPresentationTests/GlanceWindowTests.swift",
+        "Packages/SightUI/Tests/SightUITests/GlanceViewTests.swift",
+        "Packages/SightUI/Tests/SightUITests/GlanceWindowTests+More.swift",
+        "Packages/SightUI/Sources/SightUI/Glance/GlanceView.swift",
+        "packages/sightui/tests/sightuitests/glancewindowtests.swift",
+    ]
+
+    static func run(root: URL) -> [Violation] {
+        guard let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8) else {
+            return [Violation(location: fixture, message: "could not read the fixture")]
+        }
+        let refusedEverywhere = lines(of: text, marked: SamplingCheck.mark)
+        let refusedElsewhere = refusedEverywhere.union(lines(of: text, marked: passesInFileMark))
+        var problems: [Violation] = []
+        if refusedEverywhere.isEmpty || refusedElsewhere == refusedEverywhere {
+            problems.append(Violation(location: fixture, message: "the fixture lacks a marked line of either kind"))
+        }
+        for file in ImportRules.uiFileImports.keys.sorted() {
+            if !FileManager.default.fileExists(atPath: root.appending(path: file).path) {
+                problems.append(Violation(location: file, message: "an import exception names a file that is missing"))
+            }
+            problems += check(text, readAs: file, refused: refusedEverywhere)
+        }
+        for file in elsewhere {
+            problems += check(text, readAs: file, refused: refusedElsewhere)
+        }
+        if problems.isEmpty {
+            print("Refused all \(refusedElsewhere.count) deliberate lines in \(fixture), "
+                + "but AppKit in the one file that may import it.")
+        }
+        return problems
+    }
+
+    /// Checks that the rule refuses exactly these lines of the fixture, read as a file of SightUI's tests at a path.
+    static func check(_ text: String, readAs path: String, refused: Set<Int>) -> [Violation] {
+        let allowed = ImportCheck.Allowed(
+            sight: ["SightCore", "SightUI"],
+            interface: ImportRules.uiImports["SightUI"] ?? [],
+            outside: []
+        )
+        let violations = ImportCheck.checkImports(in: text, readAs: path, owner: "SightUI", allowed: allowed)
+        let found = Set(violations.compactMap { $0.location.split(separator: ":").last.flatMap { Int($0) } })
+        return refused.subtracting(found).sorted().map {
+            Violation(location: "\(fixture):\($0)", message: "read as \(path), the import rule missed this line")
+        } + found.subtracting(refused).sorted().map {
+            Violation(location: "\(fixture):\($0)", message: "read as \(path), the import rule refused this line")
+        }
+    }
+
+    /// The numbers of the lines that hold a mark.
+    static func lines(of text: String, marked mark: String) -> Set<Int> {
+        Set(text.components(separatedBy: "\n").enumerated().compactMap { offset, line in
+            line.contains(mark) ? offset + 1 : nil
+        })
     }
 }
 
@@ -1988,7 +2077,8 @@ enum RegistryCheck {
 
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let violations = (
-    ImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
+    ImportCheck.run(root: root) + FileImportCheck.run(root: root)
+        + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
         + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root) + RegistryCheck.run(root: root)
 ).sorted()
 for violation in violations {
