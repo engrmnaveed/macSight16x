@@ -120,7 +120,7 @@ struct RuleMatchesTests {
                 )
             }
             let granted: Grant.Subject = random.chance(2)
-                ? .actor(Fixture.agentActor) : try! .session(root: random.pick([Self.one, Self.other]))
+                ? .actor(Fixture.agentActor) : DecisionSharingTests.granted(random.pick([Self.one, Self.other]))
             let policy = Case.policy(
                 random.chance(3) ? .watch : .guard,
                 scopes: random.chance(2) ? [Case.scope(alwaysAsk: [.anywhere])] : [],

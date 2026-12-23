@@ -3,9 +3,15 @@
 /// How the entries of one list or rule match a flow (policy-engine §3.1, §8.2). Each answer is the strongest match any
 /// of the entries makes; `MatchUse` then says how far it counts.
 extension PolicyEvaluator {
-    /// The most entries on addresses that are looked at one by one. A longer list is searched, one block length after
-    /// another.
+    /// The most entries on addresses that are always looked at one by one.
     static let fewEntries = 16
+
+    /// Whether a list of so many entries on addresses is searched, one block length after another, and not looked at
+    /// entry by entry. A search for each of the 129 lengths a table's blocks may have is slower than reading a list of
+    /// a few entries for each.
+    static func isSearched(_ entries: Int, forLengths lengths: Int) -> Bool {
+        entries > max(fewEntries, lengths * 8)
+    }
 
     /// The strongest match of a list's entries, whatever they name.
     func match(_ list: EntryListIndex.Place, _ keys: DestinationKeys) -> MatchBasis? {
@@ -36,26 +42,24 @@ extension PolicyEvaluator {
 
     // MARK: The searches
 
-    /// The strongest match between entries and the keys of a destination, both in the pool's order. The fewer of the
-    /// two are gone through and looked up among the others. `place` reads the key of an entry, and nothing else of an
-    /// entry is read before its key is one of the destination's.
+    /// The strongest match between entries and the keys of a destination, both in the pool's order. Either are gone
+    /// through and looked up among the others, whichever is quicker. `place` reads the key of an entry, and nothing
+    /// else of an entry is read before its key is one of the destination's.
     private func strongest(
         in range: Range<Int>,
-        _ keys: [DestinationKeys.Key],
+        _ keys: KeyTable,
         place: (Int) -> UInt32,
         match: (Int, DestinationKeys.Key) -> MatchBasis?
     ) -> MatchBasis? {
         var best: MatchBasis?
-        if range.count <= keys.count {
+        if range.count <= keys.mostEntries {
             for entry in range where best != .confirmed {
-                let wanted = place(entry)
-                let found = TableSearch.first(in: 0 ..< keys.count) { keys[$0].place < wanted }
-                if found < keys.count, keys[found].place == wanted {
-                    best = match(entry, keys[found]) ?? best
+                if let key = keys.key(at: place(entry)) {
+                    best = match(entry, key) ?? best
                 }
             }
         } else {
-            for key in keys {
+            for key in keys.keys {
                 var entry = TableSearch.first(in: range) { place($0) < key.place }
                 while best != .confirmed, entry < range.upperBound, place(entry) == key.place {
                     best = match(entry, key) ?? best
@@ -73,7 +77,8 @@ extension PolicyEvaluator {
         _ keys: DestinationKeys
     ) -> MatchBasis? {
         var best: MatchBasis?
-        guard range.count > Self.fewEntries else {
+        let lengths = index.entries.lengths(address.family)
+        guard Self.isSearched(range.count, forLengths: lengths.count) else {
             for place in range where best != .confirmed {
                 let found = table.addressEntries[place]
                 if TableBlock(holding: address, length: found.block.length) == found.block {
@@ -82,7 +87,7 @@ extension PolicyEvaluator {
             }
             return best
         }
-        for length in index.entries.lengths(address.family) {
+        for length in lengths {
             let block = TableBlock(holding: address, length: length)
             let wanted = block.order(after: 0)
             var place = TableSearch.first(in: range) { table.addressEntries[$0].order < wanted }

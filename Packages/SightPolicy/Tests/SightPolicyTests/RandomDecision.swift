@@ -191,10 +191,10 @@ extension RandomInputs {
         sessions.flatMap { [$0.root] + $0.chain.sessions }
     }
 
-    /// Entries on narrow blocks near the addresses random flows go to, more than are looked at one by one, so that the
-    /// list is searched.
+    /// Entries on narrow blocks near the addresses random flows go to: too few to be searched, or enough in a table
+    /// with a few lengths of block.
     static func manyAddresses(_ random: inout TableRandom) -> [ScopeEntry] {
-        (0 ... PolicyEvaluator.fewEntries + random.below(40)).map { _ in
+        (0 ... PolicyEvaluator.fewEntries + random.below(random.pick([40, 40, 140]))).map { _ in
             let address = address(&random).ipv4MappedAsIPv4
             let lengths: [UInt8] = address.family == .ipv4 ? [24, 28, 30, 31, 32] : [64, 120, 126, 127, 128]
             return ScopeEntry(
@@ -250,13 +250,7 @@ extension RandomInputs {
             draw.add(to: &policy, for: crowd)
             sessions += crowd
         }
-        policy.scopes = policy.scopes.map { scope in
-            guard draw.random.chance(3) else { return scope }
-            var scope = scope
-            let lists: [WritableKeyPath<Scope, [ScopeEntry]>] = [\.never, \.alwaysAsk, \.mayReach]
-            scope[keyPath: draw.random.pick(lists)] += Self.manyAddresses(&draw.random)
-            return scope
-        }
+        Self.lengthen(&policy.scopes, &draw.random)
         self.init(policy: policy, classes: draw.classes, sessions: sessions, history: draw.history())
     }
 }

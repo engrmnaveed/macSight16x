@@ -21,6 +21,16 @@ struct DecisionSharingTests {
     /// The agent's flows are held, whichever session they come from.
     static let holding = Case.scope(alwaysAsk: [.anywhere])
 
+    static let inProject = try! RuleSubject.agentInProject(agent: Fixture.agent, project: Fixture.project)
+
+    static func ruled(_ root: SessionRoot) -> RuleSubject {
+        try! .session(root: root)
+    }
+
+    static func granted(_ root: SessionRoot) -> Grant.Subject {
+        try! .session(root: root)
+    }
+
     /// The decision on a flow of `inner`, started inside `outer`, both of one agent and known to the table.
     static func decide(
         _ inner: FlowSession,
@@ -48,7 +58,7 @@ struct DecisionSharingTests {
 
     @Test func `a rule that names one session says nothing of another of the same agent`() {
         let (one, other) = (Case.session(Self.one), Case.session(Self.other))
-        let subject = try! RuleSubject.session(root: Self.one)
+        let subject = Self.ruled(Self.one)
         let passing = Case.policy(scopes: [Self.holding], rules: [Case.rule(Self.host, .pass, for: subject)])
         #expect(Self.decide(one, inside: other, under: passing).answer == Answer(verdict: .pass, reason: .rule))
         // The other session is held by the scope of both, so neither is named as the outer one.
@@ -64,7 +74,7 @@ struct DecisionSharingTests {
 
     @Test func `a grant for one session lets no other of the same agent through`() {
         let (one, other) = (Case.session(Self.one), Case.session(Self.other))
-        let grant = Case.grant("paste.example", for: try! .session(root: Self.one))
+        let grant = Case.grant("paste.example", for: Self.granted(Self.one))
         for (grants, waiting) in [([grant], []), ([], [grant])] {
             let policy = Case.policy(scopes: [Self.holding], grants: grants)
             let moment = EvaluationMoment(time: Case.now, waitingGrants: waiting)
@@ -78,8 +88,8 @@ struct DecisionSharingTests {
     @Test func `the end of one session ends no other's grant`() {
         let (one, other) = (Case.session(Self.one), Case.session(Self.other))
         let policy = Case.policy(scopes: [Self.holding], grants: [
-            Case.grant("paste.example", id: 1, for: try! .session(root: Self.one)),
-            Case.grant("paste.example", id: 2, for: try! .session(root: Self.other)),
+            Case.grant("paste.example", id: 1, for: Self.granted(Self.one)),
+            Case.grant("paste.example", id: 2, for: Self.granted(Self.other)),
         ])
         let moment = EvaluationMoment(time: Case.now, endedSessions: [Self.one])
         let live = Self.decide(other, inside: one, under: policy, moment: moment)
@@ -92,17 +102,13 @@ struct DecisionSharingTests {
     /// by a rule for its project, which leaves the sessions around it to be asked.
     @Test func `what lets one session around a flow through does not let the next one through`() {
         let (own, named, next) = (TableFixture.root(pid: 63), Self.one, Self.other)
-        let passing = Case.rule(Self.host, .pass, id: 1, for: try! .agentInProject(
-            agent: Fixture.agent,
-            project: Fixture.project
-        ))
-        let subject = try! RuleSubject.session(root: named)
+        let passing = Case.rule(Self.host, .pass, id: 1, for: Self.inProject)
         let rule = Case.policy(scopes: [Self.holding], rules: [
             passing,
-            Case.rule(Self.host, .pass, id: 2, for: subject),
+            Case.rule(Self.host, .pass, id: 2, for: Self.ruled(named)),
         ])
         let grants = Case.policy(scopes: [Self.holding], rules: [passing], grants: [
-            Case.grant("paste.example", for: try! .session(root: named)),
+            Case.grant("paste.example", for: Self.granted(named)),
         ])
         for policy in [rule, grants] {
             for around in [[named], [next], [named, next], [next, named]] {
@@ -125,12 +131,9 @@ struct DecisionSharingTests {
 
     @Test func `the end of a session around a flow takes that session's grant and no other's`() {
         let (own, around) = (TableFixture.root(pid: 63), Self.one)
-        let rule = Case.rule(Self.host, .pass, for: try! .agentInProject(
-            agent: Fixture.agent,
-            project: Fixture.project
-        ))
+        let rule = Case.rule(Self.host, .pass, for: Self.inProject)
         let policy = Case.policy(scopes: [Self.holding], rules: [rule], grants: [
-            Case.grant("paste.example", for: try! .session(root: around)),
+            Case.grant("paste.example", for: Self.granted(around)),
         ])
         let session = Case.session(own, inside: [around], project: Fixture.project)
         for (ended, verdict) in [(own, Verdict.pass), (around, .hold)] {
@@ -150,11 +153,7 @@ struct DecisionSharingTests {
     /// The bounds of both sessions are not fully known in the second round, so that each may be under any scope: their
     /// projects are known all the same, and tell their rules apart.
     @Test func `a rule for one project says nothing of the agent's session in another`() {
-        let rule = Case.rule(Self.host, .stop, for: try! .agentInProject(
-            agent: Fixture.agent,
-            project: Fixture.project
-        ))
-        let policy = Case.policy(rules: [rule])
+        let policy = Case.policy(rules: [Case.rule(Self.host, .stop, for: Self.inProject)])
         for isComplete in [true, false] {
             let inProject = Case.session(Self.one, project: Fixture.project, isComplete: isComplete)
             let elsewhere = Case.session(Self.other, project: TableFixture.otherProject, isComplete: isComplete)
@@ -170,7 +169,7 @@ struct DecisionSharingTests {
     /// The same rule counts as certain for the session in its project and as a floor for the one whose project nobody
     /// knows.
     @Test func `a rule for a project is certain for one session and only a floor for another`() {
-        let subject = try! RuleSubject.agentInProject(agent: Fixture.agent, project: Fixture.project)
+        let subject = Self.inProject
         let known = Case.session(Self.one, project: Fixture.project)
         let notKnown = Case.session(Self.other, project: nil)
         let passing = Case.policy(scopes: [Self.holding], rules: [Case.rule(Self.host, .pass, for: subject)])

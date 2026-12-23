@@ -33,7 +33,6 @@ struct DecisionPropertyTests {
         var outer: [ReasonCode: Int] = [:]
         var claimed = 0
         var sessionGrants = 0
-        var searched = 0
         var flows = 0
         try Self.eachDecision(400) { drawn, asked, signals, decision in
             let plain = TableReference(drawn.table).decide(asked.flow, signals, at: asked.moment)
@@ -47,9 +46,6 @@ struct DecisionPropertyTests {
             }
             claimed += decision.isConfirmed ? 0 : 1
             sessionGrants += drawn.table.grants.contains { $0.kind == .session } ? 1 : 0
-            searched += drawn.table.scopes.contains { scope in
-                scope.lists.contains { Int($0.addresses) > PolicyEvaluator.fewEntries }
-            } ? 1 : 0
             flows += 1
         }
         // A run chosen by hand may be too short to meet everything.
@@ -62,8 +58,6 @@ struct DecisionPropertyTests {
         }
         #expect(claimed > flows / 100)
         #expect(sessionGrants > flows / 4)
-        // Lists long enough to be searched rather than gone through.
-        #expect(searched > flows / 4)
     }
 
     /// The comparison above is only worth what its flows meet. These are the ones that sharing work between sessions of
@@ -80,12 +74,13 @@ struct DecisionPropertyTests {
                     guard let first = one.session, let second = other.session else { continue }
                     let roots = [first, second].compactMap(\.inTable)
                     let isEnded = [first, second].map { asked.moment.hasEnded($0.root) }
+                    let areTwo = first.project != second.project
+                    let areUnderEvery = one.isUnderEveryScope && other.isUnderEveryScope
                     let seen: [(String, Bool)] = [
-                        ("one project", first.project == second.project && first.project != .notKnown),
-                        ("two projects", first.project != second.project),
+                        ("one project", !areTwo && first.project != .notKnown),
+                        ("two projects", areTwo),
                         ("a project not known", first.project == .notKnown || second.project == .notKnown),
-                        ("two projects, both under every scope", one.isUnderEveryScope && other.isUnderEveryScope
-                            && first.project != second.project),
+                        ("two projects, both under every scope", areTwo && areUnderEvery),
                         ("a rule for one", table.rules.contains { rule in
                             roots.contains { rule.subject == .session($0) }
                         }),
@@ -99,18 +94,32 @@ struct DecisionPropertyTests {
                     }
                 }
             }
-            if asked.flow.destination.names.count > 24 {
-                met["many names", default: 0] += 1
+            for (name, isMet) in Self.lookups(drawn.evaluator, asked.flow.destination) where isMet {
+                met[name, default: 0] += 1
             }
         }
         guard flows >= 400 * Self.flowsPerTable else { return }
         let names = [
             "one project", "two projects", "a project not known", "two projects, both under every scope",
             "a rule for one", "a grant for one", "one ended", "many names",
+            "keys in slots", "a list searched", "a long list read through",
         ]
         for name in names {
             #expect(met[name, default: 0] > flows / 100, "\(name): \(met[name, default: 0]) of \(flows)")
         }
+    }
+
+    /// Which of the ways to look an entry up a flow meets in a table.
+    private static func lookups(_ evaluator: PolicyEvaluator, _ destination: FlowDestination) -> [(String, Bool)] {
+        let lengths = InternetAddress.Family.allCases.map { evaluator.index.entries.lengths($0).count }
+        let longest = evaluator.table.scopes.flatMap(\.lists).map { Int($0.addresses) }.max() ?? 0
+        let isSearched = lengths.map { PolicyEvaluator.isSearched(longest, forLengths: $0) }
+        return [
+            ("many names", destination.names.count > 24),
+            ("keys in slots", evaluator.keys(of: destination).names.keys.count > KeyTable.few),
+            ("a list searched", isSearched.contains(true)),
+            ("a long list read through", longest > PolicyEvaluator.fewEntries && isSearched.contains(false)),
+        ]
     }
 
     @Test func `a reason stands only beside a verdict it can go with, and the parts agree`() throws {

@@ -30,12 +30,12 @@ struct DestinationKeys {
 
     /// The names given for the destination and the domains above them, as far as the pool holds them, in the pool's
     /// order and each once.
-    let names: [Key]
+    let names: KeyTable
 
     /// The categories and services the destination belongs to, in the pool's order and each once: through every domain
     /// of theirs a name is under and every block of theirs that holds the address, never only the longest, and never
     /// through a domain many customers share.
-    let groups: [Key]
+    let groups: KeyTable
 
     /// The remote address, if it is known.
     let address: PolicyAddress?
@@ -59,7 +59,7 @@ struct DestinationKeys {
                 }
             }
         }
-        self.names = Self.merged(names)
+        self.names = KeyTable(names)
 
         var groups: [Key] = []
         func add(_ service: UInt32, exact: MatchBasis?, under: MatchBasis?) {
@@ -67,7 +67,7 @@ struct DestinationKeys {
             groups.append(Key(place: service.key, exact: exact, under: under))
             groups.append(Key(place: service.category, exact: exact, under: under))
         }
-        for name in self.names {
+        for name in self.names.keys {
             if let found = table.nameClass(name.place), !found.isShared {
                 add(found.service, exact: name.exact, under: name.under)
             }
@@ -82,33 +82,13 @@ struct DestinationKeys {
                 }
             }
         }
-        self.groups = Self.merged(groups)
+        self.groups = KeyTable(groups)
         port = destination.port
         direction = if case let .known(direction) = destination.direction {
             direction
         } else {
             nil
         }
-    }
-
-    /// Keys in the order of their places, each place once with the strongest match it has.
-    private static func merged(_ keys: [Key]) -> [Key] {
-        var merged: [Key] = []
-        merged.reserveCapacity(keys.count)
-        for key in keys.sorted(by: { $0.place < $1.place }) {
-            guard let last = merged.last, last.place == key.place else {
-                merged.append(key)
-                continue
-            }
-            merged[merged.count - 1].exact = strongest(last.exact, key.exact)
-            merged[merged.count - 1].under = strongest(last.under, key.under)
-        }
-        return merged
-    }
-
-    private static func strongest(_ one: MatchBasis?, _ other: MatchBasis?) -> MatchBasis? {
-        guard let one, let other else { return one ?? other }
-        return max(one, other)
     }
 
     /// What an entry's direction and ports let the flow match on, or `nil` if they do not (`ScopeEntry.admission`).
