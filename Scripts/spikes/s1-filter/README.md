@@ -655,7 +655,7 @@ What the numbers decide, after `actions`, which is read first after every row (a
 
 - `rows` after a `hold` must be `16`. If not: the same row once more, then go on with what it gave.
 - `lived` below `16` in 3.3a to 3.3d: go on. These modes hold no data back, so this is a result about them.
-- `lived` below `16` in 3.3e: **Mode off**, and leave out 3.3f, 3.4e and 3.5. The mode held a connection's first bytes, and must not do that to every program on the Mac.
+- `lived` below `16` in 3.3e, or no number at all (the mode could not be set, or the run passed its bound): **Mode off**, and leave out 3.3f, 3.4e and 3.5. The mode held a connection's first bytes, or nothing shows that it does not, and it must not do that to every program on the Mac.
 - `reported` in 3.3b, 3.3c and 3.3d: if all three are `0`, leave out 3.4b and 3.4c. The other rows stay, since a flow that leaves the Mac may be treated differently from one that does not.
 - `timeouts` in 3.3g: expected `0`. Any other number is a result.
 

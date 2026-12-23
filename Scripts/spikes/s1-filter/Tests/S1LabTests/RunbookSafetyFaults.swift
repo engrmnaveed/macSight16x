@@ -50,6 +50,18 @@ extension RunbookFault {
             "In", "3.9 no longer says: 3. **Only if"
         ),
         RunbookFault(
+            "filteron by what the host asked for", ".kind == \"filterStatus\"", ".kind == \"filterDisableSaved\"",
+            "The numbers that decide no longer says: \nfilteron()"
+        ),
+        RunbookFault(
+            "filteron the wrong way round", "| .code * .detail'", "| 1 - .code * .detail'",
+            "The numbers that decide no longer says: \nfilteron()"
+        ),
+        RunbookFault(
+            "the host not opened again", "Then quits the host and opens it again, which makes it ask the system anew",
+            "Then waits", "3.9 no longer says: Then quits the host"
+        ),
+        RunbookFault(
             "no second restart", "| Restart once more, log in, and look again.", "| It is gone.",
             "3.9 no longer says: | Every such line"
         ),
