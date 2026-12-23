@@ -178,6 +178,38 @@ struct FlowStoreFirstContactTests {
         #expect(revisions == [3, 4], "a connection whose answer stays takes no revision")
     }
 
+    /// The browser came first. An agent's connection after it was given to the agent only later, so another of the
+    /// agent's, seen earlier but written last, was the agent's first. With the browser's gone, the one written first is
+    /// this Mac's first contact and the agent's, and it alone.
+    @Test(arguments: [false, true])
+    func `an agent has one first contact once the browser before it is cleared`(isRevision: Bool) async throws {
+        let fixture = try await Self.aged()
+        let process = try Made.process(5001)
+        let renamed = try Made.attribution(
+            of: .program(path: ObservedString("/opt/copy/bin/renamed")),
+            process: process,
+            joinFlags: .provisional
+        )
+        let listed = try Made.app("/Applications/Browser.app", process: process)
+        let first = try MadeFlow.seen(1, at: 1, isRevision ? renamed : listed)
+        let agent = try Agent(2, at: 5)
+        let own = try MadeFlow.seen(3, at: 3, Made.agent(Made.root(4001), process: Made.process(4001)))
+        try await fixture.write(first.opened(fixture.looks), agent.open(fixture), own.opened(fixture.looks))
+        try await fixture.write(agent.revise())
+        #expect(try await Self.answers(agent.flow, fixture) == [false, false])
+        #expect(try await Self.answers(own, fixture) == [true, false], "it was seen earlier")
+        let before = try await fixture.record(own).revision
+        if isRevision {
+            let browsers = try Made.app("/Applications/Browser.app", process: process, joinFlags: .revised)
+            try await fixture.write(first.revised(browsers, keepsFarEnd: false))
+        } else {
+            try await fixture.store.scrubFarEnds(of: [Self.browser])
+        }
+        #expect(try await Self.answers(agent.flow, fixture) == [true, true])
+        #expect(try await Self.answers(own, fixture) == [false, false])
+        #expect(try await fixture.record(own).revision > before, "so a reader meets it")
+    }
+
     /// The rows of an app that was there before the browser may be gone when the scrub comes.
     @Test func `another app that reached a place before the browser keeps the others' answers`() async throws {
         for isContactLeft in [true, false] {

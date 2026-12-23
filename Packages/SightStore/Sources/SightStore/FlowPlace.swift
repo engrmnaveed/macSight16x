@@ -64,6 +64,14 @@ struct FlowPlace {
         return connection.changesCount > 0
     }
 
+    /// Says of the other connection that was its actor's first here that it is none, now that an earlier one of the
+    /// actor's is this Mac's first. It is the one seen earlier but written later. Returns whether a connection took the
+    /// revision.
+    func endOtherFirst(revision: Int64) throws -> Bool {
+        try connection.cachedStatement(sql: StoreSQL.placeOtherFirst).execute(arguments: here(["rev": revision]))
+        return connection.changesCount > 0
+    }
+
     // MARK: - The place itself
 
     /// Deletes the place when nothing names it any more, or else takes its times from what still does.

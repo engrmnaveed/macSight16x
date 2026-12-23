@@ -60,8 +60,9 @@ struct FlowScrub {
         for row in places {
             let place = try FlowPlace(id: row.value("destination"), connection: connection)
             // Where something else was there before the actor, others' answers never rested on it.
-            if try !row.value("others_before"), try place.renewFirstOfMac(revision: next) {
-                next += 1
+            if try !row.value("others_before") {
+                next += try place.renewFirstOfMac(revision: next) ? 1 : 0
+                next += try place.endOtherFirst(revision: next) ? 1 : 0
             }
             try place.release()
         }
