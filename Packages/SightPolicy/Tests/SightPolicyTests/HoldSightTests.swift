@@ -134,6 +134,19 @@ struct HoldSightTests {
         #expect(end.wasShown)
     }
 
+    /// Both ended before the prompt was back, and the first of them ending did not bring the second on a prompt that
+    /// could be seen.
+    @Test func `holds that were due while the prompt was out of sight ended with nobody asked, before it was back`() {
+        var bench = HoldBench(sight: .outOfSight)
+        bench.hold(bench.flow(Holder.signedApp, reason: .rule))
+        bench.clock.advance(seconds: 35)
+        bench.hold(bench.flow(Holder.signedApp, to: Fixture.named("other.example"), reason: .rule))
+        bench.clock.advance(seconds: 65)
+        let ends = bench.setSight(.inSight)
+        #expect(ends.map(\.ending) == [.timedOut(.stop), .timedOut(.stop)])
+        #expect(ends.map(\.wasShown) == [false, false])
+    }
+
     @Test func `the app going away ends what waits out of sight`() throws {
         var bench = HoldBench(sight: .outOfSight)
         let hold = try bench.wait(bench.flow())

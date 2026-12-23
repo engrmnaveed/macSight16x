@@ -40,7 +40,8 @@ public struct HoldResolution: Sendable, Equatable, Codable {
         /// Let every flow that waits on it through under this grant. It is in force already, so a flow that comes a
         /// moment later is not held again, and one that came a moment before is let through as well.
         case allowForSession(Grant)
-        /// Let every flow that waits on it through. The entry is in force already, as a grant is.
+        /// Let every flow that waits on it through. The entry is in force already, as a grant is. A flow the new table
+        /// still would not pass is to stay held, once the filter's own table is asked of each (policy-engine §6).
         case addToScope
 
         /// The choice it answers with.
@@ -57,12 +58,22 @@ public struct HoldResolution: Sendable, Equatable, Codable {
     /// The hold it answers.
     public let hold: HoldID
 
+    /// The other holds the prompt had listed when the person chose (`HoldPrompt.alsoWaiting`). They change nothing of
+    /// what the answer covers. A hold it ends that is not among them came too late for the person to be told of it,
+    /// and its record says so (`HoldEnd.wasShown`).
+    public let alsoDrawn: [HoldID]
+
     /// The answer.
     public let answer: Answer
 
-    /// Makes an answer to a hold.
-    public init(hold: HoldID, answer: Answer) {
+    /// Makes the answer to a prompt, given as the prompt was drawn when the person chose.
+    public init(_ prompt: HoldPrompt, answer: Answer) {
+        self.init(hold: prompt.hold, alsoDrawn: prompt.alsoWaiting, answer: answer)
+    }
+
+    init(hold: HoldID, alsoDrawn: [HoldID], answer: Answer) {
         self.hold = hold
+        self.alsoDrawn = alsoDrawn
         self.answer = answer
     }
 }

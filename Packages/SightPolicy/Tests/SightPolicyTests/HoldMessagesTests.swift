@@ -28,12 +28,16 @@ struct HoldMessagesTests {
         for choice in [HoldChoice.allowForSession, .addToScope] {
             try expectRoundTrip(#require(bench.change(choice)))
         }
-        let hold = try #require(bench.queue.prompt?.hold)
+        let other = try bench.wait(bench.flow(Holder.session(2), to: Fixture.named("h0.example")))
+        let prompt = try #require(bench.queue.prompt)
+        let hold = prompt.hold
         let answers: [HoldResolution.Answer] = try [
-            .keepStopped, .allowOnce(#require(bench.queue.prompt?.flows)), .allowForSession(bench.grant()), .addToScope,
+            .keepStopped, .allowOnce(prompt.flows), .allowForSession(bench.grant()), .addToScope,
         ]
         for answer in answers {
-            try expectRoundTrip(HoldResolution(hold: hold, answer: answer))
+            let resolution = HoldResolution(prompt, answer: answer)
+            #expect(resolution == HoldResolution(hold: hold, alsoDrawn: [other], answer: answer))
+            try expectRoundTrip(resolution)
         }
         #expect(answers.map(\.choice) == HoldChoice.allCases)
         try expectRoundTrip(bench.answer(hold, .keepStopped))

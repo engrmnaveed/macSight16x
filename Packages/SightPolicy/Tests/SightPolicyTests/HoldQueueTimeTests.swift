@@ -251,7 +251,7 @@ struct HoldQueueTimeTests {
         let first = try bench.wait(bench.flow(to: Fixture.named("a.example")))
         bench.clock.advance(seconds: 10)
         bench.hold(bench.flow(to: Fixture.named("b.example")))
-        let answer = HoldResolution(hold: first, answer: bench.allowOnce(first))
+        let answer = HoldResolution(hold: first, alsoDrawn: [], answer: bench.allowOnce(first))
         _ = bench.queue.resolve(answer, at: early, newHold: HoldID(rawValue: Fixture.id(1)))
         #expect(bench.queue.prompt?.deadline == bench.clock.now.steady + 30_000_000)
     }
