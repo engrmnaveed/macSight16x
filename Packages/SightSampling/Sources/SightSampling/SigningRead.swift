@@ -4,7 +4,7 @@ import SightActorsCore
 import SightCore
 
 /// The call the live signing reader makes: who signed the program the process on a pid runs, and how far that was
-/// checked against the one fixed requirement (`Live/AppleAnchorCheck.swift`).
+/// checked against the fixed requirements (`SightSamplingLive/AppleAnchorCheck.swift`).
 package protocol SignatureCalls: Sendable {
     /// The signature of the program the process on `pid` runs now, or why it could not be read: `gone` when no
     /// process holds the pid.
@@ -19,6 +19,7 @@ package struct SignatureFacts: Sendable, Hashable {
     /// The team the signature names, or `nil` when it names none.
     package var teamIdentifier: String?
 
+    /// Whether the program is part of macOS: its signature carries the platform flag and satisfies `anchor apple`.
     package var isPlatformBinary: Bool
     package var isAdHoc: Bool
 

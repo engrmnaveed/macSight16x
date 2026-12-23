@@ -13,8 +13,10 @@ public struct SigningIdentity: Sendable, Codable, Hashable {
     /// The team that signed it, or `nil` when the signature names no team. Untrusted.
     public var teamIdentifier: ObservedString?
 
-    /// Whether the signature says that the program is part of macOS. Whoever signs a file writes that, so alone it
-    /// shows nothing: ask `isPartOfMacOS`.
+    /// Whether the signature carries the platform flag, by which a program says it is part of macOS. Whoever signs a
+    /// file writes that flag, so a provider that checked the signature against `anchor apple generic` gives it only if
+    /// the program satisfies `anchor apple` too, which only Apple's own software does; a Developer ID signature that
+    /// carries the flag is given without it. On any other signature the flag shows nothing: ask `isPartOfMacOS`.
     public var isPlatformBinary: Bool
 
     /// Whether it is signed ad hoc, with no identity behind the signature.
@@ -38,8 +40,10 @@ public struct SigningIdentity: Sendable, Codable, Hashable {
         self.validity = validity
     }
 
-    /// Whether the signature shows that the program is part of macOS: it says so, and was anchored to Apple. The one
-    /// meaning of "part of macOS" for the resolver, the registry's matcher and the rule for possible agents.
+    /// Whether the signature shows that the program is part of macOS: it carries the platform flag, and the provider
+    /// found it to be Apple's own (`isPlatformBinary`). A flag on a signature the provider did not find anchored to
+    /// Apple never counts, whoever gives it. The one meaning of "part of macOS" for the resolver, the registry's
+    /// matcher, the rule for possible agents and the apps a policy names.
     public var isPartOfMacOS: Bool {
         isPlatformBinary && validity == .anchoredToApple
     }

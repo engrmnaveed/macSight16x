@@ -26,7 +26,7 @@ struct LiveSigningReaderTests {
             return
         }
         expectQuietly(reading.identity.validity == .anchoredToApple, "it is anchored to Apple")
-        expectQuietly(reading.identity.isPlatformBinary, "it is part of macOS")
+        expectQuietly(reading.identity.isPartOfMacOS, "it is part of macOS")
         expectQuietly(!reading.identity.isAdHoc, "it is not signed ad hoc")
         // Q8: the signature's path is the very text the process reader reports, so the pass uses it.
         expectQuietly(launchd.executablePath == .known(reading.path), "its path is the process reader's")
@@ -45,9 +45,42 @@ struct LiveSigningReaderTests {
             return
         }
         expectQuietly(reading.identity.validity == .anchoredToApple, "it is anchored to Apple")
-        expectQuietly(reading.identity.isPlatformBinary, "it is part of macOS")
+        expectQuietly(reading.identity.isPartOfMacOS, "it is part of macOS")
         expectQuietly(facts.executablePath == .known(reading.path), "its path is the process reader's")
         expectQuietly(reading.identity.signingIdentifier.untrusted.isEmpty == false, "it names an identifier")
+    }
+
+    /// The program a child runs carries the flag, and only the answer to the second question says whose it is.
+    @Test func `the flag on a program of macOS stands only while the system says it is Apple's own`() async throws {
+        let child = try ChildProcess("/bin/sleep", ["30"])
+        defer { child.stop() }
+        let sleep = Observed<ObservedString>.known(ObservedString("/bin/sleep"))
+        let running = await eventually { Self.facts(child.pid)?.executablePath == sleep }
+        expectQuietly(running, "the child runs its program")
+        let guest = try AppleAnchorCheck.guest(pid: child.pid).get()
+        let anchor = AppleAnchorCheck.validity(of: guest, against: .appleIssued)
+        expectQuietly(anchor == .success(.anchoredToApple), "it is anchored to Apple")
+        let read = try AppleAnchorCheck.information(of: guest, validity: .anchoredToApple).get()
+        expectQuietly(read.isPlatformBinary, "its signature carries the flag")
+        let own = AppleAnchorCheck.confirmingFlag(of: read) {
+            AppleAnchorCheck.validity(of: guest, against: .applesOwn)
+        }
+        expectQuietly((try? own.get())?.isPlatformBinary == true, "it satisfies the requirement for Apple's own")
+        // As the system would answer for a program signed with a Developer ID that sets the flag.
+        let another = AppleAnchorCheck.confirmingFlag(of: read) {
+            AppleAnchorCheck.validity(status: errSecCSReqFailed)
+        }
+        expectQuietly((try? another.get())?.isPlatformBinary == false, "without that, the flag does not stand")
+    }
+
+    @Test func `the test process is not part of macOS, whatever signed it`() {
+        guard let tested = Self.facts(getpid()),
+              case let .success(reading) = Self.reader.readSigning(of: tested.key)
+        else {
+            Issue.record("The test process's signature could not be read")
+            return
+        }
+        expectQuietly(!reading.identity.isPartOfMacOS, "it is not part of macOS")
     }
 
     @Test func `the test process's own signature is read, for its own path`() {
@@ -61,19 +94,24 @@ struct LiveSigningReaderTests {
         expectQuietly(tested.executablePath == .known(reading.path), "its path is the process reader's")
     }
 
-    @Test func `the validity check is given the fixed requirement and the flag that keeps it off the network`() throws {
+    @Test func `each validity check is given its fixed requirement and the flag that allows no network`() throws {
         let guest = try AppleAnchorCheck.guest(pid: getpid()).get()
-        var flags: SecCSFlags = []
-        var text: CFString?
-        let checked = AppleAnchorCheck.validity(of: guest) { _, given, requirement in
-            flags = given
-            _ = SecRequirementCopyString(requirement, [], &text)
-            return errSecCSReqFailed
+        let texts: [(AppleAnchorCheck.Requirement, String)] = [
+            (.appleIssued, "anchor apple generic"), (.applesOwn, "anchor apple"),
+        ]
+        for (requirement, expected) in texts {
+            var flags: SecCSFlags = []
+            var text: CFString?
+            let checked = AppleAnchorCheck.validity(of: guest, against: requirement) { _, given, requirement in
+                flags = given
+                _ = SecRequirementCopyString(requirement, [], &text)
+                return errSecCSReqFailed
+            }
+            // Without the flag, validation may check revocation and notarization online (hard rule 6).
+            expectQuietly(flags.contains(.noNetworkAccess), "the check does no network work")
+            expectQuietly(text as String? == expected, "the check is made against the fixed requirement")
+            expectQuietly(checked == .success(.validWithoutAppleAnchor), "the check's answer is what the call said")
         }
-        // Without the flag, validation may check revocation and notarization online (hard rule 6).
-        expectQuietly(flags.contains(.noNetworkAccess), "the check does no network work")
-        expectQuietly(text as String? == "anchor apple generic", "the check is made against the fixed requirement")
-        expectQuietly(checked == .success(.validWithoutAppleAnchor), "the check's answer is what the call said")
     }
 
     @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: AdHocCopy.signer), "needs codesign to sign a copy"))

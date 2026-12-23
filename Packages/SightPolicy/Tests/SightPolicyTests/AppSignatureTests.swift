@@ -24,6 +24,8 @@ struct AppSignatureTests {
         )
     }
 
+    /// Also the signature of an app that sets the platform flag on its own Developer ID signature: a provider gives the
+    /// flag only for Apple's own software (`SigningIdentity.isPlatformBinary`), so a rule for the app holds it as ever.
     @Test func `a signature anchored to Apple names its app`() throws {
         let signature = try #require(AppSignature(Self.identity()))
         #expect(try signature == AppSignature(team: "EXAMPLETM1", signingIdentifier: "com.example.editor"))

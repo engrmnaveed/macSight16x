@@ -17,6 +17,8 @@ import Testing
 ///     SIGHT_MEASURE=signing swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightSampling --filter SamplingCostTests
 ///
+/// `SIGHT_MEASURE=platform-flag` reads one child it starts, and no other process.
+///
 /// `SIGHT_MEASURE_SECONDS` sets the length of each run at an interval (60 by default). The figures in
 /// docs/engineering/architecture.md §16.9 come from this test.
 @Suite(.serialized, .tags(.live))
@@ -145,14 +147,18 @@ struct SamplingCostTests {
         let queueCPU = Usage.now().cpu - queueBefore.cpu
         let counts = queue.counts
         let kinds = SignatureKinds(queue.signatures().values.map(\.identity))
-        // Each check again, warm: the identity alone, then the identity with the one validity check.
-        var identityAlone: [Double] = []
-        var withValidity: [Double] = []
+        // Each check again, warm: the identity alone, then the whole check. A program that carries the platform flag
+        // and loses it in the whole check is not Apple's own.
+        var (identityAlone, withValidity): ([Double], [Double]) = ([], [])
+        var (flagged, notApples): (Set<ProcessKey>, Int) = ([], 0)
         let aloneBefore = Usage.now()
         for request in requests {
             let start = ContinuousClock.now
-            if case let .success(guest) = AppleAnchorCheck.guest(pid: request.key.pid) {
-                _ = AppleAnchorCheck.information(of: guest, validity: .invalid)
+            if case let .success(guest) = AppleAnchorCheck.guest(pid: request.key.pid),
+               case let .success(read) = AppleAnchorCheck.information(of: guest, validity: .invalid),
+               read.isPlatformBinary
+            {
+                flagged.insert(request.key)
             }
             identityAlone.append(start.duration(to: .now).seconds)
         }
@@ -160,10 +166,12 @@ struct SamplingCostTests {
         let fullBefore = Usage.now()
         for request in requests {
             let start = ContinuousClock.now
-            _ = AppleAnchorCheck.check(pid: request.key.pid)
+            let checked = try? AppleAnchorCheck.check(pid: request.key.pid).get()
             withValidity.append(start.duration(to: .now).seconds)
+            notApples += flagged.contains(request.key) && checked?.isPlatformBinary == false ? 1 : 0
         }
         let fullCPU = (Usage.now().cpu - fullBefore.cpu) / Double(max(1, requests.count))
+        print("signing: carrying the platform flag \(flagged.count), of which not Apple's own \(notApples)")
         print("signing: processes listed \(list.processes.count), with a path to check \(requests.count)")
         print("signing: launch queue checked \(counts.checked): signed \(counts.signed), gone \(counts.gone), "
             + "could not be read \(counts.unreadable)")
@@ -175,6 +183,29 @@ struct SamplingCostTests {
         print("signing: " + Self.distribution("identity alone", identityAlone, cpu: aloneCPU))
         print("signing: " + Self.distribution("identity with validity", withValidity, cpu: fullCPU))
         #expect(counts.checked > 0)
+    }
+
+    /// What the second question costs a program of macOS: a child the test starts, and no other process.
+    @Test(.enabled(if: SamplingCostTests.measure == "platform-flag"))
+    func `the check of a program of macOS, with and without the question whether it is Apple's own`() async throws {
+        let child = try ChildProcess("/bin/sleep", ["60"])
+        defer { child.stop() }
+        try #require(await eventually { (try? AppleAnchorCheck.check(pid: child.pid).get())?.isPlatformBinary == true })
+        let times = 1000
+        for round in 1 ... 3 {
+            let one = Measure.cpu(times: times) {
+                _ = AppleAnchorCheck.guest(pid: child.pid).flatMap { guest in
+                    AppleAnchorCheck.validity(of: guest, against: .appleIssued).flatMap { validity in
+                        AppleAnchorCheck.information(of: guest, validity: validity)
+                    }
+                }
+            }
+            let both = Measure.cpu(times: times) { _ = AppleAnchorCheck.check(pid: child.pid) }
+            print(String(
+                format: "platform flag, round %d: %.3f ms CPU a check with one question, %.3f ms with both",
+                round, one * 1000, both * 1000
+            ))
+        }
     }
 
     static func distribution(_ label: String, _ walls: [Double], cpu: Double) -> String {
@@ -298,7 +329,6 @@ struct SignatureKinds {
     var validNotAnchored = 0
     var invalid = 0
     var platform = 0
-    var platformNotAnchored = 0
     var adHoc = 0
     var withTeam = 0
 
@@ -310,8 +340,7 @@ struct SignatureKinds {
             case .invalid: invalid += 1
             case .notChecked: break
             }
-            platform += identity.isPlatformBinary ? 1 : 0
-            platformNotAnchored += identity.isPlatformBinary && identity.validity != .anchoredToApple ? 1 : 0
+            platform += identity.isPartOfMacOS ? 1 : 0
             adHoc += identity.isAdHoc ? 1 : 0
             withTeam += identity.teamIdentifier == nil ? 0 : 1
         }
@@ -319,7 +348,7 @@ struct SignatureKinds {
 
     var line: String {
         "anchored to Apple \(anchored), valid but not anchored \(validNotAnchored), invalid \(invalid); "
-            + "part of macOS \(platform) (of which not anchored \(platformNotAnchored)), ad hoc \(adHoc), "
+            + "part of macOS \(platform), ad hoc \(adHoc), "
             + "naming a team \(withTeam)"
     }
 }

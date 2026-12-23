@@ -3,13 +3,18 @@
 import Foundation
 import Security
 
-/// Who signed the program a running process runs, checked against the one fixed requirement text.
+/// Who signed the program a running process runs, checked against two fixed requirement texts.
 ///
 /// Self-contained, needing Foundation and Security only, so that the network filter can take this file as it is
-/// (M2-01). The requirement is the literal `anchor apple generic`, written once, at the one call in the repository
-/// that makes a requirement; `Scripts/check-signing.swift` refuses a call that makes one anywhere else, or this one
-/// with anything but that literal. "Anchored to Apple" means the certificate chain ends at an Apple root: Developer
-/// ID, the App Store and Apple's own software all do. It does not mean that Apple made the program.
+/// (M2-01). The requirements are the literals `anchor apple generic` and `anchor apple`, each written once, at the one
+/// call that makes it, here and nowhere else in the product; `Scripts/check-signing.swift` refuses a call that makes a
+/// requirement anywhere else, or one here with anything but those literals. "Anchored to Apple" is the first: the
+/// certificate chain ends at an Apple root, as Developer ID's, the App Store's and Apple's own all do. It does not mean
+/// that Apple made the program.
+///
+/// Whether a program is part of macOS is the second, asked only of a signature that carries the platform flag and
+/// passed the first (`confirmingFlag(of:applesOwn:)`). Whoever signs a file writes that flag, and a Developer ID
+/// signature that carries it is still anchored to Apple; only Apple's own software satisfies `anchor apple`.
 ///
 /// What one check covers (`<Security/SecCode.h>`): the kernel's status of the running code, which says whether what
 /// runs still matches the code directory it was started with; and the file at the running code's path, matched to
@@ -18,7 +23,7 @@ import Security
 /// runs, not a reading of the process's memory.
 ///
 /// - The process is found by pid (`SecCodeCopyGuestWithAttributes`, `kSecGuestAttributePid`), never by opening a path.
-/// - One `SecCodeCheckValidity` call against the requirement: success means valid and anchored; `errSecCSReqFailed`
+/// - One `SecCodeCheckValidity` call against a requirement: success means valid and anchored; `errSecCSReqFailed`
 ///   means valid but not anchored, since the signature is checked before the requirement; a failure of the signature
 ///   itself, or a running code the kernel no longer holds valid, means invalid; anything else means it was not
 ///   checked, among them a file on disk that no longer matches the running code (`errSecCSStaticCodeChanged`).
@@ -28,7 +33,25 @@ import Security
 /// - The identifiers, the platform identifier and the ad hoc flag come from `SecCodeCopySigningInformation`
 ///   (`kSecCSSigningInformation`).
 enum AppleAnchorCheck {
-    /// How the check against the requirement came out.
+    /// What a signature is checked against: one of two fixed texts, in Apple's code signing requirement language.
+    enum Requirement: Sendable {
+        /// Signed with a certificate Apple issued to anyone, or by Apple.
+        case appleIssued
+        /// Signed by Apple, as its own software.
+        case applesOwn
+
+        /// The requirement, from its text.
+        fileprivate func make(_ requirement: inout SecRequirement?) -> OSStatus {
+            switch self {
+            case .appleIssued:
+                SecRequirementCreateWithString("anchor apple generic" as CFString, [], &requirement)
+            case .applesOwn:
+                SecRequirementCreateWithString("anchor apple" as CFString, [], &requirement)
+            }
+        }
+    }
+
+    /// How the check against a requirement came out.
     enum Validity: Sendable, Equatable {
         case anchoredToApple
         case validWithoutAppleAnchor
@@ -39,6 +62,8 @@ enum AppleAnchorCheck {
     struct Signature: Sendable, Equatable {
         var identifier: String?
         var teamIdentifier: String?
+        /// Whether the program is part of macOS. As `information(of:validity:)` reads it, only what the signature
+        /// says; `check(pid:)` keeps it only where the signature is Apple's own.
         var isPlatformBinary: Bool
         var isAdHoc: Bool
         var validity: Validity
@@ -51,10 +76,37 @@ enum AppleAnchorCheck {
         case notChecked(OSStatus)
     }
 
-    /// The signature of the program the process on `pid` runs, checked against the requirement.
+    /// The signature of the program the process on `pid` runs, checked, with the platform flag only if it stands.
     static func check(pid: pid_t) -> Result<Signature, Failure> {
         guest(pid: pid).flatMap { guest in
-            validity(of: guest).flatMap { validity in information(of: guest, validity: validity) }
+            validity(of: guest, against: .appleIssued)
+                .flatMap { validity in information(of: guest, validity: validity) }
+                .flatMap { read in
+                    confirmingFlag(of: read) { validity(of: guest, against: .applesOwn) }
+                }
+        }
+    }
+
+    /// The signature read, with its platform flag only where it stands: on a signature that is Apple's own.
+    ///
+    /// `applesOwn` checks the same program against `Requirement.applesOwn`. It is asked only of a program that carries
+    /// the flag on a signature anchored to Apple, since no other can be part of macOS. If the signature no longer holds
+    /// by then, the program is not valid; if that check does not run to an answer, the signature was not checked.
+    static func confirmingFlag(
+        of read: Signature,
+        applesOwn: () -> Result<Validity, Failure>
+    ) -> Result<Signature, Failure> {
+        guard read.isPlatformBinary else { return .success(read) }
+        var signature = read
+        signature.isPlatformBinary = false
+        guard read.validity == .anchoredToApple else { return .success(signature) }
+        return applesOwn().map { own in
+            switch own {
+            case .anchoredToApple: signature.isPlatformBinary = true
+            case .validWithoutAppleAnchor: break
+            case .invalid: signature.validity = .invalid
+            }
+            return signature
         }
     }
 
@@ -71,13 +123,14 @@ enum AppleAnchorCheck {
     /// passes.
     typealias ValidityCall = (SecCode, SecCSFlags, SecRequirement) -> OSStatus
 
-    /// The one validity check, against the fixed requirement, with no network work.
+    /// The one validity check, against one of the fixed requirements, with no network work.
     static func validity(
         of guest: SecCode,
+        against text: Requirement,
         checkValidity: ValidityCall = SecCodeCheckValidity
     ) -> Result<Validity, Failure> {
         var requirement: SecRequirement?
-        let made = SecRequirementCreateWithString("anchor apple generic" as CFString, [], &requirement)
+        let made = text.make(&requirement)
         guard made == errSecSuccess, let requirement else { return .failure(.notChecked(made)) }
         return validity(status: checkValidity(guest, [.noNetworkAccess], requirement))
     }

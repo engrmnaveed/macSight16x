@@ -16,7 +16,14 @@ func requirements(_ text: String, _ other: String) {
     _ = SecRequirementCreateWithString( // expect: requirement-not-literal
         "anchor apple generic \(other)" as CFString, [], &req
     )
-    _ = SecRequirementCreateWithString("anchor apple" as CFString, [], &req) // expect: requirement-not-literal
+    _ = SecRequirementCreateWithString("anchor apple" as CFString, [], &req)
+    _ = SecRequirementCreateWithString("anchor apple" as CFString, [], &req) // expect: requirement-second-call
+    _ = SecRequirementCreateWithString("anchor trusted" as CFString, [], &req) // expect: requirement-not-literal
+    _ = SecRequirementCreateWithString("anchor apple gen" as CFString, [], &req) // expect: requirement-not-literal
+    _ = SecRequirementCreateWithString("!anchor apple" as CFString, [], &req) // expect: requirement-not-literal
+    _ = SecRequirementCreateWithString( // expect: requirement-not-literal
+        "anchor apple\(other)" as CFString, [], &req
+    )
     _ = SecRequirementCreateWithString( // expect: requirement-not-literal
         #"anchor apple generic"# as CFString, [], &req
     )

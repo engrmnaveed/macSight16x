@@ -5,7 +5,8 @@ import SightCore
 import SightSampling
 
 /// The sampling provider's signing reader on this Mac: who signed the program one process runs, checked against the
-/// fixed requirement `anchor apple generic` (`AppleAnchorCheck`), with the path it was read for (architecture §16.9).
+/// fixed requirement `anchor apple generic`, and `anchor apple` if it says it is part of macOS (`AppleAnchorCheck`),
+/// with the path it was read for (architecture §16.9).
 ///
 /// What is checked is the kernel's status of the running code, and the file at its path matched to that code, with
 /// the requirement evaluated on that file: the signature of the file on disk that the running code matches.

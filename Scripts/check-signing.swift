@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Checks that a code requirement is made in one place only, from one literal (docs/engineering/architecture.md §16.9,
-// docs/engineering/actors-and-agents.md §3).
+// Checks that a code requirement is made in one place only, from fixed literals (docs/engineering/architecture.md
+// §16.9, docs/engineering/actors-and-agents.md §3).
 //
 //     swift Scripts/check-signing.swift
 //
@@ -11,10 +11,10 @@
 // only outside string literals:
 //
 // - requirement-elsewhere: `SecRequirementCreateWithString` anywhere but the two places named in `places`;
-// - requirement-not-literal: in one of those places, a use whose first argument is not exactly what that place must
-//   pass: in the product, the literal `"anchor apple generic"` (with or without `as CFString`); in the probe, its
-//   constant `AppleAnchorCheck.requirementText`;
-// - requirement-second-call: in one of those places, any use after the first;
+// - requirement-not-literal: in one of those places, a use whose first argument is not exactly one that place must
+//   pass: in the product, the literal `"anchor apple generic"` (who signed it can be trusted) or `"anchor apple"` (it
+//   is Apple's own), with or without `as CFString`; in the probe, its constant `AppleAnchorCheck.requirementText`;
+// - requirement-second-call: in one of those places, any use of a text after the first with it;
 // - requirement-other-api: any other call that makes a requirement, or checks code against text, anywhere:
 //   `SecRequirementCreateWithStringAndErrors`, `SecRequirementCreateWithData`, `SecRequirementCreateGroup`,
 //   `SecTaskValidateForRequirement`, `SecCodeCopyDesignatedRequirement`.
@@ -36,15 +36,15 @@
 // allowed, a follow-up of its own.
 //
 // What spelling cannot catch: a call named in a string and reached at run time (`dlsym`, `@_silgen_name`; the import
-// rule refuses both in the live readers), a requirement variable that is not the one made from the fixed text, and
-// flags or a requirement passed through a function the rule does not name. The live readers' tests hold the product's
-// one check to the fixed requirement and the no-network flag, and read an ad hoc signed copy of a program as valid
-// without Apple's anchor.
+// rule refuses both in the live readers), a requirement variable that is not one made from a fixed text, which of the
+// two texts a check is given, and flags or a requirement passed through a function the rule does not name. The live
+// readers' tests hold the product's one check to each fixed requirement and the no-network flag, and read an ad hoc
+// signed copy of a program as valid without Apple's anchor.
 //
 // First it runs on two fixture files of deliberate mistakes that are never built, one read as a file of no place and
 // one as the product's place. Each line there that must be reported ends with `// expect: <rule>`; the check fails
-// unless it reports exactly those lines. It also fails if a place it names does not exist, or holds no call, or if the
-// product's place does not name the validity check.
+// unless it reports exactly those lines. It also fails if a place it names does not exist, or holds no call with one of
+// its texts, or if the product's place does not name the validity check.
 //
 // Prints one line per violation and exits with status 1 if there is any.
 
@@ -66,8 +66,10 @@ enum Rule: String, CaseIterable {
     var message: String {
         switch self {
         case .elsewhere: "makes a code requirement outside the one file that may (AppleAnchorCheck.swift)"
-        case .notLiteral: "makes a code requirement from something other than the fixed text \"anchor apple generic\""
-        case .secondCall: "makes a second code requirement; the fixed text is written once, at one call"
+        case .notLiteral:
+            "makes a code requirement from something other than the fixed texts \"anchor apple generic\" and "
+                + "\"anchor apple\""
+        case .secondCall: "makes a code requirement from a text a second time; each is written once, at one call"
         case .otherAPI: "uses a call that makes a code requirement, or checks code against text; use AppleAnchorCheck"
         case .validityElsewhere: "checks a signature's validity outside the one file that may (AppleAnchorCheck.swift)"
         case .validityUnchecked:
@@ -78,11 +80,11 @@ enum Rule: String, CaseIterable {
     }
 }
 
-/// A file that may make a requirement, and what its one call must pass as the text.
+/// A file that may make a requirement, and the texts it must pass, each at one call.
 struct Place {
     let path: String
-    /// The call as it must read, from its name to the comma after the text.
-    let pattern: String
+    /// Each call as it must read, from its name to the comma after the text. No two match one call.
+    let patterns: [String]
 }
 
 enum SigningCheck {
@@ -94,11 +96,16 @@ enum SigningCheck {
 
     static let product = Place(
         path: "Packages/SightSampling/Sources/SightSamplingLive/AppleAnchorCheck.swift",
-        pattern: #"\ASecRequirementCreateWithString\s*\(\s*"anchor apple generic"\s*(?:as\s+CFString\s*)?,"#
+        patterns: [
+            #"\ASecRequirementCreateWithString\s*\(\s*"anchor apple generic"\s*(?:as\s+CFString\s*)?,"#,
+            #"\ASecRequirementCreateWithString\s*\(\s*"anchor apple"\s*(?:as\s+CFString\s*)?,"#,
+        ]
     )
     static let probe = Place(
         path: "Scripts/probe/Sources/ProbeKit/LiveSystem.swift",
-        pattern: #"\ASecRequirementCreateWithString\s*\(\s*AppleAnchorCheck\.requirementText\s+as\s+CFString\s*,"#
+        patterns: [
+            #"\ASecRequirementCreateWithString\s*\(\s*AppleAnchorCheck\.requirementText\s+as\s+CFString\s*,"#,
+        ]
     )
     static let places = [product, probe]
 
@@ -138,7 +145,7 @@ enum SigningCheck {
         let blanked = Array(SourceCleaner.clean(text, keepingStrings: false).unicodeScalars)
         guard kept.count == blanked.count else { return [(1, .notLiteral)] }
         var found: [(line: Int, rule: Rule)] = []
-        var calls = 0
+        var used: Set<Int> = []
         for name in [call] + otherCalls {
             for offset in occurrences(of: name, in: blanked) {
                 let line = blanked[..<offset].count(where: { $0 == "\n" }) + 1
@@ -150,13 +157,13 @@ enum SigningCheck {
                     found.append((line, .elsewhere))
                     continue
                 }
-                calls += 1
                 let rest = String(String.UnicodeScalarView(kept[offset...]))
-                let reads = rest.range(of: place.pattern, options: .regularExpression) != nil
-                if !reads {
+                if let text = pattern(of: place, startingIn: rest) {
+                    if !used.insert(text).inserted {
+                        found.append((line, .secondCall))
+                    }
+                } else {
                     found.append((line, .notLiteral))
-                } else if calls > 1 {
-                    found.append((line, .secondCall))
                 }
             }
         }
@@ -164,6 +171,11 @@ enum SigningCheck {
             found += validityFindings(kept: kept, blanked: blanked, isProduct: place?.path == product.path)
         }
         return found.sorted { ($0.line, $0.rule.rawValue) < ($1.line, $1.rule.rawValue) }
+    }
+
+    /// Which of a place's calls the code starts with, or `nil` for none.
+    static func pattern(of place: Place, startingIn code: String) -> Int? {
+        place.patterns.firstIndex { code.range(of: $0, options: .regularExpression) != nil }
     }
 
     /// The validity rules: the check is named only in the product's place, and there once, either as the default of a
@@ -311,7 +323,7 @@ enum SigningCheck {
 
     static func run(root: URL) -> [String] {
         var errors = selfTest(root: root)
-        var calls: [String: Int] = [:]
+        var texts: [String: Set<Int>] = [:]
         var validityUses = 0
         for path in swiftFiles(root: root) {
             guard let text = try? String(contentsOf: root.appending(path: path), encoding: .utf8) else {
@@ -320,8 +332,11 @@ enum SigningCheck {
             }
             let place = places.first { $0.path == path }
             let code = Array(SourceCleaner.clean(text, keepingStrings: false).unicodeScalars)
-            if place != nil {
-                calls[path] = occurrences(of: call, in: code).count
+            if let place {
+                let kept = Array(SourceCleaner.clean(text, keepingStrings: true).unicodeScalars)
+                texts[path] = Set(occurrences(of: call, in: code).compactMap {
+                    pattern(of: place, startingIn: String(String.UnicodeScalarView(kept[$0...])))
+                })
             }
             if path == product.path {
                 validityUses = occurrences(of: "SecCodeCheckValidity", in: code).count
@@ -330,9 +345,9 @@ enum SigningCheck {
                 errors.append("\(path):\(finding.line): error: [\(finding.rule.rawValue)] \(finding.rule.message)")
             }
         }
-        for place in places where calls[place.path, default: 0] == 0 {
-            errors.append("\(place.path): error: this place must exist and make its one requirement; "
-                + "the check names it")
+        for place in places where texts[place.path, default: []].count != place.patterns.count {
+            errors.append("\(place.path): error: this place must exist and make a requirement from each of its texts; "
+                + "the check names them")
         }
         if validityUses == 0 {
             errors.append("\(product.path): error: this place must name the one validity check; the check names it")
@@ -491,7 +506,7 @@ for error in errors {
 }
 
 if errors.isEmpty {
-    print("A code requirement is made in one place, from the fixed text.")
+    print("A code requirement is made in one place, from the fixed texts.")
 } else {
     print("\(errors.count) signing rule violation(s). The rule is in docs/engineering/architecture.md §16.9.")
     exit(1)
