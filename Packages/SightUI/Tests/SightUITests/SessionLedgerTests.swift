@@ -96,6 +96,12 @@ struct SessionLedgerTests {
         #expect(ledger([]).shown(all: false).entries.isEmpty)
     }
 
+    /// A browser inside a session is the agent's activity, so where it went is kept (`decisions.md` #98, point 1).
+    @Test func `no sample of a session has a browser's row, which would say its place is not kept`() {
+        let rows = [Samples.ledger, Samples.bot.ledger].compactMap(\.self).flatMap(\.rows)
+        #expect(rows.count == 17 && !rows.contains { $0.group.kind == .browsers })
+    }
+
     @Test func `a repeated identity is left out and counted`() {
         let ledger = ledger(rows(3) + rows(1))
         #expect(ledger.rows.count == 3 && ledger.omitted == 1)
