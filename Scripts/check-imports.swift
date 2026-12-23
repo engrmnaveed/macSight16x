@@ -28,8 +28,9 @@
 // - SightSampling imports no module but Foundation and the Sight modules §3 allows it, and uses nothing
 //   `import Foundation` reaches that reads the Mac, its clock or chance (`proc_listpids`, `Date()`, `NSDate`,
 //   `Date(timeIntervalSinceNow:)`, `time(` and `Foundation.time`, `clock()`, `getpid`, `getrusage`, `DispatchQueue`,
-//   `UUID()`, `NSUUID()`, `random()`, `rand()`, `drand48()`, `arc4random`, `fopen`, `open(`, `Data(contentsOf:)` and
-//   any other type's `contentsOf:` and the like: `SamplingCheck.pureReads`);
+//   `UUID()`, `NSUUID()`, `random()`, `rand()`, `drand48()`, `arc4random`, `fopen`, `open(` with the arguments the
+//   system's call takes, `Data(contentsOf:)` and any other type's `contentsOf:` and the like:
+//   `SamplingCheck.pureReads`);
 // - SightSamplingLive may import Darwin, Dispatch, Security, Synchronization and SightSampling as well, and never
 //   reads arguments or environment values, calls the undocumented interfaces the decisions leave out, declares a C
 //   function by hand or looks one up by its name (`@_silgen_name`, `dlsym`), calls `sysctl` by name, starts a program
@@ -1399,6 +1400,13 @@ extension SamplingCheck {
     static let contentsOf = #"\b[A-Z]\w*\s*(?:\.\s*init\s*)?\(\s*contentsOf(?:File|URL)?\s*:|"#
         + #"\.\s*init\s*\(\s*contentsOf(?:File|URL)?\s*:"#
 
+    /// The system's call to open a file, `open(path, flags)`, by its bare name. It takes two arguments or three, so a
+    /// call with one is not the system's: it is a method of that name on a type of ours, called from inside the type.
+    /// A call is taken to have one argument only where that can be read: no comma stands outside the parentheses in it,
+    /// and they are nested at most three deep. Every other call is refused.
+    static let systemOpen = #"(?<![.\w])(?<!func\s)open\s*\("#
+        + #"(?!(?:[^(),]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\))"#
+
     /// What the pure target may not use beyond demo mode's list, though `import Foundation` reaches it: the calls the
     /// live readers make, threads and timers, the C library's clock and the process's own usage, the system clock by
     /// another name (`NSDate`, `timeIntervalSinceNow`), chance (the C library's too), files, and C functions declared
@@ -1428,8 +1436,8 @@ extension SamplingCheck {
         ),
         (
             "a file read",
-            contentsOf + #"|\b(?:fopen|fdopen|freopen|popen|openat)\b|(?<![.\w])(?<!func\s)open\s*\(|"#
-                + #"\b(?:Foundation|Darwin|Glibc|SwiftGlibc)\s*\.\s*open\b|\(\s*open\s*\)\s*\("#
+            contentsOf + #"|\b(?:fopen|fdopen|freopen|popen|openat)\b|"# + systemOpen
+                + #"|\b(?:Foundation|Darwin|Glibc|SwiftGlibc)\s*\.\s*open\b|\(\s*open\s*\)\s*\("#
         ),
         ("a C function declared by hand", #"@_silgen_name\b|@_cdecl\b|@_extern\b"#),
     ]
@@ -1679,7 +1687,7 @@ struct PureModelCheck {
         SamplingCheck.Fixture(path: path, kind: .pure, needed: refusedModules + [
             "GRDB", "SwiftUI", "AppKit", "SightStore", "SightSampling", "SightExplain", "Darwin",
             "Date()", "ContinuousClock", "UUID()", "Data(contentsOf:", "FileManager", "ProcessInfo", "DispatchQueue",
-            ".random(", "fopen", "time(", ".now", ".continuous", ".suspending", "Task.sleep", ".randomElement",
+            ".random(", "fopen", "open(", "time(", ".now", ".continuous", ".suspending", "Task.sleep", ".randomElement",
             ".shuffle", ".shuffled", "Bundle", "FileWrapper", "CommandLine", "currentDirectory", "homeDirectory",
             "temporaryDirectory", "checkResourceIsReachable", ".formatted(",
         ])
