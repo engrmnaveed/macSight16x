@@ -66,6 +66,53 @@ struct DecisionPropertyTests {
         #expect(searched > flows / 4)
     }
 
+    /// The comparison above is only worth what its flows meet. These are the ones that sharing work between sessions of
+    /// one agent could get wrong.
+    @Test func `the random flows meet sessions of one agent that differ in every way they can`() throws {
+        var met: [String: Int] = [:]
+        var flows = 0
+        try Self.eachDecision(400) { drawn, asked, _, _ in
+            flows += 1
+            let table = drawn.evaluator.table
+            let members = table.members(of: asked.flow.actor)
+            for (place, one) in members.enumerated() {
+                for other in members[(place + 1)...] where one.actor == other.actor {
+                    guard let first = one.session, let second = other.session else { continue }
+                    let roots = [first, second].compactMap(\.inTable)
+                    let isEnded = [first, second].map { asked.moment.hasEnded($0.root) }
+                    let seen: [(String, Bool)] = [
+                        ("one project", first.project == second.project && first.project != .notKnown),
+                        ("two projects", first.project != second.project),
+                        ("a project not known", first.project == .notKnown || second.project == .notKnown),
+                        ("two projects, both under every scope", one.isUnderEveryScope && other.isUnderEveryScope
+                            && first.project != second.project),
+                        ("a rule for one", table.rules.contains { rule in
+                            roots.contains { rule.subject == .session($0) }
+                        }),
+                        ("a grant for one", table.grants.contains { grant in
+                            roots.contains { grant.subject == .session($0) }
+                        }),
+                        ("one ended", isEnded[0] != isEnded[1]),
+                    ]
+                    for (name, isMet) in seen where isMet {
+                        met[name, default: 0] += 1
+                    }
+                }
+            }
+            if asked.flow.destination.names.count > 24 {
+                met["many names", default: 0] += 1
+            }
+        }
+        guard flows >= 400 * Self.flowsPerTable else { return }
+        let names = [
+            "one project", "two projects", "a project not known", "two projects, both under every scope",
+            "a rule for one", "a grant for one", "one ended", "many names",
+        ]
+        for name in names {
+            #expect(met[name, default: 0] > flows / 100, "\(name): \(met[name, default: 0]) of \(flows)")
+        }
+    }
+
     @Test func `a reason stands only beside a verdict it can go with, and the parts agree`() throws {
         try Self.eachDecision(200) { drawn, asked, _, decision in
             let said: Comment = "seed \(drawn.seed): \(decision.summary): \(asked)"
