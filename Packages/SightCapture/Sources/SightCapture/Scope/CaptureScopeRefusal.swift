@@ -13,7 +13,8 @@ public struct CaptureScopeRefusal: Error, Sendable, Hashable {
         case everyoneExcept
         /// `or` between who to record and where they connect.
         case whoOrWhere
-        /// A key whose answer is known only after a connection starts, or that its record never settles.
+        /// A key whose answer is known only after a connection starts, can change after that (`verdict:`, `rule:`), or
+        /// is never settled by its record.
         case knownLater(FilterKey)
         /// Plain text.
         case plainText
@@ -33,7 +34,7 @@ public struct CaptureScopeRefusal: Error, Sendable, Hashable {
         case browser
         /// An app or another program that is no agent's or bot's.
         case notAnAgent
-        /// Known to run under another person's login on this Mac.
+        /// Known to be another person's on this Mac, one they started with `sudo` included.
         case anotherAccount
         /// Whether an agent or a bot made it is not known.
         case notKnown

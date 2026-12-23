@@ -79,6 +79,8 @@ struct CaptureScopeRefusalTests {
         Row("actor:example-browser", .browser, "actor:example-browser"),
         Row("actor:codex or actor:example-browser", .browser, "actor:example-browser"),
         Row("actor:example-browser host:a.example", .browser, "actor:example-browser"),
+        // A browser is refused as one, however Sight recognizes it.
+        Row("actor:browser-by-path", .browser, "actor:browser-by-path"),
         Row("actor:example-app", .notAnAgent, "actor:example-app"),
         Row("actor:unsettled", .notKnown, "actor:unsettled"),
         // A session is one that is running, not another person's, and recognized for sure.
@@ -88,6 +90,7 @@ struct CaptureScopeRefusalTests {
         Row("dir:out session:theirs", .anotherAccount, "session:theirs"),
         Row("session:site", .anotherAccount, "session:site"),
         Row("session:their-path", .anotherAccount, "session:their-path"),
+        Row("session:their-root", .anotherAccount, "session:their-root"),
         Row("session:by-path port:1", .notVerified, "session:by-path"),
         // Nobody is both.
         Row("actor:codex actor:claude-code", .nobodyInCommon, "actor:codex actor:claude-code"),

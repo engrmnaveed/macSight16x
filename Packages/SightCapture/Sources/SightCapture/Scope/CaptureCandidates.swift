@@ -53,8 +53,9 @@ public struct CaptureCandidates: Sendable {
         /// The project's name, or `nil` when it has none. Untrusted: a folder's name, which anyone can choose.
         public let project: Observed<ObservedString?>
 
-        /// Whether it runs under another person's login. The caller gives this, and nothing here works it out. Root and
-        /// the system's own accounts are no person's login, so a session of root's is not another person's by that.
+        /// Whether it is another person's, by the one definition the product has for that (filter-language.md §12.1).
+        /// The caller gives this, and nothing here works it out. The login wins over the user it runs as: a session
+        /// another person started with `sudo` is that person's, and one the person started with `sudo` is their own.
         public let isAnotherPersons: Observed<Bool>
 
         /// Makes a session.
@@ -95,7 +96,7 @@ public struct CaptureCandidates: Sendable {
     /// The registry's entries.
     public let actors: [Actor]
 
-    /// The sessions now running, of every person: another person's is refused by name, not passed over.
+    /// The sessions now running, of every person: one known to be another's is refused by name, not passed over.
     public let sessions: [Session]
 
     /// Makes the list of who may be named.

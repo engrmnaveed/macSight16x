@@ -16,19 +16,22 @@ func sessionID(_ number: UInt8) -> SessionID {
     SessionID(rawValue: UUID(uuid: (number, 0, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, 0)))
 }
 
-/// Whom a program runs as, and what a caller says of it.
+/// Whom a program runs as and who started it, and what a caller says of it by the one definition: the login wins over
+/// root (filter-language.md §12.1).
 enum SampleLogin: CaseIterable {
     /// The person who records.
     case own
-    /// Root, or an account of the system's: no person's login.
+    /// Root, started by the person who records.
     case root
     case anotherPerson
+    /// Root, started by another person.
+    case anotherPersonsRoot
     case notKnown
 
     var isAnotherPersons: Observed<Bool> {
         switch self {
         case .own, .root: .known(false)
-        case .anotherPerson: .known(true)
+        case .anotherPerson, .anotherPersonsRoot: .known(true)
         case .notKnown: .unknown(.notReported)
         }
     }
@@ -71,6 +74,7 @@ enum SampleCandidates {
             claude, codex, bot,
             actor("by-path", "By Path", signed: false),
             actor("example-browser", "Example Browser", .known(.browser)),
+            actor("browser-by-path", "Browser By Path", .known(.browser), signed: false),
             actor("example-app", "Example App", .known(.app)),
             actor("unsettled", "Unsettled", .unknown(.notReported)),
             // Two entries with one name, which the registry's rules leave to its authors to avoid.
@@ -91,6 +95,7 @@ enum SampleCandidates {
             session(11, codex, project("site"), .anotherPerson),
             session(12, codex, project("as-root"), .root),
             session(13, actor("by-path", "By Path", signed: false), project("their-path"), .anotherPerson),
+            session(14, claude, project("their-root"), .anotherPersonsRoot),
         ]
     )
 }

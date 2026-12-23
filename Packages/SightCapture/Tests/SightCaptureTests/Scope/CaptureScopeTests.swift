@@ -48,7 +48,12 @@ struct CaptureScopeTests {
         Row("session:acme-api", [session(1), session(2)]),
         Row("session:\"Site\"", [session(4)]),
         Row("actor:claude-code session:acme-api", [session(1)]),
-        // Root is no person's login, and a login that is not known counts as the person's own.
+        // An actor in an `and` inside an `or` prints as its identifier too.
+        Row(
+            "(actor:Claude-Code session:acme-api) or (actor:\"codex\" session:as-root)", [session(1), session(12)],
+            text: "actor:claude-code session:acme-api or actor:codex session:as-root"
+        ),
+        // What the person started as root is their own, and what is not known to be another's counts as theirs.
         Row("session:as-root", [session(12)]),
         Row("session:whose", [session(6)]),
         // The other person's session of the same name is another agent's, so nothing here names it.
@@ -115,11 +120,11 @@ struct CaptureScopeTests {
         )
     }
 
-    /// What an agent starts with `sudo` runs as root and is still the agent's. Only what is known to run under another
-    /// person's login is another person's.
+    /// What an agent starts with `sudo` runs as root and is still the agent's. Only what is known to be another
+    /// person's is refused.
     @Test func `one connection of an agent's or a bot's is a scope with no filter to print, root's included`() throws {
         for kind in [CaptureCandidates.Kind.agent, .bot] {
-            for login in SampleLogin.allCases where login != .anotherPerson {
+            for login in [SampleLogin.own, .root, .notKnown] {
                 let made = try CaptureScope(Self.connection(.known(kind), login))
                 #expect(made.subjects == [.connection(SampleConnection.observed.id)])
                 #expect(made.narrowing.root == nil)
@@ -136,6 +141,7 @@ struct CaptureScopeTests {
             (Self.connection(.unknown(.notReported)), .notKnown),
             (Self.connection(.known(.agent), .anotherPerson), .anotherAccount),
             (Self.connection(.known(.bot), .anotherPerson), .anotherAccount),
+            (Self.connection(.known(.agent), .anotherPersonsRoot), .anotherAccount),
             (Self.connection(.known(.browser), .anotherPerson), .anotherAccount),
         ] {
             #expect(throws: CaptureScopeRefusal(reason, terms: 0 ..< 0)) {

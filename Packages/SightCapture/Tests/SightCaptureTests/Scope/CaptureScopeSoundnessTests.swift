@@ -144,7 +144,8 @@ struct ScopeWorld {
                 number,
                 random.chance(95) ? random.pick(agents) : others[0],
                 SampleCandidates.project(random.pick(Self.projects)),
-                random.chance(5) ? .anotherPerson : random.pick([.own, .own, .own, .root, .notKnown])
+                random.chance(5) ? random.pick([.anotherPerson, .anotherPersonsRoot])
+                    : random.pick([.own, .own, .own, .root, .notKnown])
             )
         }
         candidates = CaptureCandidates(actors: agents + others, sessions: sessions)
