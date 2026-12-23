@@ -28,9 +28,9 @@ struct DemoVitals: Sendable {
     private let sourceIndex: [MetricSourceID: Int]
     private let seriesIndex: [MetricID: (source: Int, series: Int)]
 
-    /// The hour that ends at `now`.
-    init(now: Date) {
-        self.init(sources: SampleVitals.sources(now: now), now: now)
+    /// The hour that ends at `now`, on a sample Mac.
+    init(now: Date, mac: DemoMac = .laptop) {
+        self.init(sources: SampleVitals.sources(now: now, mac: mac), now: now)
     }
 
     /// The hour of `sources` that ends at `now`.
@@ -76,8 +76,10 @@ struct DemoVitals: Sendable {
     /// The seconds before "now" of a source's reads that a clock at `clockTime` has reached, that are less than an
     /// hour old at that time, and that are at or after `since`: oldest first.
     ///
-    /// The same rule as the sampler's: a read is there once the clock reaches it and until it is an hour old.
+    /// The same rule as the sampler's: a read is there once the clock reaches it and until it is an hour old. A source
+    /// that cannot read on the sample Mac has none.
     func reads(of source: DemoSourceVitals, at clockTime: Date, since: Date = .distantPast) -> [Int] {
+        guard source.capabilities.isAvailable else { return [] }
         let hour = Double(Self.hourSeconds)
         // How far the clock is behind "now". A read `s` seconds before now has been made when s >= behind, and is
         // less than an hour old when s < behind + 3600.
@@ -109,7 +111,7 @@ struct DemoVitals: Sendable {
     }
 
     /// Every read of the hour later than `time`, in the order the sampler records them: by time, and within one
-    /// second in the order of the sources.
+    /// second in the order of the sources. A source that cannot read on the sample Mac has none.
     func reads(after time: Date) -> [Read] {
         // A time that is not a number has no reads after it (the comparison is false for it); one that is infinitely
         // early is before every read, as the start of the hour is.
@@ -117,9 +119,10 @@ struct DemoVitals: Sendable {
         guard behind > 0 else { return [] }
         // Later than `time`: s < behind.
         let oldest = behind >= Double(Self.hourSeconds) ? Self.hourSeconds - 1 : Int(behind.rounded(.up)) - 1
+        let reading = sources.enumerated().filter(\.element.capabilities.isAvailable)
         var reads: [Read] = []
         for seconds in stride(from: oldest, through: 0, by: -1) {
-            for (index, source) in sources.enumerated() where seconds % source.interval == 0 {
+            for (index, source) in reading where seconds % source.interval == 0 {
                 reads.append(Read(source: index, secondsBeforeNow: seconds))
             }
         }

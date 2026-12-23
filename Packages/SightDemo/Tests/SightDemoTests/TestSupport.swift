@@ -44,6 +44,13 @@ enum Hour {
     /// A provider whose clock stands at the sample day's "now". No test moves this clock.
     static let atNow = DemoVitalsProvider(scenario: Day.scenario, clock: DemoClock(start: Day.now))
 
+    /// The provider of a session on a sample Mac, played to "now".
+    static func atNow(on mac: DemoMac) -> DemoVitalsProvider {
+        let session = DemoSession(scenario: Day.scenario, mac: mac)
+        session.start()
+        return session.vitals
+    }
+
     /// The seconds between two reads of each source demo mode serves: its rule's interval while watched.
     static let intervals: [MetricSourceID: Int] = [
         "cpu": 1, "memory": 1, "network": 1, "disk.space": 10, "disk.io": 1, "battery": 5, "power": 5,

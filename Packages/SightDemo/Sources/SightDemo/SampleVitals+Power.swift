@@ -102,4 +102,28 @@ extension SampleVitals {
             ]
         )
     }
+
+    // MARK: - The sample Mac without a battery
+
+    /// The battery source on a Mac without a battery: it says the hardware is not there, and reads nothing.
+    static func noBattery() -> DemoSourceVitals {
+        DemoSourceVitals(id: BatteryMetric.source, capabilities: .unavailable(.hardwareAbsent), facts: nil, series: [])
+    }
+
+    /// The power source on a Mac without a battery: on mains power throughout, Low Power Mode off, and no UPS. The
+    /// adapter's rating is not covered, as on a live Mac with neither a battery nor an adapter, and nor is the power
+    /// drawn, which the live source reads from the battery's registry entry (vitals/battery.md).
+    static func mainsPower() -> DemoSourceVitals {
+        var coverage = exact([PowerMetric.supply, PowerMetric.lowPowerMode])
+        coverage[PowerMetric.upsCharge] = .sampled
+        return DemoSourceVitals(
+            id: PowerFacts.source,
+            capabilities: SourceCapabilities(coverage: coverage, rule: powerRule),
+            facts: PowerFacts(hasBattery: false, adapter: nil),
+            series: [
+                DemoSeries(PowerMetric.supply, constant: Double(PowerSupply.external.rawValue)),
+                DemoSeries(PowerMetric.lowPowerMode, constant: Double(LowPowerMode.disabled.rawValue)),
+            ]
+        )
+    }
 }

@@ -18,8 +18,24 @@ struct DemoModeTests {
         #expect(DemoMode.isRequested(in: arguments) == expected)
     }
 
-    @Test func `the launch argument has one name`() {
+    /// The second argument chooses the sample Mac beside `--demo`, in either order, and alone it asks for nothing.
+    @Test(arguments: [
+        (["16x Sight", "--demo"], DemoMac.laptop),
+        (["16x Sight", "--demo", "--demo-no-battery"], .withoutBattery),
+        (["16x Sight", "--demo-no-battery", "--demo"], .withoutBattery),
+        (["16x Sight", "--demo", "--no-battery"], .laptop),
+        (["--demo-no-battery", "--demo"], .laptop),
+        (["16x Sight", "--demo-no-battery"], nil),
+        (["16x Sight"], nil),
+        ([], nil),
+    ])
+    func `the sample Mac is chosen beside the demo argument`(arguments: [String], expected: DemoMac?) {
+        #expect(DemoMode.mac(in: arguments) == expected)
+    }
+
+    @Test func `each launch argument has one name`() {
         #expect(DemoMode.launchArgument == "--demo")
+        #expect(DemoMode.noBatteryArgument == "--demo-no-battery")
     }
 
     @Test func `a session waits at the start of the sample day until it is started`() async {

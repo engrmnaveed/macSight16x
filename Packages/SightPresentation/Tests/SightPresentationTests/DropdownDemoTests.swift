@@ -24,12 +24,12 @@ struct DropdownDemoTests {
         let processFactory: CallCount
     }
 
-    /// Glance in demo mode, as the app wires it, opened and showing a dropdown.
-    static func shown(_ kind: DropdownKind) async -> Shown {
+    /// Glance in demo mode on a sample Mac, as the app wires it, opened and showing a dropdown, or the strip for `nil`.
+    static func shown(_ kind: DropdownKind?, on mac: DemoMac = .laptop) async -> Shown {
         let factory = CallCount()
         let store = CallCount()
         let processFactory = CallCount()
-        let session = VitalsWiringTests.session()
+        let session = VitalsWiringTests.session(on: mac)
         let wiring = VitalsWiringTests.demoWiring(
             session,
             factory: factory,
@@ -42,7 +42,9 @@ struct DropdownDemoTests {
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         let glance = wiring.makeGlanceFeed(board: board, meter: { nil }, refreshInterval: .seconds(3600))
         await glance.open()
-        await glance.show(kind)
+        if let kind {
+            await glance.show(kind)
+        }
         return Shown(glance: glance, wiring: wiring, factory: factory, store: store, processFactory: processFactory)
     }
 

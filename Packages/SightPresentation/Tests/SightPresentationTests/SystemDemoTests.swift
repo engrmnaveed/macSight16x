@@ -28,12 +28,12 @@ struct SystemDemoTests {
         return shown
     }
 
-    /// Demo mode's feed at a range, as the app wires it, with no page shown yet.
-    static func wired(_ range: SystemRange) async -> Shown {
+    /// Demo mode's feed at a range on a sample Mac, as the app wires it, with no page shown yet.
+    static func wired(_ range: SystemRange, on mac: DemoMac = .laptop) async -> Shown {
         let factory = CallCount()
         let store = CallCount()
         // As the app wires demo mode: the session's vitals, history and per-process figures, on its clock.
-        let session = VitalsWiringTests.session()
+        let session = VitalsWiringTests.session(on: mac)
         let wiring = VitalsWiringTests.demoWiring(
             session,
             factory: factory,
