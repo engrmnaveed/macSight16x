@@ -28,6 +28,7 @@ enum NetworkDay {
     /// A feed of a source, with the guide's words and a clock a test moves. The limit of a read never passes unless a
     /// test gives `limit` and lets it through, so that no test depends on how long a read takes.
     static func feed(
+        context: SentenceContext = ActivityDemoTests.context,
         clock: ActivityFeedTests.Clock = .init(now),
         connectivity: ActivityConnectivity? = nil,
         limit: Gate? = nil,
@@ -35,7 +36,7 @@ enum NetworkDay {
     ) -> NetworkFeed {
         NetworkFeed(
             source: LedgerSource(inputs: inputs),
-            context: ActivityDemoTests.context,
+            context: context,
             connectivity: connectivity,
             now: { clock.now },
             waitForLimit: {
