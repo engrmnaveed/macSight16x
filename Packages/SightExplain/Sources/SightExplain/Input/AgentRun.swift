@@ -10,9 +10,10 @@ import SightCore
 ///
 /// A run is one session going on (the lead's ruling Q17 on M2-12): a bot has one. The totals beside it are a value of
 /// their own (`ServiceTotals`), made from the same connections Activity reads. Every fact that may not be known is
-/// `Observed`, and a word is said only from what is known: "Working" and "Idle" only when idleness is covered (ruling
-/// Q23). Times are the caller's, on one clock with the "now" a sentence is given. It holds no `SentenceName`, which is
-/// made when a sentence is built, and it is not `Codable`: it is made again from the session's records.
+/// `Observed`, and a word is said only from what is known: "Working" only of a run something was seen of lately, and
+/// "Idle" only where Sight knows that nothing moved. Times are the caller's, on one clock with the "now" a sentence is
+/// given. It holds no `SentenceName`, which is made when a sentence is built, and it is not `Codable`: it is made again
+/// from the session's records.
 ///
 /// `init` refuses a subject that is not an agent or a bot, has no session, or runs as another account; a time active
 /// below zero, longer than a day, or longer than the run had run when its quiet began; and an idle run last active
@@ -42,8 +43,8 @@ public struct AgentRun: Sendable, Equatable {
     /// Its latest activity of a kind Sight covers, or why there is none to give. It must be the same moment the idle
     /// rule read: the latest moment the session's `SessionActivity` held when its idleness was worked out. A moment
     /// merged in afterwards, such as a connection's (M2-07), can fall after an idle run's quiet began, and the run is
-    /// then refused (`lastActiveAfterIdle`); merge before working out the idleness. "Last active" is said only while
-    /// idleness is covered (the lead's ruling F1 on the review).
+    /// then refused (`lastActiveAfterIdle`); merge before working out the idleness. It is not known while idleness is
+    /// not covered, a working run's included, so "Last active" is not said then (the lead's ruling F1 on the review).
     public let lastActive: Observed<Date>
 
     /// What suggests that it runs unattended, as the session engine works it out, or `nil` when the registry said
@@ -131,16 +132,16 @@ public extension AgentRun {
 
     /// What is known of whether a run is working (`IdleRule`, `SessionIdleness`).
     ///
-    /// The caller maps the session's idleness: `.notCovered` to `notCovered`, `.notIdle` to `working`, and
-    /// `.idle(since:)` to `idle(since:activeToday:)`.
+    /// `OngoingSession.run` works it out: `.idle(since:)` is `idle(since:activeToday:)`, and any other idleness is
+    /// `working` when something of the run was seen in the last five minutes and `notCovered` when nothing was.
     enum Activity: Sendable, Equatable {
-        /// Idleness is covered, and the run is not idle.
+        /// Something of it was seen in the last five minutes.
         case working
         /// Idleness is covered, and nothing of a covered kind was seen since `since`, for more than five minutes.
         /// `activeToday` is how long it was active today, as a figure: exact, a lower bound (sampled), or not known; it
         /// is never worked out here (the lead's ruling F6 on the review).
         case idle(since: Date, activeToday: Figure<Duration>)
-        /// Idleness is not covered: nothing observed tells a working agent from a waiting one, so neither is said.
+        /// Neither can be told: nothing was seen lately, and Sight does not know that nothing moved.
         case notCovered
     }
 

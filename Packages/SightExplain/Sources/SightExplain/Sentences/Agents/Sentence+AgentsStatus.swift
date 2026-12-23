@@ -6,9 +6,9 @@ public extension Sentence {
     /// and every singular and plural form; `nil` with no agent or bot.
     ///
     /// The first group with any run is a sentence of its own, naming agents or bots; the rest follow as clauses, as B6
-    /// has them. Each run counts in its group (`AgentGroup`), so "working" and "idle" are said only of agents whose
-    /// idleness is covered, and "2 agents are running." of those whose idleness is not (the lead's ruling Q23 on
-    /// M2-12). A possible agent is not an agent and is never counted. Counts come only from the formatter.
+    /// has them. Each run counts in its group (`AgentGroup`): "2 agents are running." is said of those of whom neither
+    /// "working" nor "idle" can be (the lead's ruling Q23 on M2-12). A possible agent is not an agent and is never
+    /// counted. Counts come only from the formatter.
     static func agentsStatus(_ runs: [AgentRun], context: SentenceContext) -> Sentence? {
         var counts: [AgentGroup: Int] = [:]
         for run in runs {

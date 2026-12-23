@@ -14,12 +14,11 @@ public extension Sentence {
 
     /// A run's state line (B6, F3), at `now` on the run's clock.
     ///
-    /// - An agent whose idleness is covered and who is not idle: "Working for 50 min" (B6).
+    /// - An agent something was seen of in the last five minutes: "Working for 50 min" (B6).
     /// - An idle agent: "Idle 22 min · active 1 h 35 min today" (B6), or "Idle 14 min" (F3) when how long it was
     ///   active today is not known.
-    /// - An agent whose idleness is not covered: "Running for 50 min" (a proposal, the lead's ruling Q23 on M2-12), so
-    ///   "Working" and "Idle" are never said of it.
-    /// - A bot: "Always on · 19 days" (B6), whatever its idleness.
+    /// - An agent of whom neither can be told: "Running for 50 min" (a proposal, the lead's ruling Q23 on M2-12).
+    /// - A bot: "Always on · 19 days" (B6), whatever is known of it.
     ///
     /// A length Sight saw only part of reads "at least": a run Sight saw only after it began ("Working for at least 50
     /// min"), and a quiet that began before what Sight saw of it, which is any quiet not counted from the run's last

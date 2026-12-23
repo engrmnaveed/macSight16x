@@ -63,8 +63,8 @@ private extension AppsSummary {
     /// The figures of the apps that connected, which agree as they are made: those online now are among the apps. An
     /// actor Sight knows nothing about may stand for several apps, so with one the count of apps is a lower bound; so
     /// is it where an app may have connected unseen (`missed`), and so are the totals. How many are online now is of
-    /// this moment and not over the day, so what was missed earlier does not touch it. With the connection stream not
-    /// read it is not known.
+    /// this moment and not over the day, by the timeline's own reading, which does not call a connection open that was
+    /// last heard of before a gap (a limit, views.md §14.5). With the connection stream not read it is not known.
     init(_ actors: [ActorToday], missed: Bool, isReadThrough: Bool) {
         let sum = ConnectionSum(actors)
         let seen = sum.missingSome(missed)

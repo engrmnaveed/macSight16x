@@ -69,24 +69,27 @@ public struct OngoingSession: Sendable, Equatable {
     /// The run, once the latest moment one of its connections opened, closed or carried more is counted as activity
     /// (`ActorToday.latestActivity`), or a refusal of parts that cannot be right (`AgentRun`).
     ///
-    /// Whether it is idle is asked only when Sight would know that something moved (the lead's ruling on the feed's
-    /// review): the connection stream has been read, its source counts what every connection carries, and none of the
-    /// session's connections is still going with no count (`ActorToday.movesUncounted`). Otherwise its idleness is not
-    /// covered, and the row says how long it has run and nothing about working or idle.
+    /// **Idle** is said only when Sight knows that nothing moved (the lead's ruling on the feed's review): the
+    /// connection stream has been read, its source counts what every connection carries, and none of the session's
+    /// connections is still going with no count (`ActorToday.movesUncounted`). The quiet is measured to the moment the
+    /// streams have been read through (`Watermark.readThrough`), never past it, and never from before a gap in either
+    /// or from before the connections were counted: what was not seen is not known to be quiet.
     ///
-    /// The quiet is measured to the moment the streams have been read through (`Watermark.readThrough`), never past
-    /// it, and never from before a gap in either or from before the connections were counted: what was not seen is not
-    /// known to be quiet. A moment ahead of that is read as at it (`IdleRule`), which can only keep the session from
-    /// reading as idle.
+    /// **Working** is said only when something was seen in the last five minutes (the lead's ruling on the feed's
+    /// check): the session beginning, a process of it starting or exiting, or a connection of it opening, closing or
+    /// carrying more. One sighting is enough, whatever else went unseen, so a source that counts nothing can say it
+    /// too; but with the connection stream not read neither is said (ruling Q23).
     ///
-    /// `countedSince` is the reading's (`AgentsReading.connectionsCountedSince`).
+    /// Otherwise the row says how long it has run and nothing of the two. A moment ahead of how far the streams were
+    /// read is taken as at it. `countedSince` is the reading's (`AgentsReading.connectionsCountedSince`).
     public func run(
         today: ActorsToday,
         at watermark: Watermark,
         countedSince: Observed<Date>
     ) throws(AgentsInputRefusal) -> AgentRun {
-        var activity = activity
         let actor = today.actor(subject)
+        let isSeenLately = isSeen(lastBy: actor?.latestSeen, within: IdleRule.quietLimit, of: watermark.readThrough)
+        var activity = activity
         if watermark.connections.isKnown {
             activity.cover(.connection)
             if let actor {
@@ -102,20 +105,33 @@ public struct OngoingSession: Sendable, Equatable {
                 now: watermark.readThrough
             )
         }
-        let isWorking: AgentRun.Activity = switch idleness {
-        case .notCovered: .notCovered
-        case .notIdle: .working
+        let state: AgentRun.Activity = switch idleness {
         case let .idle(since): .idle(since: since, activeToday: activeToday)
+        case .notIdle, .notCovered: watermark.connections.isKnown && isSeenLately ? .working : .notCovered
         }
         return try AgentRun(
             subject: subject,
             project: project,
             start: start,
-            activity: isWorking,
-            lastActive: activity.lastActive,
+            activity: state,
+            // With its idleness not covered the latest moment noted is the last Sight saw, not the last it was active.
+            lastActive: idleness == .notCovered ? .unknown(.notCovered) : activity.lastActive,
             unattended: unattended,
             exposure: exposure
         )
+    }
+
+    /// Whether something of the session was seen in the last so many seconds before a moment: what its source noted, a
+    /// connection's latest moment seen, or its beginning, where Sight saw it begin.
+    private func isSeen(lastBy connection: Date?, within limit: TimeInterval, of now: Date) -> Bool {
+        var moments = [connection].compactMap(\.self)
+        if case let .known(noted) = activity.lastActive {
+            moments.append(noted)
+        }
+        if case let .began(date) = start {
+            moments.append(date)
+        }
+        return moments.contains { now.timeIntervalSince($0) <= limit }
     }
 }
 

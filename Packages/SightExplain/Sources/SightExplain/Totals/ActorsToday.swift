@@ -46,6 +46,8 @@ public struct ActorsToday: Sendable {
     /// Adds up a day's inputs as a grouper with this configuration reads them: only its allowance is used.
     init(_ inputs: some Sequence<BurstGrouper.Input>, configuration: BurstGrouper.Configuration) {
         let inputs = Array(inputs)
+        let gaps = inputs.compactMap(\.gap)
+        let unseen = gaps.filter { $0.stream == .connections }.map(\.gap)
         var followed: [FollowedConnection] = []
         var places: [ConnectionID: Int] = [:]
         var latestGap: ObservationGap?
@@ -59,7 +61,7 @@ public struct ActorsToday: Sendable {
                     followed[place].follow(record, order: number)
                 } else {
                     places[record.id] = followed.count
-                    followed.append(FollowedConnection(record, order: number))
+                    followed.append(FollowedConnection(record, order: number, gaps: unseen))
                 }
             case let .gap(gap):
                 // Only a gap of the connection stream has a moment (`Input.moment`), so only one comes here.
@@ -71,10 +73,9 @@ public struct ActorsToday: Sendable {
             }
         }
         let watermark = inputs.reversed().lazy.compactMap(\.watermark).first
-        let gaps = inputs.compactMap(\.gap)
         self.watermark = watermark
         latestGapEnd = gaps.map(\.gap.to).max()
-        latestMissedEnd = gaps.filter { $0.stream == .connections && $0.gap.reason.mayHaveMissed }.map(\.gap.to).max()
+        latestMissedEnd = unseen.filter(\.reason.mayHaveMissed).map(\.to).max()
         actors = Self.actors(of: followed, missed: latestMissedEnd != nil) { connection in
             watermark.map {
                 connection.isOpenNow(at: $0, latestGap: latestGap, allowance: configuration.talkingAllowance)
@@ -110,6 +111,7 @@ public struct ActorsToday: Sendable {
         var sum = ConnectionSum()
         var isOnlineNow = false
         var latestActivity: Date
+        var latestSeen: Date?
         var movesUncounted = false
     }
 
@@ -133,6 +135,7 @@ public struct ActorsToday: Sendable {
             }
             shares[place].sum.add(connection)
             shares[place].latestActivity = max(shares[place].latestActivity, connection.latestActivity)
+            shares[place].latestSeen = [shares[place].latestSeen, connection.latestSeen].compactMap(\.self).max()
             if connection.order > shares[place].order {
                 shares[place].order = connection.order
                 shares[place].subject = subject
@@ -147,6 +150,7 @@ public struct ActorsToday: Sendable {
                 missed: missed,
                 isOnlineNow: $0.isOnlineNow,
                 latestActivity: $0.latestActivity,
+                latestSeen: $0.latestSeen,
                 movesUncounted: $0.movesUncounted
             )
         }

@@ -12,7 +12,7 @@ enum AgentStatusKey: WordsKey {
     case agentsAreIdle
     /// "1 agent is idle." Proposal.
     case agentIsIdle
-    /// "2 agents are running." Proposal (the lead's ruling Q23 on M2-12): agents whose idleness is not covered.
+    /// "2 agents are running." Proposal (the lead's ruling Q23 on M2-12): neither "working" nor "idle" can be said.
     case agentsAreRunning
     /// "1 agent is running." Proposal (Q23).
     case agentIsRunning
@@ -42,7 +42,7 @@ enum AgentStatusKey: WordsKey {
     /// "Idle", the group of agents that are idle (F3), and the state of one with no length to say. The state alone is
     /// a proposal.
     case idle
-    /// "Running", the group of agents whose idleness is not covered, and the state of one with no length to say.
+    /// "Running", the group of agents of whom neither can be told, and the state of one with no length to say.
     /// Proposal (Q23).
     case running
     /// "Bots", the group of bots (B6).

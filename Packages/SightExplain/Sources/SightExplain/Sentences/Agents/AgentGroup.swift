@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// Which group of the Agents list a run is in, by what is known of it (B6, F3): working, idle, running (its idleness
-/// not covered, the lead's ruling Q23 on M2-12) or a bot. The order of the cases is the order the status line names
-/// them in.
+/// Which group of the Agents list a run is in, by what is known of it (B6, F3): working, idle, running (neither can be
+/// told, the lead's ruling Q23 on M2-12) or a bot. The order of the cases is the order the status line names them in.
 ///
-/// "Working" and "Idle" are a run's group only when its idleness is covered, so neither is ever said of a run that
-/// Sight cannot tell working from waiting. A bot is in its own group whatever its idleness: "Always on" says it runs,
-/// not whether it is working. A possible agent is in none (plan part 4.3).
+/// "Working" and "Idle" are never said of a run that Sight cannot tell working from waiting (`AgentRun.Activity`). A
+/// bot is in its own group whatever is known of it: "Always on" says it runs, not whether it is working. A possible
+/// agent is in none (plan part 4.3).
 public enum AgentGroup: Sendable, Hashable, CaseIterable {
-    /// Agents whose idleness is covered and who are not idle.
+    /// Agents something was seen of in the last five minutes.
     case working
-    /// Agents whose idleness is covered and who are idle.
+    /// Agents that Sight knows were quiet for longer.
     case idle
-    /// Agents whose idleness is not covered.
+    /// Agents of whom neither can be told.
     case running
     /// Bots.
     case bots

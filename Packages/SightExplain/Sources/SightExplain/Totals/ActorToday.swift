@@ -29,6 +29,10 @@ public struct ActorToday: Sendable, Equatable {
     /// The latest moment a connection of it opened, closed or carried more: what counts as activity of a session.
     public let latestActivity: Date
 
+    /// The latest moment one was seen to, or `nil` when none was (`FollowedConnection.latestSeen`): what a session is
+    /// said to be working by.
+    let latestSeen: Date?
+
     /// Whether something may move unseen on a connection of it that has not ended, because nothing counts what that
     /// one carries (`FollowedConnection.movesUncounted`). It is then not known to be quiet.
     public let movesUncounted: Bool
@@ -44,12 +48,14 @@ public struct ActorToday: Sendable, Equatable {
         missed: Bool,
         isOnlineNow: Bool,
         latestActivity: Date,
+        latestSeen: Date?,
         movesUncounted: Bool
     ) {
         self.subject = subject
         self.sum = sum
         self.isOnlineNow = isOnlineNow
         self.latestActivity = latestActivity
+        self.latestSeen = latestSeen
         self.movesUncounted = movesUncounted
         let seen = sum.missingSome(missed)
         connections = seen.connectionCount
