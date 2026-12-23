@@ -227,16 +227,16 @@ extension ConnectionEvent {
 @Suite("Subscribers on generated worlds")
 struct SubscriberPropertyTests {
     static let seeds: Range<UInt64> = 0 ..< 150
-    static let worlds = seeds.map { SubscriberWorld(seed: $0) }
+    static let worlds = makeWorlds(seeds) { SubscriberWorld(seed: $0) }
 
-    @Test func `each stream keeps the contract, stays bounded, and once drained holds what the provider holds`() {
-        let problems = Self.worlds.flatMap(\.problems)
+    @Test func `each stream keeps the contract, stays bounded, and once drained holds what the provider holds`() async {
+        let problems = await Self.worlds.value.flatMap(\.problems)
         #expect(problems.isEmpty, "\(problems.count): \(problems.prefix(5))")
     }
 
-    @Test func `the worlds reach the hard cases`() {
+    @Test func `the worlds reach the hard cases`() async {
         var reached: [String: Int] = [:]
-        for world in Self.worlds {
+        for world in await Self.worlds.value {
             for name in world.cases {
                 reached[name, default: 0] += 1
             }

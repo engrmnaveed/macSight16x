@@ -283,7 +283,7 @@ struct WatchBoundTests {
     func `over any span the rounds cost no more than the burst, what the budget gains, and one round`(
         born: Int,
         life: Int
-    ) {
+    ) async {
         let budget = WatchBudget(perSecond: 2000, burst: 4000, reserve: 500, perRound: 10)
         let world = ForkingShell()
         let watch = ScriptedForkWatch()
@@ -293,7 +293,7 @@ struct WatchBoundTests {
         watch.live(world.shell)
         var spent: [(time: Int, cost: Int)] = []
         var rounds: UInt64 = 0
-        // Ten seconds, a step each 200 µs; a look each second.
+        // Ten seconds, a step each 200 µs; a look each second. After each the test gives way, as `makeWorlds` does.
         for tick in 1 ... 50000 {
             let micros = tick * 200
             if micros % 1000 == 0 {
@@ -304,6 +304,7 @@ struct WatchBoundTests {
             if micros % 1_000_000 == 0 {
                 driver.look(at: Double(micros) / 1e6, (try? world.readProcessList().get().processes
                         .compactMap { try? $0.facts.get() }) ?? [])
+                await Task.yield()
                 continue
             }
             let before = world.calls
