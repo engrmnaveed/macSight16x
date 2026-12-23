@@ -37,9 +37,13 @@ struct LongDay {
     let helper: FlowAttribution
     let other: FlowAttribution
 
-    init(_ fixture: FlowStoreFixture, _ kind: Browser = .knownLate) throws {
+    /// How many days after the browser's the other app's connections are, for one of the two to grow old first.
+    let othersLater: Double
+
+    init(_ fixture: FlowStoreFixture, _ kind: Browser = .knownLate, othersLater: Double = 0) throws {
         self.fixture = fixture
         self.kind = kind
+        self.othersLater = othersLater
         let process = try Made.process(4242)
         browser = try Made.app(
             "/Applications/Browser.app",
@@ -90,8 +94,8 @@ struct LongDay {
         flow.identifier = ConnectionID(rawValue: UUID(uuid: (
             0, 0, 0, 0, 0, 0, 0x40, 0, own[0] | 0x80, own[1], own[2], own[3], own[4], own[5], own[6], own[7]
         )))
-        flow.firstSeen = Double(number)
-        flow.lastSeen = Double(number)
+        flow.firstSeen = Double(number) + (isBrowser ? 0 : othersLater * 86400)
+        flow.lastSeen = flow.firstSeen
         flow.remote = .known(Endpoint(address: Self.address(number), port: 443))
         if isBrowser {
             flow.hostName = .known(ObservedHostName(name: ObservedString(Self.host), source: .flow))

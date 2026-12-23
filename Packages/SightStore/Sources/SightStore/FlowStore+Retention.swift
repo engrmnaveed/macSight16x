@@ -48,8 +48,13 @@ extension FlowStore {
             return try await deleteUnnamedWeekly()
         case .done:
             guard let day = jobs.retention?.day else { return false }
-            try await retention("save that the day's work is done") { try $0.save(day: day) }
+            try await retention("save that the day's work is done") { [self] retention in
+                if try retention.save(day: day) {
+                    memory.withLock { $0.owesCompaction = true }
+                }
+            }
             jobs.retained(day)
+            startTimerIfOwed()
         }
         return true
     }
