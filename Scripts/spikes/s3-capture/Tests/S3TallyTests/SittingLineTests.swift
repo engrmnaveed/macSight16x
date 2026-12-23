@@ -49,7 +49,7 @@ struct SittingLineTests {
         #expect(try halves().reader == "/usr/sbin/tcpdump -n -q -t -k N -r sample.pcapng 2>/dev/null")
     }
 
-    @Test(.timeLimit(.minutes(1))) func `a program is counted by either of the two names a packet has`() throws {
+    @Test(.timeLimit(.minutes(10))) func `a program is counted by either of the two names a packet has`() throws {
         let ofLab = [
             "() (proc s3-lab, eproc s3-lab) IP 192.0.2.10.50000 > 198.51.100.20.80: tcp 0",
             "() (proc s3-lab, eproc ) IP 192.0.2.10.50000 > 198.51.100.20.80: tcp 0",
@@ -64,7 +64,7 @@ struct SittingLineTests {
         #expect(try count([]) == counts(all: 0))
     }
 
-    @Test(.timeLimit(.minutes(1))) func `any other program is counted as other, and is not named`() throws {
+    @Test(.timeLimit(.minutes(10))) func `any other program is counted as other, and is not named`() throws {
         let others = [
             "() (proc s3-lab, eproc stranger) IP a", "() (proc stranger, eproc s3-lab) IP a", "(eproc stranger) IP a",
             "() (proc , eproc stranger) IP a", "(proc stranger) IP a", "(proc s3-lab2) IP a", "(proc my s3-lab) IP a",

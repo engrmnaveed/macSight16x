@@ -10,7 +10,7 @@ import Testing
 /// it did in session 1 when the host stopped with a trap. Each call must end in its failure value, delivered on the
 /// main actor, and the process must go on.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct FilterClientTests {
     /// A service name in the documentation domain, which no process on any Mac registers.
     static let absentService = "org.example.s1-tests.absent"

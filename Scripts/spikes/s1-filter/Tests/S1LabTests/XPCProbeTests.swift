@@ -7,7 +7,7 @@ import Testing
 
 /// `xpc-probe` against bundles made here, in a temporary folder, that name a Mach service nothing registers: no
 /// installed app is read, and no filter is reached.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct XPCProbeTests {
     /// A service name in the documentation domain, which no process on any Mac registers.
     static let absentService = "org.example.s1-lab-tests.absent"

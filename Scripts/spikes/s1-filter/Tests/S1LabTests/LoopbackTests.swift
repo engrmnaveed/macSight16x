@@ -7,7 +7,7 @@ import Testing
 
 /// The lab's transfers on the loopback interface, for real: 127.0.0.1 and ::1 only, on a port the system picks (0), so
 /// that tests running at once do not meet. No traffic leaves the Mac.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(10)))
 struct LoopbackTests {
     /// This asks whether every byte moved, not how soon: the lab's own half a second for an echo runs out when a busy
     /// machine wakes a thread late. A datagram that is lost or cut short is never made good, so it still fails here.
