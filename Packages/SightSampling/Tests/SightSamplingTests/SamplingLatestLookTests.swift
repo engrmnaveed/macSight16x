@@ -151,8 +151,9 @@ struct SamplingLatestLookTests {
         #expect(await provider.latestLookAndPending([0, 1]).latestLook == .unknown(.notReported))
         let processStream: AsyncStream<ProcessEvent> = provider.events()
         var processEvents = processStream.makeAsyncIterator()
-        await provider.switchOn()
+        // Asked before the first look, so its opening is the marker alone.
         #expect(await processEvents.next() == .resynchronized)
+        await provider.switchOn()
         #expect(await processEvents.next()?.summary == "appeared 40")
         let connectionStream: AsyncStream<ConnectionEvent> = provider.events()
         var connectionEvents = connectionStream.makeAsyncIterator()

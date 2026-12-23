@@ -35,12 +35,13 @@ struct SamplingProviderStatusTests {
             )
         }
 
-        /// Turns the provider on, takes the opening and the first look's report, and waits for the timer of the next.
+        /// Takes the opening, turns the provider on, takes the first look's report, and waits for the next look's
+        /// timer. A subscriber joins when it first asks: asked before the first look, its opening is the marker alone,
+        /// however soon that look completes.
         func start(_ iterator: inout AsyncStream<ProcessEvent>.Iterator) async -> Bool {
+            guard await iterator.next() == .resynchronized else { return false }
             await provider.switchOn()
-            guard await iterator.next() == .resynchronized, await iterator.next()?.summary == "appeared 40" else {
-                return false
-            }
+            guard await iterator.next()?.summary == "appeared 40" else { return false }
             return await clock.waitForSleeper(at: SamplingProviderStatusTests.origin + .seconds(5))
         }
 

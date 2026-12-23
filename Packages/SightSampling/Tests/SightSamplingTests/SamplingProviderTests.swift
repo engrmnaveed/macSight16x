@@ -217,9 +217,10 @@ struct SamplingProviderTests {
         let setup = Setup()
         let events: AsyncStream<ConnectionEvent> = setup.provider.events()
         var iterator = events.makeAsyncIterator()
+        // Asked before the first look, so its opening is the marker alone.
+        #expect(await iterator.next() == .resynchronized)
         await setup.provider.switchOn()
-        _ = await iterator.next()
-        _ = await iterator.next()
+        #expect(await iterator.next()?.summary == "appeared 10")
         // The first look completed: it says so after its events.
         #expect(await iterator.next() == .lookedAt(Fixture.at(0)))
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(5)))
