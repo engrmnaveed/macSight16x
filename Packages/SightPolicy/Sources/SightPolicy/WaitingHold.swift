@@ -26,8 +26,8 @@ struct WaitingHold: Sendable, Equatable {
     /// How many flows joined it in all, but for those an answer left out (`keep(only:)`).
     private(set) var joined = 1
 
-    /// Whether every flow that joined it was held before any of its data left, those that closed since included.
-    private(set) var isBeforeAnyData: Bool
+    /// What had already left on all the flows that joined it when each was held, those that closed since included.
+    private(set) var alreadySent: UInt64
 
     /// The steady reading from which on the prompt has named it in sight of the person, or `nil` while it is queued or
     /// the prompt cannot be seen.
@@ -39,7 +39,7 @@ struct WaitingHold: Sendable, Equatable {
         self.first = first
         self.terms = terms
         flows = [first]
-        isBeforeAnyData = first.amount.isBeforeAnyData
+        alreadySent = first.amount.alreadySent
     }
 
     /// Whether another flow can wait on it.
@@ -78,7 +78,7 @@ struct WaitingHold: Sendable, Equatable {
         guard !holds(held.flow), hasRoom else { return }
         flows.append(held)
         joined += 1
-        isBeforeAnyData = isBeforeAnyData && held.amount.isBeforeAnyData
+        alreadySent = HoldAmounts.sum(alreadySent, held.amount.alreadySent)
     }
 
     /// Takes a flow off that the program closed. The hold still waits, so that a retry can join it.

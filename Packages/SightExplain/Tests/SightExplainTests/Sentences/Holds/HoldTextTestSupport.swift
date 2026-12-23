@@ -199,9 +199,14 @@ struct HoldWords {
 
     /// Closes every flow, as a program that gave up does.
     mutating func giveUp() {
-        for flow in flows {
-            _ = queue.flowClosed(flow, at: Self.start)
+        for index in flows.indices {
+            close(index)
         }
+    }
+
+    /// Closes one flow, by the order they came in.
+    mutating func close(_ index: Int) {
+        _ = queue.flowClosed(flows[index], at: Self.start)
     }
 
     func facts(

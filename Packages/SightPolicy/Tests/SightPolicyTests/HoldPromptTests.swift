@@ -45,31 +45,41 @@ struct HoldPromptTests {
 
     /// Amounts of flows on one hold, and what the prompt says of them all.
     static let amounts: [(flows: [HoldAmount], prompt: HoldAmounts)] = [
-        ([.atStart], HoldAmounts(largestAttempted: nil, mostAlreadySent: 0, hasNotKnown: true, isBeforeAnyData: true)),
+        ([.atStart], HoldAmounts(attempted: nil, hasNotKnown: true, alreadySent: 0)),
         (
             [.atStart, .midFlow(alreadySent: 9_000_000, attempted: .known(487_654_321))],
-            HoldAmounts(
-                largestAttempted: 487_654_321, mostAlreadySent: 9_000_000, hasNotKnown: true, isBeforeAnyData: false
-            )
+            HoldAmounts(attempted: 487_654_321, hasNotKnown: true, alreadySent: 9_000_000)
         ),
         (
             [
                 .midFlow(alreadySent: 5, attempted: .known(70)), .midFlow(alreadySent: 60, attempted: .known(61)),
                 .midFlow(alreadySent: 0, attempted: .known(8)),
             ],
-            HoldAmounts(largestAttempted: 70, mostAlreadySent: 60, hasNotKnown: false, isBeforeAnyData: false)
+            HoldAmounts(attempted: 139, hasNotKnown: false, alreadySent: 65)
         ),
         (
             [
                 .midFlow(alreadySent: 0, attempted: .known(0)),
                 .midFlow(alreadySent: 0, attempted: .unknown(.notReported)),
             ],
-            HoldAmounts(largestAttempted: 0, mostAlreadySent: 0, hasNotKnown: true, isBeforeAnyData: true)
+            HoldAmounts(attempted: 0, hasNotKnown: true, alreadySent: 0)
+        ),
+        // An upload split over as many flows as wait on one hold.
+        (
+            Array(
+                repeating: .midFlow(alreadySent: 1000, attempted: .known(1_200_000)), count: WaitingHold.mostFlows
+            ),
+            HoldAmounts(attempted: 38_400_000, hasNotKnown: false, alreadySent: 32000)
+        ),
+        // More than there can be stays the most there can be.
+        (
+            Array(repeating: .midFlow(alreadySent: .max, attempted: .known(.max)), count: 2),
+            HoldAmounts(attempted: .max, hasNotKnown: false, alreadySent: .max)
         ),
     ]
 
     @Test(arguments: amounts.indices)
-    func `it gives the largest amount of the flows that wait, and whether any is not known`(_ index: Int) {
+    func `it adds up the amounts of the flows that wait, and says whether any is not known`(_ index: Int) {
         for flows in [Self.amounts[index].flows, Self.amounts[index].flows.reversed()] {
             var bench = HoldBench()
             for amount in flows {
@@ -85,10 +95,14 @@ struct HoldPromptTests {
         bench.hold(bench.flow(amount: .midFlow(alreadySent: 0, attempted: .known(3))))
         let upload = bench.flow(amount: .midFlow(alreadySent: 9, attempted: .known(400)))
         bench.hold(upload)
+        #expect(bench.queue.prompt?.amounts == HoldAmounts(attempted: 403, hasNotKnown: false, alreadySent: 9))
+        #expect(bench.queue.prompt?.flowsJoined == 2)
         _ = bench.queue.flowClosed(upload.flow, at: bench.clock.now)
-        #expect(bench.queue.prompt?.amounts == HoldAmounts(
-            largestAttempted: 3, mostAlreadySent: 0, hasNotKnown: false, isBeforeAnyData: false
-        ))
+        #expect(bench.queue.prompt?.amounts == HoldAmounts(attempted: 3, hasNotKnown: false, alreadySent: 9))
+        #expect(bench.queue.prompt?.amounts.isBeforeAnyData == false)
+        // That one is missing can be told.
+        #expect(bench.queue.prompt?.flowsWaiting == 1)
+        #expect(bench.queue.prompt?.flowsJoined == 2)
     }
 
     // MARK: Who a pause covers

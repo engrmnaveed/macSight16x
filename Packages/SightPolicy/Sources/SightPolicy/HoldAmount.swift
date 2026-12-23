@@ -14,9 +14,18 @@ public enum HoldAmount: Sendable, Hashable, Codable {
     /// Whether the flow was held before any of its data left: at its start, or later with nothing sent yet. Only then
     /// may anything say so.
     public var isBeforeAnyData: Bool {
-        switch self {
-        case .atStart: true
-        case let .midFlow(alreadySent, _): alreadySent == 0
-        }
+        alreadySent == 0
+    }
+
+    /// What had left when the flow was held.
+    var alreadySent: UInt64 {
+        guard case let .midFlow(alreadySent, _) = self else { return 0 }
+        return alreadySent
+    }
+
+    /// What the flow tried to send, or `nil` if that is not known.
+    var attempted: UInt64? {
+        guard case let .midFlow(_, .known(attempted)) = self else { return nil }
+        return attempted
     }
 }

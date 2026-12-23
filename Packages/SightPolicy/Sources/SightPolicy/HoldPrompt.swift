@@ -27,7 +27,11 @@ public struct HoldPrompt: Sendable, Equatable {
     /// Whether a waiting flow reaches a port that is not known.
     public let hasPortNotKnown: Bool
 
-    /// What is known of the bytes of the waiting flows, the largest among them: an answer that allows lets them all go.
+    /// How many flows joined it in all, those that closed since included. Where that is more than wait, what is said of
+    /// its first flow may be said of one that has gone.
+    public let flowsJoined: Int
+
+    /// What is known of the bytes of its flows, all together: an answer that allows lets go all that wait.
     public let amounts: HoldAmounts
 
     /// The other holds of the same actor and destination: other sessions of the agent, flows held for another kind of
@@ -55,6 +59,7 @@ public struct HoldPrompt: Sendable, Equatable {
         flows = waiting.flows.map(\.flow)
         ports = Set(waiting.flows.compactMap(\.port)).sorted()
         hasPortNotKnown = waiting.flows.contains { $0.port == nil }
+        flowsJoined = waiting.joined
         amounts = HoldAmounts(waiting)
         self.alsoWaiting = alsoWaiting.map(\.id)
         drawn = flows + alsoWaiting.flatMap { $0.flows.map(\.flow) }

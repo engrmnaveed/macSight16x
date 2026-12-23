@@ -62,13 +62,13 @@ struct DemoHoldTests {
         #expect(prompt.reach(of: .keepStopped, with: review.compiler) == .host(host, address: nil))
         #expect(try CopyGuide.line(after: "- Where:").hasPrefix("`\(host.untrusted)` — \"Not recognized."))
 
-        let attempted = try #require(prompt.amounts.largestAttempted)
+        let attempted = try #require(prompt.amounts.attempted)
         let sentence = try CopyGuide.line(after: "- Sentence:")
         #expect(sentence.contains("tried to send \(Day.formatter.byteSize(Int64(attempted))) to"))
-        #expect(prompt.amounts.mostAlreadySent == 0)
         #expect(prompt.amounts.isBeforeAnyData)
         #expect(!prompt.amounts.hasNotKnown)
         #expect(prompt.flowsWaiting == 1)
+        #expect(prompt.flowsJoined == 1)
         #expect(prompt.alsoWaiting.isEmpty)
         #expect(prompt.ports == [443])
     }
@@ -224,7 +224,7 @@ struct DemoHoldTests {
             #expect(record.id == prompt.first.flow)
             #expect(hold.id == prompt.hold)
             #expect(hold.outcome == outcome)
-            #expect(hold.attempted.knownValue == prompt.amounts.largestAttempted)
+            #expect(hold.attempted.knownValue == prompt.amounts.attempted)
             #expect(demo.decision(of: record.id, through: moment)?.hold?.outcome == outcome)
         }
         #expect(DemoReview.moment(Day.at(9, 40, 7)) == prompt.first.paused)

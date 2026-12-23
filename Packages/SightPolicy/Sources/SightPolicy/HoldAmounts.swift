@@ -2,51 +2,44 @@
 
 import SightCore
 
-/// What is known of the bytes of all the flows that wait on one hold, so that the person is not told of a small first
-/// flow and lets a large one go with it (policy-engine §6).
+/// What is known of the bytes of a hold's flows, added up, so that the person is not told of one small flow and lets
+/// many go with it (policy-engine §6).
 public struct HoldAmounts: Sendable, Hashable {
-    /// The most that any one of them tried to send, or `nil` if that is known of none.
-    public let largestAttempted: UInt64?
-
-    /// The most that had already left on any one of them when it was held.
-    public let mostAlreadySent: UInt64
+    /// What the flows that wait tried to send, all together, as far as that is known, or `nil` if it is known of none.
+    public let attempted: UInt64?
 
     /// Whether what one of them would send is not known, as it never is of a flow held at its start.
     public let hasNotKnown: Bool
 
-    /// Whether every flow that joined the hold was held before any of its data left, those that closed since included.
-    /// Only then may anything say so.
-    public let isBeforeAnyData: Bool
+    /// What had already left on all the flows that joined the hold, those that closed since included, when each was
+    /// held.
+    public let alreadySent: UInt64
 
-    init(largestAttempted: UInt64?, mostAlreadySent: UInt64, hasNotKnown: Bool, isBeforeAnyData: Bool) {
-        self.largestAttempted = largestAttempted
-        self.mostAlreadySent = mostAlreadySent
+    /// Whether every flow that joined the hold was held before any of its data left. Only then may anything say so.
+    public var isBeforeAnyData: Bool {
+        alreadySent == 0
+    }
+
+    init(attempted: UInt64?, hasNotKnown: Bool, alreadySent: UInt64) {
+        self.attempted = attempted
         self.hasNotKnown = hasNotKnown
-        self.isBeforeAnyData = isBeforeAnyData
+        self.alreadySent = alreadySent
     }
 
     /// Reads the amounts of a hold's flows.
     init(_ waiting: WaitingHold) {
-        let amounts = waiting.flows.map(\.amount)
+        let attempted = waiting.flows.map(\.amount.attempted)
+        let known = attempted.compactMap(\.self)
         self.init(
-            largestAttempted: amounts.compactMap(\.attempted).max(),
-            mostAlreadySent: amounts.map(\.alreadySent).max() ?? 0,
-            hasNotKnown: amounts.contains { $0.attempted == nil },
-            isBeforeAnyData: waiting.isBeforeAnyData
+            attempted: known.isEmpty ? nil : known.reduce(0, Self.sum),
+            hasNotKnown: known.count < attempted.count,
+            alreadySent: waiting.alreadySent
         )
     }
-}
 
-private extension HoldAmount {
-    /// What the flow tried to send, or `nil` if that is not known.
-    var attempted: UInt64? {
-        guard case let .midFlow(_, .known(attempted)) = self else { return nil }
-        return attempted
-    }
-
-    /// What had left when it was held.
-    var alreadySent: UInt64 {
-        guard case let .midFlow(alreadySent, _) = self else { return 0 }
-        return alreadySent
+    /// The two together, or the most there can be.
+    static func sum(_ bytes: UInt64, _ more: UInt64) -> UInt64 {
+        let sum = bytes.addingReportingOverflow(more)
+        return sum.overflow ? .max : sum.partialValue
     }
 }
