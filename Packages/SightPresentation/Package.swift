@@ -20,14 +20,14 @@ let package = Package(
         .package(path: "../SightVitals"),
         .package(path: "../SightExplain"),
         .package(path: "../SightUI"),
+        // The holds that wait and what an answer changes. The tests also make connections with its verdicts and keys.
+        .package(path: "../SightPolicy"),
         // Tests only: the sample hour, to check the meter against it. The library never links demo mode.
         .package(path: "../SightDemo"),
         // Tests only: the public suffix list the activity feed's tests make their sentence context with.
         .package(path: "../SightNet"),
         // Tests only: the agent registry the sample day's activity names its agents by, as the app does.
         .package(path: "../SightActors"),
-        // Tests only: the policy's verdicts and keys, to make the connections the inspector's samples stand for.
-        .package(path: "../SightPolicy"),
     ],
     targets: [
         .target(
@@ -37,6 +37,7 @@ let package = Package(
                 .product(name: "SightVitals", package: "SightVitals"),
                 .product(name: "SightExplain", package: "SightExplain"),
                 .product(name: "SightUI", package: "SightUI"),
+                .product(name: "SightPolicy", package: "SightPolicy"),
             ],
             swiftSettings: strictSettings
         ),

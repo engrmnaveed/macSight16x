@@ -85,6 +85,18 @@ struct PresetTests {
         }
     }
 
+    /// An app, macOS and an agent the registry does not have start on Custom, under which the score decides.
+    @Test func `an actor with no scope starts on the registry's preset, or on Custom`() throws {
+        let compiler = TableFixture.compiler
+        for entry in compiler.registry.entries where entry.kind != .app {
+            #expect(try compiler.startingPreset(of: .agent(key: entry.key)) == PresetKey(entry.defaultScope))
+        }
+        let unlisted = try ActorRef.agent(key: AgentKey(rawValue: "not-in-the-registry"))
+        for owner in [TableFixture.appActor, .system, unlisted] {
+            #expect(compiler.startingPreset(of: owner) == .custom)
+        }
+    }
+
     @Test func `a scope made from a preset copies its list and setting and nothing else`() {
         let owner = Fixture.agentActor
         let scope = Preset.modelOnly.scope(id: ScopeID(rawValue: Fixture.id(7)), owner: owner, project: Fixture.project)

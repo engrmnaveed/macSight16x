@@ -33,11 +33,7 @@ public struct ReviewContext: Sendable {
         expansion = CompilerExpansion(compiler)
         namesOnly = compiler.suffixes.refusal == nil ? nil : CompilerExpansion(compiler, namesOnly: true)
         self.sessions = Dictionary(sessions.map { ($0.root, $0) }) { first, _ in first }
-        // An app has no scope unless the person gives it one.
-        let entries = compiler.registry.entries.filter { $0.kind != .app }
-        presets = Dictionary(entries.compactMap { entry in
-            (try? ActorRef.agent(key: entry.key)).map { ($0, PresetKey(entry.defaultScope)) }
-        }) { first, _ in first }
+        presets = compiler.registryPresets
     }
 
     /// The sessions that still run.
