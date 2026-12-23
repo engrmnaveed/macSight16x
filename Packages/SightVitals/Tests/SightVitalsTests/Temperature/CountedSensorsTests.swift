@@ -199,6 +199,7 @@ struct CountedSensorsTests {
         sensors.set("PMU tdie14", to: nil)
         #expect(await source.capabilities() == Source.every)
         #expect(try await Self.sample(source) == [
+            Source.hottestOfAll: .unknown(.notReported),
             Source.hottest: .unknown(.notReported), Source.average: .unknown(.notReported),
             Source.battery: .known(26), Source.ssd: .known(31),
         ])
@@ -217,7 +218,7 @@ struct CountedSensorsTests {
         #expect(await source.capabilities() == Source.every)
 
         await source.connect(SourceRequests(of: TemperatureMetric.source, on: SourceRequestLine()))
-        #expect(await source.capabilities().coverage == [TemperatureMetric.ssd: .exact])
+        #expect(await source.capabilities().coverage == Source.ssdAlone)
         sensors.replace(with: [])
         await source.connect(SourceRequests(of: TemperatureMetric.source, on: SourceRequestLine()))
         #expect(await source.capabilities() == .unavailable(.interfaceMissing))

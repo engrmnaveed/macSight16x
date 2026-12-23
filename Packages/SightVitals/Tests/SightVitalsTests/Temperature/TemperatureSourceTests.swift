@@ -9,6 +9,7 @@ import Testing
 /// point of the source's life, fails it.
 @Suite(.timeLimit(.minutes(10)))
 struct TemperatureSourceTests {
+    static let hottestOfAll = MetricID(TemperatureMetric.hottest)
     static let hottest = MetricID(TemperatureMetric.sensorsHottest)
     static let average = MetricID(TemperatureMetric.sensorsAverage)
     static let battery = MetricID(TemperatureMetric.battery)
@@ -17,13 +18,16 @@ struct TemperatureSourceTests {
     static let every = SourceCapabilities(
         coverage: [
             TemperatureMetric.sensorsHottest: .exact, TemperatureMetric.sensorsAverage: .exact,
-            TemperatureMetric.battery: .exact, TemperatureMetric.ssd: .exact,
+            TemperatureMetric.battery: .exact, TemperatureMetric.ssd: .exact, TemperatureMetric.hottest: .exact,
         ],
         rule: TemperatureSource.rule
     )
     static let readings: MetricReadings = [
-        hottest: .known(53), average: .known(46.5), battery: .known(26), ssd: .known(31),
+        hottestOfAll: .known(53), hottest: .known(53), average: .known(46.5), battery: .known(26), ssd: .known(31),
     ]
+
+    /// What a Mac covers whose SSD has the only sensor with a known name.
+    static let ssdAlone: [MetricName: Coverage] = [TemperatureMetric.ssd: .exact, TemperatureMetric.hottest: .exact]
 
     /// Every name a value may be asked of on the made-up Mac, written out: not worked out from the source's own table.
     static let allowedNames: Set<String?> = [
@@ -83,7 +87,7 @@ struct TemperatureSourceTests {
     @Test func `a keyboard and a pointer in the list are asked for nothing, not even their names`() async {
         let sensors = ScriptedSensors(TemperatureFixtures.inputDevices + TemperatureFixtures.ssd)
         let (source, _) = await Self.connected(sensors)
-        #expect(await source.capabilities().coverage == [TemperatureMetric.ssd: .exact])
+        #expect(await source.capabilities().coverage == Self.ssdAlone)
         #expect(sensors.asked.unchecked == 0)
         #expect(sensors.asked.properties == ["Product"])
         #expect(sensors.asked.values.map(\.sensor) == ["NAND CH0 temp"])
@@ -96,7 +100,8 @@ struct TemperatureSourceTests {
     @Test func `names start with the source's identifier, and none claims a part of the Mac it cannot know`() {
         #expect(TemperatureMetric.source.text == "temperature")
         #expect(Self.every.coverage.keys.map(\.text).sorted() == [
-            "temperature.battery", "temperature.sensors.average", "temperature.sensors.hottest", "temperature.ssd",
+            "temperature.battery", "temperature.hottest", "temperature.sensors.average", "temperature.sensors.hottest",
+            "temperature.ssd",
         ])
     }
 
@@ -162,17 +167,35 @@ struct TemperatureSourceTests {
         }
     }
 
-    @Test func `one silent sensor makes the whole of its part unknown, and no other`() async throws {
+    @Test func `one silent sensor makes the whole of its part and the hottest of all unknown, and no other part`(
+    ) async throws {
         let sensors = ScriptedSensors(TemperatureFixtures.all)
         let source = TemperatureSource(find: sensors.find)
         _ = await source.capabilities()
         sensors.set("PMU tdie3", to: nil)
         let readings = try await source.sample(context: Self.context)
         #expect(readings == [
+            Self.hottestOfAll: .unknown(.notReported),
             Self.hottest: .unknown(.notReported), Self.average: .unknown(.notReported),
             Self.battery: .known(26), Self.ssd: .known(31),
         ])
         #expect(Self.every.contradictions(in: readings).isEmpty)
+    }
+
+    /// Whichever part it is in. A cool Mac's SSD can be warmer than every numbered sensor.
+    @Test func `the hottest of all is the hottest sensor of any part, on a Mac with any of them`() async throws {
+        for (name, celsius) in [("PMU tdie1", 54.5), ("gas gauge battery", 60), ("NAND CH0 temp", 71)] {
+            let sensors = ScriptedSensors(TemperatureFixtures.all)
+            sensors.set(name, to: celsius)
+            let source = TemperatureSource(find: sensors.find)
+            #expect(await source.capabilities() == Self.every)
+            #expect(try await source.sample(context: Self.context)[Self.hottestOfAll] == .known(celsius))
+        }
+        let alone = TemperatureSource(find: ScriptedSensors(TemperatureFixtures.ssd).find)
+        #expect(await alone.capabilities().coverage == Self.ssdAlone)
+        #expect(try await alone.sample(context: Self.context) == [
+            Self.hottestOfAll: .known(31), Self.ssd: .known(31),
+        ])
     }
 
     // MARK: - Capabilities
