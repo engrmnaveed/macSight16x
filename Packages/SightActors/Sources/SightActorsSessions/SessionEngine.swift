@@ -126,7 +126,13 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
 
     /// The latest answer for a process, or `nil` if the engine has not resolved it or no longer holds it.
     public func answer(for process: ProcessKey) -> ProcessAnswer? {
-        tracked[process].map { ProcessAnswer(attribution: $0.answer, mayHaveLostSession: $0.mayHaveLostSession) }
+        tracked[process].map { held in
+            ProcessAnswer(
+                attribution: held.answer,
+                mayHaveLostSession: held.mayHaveLostSession,
+                rootProgram: held.rootProgram
+            )
+        }
     }
 
     /// Whether a session going on is idle at the stream's latest moment, or `nil` when that is not asked: the session
@@ -206,6 +212,9 @@ extension SessionEngine {
         var member: SessionRoot?
         var runsTheAgent: Bool
         var mayHaveLostSession: Bool
+        /// The program the session the answer names was recognized by, or `nil` if it names none. Held here too, since
+        /// the engine may no longer keep that session when it is asked.
+        var rootProgram: SessionRootProgram?
         /// Whether an answer of no session is in doubt only until the engine has asked whether the change of registry
         /// file that brought the doubt can have shown a session missed (`askKeptAnswers()`).
         var doubtWaits = false

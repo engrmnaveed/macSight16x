@@ -224,6 +224,7 @@ private struct WhatItCameTo {
             root: same(session.root),
             agent: nil,
             registry: AgentMatcher.empty.identity,
+            rootProgram: session.rootProgram,
             chain: same(session.chain),
             replaced: session.replaced.map(same),
             rootNowIn: session.rootNowIn.map(same),

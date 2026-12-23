@@ -28,6 +28,7 @@ enum SeamFixture {
             root: root(pid, agent),
             agent: nil,
             registry: registry,
+            rootProgram: .notKnown,
             chain: SessionChain(sessions: outer, leftOut: 0, isComplete: true),
             replaced: nil,
             rootNowIn: nil,

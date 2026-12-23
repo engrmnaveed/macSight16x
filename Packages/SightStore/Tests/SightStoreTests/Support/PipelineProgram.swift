@@ -90,7 +90,8 @@ struct PipelineProgram {
                 walkEnd: .launchd,
                 responsibility: .itself
             ),
-            mayHaveLostSession: false
+            mayHaveLostSession: false,
+            rootProgram: session == nil ? nil : .notKnown
         ))
         return FlowAnswer(answered, [record(at: now, isSigned: isSigned)], answered, of: key)
     }

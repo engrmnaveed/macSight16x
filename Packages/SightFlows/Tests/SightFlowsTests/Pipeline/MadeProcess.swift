@@ -105,7 +105,9 @@ struct MadeProcess {
     /// What the seam says of it at a moment, given in seconds of the pipeline's clock.
     func answer(at elapsed: Double) -> FlowAnswer {
         guard let knownAt, knownAt <= elapsed else { return .notYet }
-        let answered = SessionAttribution.answered(ProcessAnswer(attribution: attribution, mayHaveLostSession: false))
+        let answered = SessionAttribution.answered(ProcessAnswer(
+            attribution: attribution, mayHaveLostSession: false, rootProgram: session == nil ? nil : .notKnown
+        ))
         return FlowAnswer(answered, [record(at: elapsed)], answered, of: key)
     }
 

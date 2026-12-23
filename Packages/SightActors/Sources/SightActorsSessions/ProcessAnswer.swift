@@ -16,4 +16,9 @@ public struct ProcessAnswer: Sendable, Hashable {
     /// the moment under way is resolved. The answer itself cannot carry this, so it travels beside it. Never set for an
     /// answer that names a session, whose chain says it instead.
     public let mayHaveLostSession: Bool
+
+    /// The program the session the answer names was recognized by, or `nil` when the answer names no session. Where the
+    /// engine could not tell the program it is `SessionRootProgram.notKnown`. Every answer about a session gives the
+    /// one program or says that it is not known, whatever became of the session's root since.
+    public let rootProgram: SessionRootProgram?
 }
