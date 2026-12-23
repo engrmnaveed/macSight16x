@@ -1,52 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// A report from the system about a flow, as numbers and cases.
-struct ReportFacts: Sendable, Equatable {
-    enum Event: Sendable, Equatable {
-        case newFlow, dataDecision, flowClosed, statistics, other
-    }
-
-    enum Action: Sendable, Equatable {
-        case allow, filterData, other
-    }
-
-    var event: Event
-    var action: Action
-    var key: FlowKey?
-    var bytesIn: UInt64
-    var bytesOut: UInt64
-
-    init(event: Event, action: Action, key: FlowKey?, bytesIn: UInt64, bytesOut: UInt64) {
-        self.event = event
-        self.action = action
-        self.key = key
-        self.bytesIn = bytesIn
-        self.bytesOut = bytesOut
-    }
-
-    /// A report as the system gives it, with byte counts that are signed numbers. A negative count is zero: the
-    /// filter never traps on a number the system hands it.
-    init(event: Event, action: Action, key: FlowKey?, inboundByteCount: Int, outboundByteCount: Int) {
-        self.init(
-            event: event, action: action, key: key,
-            bytesIn: UInt64(clamping: inboundByteCount), bytesOut: UInt64(clamping: outboundByteCount)
-        )
-    }
-}
-
 /// Everything the hot path writes, behind the filter's `state` lock.
 ///
 /// `handleNewFlow` takes the lock twice: once to look the flow's processes up in the flow-time cache and queue those it
 /// does not know (`FlowTimeIdentification`), and once for `recordNewFlow`: counts and histograms held inline, one
 /// insertion in the fixed flow table, one record into the fixed batch and, for a flow to the lab's port, one row of a
-/// fixed table. A data callback takes it once, in a data mode (`recordData`): one lookup in the table, and counts; for
-/// the first outbound chunk of a flow the first-bytes mode watched, a copy of its first five bytes (`ChunkHead`) and
-/// the reading of three of them (`FirstChunk`). A close report takes it once: counts, one removal from the table and,
-/// for a flow to the lab's port, one row found among at most 32. Nothing here allocates after `init`, makes a system
-/// call, does I/O or waits. Off the hot path, the background reader takes it to swap the queue and to cache each answer
-/// it confirmed, the pass once a second to swap the batch and the queue, and a snapshot to copy its fixed fields
-/// (`HotCounts`), which allocates nothing: the snapshot's arrays (of the histograms, the counts by bucket, the
-/// first-bytes and DNS records, the lab's rows) are built from that copy after the lock is let go
+/// fixed table. A data callback takes it once, in a data mode (`recordData`): one lookup in the table, or two when its
+/// answer asks for reports of the flow, and counts; for the first outbound chunk of a flow the first-bytes mode
+/// watched, a copy of its first five bytes (`ChunkHead`) and the reading of three of them (`FirstChunk`). A report
+/// takes it once (`recordReport`): counts, for a close one removal from the table, for a statistics report one lookup
+/// in it, and, for either of a flow to the lab's port, one row found among at most 32. Nothing here allocates after
+/// `init`, makes a system call, does I/O or waits. Off the hot path, the background reader takes it to swap the queue
+/// and to cache each answer it confirmed, the pass once a second to swap the batch and the queue, and a snapshot to
+/// copy its fixed fields (`HotCounts`), which allocates nothing: the snapshot's arrays (of the histograms, the counts
+/// by bucket, the first-bytes and DNS records, the lab's rows) are built from that copy after the lock is let go
 /// (`FilterSnapshot.fill`).
 struct FilterState: Sendable {
     var flows = FlowCounters()
@@ -82,6 +49,10 @@ struct FilterState: Sendable {
     private(set) var dnsInbound = DNSInboundTotals()
     /// The flows to the lab's port, one row each (piece E2).
     private(set) var labRows = LabRows()
+    /// The time a report takes, from the callback's start to its counts, and the ages at their close of the flows whose
+    /// close came without counts, of those the table held (piece E3).
+    private(set) var reportNs = Log2Histogram()
+    private(set) var closedWithoutBytesAgeNs = Log2Histogram()
     private(set) var counterResets: UInt64 = 0
 
     /// `queueCapacity` must be the background reader's (`IdentificationState`), since the two queues are swapped.
@@ -99,8 +70,10 @@ struct FilterState: Sendable {
     /// Counts a new flow and what the flow-time identifier made of it. `inFlight` is how many calls of `handleNewFlow`
     /// were running when this one began, itself counted (`NewFlowCalls`); `began` is when it started, on
     /// `uptimeNanoseconds()`; `watched` is the plan its verdict watches its data with (`WatchVerdict.watchData`), or
-    /// `nil` when it was allowed outright.
-    mutating func recordNewFlow(_ flow: NewFlow, inFlight: Int = 1, began: UInt64, watched: PeekPlan? = nil) {
+    /// `nil` when it was allowed outright; `rate` is how often that verdict asks the system to report it while open.
+    mutating func recordNewFlow(
+        _ flow: NewFlow, inFlight: Int = 1, began: UInt64, watched: PeekPlan? = nil, reporting rate: ReportRate = .never
+    ) {
         if firstFlow == nil {
             firstFlow = ClockReading.now()
         }
@@ -110,7 +83,7 @@ struct FilterState: Sendable {
         flows.ports.add(flow.port)
         flows.names.add(flow.hostname)
         data.newFlowsWatched &+= watched != nil ? 1 : 0
-        labRows.add(flow)
+        labRows.add(flow, began: began)
         let record = FlowRecord(
             app: flow.appToken.facts,
             process: flow.processToken.facts,
@@ -128,7 +101,8 @@ struct FilterState: Sendable {
             firstChunks.noteWatched(bucket)
         }
         let entry = FlowTable.Entry(
-            port: flow.port, transport: flow.transport, bucket: bucket, firstChunk: firstChunkOnly
+            startNs: began, port: flow.port, transport: flow.transport, bucket: bucket, firstChunk: firstChunkOnly,
+            asked: rate != .never
         )
         switch table.insert(flow.key, entry) {
         case .inserted: tableInserted &+= 1
@@ -172,8 +146,10 @@ struct FilterState: Sendable {
     /// counted and answered by allowing the rest of the flow. For any other chunk, a DNS flow's included, no byte is
     /// read: only its length is counted.
     ///
-    /// Bounded work: one lookup in the table, counts and the histograms, and at most the copy of five bytes and the
-    /// reading of three. Nothing allocates.
+    /// An answer that asks the system to report the flow from then on marks the flow as asked in the table.
+    ///
+    /// Bounded work: one lookup in the table, or two when the answer asks for reports; counts and the histograms; and
+    /// at most the copy of five bytes and the reading of three. Nothing allocates.
     mutating func recordData( // swiftlint:disable:this function_parameter_count
         _ callback: DataCallback,
         key: FlowKey,
@@ -193,10 +169,13 @@ struct FilterState: Sendable {
             step = countChunk(.outbound, key: key, shown: shown, mode: mode, firstBytes: firstBytes)
         case .inboundComplete:
             data.inboundCompleteCalls &+= 1
-            step = .allowRest
+            step = .allowRest(reporting: mode.restRate(for: table.entry(for: key)?.port))
         case .outboundComplete:
             data.outboundCompleteCalls &+= 1
-            step = .allowRest
+            step = .allowRest(reporting: mode.restRate(for: table.entry(for: key)?.port))
+        }
+        if step.rate != .never {
+            table.markAsked(key)
         }
         switch step {
         case .passAll: data.passedAll &+= 1
@@ -233,47 +212,57 @@ struct FilterState: Sendable {
         }
         if direction == .outbound, let entry, entry.firstChunk {
             firstChunks.add(firstBytes(), bucket: entry.bucket)
-            return .allowRest
+            return .allowRest(reporting: mode.restRate(for: entry.port))
         }
         return mode.step(direction, port: entry?.port, transport: entry?.transport)
     }
 
-    /// Counts a report, and matches a close to the flow the table holds, and to its row when it is a flow to the lab's
-    /// port (or a flow the table does not hold, while there are rows: a lab flow that found the table full).
-    mutating func recordReport(_ report: ReportFacts) {
-        countKinds(report)
-        guard let key = report.key else {
-            reports.withoutFlow &+= 1
-            return
-        }
-        guard report.event == .flowClosed else {
-            return
-        }
-        if report.bytesIn > 0 || report.bytesOut > 0 {
-            reports.closedWithBytes &+= 1
+    /// Counts a report, begun at `began` on `uptimeNanoseconds()`, and matches a close or a statistics report to the
+    /// flow the table holds, and to its row when it is a flow to the lab's port (or a flow the table does not hold,
+    /// while there are rows: a lab flow that found the table full, or one whose close came first).
+    mutating func recordReport(_ report: ReportFacts, began: UInt64) {
+        reports.countKinds(report)
+        if let key = report.key {
+            switch report.event {
+            case .flowClosed: recordClose(report, of: key, now: began)
+            case .statistics: recordStatistics(report, of: key, now: began)
+            case .newFlow, .dataDecision, .other: break
+            }
         } else {
-            reports.closedWithoutBytes &+= 1
+            reports.withoutFlow &+= 1
         }
-        reports.bytesIn &+= report.bytesIn
-        reports.bytesOut &+= report.bytesOut
+        let now = uptimeNanoseconds()
+        reportNs.record(now >= began ? now - began : 0)
+    }
+
+    private mutating func recordClose(_ report: ReportFacts, of key: FlowKey, now: UInt64) {
         let held = table.remove(key)
+        reports.countClose(report, held: held)
         if held?.port == .lab || (held == nil && labRows.used > 0) {
-            _ = labRows.close(key, bytesIn: report.bytesIn, bytesOut: report.bytesOut)
+            _ = labRows.close(key, bytesIn: report.bytesIn, bytesOut: report.bytesOut, now: now)
         }
         guard let entry = held else {
-            reports.closedUnmatched &+= 1
             return
         }
         tableRemoved &+= 1
-        reports.closedMatched &+= 1
-        reports.bytesInByPort.add(entry.port, report.bytesIn)
-        reports.bytesOutByPort.add(entry.port, report.bytesOut)
+        if !report.hasCounts {
+            closedWithoutBytesAgeNs.record(now >= entry.startNs ? now - entry.startNs : 0)
+        }
+    }
+
+    /// The flow stays in the table: a statistics report is of a flow that is still open.
+    private mutating func recordStatistics(_ report: ReportFacts, of key: FlowKey, now: UInt64) {
+        let held = table.noteStatistics(key, counted: report.hasCounts)
+        reports.countStatistics(report, held: held)
+        if held?.port == .lab || (held == nil && labRows.used > 0) {
+            _ = labRows.noteStatistics(key, bytesIn: report.bytesIn, bytesOut: report.bytesOut, now: now)
+        }
     }
 
     /// Sets every count and histogram back to zero, and empties the batch of flows waiting for the identifier, the
     /// queue of processes waiting for the reader and the lab's rows, so that none of them is counted in the next
     /// scenario. The flows the table holds stay, so their closes still match, and so do the flow-time cache and each
-    /// flow's first-chunk mark.
+    /// flow's start and marks.
     mutating func resetCounters() {
         flows = FlowCounters()
         reports = ReportCounters()
@@ -293,6 +282,8 @@ struct FilterState: Sendable {
         firstChunks = FirstChunkTotals()
         dnsInbound = DNSInboundTotals()
         labRows.empty()
+        reportNs = Log2Histogram()
+        closedWithoutBytesAgeNs = Log2Histogram()
         batch.empty()
         counterResets &+= 1
     }
@@ -311,7 +302,7 @@ struct FilterState: Sendable {
     }
 }
 
-/// The counts by kind of a new flow and of a report, outside the type's body so that it stays within the lint's length.
+/// The counts by kind of a new flow, outside the type's body so that it stays within the lint's length.
 private extension FilterState {
     mutating func countKinds(_ flow: NewFlow) {
         flows.flows &+= 1
@@ -354,21 +345,6 @@ private extension FilterState {
             } else if app.pidVersion != process.pidVersion {
                 flows.samePidOtherVersion &+= 1
             }
-        }
-    }
-
-    mutating func countKinds(_ report: ReportFacts) {
-        switch report.event {
-        case .newFlow: reports.newFlow &+= 1
-        case .dataDecision: reports.dataDecision &+= 1
-        case .flowClosed: reports.flowClosed &+= 1
-        case .statistics: reports.statistics &+= 1
-        case .other: reports.otherEvent &+= 1
-        }
-        switch report.action {
-        case .allow: reports.actionAllow &+= 1
-        case .filterData: reports.actionFilterData &+= 1
-        case .other: reports.actionOther &+= 1
         }
     }
 }

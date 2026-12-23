@@ -38,14 +38,14 @@ struct DataModeCountsTests {
         let recorder = DataCallbackHarness()
         let key = FlowKey(high: 1, low: 1)
         let plan = WatchRule.verdict(for: Self.tlsFlow(key), in: Self.first)
-        #expect(plan == .watchData(.firstOutboundChunk(.kib16)))
+        #expect(plan == .watchData(.firstOutboundChunk(.kib16), reporting: .never))
         recorder.recordNewFlow(Self.tlsFlow(key), watched: .firstOutboundChunk(.kib16))
         let step = recorder.record(.outbound, key: key, chunk: Self.hello, mode: Self.first)
-        #expect(step == .allowRest)
+        #expect(step == .allowRest(reporting: .never))
         #expect(recorder.reads == 1)
         // A second outbound chunk, if the system shows one, is not the first: not read, not counted, let go.
         let again = recorder.record(.outbound, key: key, chunk: Self.hello, mode: Self.first)
-        #expect(again == .allowRest)
+        #expect(again == .allowRest(reporting: .never))
         #expect(recorder.reads == 1)
         let state = recorder.state
         let safari = state.firstChunks.counts(.safari)
@@ -72,7 +72,7 @@ struct DataModeCountsTests {
                     var flow = Samples.flow(key: FlowKey(high: 7, low: 7), transport: transport, port: port)
                     flow.identity = FlowIdentity(app: .cached(PathClass(bucket: .other)))
                     var plan: PeekPlan?
-                    if case let .watchData(watched) = WatchRule.verdict(for: flow, in: mode) {
+                    if case let .watchData(watched, _) = WatchRule.verdict(for: flow, in: mode) {
                         plan = watched
                     }
                     recorder.recordNewFlow(flow, watched: plan)
@@ -81,7 +81,7 @@ struct DataModeCountsTests {
                     let lab = port == .lab && transport == .tcp
                     let https = port == .https && transport == .tcp && scope == .allFlows
                     let named = "\(scope) \(port) \(transport)"
-                    #expect(step == .allowRest && again == .allowRest, "\(named)")
+                    #expect(step == .allowRest(reporting: .never) && again == .allowRest(reporting: .never), "\(named)")
                     #expect(recorder.reads == (lab || https ? 1 : 0), "\(named)")
                     let counts = recorder.state.firstChunks.counts(.other)
                     #expect(counts.flowsWatched == (lab || https ? 1 : 0), "\(named)")
@@ -102,7 +102,9 @@ struct DataModeCountsTests {
                 recorder.recordNewFlow(Self.tlsFlow(key), watched: .firstOutboundChunk(.kib16))
                 let inForce = ModeInForce(mode: mode, scope: scope)
                 let step = recorder.record(.outbound, key: key, chunk: Self.hello, mode: inForce)
-                #expect(step == .allowRest, "\(mode) \(scope)")
+                // The rate the answer carries is the one of the mode in force then, and none outside its scope.
+                let rate = scope.admits(.https) ? StatisticsModesTests.asked(by: mode).withTheRest : .never
+                #expect(step == .allowRest(reporting: rate), "\(mode) \(scope)")
                 #expect(recorder.reads == 1, "\(mode) \(scope)")
             }
         }
@@ -147,12 +149,12 @@ struct DataModeCountsTests {
         // The plan watches no inbound data, but were a chunk shown, before the first outbound chunk or after it, it is
         // not read and the rest is let go.
         let back = recorder.record(.inbound, key: key, chunk: Self.hello, mode: mode)
-        #expect(back == .allowRest)
+        #expect(back == .allowRest(reporting: .never))
         #expect(recorder.reads == 0)
         _ = recorder.record(.outbound, key: key, chunk: Self.hello, mode: mode)
         #expect(recorder.reads == 1)
         let later = recorder.record(.inbound, key: key, chunk: Self.hello, mode: mode)
-        #expect(later == .allowRest)
+        #expect(later == .allowRest(reporting: .never))
         #expect(recorder.reads == 1)
         // The table's mark is taken: the flow's entry is kept for its close, without the mark.
         #expect(recorder.state.tableStats.entries == 1)

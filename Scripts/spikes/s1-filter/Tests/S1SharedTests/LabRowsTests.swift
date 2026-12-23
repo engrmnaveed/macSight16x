@@ -98,13 +98,44 @@ struct LabRowsTests {
     @Test func `a second close of the same flow finds its row again, and a row is found by its key alone`() {
         var rows = LabRows()
         let flow = Self.labFlow(1)
-        rows.add(flow)
-        rows.add(Self.labFlow(2))
-        let first = rows.close(flow.key, bytesIn: 1, bytesOut: 2)
-        let second = rows.close(flow.key, bytesIn: 3, bytesOut: 4)
-        let unknown = rows.close(FlowKey(high: 9, low: 9), bytesIn: 1, bytesOut: 1)
+        rows.add(flow, began: 10)
+        rows.add(Self.labFlow(2), began: 10)
+        let first = rows.close(flow.key, bytesIn: 1, bytesOut: 2, now: 20)
+        let second = rows.close(flow.key, bytesIn: 3, bytesOut: 4, now: 30)
+        let unknown = rows.close(FlowKey(high: 9, low: 9), bytesIn: 1, bytesOut: 1, now: 40)
         #expect(first && second && !unknown)
         #expect(rows.report[0].bytesOut == 4)
+        #expect(rows.report[0].closeNs == 20)
         #expect(rows.report[1].closed == false)
+    }
+
+    /// Two rows of one key (the lab's port asked for again by the same flow, which the system does not do): a report
+    /// goes to the one still open, and to the first when none is.
+    @Test func `of two rows with one key, a report goes to the one that is still open`() {
+        var rows = LabRows()
+        let flow = Self.labFlow(1)
+        rows.add(flow, began: 10)
+        _ = rows.close(flow.key, bytesIn: 1, bytesOut: 1, now: 20)
+        rows.add(flow, began: 100)
+        let open = rows.noteStatistics(flow.key, bytesIn: 5, bytesOut: 6, now: 130)
+        _ = rows.close(flow.key, bytesIn: 2, bytesOut: 2, now: 140)
+        let closed = rows.noteStatistics(flow.key, bytesIn: 7, bytesOut: 8, now: 150)
+        let unknown = rows.noteStatistics(FlowKey(high: 9, low: 9), bytesIn: 1, bytesOut: 1, now: 150)
+        #expect(open && closed && !unknown)
+        #expect(rows.report.map(\.statistics) == [1, 1])
+        #expect(rows.report.map(\.statisticsBytesIn) == [7, 5])
+        #expect(rows.report.map(\.firstStatisticsNs) == [140, 30])
+        #expect(rows.report.map(\.statisticsAfterClose) == [1, 0])
+        #expect(rows.report.map(\.closeNs) == [10, 40])
+    }
+
+    @Test func `a time before the flow's start, which the clock does not give, counts as none`() {
+        var rows = LabRows()
+        let flow = Self.labFlow(1)
+        rows.add(flow, began: 100)
+        _ = rows.noteStatistics(flow.key, bytesIn: 1, bytesOut: 1, now: 90)
+        _ = rows.close(flow.key, bytesIn: 1, bytesOut: 1, now: 80)
+        #expect(rows.report[0].lastStatisticsNs == 0)
+        #expect(rows.report[0].closeNs == 0)
     }
 }

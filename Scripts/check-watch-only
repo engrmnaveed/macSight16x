@@ -83,7 +83,10 @@ own memory.
             resumeFlow, update (Swift's name for updateFlow:usingVerdict:forDirection:), the packet provider and its
             handler, filterPackets, the encrypted-DNS setting, the other Network Extension providers, and the names
             that ask for a flow's data, five of which only the one data helper may name (Filter/DataVerdicts.swift,
-            by its exception of those names: NAME_EXCEPTIONS)
+            by its exception of those names: NAME_EXCEPTIONS); and statisticsReportFrequency, which asks the system to
+            report a flow while it is open, with whatever is assigned to it, and its setter: only the same helper may
+            set it, in four exact spellings (`statisticsReportFrequency = .none`, `.low`, `.medium` or `.high`, with
+            nothing after the value), and it may not name the property in any other way
   dynamic   the names of some ways to reach one of those without naming it: a selector, class or key from a string
             (NSExpression and some key-value coding names among them), perform, the Objective-C runtime, loading code,
             unarchiving, unsafe casts and loads; the label `rawValue` followed by spaces and a colon anywhere but in a
@@ -169,12 +172,14 @@ files in deeper folders included. README.md, prove-guard and test-build are neit
 Exceptions let a pinned file break a rule it must break to do its work. Of a whole rule (EXCEPTIONS): the flow key, the
 audit token and the sandbox probe write into memory the spike owns (writes) and read it (reads), and the filter's state,
 Filter/FilterCore.swift, logs (logs). Of single names (NAME_EXCEPTIONS): the one data helper, Filter/DataVerdicts.swift,
-may name passBytes, peekBytes, filterDataVerdict, peekInboundBytes and peekOutboundBytes (verdict) and spell
+may name passBytes, peekBytes, filterDataVerdict, peekInboundBytes and peekOutboundBytes (verdict), set how often the
+system reports an open flow in four exact spellings, each with a fixed value (verdict), and spell
 `NEFilterDataVerdict(passBytes:` (dynamic); every other name of those two rules, a stopping verdict among them, is
 refused in it as anywhere. An exception holds only for a pinned file, so only a reviewed change can use it, and the
 self-test takes each rule and each name away and expects a finding of it; and, with the helper's pin updated to match
 its edited bytes, writes every other name of the two rules into it, one at a time, and expects that name's rule to
-refuse it (helper_problems), and each name the exception lists not to.
+refuse it (helper_problems), each name the exception lists and expects no finding, and each of the four assignments
+changed a little (near_misses) and expects the rule to refuse it.
 
 Before anything is scanned, the check tests itself (self_test): Python must run in isolated mode, with neither the
 check's folder nor the folder it is run from on the module search path (isolation_problems); the comparison of the
@@ -338,10 +343,12 @@ AUDITED = {
         "own lines",
     ),
     DATA_VERDICTS: (
-        "265ebdad4f72a5eca220c87ef7e5f02af73c3b2c46aa4883ede16204e1db5c5c",
-        "the one helper that builds a verdict about a flow's data (ruling K3; its exception: five names and one "
-        "spelling): a new flow's data verdict from a plan, a chunk passed whole (every byte shown, given as a count, "
-        "never the bytes) with a fixed peek of at most 1 MiB, and the rest of a flow allowed; nothing else",
+        "612bfb2019d9d614eceab99664507c875c301c47f274bd4a43b1ecd794a23058",
+        "the one helper that builds a verdict about a flow's data (ruling K3; its exception: five names, four "
+        "assignments and one spelling): a new flow's data verdict from a plan, a chunk passed whole (every byte shown, "
+        "given as a count, never the bytes) with a fixed peek of at most 1 MiB, and the rest of a flow allowed; and "
+        "the one place that sets, on every verdict, how often the system reports the flow while it is open: not at "
+        "all, or at one of the system's three rates; nothing else",
     ),
     "Filter/ControlListener.swift": (
         "7102bbc7e38f53b0dc98c6a61ede7c7b6213a2012e9af939cffcc5f4b36b3f77",
@@ -350,18 +357,20 @@ AUDITED = {
         "protocol's version only",
     ),
     FILTER_CORE: (
-        "8285338b9388cacf0228d8254933fac3239393a285a10e242f3c7fe12c117ff1",
+        "3889dead8369ba9acb27ddda37a359390036bb8e7fedc4aa42ae353475ae9024",
         "the filter's state behind its five locks, the data mode in memory only and ended at a start and a stop, the "
-        "work off the hot path (the reader's timer, the pass once a second, snapshots), and what the start learned; "
+        "work off the hot path (the reader's timer, the pass once a second, snapshots, which hold the filter's own "
+        "process number and no other), and what the start learned; "
         "gives the data callbacks' body its two locks and the filter's own first-chunk reader; logs numbers and fixed "
         "text off the hot path (its exception: logs)",
     ),
     "Filter/FilterDataProvider.swift": (
-        "6d668967b7860d00aa55b603150b6252f9c53f1b253ca15977b5d1e1e14234c5",
+        "a2a4ae14e2e8945edc98d917a405471f12e841261526f53bd06b859e1b0c3583",
         "the provider: applies the rules at start and again at the host's request, lets every new flow go with a "
-        "report at its close (allowed, or in a data mode watched through the one helper), and has the data callbacks "
-        "count each chunk by its length and answer through the helper alone; it hands the chunk to the callbacks' "
-        "body (Shared/DataCallbacks.swift) and reads no byte of it itself",
+        "report at its close, and in a statistics mode while it is open (allowed, or in a data mode watched through "
+        "the one helper), counts the system's reports, and has the data callbacks count each chunk by its length and "
+        "answer through the helper alone; it hands the chunk to the callbacks' body (Shared/DataCallbacks.swift) and "
+        "reads no byte of it itself",
     ),
     "Filter/FilterRules.swift": (
         "903bac63405c42d3d0f42c22a89564ab25bc613c23d48a9155a4b6747d6709ae",
@@ -397,7 +406,7 @@ AUDITED = {
         "version it accepts, and the snapshot's size limit",
     ),
     "Shared/Counters.swift": (
-        "0f1a7b6ddf9a85e2ff37c885220dbc3fd22948528506eacf16bb1d9c02ac9cad",
+        "d56d88f8fd074e3ed1d483a4d8bf10bd6280f95643ed3079d4c6c102ac579909",
         "the filter's counts, each a fixed field that wraps rather than traps",
     ),
     "Shared/DNSCounts.swift": (
@@ -412,15 +421,16 @@ AUDITED = {
         "first-bytes mode; the reader is the first-bytes reading, or a test's own",
     ),
     "Shared/FilterSnapshot.swift": (
-        "27fb141a4ba2423ebd6ea9684360e482978bcdbadf2f7249597398f32d37f11d",
+        "6e22dd39621579b59fd441fd0ec2bc99368d51b243567324f6925304ded15de2",
         "the report the filter hands the host: numbers and fixed cases copied from its state, the hot path's through a "
-        "copy of fixed fields made under its lock, with no allocation, and turned into arrays after; and the chrome "
-        "bucket's program names, within their limits",
+        "copy of fixed fields made under its lock, with no allocation, and turned into arrays after; the filter's own "
+        "process number; and the chrome bucket's program names, within their limits",
     ),
     "Shared/FilterState.swift": (
-        "16d17804aad787dd668868b58faab477c0fddac497cefb13abe4c17dc9329003",
+        "58ac23f67af68205394636593d0c1c77cc6fdca7672c5aa6565cc613c6b00a1e",
         "the state behind the lock the hot path takes: the counts, the flow table, the flow-time cache and queue, the "
-        "data callbacks' counts by length, port class and bucket, the first-bytes, DNS and lab-row counts, and the one "
+        "data callbacks' counts by length, port class and bucket, the first-bytes, DNS and lab-row counts, the counts "
+        "and times of the system's reports, and the one "
         "call that reads a chunk's first bytes, for a flow's first outbound chunk in the first-bytes mode, once; it is "
         "given a chunk's length and never the chunk",
     ),
@@ -435,14 +445,15 @@ AUDITED = {
         "the fixed batch of small flow records the hot path hands the background identifier",
     ),
     FLOW_FACTS: (
-        "7405d30cf19f50b182ec5465cede23a0988f326209a77bc8393f35fe6cd4338e",
+        "c83b5ee743c79047d15ca063929b55516a8b5b7fc7d2653d4b8d30e31c04ae45",
         "the facts taken from a new flow, as numbers and fixed cases, and the flow key made from its identifier's 16 "
         "bytes, copied into two numbers (its exceptions: writes and reads)",
     ),
     "Shared/FlowTable.swift": (
-        "401ab7b0e1096f81b788bcd98962e1f35b5ad2ffefb5e75334c357080b43d293",
-        "the fixed table of open flows, so that a close report and a data callback find their flow, and the mark of a "
-        "flow whose first outbound chunk is to be counted, taken once",
+        "dec46aedf46be493086b024dcd8f8fbd5d50fccd4062e60be0e38e9088a06c2a",
+        "the fixed table of open flows, so that a report and a data callback find their flow: its start, the mark of a "
+        "flow whose first outbound chunk is to be counted, taken once, and the marks of one the system was asked to "
+        "report while open and of one so reported with counts",
     ),
     "Shared/FlowTimeIdentifier.swift": (
         "988c567dc917939365ac11b9d5d632e2e23e50c0a1b6fc0f253719f87ff41e6d",
@@ -458,8 +469,9 @@ AUDITED = {
         "chrome bucket's programs among them",
     ),
     "Shared/LabRows.swift": (
-        "06659b94e34657c090a4c5ee2fdff88117318ee76c1bdeba24f2a0854acacc09",
-        "the lab port's flows, one row each in a fixed table of 32 held inline, with what their close reports gave",
+        "009f17695ebd6139b790a35da1c22466cc59a2da6ff87cfb862afb528fa0a9c9",
+        "the lab port's flows, one row each in a fixed table of 32 held inline, with what their close reports and their "
+        "statistics reports gave, and when",
     ),
     "Shared/Identifier.swift": (
         "619e5803fdc8acb99abc811c8f928d8e32bb588e8f7c809ae104ebbb5a019711",
@@ -471,11 +483,11 @@ AUDITED = {
         "a fixed histogram of durations, by powers of two",
     ),
     "Shared/ModeState.swift": (
-        "cd06616ad24386fc31564159710059acc792a7a186cbdf97b3241bcebbf60801",
+        "787307c0ba4a1ca554ecac3fa128025258afd0cdd98583c9e2a98d76f1fbd2b6",
         "the data modes and their scope, set by fixed names, each in force for ten minutes on the continuous clock "
-        "and never outside them, in memory only; what a new flow and a chunk of data are asked for in each; the "
-        "first-bytes mode takes TCP flows to port 443 and to the lab's port alone, and their first outbound chunk "
-        "alone",
+        "and never outside them, in memory only; what a new flow and a chunk of data are asked for in each, and how "
+        "often a flow is to be reported while it is open; the three modes that read first bytes take TCP flows to port "
+        "443 and to the lab's port alone, and their first outbound chunk alone",
     ),
     "Shared/NewFlowCalls.swift": (
         "cdb09e31cbf68008f44788dc497ff3f04e0f5b7407e7a4fee0be66dcdd7d99ea",
@@ -522,8 +534,12 @@ AUDITED = {
         "6fc36989ff2b015ad474b0ccc0d3da26ccc737e1062c7e90dfb66d56668d4ae1",
         "the background reader, the one place the filter reads a process, off the hot path, into the one path buffer",
     ),
+    "Shared/ReportFacts.swift": (
+        "5150bc4406044bd2e926f152dc0a312294345a47feae4b5250baa8265f7065dd",
+        "a report from the system as numbers and cases, and how a close and a statistics report are counted",
+    ),
     "Shared/ReportSchema.swift": (
-        "6d1bbc6e7def4c8911e2c63eab8d09993caa1d635c7e1628e34349099592155b",
+        "d145640101ced2b887ec51a779a72914be533f664d3addef083d6d33eadb9fb7",
         "what a report is made of: numbers and Booleans, never text but the chrome bucket's program names, in their "
         "one place and within their limits",
     ),
@@ -537,9 +553,10 @@ AUDITED = {
         "the class of a process's short name, from fixed text",
     ),
     "Shared/WatchVerdict.swift": (
-        "120ef4f622753492697c3a679c2de3de2890e741e6cef25f458a37c8be9c9dad",
+        "f8da26dbe3c5be38d8e00b5e3e4a2d0a92fb7602920983e331ca1b9ae552dcfa",
         "the compile-time guard, the two verdicts there are (allow, and allow with the data watched in a data mode), "
-        "and the answer to a chunk of data: every byte shown passed with a fixed peek, or the rest of the flow allowed",
+        "and the answer to a chunk of data: every byte shown passed with a fixed peek, or the rest of the flow "
+        "allowed; each with how often the flow is to be reported while it is open, as a pure value",
     ),
 }
 
@@ -564,10 +581,14 @@ EXCEPTIONS = {
 NAME_EXCEPTIONS = {
     # The one data helper (ruling K3): it names the data verdicts it builds (rule verdict), and builds the one that
     # passes a chunk with its initializer (rule dynamic, the spelling `NEFilterDataVerdict(passBytes:` with no space in
-    # it, so that the initializer with no arguments, with `coder:` or with anything else first is refused). Every other
-    # name of the two rules, a stopping verdict among them, is refused in it as anywhere.
+    # it, so that the initializer with no arguments, with `coder:` or with anything else first is refused). It is also
+    # the one file that says how often the system reports an open flow (rule verdict), in four exact spellings, each a
+    # fixed value, so that a rate held in a variable or made in any other way is refused. Every other name of the two
+    # rules, a stopping verdict among them, is refused in it as anywhere.
     DATA_VERDICTS: {
-        "verdict": {"passBytes", "peekBytes", "filterDataVerdict", "peekInboundBytes", "peekOutboundBytes"},
+        "verdict": {"passBytes", "peekBytes", "filterDataVerdict", "peekInboundBytes", "peekOutboundBytes",
+                    "statisticsReportFrequency = .none", "statisticsReportFrequency = .low",
+                    "statisticsReportFrequency = .medium", "statisticsReportFrequency = .high"},
         "dynamic": {"NEFilterDataVerdict(passBytes:"},
     },
 }
@@ -609,6 +630,15 @@ VERDICT = [
     ("peekBytes", "peekBytes"),
     ("peekInboundBytes", "peekInboundBytes"),
     ("peekOutboundBytes", "peekOutboundBytes"),
+    # Asking the system to report a flow while it is open. The property is refused together with what is assigned to it:
+    # the rest of its line, and every line after it that starts with neither a word nor a closing brace, as a line that
+    # goes on with the same expression does (but one that starts with a cast). So the one data helper's exception
+    # (NAME_EXCEPTIONS) holds for the four whole texts it lists, and not for another value, another spacing, or a
+    # comment or a second statement after the value. The property with nothing assigned to it, and its Objective-C
+    # setter, are refused there too.
+    (r"statisticsReportFrequency\s*=[^\n]*(?:\n\s*[^\s\w}][^\n]*)*", "statisticsReportFrequency = rate"),
+    ("statisticsReportFrequency", "statisticsReportFrequency"),
+    ("setStatisticsReportFrequency", "setStatisticsReportFrequency"),
 ]
 DYNAMIC = [
     # A new name for a type hides it from every list here; the spike needs no alias.
@@ -967,11 +997,11 @@ SETTING = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)((?:\[[^\]]*\])*)[ \t]*=")
 
 # The SHA-256 of the rules' lists and of the layout (lists_digest): changed only in a change that an independent review
 # has read, so that a name taken out of a list together with its fixture line is noticed.
-LISTS_SHA256 = "056b211705b835b1af261c4f5b4ad58d8f4b185964b657085f0fc6b7f086be4d"
+LISTS_SHA256 = "e99d3459ab801e4016383575c699a4d7303ad049a367d36d3930359fcce59775"
 
 MESSAGES = {
-    "verdict": "names a verdict, action or provider that can stop or hold a flow, or asks for its data; the filter "
-    "may only allow",
+    "verdict": "names a verdict, action or provider that can stop or hold a flow, or asks for its data or for reports "
+    "of it while it is open; the filter may only allow",
     "dynamic": "names a way to reach code by a name made at run time, swap or load code, or build a value from its raw "
     "number; the filter may not",
     "hold": "names a way to hang or end the filter (exit, a crash on purpose, sleeping, a semaphore); the filter may "
@@ -1617,7 +1647,9 @@ def check_folders(root, folders, signing=None, audited=None):
     lines = []
     for path, line, rule, what in findings:
         place = os.path.relpath(path, root) + ("" if line == 0 else ":{}".format(line))
-        lines.append("{}: {}: {}{}".format(place, rule, MESSAGES[rule], " [{}]".format(what) if what else ""))
+        # One line each, also where a refused spelling runs over more than one line of its file.
+        lines.append("{}: {}: {}{}".format(place, rule, MESSAGES[rule],
+                                           " [{}]".format(" ".join(what.split("\n"))) if what else ""))
     if findings:
         return 1, lines
     return 0, ["Watch-only: {} checked: every pinned file is as pinned, and no tripwire fired.".format(
@@ -2630,11 +2662,24 @@ def pins_hold_bytes(base):
             for relative in changed if (relative, pin_rule(relative)) not in found]
 
 
+def near_misses(name):
+    """An excepted assignment (`property = .value`) changed a little in each way the exception must not reach: another
+    spacing, a value of a longer name, an optional chain, a comparison, something after the value on its line, and an
+    expression that goes on on the next line, or after an empty one. Nothing for an exception that is no assignment."""
+    if " = " not in name:
+        return []
+    left, right = name.split(" = ")
+    return [left + "=" + right, left + "  = " + right, left + " =  " + right, left + " =\n    " + right,
+            left + "\n    = " + right, name + "er", name + "?", left + " == " + right, name + " ", name + "; more",
+            name + " // more", name + "\n    .other", name + "\n\n    ?? other"]
+
+
 def helper_problems(base):
     """Problems, as lines, if a name exception (NAME_EXCEPTIONS) reaches past the names it lists. In a copy of the clean
-    spike, each refused name and spelling of the rules a file's exception names (every example of the rule's lists) is
-    written into that file in a comment, the copy is pinned as it then is, so that no pin can refuse anything, and the
-    file must be refused by the rule; each name the exception lists, written the same way, must not be refused."""
+    spike, each refused name and spelling of the rules a file's exception names (every example of the rule's lists), and
+    each near miss of an assignment it lists (near_misses), is written into that file in a comment, the copy is pinned
+    as it then is, so that no pin can refuse anything, and the file must be refused by the rule; each name the exception
+    lists, written the same way, must not be refused."""
     problems = []
     examples = [(rule, example) for rule, names in NAMES.items() for _, example in names]
     examples += [(rule, example) for rule, _, example in SHAPES]
@@ -2646,6 +2691,8 @@ def helper_problems(base):
             tries = [(rule, example, False) for rule, example in examples
                      if rule in by_rule and example not in by_rule[rule]]
             tries += [(rule, name, True) for rule, names in sorted(by_rule.items()) for name in sorted(names)]
+            tries += [(rule, miss, False) for rule, names in sorted(by_rule.items()) for name in sorted(names)
+                      for miss in near_misses(name)]
             for rule, text, excepted in tries:
                 with open(os.path.join(copy, path), "wb") as handle:
                     handle.write(original + ("// " + text + "\n").encode("utf-8"))

@@ -30,6 +30,9 @@ enum Samples {
         snapshot.pathReadNs = histogram.record
         snapshot.flowToReadNs = histogram.record
         snapshot.dataCallbackNs = histogram.record
+        snapshot.reportNs = histogram.record
+        snapshot.closedWithoutBytesAgeNs = histogram.record
+        snapshot.extensionPID = 321
         snapshot.dataMode = .outbound256KiB
         snapshot.dataScope = .allFlows
         snapshot.sandbox = [SandboxProbeResult(location: .appGroup)]
@@ -88,6 +91,11 @@ extension FilterState {
         recordData(callback, key: key, shown: shown, mode: mode, began: began) {
             FirstChunk.of(Data(count: shown))
         }
+    }
+
+    /// Counts a report as the filter does, begun now: a test of times gives the moment itself.
+    mutating func recordReport(_ report: ReportFacts) {
+        recordReport(report, began: uptimeNanoseconds())
     }
 }
 

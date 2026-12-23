@@ -24,6 +24,35 @@ struct FlowTableTests {
         #expect(table.longestProbe <= table.probeLimit)
     }
 
+    @Test func `the filter's table takes 2 MiB, made at once, with each flow's start and marks in its slot`() {
+        #expect(FlowTable().bytes == 2 << 20)
+        #expect(FlowTable(bits: 8).bytes == 256 * 32)
+    }
+
+    @Test func `a statistics report marks a flow it gave counts of, once and for good, and changes nothing else`() {
+        var table = FlowTable(bits: 4)
+        let key = FlowKey(high: 1, low: 2)
+        let entry = FlowTable.Entry(startNs: 77, port: .lab, transport: .tcp, bucket: .curl, firstChunk: true)
+        let inserted = table.insert(key, entry)
+        #expect(inserted == .inserted)
+        let first = table.noteStatistics(key, counted: false)
+        #expect(first == entry)
+        #expect(table.entry(for: key) == entry)
+        var counted = entry
+        counted.counted = true
+        let second = table.noteStatistics(key, counted: true)
+        let third = table.noteStatistics(key, counted: false)
+        #expect(second == counted && third == counted)
+        table.markAsked(key)
+        counted.asked = true
+        #expect(table.entry(for: key) == counted)
+        let unknown = FlowKey(high: 3, low: 4)
+        table.markAsked(unknown)
+        let missing = table.noteStatistics(unknown, counted: true)
+        #expect(missing == nil)
+        #expect(table.held == 1)
+    }
+
     @Test func `a key is made from the sixteen bytes of a flow identifier, as they lie in memory`() {
         let identifier: uuid_t = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
         let key = FlowKey(uuid: identifier)
@@ -59,8 +88,15 @@ struct FlowTableTests {
         var mismatches: [String] = []
         for step in 0 ..< 40000 where mismatches.count < 5 {
             let key = pool[Int(generator.next() % UInt64(pool.count))]
-            let entry = FlowTable.Entry(port: step.isMultiple(of: 2) ? .https : .dns, transport: .tcp)
-            let mismatch = generator.next() % 3 == 0 ? model.remove(key) : model.insert(key, entry)
+            let entry = FlowTable.Entry(
+                startNs: UInt64(step), port: step.isMultiple(of: 2) ? .https : .dns, transport: .tcp,
+                asked: step.isMultiple(of: 3)
+            )
+            let mismatch = switch generator.next() % 6 {
+            case 0, 1: model.remove(key)
+            case 2: model.mark(key, step)
+            default: model.insert(key, entry)
+            }
             if let mismatch {
                 mismatches.append("\(mismatch) at step \(step)")
             }
@@ -114,6 +150,27 @@ private struct TableAgainstSet {
         case .full:
             return held ? "called a held key full" : agreeOnSize()
         }
+    }
+
+    /// Marks a flow in one of the three ways a mark is made, which must change nothing of a flow the table does not
+    /// hold.
+    mutating func mark(_ key: FlowKey, _ step: Int) -> String? {
+        let before = reference[key]
+        switch step % 3 {
+        case 0:
+            table.markAsked(key)
+            reference[key]?.asked = true
+        case 1:
+            reference[key]?.counted = true
+            guard table.noteStatistics(key, counted: true) == reference[key] else {
+                return "statistics with counts"
+            }
+        default:
+            guard table.noteStatistics(key, counted: false) == before else {
+                return "statistics without counts"
+            }
+        }
+        return table.entry(for: key) == reference[key] ? agreeOnSize() : "marks"
     }
 
     private func agreeOnSize() -> String? {

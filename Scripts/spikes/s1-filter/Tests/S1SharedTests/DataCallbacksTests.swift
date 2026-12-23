@@ -46,7 +46,7 @@ struct DataCallbacksTests {
         callbacks.recordNewFlow(DataModeCountsTests.tlsFlow(Self.key), watched: .firstOutboundChunk(.kib16))
         let bytes = Self.bytes(count)
         let step = callbacks.record(.outbound, key: Self.key, chunk: Data(bytes), mode: DataModeCountsTests.first)
-        #expect(step == .allowRest)
+        #expect(step == .allowRest(reporting: .never))
         let heads = callbacks.reader.heads
         #expect(heads.count == 1)
         #expect(heads.first?.length == count)
@@ -63,7 +63,7 @@ struct DataCallbacksTests {
         // Four bytes that are no handshake: the filter's own reader would say so.
         let chunk = Data([1, 2, 3, 4])
         let step = callbacks.record(.outbound, key: Self.key, chunk: chunk, mode: DataModeCountsTests.first)
-        #expect(step == .allowRest)
+        #expect(step == .allowRest(reporting: .never))
         let counts = callbacks.state.firstChunks.counts(.safari)
         #expect(counts.firstChunks == 1)
         #expect(counts.handshakes == 1)
@@ -97,7 +97,7 @@ struct DataCallbacksTests {
                     #expect(step == wanted, "\(mode) \(scope) \(callback)")
                     #expect(callbacks.modeNow() == (mode == .off ? .off : inForce), "\(mode) \(scope)")
                     let after = callbacks.record(callback, key: Self.key, chunk: chunk, mode: nil)
-                    #expect(after == .allowRest, "\(mode) \(scope) \(callback)")
+                    #expect(after == .allowRest(reporting: .never), "\(mode) \(scope) \(callback)")
                     #expect(callbacks.modeNow() == .off)
                     #expect(callbacks.reads == 0, "\(mode) \(scope) \(callback)")
                 }
@@ -110,7 +110,7 @@ struct DataCallbacksTests {
         callbacks.recordNewFlow(DataModeCountsTests.tlsFlow(Self.key), watched: .firstOutboundChunk(.kib16))
         for callback in [DataCallback.outboundComplete, .inboundComplete] {
             let step = callbacks.record(callback, key: Self.key, chunk: Data(), mode: DataModeCountsTests.first)
-            #expect(step == .allowRest)
+            #expect(step == .allowRest(reporting: .never))
         }
         #expect(callbacks.reads == 0)
         let state = callbacks.state

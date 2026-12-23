@@ -27,10 +27,14 @@ protocol ReportEnum: Codable, Sendable, Equatable, CaseIterable, RawRepresentabl
 ///
 /// 4: the first-bytes mode's counts by bucket, the inbound chunks and bytes of the flows to port 53 and 853 by bucket,
 /// each bucket's UDP flows by port, the lab port's flows one row each, the `chrome` bucket's programs by name, and the
-/// host's events for its second snapshot and for a request with no reply. A host and a filter of different versions
-/// cannot read each other's reports: build and install them together.
+/// host's events for its second snapshot and for a request with no reply.
+///
+/// 5: the statistics modes: the statistics reports with and without counts, unheld and unasked, the closes without
+/// counts by what such reports had given before, their ages, the time a report takes, the lab port's rows with their
+/// statistics reports and the time of their close, and the filter's own process number. A host and a filter of
+/// different versions cannot read each other's reports: build and install them together.
 enum ReportFormat {
-    static let version = 4
+    static let version = 5
 }
 
 /// One moment, on three clocks.

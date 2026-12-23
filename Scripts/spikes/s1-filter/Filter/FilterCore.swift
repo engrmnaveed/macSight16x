@@ -63,14 +63,18 @@ final class FilterCore: Sendable {
         FlowTimeIdentification.identify(flow, began: began, state: state)
     }
 
-    /// Counts a new flow, with the plan its data is watched with or `nil`. Called from `handleNewFlow`: one lock, held
-    /// for a few hundred instructions at most.
-    func recordNewFlow(_ flow: NewFlow, inFlight: Int, began: UInt64, watched: PeekPlan?) {
-        state.withLock { $0.recordNewFlow(flow, inFlight: inFlight, began: began, watched: watched) }
+    /// Counts a new flow, with the plan its data is watched with or `nil`, and how often its verdict asks for reports
+    /// of it. Called from `handleNewFlow`: one lock, held for a few hundred instructions at most.
+    func recordNewFlow(_ flow: NewFlow, inFlight: Int, began: UInt64, watched: PeekPlan?, reporting rate: ReportRate) {
+        state.withLock {
+            $0.recordNewFlow(flow, inFlight: inFlight, began: began, watched: watched, reporting: rate)
+        }
     }
 
-    func recordReport(_ report: ReportFacts) {
-        state.withLock { $0.recordReport(report) }
+    /// Counts a report from the system; its callback began at `began`. Called from `handle(_ report:)`, at a flow's
+    /// close and, for the flows a statistics mode asked about, while they are open: one lock.
+    func recordReport(_ report: ReportFacts, began: UInt64) {
+        state.withLock { $0.recordReport(report, began: began) }
     }
 
     /// The data mode in force now (`DataCallbacks.modeNow`). Called from `handleNewFlow`: the continuous clock, then
@@ -180,6 +184,7 @@ final class FilterCore: Sendable {
     func snapshotData() -> Data? {
         var snapshot = FilterSnapshot()
         snapshot.osVersion = OSVersionRecord.current()
+        snapshot.extensionPID = ProcessInfo.processInfo.processIdentifier
         snapshot.usage = UsageRecord.current()
         let facts = start.withLock { $0 }
         snapshot.build = facts.build

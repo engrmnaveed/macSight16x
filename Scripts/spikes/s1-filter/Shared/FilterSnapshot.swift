@@ -88,6 +88,13 @@ struct FilterSnapshot: ReportRecord {
     /// The programs of the `chrome` bucket, by the name of the file each runs (piece E2): the one text a report holds
     /// that is not a case name (`ObservedName`).
     var chromePrograms = ProgramNamesRecord()
+    /// The time a report from the system takes, from the callback's start to its counts; and the ages, at their close,
+    /// of the flows whose close came without counts, of those the table held (piece E3).
+    var reportNs = HistogramRecord()
+    var closedWithoutBytesAgeNs = HistogramRecord()
+    /// The filter's own process number, for the session's drills, which name that one process. No other program's is
+    /// ever in a report.
+    var extensionPID: Int32 = 0
     var counterResets: UInt64 = 0
 }
 
@@ -114,6 +121,8 @@ struct HotCounts: Sendable {
     var firstChunks: FirstChunkTotals
     var dnsInbound: DNSInboundTotals
     var labRows: LabRows
+    var reportNs: Log2Histogram
+    var closedWithoutBytesAgeNs: Log2Histogram
     var counterResets: UInt64
 
     /// The copy. Called under the `state` lock, with the state borrowed, never copied whole: it copies fixed fields,
@@ -138,13 +147,15 @@ struct HotCounts: Sendable {
         firstChunks = state.firstChunks
         dnsInbound = state.dnsInbound
         labRows = state.labRows
+        reportNs = state.reportNs
+        closedWithoutBytesAgeNs = state.closedWithoutBytesAgeNs
         counterResets = state.counterResets
     }
 }
 
 extension FilterSnapshot {
     /// Builds the report's part of the hot path's counts from their copy, after the `state` lock is let go: here, and
-    /// not under the lock, the arrays of three histograms, of two counts by bucket, of the first-bytes and DNS records
+    /// not under the lock, the arrays of five histograms, of two counts by bucket, of the first-bytes and DNS records
     /// and of the lab's rows are allocated.
     mutating func fill(from counts: HotCounts) {
         firstFlow = counts.firstFlow
@@ -166,6 +177,8 @@ extension FilterSnapshot {
         dnsInboundByBucket = counts.dnsInbound.report
         labFlows = counts.labRows.report
         labFlowsNotKept = counts.labRows.notKept
+        reportNs = counts.reportNs.record
+        closedWithoutBytesAgeNs = counts.closedWithoutBytesAgeNs.record
         counterResets = counts.counterResets
     }
 

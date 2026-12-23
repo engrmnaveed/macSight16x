@@ -3,17 +3,22 @@
 import Darwin
 
 // The data modes of part 2 (rulings Dt3, D4 and L-4): which new flows the filter asks to see the data of, how much of
-// it at a time, and for how long. The host sets a mode over XPC, by fixed names only. A mode lasts ten minutes on the
-// continuous clock, which counts time asleep, and is never in force outside them; then the filter asks for no data
-// again. It is held in memory only, so a filter that starts again starts with no mode, and the filter's start and its
-// stop both end it, so that a stop and a start of the same provider keep none of its time either.
+// it at a time, which it asks to be told of while they are open and how often (piece E3), and for how long. The host
+// sets a mode over XPC, by fixed names only. A mode lasts ten minutes on the continuous clock, which counts time
+// asleep, and is never in force outside them; then the filter asks for no data and no such reports again. It is held in
+// memory only, so a filter that starts again starts with no mode, and the filter's start and its stop both end it, so
+// that a stop and a start of the same provider keep none of its time either.
+//
+// What was asked with a verdict given while a mode was in force stays asked: nothing here takes it back, so a flow may
+// go on being reported after the mode has ended, for as long as it is open (**Verify**, on the test Mac).
 //
 // Whatever the mode, a verdict that answers a chunk of data passes every byte the filter was shown (`ChunkAnswer`), or
 // allows the rest of the flow. Whether the system waits for a whole peek before it shows the filter a chunk, and so
 // whether a large peek holds up a flow that waits for a reply, is not documented (**Verify**, Dt1): hence the lab port
 // first, and the ten minutes.
 
-/// What the filter asks to see of a new flow's data: the rows of question 13 that the filter can be in (ruling Dt3).
+/// What the filter asks to see of a new flow's data, and how often it asks to be told of the flow while it is open: the
+/// rows of question 13 that the filter can be in (ruling Dt3), and the statistics modes.
 enum DataMode: String, ReportEnum {
     /// No data mode: every flow is allowed outright, and the filter asks for none of its data. The filter starts in
     /// it, and is back in it when a mode ends.
@@ -36,25 +41,64 @@ enum DataMode: String, ReportEnum {
     /// the `labPort` scope it watches the lab's TCP flows alone, so that its one answer to a held chunk, allowing the
     /// rest of the flow, is tried there first (ruling D4); with `allFlows`, those and every TCP flow to port 443.
     case firstBytes
+    /// The statistics modes (piece E3): each new flow allowed outright, as with `off`, and the system asked to report
+    /// how many bytes it has carried while it is still open, about every five seconds.
+    case statisticsLow
+    /// The same, about every second.
+    case statisticsMedium
+    /// The same, about twice a second.
+    case statisticsHigh
+    /// What the product would run (piece E3): every flow of the scope asked to be reported about every second, and
+    /// those the first-bytes mode takes shown to the filter as that mode has it. The system is asked twice: with the
+    /// new flow's verdict, and again with the answer that allows the rest of a flow, since nothing documented says
+    /// whether the first outlasts a flow's data being watched (**Verify**, on the test Mac).
+    case firstBytesStatistics
+    /// The same, asked with the new flow's verdict alone: what the reports of a flow whose first chunk was watched do
+    /// then says which of the two verdicts must ask.
+    case firstBytesStatisticsAtStart
 
     /// What a new flow in this mode asks the system to show the filter, or `nil` when it asks for nothing.
     var plan: PeekPlan? {
         switch self {
-        case .off, .allowOutright: nil
+        case .off, .allowOutright, .statisticsLow, .statisticsMedium, .statisticsHigh: nil
         case .outbound16KiB: .outbound(.kib16)
         case .outbound256KiB: .outbound(.kib256)
         case .outbound1MiB: .outbound(.mib1)
         case .both256KiB: .both(.kib256)
-        case .firstBytes: .firstOutboundChunk(.kib16)
+        case .firstBytes, .firstBytesStatistics, .firstBytesStatisticsAtStart: .firstOutboundChunk(.kib16)
         }
     }
 
-    /// Whether the mode watches a flow of this port class and transport, within its scope: the first-bytes mode only
-    /// TCP flows to port 443 or to the lab's port; every other mode any flow its scope takes.
+    /// Whether the mode's plan, when it has one, takes a flow of this port class and transport, within its scope: the
+    /// three modes that watch a flow's first chunk take only TCP flows to port 443 or to the lab's port; every other
+    /// mode any flow its scope takes. The rates below ask nothing of this: they are for every flow of the scope.
     func admits(port: PortClass, transport: Transport) -> Bool {
         switch self {
-        case .firstBytes: transport == .tcp && (port == .https || port == .lab)
-        case .off, .allowOutright, .outbound16KiB, .outbound256KiB, .outbound1MiB, .both256KiB: true
+        case .firstBytes, .firstBytesStatistics, .firstBytesStatisticsAtStart:
+            transport == .tcp && (port == .https || port == .lab)
+        case .off, .allowOutright, .outbound16KiB, .outbound256KiB, .outbound1MiB, .both256KiB, .statisticsLow,
+             .statisticsMedium, .statisticsHigh:
+            true
+        }
+    }
+
+    /// How often the system is asked, with a new flow's verdict, to report the flow while it is open.
+    var newFlowRate: ReportRate {
+        switch self {
+        case .off, .allowOutright, .outbound16KiB, .outbound256KiB, .outbound1MiB, .both256KiB, .firstBytes: .never
+        case .statisticsLow: .low
+        case .statisticsMedium, .firstBytesStatistics, .firstBytesStatisticsAtStart: .medium
+        case .statisticsHigh: .high
+        }
+    }
+
+    /// How often it is asked with the answer that allows the rest of a flow whose data was watched. A flow allowed
+    /// outright has no such answer.
+    var restRate: ReportRate {
+        switch self {
+        case .firstBytesStatistics: .medium
+        case .off, .allowOutright, .outbound16KiB, .outbound256KiB, .outbound1MiB, .both256KiB, .firstBytes,
+             .statisticsLow, .statisticsMedium, .statisticsHigh, .firstBytesStatisticsAtStart: .never
         }
     }
 
@@ -101,6 +145,20 @@ enum PeekSize: Sendable, Equatable, CaseIterable {
         case .mib1: 1 << 20
         }
     }
+}
+
+/// How often the system is asked to report a flow while it is open (piece E3): never, or at one of the system's three
+/// rates. A pure value: only Filter/DataVerdicts.swift turns it into the system's own, on every verdict it gives,
+/// `never` included. The system calls its rates approximate, and nothing says when it reports a flow that is idle.
+enum ReportRate: Sendable, Equatable, CaseIterable {
+    /// Not at all: a flow is reported when it closes, and no sooner.
+    case never
+    /// About every five seconds.
+    case low
+    /// About every second.
+    case medium
+    /// About every half second.
+    case high
 }
 
 /// A direction of a flow's data.
@@ -158,17 +216,34 @@ struct ModeInForce: Sendable, Equatable {
         return plan
     }
 
+    /// How often the system is asked, with a new flow's verdict, to report a flow to a port of this class while it is
+    /// open: the mode's rate for every flow of the scope, whatever its transport, watched or not.
+    func newFlowRate(for port: PortClass) -> ReportRate {
+        scope.admits(port) ? mode.newFlowRate : .never
+    }
+
+    /// How often it is asked with the answer that allows the rest of a flow to a port of this class; never for a flow
+    /// whose port the filter does not know (`nil`: its table did not keep it).
+    func restRate(for port: PortClass?) -> ReportRate {
+        guard let port, scope.admits(port) else {
+            return .never
+        }
+        return mode.restRate
+    }
+
     /// The answer to a chunk of a flow's data in one direction: every byte passed and the next ones asked for, while
     /// this mode watches every chunk of that direction of flows of the port's class and the transport; otherwise the
-    /// rest of the flow allowed. The first-bytes mode watches no chunk past a flow's first, which the filter counts and
-    /// answers before it asks this (`FilterState.recordData`), so it allows the rest of every flow. `port` and
-    /// `transport` are `nil` when the filter does not know the flow (its table did not keep it), and then the rest is
-    /// allowed.
+    /// rest of the flow allowed, with the mode's rate for it. The modes that watch a flow's first chunk watch none past
+    /// it, and the filter counts and answers that one before it asks this (`FilterState.recordData`), so they allow the
+    /// rest of every flow. `port` and `transport` are `nil` when the filter does not know the flow (its table did not
+    /// keep it), and then the rest is allowed, with no report asked for.
     func step(_ direction: DataDirection, port: PortClass?, transport: Transport?) -> DataStep {
-        guard let port, let transport, let plan = plan(for: port, transport: transport), !plan.firstChunkOnly,
-              let size = plan.peek(direction)
+        guard let port, let transport else {
+            return .allowRest(reporting: .never)
+        }
+        guard let plan = plan(for: port, transport: transport), !plan.firstChunkOnly, let size = plan.peek(direction)
         else {
-            return .allowRest
+            return .allowRest(reporting: restRate(for: port))
         }
         return .passAll(peek: size)
     }
