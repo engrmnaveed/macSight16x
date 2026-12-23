@@ -115,6 +115,36 @@ struct SessionDroppedProgramTests {
         #expect(dropped.run.programs(naming: engineRoot(dropped.root)) == [pathless.ofASession])
     }
 
+    @Test func `each of the dropped sessions of one root has a program of its own`() {
+        // One agent by its path, another agent, and the first again, by its signature: three sessions.
+        var run = FirstFile(EngineRegistry.matcher(agentPath: true), limits: Self.keepingNone())
+        let root = run.world.start(700, .shell)
+        run.run()
+        let ran: [(program: EngineProgram, session: SessionRoot)] = [
+            (Self.unsignedThere, engineRoot(root, rule: .executablePath)),
+            (.otherAgent, engineRoot(root, EngineRegistry.otherAgent)),
+            (.agentElsewhere, engineRoot(root)),
+        ]
+        var servers: [ProcessKey] = []
+        for (index, one) in ran.enumerated() {
+            run.exec(root, [one.program])
+            servers.append(run.world.start(Int32(701 + index), .tmux, parent: root))
+            run.run()
+        }
+        for key in [root] + servers {
+            run.world.exit(key)
+            run.run()
+        }
+        #expect(run.engine.sessions.isEmpty && run.engine.endedSessionsDropped == ran.count)
+
+        for (index, one) in ran.enumerated() {
+            let late = run.world.start(Int32(711 + index), .curl, parent: servers[index])
+            run.run()
+            #expect(run.engine.answer(for: late)?.attribution.session == one.session)
+            #expect(run.program(late) == .some(one.program.ofASession))
+        }
+    }
+
     @Test func `what is kept of a dropped session goes with its root's record`() {
         // Room for four exited records: of the sessions dropped, no more is kept than of roots the table still holds.
         var run = FirstFile.whole(limits: Self.keepingNone(exited: 4))
