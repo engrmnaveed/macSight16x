@@ -1,0 +1,129 @@
+# Component power source
+
+Ticket M1-07, requirement VIT-6 in [`PRD.md`](../../product/PRD.md). The code is in [`Packages/SightVitals/Sources/SightVitals/ComponentPower/`](../../../Packages/SightVitals/Sources/SightVitals/ComponentPower/), the tests in `Packages/SightVitals/Tests/SightVitalsTests/ComponentPower/`. The source plugs into the sampler framework of [`architecture.md`](../architecture.md) §6. It is not in the app's list of sources yet ([README.md](README.md)).
+
+**`ComponentPowerSource`**, id `component.power`, gives the power that the processor, the Neural Engine and the memory use. No documented interface does. It comes from the energy counters macOS keeps, read through libIOReport, **an undocumented library**, which decision #42 (group D) in [`../../decisions.md`](../../decisions.md) allows, after spike S2 ([`../spikes/S2-sensors.md`](../spikes/S2-sensors.md) §4.4): the channels of whole components only, every five seconds, and only while someone looks.
+
+Everything here was seen on one Mac. **Verify** marks what was not tested.
+
+## 1. Metrics
+
+All in watts, on average over the time since the read before.
+
+| Name | Meaning | From the channels |
+|---|---|---|
+| `component.power.cpu` | What the processor uses | `CPU Energy` |
+| `component.power.neural` | What the Neural Engine uses | `ANE` and a number, added up |
+| `component.power.memory` | What the memory uses | `DRAM` and a number, added up |
+
+- **Rule:** every five seconds while watched, and not at all otherwise, as the decision says. So there is no history from the time when nobody looks, and no alert can rest on these figures. The power of the whole Mac is another metric, of another source, read all the time ([battery.md](battery.md)).
+- **The first figure comes five to ten seconds after someone looks.** A counter says how much energy was used in all, so a figure takes two reads. The sampler's first two reads of a source can be one to four seconds apart. Over so short a time these counters give nothing or far too much (§4), so the source gives no figure for less than five seconds, and the next read covers the whole time.
+- **A figure is the average of a few steps of the counters**, so it swings while the load stays the same (§4).
+- **Zero is a reading for the Neural Engine and for nothing else.** It is off while no program uses it. The processor and the memory always use some power while the Mac is awake.
+
+## 2. What is asked of macOS, and what is not
+
+| Asked for | Value |
+|---|---|
+| The channels of the group `Energy Model` | The list of them. No other group is listed |
+| The group and the name of each channel in the list | To pick those of §1. The rest, 311 of 314 on this Mac, are dropped unread |
+| A subscription to the channels picked | One, made when someone first looks, and dropped ten seconds after they stop |
+| A report on the subscription | Each channel's counter and the unit it counts in |
+
+The seven functions used have no header in the SDK, only their names in a stub, and what they take and give was worked out by calling them (S2 §10). They are looked up by name when they are first needed. If macOS drops one, the source is unavailable and the app starts and runs as before. None of the seven changes anything.
+
+**The library reports on far more than power**, and some of its other groups name devices nearby. That is why the group is fixed, why each channel is asked for its group before its name, and why the calls sit in one file, `ReportLibrary.swift`, that names no group and no channel.
+
+**What the tests hold the source to:**
+
+- `ComponentPowerSourceTests` runs the source through its whole life on made-up counters that note every group listed, every name picked and every subscription. It meets each part's counters present, missing, at zero, standing still, too high and in a unit it does not know, in every combination; and, a part at a time, going backwards, moving too little, without a unit, below zero and listed twice; and the library gone, refusing, giving no report, and back. Another group, or a channel outside the table, `GPU Energy` among them, fails it. It cannot meet every state there is, so code that asked for something else only in one of the others would pass it.
+- `ComponentPowerSamplerTests` runs whole runs with nobody looking and fails if anything is asked for, and compares the code that makes the source with a copy.
+- `ReportLibraryTests` reads the code. It fails if another file names the library or its functions, if anything but this source is handed the library, or if the file that makes the calls holds another text or number than those it needs.
+- `PinnedCodeTests` compares that file, line for line, with a copy kept in the tests. Any change fails until the copy is changed too, where a reviewer sees both.
+- `Scripts/check-imports.swift` lists the seven functions, refuses every other one of the library's there, and any of them in another file.
+
+These read the sources of the `SightVitals` target and nothing else, as [gpu.md](gpu.md) §2 says.
+
+## 3. Which figures are believed
+
+| Figure | Believed | Otherwise |
+|---|---|---|
+| The processor's power | Above 0, up to 300 W | Unknown, never cut to fit |
+| The memory's power | Above 0, up to 100 W | Unknown |
+| The Neural Engine's power | 0 to 100 W | Unknown |
+
+- **The upper bounds are this project's own**, not Apple's: about what the largest Mac with Apple silicon draws as a whole for the processor, and a third of that for the other two. They catch a counter that means something else, not a figure that is a little off.
+- **The unit must be one of the three known:** `mJ`, `uJ` or `nJ`. Each channel says its own, and here all three say `mJ`. One that says anything else gives no figure.
+- **A part is unknown when any of its channels is odd:** below zero, listed twice, in another unit, or a counter lower than at the read before. A sum with one of them left out would be another figure under the same name.
+- **A counter of the processor or of the memory that has never moved counts nothing**, so the part is not covered. One that stands still between two reads makes the figure unknown.
+- **A wrong figure that is still possible passes.** Nothing compares it with the one before it, or with another source.
+
+**Do the figures mean what their names say?** Nothing macOS ships shows them without an administrator's rights, and nobody has compared them with a tool that does. What there is, from S2 §4.4 and §4.6: `CPU Energy` was the sum of the counters of the processor's clusters at the same moment, and rose from 7 to 8 W to between 12 and 27 W when the processor was given work.
+
+## 4. How the counters move
+
+Measured on 23 December 2026, in one run, on one Mac with Apple silicon and macOS 27.2.1, release build, while the Mac was very busy with other builds (a load average between about 80 and 150):
+
+| What | Result |
+|---|---|
+| `CPU Energy` and `DRAM0`, read five times a second for 40 seconds | Both moved 22 times, in the same reads. Half the steps came 2.1 s or more after the one before, none later than 2.4 s, and some 0.2 s after it |
+| `ANE0`, in the same reads | Never moved. Nothing used the Neural Engine |
+| The processor's power, 24 figures five seconds apart | All known, between 0.92 and 1.49 times their median, and none above 15% of the bound of §3 |
+| The memory's power, the same reads | All known, between 0.64 and 1.93 times their median, and none above 2% of the bound |
+
+**A window of five seconds holds two of the larger steps or three**, so a figure can lie about a quarter off the true average while the load stays the same. The load did not stay the same in this run, so the table does not show how much of the swing is the steps'. An average over a longer time would swing less. Whether to show one is a question for the screens that will show these figures.
+
+## 5. When the counters are not there
+
+| What a look finds | What the source does |
+|---|---|
+| Counters for at least one part | Covers the parts it found. The others are not covered, and their tiles are absent |
+| No library, no channel with a name of §1, a refusal, no report, or nothing that can be used | Looks twice more, a quarter of a second apart, then reports `interfaceMissing` |
+| The same, after a request in this run has found counters | The last answer stands and the reads leave gaps, until the counters are back or the run ends (decision #30 d) |
+
+- **Unavailable, the source is asked again every minute** while someone looks, as every unavailable source is.
+- **A read that gets no report** is a failed read, and so is one in which no part has a counter that can be used. The subscription is dropped, and the source asks to be asked again, which makes another.
+- **A read in which one part has gone** gives the others, and makes a new subscription in the same way. The part that is gone stays covered and is unknown until the run ends or it is back.
+- **A part whose counters first appear while someone looks** is found the next time a subscription is made, not before.
+- **A read never says that the source is unavailable.** Said late, by a read from before the source let go, that would hold up the figures of someone who looks again ([README.md](README.md) rule 18).
+- The log says once why there are no figures, and nothing that was read.
+
+## 6. Cost
+
+Measured in the same run as §4:
+
+| Path | CPU | Wall time | Share of one core |
+|---|---|---|---|
+| A report every five seconds, as the sampler makes them | 5.0 ms | 5.3 ms, 6.5 ms at worst | 0.10% while watched, nothing otherwise |
+| Reports in a row, on all three channels | 4.7 ms | 4.8 ms | — |
+| Reports in a row, on `CPU Energy` alone | 4.7 ms | 4.7 ms at the median | — |
+| A look: the list of the group, a subscription and a first report | 67 ms | 252 ms, 546 ms at worst | — |
+
+- **Is a subscription to the energy group alone cheaper than what S2's probe did? It looks so, by about a third.** The probe measured 7.8 ms a report at the same rate, on five channels, one of them in the group for the GPU's states. The two were measured on different days, with the Mac under different loads, so the difference is no more than an indication. S2's run was not repeated, since the app may not read that group.
+- **The cost is a report's, not a channel's.** Three channels cost what one does, as S2 found for 5 and 315.
+- **The look is the dearest step.** It is made once each time someone looks again after ten seconds or more. A Mac where no counter can be used makes three a minute while such a figure would be on screen, which is about 0.3% of a core.
+- **Reads and looks leave nothing behind.** The test's process was measured before and after 1,000 reads and after 100 looks, three times over, with both of the system's ways to allocate small blocks. No 1,000 reads added more than 0.4 MB and no 100 looks more than 0.7 MB, others gave as much or more back, and neither grew from one round to the next. A subscription that is dropped closes its connection to the system: 50 looks left no Mach port open.
+- Every call runs off Swift's shared pool, on an `OffPoolReader` of the source's own ([README.md](README.md) rule 10).
+
+```
+SIGHT_MEASURE=power swift test -c release -Xswiftc -enable-testing \
+  --package-path Packages/SightVitals --filter ComponentPowerMeasurementTests
+```
+
+It is the only test that subscribes to the counters. It prints costs, when the counters move and how far the figures lie apart, never a figure in watts.
+
+## 7. Left out
+
+| Figure | Why it is left out |
+|---|---|
+| The GPU's power | Two channels carry the GPU's name, `GPU Energy` and `GPU0`, and disagreed in S2 (0.82 W and 1.82 W). It waits for a load that shows which is right ([gpu.md](gpu.md) §6) |
+| The power of one core, or of a cluster of cores | Their names follow the chip's layout and are not published, and decision #42 allows whole components only |
+| Every other group of the library | Not in decision #42 |
+
+## 8. **Verify** items
+
+- **Verify** on every other chip: that the channels are there under these names. A chip made of two may count each half under a name of its own, which the table does not have. The part is then not covered, rather than shown at half.
+- **Verify** on every new macOS release: that the seven functions are there and take what they took. A function that is gone makes the source unavailable. One that takes something else could crash the app, and only a run of the measurement test before a release would show it.
+- **Verify** against `powermetrics`, which reads the same library with an administrator's rights: the processor's and the Neural Engine's power, on a quiet Mac and under a load.
+- **Verify** from the signed app with the hardened runtime: that the library loads, and that macOS asks the person for nothing. S2 and the tests ran from a terminal.
+- **Verify** the Neural Engine's figure under a load of its own. Nothing used it while this was measured, so its counter stood still.
