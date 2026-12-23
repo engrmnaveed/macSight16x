@@ -8,7 +8,7 @@ import Testing
 
 /// The attention the seam asks of the process provider: the agent processes of the sessions going on, with whether a
 /// screen is watching, and nothing else.
-@Suite("Session attention", .timeLimit(.minutes(1)))
+@Suite("Session attention", .hangCeiling)
 struct SessionAttentionTests {
     @Test func `the focus is the agent processes of the sessions going on, with whether a screen watches`() {
         var driver = SeamDriver()

@@ -6,11 +6,26 @@ import SightActorsCore
 import SightCore
 
 /// A process provider the test drives: it hands out a stream per subscription, sends what the test gives it on the
-/// latest, ends it when told, and keeps every attention it was asked for. Every wait is for something the provider
-/// did, never for time, and answers cancellation (`WatchedState`).
+/// latest, ends it when told, and keeps every attention it was asked for. It gives a stream's events as the service
+/// asks for them, one each time, so it knows when the service waits at the stream. Every wait is for something the
+/// provider was asked or did, never for time, and answers cancellation (`WatchedState`).
 final class ScriptedProcessProvider: ProcessProvider, Sendable {
+    /// One subscription's stream.
+    private struct Stream {
+        /// The events sent and not yet taken.
+        var events: [ProcessEvent] = []
+        var isFinished = false
+        /// Whether the service asks for the next event, and has not been given it.
+        var isAsked = false
+
+        /// Whether the next ask is answered at once.
+        var hasAnswer: Bool {
+            !events.isEmpty || isFinished
+        }
+    }
+
     private struct State {
-        var streams: [AsyncStream<ProcessEvent>.Continuation] = []
+        var streams: [Stream] = []
         var attentions: [Attention] = []
         /// An attention the provider holds the caller on, until the test lets it go.
         var holdWhen: (@Sendable (Attention) -> Bool)?
@@ -29,9 +44,22 @@ final class ScriptedProcessProvider: ProcessProvider, Sendable {
     }
 
     func events() -> AsyncStream<ProcessEvent> {
-        let (stream, continuation) = AsyncStream.makeStream(of: ProcessEvent.self)
-        state.update { $0.streams.append(continuation) }
-        return stream
+        let index = state.update { state in
+            state.streams.append(Stream())
+            return state.streams.count - 1
+        }
+        return AsyncStream { await self.nextEvent(on: index) }
+    }
+
+    /// The next event of a stream, once there is one; `nil` when none is left and the stream has ended, or the asking
+    /// task is cancelled.
+    private func nextEvent(on index: Int) async -> ProcessEvent? {
+        state.update { $0.streams[index].isAsked = true }
+        await state.wait { $0.streams[index].hasAnswer }
+        return state.update { state in
+            state.streams[index].isAsked = false
+            return state.streams[index].events.isEmpty ? nil : state.streams[index].events.removeFirst()
+        }
     }
 
     func setProcessAttention(_ attention: Attention) async {
@@ -64,15 +92,25 @@ final class ScriptedProcessProvider: ProcessProvider, Sendable {
 
     /// Sends events on the latest stream.
     func send(_ events: [ProcessEvent]) {
-        let stream = state.now.streams.last
-        for event in events {
-            stream?.yield(event)
+        state.update { state in
+            guard let latest = state.streams.indices.last else { return }
+            state.streams[latest].events += events
         }
     }
 
     /// Ends the latest stream, as a provider that went away.
     func finish() {
-        state.now.streams.last?.finish()
+        state.update { state in
+            guard let latest = state.streams.indices.last else { return }
+            state.streams[latest].isFinished = true
+        }
+    }
+
+    /// Waits until the service waits at the latest stream: it asks for an event, and none sent is left to give it.
+    func waitUntilAsked() async {
+        await state.wait { state in
+            state.streams.last.map { $0.isAsked && !$0.hasAnswer } ?? false
+        }
     }
 
     /// How many streams were handed out.

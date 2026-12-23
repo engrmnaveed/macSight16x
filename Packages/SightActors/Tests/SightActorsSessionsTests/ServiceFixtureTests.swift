@@ -7,7 +7,7 @@ import Testing
 
 /// The waits of the session service's fixtures end when their task is cancelled. A suite's time limit fails a hung test
 /// and cancels its task, no more: a wait that does not answer would hold the run until something outside ends it.
-@Suite("Service fixtures: every wait answers cancellation", .timeLimit(.minutes(1)))
+@Suite("Service fixtures: every wait answers cancellation", .hangCeiling)
 struct ServiceFixtureTests {
     /// A wait on the provider or the clock for something that never comes.
     enum Wait: CaseIterable {
@@ -36,8 +36,9 @@ struct ServiceFixtureTests {
     func `a task that waits is let go when it is cancelled`(wait: Wait) async {
         let provider = ScriptedProcessProvider()
         let clock = ManualClock()
-        let task = Task { await wait.run(provider, clock) }
-        await giveWay { provider.waiting + clock.waiting + clock.sleepers == 1 }
+        // An immediate task runs where it is started as far as its wait, so it waits by the next line.
+        let task = Task.immediate { await wait.run(provider, clock) }
+        #expect(provider.waiting + clock.waiting + clock.sleepers == 1)
         task.cancel()
         #expect(await value(of: task) != nil)
         #expect(provider.waiting + clock.waiting + clock.sleepers == 0)
@@ -48,10 +49,9 @@ struct ServiceFixtureTests {
         let provider = ScriptedProcessProvider()
         let clock = ManualClock()
         let task = Task {
-            await giveWay { false }
+            withUnsafeCurrentTask { $0?.cancel() }
             await wait.run(provider, clock)
         }
-        task.cancel()
         #expect(await value(of: task) != nil)
         #expect(provider.waiting + clock.waiting + clock.sleepers == 0)
     }
@@ -59,7 +59,7 @@ struct ServiceFixtureTests {
     typealias Service = SessionServiceTests.Service
 
     /// The waits for what the service has done, none of which it does here.
-    static let serviceWaits: [@Sendable (Service) async -> Void] = [
+    static let serviceWaits: [@Sendable (isolated Service) async -> Void] = [
         { await $0.waitUntilTaken(1) },
         { await $0.waitUntilQuietSettles(1) },
         { await $0.waitUntilQuietWakes(1) },
@@ -71,16 +71,15 @@ struct ServiceFixtureTests {
     func `a task that waits on the service is let go when it is cancelled`(index: Int) async {
         let service = await SessionServiceTests.Harness().service
         let wait = Self.serviceWaits[index]
-        let waiting = Task { await wait(service) }
-        await giveWay { await service.tasksWaitingOnCounts == 1 }
+        let waiting = await service.startWaiting(wait)
+        #expect(await service.tasksWaitingOnCounts == 1)
         waiting.cancel()
         #expect(await value(of: waiting) != nil)
         // One already cancelled does not begin to wait.
         let late = Task {
-            await giveWay { false }
+            withUnsafeCurrentTask { $0?.cancel() }
             await wait(service)
         }
-        late.cancel()
         #expect(await value(of: late) != nil)
         #expect(await service.tasksWaitingOnCounts == 0)
         await service.stop()
@@ -88,17 +87,26 @@ struct ServiceFixtureTests {
 
     @Test func `a test that waits for a task that never ends is let go when it is cancelled`() async {
         let provider = ScriptedProcessProvider()
-        let stuck = Task { await provider.waitForSubscriptions(1) }
+        let stuck = Task.immediate { await provider.waitForSubscriptions(1) }
+        #expect(provider.waiting == 1)
         let ended = WatchedState(false)
-        let test = Task {
+        let test = Task.immediate {
             _ = await value(of: stuck)
             ended.update { $0 = true }
         }
-        await giveWay { provider.waiting == 1 }
+        #expect(!ended.now)
         test.cancel()
         await ended.wait(until: \.self)
         #expect(ended.now)
         #expect(provider.waiting == 1, "the task it waited for still waits")
         stuck.cancel()
+    }
+}
+
+private extension SessionService {
+    /// Starts a task that waits on the service, and returns once it waits: an immediate task runs where it is started,
+    /// here on the service, as far as its wait.
+    func startWaiting(_ wait: @escaping @Sendable (isolated SessionService) async -> Void) -> Task<Void, Never> {
+        Task.immediate { await wait(self) }
     }
 }
