@@ -94,11 +94,12 @@ enum World {
 
     /// How a capture names programs. With `localBlocks` it only holds a block of the tool's own for each program, and
     /// two options of the tool's own in each packet, one of which has the number of the program's block: nothing the
-    /// tally ties to a packet.
+    /// tally ties to a packet. With `own` it holds two such blocks for each program, of the type and with the options
+    /// that sitting 1 counted, which the second way reads (`OwnLabels`).
     enum Labeling: CaseIterable {
-        case tapOne, tapTwo, standardOption, localBlocks
+        case tapOne, tapTwo, standardOption, localBlocks, own
 
-        /// Those the tally reads a packet's program from.
+        /// Those the tally reads a packet's program from by a published description.
         static let read: [Labeling] = [.tapOne, .tapTwo, .standardOption]
     }
 
@@ -143,6 +144,21 @@ enum World {
                 blocks.append(Capture.packet(
                     frame, on: interface, sent: one.sent, options: [text] + (number.map { [$0] } ?? [])
                 ))
+            case .own:
+                // A program's two blocks come before its first packet. A packet sent refers to the shorter one, and
+                // one received to the longer.
+                let named = [(OwnPrograms.firstOption, one.program), (OwnPrograms.secondOption, one.effective)]
+                let options = named.compactMap { code, program -> PcapngOption? in
+                    guard let program, program.process != 0 else {
+                        return nil
+                    }
+                    if described[program.process] == nil {
+                        described[program.process] = UInt32(2 * described.count)
+                        blocks += [false, true].map { Capture.ownBlock(program, isLong: $0, order) }
+                    }
+                    return described[program.process].map { Capture.own(code, $0 + (one.sent ? 0 : 1), order) }
+                }
+                blocks.append(Capture.packet(frame, on: interface, sent: one.sent, options: options))
             }
         }
         return blocks

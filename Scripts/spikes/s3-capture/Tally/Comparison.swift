@@ -82,12 +82,18 @@ struct Comparison {
     private struct End {
         var hasOpening = false
         /// One for each `LabelSource`, at its `column`.
-        var scores = InlineArray<3, Score>(repeating: Score())
+        var scores = InlineArray<6, Score>(repeating: Score())
     }
+
+    private typealias Judge = (LabelSource, inout GroupLabelRecord) -> Void
 
     private let truth: TruthIndex
     private var groups: [TrafficGroup: GroupRecord] = [:]
     private var others = OthersRecord()
+    /// The same by the second way of naming programs.
+    private var ownGroups: [TrafficGroup: OwnGroupRecord] = [:]
+    private var ownLoad: [Direction: OwnFlowsRecord] = [:]
+    private var ownOthers = OwnOthersRecord()
 
     init(_ truth: TruthIndex, _ table: FlowTable) {
         self.truth = truth
@@ -112,16 +118,22 @@ struct Comparison {
         for (flow, facts) in table.flows {
             guard let (end, owner) = truth.owner(of: flow) else {
                 addUnlisted(flow, facts)
+                addUnlistedByOwn(flow, facts)
                 continue
             }
             let scores = (seen[end] ?? End()).scores
-            add(flow, facts, to: owner.group) { source, record in
+            let judge: Judge = { source, record in
                 let score = Self.score(source, of: facts, on: flow, owner, truth)
                 record.right += score.right
                 record.wrong += score.wrong
                 let whole = scores[source.column]
                 record.tied += whole.right > 0 && whole.wrong == 0 ? facts.packets : 0
             }
+            add(flow, facts, to: owner.group, judge: judge)
+            var own = ownGroups[owner.group] ?? OwnGroupRecord(group: owner.group)
+            own.openingsNotNamed += UInt64(facts.openingsNotNamed)
+            Self.addLabels(LabelSource.own, flow, facts, to: &own.labels, judge: judge)
+            ownGroups[owner.group] = own
         }
     }
 
@@ -138,6 +150,9 @@ struct Comparison {
     func fill(_ report: inout TallyReport) {
         report.groups = TrafficGroup.allCases.compactMap { groups[$0] }
         report.others = others
+        report.ownLabels.groups = TrafficGroup.allCases.compactMap { ownGroups[$0] }
+        report.ownLabels.load = Direction.allCases.compactMap { ownLoad[$0] }
+        report.ownLabels.others = ownOthers
     }
 
     private mutating func countEnds(_ seen: [EndKey: End]) {
@@ -148,11 +163,36 @@ struct Comparison {
         }
     }
 
+    /// A flow the truth does not list, by the second way: `networkQuality`'s, or one the options tie to the lab.
+    private mutating func addUnlistedByOwn(_ flow: FlowKey, _ facts: Flow) {
+        let first = facts.labels[LabelSource.ownFirst.column]
+        let together = facts.labels[LabelSource.ownTogether.column]
+        guard together.naming({ truth.unlistedGroup(of: $0) == .load }) == 0 else {
+            var load = ownLoad[flow.direction] ?? OwnFlowsRecord(direction: flow.direction)
+            load.packets += facts.packets
+            load.bytes += facts.bytes
+            if flow.transport == .tcp {
+                load.flows += 1
+                load.flowsWithMissingBytes += facts.sequence.missingBytes > 0 ? 1 : 0
+                load.missingBytes += facts.sequence.missingBytes
+                load.holesOpened += facts.sequence.holesOpened
+            }
+            ownLoad[flow.direction] = load
+            return
+        }
+        let ofLab = first.naming(truth.isOfLab)
+        ownOthers.labOnUnlisted += ofLab
+        ownOthers.labNamedOtherNumber += ofLab == 0 ? UInt64(first.labNamed) : 0
+        let carried = facts.labels[LabelSource.ownSecond.column].naming(truth.isOfLab)
+        ownOthers.carriedForLab += carried
+        ownOthers.carriedForLabNameLookups += flow.sourcePort == 53 || flow.destinationPort == 53 ? carried : 0
+    }
+
     /// A flow the truth does not list: `networkQuality`'s, known by its process, or none of the lab's.
     private mutating func addUnlisted(_ flow: FlowKey, _ facts: Flow) {
         var namesLab: UInt64 = 0
         var namesOther: UInt64 = 0
-        for source in LabelSource.allCases {
+        for source in LabelSource.published {
             let counts = facts.labels[source.column]
             if counts.naming({ truth.unlistedGroup(of: $0) == .load }) > 0 {
                 // The process is what says that the flow is the group's, so its labels cannot be checked against it.
@@ -180,10 +220,8 @@ struct Comparison {
         }
     }
 
-    /// Adds a flow to its group, and calls `judge` with each source to count its right and wrong labels.
-    private mutating func add(
-        _ flow: FlowKey, _ facts: Flow, to group: TrafficGroup, judge: (LabelSource, inout GroupLabelRecord) -> Void
-    ) {
+    /// Adds a flow to its group, and calls `judge` with each published source to count its right and wrong labels.
+    private mutating func add(_ flow: FlowKey, _ facts: Flow, to group: TrafficGroup, judge: Judge) {
         var record = groups[group] ?? GroupRecord(group: group)
         record.packets += facts.packets
         record.bytes += facts.bytes
@@ -195,18 +233,33 @@ struct Comparison {
             record.repeats += facts.sequence.repeats
             record.restarts += facts.sequence.restarts
         }
-        for source in LabelSource.allCases {
-            let place = record.labels.firstIndex { $0.source == source && $0.direction == flow.direction }
-            var label = place.map { record.labels[$0] } ?? GroupLabelRecord(source: source, direction: flow.direction)
-            label.packets += facts.packets
-            label.labNamed += UInt64(facts.labels[source.column].labNamed)
-            judge(source, &label)
+        Self.addLabels(LabelSource.published, flow, facts, to: &record.labels, judge: judge)
+        groups[group] = record
+    }
+
+    /// Adds a flow to the rows of its direction, one for each of `sources`.
+    private static func addLabels(
+        _ sources: [LabelSource], _ flow: FlowKey, _ facts: Flow, to rows: inout [GroupLabelRecord], judge: Judge
+    ) {
+        for source in sources {
+            let place = rows.firstIndex { $0.source == source && $0.direction == flow.direction }
+            var row = place.map { rows[$0] } ?? GroupLabelRecord(source: source, direction: flow.direction)
+            row.packets += facts.packets
+            row.labNamed += UInt64(facts.labels[source.column].labNamed)
+            judge(source, &row)
             if let place {
-                record.labels[place] = label
+                rows[place] = row
             } else {
-                record.labels.append(label)
+                // The flows are gone through in no fixed order. A report's rows have one, so that two can be compared.
+                let later = rows.firstIndex { rank(row) < rank($0) }
+                rows.insert(row, at: later ?? rows.endIndex)
             }
         }
-        groups[group] = record
+    }
+
+    /// A row's place in a report: by direction, then by source.
+    private static func rank(_ row: GroupLabelRecord) -> Int {
+        let direction = Direction.allCases.firstIndex(of: row.direction) ?? 0
+        return direction * LabelSource.allCases.count + row.source.column
     }
 }

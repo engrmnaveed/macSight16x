@@ -9,7 +9,7 @@ struct HeldPackets {
     private struct Held {
         var packet: PcapngPacket
         var flow: FlowKey
-        /// The process each source named.
+        /// The process each published source named.
         var processes: [UInt32]
     }
 
@@ -66,9 +66,9 @@ struct HeldPackets {
         packets.append(Held(packet: kept, flow: flow, processes: labels.entries.map(\.program.process)))
     }
 
-    /// The sample file's bytes: the packets that are on a connection the truth lists and that no source of labels
-    /// ties to a process the truth does not list, and the interfaces they came from. Nil, with the reason in the
-    /// record, when there is no file to write.
+    /// The sample file's bytes: the packets that are on a connection the truth lists and that no published source of
+    /// labels ties to a process the truth does not list, and the interfaces they came from. Nil, with the reason in
+    /// the record, when there is no file to write.
     func sample(_ truth: TruthIndex) -> (record: SampleRecord, bytes: [UInt8]?) {
         var record = SampleRecord(outcome: .nothingToWrite, notHeld: notHeld)
         // The places of the packets to write, and each interface's number in the file.

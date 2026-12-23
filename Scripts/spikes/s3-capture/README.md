@@ -59,44 +59,54 @@ It counts packets as they come, waits for the lab's truth file to appear, reads 
 
 **What it reads is untrusted.** The bytes come from a network. Each length is checked before it is used, no read goes past the bytes it was given, and the tests feed it captures changed at random and random bytes, from fixed seeds. A stream that breaks the format's rules is not read further: the report says which rule, and still counts the packets in front of the fault. If the stream stops inside a block, the report says how many bytes were left over (`stream.bytesLeftOver`).
 
-**What it looks at.** The headers of each packet as far as the TCP or UDP header, and the label that names its program. Never a payload. In the blocks a capture tool adds of its own, it looks for what it knows of the lab only, its process numbers and its program name; and in the packets' options, for a number that is one of those process numbers or refers to such a block (below).
+**What it looks at.** The headers of each packet as far as the TCP or UDP header, and the label that names its program. Never a payload. In the blocks a capture tool adds of its own, it looks for what it knows of the lab, its process numbers and its program name; and in the packets' options, for a number that is one of those process numbers or refers to such a block. In one type of those blocks it also reads the process number and the name of every program, which are compared and counted, and never reported (both below).
 
-**What it keeps.** Counts, for up to 8,192 one-way flows and 12,288 kinds of option in them. Until the end of the run also the start of the capture tool's own blocks, up to 1 MiB of them, up to four numbers for each kind of option, and with `--sample` up to 8 MiB of packets: in memory only.
+**What it keeps.** Counts, for up to 8,192 one-way flows and 12,288 kinds of option in them. Until the end of the run also the start of the capture tool's own blocks, up to 512 KiB of them, up to four numbers for each kind of option, the process numbers of up to 4,096 blocks and up to 512 different names of at most 64 bytes, and with `--sample` up to 8 MiB of packets: in memory only.
 
-The bound of 32 MiB for the whole process is for the runs without `--sample`, which see every program's packets: with every limit full, the footprint of the release build was measured at 15.9 MiB. A run with `--sample` can pass it: up to 35.6 MiB was measured, on a stream made for that. A test adds up the limits of what is held at once: under 16 MiB without `--sample`, and under 32 MiB with it. The rest is the process itself.
+The bound of 32 MiB for the whole process is for the runs without `--sample`, which see every program's packets. A test adds up the limits of what is held at once: under 16 MiB without `--sample`, and under 32 MiB with it. The rest is the process itself. Before sitting 1, with every limit full, the footprint of the release build was measured at 15.9 MiB, and at up to 35.6 MiB with `--sample`, on a stream made for that. The second way of naming a program came after that, so those two figures are to be measured again (**Verify**).
 
 **What it writes.** The report, to its standard output. With `--sample`, one more file of at most 10 MB, once the truth file has been read. Without a truth file nothing is written.
 
-- A packet goes into the file only if it is on a connection the truth file lists, and no source of labels names another program for it.
+- A packet goes into the file only if it is on a connection the truth file lists, and no published source of labels names another program for it. The second way of naming programs (below) has no say: for a few of the lab's own packets it names a system service first, and those belong in the file.
 - What the capture says about the Mac beside the packets is left out: the interfaces' descriptions keep no name, address or hardware. So are comments, and every block and option of the capture tool's own, since nothing here can say which program they are about.
 - **The packets are written whole, so the file is private.** They hold the hardware addresses of the Mac and its router, the Mac's network address and, in the header of the `pktap` device, the interface's name. That is why the file never leaves the test Mac and is deleted there.
 
 ### Where a program's name can come from
 
-`s3-tally` reads the two ways of naming a packet's program that have a published description this project may use, and counts each source of labels on its own:
+`s3-tally` names a packet's program in two ways, and counts each source of labels on its own.
+
+**The first way** is what has a published description this project may use:
 
 | Source | What it is |
 |---|---|
 | `tapProgram`, `tapEffective` | The header the `pktap` device puts before each packet: the process, and the process the traffic is carried for |
 | `standardOption` | The process option of the pcapng draft |
 
+Neither description is Apple's. In sitting 1 the capture had neither of the two: Apple's `tcpdump` names programs in blocks of its own.
+
+**The second way** reads those blocks where sitting 1 found the lab's process numbers and name in them, and nowhere else (`Tally/OwnPrograms.swift`, `Tally/OwnLabels.swift`). It is written from [sitting 1's report](SITTING-1-REPORT.md) alone, has its own part of the report (`ownLabels`), and changes no figure of the first way:
+
+| Source | What it is |
+|---|---|
+| `ownFirst` | The packet's option of code 0x8001: four bytes, the place of a block among those of type 0x80000001 in its section, counted from 0. The block starts with the process number, and has the program's name from offset 8 |
+| `ownSecond` | The option of code 0x8003, on few packets, which leads to a block in the same way |
+| `ownTogether` | The second where it names a program, otherwise the first |
+
+Sitting 1 showed where the name stands in the lab's own blocks. That it stands there in every other program's is supposed, and so is the form behind it: that what follows the number is an option list as the pcapng draft lays one out, with the name as its first value. It fits the lengths of the blocks sitting 1 counted, and `ownLabels.blocks.listed` says how many blocks read so (**Verify**). In a block that does not, the name is taken to end at its first zero byte.
+
 A label is **right** when it names the process that had that end of the connection: for a packet sent, the end it came from; for one received, the end it went to. On loopback one packet is seen both ways, and each copy has its own right answer.
 
-Neither description is Apple's, so whether today's macOS follows them is one of the things the sitting finds out (**Verify**).
-
-**What it cannot read.** The pcapng draft leaves a range of block types and option codes for local use, and a capture tool may name programs in those. No source this project may use says how. So `s3-tally` cannot name a packet's program from them, and if a capture has no other label, it cannot say from that capture how many packets of each group are labeled, or labeled rightly. What it does instead:
+**What it cannot read.** The pcapng draft leaves a range of block types and option codes for local use. No source this project may use says what is in them, and sitting 1 showed one Mac's use of one type and two codes. What else they hold is not known here, nor whether another version of macOS does the same. So `s3-tally` goes on looking, whatever the second way finds:
 
 - It counts such blocks by type and length, and such options by code and length (`stream`).
 - It knows the lab's process numbers from the truth file, and looks for each of them in the first 512 bytes of the blocks, at every offset and in either byte order, and for the lab's program name. The report gives the places (`localBlocks`): the block's type, the body's length, the offset, how often a number or the name stood there, and how many different numbers did. It never gives a value, and says nothing of the other programs' blocks but how many there are and how long.
 - For the packets on the connections the truth file lists, and no others, it reports which options they carry, by code, length and count (`labOptions`). An option of four bytes that the draft does not define is also tried as two things: as the process number itself, and as the position of a block in its section. The second is how the draft has a packet name its interface, by a number of 32 bits counted from 0. Here it is tried in four ways: counted among the blocks of the same type or among all blocks, from 0 or from 1. For the number itself and for each of the four ways, the report says how often it led to a process number of the lab's (`ofLab`), and how often to that of the packet's own process (`ofOwner`). It never gives the number. In a longer or shorter option no number is looked for: only its code and length are told.
 
-A place that comes about once for each process of the lab, with as many different numbers, is where the tool writes the process number. A place that comes once is likely chance. In the same way, an option that has `ofOwner` at or near its `count` holds the process number, and one that has that in one of its `positions` is how a packet refers to its block. If there was no room for every block or option (`localBlocks.blocksNotHeld`, `labOptions.notHeld`), a table that shows nothing proves nothing.
-
-If the tool names programs in blocks or options of its own, sitting 1 will settle from observed bytes where its blocks hold the process number and the name and, if it is by the process number or in one of those four ways, how a packet's option says which program it is of; it will not settle what else is in them, how a name ends, or whether another version of macOS does the same; and the product's decoder is written from that report.
+A place that comes about once for each process of the lab, with as many different numbers, is where the tool writes the process number. A place that comes once is likely chance. In the same way, an option that has `ofOwner` at or near its `count` holds the process number, and one that has that in one of its `positions` is how a packet refers to its block. One trap showed in sitting 1: where nearly every packet of the lab has one owner, an option that always has the same small number looks as if it led to the owner's block. If there was no room for every block or option (`localBlocks.blocksNotHeld`, `labOptions.notHeld`), a table that shows nothing proves nothing.
 
 ## The reports
 
-Both tools print one JSON report, in a format of version 1 (`Lab/LabReport.swift`, `Tally/TallyReport.swift`). **A report holds 64-bit numbers, true or false, and names from fixed lists, and nothing else**: no address, host name, port, process number or program name. A test walks a filled report of each tool and fails on a field of any other kind.
+Both tools print one JSON report (`Lab/LabReport.swift`, `Tally/TallyReport.swift`). The lab's is in a format of version 1. The tally's is in version 2, which added `ownLabels` to what sitting 1's reports had. **A report holds 64-bit numbers, true or false, and names from fixed lists, and nothing else**: no address, host name, port, process number or program name. A test walks a filled report of each tool and fails on a field of any other kind.
 
 Of the tally's report:
 
@@ -106,9 +116,10 @@ Of the tally's report:
 | `started`, `ended`, `usage` | The times, on two clocks, and what the tool itself used |
 | `stream` | What the capture was made of: blocks by type, options by code, packets, the bytes left over at the end, and why reading stopped if a rule was broken |
 | `links` | Packets by kind of interface, by the kind of link-layer header, and by what the headers said |
-| `tap`, `sources`, `directions` | The headers of the `pktap` device; how many packets each source of labels named a program for; and how many packets had any label, sent and received apart |
+| `tap`, `sources`, `directions` | The headers of the `pktap` device; how many packets each source of the first way named a program for; and how many packets had any such label, sent and received apart |
 | `localBlocks` | The capture tool's own blocks: how many, and the places in them where a process number or the name of the lab's stands |
 | `labOptions` | The options of the lab's own packets by code, length and count, and which of them hold a process number or lead to such a block |
+| `ownLabels` | Everything of the second way, and nothing of it anywhere else. `blocks`: how many describe a program, how many read as supposed, how many different numbers and names. `options`: for each of the two, how many packets have it, and how many of its numbers led to no block (`past`), to a block that came only later (`foundLater`) or to a program (`named`). `ways`: on how many packets the two ways agree, differ, or only one names a program. `groups`, `load`, `others`: as the fields of those names below |
 | `groups` | For each group of the lab's traffic: how many of its connections' ends were seen; the bytes missing, from the TCP sequence numbers; and for each source of labels how many packets it named rightly and wrongly. `tied` counts the packets that can be given to their program through another packet of the same connection |
 | `others` | Everything else, as counts only, with the bytes missing from its TCP connections, and the packets a system service carried for the lab apart |
 | `sample` | What went into the sample file, and what was left out and why |
@@ -127,7 +138,8 @@ S3_WRITE_SAMPLES="$PWD/Scripts/spikes/s3-capture/Samples" DEVELOPER_DIR=/Applica
 - **A gap is a gap in what `s3-tally` was given.** A packet the network itself lost and sent again fills its gap. One that was never sent again would show as missing though no capture lost it.
 - **UDP has no sequence numbers**, so a lost datagram shows only as a lower count of packets.
 - **Late packets can be missed.** Packets the capture tool hands on more than `--linger` seconds after the lab is done are not read.
-- **`networkQuality`'s connections are not in the truth file**, only its process number. Its packets are found by their label, so the report cannot say whether that label is right, and packets with no label are counted among the others. If the group `load` has no `flows`, its 0 missing bytes say nothing: then only `others.missingBytes` does, for all of the Mac's other TCP connections together.
+- **`networkQuality`'s connections are not in the truth file**, only its process number. Its packets are found by their label, so the report cannot say whether that label is right, and packets with no label are counted among the others. If the group `load` has no `flows`, its 0 missing bytes say nothing. Then `ownLabels.load` may, by the second way; and `others.missingBytes` does, for all of the Mac's other TCP connections together.
+- **A flow that was never seen has no missing bytes.** `missingBytes` counts gaps between packets that came. Where a filter or a loss takes every packet of one direction, only the lower count of `packets` and of `endsSeen` shows it.
 - **The page over the Network framework** may be carried by a system service or by the process itself. The report shows which.
 - **Not run on a development Mac, so not covered by a test:** the page fetches, the name lookups, the children, `curl` and `networkQuality`. The names of the three numbers kept from `networkQuality` are to be confirmed on each macOS version (**Verify**).
 
@@ -138,4 +150,5 @@ The formats are written from:
 - the pcapng and link-type drafts of the IETF (draft-ietf-opsawg-pcapng, draft-ietf-opsawg-pcaplinktype), through `Packages/SightCapture`; the ranges for local use are the first draft's;
 - the published description of the `pktap` header: <https://www.tcpdump.org/linktypes/LINKTYPE_PKTAP.html>;
 - the packet headers' RFCs: 791, 768, 9293 and 8200;
-- the manual pages `tcpdump(1)` and `networkQuality(8)`, and the header `pcap/dlt.h`, of macOS 27.
+- the manual pages `tcpdump(1)`, `bpf(4)` and `networkQuality(8)`, and the header `pcap/dlt.h`, of macOS 27;
+- for the second way of naming a program, what the reports of sitting 1 counted on one Mac with macOS 27.2.1 ([`SITTING-1-REPORT.md`](SITTING-1-REPORT.md)), and no other source.

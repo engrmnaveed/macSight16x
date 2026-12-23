@@ -42,18 +42,22 @@ struct EndKey: Hashable {
 struct Flow {
     /// How many flows the table had when this one came.
     let number: UInt32
+    /// Those of the openings for which `LabelSource.ownFirst` names no program. A run counts at most
+    /// `TallyOptions.mostPackets`, so 32 bits are enough.
+    var openingsNotNamed: UInt32 = 0
     var packets: UInt64 = 0
     var bytes: UInt64 = 0
     var openings: UInt64 = 0
     var sequence = SequenceTracker()
     /// One for each `LabelSource`, at its `column`.
-    var labels = InlineArray<3, LabelCounts>(repeating: LabelCounts())
+    var labels = InlineArray<6, LabelCounts>(repeating: LabelCounts())
 
     mutating func count(_ ends: PacketHeaders.Ends, wireLength: Int, labels found: PacketLabels) {
         packets += 1
         bytes += UInt64(max(0, wireLength))
         if ends.transport == .tcp {
             openings += ends.isOpening ? 1 : 0
+            openingsNotNamed &+= ends.isOpening && !found.entries.contains { $0.source == .ownFirst } ? 1 : 0
             sequence.take(ends.sequence, length: ends.sequenceLength, isOpening: ends.isOpening)
         }
         for (source, program) in found.entries {
