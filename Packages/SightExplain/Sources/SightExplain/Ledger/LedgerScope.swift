@@ -9,8 +9,8 @@ import SightCore
 /// An actor or a session is one account's: another account's connections are never counted with the person's
 /// (`../decisions.md` #62 a).
 ///
-/// It also says which time the totals speak of, and so which gaps make them lower bounds (`LedgerCoverage`): the day,
-/// from the ledger's start on, or for a session the part of it the session has run for.
+/// It also says which time the totals speak of, and so what makes them lower bounds (`CoveredTime`): the day, from the
+/// ledger's start on, or for a session the part of it the session has run for.
 public enum LedgerScope: Sendable, Hashable {
     /// Every connection.
     case wholeDay
@@ -26,14 +26,18 @@ public enum LedgerScope: Sendable, Hashable {
         /// When it began, or when Sight first saw it already running.
         public let start: AgentRun.Start
 
-        /// When the last program of it ended, or `nil` while any runs or when that is not known: a program that
-        /// outlives its agent is still counted with the session.
-        public let end: Date?
+        /// When the last program of it was found gone, or `nil` while any runs or when that is not known: a program
+        /// that outlives its agent is still counted with the session.
+        ///
+        /// Never when that program was last seen (`AgentSession.End.lastSeen`): it may have run, and connected, until
+        /// it was found gone. A session that ended in a gap was last seen as the gap began, and totals that end there
+        /// would read whole though all of the gap may be the session's.
+        public let foundGone: Date?
 
         /// Makes the life of a session.
-        public init(start: AgentRun.Start, end: Date? = nil) {
+        public init(start: AgentRun.Start, foundGone: Date? = nil) {
             self.start = start
-            self.end = end
+            self.foundGone = foundGone
         }
     }
 
@@ -58,19 +62,9 @@ public enum LedgerScope: Sendable, Hashable {
         }
     }
 
-    /// Whether a gap lies in the time a ledger that began at `start` speaks of, or in part of it.
-    func holds(_ gap: ObservationGap, since start: Date) -> Bool {
-        guard case let .session(_, _, _, life) = self else { return gap.to > start }
-        let from = switch life.start {
-        case let .began(date), let .seenSince(date): max(date, start)
-        }
-        return gap.to > from && life.end.map { gap.from < $0 } ?? true
-    }
-
-    /// Whether Sight saw from the start of that time on: not a session that was already running when Sight first saw
-    /// it.
-    var startWasSeen: Bool {
-        guard case let .session(_, _, _, life) = self, case .seenSince = life.start else { return true }
-        return false
+    /// The session's life, or `nil` for the whole day's and for one actor's.
+    var life: Life? {
+        guard case let .session(_, _, _, life) = self else { return nil }
+        return life
     }
 }

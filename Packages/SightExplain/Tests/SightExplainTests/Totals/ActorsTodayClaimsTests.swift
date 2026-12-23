@@ -103,36 +103,24 @@ struct ActorsTodayClaimsTests {
             Flow.ended(app, Places.service("svc-a"), from: 0, to: 1), Marks.gap(10, 50, stream: .processes),
         ])
         #expect(try Self.exact(today.actor(app)) == [true, true, true, true])
-        #expect(today.latestGapEnd == Clock.at(50) && today.latestMissedEnd == nil)
+        #expect(today.latestGapEnd == Clock.at(50) && !today.mayHaveMissed)
     }
 
-    /// Each total by its own span: the session's is the time it has run.
-    @Test func `a session begun after the gap is exact, and one that ran through it is not`() throws {
+    /// Each total by its own time: a session's is the part of the day it has run for. What makes one a lower bound is
+    /// `CoveredTimeTests`'; these are its words.
+    @Test func `a session begun after the gap is told exactly, and one that ran through it with at least`() throws {
         let agent = try Subjects.registered("Codex")
-        let place = try Places.service("svc-a")
         let today = try ActorsToday([
-            Marks.gap(100, 200), Marks.gap(10, 20), Flow.ended(agent, place, from: 300, to: 301),
+            Marks.gap(100, 200), Flow.ended(agent, Places.service("svc-a"), from: 300, to: 301),
         ])
-        for (start, isExact) in [
-            (AgentRun.Start.began(Clock.at(200)), true), (.began(Clock.at(250)), true), (.began(Clock.at(199)), false),
-            (.began(Clock.at(0)), false), (.seenSince(Clock.at(250)), false),
+        for (start, words) in [
+            (200.0, "1 service · sent 100 bytes"), (0, "At least 1 service · sent at least 100 bytes"),
         ] {
-            let totals = try #require(today.totals(of: agent, since: start))
-            #expect((totals.services.exact != nil) == isExact && (totals.sent.exact != nil) == isExact)
-            #expect(totals.sent.value == .known(100))
+            let life = LedgerScope.Life(start: .began(Clock.at(start)))
+            let totals = try #require(today.totals(of: agent, during: life))
+            #expect(Sentence.serviceTotals(totals, context: Self.context)?.text == words)
+            #expect(try today.totals(of: Subjects.registered("Codex"), during: life) == nil)
         }
-        let words = try #require(today.totals(of: agent, since: .began(Clock.at(0))))
-        #expect(Sentence.serviceTotals(words, context: Self.context)?.text
-            == "At least 1 service · sent at least 100 bytes")
-        #expect(try today.totals(of: Subjects.registered("Codex"), since: .began(Clock.at(0))) == nil)
-    }
-
-    /// Sight saw it only once it was running, so it may have connected before, gap or none.
-    @Test func `a session first seen when it was already running has lower bounds`() throws {
-        let agent = try Subjects.registered("Codex")
-        let today = try ActorsToday([Flow.ended(agent, Places.service("svc-a"), from: 300, to: 301)])
-        #expect(today.totals(of: agent, since: .began(Clock.at(250)))?.sent.exact == 100)
-        #expect(today.totals(of: agent, since: .seenSince(Clock.at(250)))?.sent.exact == nil)
     }
 
     // MARK: Addresses with no name

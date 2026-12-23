@@ -146,7 +146,7 @@ struct DestinationLedgerCoverageTests {
     func `a session's totals are the least there may have been when a gap lies in its life, not elsewhere in the day`(
         _ began: Double, _ end: Double?, _ isAll: Bool
     ) throws {
-        let life = LedgerScope.Life(start: .began(Clock.at(began)), end: end.map(Clock.at))
+        let life = LedgerScope.Life(start: .began(Clock.at(began)), foundGone: end.map(Clock.at))
         let day = try Ledgers.day(
             of: [Record(agent, service)], and: [Marks.gap(30, 40)], scope: LedgerScope(agent, life: life)
         )
@@ -163,10 +163,10 @@ struct DestinationLedgerCoverageTests {
     @Test func `a session that was already running when Sight first saw it has no exact total`() throws {
         let scope = LedgerScope(agent, life: LedgerScope.Life(start: .seenSince(Clock.at(5))))
         let day = try Ledgers.day(of: [Record(agent, service)], scope: scope)
-        #expect(day.coverage.gaps.isEmpty && !day.coverage.startWasSeen)
+        #expect(day.coverage.gaps.isEmpty && !day.coverage.time.startWasSeen)
         #expect(!day.coverage.countsEveryConnection)
         #expect(try Totals(Ledgers.only(day)) == Self.least)
-        #expect(try Ledgers.day(of: [Record(agent, service)]).coverage.startWasSeen)
+        #expect(try Ledgers.day(of: [Record(agent, service)]).coverage.time.startWasSeen)
     }
 
     @Test func `a session that began before the day is covered from the day's start`() throws {

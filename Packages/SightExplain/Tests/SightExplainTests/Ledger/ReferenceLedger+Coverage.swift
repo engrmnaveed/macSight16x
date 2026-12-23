@@ -35,6 +35,8 @@ extension ReferenceLedger {
             ($0.from, $0.to, $0.reason.rawValue) < ($1.from, $1.to, $1.reason.rawValue)
         }.prefix(limits.gaps))
         return LedgerCoverage(
+            // The product's own: `CoveredTimeTests` holds it. Which gaps and which sessions count is worked out here.
+            time: CoveredTime(dayStart: start, life: scope.life),
             existence: Set(latest.map(\.coverage.existence)),
             processes: Set(latest.map(\.coverage.process)),
             names: Set(latest.map(\.coverage.hostName)),
@@ -42,7 +44,6 @@ extension ReferenceLedger {
             longestInterval: latest.compactMap(\.interval).max(),
             gaps: listed,
             gapsLeftOut: gaps.count { !listed.contains($0) },
-            startWasSeen: !beganUnseen,
             readThrough: known.max().map { .known($0) } ?? .unknown(unknown),
             notFollowed: 0
         )
@@ -57,7 +58,7 @@ extension ReferenceLedger {
             switch life.start {
             case let .began(time), let .seenSince(time): from = max(from, time)
             }
-            to = life.end ?? to
+            to = life.foundGone ?? to
         }
         return inputs.compactMap { input in
             guard case let .gap(gap) = input, gap.stream == .connections, gap.gap.from < to, from < gap.gap.to
@@ -66,10 +67,10 @@ extension ReferenceLedger {
         }
     }
 
-    /// Whether the session was already running when Sight first saw it.
+    /// Whether the session was already running when Sight first saw it, some time into the day.
     private var beganUnseen: Bool {
-        if case let .session(_, _, _, life) = scope, case .seenSince = life.start {
-            true
+        if case let .session(_, _, _, life) = scope, case let .seenSince(time) = life.start {
+            time > start
         } else {
             false
         }

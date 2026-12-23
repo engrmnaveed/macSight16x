@@ -12,6 +12,11 @@ public struct AgentsReading: Sendable {
     /// The day's connections, as the timeline's own inputs (`BurstGrouper.Input`), ending with the watermark.
     public let inputs: [BurstGrouper.Input]
 
+    /// When the day the totals are of began: at midnight, or when the person last erased the activity if that was later
+    /// (`CoveredTime.dayStart(midnight:erased:)`). A session first seen on an earlier day has been watched since then,
+    /// so its totals of today can be whole.
+    public let dayStart: Date
+
     /// Since when the source of the connections has told of every one of them and counted what each carries, or why it
     /// does not: `notCovered` for a source that looks at intervals, which counts no bytes. No session is called idle
     /// for a time before it, and none at all where it is not known (the lead's ruling on the feed's review).
@@ -35,6 +40,7 @@ public struct AgentsReading: Sendable {
     /// Makes a reading.
     public init(
         inputs: [BurstGrouper.Input],
+        dayStart: Date,
         connectionsCountedSince: Observed<Date>,
         sessions: [OngoingSession],
         possibleAgents: [PossibleAgentEvidence] = [],
@@ -42,6 +48,7 @@ public struct AgentsReading: Sendable {
         notices: Set<AgentsNotice> = []
     ) {
         self.inputs = inputs
+        self.dayStart = dayStart
         self.connectionsCountedSince = connectionsCountedSince
         self.sessions = sessions
         self.possibleAgents = possibleAgents

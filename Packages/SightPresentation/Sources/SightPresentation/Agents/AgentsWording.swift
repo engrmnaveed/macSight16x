@@ -32,7 +32,7 @@ struct AgentsWording: Sendable {
     func read(at moment: Date, isOffline: Bool, identities: AgentsIdentities) async -> Read {
         let reading = await source.reading(moment)
         var identities = identities
-        let today = ActorsToday(reading.inputs)
+        let today = ActorsToday(reading.inputs, dayStart: reading.dayStart)
         // With no watermark nothing says how far the streams were read, so no connection is taken as evidence.
         let watermark = today.watermark ?? Watermark(
             connections: .unknown(.notReported),
