@@ -36,6 +36,7 @@ let info = ProcessInfo.processInfo // expect: refused
 let queue = DispatchQueue(label: "example") // expect: refused
 let roll = Int.random(in: 0 ... 9) // expect: refused
 let stream = fopen("/opt/example/data", "r") // expect: refused
+let descriptor = open("/opt/example/data", O_RDONLY) // expect: refused
 let seconds = time(nil) // expect: refused
 
 // What the flows rule refuses beyond the sampling provider's pure list: the clock, chance and files by the names

@@ -36,6 +36,8 @@ let info = ProcessInfo.processInfo // expect: refused
 let queue = DispatchQueue(label: "example") // expect: refused
 let roll = Int.random(in: 0 ... 9) // expect: refused
 let stream = fopen("/opt/example/table", "r") // expect: refused
+let descriptor = open("/opt/example/table", O_RDONLY) // expect: refused
+let created = open(path(of: table, in: folder()), O_CREAT | O_WRONLY, mode_t(0o600)) // expect: refused
 let seconds = time(nil) // expect: refused
 
 // What the rule for the pure model packages refuses beyond the sampling provider's pure list.
@@ -63,3 +65,16 @@ let expiry: Duration = .seconds(3600)
 var table: [UInt8] = []
 table.append(contentsOf: [1, 2])
 let words = "Date(), UUID() and FileManager in a string are not calls"
+
+/// A type's own method named `open`, called from inside the type with its one argument.
+struct Holds {
+    var waiting: [Hold] = []
+
+    mutating func take(_ flow: Flow) {
+        open(Hold(id: flow.id, terms: Terms(for: flow, latest: max(flow.paused, 0))))
+    }
+
+    private mutating func open(_ hold: Hold) {
+        waiting.append(hold)
+    }
+}
