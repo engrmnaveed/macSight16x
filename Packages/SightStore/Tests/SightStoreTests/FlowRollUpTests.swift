@@ -83,7 +83,7 @@ struct FlowRollUpTests {
             ["4", "NULL", "1"],
         ])
         let named = stored.entries.filter { $0.serviceKey != nil }
-        #expect(named.map(\.destinations) == [.service] && named.map(\.serviceKey) == [MadeServices.service])
+        #expect(named.map(\.destinations) == [.known(.service)] && named.map(\.serviceKey) == [MadeServices.service])
     }
 
     @Test func `an hour keeps the class it was made with until it is made again`() async throws {
