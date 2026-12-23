@@ -179,7 +179,8 @@ enum DestinationFileReader {
             }
         }
 
-        /// A domain in the written form of the host-name rule, with no reserved label and not a special-use name.
+        /// A domain in the written form of the host-name rule, of no more labels than a list can hold, with no
+        /// reserved label and not a special-use name.
         private static func domain(_ node: DataFileNode) throws(DestinationRefusal) -> HostName {
             guard case let .string(text) = node else { throw .wrongType }
             let domain: HostName
@@ -188,6 +189,7 @@ enum DestinationFileReader {
             } catch {
                 throw .badDomain
             }
+            guard domain.isListable else { throw .domainHasTooManyLabels }
             let bytes = domain.untrustedBytes
             guard !DestinationDomainRules.hasReservedLabel(bytes) else { throw .reservedLabel }
             guard !DestinationDomainRules.isSpecialUse(bytes) else { throw .specialUseName }

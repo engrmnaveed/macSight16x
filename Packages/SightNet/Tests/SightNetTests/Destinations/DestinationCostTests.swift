@@ -257,8 +257,12 @@ extension DestinationCostTests {
         return []
     }
 
+    /// What a file may cost the decision table's pool, with 64 bytes left for the one category these files name.
+    static let poolBytes = DestinationLimits.tablePoolBytes - 64
+
     /// Two shapes the review of 11 December 2026 found costlier: every name, owner and description made of combining
-    /// marks after one letter, and as many domains of 127 labels as fit.
+    /// marks after one letter, and as many domains of the most labels as fit, which the file's cost to the decision
+    /// table's pool bounds: 33 bytes for each domain and up to 13 for each key.
     static let costlyShapes: [(String, [UInt8])] = [
         ("2,048 services of 8 domains, texts of combining marks", largestFitting(from: 79) { marks in
             let services = (0 ..< serviceCount).map { place in
@@ -273,7 +277,7 @@ extension DestinationCostTests {
             }
             return KnowledgeFile.file(services: .array(services)).bytes
         }),
-        ("services of 32 domains of 127 labels", largestFitting(from: 130) { count in
+        ("services of 32 domains of 16 labels", largestFitting(from: poolBytes / (32 * 33 + 13)) { count in
             let services = (0 ..< count).map { place in
                 KnowledgeFile.service(
                     key: .string("service-\(place)"),
@@ -281,10 +285,10 @@ extension DestinationCostTests {
                     owner: "O",
                     description: "D",
                     domains: .array((0 ..< 32).map { slot in
-                        // The domain's number, one digit a label, then one-byte labels up to 127.
-                        let tag = String(place * 32 + slot).map { String($0) }.joined(separator: ".")
-                        let labels = 126 - tag.count(where: { $0 != "." }) - 1
-                        return .string(tag + "." + String(repeating: "a.", count: labels) + "a.x")
+                        // The domain's number, one digit a label, then one-byte labels up to 16.
+                        let digits = String(place * 32 + slot).map { "\($0)." }
+                        let more = HostName.maximumListedLabels - digits.count - 1
+                        return .string(digits.joined() + String(repeating: "a.", count: more) + "x")
                     }),
                     sources: [.string("https://code.example/docs/\(place)")]
                 )

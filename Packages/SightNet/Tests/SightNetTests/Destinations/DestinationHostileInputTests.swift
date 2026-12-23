@@ -47,8 +47,10 @@ struct DestinationHostileInputTests {
     ]
 
     /// Text that must never be read as a service's own domain: look-alikes, Unicode, public suffixes, a name with one
-    /// beneath it, one label, addresses. A private suffix and a name with a suffix beneath it may be shared.
+    /// beneath it, one label, more than 16, addresses. A private suffix and a name with a suffix beneath it may be
+    /// shared.
     static let notDomains = [
+        "a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.code.example", String(repeating: "a.", count: 125) + "x.y",
         "c\u{043E}de.example", "code\u{FF0E}example", "code\u{3002}example", "\u{212A}.example", "\u{0131}.example",
         "xn--cde-tdd.example", "co.example", "pages.example", "x.wild.example", "wild.example", "example", "test",
         "192.0.2.7", "[2001:db8::1]", "code.example:443", "code.example.", "*.code.example", "CODE.example",
@@ -207,6 +209,7 @@ struct DestinationHostileInputTests {
                 .badSourceCount,
                 .badDomainCount,
                 .badDomain,
+                .domainHasTooManyLabels,
                 .publicSuffix,
                 .publicSuffixBeneath,
                 .sharedICANNSuffix,
@@ -307,6 +310,7 @@ extension DestinationHostileInputTests {
         guard !name.isEmpty, name.count <= 253, name.allSatisfy(isWrittenByte) else { return "a byte" }
         let labels = name.split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
         guard labels.count >= 2 else { return "one label" }
+        guard labels.count <= 16 else { return "more than 16 labels" }
         for label in labels {
             guard (1 ... 63).contains(label.count), label.first != UInt8(ascii: "-"),
                   label.last != UInt8(ascii: "-") else { return "a label" }

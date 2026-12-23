@@ -87,6 +87,9 @@ public enum DestinationRefusal: Error, Sendable, Hashable, CaseIterable, Publicl
     /// hyphens, at least two labels, no wildcard, port or final dot, and a last label that does not start with a digit
     /// as the end of an address does.
     case badDomain
+    /// A domain has more labels than a list the product decides by can hold (`HostName.maximumListedLabels`), so no
+    /// flow would ever be matched by it.
+    case domainHasTooManyLabels
     /// A label of a domain has `--` as its third and fourth bytes: an internationalized name in Punycode (`xn--`) or
     /// another form reserved for one.
     case reservedLabel

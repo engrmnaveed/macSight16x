@@ -127,12 +127,20 @@ struct DestinationLimitTests {
         #expect(knowledge.services.first?.name.untrusted.utf8.count == 64)
     }
 
-    @Test func `a domain of 253 bytes is read`() throws {
-        let longest = String(repeating: "a.", count: 122) + "abcdefghi"
-        let knowledge = try KnowledgeFile.read(KnowledgeFile.with(KnowledgeFile.service(domains: [.string(longest)])))
+    @Test func `a domain of 253 bytes and one of 16 labels are read, shared or not`() throws {
+        let most = HostName.maximumListedLabels
+        // 15 labels of 15 bytes, each with its dot, and a last one of 13.
+        let longest = String(repeating: "abcdefghijklmno.", count: most - 1) + "abcdefghijklm"
+        let short = String(repeating: "a.", count: most - 2)
+        let service = KnowledgeFile.service(
+            domains: [.string(longest), .string(short + "x.y")],
+            sharedDomains: [.string(short + "x.z")]
+        )
+        let read = try #require(KnowledgeFile.read(KnowledgeFile.with(service)).services.first)
 
         #expect(longest.utf8.count == HostName.maximumBytes)
-        #expect(knowledge.services.first?.domains.first?.untrusted == longest)
+        #expect(read.domains.map(\.untrusted) == [longest, short + "x.y"])
+        #expect((read.domains + read.sharedDomains).map(\.labelCount) == [16, 16, 16])
     }
 
     static let structural: [RefusalCase] = [
