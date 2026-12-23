@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightFlows
+import SightNet
+import Testing
+
+/// The tasks around the core: they read, ask, write and wait, and never do two of the store's steps at once. Time is
+/// moved by hand; every wait is bounded.
+@Suite(.timeLimit(.minutes(1)))
+struct FlowPipelineTests {
+    private static let app = MadeProcess.app(10)
+    private static let browser = MadeProcess.browser(11)
+
+    private struct EraseFailed: Error {}
+
+    /// A rig whose pipeline reads its provider live.
+    private static func started(_ limits: FlowLimits = FlowLimits()) async throws -> PipelineRig {
+        let rig = PipelineRig(limits: limits, app, browser)
+        await rig.pipeline.start()
+        try await rig.eventually("The provider is read") { await rig.isLive() }
+        return rig
+    }
+
+    // MARK: - From the providers to the store
+
+    @Test func `a connection goes from its provider to the store, and one step is taken at a time`() async throws {
+        let rig = try await Self.started()
+        let flow = MadeFlow(1, Self.app)
+        rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
+        try await rig.pass(16, until: "It is stored") { await rig.rows().count == 1 }
+        rig.provider.send(.ended(flow.record(lastSeen: 1, end: 6)), .lookedAt(CoreBench.streamTime(6)))
+        try await rig.pass(16, until: "Its end is stored") { await rig.rows()[flow.id]?.isOpen == false }
+        let model = await rig.sink.model
+        #expect(Array(model.steps.prefix(4)) == ["scrub", "readLeftovers", "openRun", "write"])
+        #expect(model.rows[flow.id]?.attribution.actor.key == ActorKey(of: Self.app.actor))
+        #expect(model.refusals.isEmpty)
+        #expect(await rig.sink.mostInside == 1)
+        await rig.pipeline.stop()
+    }
+
+    @Test func `a pipeline that is not started reads and writes nothing`() async {
+        let rig = PipelineRig(Self.app)
+        #expect(rig.provider.subscriptions == 0)
+        await rig.pipeline.setBrowsers(BrowserList(bundlePaths: [], signatures: []))
+        #expect(await rig.sink.model.steps.isEmpty)
+    }
+
+    /// The provider's stream ends: it is read again a second later, and the time between is a gap.
+    @Test func `a stream that ends is read again`() async throws {
+        let rig = try await Self.started()
+        let flows = (1 ... 2).map { MadeFlow($0, Self.app) }
+        rig.provider.send(.appeared(flows[0].record()), .lookedAt(CoreBench.streamTime(0)))
+        try await rig.pass(16, until: "The first is stored") { await rig.rows().count == 1 }
+        rig.provider.setOpen([flows[1].record(lastSeen: rig.clock.seconds)])
+        rig.provider.endStream()
+        try await rig.eventually("The end of the stream is noted") { await !rig.isLive() }
+        #expect(rig.provider.subscriptions == 1)
+        try await rig.pass(2, until: "It is subscribed to again") { rig.provider.subscriptions == 2 }
+        try await rig.pass(31, until: "The second is stored") { await rig.rows().count == 2 }
+        let model = await rig.sink.model
+        #expect(model.rows[flows[0].id]?.end?.end.time != nil)
+        #expect(model.runs.count == 1)
+        #expect(model.gaps.keys.map(\.reason) == [.notRunning])
+        await rig.pipeline.stop()
+    }
+
+    // MARK: - A store that is slow
+
+    /// The store takes minutes over one step. The provider's events wait where they are once the queue is full, the
+    /// asking goes on, and every connection is stored in the end.
+    @Test func `a slow store stops the reading and loses nothing`() async throws {
+        // The queue has room for thirty that are held, two places each, so none loses its place to a newer one.
+        let rig = try await Self.started(FlowLimits(held: 40, queue: 60, batch: 25))
+        await rig.sink.hold()
+        let flows = (1 ... 300).map { MadeFlow($0, Self.app) }
+        for flow in flows {
+            rig.provider.send(.appeared(flow.record()))
+        }
+        try await rig.pass(120, until: "The queue is full and the reading waits") {
+            let core = await rig.pipeline.core
+            return !core.canRead(.sampling) && core.waiting.isEmpty
+        }
+        let core = await rig.pipeline.core
+        #expect(core.queue.items.count <= 60)
+        #expect(core.counts.pauses > 0)
+        #expect(await rig.rows().isEmpty)
+        await rig.sink.release()
+        try await rig.pass(300, until: "All are stored") { await rig.rows().count == 300 }
+        #expect(await rig.sink.model.refusals.isEmpty)
+        #expect(await rig.sink.mostInside == 1)
+        #expect(await rig.pipeline.counts.farEndsNotKept.lost == 0)
+        await rig.pipeline.stop()
+    }
+
+    @Test func `a step that fails is taken again by the timer`() async throws {
+        let rig = PipelineRig(Self.app)
+        await rig.sink.fail([.notOpen, nil, .notOpen])
+        await rig.pipeline.start()
+        try await rig.pass(40, until: "The provider is read") { await rig.isLive() }
+        #expect(await rig.sink.model.steps.prefix(5) == ["scrub", "scrub", "readLeftovers", "readLeftovers", "openRun"])
+        #expect(await rig.pipeline.counts.writesFailed == 2)
+        await rig.pipeline.stop()
+    }
+
+    // MARK: - Browsers
+
+    /// Where a browser went is told from memory for ten minutes after the connection ended, and never stored.
+    @Test func `where a browser went is in memory only`() async throws {
+        let rig = try await Self.started()
+        let flow = MadeFlow(1, Self.browser)
+        rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
+        try await rig.pass(16, until: "It is stored") { await rig.rows().count == 1 }
+        #expect(await rig.rows()[flow.id]?.facts.isFarEndNotKept == true)
+        #expect(await rig.pipeline.recentFarEnd(of: flow.id)?.remote == FlowFact(flow.remote))
+        let end = rig.clock.seconds
+        rig.provider.send(.ended(flow.record(lastSeen: 0, end: end)))
+        try await rig.pass(16, until: "Its end is stored") { await rig.rows()[flow.id]?.isOpen == false }
+        #expect(await rig.pipeline.recentFarEnd(of: flow.id) != nil)
+        rig.clock.advance(by: .seconds(601))
+        #expect(await rig.pipeline.recentFarEnd(of: flow.id) == nil)
+        await rig.pipeline.stop()
+    }
+
+    @Test func `an app that joins the list is cleared at once`() async throws {
+        let rig = try await Self.started()
+        let flow = MadeFlow(1, Self.app)
+        rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
+        try await rig.pass(16, until: "It is stored") { await rig.rows().count == 1 }
+        #expect(await rig.rows()[flow.id]?.facts.isFarEndNotKept == false)
+        await rig.pipeline.setBrowsers(BrowserList(
+            bundlePaths: [ObservedString("/Applications/Example.app")], signatures: []
+        ))
+        try await rig.eventually("It is cleared, with no time passing") {
+            await rig.rows()[flow.id]?.facts.isFarEndNotKept == true
+        }
+        await rig.pipeline.stop()
+    }
+
+    // MARK: - Erasing
+
+    /// The erase runs while no step is under way, everything held goes with it, and the provider is read again.
+    @Test func `an erase waits for the store's step, and nothing from before comes back`() async throws {
+        let rig = try await Self.started()
+        let flows = (1 ... 2).map { MadeFlow($0, Self.app) }
+        rig.provider.send(.appeared(flows[0].record()), .lookedAt(CoreBench.streamTime(0)))
+        await rig.sink.hold()
+        try await rig.pass(16, until: "A write is under way") { await rig.sink.inside == 1 }
+        rig.provider.setOpen([flows[0].record(lastSeen: rig.clock.seconds)])
+        let erasing = Task {
+            try await rig.pipeline.erase {
+                #expect(await rig.sink.inside == 0)
+                await rig.sink.erase()
+            }
+        }
+        await rig.sink.release()
+        try await erasing.value
+        try await rig.eventually("The provider is read again") {
+            await rig.isLive() && rig.provider.subscriptions == 2
+        }
+        let later = rig.clock.seconds
+        rig.provider.send(.appeared(MadeFlow(2, Self.app, at: later).record()), .lookedAt(CoreBench.streamTime(later)))
+        try await rig.pass(31, until: "The new one is stored") { await !rig.rows().isEmpty }
+        #expect(await rig.rows().keys.map(\.self) == [flows[1].id])
+        await rig.pipeline.stop()
+    }
+
+    /// The store could not be erased. What is held is still held, and the reading goes on under the same run.
+    @Test func `an erase that fails forgets nothing`() async throws {
+        let rig = try await Self.started()
+        let flow = MadeFlow(1, Self.app)
+        rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
+        try await rig.eventually("It is held") { await rig.pipeline.core.waiting.count == 1 }
+        rig.provider.setOpen([flow.record()])
+        await #expect(throws: EraseFailed.self) {
+            try await rig.pipeline.erase { throw EraseFailed() }
+        }
+        try await rig.pass(31, until: "It is stored") { await rig.rows().count == 1 }
+        #expect(await rig.sink.model.runs.count == 1)
+        #expect(await rig.rows()[flow.id]?.isOpen == true)
+        await rig.pipeline.stop()
+    }
+
+    // MARK: - Quitting
+
+    @Test func `stopping writes what is held, forgets where browsers went and rebuilds what is owed`() async throws {
+        let rig = try await Self.started()
+        let flows = [MadeFlow(1, Self.app), MadeFlow(2, Self.browser)]
+        rig.provider.send(
+            .appeared(flows[0].record()), .appeared(flows[1].record()), .lookedAt(CoreBench.streamTime(0))
+        )
+        try await rig.eventually("They are held") { await rig.pipeline.core.waiting.count == 2 }
+        #expect(await rig.pipeline.stop() == .notOwed)
+        // Nothing was asked yet, so neither is known not to be a browser's.
+        #expect(await rig.rows().values.map(\.facts.isFarEndNotKept) == [true, true])
+        #expect(await rig.pipeline.counts.farEndsNotKept.quitting == 2)
+        #expect(await rig.pipeline.recentFarEnd(of: flows[1].id) == nil)
+        #expect(await rig.sink.compactions == 1)
+
+        let steps = await rig.sink.model.steps.count
+        await rig.pipeline.stop()
+        await rig.pipeline.start()
+        rig.clock.advance(by: .seconds(60))
+        #expect(await rig.sink.compactions == 1)
+        #expect(await rig.sink.model.steps.count == steps)
+        #expect(rig.provider.subscriptions == 1)
+    }
+
+    /// An erase and a stop asked for at once: each has its turn, and the pipeline ends stopped, with nothing stored.
+    @Test func `an erase and a stop do not run into each other`() async throws {
+        let rig = try await Self.started()
+        let flow = MadeFlow(1, Self.app)
+        rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
+        try await rig.eventually("It is held") { await rig.pipeline.core.waiting.count == 1 }
+        rig.provider.setOpen([flow.record()])
+        async let erased: Void = rig.pipeline.erase { await rig.sink.erase() }
+        async let stopped = rig.pipeline.stop()
+        try await erased
+        _ = await stopped
+        await rig.pipeline.stop()
+        rig.clock.advance(by: .seconds(60))
+        #expect(await rig.sink.mostInside == 1)
+        #expect(await rig.sink.inside == 0)
+        #expect(await rig.rows().isEmpty)
+    }
+}
