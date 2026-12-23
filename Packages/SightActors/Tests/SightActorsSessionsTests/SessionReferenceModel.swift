@@ -32,6 +32,8 @@ struct SessionReferenceModel {
         var firstSeen: Date
         var firstSeenIsStart: Bool
         var host: HostApp
+        /// What its root ran when it was found. No signature comes late in the streams this model is given.
+        var rootProgram: SessionRootProgram
         var project = SessionProject()
         var chain: SessionChain
         var replaced: SessionRoot?
@@ -345,6 +347,7 @@ extension SessionReferenceModel.Expected {
         firstSeen = session.firstSeen
         firstSeenIsStart = session.firstSeenIsStart
         host = session.host
+        rootProgram = session.rootProgram
         project = session.project
         chain = session.chain
         replaced = session.replaced
@@ -365,7 +368,8 @@ extension SessionReferenceModel.Expected {
         let fields: [(String, Bool)] = [
             ("firstSeen", kept.firstSeen == expected.firstSeen),
             ("firstSeenIsStart", kept.firstSeenIsStart == expected.firstSeenIsStart),
-            ("host", kept.host == expected.host), ("project", kept.project == expected.project),
+            ("host", kept.host == expected.host), ("root program", kept.rootProgram == expected.rootProgram),
+            ("project", kept.project == expected.project),
             ("chain", kept.chain == expected.chain), ("replaced", kept.replaced == expected.replaced),
             ("rootNowIn", kept.rootNowIn == expected.rootNowIn),
             ("activity", kept.latestActivity == expected.latestActivity), ("joined", kept.joined == expected.joined),
