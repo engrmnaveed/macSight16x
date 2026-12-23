@@ -10,9 +10,11 @@ import Testing
 /// What each action does is tested where it is made (`GlanceActionsTests`, and `GlanceToggleTests` in
 /// `SightPresentation`). That a button calls it, answers its key and takes the focus happens only in a window with
 /// clicks and keys, which this package's tests do not have: they import no window framework, and an image takes no
-/// click. So these tests hold the lines that connect them. A line that is taken out, emptied or pointed elsewhere fails
-/// here; one that is rewritten is changed here too, knowingly. They do not show that the line works: a person does
-/// (views.md §6.11, "What no test holds").
+/// click. So these tests hold the code that connects them, each control as one block of lines that follow each other:
+/// a line taken out, emptied, changed, added between them or moved to another control fails here, and a control that is
+/// rewritten is changed here too, knowingly. Two rules hold for every source of Glance and its dropdowns: the back
+/// button alone has a key, and nothing is disabled or made deaf to clicks. They do not show that the code works: a
+/// person does (views.md §6.11, "What no test holds").
 struct GlanceWiringSourceTests {
     /// The sources of `SightUI`.
     static let folder = URL(filePath: #filePath)
@@ -21,11 +23,11 @@ struct GlanceWiringSourceTests {
         .deletingLastPathComponent() // SightUI
         .appending(path: "Sources/SightUI")
 
-    /// Lines that connect one control, in one source.
+    /// The code that connects one control, in one source: blocks of lines, each whole and in its order.
     struct Wiring: Sendable, CustomTestStringConvertible {
         let what: String
         let file: String
-        let lines: [String]
+        let blocks: [String]
 
         var testDescription: String {
             what
@@ -37,43 +39,124 @@ struct GlanceWiringSourceTests {
     private static let scaffold = "Dropdowns/DropdownScaffold.swift"
 
     static let wirings: [Wiring] = [
-        Wiring(what: "the strip is given its tiles' actions and its footer's", file: glance, lines: [
-            "tileActions: actions.tileActions(returnsTo: lastTile, remember: { lastTile = $0 }),",
-            "onOpenApp: actions.openApp",
+        Wiring(what: "the strip is given its tiles' actions and its footer's", file: glance, blocks: [
+            """
+            case let .strip(model):
+                GlanceVitalsView(
+                    firstRun: model,
+                    tileActions: actions.tileActions(returnsTo: lastTile, remember: { lastTile = $0 }),
+                    onOpenApp: actions.openApp
+                )
+            case let .dropdown(dropdown):
+            """,
         ]),
-        Wiring(what: "a dropdown is given its way back and its footer's", file: glance, lines: [
-            "onBack: actions.onBack,",
-            "onOpenSystem: actions.openSystem(from: dropdown)",
+        Wiring(what: "a dropdown is given its way back and its footer's", file: glance, blocks: [
+            #"""
+            case let .dropdown(dropdown):
+                MetricDropdownView(
+                    dropdown,
+                    onBack: actions.onBack,
+                    onOpenSystem: actions.openSystem(from: dropdown)
+                )
+                .environment(\.dropdownHeightLimit, heightLimit - 2 * GlanceWindow.rim)
+            }
+            """#,
         ]),
-        Wiring(what: "the strip hands both on", file: "Glance/GlanceVitalsView.swift", lines: [
-            "GlanceVitalsStrip(tiles: model.tiles, window: model.window, actions: tileActions)",
-            "GlanceFooter(onPauseAgents: onPauseAgents, onOpenApp: onOpenApp)",
+        Wiring(what: "the strip hands both on", file: "Glance/GlanceVitalsView.swift", blocks: [
+            """
+            GlanceVitalsStrip(tiles: model.tiles, window: model.window, actions: tileActions)
+                .frameProbe("strip")
+            if let middle {
+            """,
+            """
+            GlanceFooter(onPauseAgents: onPauseAgents, onOpenApp: onOpenApp)
+                .frameProbe("footer")
+            }
+            """,
         ]),
-        Wiring(what: "a tile's button does the tile's action", file: strip, lines: [
-            "action: actions?.action(for: tile.kind)",
-            "Button(action: action) { content }",
+        Wiring(what: "a tile's button does the tile's action", file: strip, blocks: [
+            """
+            GlanceVitalsTileView(
+                tile: tile,
+                index: index,
+                window: window,
+                action: actions?.action(for: tile.kind)
+            )
+            """,
+            """
+            if let action {
+                Button(action: action) { content }
+                    .buttonStyle(VitalsTileButtonStyle())
+                    .accessibilityLabel(accessibility.label)
+                    .accessibilityValue(accessibility.value)
+                    .helpTag(help)
+            } else {
+            """,
         ]),
-        Wiring(what: "a tile takes the focus as the strip appears", file: strip, lines: [
-            ".focused($focusedTile, equals: tile.kind)",
-            ".accessibilityFocused($readTile, equals: tile.kind)",
-            "focusedTile = actions?.focused(among: tiles)",
-            "readTile = actions?.returnedTo(among: tiles)",
+        Wiring(what: "a tile takes the focus as the strip appears", file: strip, blocks: [
+            """
+                action: actions?.action(for: tile.kind)
+            )
+            .focused($focusedTile, equals: tile.kind)
+            .accessibilityFocused($readTile, equals: tile.kind)
+            """,
+            """
+            .onAppear {
+                focusedTile = actions?.focused(among: tiles)
+                readTile = actions?.returnedTo(among: tiles)
+            }
+            """,
         ]),
-        Wiring(what: "the strip's footer opens the window", file: "Glance/GlanceRegions.swift", lines: [
-            "Button(GlanceText.openApp, action: onOpenApp)",
+        Wiring(what: "the strip's footer opens the window", file: "Glance/GlanceRegions.swift", blocks: [
+            """
+            if let onOpenApp {
+                Button(GlanceText.openApp, action: onOpenApp)
+                    .buttonStyle(.sightPlain)
+                    .frameProbe("footer.openApp")
+            }
+            """,
         ]),
-        Wiring(what: "the back button goes back, and answers its key", file: scaffold, lines: [
-            "Button(action: onBack) {",
-            ".keyboardShortcut(DropdownKeys.back)",
+        Wiring(what: "the back button goes back, answers its key and can take the focus", file: scaffold, blocks: [
+            """
+            if let onBack {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left")
+                        .font(TypeStyle.control.font)
+                }
+                .buttonStyle(.sightQuietGlyph)
+                .keyboardShortcut(DropdownKeys.back)
+                .focused($backIsFocused)
+                .spoken(DropdownSpoken.back)
+                .frameProbe("header.back")
+            }
+            """,
         ]),
-        Wiring(what: "the back button takes the focus, and VoiceOver the header", file: scaffold, lines: [
-            ".focused($backIsFocused)",
-            ".accessibilityFocused($headerIsRead)",
-            "backIsFocused = true",
-            "headerIsRead = true",
+        Wiring(what: "the back button takes the focus, and VoiceOver the header", file: scaffold, blocks: [
+            """
+            .onAppear {
+                guard onBack != nil else { return }
+                backIsFocused = true
+                headerIsRead = true
+            }
+            """,
+            """
+            DropdownHeaderContent(title: title, detail: detail, value: value.withoutTrend)
+                .equatable()
+                .accessibilityFocused($headerIsRead)
+            }
+            """,
         ]),
-        Wiring(what: "a dropdown's footer opens System", file: scaffold, lines: [
-            "Button(DropdownText.openSystem, action: onOpenSystem)",
+        Wiring(what: "a dropdown's footer opens System", file: scaffold, blocks: [
+            """
+            if let onOpenSystem {
+                HairlineDivider()
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Button(DropdownText.openSystem, action: onOpenSystem)
+                        .buttonStyle(.sightQuiet)
+                        .frameProbe("footer.openSystem")
+                }
+            """,
         ]),
     ]
 
@@ -82,35 +165,77 @@ struct GlanceWiringSourceTests {
         "CPUDropdownView", "MemoryDropdownView", "NetworkDropdownView", "DiskDropdownView", "BatteryDropdownView",
     ]
 
-    /// A source's lines of code, without the spaces around them, comments left out.
-    static func code(_ file: String) throws -> [String] {
-        try String(contentsOf: folder.appending(path: file), encoding: .utf8)
-            .split(separator: "\n")
+    /// Lines of code without the spaces around them, comments and empty lines left out.
+    static func lines(_ text: String) -> [String] {
+        text.split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.hasPrefix("//") }
+            .filter { !$0.isEmpty && !$0.hasPrefix("//") }
+    }
+
+    /// A source's lines of code.
+    static func code(_ file: String) throws -> [String] {
+        try lines(String(contentsOf: folder.appending(path: file), encoding: .utf8))
+    }
+
+    /// How many times a block stands in the code, whole and in its order.
+    static func count(_ block: String, in code: [String]) -> Int {
+        let block = lines(block)
+        return code.indices.count { code[$0...].starts(with: block) }
+    }
+
+    /// Every source of Glance and its dropdowns, with its lines of code.
+    static func everySource() throws -> [(file: String, code: [String])] {
+        try ["Glance", "Dropdowns"].flatMap { part in
+            try FileManager.default.contentsOfDirectory(atPath: folder.appending(path: part).path)
+                .filter { $0.hasSuffix(".swift") }
+                .map { try ("\(part)/\($0)", code("\(part)/\($0)")) }
+        }
     }
 
     @Test(arguments: wirings)
     func `each control is connected to what it does`(wiring: Wiring) throws {
         let code = try Self.code(wiring.file)
-        for line in wiring.lines {
-            #expect(code.count { $0 == line } == 1, "\(wiring.file): \(line)")
+        for block in wiring.blocks {
+            #expect(Self.count(block, in: code) == 1, "\(wiring.file) no longer has, once and whole:\n\(block)")
         }
     }
 
     @Test(arguments: dropdowns)
     func `each dropdown hands on its way back and its footer's`(name: String) throws {
-        let code = try Self.code("Dropdowns/\(name).swift")
-        #expect(code.count { $0 == "onBack: onBack," } == 1)
-        #expect(code.count { $0 == "onOpenSystem: onOpenSystem" } == 1)
+        let handedOn = """
+            onBack: onBack,
+            onOpenSystem: onOpenSystem
+        ) {
+        """
+        #expect(try Self.count(handedOn, in: Self.code("Dropdowns/\(name).swift")) == 1)
     }
 
     /// Every dropdown Glance can show is given both.
     @Test func `the dropdown chosen is given its way back and its footer's`() throws {
         let made = try Self.code("Dropdowns/MetricDropdown.swift").filter { $0.contains("DropdownView(model") }
-        #expect(!made.isEmpty)
+        #expect(made.count == Self.dropdowns.count)
         for line in made {
             #expect(line.hasSuffix("DropdownView(model, onBack: onBack, onOpenSystem: onOpenSystem)"), "\(line)")
+        }
+    }
+
+    /// The back button's block, above, has the one key there is, so no other control answers it.
+    @Test func `the back button alone has a key`() throws {
+        let sources = try Self.everySource()
+        let keys = sources.flatMap { source in
+            source.code.filter { $0.contains("keyboardShortcut(") }.map { "\(source.file): \($0)" }
+        }
+        #expect(keys == ["\(Self.scaffold): .keyboardShortcut(DropdownKeys.back)"])
+    }
+
+    /// A control is not shown when there is nothing for it to do, so none is ever shown dead: not by a line of its own,
+    /// and not by one on what it stands in.
+    @Test func `nothing in Glance is disabled or deaf to clicks`() throws {
+        let sources = try Self.everySource()
+        #expect(sources.count > Self.dropdowns.count)
+        for source in sources {
+            let dead = source.code.filter { $0.contains(".disabled(") || $0.contains(".allowsHitTesting(") }
+            #expect(dead.isEmpty, "\(source.file): \(dead)")
         }
     }
 
