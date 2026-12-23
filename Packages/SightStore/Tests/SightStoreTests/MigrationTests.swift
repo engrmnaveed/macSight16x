@@ -43,11 +43,15 @@ struct MigrationTests {
             "UPDATE metric_progress SET pulled_through = 1796342400, clock_last_store_time = 1796342410.5 WHERE id = 1",
         ]),
         "flows-1": SampleRows(rows: FlowRows.graph),
+        "answers-1": SampleRows(statements: [
+            "INSERT INTO program_answer VALUES ('EXAMPLETM1', 'com.example.helper', 1, 1796342400.5, '1')",
+            "INSERT INTO program_answer VALUES ('EXAMPLETM2', 'com.example.helper', 0, 1796342401, '2027.1')",
+        ]),
     ]
 
     /// The rows each migration makes itself: `metrics-1` its progress row; `flows-1` its progress row and the one
-    /// destination not kept, id 1.
-    static let rowsMade = ["metrics-1": 1, "flows-1": 2]
+    /// destination not kept, id 1; `answers-1` none.
+    static let rowsMade = ["metrics-1": 1, "flows-1": 2, "answers-1": 0]
 
     static func pool(_ folder: TemporaryFolder) throws -> DatabasePool {
         try DatabasePool(path: folder.file("Sight.sqlite").path(percentEncoded: false))
@@ -100,8 +104,27 @@ struct MigrationTests {
         #expect(state.secureDelete == 1, "what is deleted is overwritten")
     }
 
-    @Test func `the migrations are metrics-1 then flows-1`() {
-        #expect(StoreMigrations.identifiers == ["metrics-1", "flows-1"])
+    @Test func `the migrations are metrics-1, then flows-1, then answers-1`() {
+        #expect(StoreMigrations.identifiers == ["metrics-1", "flows-1", "answers-1"])
+        #expect(StoreMigrations.migrator().migrations == StoreMigrations.identifiers)
+    }
+
+    /// What makes an older version leave the file alone (`SightDatabase.open(at:)`): it finds a migration it does not
+    /// know.
+    @Test func `a version that lacks the last migrations knows that the file is newer than it is`() async throws {
+        let folder = try TemporaryFolder()
+        let pool = try Self.pool(folder)
+        defer { try? pool.close() }
+        try StoreMigrations.migrator().migrate(pool)
+        for known in 0 ... StoreMigrations.identifiers.count {
+            var older = DatabaseMigrator()
+            for identifier in StoreMigrations.identifiers.prefix(known) {
+                older.registerMigration(identifier) { _ in }
+            }
+            let migrator = older
+            let isNewer = try await pool.read { try migrator.hasBeenSuperseded($0) }
+            #expect(isNewer == (known < StoreMigrations.identifiers.count), "it knows \(known)")
+        }
     }
 
     @Test func `every sample row has an entry for every migration`() {
