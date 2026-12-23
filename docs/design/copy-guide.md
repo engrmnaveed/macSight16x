@@ -198,6 +198,8 @@ Not hidden, and said otherwise: a connection still waiting for its first bytes r
 | Inside a gap, the last read gave nothing, or the newest reading is older than its source's interval allows | "No reading" | "no reading right now" |
 | A value that cannot be right, a share above 100% among them | "—" (section 7) | "no valid reading" |
 
+**A figure on its way** (**proposal**; ruled on 23 December 2026, not on `main` yet). Temperatures and power are read only while someone looks, so the first figure takes some seconds. Until it comes, its place shows the block of "Not read yet", for at most 31 seconds, and after that "No reading". So a figure that is only on its way never reads "No reading". A sensor that stops while someone looks goes back to the block in the same way: its last figure is never shown as the current one.
+
 A name read from the system (a volume, an interface, later a process) is shown without control, direction or other invisible characters. If nothing readable is left (only spaces, no-break spaces included, or characters that draw nothing), it reads "No readable name", never an empty space.
 
 **Metric dropdowns** (A7, added with M1-12; the owner may object to any of them). Each is a fixed label beside a formatted value, so no sentence is composed from a count.
@@ -236,7 +238,7 @@ VoiceOver reads each of these as one element, its label and then its value, in t
 | What a list covers, a line each | "Covers"; "Could not be read"; "Not measured yet" | "Your processes"; "214"; "37" |
 | Not in this list | "Not in this list" | "7%", with the help tag's sentence as its hint |
 
-**State sheets.** The words each view uses for its states (F1 to F7). Loading states have no sentence: skeleton rows only, for under a second. Where protection failed rather than being turned off, the sentence is "Network protection stopped unexpectedly." and the button reads "Restart protection" (F1, F2, C6).
+**State sheets.** The words each view uses for its states (F1 to F7). Loading states have no sentence: skeleton rows only, for under a second. Where protection failed rather than being turned off, the sentence is "Network protection stopped unexpectedly." and the button reads "Restart protection" (F1, F2, C6). Where Sight can see agents and only possible agents cannot be found, Agents says "No agents found." with the line about possible agents under it, and not the Unavailable card (`../engineering/views.md` §14.5).
 
 | View | State | Wording |
 |---|---|---|
@@ -283,6 +285,18 @@ VoiceOver reads each of these as one element, its label and then its value, in t
 | The depth dial | Named "Depth"; its segments "Glance", "Detail" and "Inspect", with artboard 00's help tags: "Glance. Sentences.", "Detail. Rows.", "Inspect. The instrument." |
 | The range control | "1 h", "24 h", "7 d", "30 d"; read "1 hour", "24 hours", "7 days", "30 days"; named "Range for every chart" |
 | The back button | "Back to System", read the same; it answers Command-[ |
+
+**Proposed words that set a pattern** (23 December 2026, for the owner to accept or change). Each piece of work lists the words it proposes in `../engineering/views.md`, in its screen's section. The ones below are repeated here because more than one screen follows them. They stand in “these marks”, as they do there: a sentence moves into this guide's tables and straight quotation marks when it is accepted, together with the key that holds it, since tests hold the two to each other.
+
+- **A list with a limit.** Where a list has more places than it may show, its button reads “Show the first 200” and never says all. The 200 are the ones the folded list would choose, not the first 200 of the order, and a line says how many more there are. There is no button to fold the list again. (Network; not on `main` yet)
+- **An answer the hold prompt holds back** (`../decisions.md` #122). When what the prompt says keeps changing: “This keeps changing. You can keep it stopped now, or allow it after a second with no change.” In the step that adds to the scope: “This keeps changing. You can go back and keep it stopped, or add it after a second with no change.” The line has a place of its own above the answers, so nothing moves when it comes or goes. Its words for a panel that was moved or covered come with the panel. (The words are on `main`, the panel is not)
+- **An answer that came too late** says what had happened, then what the answer did not do: “It had already stopped by itself. Nothing was allowed.”; for the other two answers, “Nothing was added.” or “Nothing new is allowed for this session.” in place of the second sentence; or “It had already gone through by itself.”
+- **A change that may still apply:** “Your Add to scope didn't count, but what it added may still apply. Sight keeps trying to undo it.”, and the same for Allow for this session.
+- **An answer that ends another** (M3-08, not built): “Also ends the hour you gave {Agent}, in every project.”
+- **New, or not known to be.** Where Sight's record may have a hole, the signal says may: “May be new for this agent”, never the plain form.
+- **A browser** (decision #98). What it did is said and where is left out: “Safari sent 2.1 MB.”; in a list, “Sight doesn't keep where browsers connect.” What nobody has contacted is always said with the exception, "no app on this Mac other than a browser" (section 8). For a browser that a person called an agent (`../decisions.md` #141, not built): “Sight treats {Agent} as a browser and doesn't keep where it connects.” In a session (not on `main` yet): “3 connections, and where they went wasn't kept”.
+- **Another account's program** (`../decisions.md` #111): “It belongs to another account on this Mac, so Sight only shows it.” Beside a total: “Another account's places aren't counted.” In a sentence (not on `main` yet), the account comes right after the name: “sync-helper, in another account on this Mac, sent 12 KB to 192.0.2.17 and received 48 KB.”
+- **A session begun before today** (not on `main` yet): “Today in this session Claude Code talked to 2 services, …”. The list of agents is a view of today (`../decisions.md` #133).
 
 ## 6. Notifications
 
@@ -353,6 +367,8 @@ The Apps row's 9 services are those of Slack, Mail, Spotify and Xcode. Safari is
 | Postgres on this Mac | This Mac only | `127.0.0.1:5432` | In scope |
 | Toolchain telemetry | Analytics | `telemetry.toolchain.example` | New · noted |
 | Not recognized | Unrecognized | `files.drop.example` | New · held |
+
+The product cannot name what listens on a port of this Mac, so no screen says "Postgres on this Mac" from what Sight sees: a session's page and the destinations card both say **This Mac**, and after it "this Mac only". The row above changes together with the demo's fixture, which a test holds to it.
 
 **Timeline, newest first:**
 
@@ -439,7 +455,7 @@ The words on D1 to D8. One title and one action per screen.
 
 ## 10. Settings
 
-The captions on E1 to E6. Values in brackets are as drawn on the artboards. They are sample values: the defaults are set in the build, and the quiet-hours default still needs confirming. The update host and version numbers are placeholders until M6 (decision #6e).
+The captions on E1 to E6. Values in brackets are as drawn on the artboards. They are sample values: the defaults are set in the build, and the quiet-hours default still needs confirming. The update host and version numbers are placeholders until M6 (decision #6e). The caption of Delete everything (E5) says what the finished act does: nothing builds it as one act yet (M2-32), and the frame has an older sentence.
 
 | Tab | Setting or heading | Caption |
 |---|---|---|
@@ -467,7 +483,7 @@ The captions on E1 to E6. Values in brackets are as drawn on the artboards. They
 | E4 Protection | Footer | Sight helps you keep watch. It can miss things, and it says where. |
 | E5 Privacy and data | Keep activity for (30 days) · Keep recordings for (7 days) | — |
 | E5 Privacy and data | Export | As open formats: JSON and pcapng. · Export… |
-| E5 Privacy and data | Delete everything | Removes activity, recordings, scopes and what Sight has learned from this Mac. This can't be undone. · Delete everything… |
+| E5 Privacy and data | Delete everything | Removes activity, recordings, scopes, your answers about programs and what Sight has learned from this Mac. Sight may ask about those programs again. This can't be undone. · Delete everything… |
 | E5 Privacy and data | What leaves this Mac | App update checks: The app's version number, to 16xbrains.com. · Registry updates: A download of the public list of agents and services. Nothing about you is sent. · Nothing else. |
 | E5 Privacy and data | What never leaves | Your activity · Recordings · The names of your files · Your keys. Sight notes where a key lives, never its value. · No accounts, no telemetry, no advertising. |
 | E6 Advanced | Recording limits | Stop a recording at (100 MB) or after (10 min) |
