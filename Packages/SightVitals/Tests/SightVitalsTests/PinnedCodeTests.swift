@@ -3,10 +3,12 @@
 @testable import SightVitals
 import Testing
 
-/// Two files ask the system on behalf of others: `DeviceRegistry.swift` the I/O registry, and `HIDEventSystem.swift`
-/// the HID event system, which also carries keys and pointers. No test can stand in for them and note what they ask for
-/// by themselves, and a test that looks for the names of calls misses the next way to write one. So their code is
-/// compared, whole, with the copy below. Comments and empty lines do not count.
+/// Three files ask the system on behalf of others: `DeviceRegistry.swift` the I/O registry, `HIDEventSystem.swift` the
+/// HID event system, which also carries keys and pointers, and `SMCConnection.swift` the System Management Controller,
+/// which can also be written to. No test can stand in for them and note what they ask for by themselves, and a test
+/// that
+/// looks for the names of calls misses the next way to write one. So their code is compared, whole, with the copy
+/// below, and so are the two files that say what can be sent to the controller. Comments and empty lines do not count.
 ///
 /// A test that fails here is not mended by copying the new code over the old. Read the change first: each call must be
 /// one that docs/decisions.md #42 allows, must ask for what its caller names and nothing else, and must be made in this
@@ -20,6 +22,17 @@ struct PinnedCodeTests {
     @Test func `the file that calls the HID event system is, line for line, the one that was reviewed`() throws {
         let code = try DeviceRegistryTests.code(of: HIDEventSystemTests.file)
         #expect(code == hidEventSystemCode)
+    }
+
+    @Test func `the files that call the fans' controller, and say what is sent, are the ones that were reviewed`(
+    ) throws {
+        let reviewed = [
+            "SMCConnection.swift": smcConnectionCode, "SMCBlock.swift": smcBlockCode, "FanKey.swift": fanKeyCode,
+        ]
+        for (name, copy) in reviewed {
+            let code = try DeviceRegistryTests.code(of: DeviceRegistryTests.sources.appending(path: "Fans/" + name))
+            #expect(code == copy, "\(name)")
+        }
     }
 }
 
@@ -121,6 +134,114 @@ struct HIDFunctions: Sendable {
         self.setMatching = unsafeBitCast(setMatching, to: SetMatching.self)
         self.copyEvent = unsafeBitCast(copyEvent, to: CopyEvent.self)
         self.floatValue = unsafeBitCast(floatValue, to: FloatValue.self)
+    }
+}
+"""#
+
+private let smcConnectionCode = #"""
+import Darwin
+import IOKit
+enum SMCConnection {
+    typealias Opener = @Sendable (_ className: String) throws(SMCFailure) -> Sender
+    typealias Sender = @Sendable (SMCBlock) throws(SMCFailure) -> [UInt8]
+    static func open(_ className: String) throws(SMCFailure) -> Sender {
+        guard let matching = IOServiceMatching(className) else { throw .noDriver }
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, matching)
+        guard service != 0 else { throw .noDriver }
+        defer { IOObjectRelease(service) }
+        var connection: io_connect_t = 0
+        let status = IOServiceOpen(service, mach_task_self_, 0, &connection)
+        guard status == KERN_SUCCESS else { throw .refused(status) }
+        let handle = Handle(connection)
+        return { block throws(SMCFailure) in try handle.send(block) }
+    }
+    private final class Handle: Sendable {
+        private let connection: io_connect_t
+        init(_ connection: io_connect_t) {
+            self.connection = connection
+        }
+        deinit {
+            IOServiceClose(connection)
+        }
+        func send(_ block: SMCBlock) throws(SMCFailure) -> [UInt8] {
+            var answer = [UInt8](repeating: 0, count: SMCBlock.size)
+            var size = answer.count
+            let status = IOConnectCallStructMethod(connection, 2, block.bytes, block.bytes.count, &answer, &size)
+            guard status == KERN_SUCCESS else { throw .refused(status) }
+            return Array(answer.prefix(size))
+        }
+    }
+}
+"""#
+
+private let smcBlockCode = #"""
+struct SMCBlock: Sendable {
+    static let size = 80
+    private enum Question: UInt8 {
+        case value = 5
+        case layout = 9
+    }
+    private(set) var bytes: [UInt8]
+    static func layout(of key: FanKey) -> SMCBlock {
+        SMCBlock(.layout, key, size: 0)
+    }
+    static func value(of key: FanKey) -> SMCBlock {
+        SMCBlock(.value, key, size: UInt32(key.layout.size))
+    }
+    private init(_ question: Question, _ key: FanKey, size: UInt32) {
+        var bytes = [UInt8](repeating: 0, count: Self.size)
+        bytes.replaceSubrange(0 ..< 4, with: Self.lowestFirst(key.code))
+        bytes.replaceSubrange(28 ..< 32, with: Self.lowestFirst(size))
+        bytes[42] = question.rawValue
+        self.bytes = bytes
+    }
+    private static func lowestFirst(_ number: UInt32) -> [UInt8] {
+        withUnsafeBytes(of: number.littleEndian) { Array($0) }
+    }
+}
+"""#
+
+private let fanKeyCode = #"""
+struct FanKey: Hashable, Sendable {
+    enum Layout: Sendable {
+        case byte
+        case float
+        var typeCode: UInt32 {
+            switch self {
+            case .byte: FanKey.code("ui8 ")
+            case .float: FanKey.code("flt ")
+            }
+        }
+        var size: Int {
+            switch self {
+            case .byte: 1
+            case .float: 4
+            }
+        }
+    }
+    struct Fan: Sendable {
+        let index: Int
+        let speed: FanKey
+        let minimum: FanKey
+        let maximum: FanKey
+    }
+    static let count = FanKey("FNum", .byte)
+    static let fans = (0 ..< 10).map { index in
+        Fan(
+            index: index,
+            speed: FanKey("F\(index)Ac", .float),
+            minimum: FanKey("F\(index)Mn", .float),
+            maximum: FanKey("F\(index)Mx", .float)
+        )
+    }
+    private(set) var code: UInt32
+    private(set) var layout: Layout
+    private init(_ name: String, _ layout: Layout) {
+        code = Self.code(name)
+        self.layout = layout
+    }
+    private static func code(_ name: String) -> UInt32 {
+        name.utf8.reduce(0) { $0 << 8 | UInt32($1) }
     }
 }
 """#

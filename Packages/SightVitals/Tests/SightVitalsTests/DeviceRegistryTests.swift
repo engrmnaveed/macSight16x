@@ -79,10 +79,11 @@ struct DeviceRegistryTests {
         ])
     }
 
-    /// Anything but the reader of drives that needs the registry goes through `DeviceRegistry`.
-    @Test func `no other file calls the registry, but for the reader of drives`() throws {
+    /// Anything but the reader of drives that needs the registry goes through `DeviceRegistry`. The fans' connection
+    /// finds its driver there and reads none of its keys (`SMCConnectionTests`).
+    @Test func `no other file calls the registry, but for the reader of drives and the fans' connection`() throws {
         let callers = try Self.lines { !Self.names(/\b(IO(?:Registry|Service)[A-Z]\w*)/, in: $0).isEmpty }
-        #expect(Set(callers.keys) == ["DeviceRegistry.swift", "DriveReader.swift"])
+        #expect(Set(callers.keys) == ["DeviceRegistry.swift", "DriveReader.swift", "SMCConnection.swift"])
     }
 
     /// The reader of drives makes its own calls, so nothing can stand in for the registry there and note what it asks
