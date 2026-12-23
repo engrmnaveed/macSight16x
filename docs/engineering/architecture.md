@@ -520,23 +520,26 @@ Each decoder is written from the RFCs in the table below, and no other implement
   | DHCP | RFC 2131 §2, §3 and §4.1; RFC 2132 §2, and its options in §3 to §9; options in parts from RFC 3396; the authentication option from RFC 3118 §2 and §4 |
   | HTTP | RFC 9112 §2 to §5, and §6.3 for where a message ends; RFC 9110 §5, §9.3 and §11; the method `PATCH` from RFC 5789; cookies from RFC 6265 §4; the names of two schemes from RFC 7617 and RFC 6750; addresses from RFC 3986 §2.1 and §3; yes and no values from RFC 8941 §3.3.6 |
 
-- **Tests.** Whole expected trees for each protocol, from packets built in the tests on documentation addresses only (RFC 5737, RFC 3849, RFC 9542 §2.1); every ICMP and ICMPv6 message read, with a value of its own in each field and each field's place as its RFC's figure gives it; a table of packets that break each rule, one at a time and at its edge; every DHCP option with each length from 0 to 17 bytes, and with a value; every word that hides a header's value, and a search of the whole tree for the hidden text; each limit at its value and one past it; 61 packets cut at every byte, both as a capture that kept only their start, which must give the same layers and fields as far as they go and never call one malformed that was not, and as packets that end there. A seeded test makes 6,000 packets a run (random bytes, valid packets of random shape, and the same with up to four changes), and requires of each tree that every bit has one owner, that every value is what its bits say, and that decoding again gives the same. It names its seed when one fails, and fails if fewer than 40% of the changed packets reach TCP, UDP or ICMP (seeds 0 to 5,999 reach 49%, where unchanged packets reach 69%), or if any condition above, but for the link type, is not reached. `SIGHT_FUZZ_SEED` and `SIGHT_FUZZ_COUNT` set a longer run. The source was broken in 201 ways, one at a time (a check or a rule switched off or moved, two fields swapped), and with the seeded test left out another test failed each time.
+- **Tests.** Whole expected trees for each protocol, from packets built in the tests on documentation addresses only (RFC 5737, RFC 3849, RFC 9542 §2.1); every ICMP and ICMPv6 message read, with a value of its own in each field and each field's place as its RFC's figure gives it; a table of packets that break each rule, one at a time and at its edge; every DHCP option with each length from 0 to 17 bytes, and with a value; every word that hides a header's value; 14 addresses with something made up where a credential may be, plain and escaped, each in 28 header lines, in a request's target, in an answer's reason and in DHCP's texts, and a search of the whole tree for the hidden text; values broken off at different places by a new line; where a message in a segment ends, and what comes after it; each limit at its value and one past it; 117 packets cut at every byte, both as a capture that kept only their start, which must give the same layers and fields as far as they go and never call one malformed that was not, and as packets that end there. What is hidden is worked out a second time in the tests, by rules written in another way. A seeded test makes 6,000 packets a run (random bytes, valid packets of random shape, and the same with up to four changes), and requires of each tree that every bit has one owner, that every value is what its bits say, and that decoding again gives the same. It names its seed when one fails, and fails if fewer than 40% of the changed packets reach TCP, UDP or ICMP (seeds 0 to 5,999 reach 50%, where unchanged packets reach 68%), or if any condition above, but for the link type, is not reached. `SIGHT_FUZZ_SEED` and `SIGHT_FUZZ_COUNT` set a longer run. The source was broken in 341 ways, one at a time (a check or a rule switched off or moved, two fields swapped), and with the seeded test left out another test failed each time, some of them only after a test was added for it.
 - **Costs**, in a release build on the development Mac, in processor time (`LayerCostTests` reproduces them).
 
   | Packet | Fields | One decoding |
   |---|---|---|
-  | A TCP segment of 1,000 bytes with timestamps, in IPv4 and Ethernet | 42 | 1.6 µs |
+  | A TCP segment of 1,000 bytes with timestamps, in IPv4 and Ethernet | 42 | 1.7 µs |
   | A UDP datagram of 100 bytes, in IPv6 and Ethernet | 16 | 0.8 µs |
-  | An ICMP error that quotes a UDP datagram | 43 | 1.6 µs |
-  | A DHCP answer | 67 | 2.8 µs |
-  | An HTTP request with ten headers | 85 | 5.0 µs |
-  | Fifteen IPv6 packets inside one another, each with sixteen extension headers (62 KB) | 1,578 | 43 µs |
+  | An ICMP error that quotes a UDP datagram | 43 | 1.7 µs |
+  | A DHCP answer | 67 | 2.9 µs |
+  | An HTTP request with ten headers (416 bytes) | 85 | 6.6 µs |
+  | Fifteen IPv6 packets inside one another, each with sixteen extension headers (62 KB) | 1,578 | 44 µs |
   | A router advertisement of 2,000 options, 256 of them read (64 KB) | 2,586 | 54 µs |
-  | A DHCP message of 32,000 options, 256 of them read (64 KB) | 550 | 108 µs |
-  | An HTTP request of 930 headers with long names, 128 of them read (64 KB) | 556 | 126 µs |
-  | 64,000 letters in one segment after a method | 39 | 62 µs |
+  | A DHCP message of 32,000 options, 256 of them read (64 KB) | 550 | 107 µs |
+  | An HTTP request of 930 headers with long names, 128 of them read (64 KB) | 556 | 246 µs |
+  | An HTTP header of 980 parameters with long names (64 KB) | 47 | 1,700 µs |
+  | An HTTP header of 21,000 percent signs written as escapes (63 KB) | 47 | 262 µs |
+  | A segment of 3,500 HTTP requests, 16 of them read (63 KB) | 148 | 7 µs |
+  | 64,000 letters in one segment after a method | 39 | 60 µs |
 
-  So a list of a million packets takes a second or two to decode, or five if all were HTTP requests, and no packet takes much more than an ordinary one for its size. A field takes 88 bytes, so a view decodes the packets it shows and keeps the bytes, not the trees.
+  So a list of a million packets takes one to three seconds to decode, or about seven if all were HTTP requests like this one. The costliest packet tried is the one whose parameters' names are all looked through: 1.7 ms, which for each of its bytes is less than twice what the request with ten headers takes. A field takes 88 bytes, so a view decodes the packets it shows and keeps the bytes, not the trees.
 
 ## 11. Updates and data files
 
