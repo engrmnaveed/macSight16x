@@ -54,6 +54,8 @@ struct SystemChartKeeperTests {
         let world = await World.make(history: .open(store))
         await world.record(from: -3599)
         let keeper = SystemChartKeeper()
+        let deadline = world.deadline
+        keeper.reader.wait = { await deadline.wait($0) }
         let answered = Signal()
         keeper.onAnswer = { answered.fire() }
         let (day, tails) = await Self.round(world, range: .last24Hours)

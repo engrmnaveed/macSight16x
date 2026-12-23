@@ -44,6 +44,10 @@ struct SystemDemoTests {
         wiring.start()
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         let feed = wiring.makeSystemFeed(board: board, range: range)
+        // Demo mode works its thirty days out as they are asked for, which in a debug build on a busy Mac takes longer
+        // than an answer is awaited (§11.4). These tests are about what is drawn, so the deadline never passes.
+        let deadline = FixtureDeadline()
+        feed.charts.reader.wait = { await deadline.wait($0) }
         return Shown(feed: feed, wiring: wiring, factory: factory, store: store)
     }
 

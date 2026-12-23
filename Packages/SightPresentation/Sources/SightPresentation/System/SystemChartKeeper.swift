@@ -9,7 +9,13 @@ import SightVitals
 /// rounds (`SystemHistoryReader`), never in one, so what a wakeup publishes never waits for it.
 @MainActor
 final class SystemChartKeeper {
-    private let reader = SystemHistoryReader()
+    /// How old an answer may be when it is drawn. One that comes long after its read's deadline ends where the store
+    /// did when asked, and the sampler holds an hour: past that, the time between the two would be drawn as a break in
+    /// which nothing was read. Half an hour leaves room for what the store had yet to record.
+    static let oldestAnswer: TimeInterval = 1800
+
+    /// Reads the store: its deadline is a test's to end.
+    let reader = SystemHistoryReader()
     private var charts = SystemCharts()
 
     /// The store's answer that no round has drawn yet.
@@ -18,7 +24,7 @@ final class SystemChartKeeper {
     /// Counts the resets, so a working-out begun for charts since let go of is dropped.
     private var epoch = 0
 
-    /// Told when the store has answered: the charts can be worked out from its answer.
+    /// Told when the store has answered, or its read's deadline has passed: the charts can be worked out from that.
     var onAnswer: @MainActor () -> Void = {}
 
     /// How often the charts were worked out: for tests and measurement.
@@ -29,9 +35,9 @@ final class SystemChartKeeper {
         reader.reads
     }
 
-    /// Whether the store is being read, so an answer will come.
+    /// Whether an answer of the store is awaited: one comes, or its deadline passes.
     var isReadingStore: Bool {
-        reader.question != nil
+        reader.isAwaiting
     }
 
     /// Whether the store has given an answer that no round has drawn yet.
@@ -74,7 +80,10 @@ final class SystemChartKeeper {
     ) async -> Bool {
         let (state, generation) = history.current
         let question = SystemHistoryReader.Question(range: readings.range, generation: generation)
-        let answered = answer.flatMap { $0.question == question ? $0.stored : nil }
+        let answered = answer.flatMap { answer in
+            let age = readings.now.timeIntervalSince(answer.end)
+            return answer.question == question && age < Self.oldestAnswer ? answer.stored : nil
+        }
         answer = nil
         // A chart that the readings since cannot be added to as a working-out would draw them: all again.
         let isDue = isDue || !charts.stitch(readings, tails: tails)
@@ -109,7 +118,8 @@ final class SystemChartKeeper {
 
     /// What is known of the store now for each line whose source can read, and whether the store is asked for more:
     /// nothing to read when the tails cover the range; not answered while it opens; unavailable when closed; and when
-    /// open its last answer for the question, while it is asked again.
+    /// open its last answer for the question, while it is asked again, or a failed read once that read's deadline has
+    /// passed.
     private func known(
         for question: SystemHistoryReader.Question,
         at now: Date,
@@ -133,6 +143,7 @@ final class SystemChartKeeper {
                 self?.answer = answer
                 self?.onAnswer()
             }
+            guard reader.isAwaiting else { return every(.readFailed) }
             let last = Dictionary(uniqueKeysWithValues: tails.keys.map { line in
                 (line, charts.lastAnswer(to: question, of: line))
             })
