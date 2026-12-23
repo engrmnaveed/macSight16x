@@ -32,16 +32,20 @@ public extension LayerFieldName {
         case clientHardware
         /// The bytes of the hardware address's field that it does not use.
         case hardwarePadding
-        /// The server's name, or the bytes of its field when the capture ends before the message says what they are.
+        /// The server's name. All of its field, hidden, when the capture ends before the message says whether the field
+        /// has options instead, which may hold a password.
         case serverName
-        /// The name of the file to start up from, or the bytes of its field when the capture ends before the message
-        /// says what they are.
+        /// The name of the file to start up from. All of its field, hidden, when the capture ends before the message
+        /// says whether the field has options instead, which may hold a password.
         case bootFile
+        /// The rest of a name or of an option's text from where it may hold a credential on: the user name or the query
+        /// of an address, or the value of a parameter whose name says so. Always hidden.
+        case hiddenText
         /// Bytes after a text that its field or its option does not need.
         case textPadding
         /// The four bytes that say options follow.
         case cookie
-        /// What a BOOTP message has in the place of DHCP's options.
+        /// What a BOOTP message without those four bytes has in the place of options.
         case vendorArea
         /// Options that take the place of the server's name: a group.
         case serverNameOptions
@@ -57,7 +61,7 @@ public extension LayerFieldName {
         case optionLength
         /// Bytes that fill the space between options or after the last.
         case optionPadding
-        /// Options, or values in one, past the most that are read (`LayerLimits`).
+        /// Options, or addresses and numbers in one, past the most that are read (`LayerLimits`). Options are hidden.
         case optionsNotRead
         /// The value of an option with no layout here, or of one that is sent in several parts.
         case optionData

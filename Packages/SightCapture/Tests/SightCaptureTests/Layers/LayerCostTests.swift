@@ -53,6 +53,21 @@ struct LayerCostTests {
             ""
         ).framed(0x0800),
         PacketCase(
+            "an HTTP header of 980 parameters with long names",
+            Packet.httpPacket(HostileMessages.headers(1, "A: " + HostileMessages.parameters)),
+            ""
+        ).framed(0x0800),
+        PacketCase(
+            "an HTTP header of 21,000 escaped percent signs",
+            Packet.httpPacket(HostileMessages.headers(1, "A: " + String(repeating: "%25", count: 21000))),
+            ""
+        ).framed(0x0800),
+        PacketCase(
+            "a segment of 3,500 HTTP requests, 16 of them read",
+            Packet.httpPacket([[UInt8]](repeating: Packet.http("GET / HTTP/1.1"), count: 3500).flatMap(\.self)),
+            ""
+        ).framed(0x0800),
+        PacketCase(
             "a segment of 64,000 letters after a method",
             Packet.httpPacket(Array("GET ".utf8) + [UInt8](repeating: 0x61, count: 64000)),
             ""

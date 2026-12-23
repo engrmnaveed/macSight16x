@@ -4,8 +4,9 @@
 import SightCore
 import Testing
 
-/// What of an HTTP message is hidden: its place and its length are known, and its text is nowhere in the tree. The
-/// secrets here are made up, and no expected text holds one.
+/// What of an HTTP message is hidden because a header's name says so, over every line of a value: its place and its
+/// length are known, and its text is nowhere in the tree. The secrets here are made up, and no expected text holds one.
+/// What is hidden in an address is in `HTTPAddressTests`.
 @Suite("Layers: HTTP secrets")
 struct HTTPSecretsTests {
     /// The only header of a request.
@@ -16,11 +17,12 @@ struct HTTPSecretsTests {
         return try #require(tree.layer(.http)?.field(.http(.header)))
     }
 
-    /// The parts of a header's value, or of a request's target: the text of one that is shown, and the name and the
-    /// length of one that is hidden.
+    /// The parts of a text in a message, such as a header's value or a request's target: the text of one that is shown,
+    /// and the name and the length of one that is hidden.
     static func parts(_ fields: [LayerField]) -> [String] {
         let names: Set<LayerFieldName> = [
-            .http(.target), .http(.headerValue), .http(.query), .http(.userInformation),
+            .http(.target), .http(.reason), .http(.headerValue), .http(.query), .http(.userInformation),
+            .http(.parameterValue),
         ]
         return fields.filter { names.contains($0.name) }.map { field in
             guard case let .text(text) = field.value else { return "\(field.name.parts.name) \(field.range.count)" }
@@ -28,7 +30,7 @@ struct HTTPSecretsTests {
         }
     }
 
-    // MARK: Headers
+    // MARK: Names
 
     static let hidden = [
         "Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "authorization", "COOKIE", "sEt-cOoKiE",
@@ -48,14 +50,16 @@ struct HTTPSecretsTests {
     }
 
     @Test func `every word is tried by a header that has no other`() {
-        for word in HTTPSecrets.nameWords {
-            let names = Self.hidden.map { $0.lowercased() }.filter { $0.contains(word) }
-            #expect(names.contains { name in HTTPSecrets.nameWords.count { name.contains($0) } == 1 }, "\(word)")
+        let names = Self.hidden.map { name in
+            SecretNames.words.filter(name.lowercased().contains)
+        }
+        for word in SecretNames.words {
+            #expect(names.contains([word]), "\(word)")
         }
     }
 
     @Test(arguments: [
-        "Host", "Accept", "User-Agent", "Content-Type", "Content-Length", "Connection", "Keep-Alive", "Location",
+        "Host", "Accept", "User-Agent", "Content-Type", "Content-Language", "Connection", "Keep-Alive", "Location",
         "Referer", "Server", "Upgrade", "Sec-WebSocket-Version", "X-Request-Id", "Coo-kie", "X-Tok-en", "aut",
         String(repeating: "a", count: 64),
     ])
@@ -63,107 +67,97 @@ struct HTTPSecretsTests {
         #expect(try Self.parts(Self.header(name + ": this and that").parts) == ["this and that"])
     }
 
-    // MARK: Addresses
-
-    /// Values, and what is shown and hidden of each.
-    static let values: [(String, [String])] = [
-        ("https://example.com/a?b=made-up", ["https://example.com/a", "query 10"]),
-        ("/a?b", ["/a", "query 2"]),
-        ("?b=made-up", ["query 10"]),
-        ("/a#made-up", ["/a", "query 8"]),
-        ("#", ["query 1"]),
-        ("a? b, c", ["a", "query 6"]),
-        ("/?a#b", ["/", "query 4"]),
-        // How a structured field says no and yes, and what only looks like it.
-        ("?0", ["?0"]),
-        ("?1", ["?1"]),
-        ("?2", ["query 2"]),
-        ("?01", ["query 3"]),
-        ("a?0", ["a", "query 2"]),
-        // A name and a password stand between two slashes and an at sign.
-        ("https://made:up@example.com/a", ["https://", "userInformation 21"]),
-        ("//made-up@example.com", ["//", "userInformation 19"]),
-        ("http:////made-up@example.com", ["http:////", "userInformation 19"]),
-        ("//@", ["//", "userInformation 1"]),
-        ("<https://example.com/a>, <https://made:up@example.com/b>; rel=\"next\"", [
-            "<https://example.com/a>, <https://", "userInformation 34",
-        ]),
-        ("https://made:up@example.com/?b", ["https://", "userInformation 22"]),
-        ("https://example.com/?b=//made:up@example.com", ["https://example.com/", "query 24"]),
-        // An at sign anywhere else is only that.
-        ("a@example.com", ["a@example.com"]),
-        ("@", ["@"]),
-        ("/@", ["/@"]),
-        ("/a/b@c", ["/a/b@c"]),
-        ("//a/b@c", ["//a/b@c"]),
-        ("//a b@c", ["//a b@c"]),
-        ("//a\tb@c", ["//a\tb@c"]),
-        ("//a\"b@c", ["//a\"b@c"]),
-        ("//a<b@c", ["//a<b@c"]),
-        ("//a>b@c", ["//a>b@c"]),
-    ]
-
-    @Test(arguments: values)
-    func `a value is shown up to a query, a fragment or a user name in it`(value: String, parts: [String]) throws {
-        #expect(try Self.parts(Self.header("Referer: " + value).parts) == parts)
-    }
-
-    static let targets: [(String, [String])] = [
-        ("/a", ["/a"]),
-        ("*", ["*"]),
-        ("example.com:443", ["example.com:443"]),
-        ("/a?b=made-up", ["/a", "query 10"]),
-        ("/a?", ["/a", "query 1"]),
-        ("/a?b?c#d", ["/a", "query 6"]),
-        ("/a#b", ["/a", "query 2"]),
-        ("?", ["query 1"]),
-        ("http://example.com/a?b", ["http://example.com/a", "query 2"]),
-        ("http://made:up@example.com/a?b", ["http://", "userInformation 23"]),
-        ("made:up@example.com:443", ["userInformation 23"]),
-        ("/a@b", ["/a@b"]),
-        ("/a//b@c", ["/a//", "userInformation 3"]),
-    ]
-
-    @Test(arguments: targets)
-    func `a request's target is shown up to its query or its user name`(target: String, parts: [String]) throws {
-        let tree = decode(Packet.httpPacket(Packet.http("GET \(target) HTTP/1.1")), .ipv4)
-        #expect(tree.summary == "ipv4, tcp, http")
-        #expect(LayerTreeCheck.problems(of: tree).isEmpty)
-        #expect(try Self.parts(#require(tree.layer(.http)).fields) == parts)
-    }
-
-    @Test func `a host is an address without its two slashes`() throws {
-        #expect(try Self.parts(Self.header("Host: example.com:8080").parts) == ["example.com:8080"])
-        for name in ["Host", "hOST"] {
-            #expect(try Self.parts(Self.header(name + ": made:up@example.com").parts) == ["userInformation 19"])
-        }
-        #expect(try Self.parts(Self.header("Hosts: a@example.com").parts) == ["a@example.com"])
-    }
-
     // MARK: Lines
 
-    @Test func `the lines a hidden value goes on in are hidden too`() throws {
-        #expect(try Self.parts(Self.header("Cookie: a=1;\r\n b=2\r\n\t c=3").parts) == [
-            "headerValue 4", "headerValue 3", "headerValue 3",
-        ])
-        #expect(try Self.parts(Self.header("Referer: /a?b\r\n c\r\n d").parts) == [
-            "/a", "query 2", "query 1", "query 1",
-        ])
-        #expect(try Self.parts(Self.header("X-Note: a\r\n b?c\r\n d").parts) == ["a", "b", "query 2", "query 1"])
-        #expect(try Self.parts(Self.header("Referer: //a:b@c\r\n d").parts) == [
-            "//", "userInformation 5", "userInformation 1",
-        ])
+    static let folded: [HTTPAddressTests.Value] = [
+        ("Cookie: a=1;\r\n b=2\r\n\t c=3", ["headerValue 4", "headerValue 3", "headerValue 3"]),
+        ("Referer: /a?b\r\n c\r\n d", ["/a", "query 2", "query 1", "query 1"]),
+        ("X-Note: a\r\n b?c\r\n d", ["a", "b", "query 2", "query 1"]),
+        ("Referer: //a:b@c\r\n d", ["//", "userInformation 5", "userInformation 1"]),
+        ("Referer: /a;session=b\r\n c", ["/a;session=", "parameterValue 1", "parameterValue 1"]),
+        // Only alone is it how a structured field says no or yes.
+        ("X-Note: ?1\r\n 2", ["query 2", "query 1"]),
+        ("X-Note:\r\n ?1", ["query 2"]),
+    ]
+
+    @Test(arguments: folded)
+    func `the lines after a hidden one are hidden too`(header: String, parts: [String]) throws {
+        #expect(try Self.parts(Self.header(header).parts) == parts)
     }
+
+    static let brokenOff: [HTTPAddressTests.Value] = [
+        ("Host:\r\n made:up@example.com", ["userInformation 19"]),
+        ("Host: made:up\r\n @example.com", ["userInformation 7", "userInformation 12"]),
+        ("Referer: https://\r\n made:up@example.com", ["https://", "userInformation 19"]),
+        ("Referer: https:/\r\n /made:up@example.com", ["https:/", "/", "userInformation 19"]),
+        ("Referer: https://made\r\n :up\r\n @example.com", [
+            "https://", "userInformation 4", "userInformation 3", "userInformation 12",
+        ]),
+        ("Referer: https://made \t\r\n\t :up@example.com", ["https://", "userInformation 4", "userInformation 15"]),
+        ("Referer: /a;sess\r\n ion=made-up", ["/a;sess", "ion=", "parameterValue 7"]),
+        ("Referer: /a;session\r\n =made-up", ["/a;session", "=", "parameterValue 7"]),
+        ("Referer: /a;session=\r\n made-up", ["/a;session=", "parameterValue 7"]),
+        ("Referer: https://example.com\r\n /a@b", ["https://example.com", "/a@b"]),
+    ]
+
+    /// An address may be broken off at any place, and only a later line says that a user name was in it.
+    @Test(arguments: brokenOff)
+    func `a value is looked through over all of its lines`(header: String, parts: [String]) throws {
+        #expect(try Self.parts(Self.header(header).parts) == parts)
+    }
+
+    static let unfinished: [HTTPAddressTests.Value] = [
+        ("Referer: https://made-up\r\n", ["https://", "userInformation 7"]),
+        ("Referer: https://made-up\r\nA", ["https://made-up"]),
+        ("Referer: https://made-up\r\n ", ["https://", "userInformation 7"]),
+        ("Referer: https://made-up\r\n @exam", ["https://", "userInformation 7"]),
+        // The white space may be at the end of its line, and the at sign in the next.
+        ("Referer: https://made-up\r\n a \t", ["https://", "userInformation 7"]),
+        ("Referer: https://made-up\r\n a \r", ["https://", "userInformation 7"]),
+        ("Referer: https://made-up\r\n a b", ["https://made-up"]),
+        ("Referer: https://example.com\r\n /a@b", ["https://example.com"]),
+        ("Referer: https://example.com/a\r\n", ["https://example.com/a"]),
+        ("Host: made-up\r\n", ["userInformation 7"]),
+        ("Accept: a\r\n", ["a"]),
+        // What follows ends the user name's place, or is the name of a parameter.
+        ("Referer: https://a%3Fb\r\n", ["https://", "userInformation 5"]),
+        ("Referer: /a;session\r\n =made-up", ["/a;session"]),
+    ]
+
+    /// When the next line is not here, the at sign may be in it.
+    @Test(arguments: unfinished)
+    func `a user name that may go on in a line that is not here is hidden`(header: String, parts: [String]) throws {
+        let message = Array(("GET / HTTP/1.1\r\n" + header).utf8)
+        let tree = decode(Packet.httpPacket(message), .ipv4)
+        #expect(tree.summary == "ipv4, tcp, http (cut short)")
+        #expect(LayerTreeCheck.problems(of: tree).isEmpty)
+        #expect(try Self.parts(#require(tree.layer(.http)?.field(.http(.header))).parts) == parts)
+    }
+
+    /// The line with the at sign is the first that is not read.
+    @Test func `a value is looked through past the most lines that are read`() throws {
+        let lines = [String](repeating: "\r\n made", count: LayerLimits.headerLines - 1).joined()
+        let header = try Self.header("Referer: https://" + lines + "\r\n -up@example.com")
+        #expect(Self.parts(header.parts) == ["https://"] + [String](
+            repeating: "userInformation 4",
+            count: LayerLimits.headerLines - 1
+        ))
+    }
+
+    // MARK: The whole tree
 
     /// The same made-up word in every place that is hidden, and in none that is not.
     static let messages: [[UInt8]] = [
         Packet.http(
             "GET /a?made-up HTTP/1.1", "Host: made-up@a", "Authorization: made-up", "Cookie: a\r\n made-up",
-            "A: ?made-up", "Referer: http://made-up@a"
+            "A: ?made-up", "Referer: http://made-up@a", "C: /a;session=made-up;b=c"
         ),
         Packet.http("GET /made-up /a HTTP/1.1", "Accept: a"),
+        Packet.http("HTTP/1.1 302 See /a?made-up", "Location: /a;token=made-up"),
         Packet.http("HTTP/1.1 200 OK", "Set-Cookie: a=made-up", " Path=/made-up", "Bad : made-up", "Date: made-up"),
         Packet.http("HTTP/1.1 200 OK", "Bad: made-up\r"),
+        Packet.http("HTTP/1.1 100 Continue") + Packet.http("HTTP/1.1 200 OK", "Set-Cookie: a=made-up"),
+        Packet.http("GET / HTTP/1.1") + Packet.http("GET /?made-up HTTP/1.1", "Cookie: made-up"),
         Array("GET /made-up".utf8),
         Array("GET / HTTP/1.1\r\nAccept: made-up".utf8),
         Array("GET / HTTP/1.1\r\nmade-up".utf8),
@@ -178,12 +172,7 @@ struct HTTPSecretsTests {
         let tree = decode(Packet.httpPacket(message), .ipv4)
         let http = try #require(tree.layer(.http))
         #expect(!http.fields.isEmpty)
-        for leaf in tree.everyLeaf {
-            if case let .text(text) = leaf.value {
-                #expect(!text.untrusted.contains("made-up"), "\(leaf.name)")
-            }
-        }
-        #expect(!tree.outline.contains("made-up"))
+        #expect(!tree.showsText("made-up"))
         #expect(LayerTreeCheck.problems(of: tree).isEmpty)
     }
 }

@@ -41,7 +41,11 @@ extension LayerFuzzInput {
         if holdsOptions {
             return Array((dhcpOptions(random.below(6), &random) + [255]).prefix(size))
         }
-        return random.chance(50) ? [] : noise(random.below(size + 1), &random)
+        switch random.below(4) {
+        case 0: return noise(random.below(size + 1), &random)
+        case 1: return Array(address(&random).utf8.prefix(size))
+        default: return []
+        }
     }
 
     private static func dhcpOptions(_ count: Int, _ random: inout SeededGenerator) -> [UInt8] {
@@ -51,6 +55,9 @@ extension LayerFuzzInput {
             }
             // One in twenty has no layout here, and one in fifty a length that may be wrong.
             let code = random.chance(95) ? dhcpCodes[random.below(dhcpCodes.count)] : UInt8(1 + random.below(254))
+            if case .text = DHCPOptionLayout.all[code], random.chance(80) {
+                return Packet.option(code, address(&random) + (random.chance(10) ? "\0" : ""))
+            }
             let lengths = (0 ... 24).filter { random.chance(2) || DHCPOptionLayout.all[code]?.takes($0) ?? true }
             let length = lengths.isEmpty ? 0 : lengths[random.below(lengths.count)]
             return Packet.option(code, noise(length, &random))
@@ -59,28 +66,10 @@ extension LayerFuzzInput {
 
     // MARK: HTTP
 
-    /// An HTTP message, or its start: a first line, headers and sometimes content, in random pieces that each rule of
-    /// what is hidden looks for.
+    /// HTTP messages, or their start, one after the other. A few times there are more than are read.
     static func http(_ random: inout SeededGenerator) -> [UInt8] {
-        let lineEnd = random.chance(90) ? "\r\n" : "\n"
-        let first = random.chance(60)
-            ? "\(pick(["GET", "POST", "CONNECT", "M-SEARCH"], &random)) \(address(&random)) HTTP/1.1"
-            : "HTTP/1.\(random.below(2)) \(200 + random.below(300))\(pick([" OK", " Not Found", " ", ""], &random))"
-        var message = first + lineEnd
-        for _ in 0 ..< (random.chance(3) ? 150 : random.below(8)) {
-            let name = pick([
-                "Host", "Accept", "Referer", "Authorization", "Set-Cookie", "X-Api-Key", "X", "Keep-Alive",
-                "x-SESSION-id", String(repeating: "k", count: 60 + random.below(9)),
-            ], &random)
-            message += name + pick([":", ": ", ":\t ", " :"], weights: [30, 60, 9, 1], &random)
-            message += random.chance(50) ? address(&random) : pick(["", "a b", "?1", "a \t", "a=b; c"], &random)
-            if random.chance(10) {
-                message += lineEnd + " \t" + address(&random)
-            }
-            message += lineEnd
-        }
-        message += lineEnd + (random.chance(40) ? address(&random) : "")
-        var bytes = Array(message.utf8)
+        let count = random.chance(2) ? 20 : random.chance(30) ? 2 + random.below(3) : 1
+        var bytes = (0 ..< count).flatMap { _ in Array(httpMessage(&random).utf8) }
         if random.chance(25) {
             bytes.removeLast(random.below(bytes.count))
         }
@@ -90,10 +79,50 @@ extension LayerFuzzInput {
         return bytes
     }
 
-    /// Something like an address, with every character that starts or ends a part of one.
+    /// One message: a first line, headers and sometimes content, in random pieces that each rule of what is hidden
+    /// looks for. Most say how long their content is, and a few of those say it wrong.
+    private static func httpMessage(_ random: inout SeededGenerator) -> String {
+        let lineEnd = random.chance(90) ? "\r\n" : "\n"
+        var message = ""
+        if random.chance(60) {
+            message = "\(pick(["GET", "POST", "CONNECT", "M-SEARCH"], &random)) \(address(&random)) HTTP/1.1"
+        } else {
+            let status = [100, 101, 200, 204, 302, 304, 404][random.below(7)]
+            let reason = pick([" OK", " Not Found", " ", "", " " + address(&random)], &random)
+            message = "HTTP/1.\(random.below(2)) \(status)\(reason)"
+        }
+        message += lineEnd
+        for _ in 0 ..< (random.chance(3) ? 150 : random.below(6)) {
+            let name = pick([
+                "Host", "Accept", "Referer", "Authorization", "Set-Cookie", "X-Api-Key", "X", "Keep-Alive",
+                "x-SESSION-id", "X-Forwarded-Host", String(repeating: "k", count: 60 + random.below(9)),
+            ], &random)
+            message += name + pick([":", ": ", ":\t ", " :"], weights: [30, 60, 9, 1], &random)
+            message += random.chance(60)
+                ? address(&random) : pick(["", "a b", "?1", "a \t", "a=b; c", "Basic", "bearer a", "basic"], &random)
+            while random.chance(20) {
+                message += pick(["", " "], &random) + lineEnd + " \t" + address(&random)
+            }
+            message += lineEnd
+        }
+        let content = random.chance(40) ? address(&random) : ""
+        if random.chance(50) {
+            let length = content.utf8.count + (random.chance(10) ? random.below(9) - 4 : 0)
+            message += pick(["Content-Length: ", "content-length:"], &random) + "\(length)" + lineEnd
+        }
+        if random.chance(10) {
+            message += "Transfer-Encoding: chunked" + lineEnd
+        }
+        return message + lineEnd + content
+    }
+
+    /// Something like an address, with every character that starts or ends a part of one, some of them escaped.
     private static func address(_ random: inout SeededGenerator) -> String {
-        let pieces = ["http://", "//", "/", "a", "user:pw", "@", "?", "#", "example.com", ":80", "\"", "<", ">", "é"]
-        return (0 ... random.below(6)).map { _ in pick(pieces, &random) }.joined()
+        let pieces = [
+            "http://", "//", "/", "a", "user:pw", "@", "?", "#", "example.com", ":80", "\"", "<", ">", "é", ";", "=",
+            ";session=", "/a;b=c", "&token", "sid", "%", "25", "2F", "%2f", "%3B", "%40", "%253F", "%25%", "s%65cret",
+        ]
+        return (0 ... random.below(7)).map { _ in pick(pieces, &random) }.joined()
     }
 
     private static func pick(_ choices: [String], _ random: inout SeededGenerator) -> String {

@@ -105,8 +105,12 @@ enum LayerCut {
             let isSame = layer.kind == wholeLayer.kind
                 && (layer.condition == wholeLayer.condition || layer.condition == .cutShort)
             // Only the end of its first line says that a segment is HTTP. Before it, the start of a method does not say
-            // so, and a whole method does, though the line may turn out to be something else.
-            let isUnsaid = layer.condition == .notDecoded(.noDecoder) && wholeLayer.kind == .http
+            // so, and a whole method does, though the line may turn out to be something else. Where content should be,
+            // nothing before that end says so.
+            let unsaid: [LayerCondition] = [
+                .notDecoded(.noDecoder), .notDecoded(.messageBody), .notDecoded(.messageRest),
+            ]
+            let isUnsaid = unsaid.contains(layer.condition) && wholeLayer.kind == .http
                 || layer.kind == .http && layer.condition == .cutShort && wholeLayer.kind == .data
             if !isSame, !isUnsaid {
                 differences.append("\(LayerTally.outcome(layer)) was \(LayerTally.outcome(wholeLayer))")
@@ -118,8 +122,12 @@ enum LayerCut {
             .http(.headersNotRead),
         ]
         let leaves = Set(whole.everyLeaf)
+        // Whether the value of the last header goes on, and has an at sign there, only the next line says.
+        let last = layers.last { $0.kind == .http }?.fields.last { $0.name == .http(.header) }
+        let values: Set<LayerFieldName> = [.http(.headerValue), .http(.userInformation)]
         for leaf in cut.everyLeaf where !rests.contains(leaf.name) && !leaves.contains(leaf) {
-            if !isUnsettled(leaf, in: whole) {
+            let isInLast = values.contains(leaf.name) && last?.range.contains(leaf.range) == true
+            if !isInLast, !isUnsettled(leaf, in: whole) {
                 differences.append("\(leaf.name) at \(leaf.range) is not in the whole")
             }
         }
@@ -134,7 +142,7 @@ enum LayerCut {
     private static func isUnsettled(_ leaf: LayerField, in whole: LayerTree) -> Bool {
         switch leaf.name {
         case .dhcp(.serverName), .dhcp(.bootFile):
-            return leaf.value == .bytes
+            return leaf.value == .hidden
         case .dhcp:
             let ends: Set<LayerFieldName> = [.undecoded, .dhcp(.optionData), .dhcp(.optionsNotRead)]
             return whole.everyLeaf.contains { ends.contains($0.name) && $0.range.contains(leaf.range) }

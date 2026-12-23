@@ -2,62 +2,94 @@
 
 @testable import SightCapture
 
-/// Checks what must hold for the HTTP layer of any bytes: what may be a credential is hidden, and what is hidden may be
-/// one. The rules are written here a second time, and in another way than in `HTTPSecrets`.
-enum HTTPLayerCheck {
-    private static let words = [
-        "auth", "cookie", "credential", "csrf", "dpop", "jwt", "key", "otp", "pass", "pwd", "secret", "session",
-        "signature", "token", "xsrf", "websocket-protocol",
-    ]
-
+/// Checks what must hold for the HTTP layer of any bytes: what may be a credential is hidden, and nothing else is.
+/// `SecretTextCheck` works out a second time where one starts.
+struct HTTPLayerCheck {
     /// The names whose bytes are always hidden.
     private static let hidden: Set<LayerFieldName> = [
-        .http(.query), .http(.userInformation), .http(.headersNotRead), .undecoded,
+        .http(.query), .http(.userInformation), .http(.parameterValue), .http(.headersNotRead), .undecoded,
+    ]
+    /// The names of a text, or of the part of one that is hidden.
+    private static let texts: Set<LayerFieldName> = [
+        .http(.target), .http(.reason), .http(.headerValue), .http(.query), .http(.userInformation),
+        .http(.parameterValue),
     ]
 
+    let layer: Layer
+    /// The bytes from the start of the packet to the end of the layer.
+    let bytes: ArraySlice<UInt8>
+
     /// The problems of a layer, none when it is right.
-    static func problems(of layer: Layer) -> [String] {
+    static func problems(of layer: Layer, in tree: LayerTree) -> [String] {
+        let check = HTTPLayerCheck(layer: layer, bytes: tree.untrusted(0 ..< layer.range.upperBound))
         let headers = layer.fields.filter { $0.name == .http(.header) }
-        let lines = headers.flatMap(\.parts).count { $0.name == .http(.lineEnd) }
-        var problems = lines > LayerLimits.headerLines ? ["\(lines) lines of headers"] : []
-        for field in layer.fields.filter({ $0.name != .http(.header) }) + headers.flatMap(\.parts) {
-            if hidden.contains(field.name), field.value != .hidden {
-                problems.append("\(field.name) is not hidden")
-            }
+        let shows = (layer.fields + headers.flatMap(\.parts)).filter {
+            hidden.contains($0.name) && $0.value != .hidden
         }
-        problems += layer.fields.filter { $0.name == .http(.target) }.flatMap { shown($0, startsWithAuthority: true) }
-        return problems + headers.flatMap(Self.problems(ofHeader:))
+        return shows.map { "\($0.name) is not hidden" } + check.firstLine() + headers.flatMap(check.header)
     }
 
-    private static func problems(ofHeader header: LayerField) -> [String] {
+    /// The problems of a request's target, or of a response's reason.
+    private func firstLine() -> [String] {
+        let fields = layer.fields.filter { Self.texts.contains($0.name) }
+        guard let first = fields.first, let last = fields.last else { return [] }
+        let isRequest = layer.fields.first?.name == .http(.method)
+        let line = bytes[first.range.lowerBound ..< last.range.upperBound]
+        let secret = SecretTextCheck.secret(in: [line], startsWithUserName: isRequest)
+        return SecretTextCheck.problems(
+            of: fields,
+            shown: .http(isRequest ? .target : .reason),
+            secret: secret.map { ($0.start, .http($0.name)) }
+        )
+    }
+
+    private func header(_ header: LayerField) -> [String] {
         guard let name = header.parts.first, name.name == .http(.headerName), case let .text(text) = name.value else {
             return ["a header does not start with its name"]
         }
-        let lowercased = text.untrusted.lowercased()
-        let isSecret = name.range.count > 64 || words.contains { lowercased.contains($0) }
-        let values = header.parts.filter { $0.name == .http(.headerValue) }
-        let isHidden = values.contains { $0.value == .hidden }
-        if isSecret {
-            let shows = values.contains { $0.value != .hidden }
-            return shows ? ["the value of a header that may carry a credential is shown"] : []
+        let parts = header.parts.filter { Self.texts.contains($0.name) }
+        guard !parts.isEmpty else { return [] }
+        // A value starts after the colon and the white space there.
+        let start = bytes[(name.range.upperBound + 1)...].firstIndex { $0 != 0x20 && $0 != 0x09 } ?? bytes.endIndex
+        let (lines, isEndKnown) = lines(from: start)
+        var secret: SecretTextCheck.Secret?
+        if SecretTextCheck.isSecret(text.untrusted) {
+            secret = SecretTextCheck.Secret(start: start, name: .headerValue)
+        } else if lines.count > 1 || !["?0", "?1"].contains(Self.text(lines[0])) {
+            let isHost = text.untrusted.lowercased().hasSuffix("host")
+            secret = SecretTextCheck.secret(in: lines, startsWithUserName: isHost, isEndKnown: isEndKnown)
         }
-        return (isHidden ? ["the value of a header that says nothing of a credential is hidden"] : [])
-            + values.flatMap { shown($0, startsWithAuthority: lowercased == "host") }
+        return SecretTextCheck.problems(
+            of: parts,
+            shown: .http(.headerValue),
+            secret: secret.map { ($0.start, .http($0.name)) }
+        )
     }
 
-    /// The problems of text that is shown.
-    private static func shown(_ field: LayerField, startsWithAuthority: Bool) -> [String] {
-        guard case let .text(text) = field.value else { return ["\(field.name) is neither text nor hidden"] }
-        let shown = text.untrusted
-        var problems: [String] = []
-        if shown.contains(where: { "?#".contains($0) }), shown != "?0", shown != "?1" {
-            problems.append("\(field.name) shows a query")
+    private static func text(_ line: ArraySlice<UInt8>) -> String {
+        String(line.map { Character(UnicodeScalar($0)) })
+    }
+
+    /// The lines of the value that starts at `start`, without the white space at both ends, and whether the bytes here
+    /// say that no more come: a line that does not start with white space has to be after them.
+    private func lines(from start: Int) -> (lines: [ArraySlice<UInt8>], isEndKnown: Bool) {
+        var lines: [ArraySlice<UInt8>] = []
+        var rest = bytes[start...]
+        while true {
+            let text = rest.drop { $0 == 0x20 || $0 == 0x09 }
+            let end = text.firstIndex(of: 0x0A)
+            var line = text[..<(end ?? text.endIndex)]
+            if line.last == 0x0D {
+                line.removeLast()
+            }
+            while line.last == 0x20 || line.last == 0x09 {
+                line.removeLast()
+            }
+            lines.append(line)
+            guard let end else { return (lines, false) }
+            rest = bytes[(end + 1)...]
+            guard let next = rest.first else { return (lines, false) }
+            guard next == 0x20 || next == 0x09 else { return (lines, true) }
         }
-        guard shown.contains("@") else { return problems }
-        let authority = shown.contains(#/\/\/[^\/?#\ \t"<>]*@/#)
-        if authority || startsWithAuthority && shown.prefixMatch(of: #/[^\/?#\ \t"<>]*@/#) != nil {
-            problems.append("\(field.name) shows a user name")
-        }
-        return problems
     }
 }
