@@ -95,9 +95,9 @@ public struct FlowRunProgress: Sendable, Hashable {
     public let readThrough: Date
 
     /// The moment of the provider's latest completed look, in store time, or `nil` for a provider with exact times or
-    /// before its first look. A reader takes an open, sighted connection's last sighting from it, capped at
-    /// `readThrough`, since the pipeline reads it from the provider's capabilities and may be ahead of the events it
-    /// has taken by up to one interval.
+    /// before its first look. The pipeline takes it from the provider's stream (`ConnectionEvent.lookedAt`), so it is
+    /// never ahead of the events taken; but it is ahead of `readThrough` while a connection of an earlier look is still
+    /// held. So a reader takes an open, sighted connection's last sighting from it capped at `readThrough`.
     public let latestLook: Date?
 
     /// When the run ended, or `nil` while it goes on.

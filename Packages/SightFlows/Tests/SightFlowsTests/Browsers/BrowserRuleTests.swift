@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import SightCore
+@testable import SightFlows
+import Testing
+
+/// Whose far ends are stored (`../decisions.md` #98), one line of the rule at a time.
+struct BrowserRuleTests {
+    /// One program and what the rule says of it.
+    struct Case: CustomTestStringConvertible, Sendable {
+        let testDescription: String
+        var actor: AttributedActor = .program(path: ObservedString("/opt/example/bin/tool"))
+        var path: FlowFact<ObservedString> = .known(ObservedString("/opt/example/bin/tool"))
+        var signing: FlowFact<SigningIdentity> = .known(MadeProcess.signature("com.example.tool", team: "EXAMPLETEAM"))
+        let expected: BrowserDecision
+    }
+
+    private static let browser = "/Applications/Example Browser.app"
+    /// Where the program of a bundle is, below it.
+    private static let inside = "/Contents/MacOS/Example"
+    private static let helper = "/Library/Example/web-helper"
+    private static let helperSignature = MadeProcess.signature("com.example.web-helper", team: "EXAMPLEWEB")
+
+    private static func app(_ path: String) -> AttributedActor {
+        .app(bundlePath: ObservedString(path))
+    }
+
+    private static func known(_ path: String) -> FlowFact<ObservedString> {
+        .known(ObservedString(path))
+    }
+
+    private static func signed(
+        _ validity: SignatureValidity,
+        team: String? = "EXAMPLEWEB",
+        isPlatformBinary: Bool = false,
+        isAdHoc: Bool = false
+    ) -> FlowFact<SigningIdentity> {
+        .known(MadeProcess.signature(
+            "com.example.web-helper",
+            team: team,
+            validity: validity,
+            isPlatformBinary: isPlatformBinary,
+            isAdHoc: isAdHoc
+        ))
+    }
+
+    static let cases: [Case] = [
+        Case("a program with a verified signature of its own", expected: .kept(.signature)),
+        Case(
+            "a program whose signature was not checked",
+            signing: .known(MadeProcess.signature("com.example.tool", team: "EXAMPLETEAM", validity: .notChecked)),
+            expected: .kept(.path)
+        ),
+        Case(
+            "a program whose signature is missing, under a name no listed browser has",
+            signing: .unknown(.notReported), expected: .kept(.path)
+        ),
+        Case("the listed bundle", actor: app(browser), path: known(browser + inside), expected: .browser),
+        Case(
+            "a helper inside the listed bundle, whose actor is the program",
+            actor: .program(path: ObservedString(browser + inside)), path: known(browser + inside), expected: .browser
+        ),
+        Case("a browser under macOS, by its path", actor: .system, path: known(browser + inside), expected: .browser),
+        Case(
+            "the listed bundle, its program's path not known",
+            actor: app(browser), path: .unknown(.notReported), expected: .browser
+        ),
+        Case(
+            "a bundle whose name begins like the listed one's",
+            actor: app(browser + "2"), path: known(browser + "2" + inside), expected: .kept(.signature)
+        ),
+        Case(
+            "the listed program, by its verified signature",
+            actor: .system, path: known(helper), signing: signed(.anchoredToApple), expected: .browser
+        ),
+        Case(
+            "the listed signature, not checked",
+            path: known("/opt/x"), signing: signed(.notChecked), expected: .browser
+        ),
+        Case(
+            "the listed signature, no longer matching the file",
+            path: known("/opt/x"), signing: signed(.invalid), expected: .browser
+        ),
+        Case(
+            "the listed identifiers, signed by no one Apple knows",
+            path: known("/opt/x"), signing: signed(.validWithoutAppleAnchor), expected: .kept(.path)
+        ),
+        Case(
+            "the listed identifiers, ad hoc",
+            path: known("/opt/x"), signing: signed(.notChecked, isAdHoc: true), expected: .kept(.path)
+        ),
+        Case(
+            "the listed identifier under another team",
+            path: known("/opt/x"), signing: signed(.anchoredToApple, team: "EXAMPLETEAM"), expected: .kept(.signature)
+        ),
+        Case(
+            "the listed identifier with no team",
+            path: known("/opt/x"), signing: signed(.anchoredToApple, team: nil), expected: .kept(.signature)
+        ),
+        Case(
+            "a program with the listed file name and no signature yet",
+            path: known("/opt/copy/web-helper"), signing: .unknown(.notReported), expected: .mayBeBrowser
+        ),
+        Case(
+            "a program whose path was cut and that has no signature yet",
+            path: known(String(repeating: "/abcdefg", count: 2000)), signing: .unknown(.notReported),
+            expected: .mayBeBrowser
+        ),
+        Case("a program whose path is not known", path: .unknown(.notReported), expected: .mayBeBrowser),
+        Case("nobody known", actor: .notKnown(.notReported), expected: .actorNotKnown),
+        Case(
+            "the browser inside an agent's session",
+            actor: .session(Fixture.root), path: known(browser + inside), expected: .kept(.session)
+        ),
+        Case(
+            "a program of a session of which nothing is read",
+            actor: .session(Fixture.root), path: .unknown(.notReported), signing: .unknown(.notReported),
+            expected: .kept(.session)
+        ),
+    ]
+
+    private static func decision(_ test: Case, in list: BrowserList = MadeProcess.browsers) throws -> BrowserDecision {
+        var session: SessionRoot?
+        if case let .session(root) = test.actor {
+            session = root
+        }
+        let actor = FlowActor(of: test.actor, sessionKind: nil)
+        let attribution = try FlowAttribution(
+            process: FlowProcess(
+                key: Fixture.processKey,
+                path: test.path,
+                name: .unknown(.notReported),
+                signing: test.signing,
+                parent: .unknown(.notReported),
+                account: .unknown(.notReported)
+            ),
+            actor: actor,
+            session: session,
+            strength: actor.key.kind == .notKnown ? .none : .observed,
+            chainComplete: session == nil ? nil : true,
+            rootRunning: session == nil ? nil : .known(true),
+            joinFlags: [],
+            tool: .subjectItself
+        )
+        return BrowserRule.decision(for: BrowserEvidence(attribution), in: list)
+    }
+
+    @Test(arguments: cases) func `the rule`(test: Case) throws {
+        #expect(try Self.decision(test) == test.expected)
+    }
+
+    /// macOS's own programs have no team: a signature listed with none is matched by a program that is part of macOS,
+    /// and by nothing that only says the same identifier.
+    @Test func `a browser's program that is part of macOS is known only as part of macOS`() throws {
+        let list = BrowserList(bundlePaths: [], signatures: [BrowserSignature(
+            teamIdentifier: nil, signingIdentifier: "com.example.web-helper", programName: "web-helper"
+        )])
+        let system = Case(
+            "",
+            actor: .system,
+            path: Self.known("/usr/libexec/web-helper"),
+            signing: Self.signed(.anchoredToApple, team: nil, isPlatformBinary: true),
+            expected: .browser
+        )
+        #expect(try Self.decision(system, in: list) == .browser)
+        let claim = Case("", signing: Self.signed(.anchoredToApple), expected: .kept(.signature))
+        #expect(try Self.decision(claim, in: list) == .kept(.signature))
+    }
+
+    /// With no file name read, any program whose signature is missing could be the listed one.
+    @Test func `a signature listed with no file name holds every program that has none yet`() throws {
+        let list = BrowserList(bundlePaths: [], signatures: [BrowserSignature(
+            teamIdentifier: "EXAMPLEWEB", signingIdentifier: "com.example.web-helper", programName: nil
+        )])
+        let unsigned = Case("", signing: .unknown(.notReported), expected: .mayBeBrowser)
+        #expect(try Self.decision(unsigned, in: list) == .mayBeBrowser)
+    }
+
+    @Test func `an empty list keeps everything whose actor and path are known`() throws {
+        let list = BrowserList(bundlePaths: [], signatures: [])
+        let unsigned = Case("", signing: .unknown(.notReported), expected: .kept(.path))
+        #expect(try Self.decision(unsigned, in: list) == .kept(.path))
+    }
+
+    /// Text that was cut at the limit may stand for another text, so it never matches a listed identifier.
+    @Test func `an identifier that was cut matches nothing`() throws {
+        let long = String(repeating: "a", count: ObservedString.byteLimit + 1)
+        let list = BrowserList(bundlePaths: [], signatures: [
+            BrowserSignature(teamIdentifier: nil, signingIdentifier: long, programName: nil),
+            BrowserSignature(
+                teamIdentifier: nil,
+                signingIdentifier: ObservedString(long).untrusted,
+                programName: nil
+            ),
+        ])
+        let cut = Case(
+            "",
+            signing: .known(MadeProcess.signature(long, team: nil, isPlatformBinary: true)),
+            expected: .kept(.signature)
+        )
+        #expect(try Self.decision(cut, in: list) == .kept(.signature))
+    }
+
+    @Test func `only a listed browser or a kept far end settles the question`() {
+        let settled: [BrowserDecision] = [.kept(.session), .kept(.signature), .kept(.path), .browser]
+        #expect(settled.map(\.isSettled) == [true, true, true, true])
+        #expect(!BrowserDecision.mayBeBrowser.isSettled)
+        #expect(!BrowserDecision.actorNotKnown.isSettled)
+        #expect(!BrowserDecision.browser.isKept)
+    }
+}
+
+private extension BrowserRuleTests.Case {
+    init(
+        _ name: String,
+        actor: AttributedActor = .program(path: ObservedString("/opt/example/bin/tool")),
+        path: FlowFact<ObservedString> = .known(ObservedString("/opt/example/bin/tool")),
+        signing: FlowFact<SigningIdentity> = .known(MadeProcess.signature("com.example.tool", team: "EXAMPLETEAM")),
+        expected: BrowserDecision
+    ) {
+        self.init(testDescription: name, actor: actor, path: path, signing: signing, expected: expected)
+    }
+}

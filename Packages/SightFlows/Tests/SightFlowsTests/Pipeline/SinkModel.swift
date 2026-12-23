@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+@testable import SightFlows
+import SightNet
+
+/// The store as a plain model: it holds what it is given in dictionaries and refuses what the store's rules refuse
+/// (store.md §15.4 and §15.7), a whole batch at a time. The real store is held to the same steps in its own package's
+/// tests.
+struct SinkModel {
+    /// Why a batch was refused, for the tests' messages.
+    enum Refusal: Error, Hashable {
+        case openTwice, unknownRun, outsideCoverage, noOpenRow, farEndWouldChange, notProvisional, otherProcess
+        case browserFarEnd, bytesReason, endInsideGap, demo
+    }
+
+    /// One stored connection.
+    struct Row: Hashable {
+        let run: FlowRunID
+        var facts: FlowFacts
+        var attribution: FlowAttribution
+        var end: FlowEndInsideGap?
+
+        var isOpen: Bool {
+            facts.end == nil && end == nil
+        }
+    }
+
+    struct GapKey: Hashable {
+        let source: ConnectionProviderID
+        let stream: FlowStream
+        let from: Date
+        let reason: GapReason
+    }
+
+    struct Minute: Hashable {
+        let run: FlowRunID
+        let minute: Int64
+    }
+
+    private(set) var runs: [FlowRunID: FlowRun] = [:]
+    private(set) var progress: [FlowRunID: FlowRunProgress] = [:]
+    private(set) var rows: [ConnectionID: Row] = [:]
+    private(set) var sessions: [SessionRoot: FlowSession] = [:]
+    private(set) var exits: [ProcessKey: FlowProcessExit] = [:]
+    private(set) var gaps: [GapKey: Date] = [:]
+    private(set) var coverage: [Minute: CoverageReading] = [:]
+    /// The browsers it was last told; `nil` until it is, and until then it takes nothing.
+    private(set) var browsers: Set<ActorKey>?
+
+    /// Every batch it took, in order.
+    private(set) var batches: [FlowBatch] = []
+    /// Every step it was asked for, by name.
+    private(set) var steps: [String] = []
+    /// What was refused by its own rules.
+    private(set) var refusals: [Refusal] = []
+
+    /// Errors to answer the next steps with, the first first; `nil` lets a step through.
+    var failures: [FlowSinkError?] = []
+
+    /// Takes one step.
+    mutating func take(_ step: FlowStep) -> FlowStepResult {
+        if case let .scrub(list) = step {
+            return scrub(list.actorKeys)
+        }
+        if let failure = begin(step) {
+            return .failed(failure)
+        }
+        switch step {
+        case .scrub:
+            return .done
+        case .readLeftovers:
+            return .leftovers(leftovers)
+        case let .openRun(_, run):
+            let id = FlowRunID(rawValue: Int64(runs.count + 1))
+            runs[id] = run
+            progress[id] = try? FlowRunProgress(
+                run: id, of: run, readThrough: run.started, latestLook: nil, ended: nil
+            )
+            return .opened(id)
+        case let .write(batch):
+            var next = self
+            do {
+                try next.write(batch)
+            } catch {
+                refusals.append(error)
+                return .failed(.refused)
+            }
+            self = next
+            batches.append(batch)
+            return .done
+        }
+    }
+
+    /// Clears what it has of some browsers. The list stands though the clearing fails.
+    mutating func scrub(_ keys: Set<ActorKey>) -> FlowStepResult {
+        steps.append("scrub")
+        browsers = keys
+        if let failure = nextFailure() {
+            return .failed(failure)
+        }
+        for (id, row) in rows where keys.contains(row.attribution.actor.key) {
+            rows[id]?.facts = row.facts.farEndNotKept()
+        }
+        return .done
+    }
+
+    /// Notes a step other than a scrub, and says why it is not taken, if it is not.
+    private mutating func begin(_ step: FlowStep) -> FlowSinkError? {
+        var isWrite = true
+        switch step {
+        case .scrub: break
+        case .readLeftovers:
+            steps.append("readLeftovers")
+            isWrite = false
+        case .openRun: steps.append("openRun")
+        case .write: steps.append("write")
+        }
+        return nextFailure() ?? (isWrite && browsers == nil ? .browsersNotNamed : nil)
+    }
+
+    private mutating func nextFailure() -> FlowSinkError? {
+        failures.isEmpty ? nil : failures.removeFirst()
+    }
+
+    /// Forgets everything stored, as an erase does. The list of browsers stands.
+    mutating func erase() {
+        let (steps, browsers) = (steps, browsers)
+        self = SinkModel()
+        self.steps = steps
+        self.browsers = browsers
+    }
+
+    private var leftovers: FlowLeftovers {
+        let records = runs.keys.sorted { $0.rawValue < $1.rawValue }.compactMap { id -> FlowRunRecord? in
+            guard let run = runs[id], let progress = progress[id], progress.ended == nil else { return nil }
+            return try? FlowRunRecord(
+                id: id, run: run, readThrough: progress.readThrough, latestLook: progress.latestLook, ended: nil
+            )
+        }
+        return FlowLeftovers(
+            runs: records,
+            connections: rows.filter(\.value.isOpen).map { .init(id: $0.key, run: $0.value.run) },
+            sessions: sessions.values.filter { $0.end == nil }
+        )
+    }
+
+    // MARK: - A batch
+
+    private mutating func write(_ batch: FlowBatch) throws(Refusal) {
+        for session in batch.sessions {
+            sessions[session.root] = session
+        }
+        for change in batch.changes {
+            try apply(change)
+        }
+        for exit in batch.exits where rows.values.contains(where: { $0.attribution.process?.key == exit.process }) {
+            exits[exit.process] = exit
+        }
+        for gap in batch.gaps {
+            let key = GapKey(source: gap.source, stream: gap.stream, from: gap.gap.from, reason: gap.gap.reason)
+            gaps[key] = max(gaps[key] ?? gap.gap.to, gap.gap.to)
+        }
+        for reading in batch.coverage {
+            guard runs[reading.run] != nil else { throw .unknownRun }
+            let key = Minute(run: reading.run, minute: reading.minute)
+            coverage[key] = Self.merged(reading, onto: coverage[key])
+        }
+        for run in batch.runs {
+            guard runs[run.run] != nil else { throw .unknownRun }
+            progress[run.run] = run
+        }
+    }
+
+    private mutating func apply(_ change: FlowChange) throws(Refusal) {
+        switch change {
+        case let .opened(opening): try open(opening)
+        case let .updated(facts): try update(facts)
+        case let .endedInsideGap(end): try endInsideGap(end)
+        case let .revised(revision): try revise(revision)
+        }
+    }
+
+    /// A minute's latest reading, with the greatest count of any of its readings.
+    private static func merged(_ reading: CoverageReading, onto earlier: CoverageReading?) -> CoverageReading {
+        func greatest(_ count: KeyPath<CoverageReading, CountReading>) -> CountReading {
+            let most = [reading, earlier].compactMap { $0?[keyPath: count].maximum }.max()
+            return (try? CountReading(latest: reading[keyPath: count].latest, maximum: most)) ?? reading[keyPath: count]
+        }
+        return (try? CoverageReading(
+            run: reading.run,
+            minute: reading.minute,
+            interval: reading.interval,
+            state: reading.state,
+            unreadable: greatest(\.unreadable),
+            overLimit: greatest(\.overLimit),
+            processesOverLimit: reading.processesOverLimit
+        )) ?? reading
+    }
+
+    private func check(_ facts: FlowFacts, _ run: FlowRunID) throws(Refusal) {
+        guard let run = runs[run] else { throw .unknownRun }
+        guard run.allows(facts) else { throw .outsideCoverage }
+        guard facts.end?.isInsideGap != true else { throw .endInsideGap }
+    }
+
+    private func isBrowser(_ attribution: FlowAttribution) -> Bool {
+        browsers?.contains(attribution.actor.key) ?? true
+    }
+
+    private mutating func open(_ opening: FlowOpening) throws(Refusal) {
+        let facts = opening.facts
+        guard rows[facts.connection] == nil else { throw .openTwice }
+        try check(facts, opening.run)
+        guard facts.isFarEndNotKept || !isBrowser(opening.attribution) else { throw .browserFarEnd }
+        rows[facts.connection] = Row(run: opening.run, facts: facts, attribution: opening.attribution, end: nil)
+    }
+
+    private mutating func update(_ facts: FlowFacts) throws(Refusal) {
+        guard let row = rows[facts.connection], row.isOpen else { throw .noOpenRow }
+        try check(facts, row.run)
+        guard facts.farEnd == row.facts.farEnd else { throw .farEndWouldChange }
+        rows[facts.connection]?.facts = facts
+    }
+
+    private mutating func endInsideGap(_ end: FlowEndInsideGap) throws(Refusal) {
+        guard let row = rows[end.connection], row.isOpen else { throw .noOpenRow }
+        guard runs[row.run]?.bytesReasonInsideGap == end.bytes else { throw .bytesReason }
+        rows[end.connection]?.end = end
+    }
+
+    private mutating func revise(_ revision: FlowRevision) throws(Refusal) {
+        guard let row = rows[revision.connection], row.isOpen else { throw .noOpenRow }
+        guard row.attribution.joinFlags.contains(.provisional) else { throw .notProvisional }
+        guard row.attribution.process?.key == revision.attribution.process?.key else { throw .otherProcess }
+        guard !revision.keepsFarEnd || !isBrowser(revision.attribution) else { throw .browserFarEnd }
+        rows[revision.connection]?.attribution = revision.attribution
+        if !revision.keepsFarEnd {
+            rows[revision.connection]?.facts = row.facts.farEndNotKept()
+        }
+    }
+}

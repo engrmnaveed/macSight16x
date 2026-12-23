@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/// Every bound and every wait of the pipeline, in one place. The app uses the values here; a test may use smaller ones.
+struct FlowLimits: Sendable, Hashable {
+    /// How long a connection is held while it may still turn out a browser's. What is still open then is written with
+    /// its far end not kept, for good.
+    ///
+    /// Fifteen seconds is three looks of the sampling provider in the background. It finds a new process in one look,
+    /// checks its signature after that look, and reports the signature with the next one, five seconds later; where
+    /// many processes start at once some signatures come one look later still. A shorter wait would lose the far ends
+    /// of programs that are no browser's; a longer one would put stored rows, and the place a crash's gap starts,
+    /// further behind.
+    var hold = Duration.seconds(15)
+
+    /// The most connections held at a time. Over it the oldest is written at once with what is known of it.
+    ///
+    /// It is the ticket's cap for the queue that waits for attribution (M2-07), which is this one: half of what one
+    /// provider may have open, and with two places reserved for each in the write queue, half of that queue.
+    var held = 4096
+
+    /// The most changes that wait to be written, those being written included. When there is no room for more, the
+    /// pipeline stops reading, and the provider's own way of falling behind takes over: a gap, then a resync.
+    var queue = 16384
+
+    /// The most changes written in one transaction. As many waiting are written at once.
+    var batch = 2000
+
+    /// How often what waits is written, and the providers are asked for their counts.
+    var commitEvery = Duration.seconds(15)
+
+    /// How long after a connection is first reported its process is asked about. The two streams are not ordered
+    /// against each other, and the session seam settles 250 ms after its own goes quiet.
+    var firstAsk = Duration.milliseconds(400)
+
+    /// How often a held connection's process is asked about again.
+    var askAgain = Duration.seconds(1)
+
+    /// How often the process of a stored connection with a provisional answer is asked about again: the sampling
+    /// provider's interval in the background, since news comes with a look.
+    var askForFinal = Duration.seconds(5)
+
+    /// How long after a provider's stream ends it is subscribed to again.
+    var resubscribeAfter = Duration.seconds(1)
+
+    /// The most ended connections whose far end is held in memory because it is not stored.
+    var recentFarEnds = 1024
+
+    /// The most minutes of coverage that wait to be written, for each provider: a day of them. The oldest go first,
+    /// and a minute with none reads as not observed.
+    var coverageMinutes = 1440
+}
