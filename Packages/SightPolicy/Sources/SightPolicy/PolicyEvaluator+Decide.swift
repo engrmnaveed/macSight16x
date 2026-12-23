@@ -58,8 +58,8 @@ extension PolicyEvaluator {
         var isSessionsOwn = false
     }
 
-    /// The strictest of what the flow's own actor and every session around it get, the first of equals: an agent held
-    /// to a scope does not widen its reach by starting another agent (decision #50 e).
+    /// The strictest of what the flow's own actor and every session around it get: an agent held to a scope does not
+    /// widen its reach by starting another agent (decision #50 e). Of equals the first session around it is named.
     ///
     /// Only a rule or a grant that names the inner session itself stands against the sessions around it, and even that
     /// not against their pause or a Stop rule that names them.
@@ -74,7 +74,10 @@ extension PolicyEvaluator {
             let found: Finding? = answer.isSessionsOwn
                 ? stop(namedFor: member, question)
                 : outcome(for: member, question, in: mode).finding
-            if let found, found.verdict.isStricter(than: strictest.verdict), let session = member.session {
+            guard let found, let session = member.session else { continue }
+            let isSameActor = member.actor == own.actor
+            let holdsToo = outer == nil && found.stillHolds(besides: answer.finding, isSameActor: isSameActor)
+            if holdsToo || found.verdict.isStricter(than: strictest.verdict) {
                 strictest = found
                 outer = Decision.Outer(root: session.root, reason: found.reason)
             }

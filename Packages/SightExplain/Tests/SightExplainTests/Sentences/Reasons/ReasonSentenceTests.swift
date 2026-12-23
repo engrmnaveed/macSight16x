@@ -31,7 +31,7 @@ struct ReasonSentenceTests {
         case .destinationNotKnown: "Sight can't tell which address it goes to."
         case .noScope: "It has no scope."
         case .otherAccount: "It belongs to another account on this Mac, so Sight only shows it."
-        case .outerSession: "It was started in another session, which has stricter limits."
+        case .outerSession: "It was started in another session, whose limits apply too."
         }
     }
 
@@ -234,10 +234,10 @@ struct ReasonSentenceTests {
         return OnNew.allCases.filter { DecisionFacts.floor(of: $0).contains(verdict) }
     }
 
-    // MARK: A stricter session that started it
+    // MARK: A session it was started in
 
     @Test func `with no enclosing actor given, it says another session`() throws {
-        #expect(try Self.text(.outerSession) == "It was started in another session, which has stricter limits.")
+        #expect(try Self.text(.outerSession) == "It was started in another session, whose limits apply too.")
     }
 
     // MARK: Never more than the policy says (decision #50, hard rule 12)

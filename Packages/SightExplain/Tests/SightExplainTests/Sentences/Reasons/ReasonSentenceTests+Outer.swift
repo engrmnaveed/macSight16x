@@ -5,14 +5,14 @@ import SightCore
 @testable import SightExplain
 import Testing
 
-/// The reason of a session that started the program and has stricter limits (`ReasonCode.outerSession`): "It was
-/// started in a session of Claude Code, which has stricter limits." The enclosing agent is named as every actor is
+/// The reason of a session that started the program and whose limits gave the verdict (`ReasonCode.outerSession`): "It
+/// was started in a session of Claude Code, whose limits apply too." The enclosing agent is named as every actor is
 /// (`SentenceName.actorPhrase`), so a name with a bracket or punctuation, or one that reads as another's, is still
 /// said, as "a program named …" or in quotation marks; only a name with nothing readable falls back to what the
 /// enclosing actor is, and no actor given to "another session".
 extension ReasonSentenceTests {
     static func started(in session: String) -> String {
-        "It was started in a session of \(session), which has stricter limits."
+        "It was started in a session of \(session), whose limits apply too."
     }
 
     /// A registry entry whose name holds a bracket, as a data file may give one.
@@ -99,10 +99,10 @@ extension ReasonSentenceTests {
     /// Only a name with nothing readable falls back to what the enclosing actor is.
     @Test func `a name with nothing readable is replaced by the kind of the enclosing actor`() throws {
         let agent = try Self.sentence(.outerSession, outer: Subjects.observed("\u{200B}", kind: .agent))
-        #expect(agent.text == "It was started in an agent's session, which has stricter limits.")
+        #expect(agent.text == "It was started in an agent's session, whose limits apply too.")
         #expect(agent.reading(.plain).names.isEmpty)
         let bot = try Self.sentence(.outerSession, outer: Subjects.bot("\u{200B}\u{200B}"))
-        #expect(bot.text == "It was started in a bot's session, which has stricter limits.")
+        #expect(bot.text == "It was started in a bot's session, whose limits apply too.")
     }
 
     /// A session's root is the agent itself, so the enclosing agent is named whether or not its root still runs.
@@ -113,14 +113,16 @@ extension ReasonSentenceTests {
         }
     }
 
-    /// A stricter verdict may come from the outer session's pause or Stop rule as much as from its scope (decision
-    /// #50 e, policy-engine §8.2), so the sentence says "limits", never "scope" and never "its", which reads as the
-    /// connection's own.
-    @Test func `the enclosing session's limits are not called its scope`() throws {
+    /// The verdict may come from the outer session's pause or Stop rule as much as from its scope (decision #50 e,
+    /// policy-engine §8.2), so the sentence says "limits", never "scope" and never "its", which reads as the
+    /// connection's own. And the outer session is named where its limits are as strict as the connection's own too
+    /// (policy-engine §2), so it never says they are stricter.
+    @Test func `the enclosing session's limits are not called its scope, nor stricter`() throws {
         let outer = try Subjects.registered("Claude Code")
         for words in try [Self.text(.outerSession), Self.text(.outerSession, outer: outer)] {
             #expect(!words.contains("scope"), "\(words)")
-            #expect(words.contains("stricter limits"))
+            #expect(!words.contains("stricter"), "\(words)")
+            #expect(words.contains("limits apply too"))
         }
     }
 }

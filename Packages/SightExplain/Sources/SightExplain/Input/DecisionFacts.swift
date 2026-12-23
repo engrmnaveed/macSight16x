@@ -31,7 +31,8 @@ public struct DecisionFacts: Sendable, Equatable {
         /// 1 and 2 clear).
         case whole
         /// Known destinations were left out to fit (header bit 2 set), or the public suffix list is not known (bit 1
-        /// set) and only the exact hosts and addresses can be read: one that looks new may have been reached.
+        /// set) and only the exact hosts and addresses can be read, or the program is only taken to be macOS and
+        /// macOS's history is not read for it: one that looks new may have been reached.
         case notWhole
     }
 
@@ -41,7 +42,7 @@ public struct DecisionFacts: Sendable, Equatable {
     /// Why, or `nil` when the reason is not given.
     public let reason: ReasonCode?
 
-    /// The enclosing agent whose session gave the stricter verdict, when the reason is that and the agent is known.
+    /// The enclosing agent whose session gave the verdict, when the reason is that and the agent is known.
     public let outer: Subject?
 
     /// What the connection's actor is, for the words that name the kind ("this agent").

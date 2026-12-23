@@ -21,7 +21,7 @@ public enum DecisionRefusal: Error, Sendable, Hashable, CaseIterable {
     case holdForAnotherVerdict
     /// A hold was answered by a provider that cannot hold or stop a connection.
     case holdWithoutEnforcement
-    /// An enclosing agent was given with a reason other than "an enclosing agent's session gave a stricter verdict".
+    /// An enclosing agent was given with a reason other than `ReasonCode.outerSession`.
     case outerWithoutOuterSessionReason
     /// The enclosing agent is not an agent or a bot, the only actors that have sessions.
     case outerNotAnAgentOrBot

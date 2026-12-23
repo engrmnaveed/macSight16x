@@ -22,4 +22,19 @@ struct Finding: Hashable {
 
     /// The scope's setting for something new, where the finding was reached past the scope's own lists.
     var onNew: OnNew?
+
+    /// Whether this, an outer session's finding, gives a flow's own verdict once more and would go on giving it after
+    /// the person changed what the flow's own rests on. The outer session is then the one to name.
+    ///
+    /// Not so for a pass, which nobody has to change; nor where the person's own command stops the flow, a pause or a
+    /// Stop rule, which is the reason to give; nor where both rest on one limit of the same actor, which changes for
+    /// both at once.
+    func stillHolds(besides own: Finding, isSameActor: Bool) -> Bool {
+        guard verdict == own.verdict, verdict != .pass else { return false }
+        return switch own.reason {
+        case .pausedActor, .pausedAllAgents: false
+        case .rule where verdict == .stop: false
+        default: !isSameActor || self != own
+        }
+    }
 }

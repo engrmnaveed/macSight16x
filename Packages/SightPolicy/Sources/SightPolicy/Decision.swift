@@ -5,7 +5,7 @@ import SightCore
 
 /// What becomes of a flow, and why (policy-engine §1, §2). Made by `PolicyEvaluator.decide(_:_:at:)`.
 public struct Decision: Sendable, Codable, Hashable {
-    /// The enclosing session that made the verdict stricter.
+    /// The enclosing session whose limits gave the verdict.
     public struct Outer: Sendable, Codable, Hashable {
         /// The session.
         public let root: SessionRoot
@@ -43,8 +43,9 @@ public struct Decision: Sendable, Codable, Hashable {
     /// The setting for something new of the scope that gave the verdict, where none of its lists did.
     public let onNew: OnNew?
 
-    /// The enclosing session that made the verdict stricter, with the reason `ReasonCode.outerSession`. The rule, the
-    /// grant and the scope are then what gave that session's verdict.
+    /// The enclosing session that made the verdict stricter, or gives the same one by limits of its own, with the
+    /// reason `ReasonCode.outerSession`. The rule, the grant and the scope are then what gave that session's verdict.
+    /// Widening the scope of the flow's own agent then changes nothing.
     public let outer: Outer?
 
     /// What Guard would have done, in Watch only.

@@ -54,14 +54,14 @@ enum ReasonKey: WordsKey {
     case noScope
     /// "It belongs to another account on this Mac, so Sight only shows it."
     case otherAccount
-    /// "It was started in a session of Claude Code, which has stricter limits." The argument is the agent, worded as
+    /// "It was started in a session of Claude Code, whose limits apply too." The argument is the agent, worded as
     /// every actor is (`SentenceName.actorPhrase`).
     case outerNamed
-    /// "It was started in an agent's session, which has stricter limits."
+    /// "It was started in an agent's session, whose limits apply too."
     case outerAgent
-    /// "It was started in a bot's session, which has stricter limits."
+    /// "It was started in a bot's session, whose limits apply too."
     case outerBot
-    /// "It was started in another session, which has stricter limits.", where the enclosing actor is not given.
+    /// "It was started in another session, whose limits apply too.", where the enclosing actor is not given.
     case outerNotGiven
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
@@ -155,22 +155,22 @@ enum ReasonKey: WordsKey {
             )
         case .outerNamed:
             LocalizedStringResource(
-                "It was started in a session of \(first), which has stricter limits.",
+                "It was started in a session of \(first), whose limits apply too.",
                 comment: "Why a connection got its verdict. The argument is the agent whose session started it."
             )
         case .outerAgent:
             LocalizedStringResource(
-                "It was started in an agent's session, which has stricter limits.",
+                "It was started in an agent's session, whose limits apply too.",
                 comment: "Why a connection got its verdict: the agent whose session started it is not named."
             )
         case .outerBot:
             LocalizedStringResource(
-                "It was started in a bot's session, which has stricter limits.",
+                "It was started in a bot's session, whose limits apply too.",
                 comment: "Why a connection got its verdict: the bot whose session started it is not named."
             )
         case .outerNotGiven:
             LocalizedStringResource(
-                "It was started in another session, which has stricter limits.",
+                "It was started in another session, whose limits apply too.",
                 comment: "Why a connection got its verdict: the session that started it is not given."
             )
         }
