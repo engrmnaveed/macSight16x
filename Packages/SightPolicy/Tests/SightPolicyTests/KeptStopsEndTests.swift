@@ -46,7 +46,7 @@ struct KeptStopsEndTests {
     /// Why a flow goes through when nothing the person said is about this destination. A grant for it ended the memory
     /// when it was given, so one that lets a retry through here is for another.
     static let notThePersonsWord: Set<ReasonCode> = [
-        .scored, .noScope, .inScopeNew, .onNewFloor, .outerSession, .grant,
+        .scored, .noScope, .inScopeNew, .onNewFloor, .outerSession, .grant, .destinationNotKnown,
     ]
 
     @Test(arguments: ReasonCode.allCases)

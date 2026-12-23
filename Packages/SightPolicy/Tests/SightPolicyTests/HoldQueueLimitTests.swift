@@ -13,7 +13,7 @@ struct HoldQueueLimitTests {
     /// Reasons a flow is held, and whether the person asked to be asked about it.
     static let reasons: [(ReasonCode, isAskedFor: Bool)] = [
         (.rule, true), (.alwaysAsk, true), (.outerSession, true),
-        (.scored, false), (.onNewFloor, false), (.inScopeNew, false), (.noScope, false),
+        (.scored, false), (.onNewFloor, false), (.inScopeNew, false), (.noScope, false), (.destinationNotKnown, false),
     ]
 
     /// A bench with 64 holds waiting, 16 from each of four agents.

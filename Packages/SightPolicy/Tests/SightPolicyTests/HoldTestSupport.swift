@@ -125,7 +125,13 @@ struct HoldBench {
     ) -> HeldFlow {
         HeldFlow(
             flow: ConnectionID(rawValue: uuid()),
-            key: FlowKey(actor: actor, destination: destination, transport: .tcp, historyIsNotKept: isBrowser),
+            key: FlowKey(
+                actor: actor,
+                destination: destination,
+                transport: .tcp,
+                historyIsNotKept: isBrowser,
+                isOtherAccount: isOtherAccount
+            ),
             process: process,
             isOtherAccount: isOtherAccount,
             isBrowser: isBrowser,

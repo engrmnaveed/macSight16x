@@ -45,14 +45,15 @@ struct HoldReach: Sendable, Equatable {
     }
 
     /// The May reach entry that would let such flows through, or `nil` if none would. May reach is read last of the
-    /// scope's lists and after the rules, and an enclosing session's limits stand whatever this scope says.
+    /// scope's lists and after the rules, and an enclosing session's limits stand whatever this scope says. A flow
+    /// whose address is not known is let through by an entry for its bound name, and with no such name there is none.
     var mayReach: ScopeEntry? {
         guard owner != nil else { return nil }
         return switch reason {
-        case .inScopeNew, .scored, .onNewFloor, .noScope: target.entry
+        case .inScopeNew, .scored, .onNewFloor, .noScope, .destinationNotKnown: target.entry
         case .rule, .alwaysAsk, .outerSession: nil
         // None of these holds a flow.
-        case .pausedActor, .pausedAllAgents, .grant, .watch, .inScope, .never, .lockdown: nil
+        case .pausedActor, .pausedAllAgents, .grant, .watch, .inScope, .never, .lockdown, .otherAccount: nil
         }
     }
 

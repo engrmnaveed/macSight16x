@@ -56,7 +56,15 @@ struct HoldQueueRefusalTests {
         Offer("an app with a scope", by: app, offers: withoutSession),
         Offer("an app and a rule", by: app, for: .rule, offers: neither),
         Offer("an unsigned program", by: .program, for: .rule, offers: neither),
-        Offer("no name and no address", to: Places.nowhere, offers: neither),
+        // With no address, an entry or a grant for the bound name still lets the flow through; with no name either,
+        // there is nothing to name.
+        Offer(
+            "a name and no address",
+            to: Fixture.destination(named, address: nil),
+            for: .destinationNotKnown,
+            offers: every
+        ),
+        Offer("no name and no address", to: Places.nowhere, for: .destinationNotKnown, offers: neither),
         // A grant names no port, so one here would let through every other service on this Mac. An entry has the port.
         Offer("a port of this Mac", to: Places.database, offers: withoutSession),
         Offer("a port of this Mac and a rule", to: Places.database, for: .rule, offers: neither),

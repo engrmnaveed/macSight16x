@@ -125,13 +125,15 @@ public struct ReviewItem: Sendable, Equatable, Codable {
 
 private extension ReasonCode {
     /// Whether a stop for this reason was the person's own command. One that an enclosing session caused may have been
-    /// a pause of the outer agent or a setting; the reason does not say which, so it is not taken for a command.
+    /// a pause of the outer agent or a setting; the reason does not say which, so it is not taken for a command. Nor is
+    /// a scope's setting for something new, which is what stops a flow in a scope that reaches anywhere, its address
+    /// known (`inScopeNew`) or not (`destinationNotKnown`).
     var isPersonsCommand: Bool {
         switch self {
         case .pausedActor, .pausedAllAgents, .rule, .never: true
-        case .lockdown, .onNewFloor, .outerSession: false
+        case .lockdown, .onNewFloor, .outerSession, .inScopeNew, .destinationNotKnown: false
         // None of these stops a flow.
-        case .grant, .watch, .inScope, .inScopeNew, .alwaysAsk, .scored, .noScope: false
+        case .grant, .watch, .inScope, .alwaysAsk, .scored, .noScope, .otherAccount: false
         }
     }
 }
