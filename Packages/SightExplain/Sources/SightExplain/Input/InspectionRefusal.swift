@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// Why a connection's inspection was refused when it was made (`ConnectionInspection`): it is one the inspector does
-/// not show, or the parts the caller gave contradict each other. A refused inspection is never repaired or guessed at.
+/// Why a connection's inspection was refused when it was made (`ConnectionInspection`): it says more than the inspector
+/// may show, or the parts the caller gave contradict each other. A refused inspection is never repaired or guessed at.
 public enum InspectionRefusal: Error, Sendable, Hashable, CaseIterable {
-    /// The connection is a browser's own, outside any agent's or bot's session. Where a browser goes is the person's
-    /// (`../decisions.md` #98), and what the inspector shows of one is not decided yet.
+    /// A browser's own connection, outside any agent's or bot's session, was given with where it went. That is the
+    /// person's (`../decisions.md` #98): it is given as not kept, until a later piece shows a recent one marked so.
     case browsersConnection
+    /// A connection outside any agent's or bot's session was given with where it went, and whether a browser made it is
+    /// not known. It may be a browser's own, so it is not shown.
+    case browserNotKnown
+    /// A connection whose destination is not kept (`Destination.Naming.notKept`) was given with its end on this Mac or
+    /// a first sighting of where it went, neither of which is kept either.
+    case detailOfDestinationNotKept
     /// Another account's connection was given with its program or its session. Such a connection is shown by its
     /// address alone (`../decisions.md` #62 a).
     case detailOfAnotherAccount

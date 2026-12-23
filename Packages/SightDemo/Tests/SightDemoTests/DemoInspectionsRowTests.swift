@@ -41,7 +41,7 @@ struct DemoInspectionsRowTests {
         #expect(!day.inspections.gaps(through: moment).isEmpty)
         let watermark = DemoActivity.watermark(at: moment)
         var compared = 0
-        for record in day.records where !day.isBrowsers(record) {
+        for record in day.records {
             guard let inspection = try day.inspections.inspect(record.id, through: moment) else { continue }
             let content = try DemoInspectionsTests.content(inspection, at: moment, in: day)
             let burst = try Self.line(of: record.id, inputs: inputs, lastRecordAlone: lastRecordAlone)

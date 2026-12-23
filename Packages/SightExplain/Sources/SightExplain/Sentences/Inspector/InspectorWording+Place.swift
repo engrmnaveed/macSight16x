@@ -8,15 +8,16 @@ import SightNet
 /// kind it is, and when it was first seen.
 extension InspectorWording {
     /// The fields of Where. Name from is there only when there is a name; Owner is not there for this Mac, and neither
-    /// Owner nor Category for another account's connection, of which nothing but the address is looked up.
+    /// Owner nor Category for another account's connection, of which nothing but the address is looked up, or where the
+    /// destination is not kept, whose other facts say so.
     var place: [InspectorField] {
         let destination = connection.destination
         var fields = [InspectorField(.host, host)]
         if !isAnotherAccounts, let bound = destination.boundName {
             fields.append(InspectorField(.nameFrom, .init(Self.words(for: bound.source).text())))
         }
-        fields.append(InspectorField(.addressAndPort, farEnd.map { .init($0) } ?? .notKnown()))
-        if !isAnotherAccounts {
+        fields.append(InspectorField(.addressAndPort, addressAndPort))
+        if !isAnotherAccounts, !isNotKept {
             if !destination.isThisMac {
                 fields.append(InspectorField(.owner, owner))
             }
@@ -28,9 +29,9 @@ extension InspectorWording {
 
     /// The host: only a name tied to the address. An address with none says that its name is hidden, or not available
     /// yet, and why; a name the program gave stands under it in the claim's own words, never as the host (the lead's
-    /// rulings Q11 and Q12 on M2-13).
+    /// rulings Q11 and Q12 on M2-13). A destination that is not kept says so, whosever connection it is.
     var host: InspectorField.Line {
-        guard !isAnotherAccounts else {
+        guard !isAnotherAccounts || isNotKept else {
             return .init(InspectorKey.notShown.text(), note: InspectorKey.notShownWhy.text(), isKnown: false)
         }
         let destination = connection.destination
@@ -48,9 +49,16 @@ extension InspectorWording {
         case let .thisMac(name, _):
             let service = name.flatMap { SentenceName(service: $0).placed(.destination, bracketed: false) }
             return .init(RowKey.thisMac.text(), note: service)
+        case .notKept:
+            return .notKept
         case .service, .host:
             return .notKnown()
         }
+    }
+
+    /// The address and port as the path and the field have them: as `farEnd` writes them, else why there is none.
+    var addressAndPort: InspectorField.Line {
+        farEnd.map { .init($0) } ?? (isNotKept ? .notKept : .notKnown())
     }
 
     private static func words(for source: NameSource) -> InspectorKey {
@@ -77,20 +85,22 @@ extension InspectorWording {
         }
         return switch destination.naming {
         case .thisMac: .init(ExposureKey.thisMacOnlyRow.text())
+        case .notKept: .notKept
         case .address(_, .notCovered), .service: .notKnown()
         case .address(_, .notReported), .host: .init(CategoryWord.unrecognized.text())
         }
     }
 
     /// When the destination was first seen, for the actor and for this Mac: one line where both say the same, else a
-    /// line each.
+    /// line each. No first contact is worked out where the destination is not kept.
     private var firstSeen: [InspectorField.Line] {
+        guard !isNotKept else { return [.notKept] }
         let contact = connection.firstContact
         let forActor = firstSeen(contact.forActor, inspection.firstSightings.forActor)
         let forMac = firstSeen(contact.forMac, inspection.firstSightings.forMac)
-        guard forActor != forMac else { return [line(forActor, InspectorKey.forActorAndMac.text(noun))] }
+        guard forActor != forMac else { return [line(forActor, InspectorKey.forActorAndMac.text(whose))] }
         return [
-            line(forActor, InspectorKey.forActor.text(noun)),
+            line(forActor, InspectorKey.forActor.text(whose)),
             line(forMac, InspectorKey.forMac.text()),
         ]
     }
@@ -121,9 +131,15 @@ extension InspectorWording {
         words.map { .init($0, note: whose) } ?? .notKnown(note: whose)
     }
 
-    /// The kind of actor, as a signal's sentence names it: "this agent" (`NounKey`).
-    private var noun: String {
-        NounKey.words(for: kindOfActor)
+    /// Whose first sightings they are: "this agent", as a signal's sentence names the kind of actor (`NounKey`). Where
+    /// a program from the agent's session made the connection, the panel's actor and its chip are that program, so the
+    /// agent is named: "Claude Code".
+    private var whose: String {
+        let subject = connection.subject
+        guard !subject.acts, let named = subject.sentenceName(context: context) else {
+            return NounKey.words(for: kindOfActor)
+        }
+        return named.actorPhrase(atStart: false, slot: .agent)
     }
 }
 
@@ -132,7 +148,7 @@ extension Destination {
     var boundName: BoundName? {
         switch naming {
         case let .service(_, _, .known(bound)), let .host(bound): bound
-        case .service, .address, .thisMac: nil
+        case .service, .address, .thisMac, .notKept: nil
         }
     }
 

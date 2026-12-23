@@ -44,10 +44,12 @@ struct DemoInspectionsTests {
             }
         }
 
+        /// Whether the actors' table says a browser made it, read from the scenario and not from the record.
         func isBrowsers(_ record: ConnectionActivity) -> Bool {
-            guard case let .known(process) = Day.scenario.connections.first(where: { $0.id == record.id })?.process
+            guard case let .known(process) = Day.scenario.connections.first(where: { $0.id == record.id })?.process,
+                  let actor = Day.scenario.actor(of: process)
             else { return false }
-            return Day.scenario.actor(of: process).map { $0.name.untrusted == "Safari" } ?? false
+            return SampleDay.actorRows.contains { $0.isBrowser && $0.name == actor.name.untrusted }
         }
     }
 
@@ -125,15 +127,9 @@ struct DemoInspectionsTests {
 
     // MARK: Every connection
 
-    @Test func `every connection of the day but a browser's can be inspected and has words for every field`() throws {
+    @Test func `every connection of the day can be inspected and has words for every field`() throws {
         let day = try Read()
         for record in day.records {
-            guard !day.isBrowsers(record) else {
-                #expect(throws: InspectionRefusal.browsersConnection) {
-                    try day.inspections.inspect(record.id, through: Day.now)
-                }
-                continue
-            }
             let inspection = try #require(try day.inspections.inspect(record.id, through: Day.now))
             #expect(inspection.connection == record)
             let content = try Self.content(inspection, in: day)
@@ -142,15 +138,33 @@ struct DemoInspectionsTests {
                 !field.lines.isEmpty && field.lines.allSatisfy { !$0.text.text.isEmpty }
             })
         }
-        #expect(day.records.contains(where: day.isBrowsers), "the day has no browser")
         #expect(try day.inspections.inspect(ConnectionID(), through: Day.now) == nil)
+    }
+
+    /// `../decisions.md` #98: who made it, when and how much, and nothing of either end, though the scenario has both.
+    @Test func `a browser's connections are inspected, and say of where they went that it is not kept`() throws {
+        let day = try Read()
+        let browsers = day.records.filter(day.isBrowsers)
+        #expect(browsers.count == 8)
+        for record in browsers {
+            let inspection = try #require(try day.inspections.inspect(record.id, through: Day.now))
+            #expect(!inspection.local.isKnown && !inspection.connection.remote.isKnown)
+            let content = try Self.content(inspection, in: day)
+            #expect(try Self.lines(content, .actor) == ["Safari"])
+            #expect(try Self.lines(content, .pid) != ["Not known"])
+            #expect(content.fields.place.map(\.id) == [.host, .addressAndPort, .firstSeen])
+            for id in content.fields.place.map(\.id) {
+                #expect(try Self.lines(content, id) == ["Not kept"])
+            }
+            #expect(try Self.lines(content, .received) != ["Not known"])
+        }
     }
 
     /// Hard rule 8 and the lead's ruling Q16: a sample process has no path and no signer, no destination has a date
     /// the day does not hold, and a session that began before the day has no start.
     @Test func `an inspection holds nothing the sample tables do not`() throws {
         let day = try Read()
-        for record in day.records where !day.isBrowsers(record) {
+        for record in day.records {
             let inspection = try #require(try day.inspections.inspect(record.id, through: Day.now))
             #expect(inspection.firstSightings.forActor.knownValue == nil)
             #expect(inspection.firstSightings.forMac.knownValue == nil)
@@ -200,7 +214,7 @@ struct DemoInspectionsTests {
     /// Against the plain way to answer: every connection of the day, filtered.
     @Test func `a destination's connections are listed newest first, as they stood, up to the limit`() throws {
         let day = try Read()
-        let all = day.npm.filter { !day.isBrowsers($0) && $0.subject.account == .person }
+        let all = day.npm.filter { $0.subject.account == .person }
         let npm = try #require(all.last).destination
         #expect(all.count > 40)
         let newest = Array(all.reversed())
@@ -218,11 +232,18 @@ struct DemoInspectionsTests {
         }
     }
 
-    @Test func `no list has a browser's connection, whatever destination is asked for`() throws {
+    /// A service that Safari reached too lists the other actors' connections alone, with no word that it did.
+    @Test func `a browser's connections are in the list of what is not kept, and in no other`() throws {
         let day = try Read()
         let browsers = Set(day.records.filter(day.isBrowsers).map(\.id))
         #expect(!browsers.isEmpty)
-        for record in day.records {
+        let notKept = day.inspections.connections(
+            to: .notKept,
+            through: Day.now,
+            limit: DemoInspections.mostConnections
+        )
+        #expect(Set(notKept.map(\.id)) == browsers)
+        for record in day.records where record.destination != .notKept {
             let listed = day.inspections.connections(
                 to: record.destination,
                 of: record.subject.account,
@@ -230,7 +251,7 @@ struct DemoInspectionsTests {
                 limit: DemoInspections.mostConnections
             )
             #expect(browsers.isDisjoint(with: listed.map(\.id)))
-            #expect(listed.contains { $0.id == record.id } || browsers.contains(record.id))
+            #expect(listed.contains { $0.id == record.id })
         }
     }
 }

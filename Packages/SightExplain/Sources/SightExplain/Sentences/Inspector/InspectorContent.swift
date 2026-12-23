@@ -33,10 +33,19 @@ public struct InspectorContent: Sendable, Hashable {
               let path = InspectorPath(wording),
               let sentence = Sentence.connection(wording.burst, at: watermark, depth: .inspect, context: context)
         else { return nil }
-        let isAnotherAccounts = wording.isAnotherAccounts
-        actorKind = isAnotherAccounts ? nil : wording.kind
+        actorKind = wording.isAnotherAccounts ? nil : wording.kind
         self.path = path
-        summary = isAnotherAccounts ? Sentence(body: InspectorKey.anotherAccountSummary.text()) : sentence
+        summary = wording.anotherAccountSummary ?? sentence
         fields = InspectorFields(wording)
+    }
+}
+
+private extension InspectorWording {
+    /// The summary of another account's connection, which says what is shown of it: its address and how much it
+    /// carried, or how much alone where its address is not kept. `nil` for the person's own.
+    var anotherAccountSummary: Sentence? {
+        guard isAnotherAccounts else { return nil }
+        let key: InspectorKey = isNotKept ? .anotherAccountNotKeptSummary : .anotherAccountSummary
+        return Sentence(body: key.text())
     }
 }
