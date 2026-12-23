@@ -94,7 +94,7 @@ struct FlowCore: Sendable {
         )
         self.sessions = SessionBook(source: sessions)
         ended = FlowEndedList(limit: limits.ended)
-        queue = FlowQueue(limit: limits.queue, batch: limits.batch)
+        queue = FlowQueue(limit: limits.queue, batch: limits.batch, clearings: limits.clearings)
         tail = BrowserTail(endedLimit: limits.recentFarEnds)
         nextCommit = moment.elapsed + limits.commitEvery
     }

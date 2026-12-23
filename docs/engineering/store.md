@@ -521,7 +521,17 @@ The pipeline is what calls `FlowStore` (M2-07's fourth piece). It reads the conn
 - *What is being written* is left alone. Should the write fail, what it held is put right before it is tried again. If it succeeds, the store has it.
 - *What the store has* is cleared by a revision, whether the connection is open or has ended, and that makes a compaction owed (§15.8). It does not wait for the next regular batch: it is written with what waits before it, at once, or as soon as a write under way is over. A store that fails is asked again after 15 seconds, as always. Nor does it wait for room in the queue, so the queue can go over its limit, by one such revision at most for each connection that is open, remembered or being written.
 
-For this the pipeline remembers the connections that have ended and were handed over on a provisional answer: which connection, its process and its actor, and nothing of where it went. While anything of one waits to be written, it is never let go of. Once all of it is written it is remembered until ten minutes after its end, and 4,096 of them are; both are looked at whenever a write is over and every 15 seconds.
+*It is taken back a hundred at a time.* While the store clears, every other write waits: the vitals' rows, the next batch and an erase. Reads do not. A batch therefore ends with the hundredth far end it takes back, and the next follows at once, with room for another write in between. For each one cleared the store looks through what it has of the process and works the place out again from all its rows, so the first batch is the dearest. Measured in a release build with 4,096 ended connections of one process, as many as are remembered, on a Mac that was busy with other work (load averages of 75 to 100):
+
+| The 4,096 went to | The first batch, processor time | The longest hold in two runs | All of it in two runs | The longest hold without the limit |
+|---|---|---|---|---|
+| Each its own place | 0.06 s | 0.13 and 0.53 s | 2.6 and 5.0 s | 1.9 and 4.9 s |
+| 250 places | 0.06 s | 0.13 and 0.28 s | 2.7 and 4.1 s | 2.1 and 3.8 s |
+| One place | 0.19 s | 0.57 and 1.12 s | 8.2 and 19.9 s | 7.3 and 16.7 s |
+
+The 1.12 s is most likely what the busy Mac added: it was one of the later batches, which do less than the first, and the first took 0.51 s in that run. All of it takes as long as before, in 41 short pieces. `FlowClearingTests` holds the first batch to the steps it takes in SQLite, which are the same under any load.
+
+To take a far end back the pipeline remembers the connections that have ended and were handed over on a provisional answer: which connection, its process and its actor, and nothing of where it went. While anything of one waits to be written, it is never let go of. Once all of it is written it is remembered until ten minutes after its end, and 4,096 of them are; both are looked at whenever a write is over and every 15 seconds.
 - *Why ten minutes.* A signature is expected one to three looks after its program starts, which is within 15 seconds. Ten minutes leaves 40 times that for a Mac that is busy or was asleep. After it an answer is no longer likely, and each process still waited for costs a question every five seconds.
 - *Why 4,096.* It is as many as are held before they are written, and takes some 400 KB at the most. Those of which something waits come on top; the queue bounds them, and all together take less than 2 MB. Only a connection whose program's signature was not read yet is remembered.
 
@@ -540,9 +550,9 @@ A row is revised once. So when an answer that was not final took a far end back 
 
 The counts (`FlowCounts.farEndsUnsettled`) are of the connections of every program so left, not of browsers: which of them are a browser's is just what is not known. Such a far end stays until the store is cleared by program and not only by actor. A later piece of M2-07 does that at each start, whenever the list changes and once a day. The app must not start the pipeline before that piece is there. Nothing in the code holds it to that; it is the order of the work, and today nothing in the app starts the pipeline. It can only go by what is stored of a program: where it is, and its signature if one was read for any connection. A renamed copy whose signature was never read is not recognized by it either, and its far ends go with the connection's record, 30 days after the connection's end.
 
-One more can remain and is not counted. When a program is replaced by a browser under the same process ID, and the session seam still gave the old, final answer when it was asked, the first connection keeps its far end once it is stored, or is being written: a row with a final answer is not revised. While it waits it is put right like any other.
+One more can remain and is not counted. When a program is replaced by a browser under the same process ID, and the session seam still gave the old, final answer when it was asked, the first connection keeps its far end once it is stored, or is being written: a row with a final answer is not revised. While it waits it is put right like any other, unless that answer gave it to a session. That leaves one narrow door, and it is accepted: when a session's own process becomes a browser and the seam still gives the old, final answer, what connects in that moment keeps its far end, since it reads as the session's.
 
-**The store is asked for one thing at a time, in this order:** the list of browsers, what the last run of Sight left, each provider's run, and then batches, every 15 seconds or as soon as 2,000 changes wait. A step that failed is taken again after 15 seconds with all it had. When a batch is refused, what is refused is found by halves and left out alone, and counted; it is a fault in Sight. A run that is refused is given up, and the other providers go on.
+**The store is asked for one thing at a time, in this order:** the list of browsers, what the last run of Sight left, each provider's run, and then batches of 2,000 changes at the most, every 15 seconds or as soon as that many wait. A batch also ends with the hundredth far end it takes back (above). A step that failed is taken again after 15 seconds with all it had. When a batch is refused, what is refused is found by halves and left out alone, and counted; it is a fault in Sight. A run that is refused is given up, and the other providers go on.
 
 **How far a run was read** is said only in a batch that takes all that waits, and never past a connection that is still held. So if Sight stops at any moment, the next start's gap covers everything the store does not have. While nothing happens this is written once a minute.
 
@@ -555,7 +565,15 @@ A quit writes what is held and what waits, and ends no run: the next start finds
 
 **When there is no room, the reading stops and nothing is dropped.** The write queue holds 16,384 changes, with two places kept for each connection that is held. While it is full, or an opening is still being applied, the provider's events stay where they are, and its own way of falling behind says what was missed: a gap, then a resync (architecture §16.5). A provider whose stream ends again meanwhile is not read again until the opening before it was applied. Only revisions that take a far end back go over the limit. So a slow store, or one that is compacting, makes a gap only once the queue and the provider's own buffer are both full.
 
-**What the queue takes in memory.** A full one takes about 8 MB. At the most it takes 16 MB with one provider and 20 MB with two: that is when it is full and every connection that is open, remembered or being written turns out a browser's at once. The figures are worked out from the size of a change and the limits, not measured, and leave out the text a change points to, such as a path or a host.
+**What the pipeline takes in memory.** A full queue takes about 8 MB. The most is reached when the queue is full, the store takes nothing, and every connection that is open, remembered or being written turns out a browser's at once. Worked out from the size of a change and the limits, the queue then takes 16 MB with one provider and 20 MB with two, for 30,670 and 38,860 changes, without the text a change points to, such as a path or a host. Measured at the real limits with 28,631 and 36,856 changes, and with made-up paths and hosts:
+
+| | One provider | Two |
+|---|---|---|
+| The queue, what is filled, with its text | 15.2 MB | 19.6 MB |
+| All the pipeline holds, what is filled | 20 MB | 29 MB |
+| All the pipeline holds, as allocated | 23 MB | 45 MB |
+
+So the figures to plan with, for the whole pipeline at its worst, are 24 MB with one provider and 45 MB with two. The last two rows differ because the queue grows by doubling: the rest is reserved and not touched. It keeps that room after a stall is over, until Sight quits.
 
 **When the list of browsers changes**, every connection decided from then on is decided by the new one. The store is told before anything more is written, and once it has cleared, what waits in the queue is held to the same list. If the clearing fails nothing is forgotten in memory either, so memory and rows always agree. A connection stored under another actor, such as macOS, whose program joins the list by its signature is not cleared: the store clears by actor.
 

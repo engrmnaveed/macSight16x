@@ -112,6 +112,28 @@ struct FlowQueueTests {
         }
     }
 
+    /// Two far ends may be taken back in a batch here. The second ends it, with all that came before it. A revision
+    /// that keeps the far end counts as any other change.
+    @Test func `a batch ends with the last far end it may take back`() throws {
+        let back = try (1 ... 5).map { try Waiting($0).takenBack }
+        let kept = try (6 ... 9).map { try Waiting($0, keepsFarEnd: true).takenBack }
+        var queue = FlowQueue(limit: 100, batch: 6, clearings: 2)
+        for item in [kept[0], back[0], kept[1], back[1], back[2], back[3], kept[2], back[4], kept[3]] {
+            queue.append(item)
+        }
+        var sizes: [Int] = []
+        var written: [FlowItem] = []
+        let all = queue.items
+        while !queue.items.isEmpty {
+            let batch = Array(queue.take())
+            sizes.append(batch.count)
+            written += batch
+            queue.finishWritten()
+        }
+        #expect(sizes == [4, 2, 3])
+        #expect(written == all)
+    }
+
     /// Whether each change that waits says where its connection goes.
     private static func farEnds(_ queue: FlowQueue) -> [Bool] {
         queue.items.compactMap { item in

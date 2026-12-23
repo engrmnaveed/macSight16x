@@ -117,6 +117,24 @@ struct FlowCoreTakeBackTests {
         #expect(bench.core.counts.changesRefused == (failure == nil ? 0 : 1))
     }
 
+    /// Much is stored of one program, and the store takes long over each far end it clears. So other writes may come in
+    /// between, and no regular commit is waited for: the next is at 120.
+    @Test func `many far ends are taken back in short batches, one right after the other`() {
+        var (bench, flows) = CoreBench.handedOver(.renamed(10, signedAt: 110), limits: FlowLimits(clearings: 5))
+        flows += (2 ... 23).map { MadeFlow($0, .renamed(10), at: 107) }
+        for flow in flows.dropFirst() {
+            bench.send(.appeared(flow.record()))
+        }
+        bench.look()
+        bench.pass(1)
+        bench.commit()
+        #expect(flows.allSatisfy { bench.isFarEndKept($0) == true })
+        let written = bench.sink.batches.count
+        bench.pass(CoreBench.settled - bench.now)
+        #expect(bench.sink.batches.dropFirst(written).map(\.changes.count) == [5, 5, 5, 5, 3])
+        #expect(flows.allSatisfy { bench.isFarEndKept($0) == false })
+    }
+
     /// The final answer says no more than that it may be a browser's: a program of a listed one's name, gone before its
     /// signature was read. In doubt less is kept, open or over.
     @Test(arguments: Place.allCases)
