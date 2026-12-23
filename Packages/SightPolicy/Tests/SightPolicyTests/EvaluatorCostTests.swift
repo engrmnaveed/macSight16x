@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightNet
+@testable import SightPolicy
+import Testing
+
+/// Measures what deciding one flow costs, signals and all, and what making an evaluator costs. It is only meaningful in
+/// a release build, so it runs only when asked for:
+///
+///     SIGHT_MEASURE=policy swift test -c release -Xswiftc -enable-testing \
+///         --package-path Packages/SightPolicy --filter EvaluatorCostTests
+///
+/// The results are printed; the figures in docs/engineering/policy-engine.md §8.6 come from this test, which fails past
+/// the target stated there for the stated large policy (`TableCostTests.Large`).
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "policy"))
+struct EvaluatorCostTests {
+    /// The most the slowest flow in a hundred may take on the stated large policy, in microseconds.
+    static let target = 20.0
+
+    struct Asked {
+        let flow: FlowKey
+        let facts: SignalFacts
+    }
+
+    // MARK: The stated large policy
+
+    static func large() throws -> PolicyEvaluator {
+        let large = TableCostTests.Large()
+        let compiler = PolicyCompiler(
+            registry: TableFixture.registry,
+            classes: large.classes,
+            suffixes: TableFixture.suffixes
+        )
+        return try PolicyEvaluator(compiler.compile(large.policy, sessions: large.sessions, history: large.history))
+    }
+
+    /// A flow of one of the large policy's 64 sessions, in one of five started inside up to four others, or of an app.
+    static func asked(_ random: inout TableRandom) -> Asked {
+        func root(_ index: Int) -> SessionRoot {
+            SessionRoot(
+                process: ProcessKey(pid: Int32(1000 + index), startMicroseconds: 1),
+                agent: AgentKey(rawValue: "agent-\(index)"),
+                rule: .codeSignature
+            )
+        }
+        let own = random.below(64)
+        let around = random.chance(5) ? (1 ... 1 + random.below(4)).map { root((own + $0) % 64) } : []
+        let session = try! FlowSession(
+            root: root(own),
+            kind: .agent,
+            chain: SessionChain(sessions: around, leftOut: 0, isComplete: true),
+            project: .unknown(.notReported)
+        )
+        let app = try! AppSignature(team: "EXAMPLETM1", signingIdentifier: "com.example.a")
+        let names = (0 ..< random.below(4)).map { _ in
+            Fixture.name(name(&random), random.pick([.flow, .dnsAnswer, .tlsClientHello]))
+        }
+        let address: InternetAddress = random.chance(2)
+            ? .ipv4(198, 51, UInt8(random.below(256)), UInt8(random.below(256)))
+            : .ipv6(high: 0x2001_0DB8 << 32, low: UInt64(random.below(50000)))
+        let destination = FlowDestination(
+            names: names,
+            remote: random.chance(20)
+                ? .unknown(.notReported) : .known(Endpoint(address: address, port: random.pick([443, 443, 22]))),
+            direction: .known(.outbound)
+        )
+        return Asked(
+            flow: SignalCase.flow(destination, from: random.chance(5) ? .app(signature: app) : .session(session)),
+            facts: RandomFlow.facts(&random)
+        )
+    }
+
+    /// A name the large policy lists, one its knowledge base holds, one its history holds, or one nothing holds.
+    private static func name(_ random: inout TableRandom) -> String {
+        switch random.below(5) {
+        case 0, 1: "site-\(random.below(600)).host-\(random.below(10)).example"
+        case 2: "www.d\(random.below(6)).service-\(random.below(300)).example"
+        case 3: "cdn.site-\(random.below(20000)).example"
+        default: "a.b.c.never-seen-\(random.below(100_000)).example"
+        }
+    }
+
+    // MARK: Timing
+
+    /// How long each flow took alone, in microseconds, the shortest first.
+    static func times(_ evaluator: PolicyEvaluator, _ asked: [Asked], _ time: PolicyTime) -> [Double] {
+        let clock = ContinuousClock()
+        let moment = EvaluationMoment(time: time)
+        var times: [Double] = []
+        times.reserveCapacity(asked.count)
+        var strictness = 0
+        for item in asked {
+            let start = clock.now
+            let signals = evaluator.signals(for: item.flow, facts: item.facts)
+            let decision = evaluator.decide(item.flow, signals, at: moment)
+            times.append((clock.now - start) / .microseconds(1))
+            strictness += decision.verdict.rank
+        }
+        #expect(strictness > 0)
+        return times.sorted()
+    }
+
+    static func report(_ name: String, _ times: [Double]) {
+        print(name + String(
+            format: ": median %.2f us, 99th percentile %.2f, slowest %.2f, of %d",
+            times[times.count / 2],
+            times[times.count * 99 / 100],
+            times[times.count - 1],
+            times.count
+        ))
+    }
+
+    @Test func `deciding a flow on the stated large policy`() throws {
+        let evaluator = try Self.large()
+        var random = TableRandom(seed: 1)
+        let asked = (0 ..< 100_000).map { _ in Self.asked(&random) }
+        let now = TableFixture.issued.adding(microseconds: 1)
+        _ = Self.times(evaluator, Array(asked.prefix(5000)), now)
+        let times = Self.times(evaluator, asked, now)
+        Self.report("The stated large policy", times)
+        let nested = asked.filter { item in
+            guard case let .session(session) = item.flow.actor else { return false }
+            return session.chain.sessions.count == 4
+        }
+        Self.report("  in five sessions", Self.times(evaluator, nested, now))
+        #expect(times[times.count * 99 / 100] <= Self.target)
+    }
+
+    /// The flows a table can make the slowest: nothing decides early, and every list is long. They have no target, and
+    /// say what the table's own limits (`TableSection.maximumCount`) bound.
+    @Test func `deciding a flow on tables at their limits`() throws {
+        let session = DecisionCase.session()
+        let elsewhere = Asked(
+            flow: SignalCase.flow(Fixture.destination(
+                [Fixture.name("a.b.c.never-seen.example"), Fixture.name("claimed.example", .tlsClientHello)],
+                address: SignalCase.elsewhere
+            ), from: .session(session)),
+            facts: SignalCase.quiet
+        )
+        func report(_ name: String, _ table: DecisionTable) {
+            let asked = Array(repeating: elsewhere, count: 2000)
+            Self.report(name, Self.times(PolicyEvaluator(table), asked, DecisionCase.now))
+        }
+        let rules = (0 ..< TableSection.rules.maximumCount).map { index in
+            Rule(
+                id: RuleID(rawValue: Fixture.id(0x200000 + index)),
+                subject: .everyone,
+                destination: ScopeEntry(.host(Fixture.domain("rule-\(index).example"))),
+                verdict: .stop
+            )
+        }
+        let compiler = TableFixture.compiler
+        try report("4,096 rules for everyone", compiler.compile(CompileCase.policy(rules: rules), sessions: [session]))
+        try report("131,000 addresses and 30,000 ports of anywhere in one scope", TableDecodeCostTests.largest())
+        try report("131,072 services in 437 scopes, all of one agent's", TableDecodeCostTests.costliest())
+    }
+
+    // MARK: Memory
+
+    @Test func `a million decisions leave nothing behind`() throws {
+        let evaluator = try Self.large()
+        var random = TableRandom(seed: 2)
+        let asked = (0 ..< 1024).map { _ in Self.asked(&random) }
+        let moment = EvaluationMoment(time: TableFixture.issued)
+        func decideAll(_ count: Int) -> Int {
+            var strictness = 0
+            for number in 0 ..< count {
+                let item = asked[number % asked.count]
+                let signals = evaluator.signals(for: item.flow, facts: item.facts)
+                strictness += evaluator.decide(item.flow, signals, at: moment).verdict.rank
+            }
+            return strictness
+        }
+        _ = decideAll(1024)
+        let before = TableDecodeCostTests.heapInUse()
+        let strictness = decideAll(1_000_000)
+        let after = TableDecodeCostTests.heapInUse()
+        print("A million decisions: \(after.blocks - before.blocks) blocks more (\(strictness))")
+        #expect(after.blocks - before.blocks < 64)
+    }
+
+    @Test func `what a table's index costs`() throws {
+        let tables = try [
+            ("the stated large policy", Self.large().table),
+            ("the costliest table", TableDecodeCostTests.costliest()),
+            ("a table of 4 MiB", TableDecodeCostTests.largest()),
+        ]
+        for (name, table) in tables {
+            var builds: [Double] = []
+            for _ in 0 ..< 11 {
+                try builds.append(TableDecodeCostTests.milliseconds { _ = TableIndex(table) })
+            }
+            builds.sort()
+            let before = TableDecodeCostTests.heapInUse()
+            let index = TableIndex(table)
+            let held = TableDecodeCostTests.heapInUse()
+            withExtendedLifetime(index) {}
+            print("Index of \(name): \(held.bytes - before.bytes) bytes", terminator: "")
+            print(String(format: ", median %.2f ms, slowest %.2f", builds[5], builds[10]))
+        }
+    }
+}

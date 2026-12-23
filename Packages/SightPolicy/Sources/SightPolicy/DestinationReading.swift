@@ -45,7 +45,7 @@ struct DestinationReading {
         let bound = destination.boundNames.map(table.pool.places(of:))
         let claimed = destination.claimedNames.map(table.pool.places(of:))
         func blockService(_ address: PolicyAddress) -> UInt32? {
-            table.blockService(address, lengths: index.classLengths(address.family))
+            table.blockService(address, lengths: index.classes.lengths(address.family))
         }
         boundNames = bound
         address = destination.address

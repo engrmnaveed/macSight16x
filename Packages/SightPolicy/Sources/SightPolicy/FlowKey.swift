@@ -20,11 +20,32 @@ public struct FlowKey: Sendable, Equatable, Codable {
     /// wherever that is not known, so that nothing is gained by passing for a browser.
     public var historyIsNotKept: Bool
 
-    /// Makes a flow key.
-    public init(actor: FlowActor, destination: FlowDestination, transport: Transport, historyIsNotKept: Bool) {
+    /// Whether it is another account's, as `OtherAccountRule` tells it. False wherever that is not known. Sight shows
+    /// such a flow and applies no limit to it.
+    public var isOtherAccount: Bool
+
+    /// Makes a flow key. The two facts have no default, so that every caller must ask for them: `isOtherAccount` is
+    /// `OtherAccountRule`'s answer.
+    public init(
+        actor: FlowActor,
+        destination: FlowDestination,
+        transport: Transport,
+        historyIsNotKept: Bool,
+        isOtherAccount: Bool
+    ) {
         self.actor = actor
         self.destination = destination
         self.transport = transport
         self.historyIsNotKept = historyIsNotKept
+        self.isOtherAccount = isOtherAccount
+    }
+}
+
+extension FlowKey {
+    /// Whether this is a browser's own flow. The mark is read only for an app with a signature, so that one given for
+    /// a session or for macOS lets nothing off.
+    var isBrowsers: Bool {
+        guard historyIsNotKept, case .app = actor.reference?.kind else { return false }
+        return true
     }
 }

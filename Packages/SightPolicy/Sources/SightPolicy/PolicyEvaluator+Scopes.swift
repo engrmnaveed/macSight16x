@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// Steps 5 to 7 of policy-engine §2 for one member: its scope's lists, then Lockdown, the score and the scope's setting
+/// for something new.
+extension PolicyEvaluator {
+    /// What the member's scope gives or, where it may be under any of several, the strictest they give, the first of
+    /// equals. `floors` are those its rules left.
+    func scoped(_ member: FlowMember, _ question: Question, floors: FloorRule, in mode: Mode) -> Finding {
+        let signals = signals(for: member, question)
+        var strictest: Finding?
+        for scope in scopes(for: member) {
+            let found = finding(scope, member, question, signals, floors: floors, in: mode)
+            if strictest.map({ found.verdict.isStricter(than: $0.verdict) }) ?? true {
+                strictest = found
+            }
+            // Nothing is stricter than a Stop.
+            if found.verdict == .stop {
+                break
+            }
+        }
+        return strictest ?? Finding(verdict: .pass, reason: .noScope)
+    }
+
+    /// The scopes a member is held to, as places among the table's; `nil` stands for having none. There is always one:
+    /// its project's or else its default, or every one the agent has where it is not known which it is under.
+    private func scopes(for member: FlowMember) -> [Int?] {
+        guard let place = member.place else { return [nil] }
+        let all = table.scopes(of: place)
+        let standard = all.first.flatMap { table.scopes[$0].project == nil ? $0 : nil }
+        if member.isUnderEveryScope {
+            // With no default, it may work in a project that has no scope.
+            return (standard == nil ? [nil] : []) + all.map(Optional.some)
+        }
+        if case let .known(project) = member.session?.project,
+           let own = all.first(where: { table.scopes[$0].project == project })
+        {
+            return [own]
+        }
+        return [standard]
+    }
+
+    /// What is noticed about the flow as the member's own. Another agent has a history and a usual upload of its own.
+    private func signals(for member: FlowMember, _ question: Question) -> FlowSignals {
+        guard let own = question.members.first, own.actor != member.actor, let reading = question.reading else {
+            return question.signals
+        }
+        return self.signals(question.signals, asOf: member.actor, reading)
+    }
+
+    /// What one scope, or having none, gives.
+    private func finding(
+        _ scope: Int?,
+        _ member: FlowMember,
+        _ question: Question,
+        _ signals: FlowSignals,
+        floors: FloorRule,
+        in mode: Mode
+    ) -> Finding {
+        guard let scope else {
+            guard member.session != nil else {
+                return floors.settle(Finding(verdict: .pass, reason: .noScope))
+            }
+            return floors.settle(outside(nil, question, signals, in: mode))
+        }
+        let keys = question.keys
+        var floors = floors
+        let id = table.scopes[scope].shownID
+        for (list, reason) in [(ScopeList.never, ReasonCode.never), (.alwaysAsk, .alwaysAsk)] {
+            guard let basis = match(index.lists.place(list, ofScope: scope), keys),
+                  let use = MatchUse(verdict: list.verdict, basis: basis)
+            else { continue }
+            let found = Finding(
+                verdict: list.verdict,
+                reason: reason,
+                isConfirmed: basis == .confirmed,
+                scope: id
+            )
+            if let answer = floors.meet(found, as: use) {
+                return answer
+            }
+        }
+        // An entry that lets a flow through counts only on a confirmed match.
+        let mayReach = index.lists.place(.mayReach, ofScope: scope)
+        if matchNamed(mayReach, keys) == .confirmed {
+            return floors.settle(Finding(verdict: .pass, reason: .inScope, scope: id))
+        }
+        if matchAnywhere(mayReach, keys) == .confirmed {
+            return floors.settle(anywhere(table.scopes[scope], question, signals))
+        }
+        return floors.settle(outside(table.scopes[scope], question, signals, in: mode))
+    }
+
+    /// Whether the destination counts as new for the member: it is, or nobody can say that it is not. Never for a
+    /// browser's own flow: nothing it reaches is remembered, so every site would be new at every visit.
+    private func countsAsNew(_ question: Question, _ signals: FlowSignals) -> Bool {
+        !question.isBrowsers && signals.newForActor != .notNew
+    }
+
+    /// A destination in scope only because the scope reaches anywhere: one that counts as new gets the scope's setting
+    /// for something new.
+    private func anywhere(_ scope: TableScope, _ question: Question, _ signals: FlowSignals) -> Finding {
+        guard countsAsNew(question, signals) else {
+            return Finding(verdict: .pass, reason: .inScope, scope: scope.shownID)
+        }
+        let isAddressKnown = question.keys.address != nil
+        let scored = scope.onNew == .scored ? score(signals, isAddressKnown: isAddressKnown).verdict : .pass
+        return Finding(
+            verdict: Verdict.stricter(scope.onNew.floor(isNew: true), scored),
+            reason: isAddressKnown ? .inScopeNew : .destinationNotKnown,
+            scope: scope.shownID,
+            onNew: scope.onNew
+        )
+    }
+
+    /// A destination outside the member's scope, or with no scope: Lockdown stops it; Guard scores it, and the scope's
+    /// setting raises what the score gives.
+    private func outside(
+        _ scope: TableScope?,
+        _ question: Question,
+        _ signals: FlowSignals,
+        in mode: Mode
+    ) -> Finding {
+        guard mode != .lockdown else {
+            return Finding(verdict: .stop, reason: .lockdown, scope: scope?.shownID)
+        }
+        let scored = score(signals, isAddressKnown: question.keys.address != nil)
+        let floor = scope?.onNew.floor(isNew: countsAsNew(question, signals)) ?? .pass
+        let isRaised = floor.isStricter(than: scored.verdict)
+        return Finding(
+            verdict: isRaised ? floor : scored.verdict,
+            reason: isRaised ? .onNewFloor : scored.reason,
+            scope: scope?.shownID,
+            onNew: scope?.onNew
+        )
+    }
+
+    /// What the score gives. Without the address half the signals say nothing, and a missing fact must not lower a
+    /// verdict, so the flow is held.
+    private func score(_ signals: FlowSignals, isAddressKnown: Bool) -> (verdict: Verdict, reason: ReasonCode) {
+        isAddressKnown
+            ? (table.header.settings.verdict(forScore: signals.score), .scored)
+            : (.hold, .destinationNotKnown)
+    }
+}
+
+private extension TableScope {
+    /// The scope's identifier, or `nil` for the registry's default, which the person did not make.
+    var shownID: ScopeID? {
+        fromRegistry ? nil : ScopeID(rawValue: id)
+    }
+}
+
+private extension OnNew {
+    /// The least the setting gives a destination outside the scope or, in a scope that reaches anywhere, a new one.
+    func floor(isNew: Bool) -> Verdict {
+        switch self {
+        case .scored: .note
+        case .note: isNew ? .note : .pass
+        case .hold: .hold
+        case .stop: .stop
+        }
+    }
+}

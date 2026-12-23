@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import SightCore
+
+/// What becomes of a flow, and why (policy-engine §1, §2). Made by `PolicyEvaluator.decide(_:_:at:)`.
+public struct Decision: Sendable, Codable, Hashable {
+    /// The enclosing session that made the verdict stricter.
+    public struct Outer: Sendable, Codable, Hashable {
+        /// The session.
+        public let root: SessionRoot
+        /// Why its verdict is what it is.
+        public let reason: ReasonCode
+    }
+
+    /// What Guard would have done with a flow that Watch let through.
+    public struct InGuard: Sendable, Codable, Hashable {
+        /// The verdict.
+        public let verdict: Verdict
+        /// Why.
+        public let reason: ReasonCode
+    }
+
+    /// The verdict.
+    public let verdict: Verdict
+
+    /// Why. It goes only with the verdicts `ReasonCode.possibleVerdicts` allows it.
+    public let reason: ReasonCode
+
+    /// Whether it rests only on what is known and tied to the address. False where a name only the program gave, or a
+    /// fact nobody gave, is what matched: no sentence may then say the flow went to what the rule or the entry names.
+    public let isConfirmed: Bool
+
+    /// The rule that gave the verdict.
+    public let rule: RuleID?
+
+    /// The grant that gave the verdict.
+    public let grant: GrantID?
+
+    /// The scope that gave the verdict, or `nil` for the registry's default scope, which is not one the person made.
+    public let scope: ScopeID?
+
+    /// The setting for something new of the scope that gave the verdict, where none of its lists did.
+    public let onNew: OnNew?
+
+    /// The enclosing session that made the verdict stricter, with the reason `ReasonCode.outerSession`. The rule, the
+    /// grant and the scope are then what gave that session's verdict.
+    public let outer: Outer?
+
+    /// What Guard would have done, in Watch only.
+    public private(set) var inGuard: InGuard?
+
+    init(_ finding: Finding, outer: Outer? = nil) {
+        verdict = finding.verdict
+        reason = outer == nil ? finding.reason : .outerSession
+        isConfirmed = finding.isConfirmed
+        rule = finding.rule
+        grant = finding.grant
+        scope = finding.scope
+        onNew = finding.onNew
+        self.outer = outer
+    }
+
+    /// This decision, made in Watch, with what Guard would have done.
+    func watched(inGuard decision: Decision) -> Decision {
+        var watched = self
+        watched.inGuard = InGuard(verdict: decision.verdict, reason: decision.reason)
+        return watched
+    }
+}

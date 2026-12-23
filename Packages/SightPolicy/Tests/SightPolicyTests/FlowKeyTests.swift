@@ -33,13 +33,42 @@ struct FlowKeyTests {
             [Fixture.name("api.code.example", .flow), Fixture.name("Code.Example", .tlsClientHello)],
             address: Address.v6("2001:db8::7")
         )
-        func key(_ actor: FlowActor, _ destination: FlowDestination, _ transport: Transport, _ kept: Bool) -> FlowKey {
-            FlowKey(actor: actor, destination: destination, transport: transport, historyIsNotKept: !kept)
+        var keys: [FlowKey] = []
+        for (isNotKept, isOther) in [(false, false), (true, false), (false, true)] {
+            keys += Self.actors.map { actor in
+                FlowKey(
+                    actor: actor,
+                    destination: destination,
+                    transport: .tcp,
+                    historyIsNotKept: isNotKept,
+                    isOtherAccount: isOther
+                )
+            }
         }
-        let keys = Self.actors.flatMap { [key($0, destination, .tcp, true), key($0, destination, .tcp, false)] }
-            + [key(.notKnown, Fixture.destination(address: nil), .udp, true)]
+        keys.append(FlowKey(
+            actor: .notKnown,
+            destination: Fixture.destination(address: nil),
+            transport: .udp,
+            historyIsNotKept: false,
+            isOtherAccount: false
+        ))
         #expect(try Coding.throughJSON(keys) == keys)
         #expect(try Coding.throughPropertyList(keys) == keys)
+    }
+
+    @Test(arguments: ["isOtherAccount", "historyIsNotKept"])
+    func `a coded flow key that leaves out a fact its caller must give is refused`(fact: String) throws {
+        let key = FlowKey(
+            actor: .program,
+            destination: Fixture.named("code.example"),
+            transport: .tcp,
+            historyIsNotKept: false,
+            isOtherAccount: false
+        )
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(key)) as? [String: Any])
+        #expect(object.removeValue(forKey: fact) != nil)
+        let data = try JSONSerialization.data(withJSONObject: object)
+        #expect(throws: (any Error).self) { try JSONDecoder().decode(FlowKey.self, from: data) }
     }
 
     @Test func `a decoded destination still sorts its names by source`() throws {

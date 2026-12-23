@@ -34,4 +34,9 @@ public enum ReasonCode: UInt8, Sendable, Codable, Hashable, CaseIterable {
     case noScope = 13
     /// An enclosing agent's session gave a stricter verdict.
     case outerSession = 14
+    /// The remote address was not given, so the signals cannot be told and a missing fact must not lower the verdict.
+    case destinationNotKnown = 15
+    // 16 belongs to the holds: an earlier hold the person chose to keep stopped (policy-engine §6).
+    /// Another person's account on this Mac made it, so Sight only shows it.
+    case otherAccount = 17
 }

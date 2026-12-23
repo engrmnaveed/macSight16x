@@ -6,15 +6,14 @@ import SightCore
 import SightNet
 @testable import SightPolicy
 
-/// A plain reading of a decision table from its records alone, and a plain evaluator over it: what a table means,
-/// before the evaluator exists. The evaluator's pull request (M3-02) reuses it as its reference.
+/// A plain reading of a decision table from its records alone: what a table means, apart from how the evaluator looks
+/// things up in it. The evaluator (M3-02) is held against it over random tables and flows: its signals
+/// (`TableReference+Signals.swift`) and its decisions (`TableReference+Verdict.swift`).
 ///
 /// Each entry is read back into a `ScopeEntry` and matched by the model's own matching, as its flags say: an entry
 /// that tightens may match unconfirmed, and with bit 4 a name under the entry's domain, or under a class domain,
 /// matches only unconfirmed (policy-engine §8.2). Categories and services match through every class domain and block
-/// of their services, never through a shared domain. The evaluator follows policy-engine §2: pauses, the rules in
-/// table order with floors, live grants, Watch, the scope's lists with floors, Lockdown, and the scope's setting for
-/// something new. It leaves the score out: a scope whose setting is "scored", and an agent with no scope, give Note.
+/// of their services, never through a shared domain.
 struct TableReference {
     let table: DecisionTable
 
@@ -172,20 +171,9 @@ struct TableReference {
         return exact != nil || under != nil ? .unconfirmed : nil
     }
 
-    /// How a list or a rule's entries may be used for the destination: decides if any match decides, else a floor if
-    /// any is a floor.
-    func use(_ list: [Entry], _ destination: FlowDestination) -> MatchUse? {
-        var found: MatchUse?
-        for item in list {
-            guard let basis = basis(item, destination), let use = MatchUse(verdict: item.verdict, basis: basis) else {
-                continue
-            }
-            if use == .decides {
-                return .decides
-            }
-            found = .floor
-        }
-        return found
+    /// What the strongest match of a list's or a rule's entries rests on.
+    func strongest(_ list: [Entry], _ destination: FlowDestination) -> MatchBasis? {
+        list.compactMap { basis($0, destination) }.max()
     }
 }
 

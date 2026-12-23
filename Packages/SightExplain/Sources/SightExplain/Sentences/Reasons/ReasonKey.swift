@@ -48,8 +48,12 @@ enum ReasonKey: WordsKey {
     case onNewHold
     /// "It's outside its scope, which says to stop anything outside it."
     case onNewStop
+    /// "Sight can't tell which address it goes to."
+    case destinationNotKnown
     /// "It has no scope."
     case noScope
+    /// "It belongs to another account on this Mac, so Sight only shows it."
+    case otherAccount
     /// "It was started in a session of Claude Code, which has stricter limits." The argument is the agent, worded as
     /// every actor is (`SentenceName.actorPhrase`).
     case outerNamed
@@ -137,8 +141,18 @@ enum ReasonKey: WordsKey {
                 "It's outside its scope, which says to stop anything outside it.",
                 comment: "Why a connection was stopped: a scope's setting for what is outside it."
             )
+        case .destinationNotKnown:
+            LocalizedStringResource(
+                "Sight can't tell which address it goes to.",
+                comment: "Why a connection was noted, held or stopped: its address is not known."
+            )
         case .noScope:
             LocalizedStringResource("It has no scope.", comment: "Why a connection got its verdict.")
+        case .otherAccount:
+            LocalizedStringResource(
+                "It belongs to another account on this Mac, so Sight only shows it.",
+                comment: "Why a connection was allowed: another person's login on this Mac made it."
+            )
         case .outerNamed:
             LocalizedStringResource(
                 "It was started in a session of \(first), which has stricter limits.",

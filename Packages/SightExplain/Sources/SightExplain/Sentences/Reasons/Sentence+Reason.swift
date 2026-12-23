@@ -48,7 +48,9 @@ private func reasonBody(_ reason: ReasonCode, _ facts: DecisionFacts, context: S
     case .lockdown: AnswerKey.outsideScope.text()
     case .scored: ReasonKey.scored.text()
     case .onNewFloor: facts.onNew.map { ReasonKey.floor($0, history: facts.history).text() }
+    case .destinationNotKnown: ReasonKey.destinationNotKnown.text()
     case .noScope: ReasonKey.noScope.text()
+    case .otherAccount: ReasonKey.otherAccount.text()
     case .outerSession: outerSessionBody(facts.outer, context: context)
     }
 }

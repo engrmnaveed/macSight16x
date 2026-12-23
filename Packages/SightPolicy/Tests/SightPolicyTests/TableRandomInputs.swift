@@ -159,15 +159,15 @@ struct RandomInputs {
         return RandomInputs(policy: policy, classes: classes, sessions: random.shuffled(sessions), history: history)
     }
 
-    private init(policy: Policy, classes: DestinationClasses, sessions: [FlowSession], history: DestinationHistory) {
+    init(policy: Policy, classes: DestinationClasses, sessions: [FlowSession], history: DestinationHistory) {
         self.policy = policy
         self.classes = classes
         self.sessions = sessions
         self.history = history
     }
 
-    func compile() throws(CompileRefusal) -> DecisionTable {
-        try PolicyCompiler(registry: TableFixture.registry, classes: classes, suffixes: TableFixture.suffixes)
+    func compile(suffixes: PublicSuffixList = TableFixture.suffixes) throws(CompileRefusal) -> DecisionTable {
+        try PolicyCompiler(registry: TableFixture.registry, classes: classes, suffixes: suffixes)
             .compile(policy, sessions: sessions, history: history)
     }
 }

@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import SightCore
+import SightNet
+@testable import SightPolicy
+import Testing
+
+/// What may and what may not loosen a verdict, over random tables, flows, facts and moments: nothing a program claims,
+/// hides or starts does, and what the person allows never tightens one.
+@Suite("Decisions: what never loosens, and what never tightens")
+struct DecisionLooseningTests {
+    typealias Asked = RandomDecision.Asked
+    typealias Properties = DecisionPropertyTests
+
+    static func decide(_ evaluator: PolicyEvaluator, _ asked: Asked) -> Decision {
+        let signals = evaluator.signals(for: asked.flow, facts: asked.facts)
+        return evaluator.decide(asked.flow, signals, at: asked.moment)
+    }
+
+    static func isLooser(_ one: Decision, than other: Decision) -> Bool {
+        other.verdict.isStricter(than: one.verdict)
+    }
+
+    // MARK: What a program does
+
+    @Test func `a program that hides its address, its direction or both never gets a looser verdict`() throws {
+        try Properties.eachDecision(200) { drawn, asked, _, decision in
+            let known = asked.flow.destination
+            for (remote, direction) in [
+                (Observed<Endpoint>.unknown(.notReported), known.direction),
+                (known.remote, .unknown(.notReported)),
+                (.unknown(.notReported), .unknown(.notReported)),
+            ] {
+                var hiding = asked
+                hiding.flow.destination = FlowDestination(names: known.names, remote: remote, direction: direction)
+                let hidden = Self.decide(drawn.evaluator, hiding)
+                #expect(
+                    !Self.isLooser(hidden, than: decision),
+                    "seed \(drawn.seed): \(decision.summary) became \(hidden.summary): \(hiding.flow)"
+                )
+            }
+        }
+    }
+
+    @Test func `a program that claims more names never gets a looser verdict`() throws {
+        try Properties.eachDecision(200) { drawn, asked, _, decision in
+            let known = asked.flow.destination
+            let source: NameSource = drawn.random.pick([.tlsClientHello, .dnsAnswer])
+            let more = (0 ... drawn.random.below(3)).map { _ in
+                Fixture.name(RandomInputs.name(&drawn.random), source)
+            }
+            var claiming = asked
+            claiming.flow.destination = FlowDestination(
+                names: known.names + more,
+                remote: known.remote,
+                direction: known.direction
+            )
+            let claimed = Self.decide(drawn.evaluator, claiming)
+            #expect(
+                !Self.isLooser(claimed, than: decision),
+                "seed \(drawn.seed): \(decision.summary) became \(claimed.summary): \(claiming.flow)"
+            )
+        }
+    }
+
+    /// An agent held to a scope does not widen its reach by starting another agent. A rule or a grant that names the
+    /// inner session is the person's own exception, so there is none here.
+    @Test func `a session never gets a looser verdict than a session it was started inside`() throws {
+        var compared = 0
+        for seed in FuzzRun(defaultCount: 250).seeds {
+            var drawn = try RandomDecision(seed: seed)
+            let evaluator = try drawn.evaluator { policy in
+                policy.rules.removeAll { rule in
+                    guard case .session = rule.subject.kind else { return false }
+                    return true
+                }
+                policy.grants.removeAll { $0.isForSession }
+            }
+            for _ in 0 ..< Properties.flowsPerTable {
+                var asked = drawn.asked()
+                asked.moment = EvaluationMoment(
+                    time: asked.moment.time,
+                    waitingGrants: asked.moment.waitingGrants.filter { !$0.isForSession },
+                    endedSessions: asked.moment.endedSessions
+                )
+                let inner = Self.decide(evaluator, asked)
+                let around = evaluator.table.members(of: asked.flow.actor).compactMap(\.session?.root)
+                for root in around.dropFirst() {
+                    var outer = asked
+                    outer.flow.actor = try .session(FlowSession(
+                        root: root,
+                        kind: .agent,
+                        chain: .none,
+                        project: .unknown(.notReported)
+                    ))
+                    // What bounds the outer session bounds the inner one, wherever the inner one knows of it.
+                    let bounds = evaluator.table.members(of: outer.flow.actor).compactMap(\.session?.root)
+                    guard bounds.allSatisfy(around.contains) else { continue }
+                    let own = Self.decide(evaluator, outer)
+                    #expect(
+                        !Self.isLooser(inner, than: own),
+                        "seed \(seed): \(inner.summary) inside \(own.summary): \(asked)"
+                    )
+                    compared += 1
+                }
+            }
+        }
+        #expect(compared > 0)
+    }
+
+    // MARK: What the person allows
+
+    @Test func `another May reach entry never makes a verdict stricter`() throws {
+        var loosened = 0
+        for seed in FuzzRun(defaultCount: 300).seeds {
+            var drawn = try RandomDecision(seed: seed)
+            guard !drawn.inputs.policy.scopes.isEmpty else { continue }
+            let scope = drawn.random.below(drawn.inputs.policy.scopes.count)
+            let entry = drawn.random.chance(4)
+                ? ScopeEntry(.anywhere) : RandomInputs.entry(&drawn.random, services: drawn.inputs.classes.services.map(\.key))
+            let wider = try drawn.evaluator { $0.scopes[scope].mayReach.append(entry) }
+            for _ in 0 ..< Properties.flowsPerTable {
+                let asked = drawn.asked()
+                let before = Self.decide(drawn.evaluator, asked)
+                let after = Self.decide(wider, asked)
+                #expect(
+                    !Self.isLooser(before, than: after),
+                    "seed \(seed): \(entry) made \(before.summary) \(after.summary): \(asked)"
+                )
+                loosened += Self.isLooser(after, than: before) ? 1 : 0
+            }
+        }
+        #expect(loosened > 0)
+    }
+
+    @Test func `another grant never makes a verdict stricter`() throws {
+        var loosened = 0
+        try Properties.eachDecision(200) { drawn, asked, signals, decision in
+            guard case let .session(session) = asked.flow.actor else { return }
+            guard let to = Self.grantable(asked.flow.destination) else { return }
+            let roots = [session.root] + session.chain.sessions
+            let root = drawn.random.pick(roots)
+            let subject: Grant.Subject = try drawn.random.chance(2)
+                ? .session(root: root) : .actor(.agent(key: root.agent))
+            let grant = try Grant(
+                id: GrantID(rawValue: Fixture.id(0xA0000)),
+                subject: subject,
+                destination: to,
+                kind: .untilTime,
+                issued: asked.moment.time,
+                expires: asked.moment.time.adding(microseconds: 1)
+            )
+            let moment = EvaluationMoment(
+                time: asked.moment.time,
+                waitingGrants: [grant] + asked.moment.waitingGrants,
+                endedSessions: asked.moment.endedSessions
+            )
+            let granted = drawn.evaluator.decide(asked.flow, signals, at: moment)
+            #expect(
+                !Self.isLooser(decision, than: granted),
+                "seed \(drawn.seed): \(decision.summary) became \(granted.summary): \(asked)"
+            )
+            loosened += Self.isLooser(granted, than: decision) ? 1 : 0
+        }
+        #expect(loosened > 0)
+    }
+
+    /// What a grant can name of a destination: a name tied to it, or its address.
+    private static func grantable(_ destination: FlowDestination) -> Grant.Destination? {
+        for name in destination.boundNames {
+            if let domain = try? DomainName(name.untrusted) {
+                return .host(domain)
+            }
+        }
+        return destination.address.map { .address($0.internetAddress) }
+    }
+}
+
+private extension Grant {
+    var isForSession: Bool {
+        guard case .session = subject.kind else { return false }
+        return true
+    }
+}
