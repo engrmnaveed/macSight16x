@@ -85,20 +85,23 @@ extension VitalsSampler {
         guard !Task.isCancelled, requestLine === line else { return }
         // The answer to a request made when the run started counts from the start, so the source's first read is at
         // once, however long it took to answer. A later answer takes effect from now.
-        apply(capabilities, to: id, ask: ask, at: isFromStart ? .zero : elapsed())
+        let isApplied = apply(capabilities, to: id, ask: ask, at: isFromStart ? .zero : elapsed())
         // What a source that can be read can tell may have changed with it: its facts are read again.
-        if capabilities.isAvailable {
+        if isApplied, capabilities.isAvailable {
             factAsks.want(id)
         }
         resumeAnswered()
         wakeIfSooner()
     }
 
-    /// Takes a source's capabilities, unless a newer request has already been answered, and reads it or stops reading
-    /// it to match. The table is published before any read it allows can be made.
-    func apply(_ capabilities: SourceCapabilities, to id: MetricSourceID, ask: Int, at now: Duration?) {
-        guard ask > appliedAsk[id] ?? 0 else { return }
+    /// Takes a source's capabilities, and reads it or stops reading it to match. The table is published before any read
+    /// it allows can be made. Does nothing and returns `false` when a newer request has already been answered, or when
+    /// the source was told to let go after this one was made.
+    @discardableResult
+    func apply(_ capabilities: SourceCapabilities, to id: MetricSourceID, ask: Int, at now: Duration?) -> Bool {
+        guard ask > appliedAsk[id] ?? 0 else { return false }
         appliedAsk[id] = ask
+        unanswered.remove(id)
         let changed = sourceCapabilities[id] != capabilities
         sourceCapabilities[id] = capabilities
         capabilityAsks.setStruggling(id, !capabilities.isAvailable)
@@ -136,6 +139,7 @@ extension VitalsSampler {
             forgetFacts(ofUnavailable: id)
         }
         updateFactsOwed(id)
+        return true
     }
 
     /// Acts on the sources' requests as they arrive, until the run is cancelled or its line is closed. A read asked

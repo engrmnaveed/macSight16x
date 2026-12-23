@@ -13,9 +13,11 @@ extension VitalsSampler {
         .seconds(10)
     }
 
-    /// At the start of a run: lets those sources rest that nobody is looking at.
+    /// At the start of a run: lets those sources rest that nobody is looking at. None has anything to read before it
+    /// has answered in this run, since the run before had each let go.
     func beginResting() {
         letGoAt = [:]
+        unanswered = Set(usedOnlyWhileWatched)
         for id in usedOnlyWhileWatched where !attention.isWatched(id) {
             capabilityAsks.rest(id)
             factAsks.rest(id)
@@ -39,28 +41,28 @@ extension VitalsSampler {
         resumeAnswered()
     }
 
-    /// Tells each source whose time has come to let go, in a task of its own. It is not read again before it has
-    /// answered a new request, and that request waits until it has let go. A request that never returns does not keep
-    /// it from being told.
+    /// Tells each source whose time has come to let go, in a task of its own. From then on the order is fixed: it has
+    /// let go, it is asked again, it has answered, and only then is it read, for its figures or its facts. The answer
+    /// to a request from before is void, however late it comes, and a request that never returns does not keep the
+    /// source from being told.
     func startLettingGo(at now: Duration, in group: inout DiscardingTaskGroup) {
         for (id, second) in letGoAt where second <= now.components.seconds {
             letGoAt[id] = nil
-            schedule.deactivate(id, at: now)
-            capabilityAsks.want(id)
             guard let source = sources[id] else { continue }
-            let holdsNextRequest = capabilityAsks.hold(id)
+            schedule.deactivate(id, at: now)
+            appliedAsk[id] = askCount
+            unanswered.insert(id)
+            capabilityAsks.want(id)
+            capabilityAsks.hold(id)
             group.addTask {
                 await source.letGo()
-                if holdsNextRequest {
-                    await self.hasLetGo(id)
-                }
+                await self.hasLetGo(id)
             }
         }
     }
 
     private func hasLetGo(_ id: MetricSourceID) {
-        capabilityAsks.finished(id)
-        resumeAnswered()
+        capabilityAsks.release(id)
         wakeIfSooner()
     }
 

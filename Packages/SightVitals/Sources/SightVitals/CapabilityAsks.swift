@@ -34,6 +34,8 @@ struct CapabilityAsks: Sendable {
     /// The sources not to be asked for now, and those of them there has been a reason to ask.
     private var resting: Set<MetricSourceID> = []
     private var owed: Set<MetricSourceID> = []
+    /// How often each source is held (`hold`) and not released. One that is not held is not in it.
+    private var holds: [MetricSourceID: Int] = [:]
 
     /// Whether any source is waiting to be asked, now or at a later second.
     var hasDue: Bool {
@@ -97,13 +99,16 @@ struct CapabilityAsks: Sendable {
         }
     }
 
-    /// Takes the place of a request to a source for something that must not overlap one, so that the next request
-    /// waits for it. It must be followed by `finished`. Returns `false`, and nothing is held, when a request is under
-    /// way.
-    mutating func hold(_ source: MetricSourceID) -> Bool {
-        guard underWay.insert(source).inserted else { return false }
-        started[source, default: 0] += 1
-        return true
+    /// Holds back every request to a source that has not started, until `release` has been called as often as this. One
+    /// under way goes on. For something that the next request must not overlap.
+    mutating func hold(_ source: MetricSourceID) {
+        holds[source, default: 0] += 1
+    }
+
+    /// Ends one `hold` of a source.
+    mutating func release(_ source: MetricSourceID) {
+        guard let count = holds[source] else { return }
+        holds[source] = count > 1 ? count - 1 : nil
     }
 
     /// Notes that a reading of a source was dropped, which is a reason to ask it, at most once in `recheckSeconds`.
@@ -145,10 +150,10 @@ struct CapabilityAsks: Sendable {
         struggling.isSubset(of: resting) ? nil : recheckedAt + Self.recheckSeconds
     }
 
-    /// The first whole second of the run at which a source waiting to be asked may be asked, or `nil` when none is
-    /// waiting. It may be now or already past.
+    /// The first whole second of the run at which a source waiting to be asked may be asked, or `nil` when none that is
+    /// not held is waiting. It may be now or already past.
     func nextStart() -> Int64? {
-        due.map(earliestStart).min()
+        due.filter { holds[$0] == nil }.map(earliestStart).min()
     }
 
     /// Takes the sources waiting to be asked that may be asked at `now`, in order, and marks a request to each as
@@ -156,7 +161,7 @@ struct CapabilityAsks: Sendable {
     /// the next.
     mutating func start(at now: Duration) -> [MetricSourceID] {
         let second = now.components.seconds
-        let starting = due.filter { earliestStart($0) <= second }
+        let starting = due.filter { holds[$0] == nil && earliestStart($0) <= second }
         guard !starting.isEmpty else { return [] }
         due.removeAll { starting.contains($0) }
         for source in starting {

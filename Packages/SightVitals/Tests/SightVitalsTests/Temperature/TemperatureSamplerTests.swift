@@ -218,7 +218,7 @@ struct TemperatureSamplerTests {
         #expect(sensors.asked.matching.count == TemperatureSource.attempts)
 
         await run.sampler.setAttention(VitalsAttention(watched: [Self.id]))
-        await Self.answered(3, by: run)
+        await Self.answered(2, by: run)
         #expect(sensors.asked.matching.count == 2 * TemperatureSource.attempts)
         await run.clock.waitForSleepers(until: [120])
         sensors.replace(with: TemperatureFixtures.all)
