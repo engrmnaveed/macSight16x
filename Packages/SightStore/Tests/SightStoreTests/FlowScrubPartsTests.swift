@@ -73,6 +73,9 @@ struct FlowScrubPartsTests {
         #expect(try await parts.number("SELECT count(*) FROM flow WHERE destination = 1 AND rev > \(newest)") == 41)
         #expect(try await parts.number("SELECT count(*) - count(DISTINCT rev) FROM flow") == 0)
         #expect(try await parts.number("SELECT next_rev - max(rev) FROM flow_progress, flow") == 1)
+        // Those that are cleared together keep the order they had, which is that of their rows here.
+        let ordered = "SELECT actor, id FROM flow WHERE destination = 1 ORDER BY actor"
+        #expect(try await parts.rows("\(ordered), rev") == parts.rows("\(ordered), id"))
     }
 
     /// A clearing can change most pages of a large file. Few of them are held, for as long as it lasts and no longer.

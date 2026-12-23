@@ -124,17 +124,40 @@ struct FlowStoreClearingReadTests {
         #expect(fixture.store.clearing == .failed(.databaseFailed))
     }
 
+    private static func log(of fixture: FlowStoreFixture) throws -> Data {
+        try Data(contentsOf: URL(filePath: fixture.flows.database.url.path(percentEncoded: false) + "-wal"))
+    }
+
     /// What a long one wrote there before it failed is room that the disk may need.
     @Test func `a clearing that fails leaves nothing in the log`() async throws {
         let fixture = try await Self.stored()
-        let log = fixture.flows.database.url.path(percentEncoded: false) + "-wal"
-        func size() throws -> Int? {
-            try (FileManager.default.attributesOfItem(atPath: log)[.size] as? NSNumber)?.intValue
-        }
-        #expect(try size() != 0)
+        #expect(try !Self.log(of: fixture).isEmpty)
         try await fixture.failChanges(true)
         await #expect(throws: FlowSinkError.self) { try await fixture.store.scrubFarEnds(of: [Self.browser]) }
-        #expect(try size() == 0)
+        #expect(try Self.log(of: fixture).isEmpty)
+    }
+
+    /// The first part is done then, and what it cleared is not to stay in the log until the next call.
+    @Test func `a search that fails leaves nothing in the log of what the first part cleared`() async throws {
+        let fixture = try await Self.stored()
+        let address = try await fixture.flows.pool.read { connection in
+            try #require(try Data.fetchOne(connection, sql: "SELECT remote_address FROM flow"))
+        }
+        #expect(try Self.log(of: fixture).range(of: address) != nil)
+        // The search reads a connection only for a process at a browser's path.
+        try await fixture.write(MadeFlow.seen(2, at: 9, to: 2, MadeProgram.copy.forSystem(5002)).opened(fixture.looks))
+        try await fixture.flows.pool.write { try $0.execute(sql: "DROP INDEX flow_process") }
+        await #expect(throws: FlowSinkError.self) { try await fixture.store.scrubFarEnds(of: MadeProgram.browsers) }
+        #expect(try await fixture.number("SELECT count(*) FROM flow WHERE remote_address IS NULL") == 1)
+        #expect(try Self.log(of: fixture).range(of: address) == nil)
+    }
+
+    /// An earlier one may have cleared all there was and not have come as far as the log.
+    @Test func `one that finds nothing empties the log all the same`() async throws {
+        let fixture = try await Self.stored()
+        #expect(try !Self.log(of: fixture).isEmpty)
+        #expect(try await fixture.store.scrubFarEnds(of: []).connections == 0)
+        #expect(try Self.log(of: fixture).isEmpty)
     }
 
     // MARK: - Any order
