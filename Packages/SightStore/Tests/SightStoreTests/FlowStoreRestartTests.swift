@@ -32,6 +32,21 @@ struct FlowStoreRestartTests {
         return try CrashTests.copy(url, walLength: CrashTests.walSize(url), to: folder, name: "Crashed.sqlite")
     }
 
+    /// Leaves copies of the browser's host on free pages of the file, as SQLite leaves some when a page is split. How
+    /// many a day leaves by itself hangs on the order of its writes, and may be none.
+    private static func leaveCopies(in fixture: FlowStoreFixture) async throws {
+        _ = try await fixture.flows.pool.writeWithoutTransaction { connection in
+            try connection.execute(sql: "PRAGMA secure_delete = OFF")
+            try connection.execute(sql: "CREATE TABLE stray (host TEXT)")
+            for _ in 0 ..< 500 {
+                try connection.execute(sql: "INSERT INTO stray VALUES (?)", arguments: [LongDay.host])
+            }
+            try connection.execute(sql: "DROP TABLE stray")
+            try connection.execute(sql: "PRAGMA secure_delete = ON")
+            return try connection.checkpoint(.truncate)
+        }
+    }
+
     private static func isMarked(_ database: SightDatabase) async throws -> Bool {
         try await database.pool.read(SightDatabase.owesCompaction)
     }
@@ -42,9 +57,10 @@ struct FlowStoreRestartTests {
             try await fixture.store.write(batch)
         }
         #expect(await fixture.store.compaction == .owed)
+        try await Self.leaveCopies(in: fixture)
         let folder = try TemporaryFolder()
         let crashed = try Self.crash(fixture, into: folder)
-        #expect(try LongDay.copies(in: crashed).file != .none, "or the test shows nothing")
+        #expect(try LongDay.copies(in: crashed).file.hosts > 100, "or the test shows nothing")
 
         let rebuilds = Rebuilds()
         let database = try await SightDatabase.open(at: crashed, rebuild: rebuilds.run)
