@@ -19,6 +19,8 @@ public struct ActivityCellText: Sendable, Hashable {
         case data
         /// `caption`, the smaller line under a value in the connection inspector (B10: `.t-caption`).
         case caption
+        /// `title`, the one sentence of the hold prompt (C1: `.t-title`).
+        case title
     }
 
     /// The words as drawn: the styled reading's text, each name in its style.

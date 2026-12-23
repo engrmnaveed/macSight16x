@@ -36,6 +36,9 @@ struct ActivityCellTextTests {
         #expect(ActivityStyle.cell(.caption) == .caption, "the inspector's smaller lines")
         #expect(ActivityStyle.nameFont(.caption) == TypeStyle.caption.font.weight(.semibold))
         #expect(ActivityStyle.name.weight == .semibold)
+        // The title is at a name's weight itself, so a name in it is heavier.
+        #expect(ActivityStyle.cell(.title) == .title && TypeStyle.title.weight == ActivityStyle.name.weight)
+        #expect(ActivityStyle.nameFont(.title) == TypeStyle.title.font.weight(.heavy))
     }
 
     /// A name's text that looks like a key, Markdown or a template is drawn as it is; places outside the text, empty
