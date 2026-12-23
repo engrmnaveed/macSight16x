@@ -1,10 +1,10 @@
 # s3-capture
 
-Spike S3: how can a Mac app record the packets of one program, and only that program's, in a file Wireshark opens (`docs/engineering/architecture.md` §10; `docs/planning/backlog.md`, M0-10)? This folder holds the first part: two small tools that check a capture against traffic whose owner is known, and the steps of the first sitting on the test Mac.
+Spike S3: how can a Mac app record the packets of one program, and only that program's, in a file Wireshark opens (`docs/engineering/architecture.md` §10; `docs/planning/backlog.md`, M0-10)? This folder holds the first parts: two small tools that check a capture against traffic whose owner is known, the steps of two sittings on the test Mac, and what the first one showed.
 
 What it is, and what it is not:
 
-- **Nothing here captures a packet.** Neither tool opens a capture device. In the first sitting the capture is made by Apple's own `tcpdump`, started by the owner on the test Mac, and handed to `s3-tally` through a pipe.
+- **Nothing here captures a packet.** Neither tool opens a capture device. In the sittings the capture is made by Apple's own `tcpdump`, started by the owner on the test Mac, and handed to `s3-tally` through a pipe.
 - **Neither tool runs as root.** Both refuse to start as root, before they do anything else.
 - **On a development Mac it is built and tested, nothing more.** `s3-lab` is not run there, since it makes traffic and starts programs; the tests stand in for everything it does outside its own process, and connect only to loopback addresses.
 - **It is a spike, not the product's recorder.** The capture engine (milestone M4) is written fresh. One thing here is the product's: every pcapng file is read and written by `Packages/SightCapture`.
@@ -21,6 +21,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-pa
 |---|---|
 | [`SITTING-1.md`](SITTING-1.md) | The steps of the first sitting on the test Mac |
 | [`SITTING-1-REPORT.md`](SITTING-1-REPORT.md) | What that sitting showed, and what it left open |
+| [`SITTING-2.md`](SITTING-2.md) | The steps of the second sitting, which asks what the first left open |
 | `Lab/` | `s3-lab`: makes known traffic, and writes the truth file: which of its processes had which ends of which connections |
 | `Tally/` | `s3-tally`: reads a capture from its standard input, compares it with the truth file and prints counts |
 | `Shared/` | What both use: the truth file, the kinds a report is made of, the fixed names |
