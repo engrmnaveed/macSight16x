@@ -130,9 +130,14 @@ struct RollUpWorld {
         let calls = try await fixture.runDay(at: jobTime)
         plain.roll()
         if pace == .months, day != retained {
+            let lastDay = retained.map { Double($0) - FlowRows.start }
             retained = day
             let reference = try await Double(fixture.number("SELECT retention_reference FROM flow_progress"))
-            try plain.retain(from: reference - FlowRows.start, asked: (0 ..< calls).map { jobTime + Double($0) * 60 })
+            try plain.retain(
+                from: reference - FlowRows.start,
+                asked: (0 ..< calls).map { jobTime + Double($0) * 60 },
+                lastDay: lastDay
+            )
             try await compareWhatIsLeft()
         }
         jobTime += Double(calls - 1) * 60
