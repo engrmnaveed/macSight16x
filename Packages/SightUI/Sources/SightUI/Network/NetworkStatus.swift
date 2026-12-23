@@ -19,7 +19,8 @@ public enum NetworkStatus: Sendable, Hashable, CaseIterable {
     case new
     /// A first contact of the kind that is noted without the word "New".
     case noted
-    /// Waiting for the person's decision, or answered with a way through.
+    /// Waiting for the person's decision, or answered with a way through. Held and then answered in a way Sight does
+    /// not know is drawn as this too: the word beside it says so.
     case held
     /// Stopped by a scope or a rule.
     case stopped

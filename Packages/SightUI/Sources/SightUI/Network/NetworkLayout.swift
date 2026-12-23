@@ -92,6 +92,9 @@ enum NetworkLayout {
     /// the frame draws above the card, with 16 between, comes with a later piece.
     static let pageInsets = WindowLayout.contentInsets
 
+    /// The widest the detail of the Unavailable state is before it wraps (F4: `max-width: 340px`).
+    static let unavailableDetailWidth: CGFloat = 340
+
     // MARK: Narrow windows
 
     /// The widest the columns need with every column drawn and the Service column at its floor: the narrowest row that

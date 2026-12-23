@@ -100,8 +100,8 @@ struct NetworkServiceCell: View {
 }
 
 /// The Used by column (B9: `.who`): the users' marks, 6 apart, up to three, or two and a count in `caption` and
-/// `ink-3` ("+2") when there are more. The marks are `ActivityActorMark`, hidden from VoiceOver as the timeline's are:
-/// the row's reading names the users.
+/// `ink-3` when there are more ("+2", or "63+" for at least as many). The marks are `ActivityActorMark`, hidden from
+/// VoiceOver as the timeline's are: the row's reading names the users.
 struct NetworkUsersCell: View {
     let users: NetworkRow.Users
     let place: Int
@@ -116,7 +116,7 @@ struct NetworkUsersCell: View {
                     .frameProbe("row.\(place).mark.\(mark)")
             }
             if shown.rest > 0 {
-                Text(verbatim: NetworkText.moreUsers(formatter.count(shown.rest)))
+                Text(verbatim: Self.count(shown.rest, isAtLeast: users.isAtLeast, formatter))
                     .sightType(.caption)
                     .foregroundStyle(SightColor.ink3)
                     .lineLimit(1)
@@ -127,11 +127,18 @@ struct NetworkUsersCell: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .frameProbe("row.\(place).usedBy")
     }
+
+    /// The count beside the marks: "+2", or "63+" where there are at least that many.
+    nonisolated static func count(_ rest: Int, isAtLeast: Bool, _ formatter: SightFormatter) -> String {
+        let count = formatter.count(rest)
+        return isAtLeast ? NetworkText.atLeastMoreUsers(count) : NetworkText.moreUsers(count)
+    }
 }
 
 /// The Data today column (B9): at the column's trailing edge, a size in `body` and `ink` (`t-body`); "At least 14 MB"
 /// in `caption` and `ink`; "Nothing sent" in `caption` and `ink-2` (`t-caption ink2`); "Not known" in `caption` and
-/// `ink-3`, since a word takes the text style and what is not known is quiet. Tabular figures.
+/// `ink-3`, since a word takes the text style and what is not known is quiet. Tabular figures. An amount is never cut:
+/// one wider than the column wraps, "At least 180 KB" over "sent", and the row grows if it has to.
 struct NetworkAmountCell: View {
     let amount: NetworkAmount
     let place: Int
@@ -140,7 +147,9 @@ struct NetworkAmountCell: View {
         Text(verbatim: amount.text)
             .sightType(amount.kind == .exact ? .body : .caption)
             .foregroundStyle(Self.ink(amount.kind))
-            .lineLimit(1)
+            .lineLimit(nil)
+            .multilineTextAlignment(.trailing)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .frameProbe("row.\(place).data")
     }

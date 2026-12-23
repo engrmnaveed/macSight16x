@@ -59,11 +59,12 @@ struct NetworkFitTests {
     }
 
     /// The widest category: its name at weight 600 beside the 16 pt symbol and the 8 between. The nine of the copy
-    /// guide's list, "This Mac", "Browsers" and "Unrecognized".
+    /// guide's list, "Other services", "This Mac", "Browsers", "Not kept" and "Unrecognized".
     @Test func `the widest category fits its column`() {
         let names = [
             "Model providers", "Code hosting", "Package registries", "Documentation", "Your own services",
-            "Messaging", "Analytics", "Content delivery", "This Mac", "Browsers", "Unrecognized",
+            "Messaging", "Analytics", "Content delivery", "Other services", "This Mac", "Browsers", "Not kept",
+            "Unrecognized",
         ]
         for name in names {
             let group = NetworkGroup(kind: .packageRegistries, title: name)
@@ -96,11 +97,13 @@ struct NetworkFitTests {
         #expect(SightSize.sizeRow > 28)
     }
 
-    /// The count beside two marks: "+99" fits the 24 the column has left after them (76 − 2 × 20 − 2 × 6).
+    /// The count beside two marks: "+99" and "99+" fit the 24 the column has left after them (76 − 2 × 20 − 2 × 6).
     @Test func `the count of more users fits beside two marks`() {
         for count in [2, 9, 99] {
-            let width = Self.width(of: Text(verbatim: NetworkText.moreUsers("\(count)")).sightType(.caption))
-            #expect(width <= 24, "+\(count) is \(width) wide")
+            for words in [NetworkText.moreUsers("\(count)"), NetworkText.atLeastMoreUsers("\(count)")] {
+                let width = Self.width(of: Text(verbatim: words).sightType(.caption))
+                #expect(width <= 24, "\(words) is \(width) wide")
+            }
         }
     }
 }

@@ -3,8 +3,8 @@
 import Foundation
 
 /// The group a destination's row belongs to: what the category column says on the group's first row, with its symbol
-/// (B9: `.cat`). The groups are the knowledge base's categories, "This Mac", "Browsers" and "Unrecognized" (the lead's
-/// ruling on M2-13, views.md §15).
+/// (B9: `.cat`). The groups are the knowledge base's categories, "Other services", "This Mac", "Browsers", "Not kept"
+/// and "Unrecognized" (the lead's ruling on M2-13, views.md §15).
 ///
 /// `SightUI` holds the kind and draws the symbol; the words are given: the category's name comes from the copy guide's
 /// list (§5, "Destination categories") through `SightExplain`, and this type decides none of them. Two rows are in the
@@ -20,10 +20,15 @@ public struct NetworkGroup: Sendable, Hashable {
         case messaging
         case analytics
         case contentDelivery
+        /// Services the knowledge base names, of a kind this version has no name for.
+        case otherServices
         /// Addresses of this Mac alone, a class of address and not a category (copy guide §5).
         case thisMac
-        /// Browsers' connections, which Sight does not keep (the owner's ruling of 16 December 2026).
+        /// Browsers' connections, whose places Sight does not keep (the owner's ruling of 16 December 2026).
         case browsers
+        /// The connections of programs that could not be told from a browser in time, whose places are not kept either.
+        /// Nothing here says that one is a browser.
+        case notKept
         /// A destination the knowledge base does not name, shown by its host or address.
         case unrecognized
 
@@ -40,8 +45,10 @@ public struct NetworkGroup: Sendable, Hashable {
             case .messaging: "bubble.left"
             case .analytics: "chart.bar"
             case .contentDelivery: "photo.on.rectangle"
+            case .otherServices: "square.grid.2x2"
             case .thisMac: "laptopcomputer"
             case .browsers: "globe"
+            case .notKept: "eye.slash"
             case .unrecognized: "questionmark.circle.dashed"
             }
         }

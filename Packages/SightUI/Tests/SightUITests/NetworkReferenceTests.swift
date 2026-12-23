@@ -62,7 +62,7 @@ struct NetworkReferenceTests {
     }()
 
     /// The first window's width and a height that holds every row of the kinds card.
-    static let tall = CGSize(width: NetworkPreviewContent.first.width, height: 820)
+    static let tall = CGSize(width: NetworkPreviewContent.first.width, height: 900)
 
     /// The smallest window's width and a height that holds every row of the sample day there.
     static let minimumTall = CGSize(width: NetworkPreviewContent.minimum.width, height: 600)
@@ -111,5 +111,17 @@ struct NetworkReferenceTests {
     )
     func `the view still draws its reference`(name: String, scheme: ColorScheme) throws {
         try ReferenceImages.check(name, image: Self.render(name, scheme: scheme), scheme: scheme)
+    }
+
+    /// F4's Unavailable as the frame words it, without the "Turn on" that nothing is behind yet.
+    @Test(
+        .enabled(if: ReferenceImages.runs, Comment(rawValue: ReferenceImages.skipReason)),
+        arguments: [ColorScheme.light, .dark]
+    )
+    func `the unavailable state still draws its reference`(scheme: ColorScheme) throws {
+        let view = NetworkPreviewContent.content(.unavailable(NetworkSamples.unavailableFramed))
+        try ReferenceImages.check(
+            "network-unavailable", image: WindowCheck.image(of: view, scheme: scheme), scheme: scheme
+        )
     }
 }

@@ -4,7 +4,7 @@ import Foundation
 
 /// The fixed words of the destinations ledger, in US English, the base localization. What a row says (a service's
 /// name, an owner, an amount, a first-seen time, a status) is an input, made by `SightExplain`; these are the view's
-/// own. Each one the frame or the guide does not fix is a proposal, listed in views.md §15.4.
+/// own. Each one the frame or the guide does not fix is a proposal, listed in views.md §15.3.
 enum NetworkText {
     /// The card's name for VoiceOver: B9's `aria-label`.
     static let ledger = String(
@@ -66,6 +66,16 @@ enum NetworkText {
             localized: "+\(count)",
             bundle: .module,
             comment: "Beside the marks of the apps and agents that used a destination: how many more used it."
+        )
+    }
+
+    /// The same where that many is the least there are: "63+". The number arrives formatted. Proposed, in place of B9's
+    /// "+2", which would say that every user was counted.
+    static func atLeastMoreUsers(_ count: String) -> String {
+        String(
+            localized: "\(count)+",
+            bundle: .module,
+            comment: "Beside the marks of the apps and agents that used a destination: at least how many more used it."
         )
     }
 
