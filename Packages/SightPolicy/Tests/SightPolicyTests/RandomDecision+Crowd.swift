@@ -90,12 +90,31 @@ extension RandomInputs {
         }
     }
 
-    /// Entries on two long names and on the domains above them, at many depths: a flow known by such a name has more
-    /// keys than are only searched.
+    /// A name of the fewest bytes a name can have, so that one under it can have the most labels.
+    static let shortest = "x.y"
+
+    /// The name with more labels before it: a few, just past what a list can hold, any number, or nearly as many as a
+    /// host name can have.
+    static func lengthened(_ name: String, _ random: inout TableRandom) -> String {
+        let labels = name.split(separator: ".").count
+        let most = min(HostName.maximumLabels - labels, (HostName.maximumBytes - name.utf8.count) / 2)
+        let count = switch random.below(4) {
+        case 0: random.below(5)
+        case 1: max(0, HostName.maximumListedLabels - labels) + random.below(3)
+        case 2: random.below(most + 1)
+        default: most - random.below(5)
+        }
+        return String(repeating: random.pick(["a.", "b."]), count: count) + name
+    }
+
+    /// Entries on four names of the most labels an entry can have and on the domains above them, at every depth: a
+    /// flow known by several of them has more keys than are only searched.
     static func deepNames(_ random: inout TableRandom) -> [ScopeEntry] {
         (0 ..< 60 + random.below(60)).map { _ in
             let label = random.pick(["a.", "b."])
-            let name = Fixture.domain(String(repeating: label, count: 1 + random.below(60)) + "deep.example")
+            let most = HostName.maximumListedLabels - 2
+            let count = random.chance(3) ? most : random.below(most + 1)
+            let name = Fixture.domain(String(repeating: label, count: count) + random.pick(["deep.example", shortest]))
             return ScopeEntry(
                 random.chance(3) ? .host(name) : .domain(name),
                 ports: random.pick([nil, PortRange(443), PortRange(22)]),
@@ -111,11 +130,12 @@ extension RandomDecision {
     mutating func manyNames(for other: FlowDestination) -> FlowDestination {
         let known = inputs.allNames
         guard !known.isEmpty else { return other }
-        let sources: [NameSource] = random.chance(2) ? [.flow, .dnsAnswer, .tlsClientHello] : [.dnsAnswer]
+        let sources: [NameSource] = random.pick([[.flow, .dnsAnswer, .tlsClientHello], [.dnsAnswer], [.flow]])
         return FlowDestination(
             names: sources.flatMap { source in
                 (0 ..< FlowDestination.namesPerSource).map { _ in
-                    Fixture.name((random.chance(3) ? "x1." : "") + random.pick(known), source)
+                    let name = random.pick(known)
+                    return Fixture.name(random.chance(3) ? RandomInputs.lengthened(name, &random) : name, source)
                 }
             },
             remote: other.remote,

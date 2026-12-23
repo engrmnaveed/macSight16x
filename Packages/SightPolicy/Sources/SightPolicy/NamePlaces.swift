@@ -6,11 +6,16 @@ import SightCore
 /// that the pool holds. Every record that names a host names it by its place, so two places are compared, never two
 /// names.
 struct NamePlaces: Equatable {
-    /// The places the pool has for the domains the name is, or is under, the shortest first and the name itself last.
+    /// The places the pool has for the domains the name is, or is under, that have at most
+    /// `HostName.maximumListedLabels` labels: the shortest first and the name itself last.
     var domains: [UInt32] = []
 
-    /// The place of the name itself, if the pool holds it.
+    /// The place of the name itself, if the pool holds it. A name of more labels than that has none.
     var name: UInt32?
+
+    /// Whether the pool could hold the name itself. If not, that it does not says nothing of whether the host was
+    /// reached before.
+    var isListable = true
 }
 
 extension TablePool {
@@ -34,14 +39,17 @@ extension TablePool {
     /// The walk goes from the name's last label inward and narrows that run with each label. It stops at the first
     /// label nothing in the pool goes on with, and compares only bytes it has not compared yet, so a long name costs no
     /// more than the names the pool holds call for.
+    ///
+    /// It reads the last 16 labels at most, since no list can hold a longer name (`HostName.maximumListedLabels`): so
+    /// every domain an entry names is found, and a longer name is found by those domains only, never as itself.
     func places(of name: HostName) -> NamePlaces {
         let wanted = TableString.reversedLabels(name.untrustedBytes)
         let dot = UInt8(ascii: ".")
-        var found = NamePlaces()
+        var found = NamePlaces(isListable: name.isListable)
         // Every string of `run` starts with the first `start` bytes of the name, the dot after its last label included.
         var run = 0 ..< nameCount
         var start = 0
-        while start < wanted.count {
+        for _ in 0 ..< HostName.maximumListedLabels {
             let end = wanted[start...].firstIndex(of: dot) ?? wanted.count
             let place = TableSearch.first(in: run) { order($0, wanted, start ..< end) == .before }
             if place < run.upperBound, order(place, wanted, start ..< end) == .same {

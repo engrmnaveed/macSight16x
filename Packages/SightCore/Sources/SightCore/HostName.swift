@@ -24,6 +24,12 @@ public struct HostName: Sendable, Hashable {
     /// dots between them are 253 bytes.
     public static let maximumLabels = 127
 
+    /// The most labels of a name that a list the product decides by can hold: a scope, a rule, a grant and the
+    /// knowledge base. A host may have more, and is then matched by the domains above it. It bounds what a decision
+    /// looks up for each name of a flow (policy-engine §3.1, §8.6). Once released it may be raised and never lowered,
+    /// since a list that was taken must stay one that is.
+    public static let maximumListedLabels = 16
+
     /// The bytes compared: ASCII, lower case, no final dot.
     let bytes: [UInt8]
 
@@ -101,6 +107,17 @@ public struct HostName: Sendable, Hashable {
     /// The number of labels.
     public var labelCount: Int {
         bytes.count { $0 == HostNameRule.dot } + 1
+    }
+
+    /// Whether a list the product decides by can hold the name: it has at most `maximumListedLabels` labels. It reads
+    /// no more of a longer name than shows that it is one.
+    public var isListable: Bool {
+        var labels = 1
+        for byte in bytes where byte == HostNameRule.dot {
+            labels += 1
+            guard labels <= Self.maximumListedLabels else { return false }
+        }
+        return true
     }
 
     /// The name as text. Untrusted: it came from outside the product, so never build a command, a query, a path, a

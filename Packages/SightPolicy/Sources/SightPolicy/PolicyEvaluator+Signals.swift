@@ -25,7 +25,7 @@ extension PolicyEvaluator {
             newForActor: newForActor,
             newForMac: flow.isBrowsers ? newForActor : newnessForMac(of: reading, newForActor: newForActor),
             historyIsWhole: !table.header.knownShed && !table.header.suffixListNotKnown
-                && !flow.actor.isDoubtfulSystem,
+                && !flow.actor.isDoubtfulSystem && reading.isRecordable,
             movesDataOut: reading.movesDataOut,
             bareAddress: bareAddress(destination, reading),
             unrecognized: unrecognized(reading),

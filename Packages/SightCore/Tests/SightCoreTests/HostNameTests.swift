@@ -114,6 +114,15 @@ struct HostNameTests {
         #expect(HostName(ObservedString("a." + most)) == nil)
     }
 
+    @Test func `a list can hold a name of up to 16 labels, however long they are`() throws {
+        for count in 1 ... HostName.maximumLabels {
+            let name = try host([String](repeating: "a", count: count).joined(separator: "."))
+            #expect(name.isListable == (count <= 16), "\(count) labels")
+        }
+        let long = [String](repeating: String(repeating: "a", count: 14), count: 16).joined(separator: ".")
+        #expect(try host(long).isListable)
+    }
+
     @Test func `a 4 KiB host made of one-byte labels is refused before any lookup`() {
         let text = [String](repeating: "a", count: 2048).joined(separator: ".")
         #expect(text.utf8.count == 4095)

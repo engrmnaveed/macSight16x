@@ -11,15 +11,22 @@ import Testing
 struct DecisionLookupTests {
     typealias Case = DecisionCase
 
-    /// How many parts the flow's name has before `deep.example`.
-    static let depth = 60
+    /// How many labels each of the flow's names has before `deep.example`: as many as a list can hold.
+    static let depth = HostName.maximumListedLabels - 2
 
-    /// The domain so many parts above `deep.example`, which the flow's name is for `depth`.
-    static func name(_ parts: Int) -> String {
-        String(repeating: "a.", count: parts) + "deep.example"
+    /// The label that each of the flow's names repeats.
+    static let labels = ["a", "b", "c"]
+
+    /// The domain so many labels under `deep.example`, which one of the flow's names is for `depth`.
+    static func name(_ count: Int, of label: String = "a") -> String {
+        String(repeating: label + ".", count: count) + "deep.example"
     }
 
-    static let site = Fixture.named(name(depth))
+    /// Every domain the flow's names are, or are under: more than are only searched.
+    static let domains = [name(0)] + labels.flatMap { label in (1 ... depth).map { name($0, of: label) } }
+
+    static let names = labels.map { name(depth, of: $0) }
+    static let site = Fixture.destination(names.map { Fixture.name($0) })
 
     /// Domains the flow's name is not under: with none or some the entries are looked up among the flow's names, with
     /// many the names among the entries.
@@ -34,12 +41,12 @@ struct DecisionLookupTests {
     static func decide(never: [ScopeEntry], grants: [Grant] = [], compiler: PolicyCompiler) throws -> Decision {
         var scope = Case.scope(alwaysAsk: grants.isEmpty ? [] : [.anywhere], onNew: .note)
         scope.never = never
-        scope.mayReach = (0 ... depth).map { ScopeEntry(.domain(Fixture.domain(name($0))), ports: PortRange(22)) }
+        scope.mayReach = domains.map { ScopeEntry(.domain(Fixture.domain($0)), ports: PortRange(22)) }
         let evaluator = try PolicyEvaluator(compiler.compile(
             Case.policy(scopes: [scope], grants: grants),
             sessions: [Case.session()]
         ))
-        #expect(evaluator.keys(of: site).names.keys.count == depth + 1)
+        #expect(evaluator.keys(of: site).names.keys.count == domains.count && domains.count > KeyTable.few)
         let flow = SignalCase.flow(site, from: .session(Case.session()))
         return evaluator.decide(
             flow,
@@ -52,16 +59,16 @@ struct DecisionLookupTests {
     @Test(arguments: fillers) func `a Never on any domain above a long name stops, and on no other`(
         _ filler: Int
     ) throws {
-        for parts in 0 ... Self.depth {
-            let domain = Fixture.domain(Self.name(parts))
-            let targets: [(ScopeEntry.Target, Bool)] = [(.domain(domain), true), (.host(domain), parts == Self.depth)]
+        for name in Self.domains {
+            let domain = Fixture.domain(name)
+            let targets = [(ScopeEntry.Target.domain(domain), true), (.host(domain), Self.names.contains(name))]
             for (target, isStopped) in targets {
                 let never = Self.filler(filler) + [ScopeEntry(target)]
                 let decision = try Self.decide(never: never, compiler: TableFixture.compiler)
-                #expect((decision.reason == .never) == isStopped, "\(target), \(parts): \(decision.summary)")
+                #expect((decision.reason == .never) == isStopped, "\(target): \(decision.summary)")
             }
         }
-        for other in ["b.deep.example", "b." + Self.name(30), "a." + Self.name(Self.depth)] {
+        for other in ["d.deep.example", "d." + Self.name(7), "b." + Self.name(1), "a." + Self.name(1, of: "b")] {
             let never = Self.filler(filler) + [ScopeEntry(.domain(Fixture.domain(other)))]
             #expect(try Self.decide(never: never, compiler: TableFixture.compiler).reason != .never, "\(other)")
         }
@@ -70,8 +77,8 @@ struct DecisionLookupTests {
     /// Each domain above the flow's name is of a service of its own, so the flow belongs to more services than are
     /// only searched.
     @Test func `a Never on any of many services a flow belongs to stops, and on no other`() throws {
-        let services = try (0 ... Self.depth).map {
-            try DestinationClassesTests.service("deep-\($0)", domains: [Self.name($0)])
+        let services = try Self.domains.enumerated().map {
+            try DestinationClassesTests.service("deep-\($0)", domains: [$1])
         } + [DestinationClassesTests.service("elsewhere", domains: ["elsewhere.example"])]
         let compiler = try PolicyCompiler(
             registry: TableFixture.registry,
@@ -86,11 +93,11 @@ struct DecisionLookupTests {
     }
 
     /// The fault: a grant on a domain above the flow's name counts, or one on the name itself does not.
-    @Test func `a grant covers a flow of a long name only by that whole name`() throws {
-        for parts in [0, 1, 31, Self.depth - 1, Self.depth] {
-            let grant = Case.grant(Self.name(parts), for: .actor(Fixture.agentActor))
+    @Test func `a grant covers a flow of many names only by one of the whole names`() throws {
+        for name in Self.domains {
+            let grant = Case.grant(name, for: .actor(Fixture.agentActor))
             let decision = try Self.decide(never: [], grants: [grant], compiler: TableFixture.compiler)
-            #expect((decision.reason == .grant) == (parts == Self.depth), "\(parts): \(decision.summary)")
+            #expect((decision.reason == .grant) == Self.names.contains(name), "\(name): \(decision.summary)")
         }
     }
 

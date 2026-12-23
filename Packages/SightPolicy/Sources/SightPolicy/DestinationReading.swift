@@ -52,6 +52,12 @@ struct DestinationReading {
         !boundNames.isEmpty || address != nil
     }
 
+    /// Whether the history could hold every name that newness is read by. A host of more labels than a list can hold
+    /// may have been reached with no record of it.
+    var isRecordable: Bool {
+        (boundNames + contradictedNames).allSatisfy(\.places.isListable)
+    }
+
     /// Whether the destination is recognized: every bound name belongs to a service or, with none, the address does,
     /// and so does every contradicted name.
     var isRecognized: Bool {

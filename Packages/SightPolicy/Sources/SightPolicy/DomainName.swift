@@ -10,6 +10,9 @@ import SightCore
 /// refused, never converted. The rule is `HostName`'s, in `SightCore`; this type adds the policy's refusals and
 /// prints its text.
 ///
+/// It has at most 16 labels (`HostName.maximumListedLabels`), which is this type's own rule. A host may have more. No
+/// entry or grant can then name it, and a domain above it covers it as it covers any other host.
+///
 /// It is made only by parsing: typed text, the knowledge base and the registry all go through `init(_:)` or
 /// `init(typed:)`, and decoding does too.
 public struct DomainName: Sendable, Hashable, Codable {
@@ -34,6 +37,7 @@ public struct DomainName: Sendable, Hashable, Codable {
         } catch {
             throw ModelRefusal(error)
         }
+        try checkLabelCount()
     }
 
     /// Reads a name a person typed: ASCII upper-case letters are made lower case and one final dot is dropped, then
@@ -44,6 +48,12 @@ public struct DomainName: Sendable, Hashable, Codable {
         } catch {
             throw ModelRefusal(error)
         }
+        try checkLabelCount()
+    }
+
+    /// Refuses a name of more labels than a decision reads of a flow's name: it would never be matched.
+    private func checkLabelCount() throws(ModelRefusal) {
+        guard host.isListable else { throw .nameHasTooManyLabels }
     }
 
     /// Decodes a name from its text, refusing text that is not canonical.

@@ -11,8 +11,8 @@ public enum AnswerTarget: Sendable, Hashable {
     /// Every domain of a service's own.
     case service(ServiceKey)
     /// One host, by a name bound to its address. The address is given where the policy cannot hold the name, such as a
-    /// single label: then nothing that lasts can be said about the host, and the same name at another address is
-    /// another host.
+    /// single label or more than 16 (`DomainName`): then nothing that lasts can be said about the host, and the same
+    /// name at another address is another host.
     case host(HostName, address: InternetAddress?)
     /// One address, with no name bound to it.
     case address(InternetAddress)

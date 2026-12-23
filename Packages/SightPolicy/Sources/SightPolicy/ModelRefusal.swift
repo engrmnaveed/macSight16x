@@ -15,6 +15,9 @@ public enum ModelRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLogga
     case nameEndsWithDot
     /// The name has a single label; a domain needs at least two.
     case nameHasOneLabel
+    /// The name has more than `HostName.maximumListedLabels` labels. It is a host name, but nothing in a policy can
+    /// name it: only a domain above it can.
+    case nameHasTooManyLabels
     /// A label is empty: two dots in a row, or a dot at the start.
     case labelEmpty
     /// A label is longer than 63 bytes.

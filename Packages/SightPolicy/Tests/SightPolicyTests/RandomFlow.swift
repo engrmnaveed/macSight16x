@@ -27,12 +27,14 @@ enum RandomFlow {
     }
 
     static func name(_ random: inout TableRandom) -> ObservedHostName {
-        let text = switch random.below(12) {
+        let text = switch random.below(14) {
         case 0: "Host_\(random.below(9))"
         case 1: "not a name"
         case 2: "localhost"
         case 3: RandomInputs.name(&random).uppercased() + "."
         case 4: "example"
+        case 5: RandomInputs.lengthened(RandomInputs.shortest, &random)
+        case 6: RandomInputs.lengthened(RandomInputs.name(&random), &random)
         default: RandomInputs.name(&random)
         }
         return Fixture.name(text, random.pick([.flow, .flow, .dnsAnswer, .tlsClientHello]))

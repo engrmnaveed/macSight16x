@@ -21,6 +21,7 @@ struct DomainNameTests {
         "a.b",
         "\(label63).example",
         longest,
+        LongNameTests.name(16),
     ])
     func `canonical names are read as they are`(_ text: String) throws {
         let name = try DomainName(text)
@@ -33,6 +34,9 @@ struct DomainNameTests {
         ("254 bytes", "a" + longest, .nameTooLong),
         ("a final dot", "code.example.", .nameEndsWithDot),
         ("one label", "localhost", .nameHasOneLabel),
+        ("17 labels", LongNameTests.name(17), .nameHasTooManyLabels),
+        ("127 labels", LongNameTests.name(127), .nameHasTooManyLabels),
+        ("17 labels, the last of digits", LongNameTests.name(16) + ".1", .lastLabelStartsWithDigit),
         ("a dot first", ".code.example", .labelEmpty),
         ("two dots in a row", "code..example", .labelEmpty),
         ("a 64-byte label", "\(String(repeating: "a", count: 64)).example", .labelTooLong),
@@ -74,6 +78,7 @@ struct DomainNameTests {
         ("a Kelvin sign, which Unicode would fold to k", "\u{212A}it.example", .nameNotASCII),
         ("a fullwidth letter", "\u{FF43}ode.example", .nameNotASCII),
         ("a wildcard", "*.Code.Example", .nameByteNotAllowed),
+        ("17 labels and a final dot", LongNameTests.name(17) + ".", .nameHasTooManyLabels),
     ])
     func `typed text is folded only in ASCII`(_ what: String, typed: String, refusal: ModelRefusal) {
         #expect(throws: refusal, "\(what)") { try DomainName(typed: typed) }
@@ -90,7 +95,9 @@ struct DomainNameTests {
         #expect(try Coding.throughJSON(name) == name)
         #expect(try Coding.throughPropertyList(name) == name)
         #expect(try String(data: JSONEncoder().encode(name), encoding: .utf8) == #""api.code.example""#)
-        for text in ["Code.example", "code.example.", "*.code.example", "localhost", "203.0.113.7"] {
+        for text in [
+            "Code.example", "code.example.", "*.code.example", "localhost", "203.0.113.7", LongNameTests.name(17),
+        ] {
             #expect(throws: (any Error).self, "\(text)") { try Coding.decode(DomainName.self, json: "\"\(text)\"") }
         }
     }

@@ -50,7 +50,7 @@ struct OneHostNameDifferentialTests {
             .map { Array($0.utf8) }
         for input in Self.inputs {
             let asObserved = FrozenObservedName.observe(ObservedString(text(input.bytes)))
-            let asDomain = try? FrozenDomainName.parse(text(input.bytes)).get()
+            let asDomain = try? Self.listed(FrozenDomainName.parse(text(input.bytes))).get()
             let pairs = (asObserved.map { name in domains.map { (name, $0) } } ?? [])
                 + (asDomain.map { domain in observed.map { ($0, domain) } } ?? [])
             for (name, domain) in pairs {
@@ -76,8 +76,11 @@ struct OneHostNameDifferentialTests {
         #expect(problems.isEmpty, "\(problems)")
     }
 
-    @Test func `a written or typed name is read exactly as the old domain-name parser read it, refusal included`() {
+    /// The written form reads a name as the old parser did. The policy does too, with one change. B6: a name the old
+    /// parser read that has more labels than a list holds is refused.
+    @Test func `a written or typed name is read as the old domain-name parser read it, refusal included, but for B6`() {
         var problems = Problems()
+        var changed = 0
         for input in Self.inputs {
             let written = text(input.bytes)
             let old = FrozenDomainName.parse(written)
@@ -86,7 +89,8 @@ struct OneHostNameDifferentialTests {
             let newTyped = Result { () throws(ModelRefusal) in try DomainName(typed: written).host.bytes }
             let core = Result { () throws(HostNameRefusal) in try HostName(written: written).bytes }
             let coreTyped = Result { () throws(HostNameRefusal) in try HostName(typed: written).bytes }
-            if new != old || newTyped != oldTyped || core.mapError(Self.modelRefusal) != old
+            changed += Self.listed(oldTyped) == oldTyped ? 0 : 1
+            if new != Self.listed(old) || newTyped != Self.listed(oldTyped) || core.mapError(Self.modelRefusal) != old
                 || coreTyped.mapError(Self.modelRefusal) != oldTyped
             {
                 problems.add(
@@ -96,6 +100,7 @@ struct OneHostNameDifferentialTests {
             }
         }
         #expect(problems.isEmpty, "\(problems)")
+        #expect(changed > 10, "\(changed)")
     }
 
     @Test func `a model host in a registry file reads exactly as the registry's old rule read it`() {

@@ -282,9 +282,10 @@ extension TableReference {
             autonomy: autonomy,
             newForActor: newness.forActor,
             newForMac: newness.forMac,
-            // Left out to fit, or there and not read.
+            // Left out to fit, there and not read, or of a name too long to be kept.
             historyIsWhole: ![
                 table.header.knownShed, table.header.suffixListNotKnown, Self.isGuessed(flow.actor),
+                (place.bound + place.contradicted).contains { $0.split(separator: ".").count > 16 },
             ].contains(true),
             movesDataOut: anything.contains { $0.scoring & 1 != 0 },
             bareAddress: bareAddress,

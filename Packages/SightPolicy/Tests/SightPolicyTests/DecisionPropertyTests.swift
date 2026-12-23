@@ -34,6 +34,7 @@ struct DecisionPropertyTests {
         var claimed = 0
         var sessionGrants = 0
         var flows = 0
+        var labels: Set<Int> = []
         try Self.eachDecision(400) { drawn, asked, signals, decision in
             let plain = TableReference(drawn.table).decide(asked.flow, signals, at: asked.moment)
             guard decision == plain else {
@@ -47,6 +48,7 @@ struct DecisionPropertyTests {
             claimed += decision.isConfirmed ? 0 : 1
             sessionGrants += drawn.table.grants.contains { $0.kind == .session } ? 1 : 0
             flows += 1
+            labels.formUnion(asked.flow.destination.boundNames.map(\.labelCount))
         }
         // A run chosen by hand may be too short to meet everything.
         guard flows >= 400 * Self.flowsPerTable else { return }
@@ -58,6 +60,8 @@ struct DecisionPropertyTests {
         }
         #expect(claimed > flows / 100)
         #expect(sessionGrants > flows / 4)
+        // Names of every length there is, so also of every length past what a list can hold.
+        #expect(Set(1 ... HostName.maximumLabels).subtracting(labels) == [])
     }
 
     /// The comparison above is only worth what its flows meet. These are the ones that sharing work between sessions of

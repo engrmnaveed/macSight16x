@@ -15,7 +15,8 @@ struct HoldTarget: Sendable, Hashable {
         case thisMac(InternetAddress, port: UInt16?)
         /// A host by the first name bound to the address.
         case domain(DomainName)
-        /// A host by a bound name the policy cannot hold, such as a single label, at its address if that is known.
+        /// A host by a bound name the policy cannot hold (`DomainName`), such as a single label or more than 16, at its
+        /// address if that is known.
         case host(HostName, InternetAddress?)
         /// An address with no name bound to it.
         case address(InternetAddress)

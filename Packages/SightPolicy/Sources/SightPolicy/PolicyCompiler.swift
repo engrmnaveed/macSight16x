@@ -265,7 +265,8 @@ public struct PolicyCompiler: Sendable {
     }
 
     /// The hosts of an agent's model provider, from its registry entry. Each passed the written form of the host
-    /// name rule when the registry was read (actors-and-agents §3), so none is dropped here.
+    /// name rule when the registry was read (actors-and-agents §3), so only one with more labels than an entry can
+    /// name (`HostName.maximumListedLabels`) is left out, and then the agent's scope does not let it through.
     private func modelHosts(_ agent: AgentKey) -> [DomainName] {
         let key = Array(agent.rawValue.utf8)
         let entry = registry.entries.first { Array($0.key.rawValue.utf8) == key }
@@ -296,9 +297,9 @@ extension PolicyCompiler {
         var known: Set<KnownName> = []
         for (actor, destinations) in history.byActor where isScored(actor) {
             let name = ActorName(actor)
-            known.formUnion(destinations.map { KnownName(actor: name, destination: destination($0)) })
+            known.formUnion(destinations.compactMap(destination).map { KnownName(actor: name, destination: $0) })
         }
-        known.formUnion(history.onThisMac.map { KnownName(actor: nil, destination: destination($0)) })
+        known.formUnion(history.onThisMac.compactMap(destination).map { KnownName(actor: nil, destination: $0) })
         return known
     }
 
