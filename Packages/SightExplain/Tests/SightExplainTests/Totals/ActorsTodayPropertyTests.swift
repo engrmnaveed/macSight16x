@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightExplain
+import SightNet
+import Testing
+
+/// The Agents list and Activity agree on every number: over the grouper's own generated streams, what each actor's
+/// connections add up to is what that actor's bursts add up to.
+///
+/// It names the seed of the first stream that fails. The streams are `BurstGrouperPropertyTests`', and so are the
+/// environment variables that choose them.
+struct ActorsTodayPropertyTests {
+    /// What one actor's bursts say of its connections.
+    struct Told: Equatable {
+        var connections = 0
+        var destinations: Set<BurstKey.Destination> = []
+        var new: Set<BurstKey.Destination> = []
+        var notKept = 0
+        var isOnlineNow = false
+        /// What they sent, or `nil` when a burst does not know.
+        var sent: UInt128? = 0
+    }
+
+    static func told(by bursts: [Burst], at watermark: Watermark?) -> [BurstKey.Subject: Told] {
+        var all: [BurstKey.Subject: Told] = [:]
+        // A burst every connection of which moved away says nothing of its subject.
+        for burst in bursts where burst.connections > 0 {
+            let destination = BurstKey.Destination(burst.destination.naming)
+            var told = all[BurstKey.Subject(burst.subject)] ?? Told()
+            told.connections += burst.connections
+            if destination == .notKept {
+                told.notKept += burst.connections
+            } else {
+                told.destinations.insert(destination)
+                if burst.firstContact.forActor == .known(true) {
+                    told.new.insert(destination)
+                }
+            }
+            if let watermark, burst.isTalking(at: watermark) {
+                told.isOnlineNow = true
+            }
+            if let sent = told.sent, case let .known(bytes) = burst.bytes {
+                told.sent = sent + UInt128(bytes.sent)
+            } else {
+                told.sent = nil
+            }
+            all[BurstKey.Subject(burst.subject)] = told
+        }
+        return all
+    }
+
+    static func told(by actor: ActorToday, sentIsKnown: Bool) -> Told {
+        Told(
+            connections: actor.sum.connections,
+            destinations: Set(actor.sum.destinations.keys),
+            new: Set(actor.sum.destinations.filter { $0.value.value == .known(true) }.keys),
+            notKept: actor.sum.notKept,
+            isOnlineNow: actor.isOnlineNow,
+            sent: sentIsKnown ? actor.sum.sent.total : nil
+        )
+    }
+
+    static func watermark(of inputs: [BurstGrouper.Input]) -> Watermark? {
+        inputs.compactMap { input -> Watermark? in
+            if case let .watermark(mark) = input {
+                mark
+            } else {
+                nil
+            }
+        }.last
+    }
+
+    @Test func `an actor's figures are what its lines in Activity add up to`() throws {
+        var online = 0
+        var sums = 0
+        for offset in 0 ..< BurstGrouperPropertyTests.count {
+            let seed = BurstGrouperPropertyTests.firstSeed &+ UInt64(offset)
+            let stream = try GeneratedStream(seed: seed)
+            let inputs = stream.calls.flatMap(\.self)
+            let bursts = BurstGrouper.group(inputs, configuration: stream.configuration)
+            let expected = Self.told(by: bursts, at: Self.watermark(of: inputs))
+            let today = ActorsToday(inputs, configuration: stream.configuration)
+            let given = Dictionary(uniqueKeysWithValues: today.actors.map { actor in
+                let key = BurstKey.Subject(actor.subject)
+                return (key, Self.told(by: actor, sentIsKnown: expected[key]?.sent != nil))
+            })
+            guard given == expected else {
+                Issue.record("seed \(seed): the Agents list and Activity disagree")
+                return
+            }
+            online += expected.values.count(where: \.isOnlineNow)
+            sums += expected.values.count { $0.sent != nil }
+        }
+        if BurstGrouperPropertyTests.count >= 100 {
+            #expect(online > 0 && sums > 0, "the streams reach neither an open connection nor a whole sum")
+        }
+    }
+
+    @Test func `no figure of a generated day disagrees with its coverage`() throws {
+        for offset in 0 ..< BurstGrouperPropertyTests.count {
+            let stream = try GeneratedStream(seed: BurstGrouperPropertyTests.firstSeed &+ UInt64(offset))
+            let today = ActorsToday(stream.calls.flatMap(\.self))
+            let totals = today.actors.map(\.totals) + [today.appsSummary?.totals, today.macOS].compactMap(\.self)
+            for total in totals {
+                // The refusing maker takes every one.
+                _ = try ServiceTotals(
+                    services: Figure(total.services.value, coverage: total.services.coverage),
+                    newServices: Figure(total.newServices.value, coverage: total.newServices.coverage),
+                    sent: Figure(total.sent.value, coverage: total.sent.coverage)
+                )
+            }
+            if let apps = today.appsSummary {
+                _ = try AppsSummary(apps: apps.apps, onlineNow: apps.onlineNow, totals: apps.totals)
+            }
+        }
+    }
+}

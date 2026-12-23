@@ -1822,7 +1822,7 @@ The Agents list (B6), an agent's session at 1× and 4× (B7, B8), the sheet that
   - **For the pieces that build one** (the lead's ruling F9 on the review). The start, the last activity and the "now" a sentence is given are on the stream's clock, the one `IdleRule` reads. The start is `began` with the session's first sighting only when that sighting is its start (`AgentSession.firstSeenIsStart`), and `seenSince` with it otherwise; never the process key's start (`rootStarted`), which is the kernel's wall clock and for display only. The last activity must be the moment the idle rule read, the latest moment of the session's `SessionActivity` when its idleness was worked out: a connection's moment merged in afterwards (M2-07) can fall after an idle run's quiet began, and the run is then refused, so merge first. Dates that go through the store and back may no longer be exactly equal; the line then reads "at least", the safe direction.
   - **A limit:** a program the person called an agent (C5's answer) has no session, and `AgentRun` refuses a subject with none, so it cannot be a run; the piece that lists such a program needs a form of its own.
 - `ServiceTotals`: services, new services and bytes sent, each a `Figure`. Refused: a count below zero; more new services than services, both exact.
-- `AppsSummary`: apps online today, apps online now, and their `ServiceTotals`. Refused: a count below zero; more online now than today, both exact. **The seam for a browser** (Q20 and the owner's ruling of 16 December 2026): the Apps line takes its figures as values and decides nothing about which apps they count, so how a browser counts there is decided where the figures are made (A3, after the planner's design note), not here.
+- `AppsSummary`: apps online today, apps online now, and their `ServiceTotals`. Refused: a count below zero; more online now than today, both exact. **The seam for a browser** (Q20 and the owner's ruling of 16 December 2026): the Apps line takes its figures as values and decides nothing about which apps they count, so how a browser counts there is decided where the figures are made (§14.5), not here.
 - `PossibleAgentEvidence`: the program (a possible agent of the person's account), whether it still runs, the model provider it reached (a `Destination`) and the tools it started, each once. Refused: a subject that is not a possible agent or runs as another account (#62 a: nothing of another account is offered for classification); no tool; a destination that is not a recognized model provider (the lead's ruling F2 on the review): only a service the knowledge base recognizes from the address or a name tied to it, in the model providers' category, is accepted, and a service of another category, a host it does not recognize, an address, with or without a name the program claimed ("github.com" as much as "api.anthropic.com"), and this Mac are refused until the rule for claims is made (M2-27).
 
 **The words** (`SightExplain/Sentences/Agents/`), each a `Sentence` with both readings:
@@ -1880,7 +1880,7 @@ From the guide or a frame, not proposals, each a whole string there (ruling F8):
 
 **Stated limits.** A project stands alone in its cell, so a name of one word, or one cut short ("You…"), stands where a sentence would start. A place is never marked; the plain reading always quotes it (F5), so a project named "Held" reads "“Held”" to VoiceOver, but the styled reading quotes only a name with punctuation, so there it reads "Held", set apart by the view's style alone. The row's spoken label, which joins its cells' plain readings, is the view's (A4), which must keep each cell's words apart. A program the person called an agent has no session and cannot be an `AgentRun` (F9). The other limits are §12.2's.
 
-**Left for later pieces:** a session's ledger, timeline and command words (A2b, over N1); how the Apps line counts a browser (A3, after the design note); the line for a program run by an interpreter (M2-27, M2-28); scope words (A9); words for unattended evidence (owner).
+**Left for later pieces:** a session's ledger, timeline and command words (A2b, over N1); the line for a program run by an interpreter (M2-27, M2-28); scope words (A9); words for unattended evidence (owner).
 
 **Tests**, each written before its code and seen to fail against stubs that said nothing: `AgentsInputsTests` (every refusal, the widest reach, a tool kept once, placeholders, equal values hashing alike); `AgentsGoldenTests` (B6 at 10:02, C5 and F3, each string checked against the frame that draws it and in both readings, each departure a test naming its ruling, and the Cursor finding); `AgentsStatusTests` (every singular and plural form of the status line, "working" and "idle" never said of a run whose idleness is not covered, the groups, the counts); `AgentRowSentenceTests` (each state, "at least", the lone state for no length, a bot whatever its idleness, last active, the project, the reach); `AgentTotalsSentenceTests` (unknown and inexact figures left out, never "0 new", the Apps and macOS rows); `PossibleAgentSentenceTests` (tense, the provider named only on bound evidence, the tools named and counted, the answers, the notices); `AgentsNameRuleTests` (the C5 title, the rows' names, the tools, the project and its parent with "You", punctuation, brackets, quotation marks, right-to-left text, format specifiers, sentence-like names and 4 KiB, in both readings); `AgentsNameRulePropertyTests` (`NameRulePropertyTests`' properties, its reader, its noted names and its generator, with this piece's phrases and sentences, over every new slot); `AgentsWordsSourceTests` (each key is a whole string of the guide or a frame, or names the whole string it is part of, or is a proposal listed above that neither has whole). `WordsKeyTests` lists the four new kinds of key.
 
@@ -1924,7 +1924,7 @@ B6 and C5 draw a program that may be an agent, aider. The sample day now has it,
 
 ### 14.4 B6 and F3: the list and its states (A4)
 
-The Agents list as views over hand-built pages, in `Packages/SightUI/Sources/SightUI/Agents/`. Nothing feeds it and nothing opens it yet: the feed that makes its pages is A3's, the wiring in the window A5's, the sheet A6's. It draws what a page gives it and counts nothing into words.
+The Agents list as views over hand-built pages, in `Packages/SightUI/Sources/SightUI/Agents/`. Its pages are the feed's (§14.5), and nothing opens it yet: the wiring in the window is A5's, the sheet A6's. It draws what a page gives it and counts nothing into words.
 
 **What a page is** (the surface the next pieces build on; every type is `Sendable` and `Hashable`, and prints nothing of its words):
 
@@ -2029,6 +2029,68 @@ The Agents list as views over hand-built pages, in `Packages/SightUI/Sources/Sig
 - A state line or totals line that wraps (a page with "Idle 1 h 22 min · active 10 h 35 min today" at 964 wide): nothing cut, the row grows, the columns still line up.
 - A page of a few thousand rows in the crowded form, scrolling: the headers stick, only 50 rows are made until "Show all", and the rest are made as they are scrolled to (A3 and A5 measure it with a feed).
 - That the symbols `circle.dashed`, `triangle.fill` and `smallcircle.filled.circle` read like the frame's glyphs at 10 and 12 pt.
+
+### 14.5 The list's feed (A3)
+
+What makes §14.4's pages, in demo mode from the sample day. Nothing opens it yet: the window's wiring is A5's, and live mode has no source of sessions until A10, so there it is `AgentsFeed.unavailable()`, "Agents aren't visible yet.", made with no sentence context, so nothing is read or parsed for it.
+
+**From the source to the page**, each step once and in one direction:
+
+| Step | Type | What it does |
+|---|---|---|
+| The source | `AgentsSource` (`SightPresentation/Agents`), a function from a moment to an `AgentsReading`; `DemoAgents` (`SightDemo`) is demo mode's | gives everything the list needs at one moment, in one value: the day's connections **as the timeline's own inputs** (`BurstGrouper.Input`), the sessions going on (`OngoingSession`), the possible agents' evidence, whether a bot can be recognized at all, and what could not be read (`AgentsNotice`) |
+| The figures | `ActorsToday` (`SightExplain/Totals`) | adds each actor's connections up: how many, the services, the new ones, what was sent, whether one is open now, and the latest moment one was active |
+| The rows | `ListedRun.listed(_:today:at:)` | makes each session an `AgentRun` and puts the rows in the list's order |
+| The page | `AgentsWording`, an actor, with `AgentsPageMaker` | chooses F3's state and builds every `AgentWords` from a sentence's two readings, off the main actor |
+| The feed | `AgentsFeed`, on the main actor | asks, compares and publishes; `session(of:)` gives the session behind a row, for the session's page (A7a) |
+
+**The rules it keeps:**
+
+- **One truth with Activity.** `DemoAgents` holds the same `DemoActivity` and gives its inputs unchanged, so an actor has one identifier, one session and one name in both. A destination is one place where the timeline has it as one (`BurstKey.Destination`), records count in the order the grouper reads them, whatever order they come in, and "online now" is the timeline's own "is talking to". Over a hundred generated streams the figures of each actor equal what its bursts add up to (`ActorsTodayPropertyTests`). One figure can be ahead of Activity's: a burst says what it carried only once all of it has ended, and the list counts what an open connection has sent so far, as the guide's table does.
+- **A figure claims no more than its connections do** (`Figure(counting:…)`). It is exact when every connection it counts was seen whole; one that was only sampled, or has no count, makes it a lower bound, which the words leave out (§14.1). A gap in the stream is in no figure: it is a time of its own, which Activity has a line for.
+- **A connection is activity of its session.** The session engine is not told of connections, so `OngoingSession.run(today:at:)` merges the latest moment one opened, closed or carried more into the session's activity before it asks the idle rule. It does so only when the connection stream was read, measures the quiet no further than the streams have been read, and never counts quiet from before a gap in either.
+- **Only what is going on has a row** (the lead's ruling Q17): a source gives no ended session. The order is working, idle, then those whose idleness is not covered, then the bots; in each, the most sent first, then those whose amount is not known exactly by when they began, then what tells two sessions apart (`SessionTellApart`), then the identifiers, so that the order is total and no row moves without a reason.
+- **A session whose parts cannot be right is left out, never repaired**, and logged as a count. With one left out the page says neither "No agents found." nor that the list is whole.
+- **A browser is told by its connections** (the owner's ruling of 16 December 2026; decision #98): "8 connections · sent 2.0 MB", never a count of services, and the line over the apps says "Sight doesn't keep where browsers connect.". It counts among the apps and in what they sent, and in no count of services.
+- **Another account's program** (decision #62 a) is an entry of the Apps row after the person's apps, "Another account on this Mac · 1 connection · sent 12 KB". It is counted in none of the row's figures, is no agent and no possible agent, and nothing is offered for it. Where only such a program connected, the row reads "Apps" and "Online today".
+- **A possible agent is never called one of the agents.** It is in no count of the status line, and with no agent or bot listed the status reads "1 program may be an agent.".
+
+**When it reads.** Only while Agents can be seen (`SystemPresence.canBeSeen(.agents)`): on coming into sight, and at each `refresh()`, the view's minute tick. Reads run one after another. Only the last one asked for is published, and only while the list can still be seen: a later read, hiding the list and closing the window each make the ones before stale, one still waiting is then never started, and one that is out is told to stop. A source that never answered would keep the list from being read again; none may. A page equal to the one shown is not published. A row keeps its number for as long as it stays listed, and no number is given twice (`AgentsIdentities`).
+
+**Which page it is:**
+
+- Past twelve agents and bots, the crowded form: the groups Working, Idle, Running and Bots, and the possible agents as a group of their own at the end. No search filters it yet, so its counts are whole ("46 of 46 agents and bots", "9 of 9"). It has no closing line, so its notice ends with "Sight's list of agents has no bots yet, so it recognizes none." where that is so. It has no Apps or macOS row, as F3 draws none.
+- With fewer, the list, its closing line by ruling Q23, and `rest` always given when there are more than 50 rows; it says when a possible agent or a row that can be reached is among those not drawn (the close-out, P5).
+- With none, the notice that claims least (`AgentsNotice.shown`). It is the Unavailable card only where the page would otherwise be bare; with an Apps or macOS row it is the status line over them. **While only possible agents cannot be found, the page says "No agents found." with that notice under it** (the lead's close-out P1 on §14.4), where `AgentsNotice.shown` alone (ruling K2 on §14.1) would put F3's Unavailable card there. P1 is the later ruling and names this case.
+
+**The sample day through it**, and where it departs from B6:
+
+- The status line, the four rows, their order, their states, projects and the three agents' totals are B6's, and the totals equal the guide's §8.
+- **OpenClaw's row has no totals**, where B6 draws "9 services · sent 640 KB". Three of its connections, at 03:10, were seen by the sampling provider, which counts no bytes, so nine services and what it sent are lower bounds, and a lower bound is left out. Its row has its state and "Reachable from your network".
+- **The Apps row reads "Apps (5)" and "0 online now · 9 services · sent 5.2 MB"**, where B6 has 12 and 5: five of the person's apps connect in the sample day and none has a connection open at 10:02.
+- **The Apps row has a sixth entry**, another account's program, which B6 does not draw; the sample day has it for decision #62.
+- **The day's gap**, 03:25 to 07:41, has no words on this page; Activity has its line.
+- **The two sessions' lengths of time today.** `DemoAgents` states Codex's as the guide does, from its start to its last activity, 1 h 35 min; OpenClaw's session began on another day, so its is not known.
+- F3 Offline's "Last active 03:10" has no cell in a row (§14.4), so it is not shown.
+
+**Words proposed**, each on its key in `AgentsListKey`, for the owner's batch:
+
+- An app: “1 connection”, “Online today”, “Sight doesn't keep where browsers connect.”, “Another account on this Mac · 1 connection · sent 12 KB”.
+- The rows not drawn: “3 more rows aren't shown.”, “1 more row isn't shown.”, then “Some are possible agents.”, “It's a possible agent.”, “Some are reachable from your network.”, “It's reachable from your network.”, “Some may be reachable from your network.”, “It may be reachable from your network.”.
+- The possible agents: “Possible agents”, their group's title in the crowded form; “2 programs may be agents.”, “1 program may be an agent.”.
+
+**Limits, and what the live source (A10) must settle:**
+
+- Under a provider that samples, every figure is a lower bound, so no row would have totals. Either the words learn "at least", as the state line has, or the rule for what is said changes: a question for the lead.
+- Whether a connection only sampled is enough to call a session idle: a quiet between two looks was not seen. Today the stream's being read is enough.
+- While observing has stopped, no session is known to be going on (`SessionSnapshot.notObservedSince`); the page has no words for that yet.
+- Connections of a session that has ended, or of an agent with no session, are in no row and no figure of the page.
+- A connection open since before midnight counts whole, and an address known for two reasons counts as two places, as in the timeline.
+- Every read is worded whole. The cost of a list of thousands has not been measured.
+
+**Tests.** `FigureMakingTests`, `ActorsTodayTests`, `ActorsTodayPropertyTests`, `OngoingSessionTests`, `ListedRunTests` and `AgentsListSentenceTests` in `SightExplain`; `AgentsWordsSourceTests` holds the words above to this list. `DemoAgentsTests` in `SightDemo`: the frame's rows and words, the guide's figures, a session there only from its start and while its first process runs, aider only once it had reached its provider and run its programs, another account's program apart, and Activity's own inputs. In `SightPresentation`: `AgentsFeedTests` (nothing read unseen, every way the window hides, a stale read, a read hidden or closed while it is out, each waiting at a gate the test opens and never on the clock; no source; the session behind a row; the numbers), `AgentsDemoTests` (B6 at 10:02 cell by cell, the guide's table, Activity's bursts added up, the browser, another account, other moments of the day) and `AgentsPageMakerTests` (every state above). `ActivitySourceScanTests` now reads the Agents folder too: no source searches a sentence's text.
+
+**Verify**, with a person at a Mac, once A5 wires it in (`--demo`): the page at 10:02 against B6, with the departures above; the times moving on at the minute with no row moving or losing its focus; Agents left and come back to; the Apps row opened, and still open after a minute.
 
 ## 15. Network (M2-13)
 
