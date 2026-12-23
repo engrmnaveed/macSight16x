@@ -136,6 +136,21 @@ struct HistoryRuleTests {
             .allSatisfy { $0.time >= HistoryResolution.minute.bucketStart(containing: earliest) })
     }
 
+    /// M1-31: while the store has not answered, the chart draws the sampler's readings with their breaks, and says
+    /// neither that history is missing nor that the record begins with them, at every range; nobody knows it yet.
+    @Test(arguments: ChartRange.allCases)
+    func `while the store has not answered nothing is said of what lies before the readings`(range: ChartRange) {
+        let tail = Fix.tail(Fix.readings(from: 0, to: 299, 0.5) + Fix.readings(from: 480, to: 599, 0.5))
+        let waiting = Fix.history(range, now: 600, stored: .notAnswered, tail: tail)
+        let answered = Fix.history(range, now: 600, stored: .readFailed, tail: tail)
+        #expect(waiting.series == answered.series)
+        #expect(waiting.note.breaks == answered.note.breaks)
+        #expect(waiting.note.hasBreaks == (range == .lastHour || range == .last24Hours))
+        #expect(waiting.note.missingHistory == nil)
+        #expect(waiting.note.recordedSince == nil)
+        #expect(Fix.words(waiting, now: 600).caption == nil)
+    }
+
     /// N37: a gap is part of the sampler's record: a tail that begins with a gap at the window's start reaches it, so
     /// the hour needs no store and says nothing is missing.
     @Test func `a tail that begins with a gap reaches the window's start`() {

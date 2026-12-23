@@ -6,6 +6,9 @@ import SightVitals
 public enum StoredHistory: Sendable, Equatable {
     /// Nothing was asked: the sampler's points cover the whole window (`HistorySeries.request(for:now:tails:)`).
     case notRead
+    /// The store has not answered yet: it is still opening, or its read is under way. Nothing can be said about what
+    /// lies before the sampler's points, neither that it is missing nor that the record begins with them.
+    case notAnswered
     /// The store's buckets over the range.
     case recorded(RecordedHistory)
     /// There is no history to read: the store did not open, or demo mode has none.

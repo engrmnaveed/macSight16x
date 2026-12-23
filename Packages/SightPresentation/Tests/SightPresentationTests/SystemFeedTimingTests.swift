@@ -100,7 +100,8 @@ struct SystemFeedTimingTests {
     }
 
     /// The store is read when System is shown, when the range changes and once a minute, never at a wakeup in
-    /// between; and the charts are worked out again with it.
+    /// between; and the charts are worked out again with it: at the wakeup that asks, from the store's last answer, and
+    /// once more from the new one.
     @Test func `the store is read when shown, when the range changes and once a minute`() async {
         let store = FixtureHistory.known(0.4, through: Self.base.addingTimeInterval(-60))
         let world = await Self.shown(history: .open(store), range: .day)
@@ -112,7 +113,7 @@ struct SystemFeedTimingTests {
         #expect(await store.reads.count == 1)
         await world.wakeup(at: 59)
         #expect(await store.reads.count == 2)
-        #expect(world.feed.chartsWorkedOut == 2)
+        #expect(world.feed.chartsWorkedOut == 3)
         world.feed.setRange(.week)
         await world.feed.settle()
         #expect(await store.reads == [.minute, .minute, .quarterHour])
@@ -145,7 +146,8 @@ struct SystemFeedTimingTests {
 
     /// The hour's tail stops reaching the window's start between two workings-out (nothing was read for a while an
     /// hour ago, and no gap says so): a working-out now takes the store's minutes for that stretch, so the charts are
-    /// worked out again at that wakeup rather than drawn on from the last time, which took none.
+    /// worked out again at that wakeup rather than drawn on from the last time, which took none, and once more when the
+    /// store has given them.
     @Test func `when the hour's tail stops reaching the window's start, the charts are worked out again`() async {
         let store = FixtureHistory.known(0.4, through: Self.base)
         let world = await World.make(history: .open(store))
@@ -156,7 +158,7 @@ struct SystemFeedTimingTests {
         for second in 1 ... 6 {
             await world.wakeup(at: TimeInterval(second))
         }
-        #expect(world.feed.chartsWorkedOut == 2)
+        #expect(world.feed.chartsWorkedOut == 3)
         #expect(await store.reads == [.minute])
         #expect(world.overview?.cpu?.usage.history.points.first?.reading == .known(0.4))
     }
@@ -169,7 +171,8 @@ struct SystemFeedTimingTests {
         world.history.open(store)
         await world.wakeup(at: 1)
         #expect(await store.reads.count == 1)
-        #expect(world.feed.chartsWorkedOut == 2)
+        #expect(world.feed.chartsWorkedOut == 3)
+        #expect(world.overview?.cpu?.usage.history.points.first?.reading == .known(0.4))
         world.history.close()
         await world.wakeup(at: 2)
         #expect(world.overview?.cpu?.usage.note.missingHistory == MissingHistory(reason: .notOpen, shown: .lastHour))

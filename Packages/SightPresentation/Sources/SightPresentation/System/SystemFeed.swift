@@ -11,22 +11,26 @@ import SightVitals
 ///
 /// **When it works.** Only for the System page that can be seen (`setPage(_:)`, from `SystemPresence`), and only for
 /// that page: it then claims the page's sources and the process list on the attention board, reads the hour of the
-/// page's chart lines and the store, and publishes the page's first model at once (`overview` or `cpuDetail`); then a
-/// new one once per sampler wakeup of the sources the page shows, at each pass of the per-process sampler, when the
-/// range changes, and when the view asks (`refresh()`, once a minute, so "now" and the words move on when nothing is
-/// read). Moving to the other page starts again for that page, as coming into sight does: the page left builds
+/// page's chart lines and the store, and publishes the page's first model (`overview` or `cpuDetail`); then a new one
+/// once per sampler wakeup of the sources the page shows, when the range changes, when the store has answered, and when
+/// the view asks (`refresh()`, once a minute, so "now" and the words move on when nothing is read). A pass of the
+/// per-process sampler goes into the next wakeup's model, and has one of its own only when it should not wait
+/// (`take(_:)`). Moving to the other page starts again for that page, as coming into sight does: the page left builds
 /// nothing more and its model is let go, so coming back to it shows the empty content area until its first new model.
 /// Hidden, it withdraws its claim, stops listening and builds nothing, and keeps the model of the page last seen to
 /// show again; closed (`close()`), it lets go of everything.
 ///
 /// **What it reads when.** The sampler's hour of each of the page's chart lines once when shown and whenever the
-/// charts are worked out, and what is new at each wakeup in between. The charts (`SystemChart`) are worked out, the
-/// store read for them, when shown, when the range changes, when the store opens or closes, at each refresh, at the
-/// first wakeup 59 seconds or more after the last time, and whenever "now" is earlier than the last time or the sampler
-/// has dropped readings it held (the Mac's clock was set back), so a chart's note is never older than a minute while
-/// the page is shown. Between those, the hour's chart takes each new reading as read, as working it out again would
-/// draw it; when it cannot, as when its tail first reaches the window's start, the charts are worked out again. A
-/// longer range's is redrawn as it was worked out. A model uses no reading dated after its own "now".
+/// charts are due, and what is new at each wakeup in between. The charts (`SystemChart`) are due, and the store asked
+/// for them, when shown, when the range changes, when the store opens or closes, at each refresh, at the first wakeup
+/// 59 seconds or more after the last time, and whenever "now" is earlier than the last time or the sampler has dropped
+/// readings it held (the Mac's clock was set back), so a chart's note is never older than a minute while the page is
+/// shown. Between those, the hour's chart takes each new reading as read, as working it out again would draw it; when
+/// it cannot, as when its tail first reaches the window's start, the charts are due again. A longer range's is redrawn
+/// as it was worked out. A model uses no reading dated after its own "now".
+///
+/// **Nothing waits for the store.** It is read beside the rounds (`SystemChartKeeper`): a wakeup's model has its charts
+/// from the store's last answer, and the next answer gives a model of its own.
 ///
 /// "Now" is the provider's clock: the Mac's live, the demo clock in demo mode.
 @MainActor
@@ -37,17 +41,6 @@ public final class SystemFeed {
 
     /// What the CPU detail shows, or `nil` before the first one and once closed.
     public private(set) var cpuDetail: CPUDetail?
-
-    /// What a round of work does.
-    struct Work: OptionSet, Sendable {
-        let rawValue: Int
-        /// Read what the sampler recorded since the last round, and publish.
-        static let newReadings = Work(rawValue: 1)
-        /// Read the hour and the store, and work the charts out again.
-        static let charts = Work(rawValue: 2)
-        /// Make the lists from the newest per-process snapshot.
-        static let lists = Work(rawValue: 4)
-    }
 
     @ObservationIgnored private let provider: any VitalsProvider
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -67,23 +60,23 @@ public final class SystemFeed {
     @ObservationIgnored private var sourceList: Set<MetricSourceID> = []
     @ObservationIgnored private var wakeups = MeterWakeups(sources: SystemRoute.overview.wakeupSources, available: [])
     @ObservationIgnored private var tails = SystemTails()
-    @ObservationIgnored private var charts = SystemCharts()
+    @ObservationIgnored let charts = SystemChartKeeper()
     @ObservationIgnored private var snapshot: ProcessSnapshot?
+    /// Whether the newest pass is in no round's lists yet.
+    @ObservationIgnored private var passIsWaiting = false
     @ObservationIgnored private var lists: SystemProcessLists?
 
     @ObservationIgnored private var pending: Work = []
     @ObservationIgnored private var isBeginning = false
     @ObservationIgnored private var isWorking = false
-    @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored private var waiters: [(awaitsHistory: Bool, waiter: CheckedContinuation<Void, Never>)] = []
 
-    /// How many overviews and CPU details were built, how many were published (differed from the one shown), how often
-    /// the charts were worked out and the store read: for tests and measurement.
+    /// How many overviews and CPU details were built, and how many were published (differed from the one shown): for
+    /// tests and measurement, as `chartsWorkedOut` and `storeReads` are.
     @ObservationIgnored private(set) var overviewsBuilt = 0
     @ObservationIgnored private(set) var overviewsPublished = 0
     @ObservationIgnored private(set) var detailsBuilt = 0
     @ObservationIgnored private(set) var detailsPublished = 0
-    @ObservationIgnored private(set) var chartsWorkedOut = 0
-    @ObservationIgnored private(set) var storeReads = 0
 
     /// Makes a feed.
     ///
@@ -114,6 +107,7 @@ public final class SystemFeed {
         self.board = board
         self.range = range
         self.onClose = onClose
+        charts.onAnswer = { [weak self] in self?.request(.history) }
     }
 
     // MARK: - What the window tells it
@@ -161,22 +155,22 @@ public final class SystemFeed {
         overview = nil
         cpuDetail = nil
         tails = SystemTails()
-        charts = SystemCharts()
         snapshot = nil
         lists = nil
         onClose()
     }
 
-    /// Returns once the feed is idle: its first model after coming into sight is built, and no work is waiting.
-    func settle() async {
-        guard !isIdle else { return }
-        await withCheckedContinuation { waiters.append($0) }
+    /// Returns once the feed is idle: its first model after coming into sight is built, no work is waiting and, unless
+    /// told not to wait for it, no answer of the store is awaited.
+    func settle(awaitingHistory: Bool = true) async {
+        guard !isIdle(awaitingHistory: awaitingHistory) else { return }
+        await withCheckedContinuation { waiters.append((awaitingHistory, $0)) }
     }
 
     // MARK: - Running
 
-    private var isIdle: Bool {
-        !isBeginning && !isWorking && pending.isEmpty
+    private func isIdle(awaitingHistory: Bool) -> Bool {
+        !isBeginning && !isWorking && pending.isEmpty && !(awaitingHistory && charts.isReadingStore)
     }
 
     /// Starts work for a page. Its first round reads the hour of its own lines and works its charts out
@@ -194,6 +188,7 @@ public final class SystemFeed {
             task.cancel()
         }
         tasks = []
+        charts.reset()
         pending = []
         isBeginning = false
         resumeIfIdle()
@@ -229,18 +224,32 @@ public final class SystemFeed {
             tasks.append(Task {
                 for await snapshot in snapshots {
                     guard !Task.isCancelled, current == self.session else { return }
-                    guard snapshot.time != self.snapshot?.time else { continue }
-                    self.snapshot = snapshot
-                    self.request(.lists)
+                    self.take(snapshot)
                 }
             })
         } else {
             lists = nil
         }
         isBeginning = false
-        // The first round reads the hour of this page's own lines and works its charts out.
-        request([.charts, .lists])
+        // The first round reads the hour of this page's own lines, works its charts out and makes its lists.
+        passIsWaiting = true
+        request(.charts)
         return updates
+    }
+
+    /// Takes one pass of the per-process sampler. It waits for the next round, usually the next wakeup's within a
+    /// second, so it needs no model of its own; whichever round comes first makes the lists from it. It asks for one at
+    /// once when it should not wait: the lists made last do not stand for now, as before the first pass; no source is
+    /// read every second, so no wakeup is coming; or the pass before it waits still, as when the sampler has stalled.
+    func take(_ snapshot: ProcessSnapshot) {
+        guard snapshot.time != self.snapshot?.time else { return }
+        self.snapshot = snapshot
+        let anotherWaits = passIsWaiting
+        passIsWaiting = true
+        let listsStand = lists?.shown(at: now()).time != nil
+        if !listsStand || wakeups.expected.isEmpty || anotherWaits {
+            request(.lists)
+        }
     }
 
     /// Takes one update from the sampler: a completed wakeup of the page's sources, or a change of what a source it
@@ -297,11 +306,10 @@ public final class SystemFeed {
     }
 
     private func resumeIfIdle() {
-        guard isIdle else { return }
-        let waiting = waiters
-        waiters = []
-        for waiter in waiting {
-            waiter.resume()
+        let ready = waiters.filter { isIdle(awaitingHistory: $0.awaitsHistory) }
+        waiters.removeAll { isIdle(awaitingHistory: $0.awaitsHistory) }
+        for entry in ready {
+            entry.waiter.resume()
         }
     }
 }
@@ -310,13 +318,15 @@ public final class SystemFeed {
 
 extension SystemFeed {
     private func perform(_ work: Work, session current: Int) async {
-        guard let page else { return }
+        // An answer of the store that an earlier round drew already needs no round of its own.
+        guard let page, work != .history || charts.hasAnswer else { return }
         let time = now()
         // The pass taken with "now": one that comes while this round reads is the next round's.
         let snapshot = snapshot
+        let takesPass = passIsWaiting
+        passIsWaiting = false
         let range = ChartRange(range)
-        var chartsDue = work.contains(.charts)
-            || charts.areDue(range: range, now: time, generation: history.current.generation)
+        var chartsDue = work.contains(.charts) || charts.areDue(range: range, now: time, history: history)
         if !chartsDue, let updated = await tails.updated(from: provider, now: time) {
             tails = updated
         } else {
@@ -325,8 +335,8 @@ extension SystemFeed {
             tails = await SystemTails.hour(of: page.lines, from: provider, now: time)
         }
         let capabilities = await provider.capabilities()
-        if work.contains(.lists) {
-            await makeLists(from: snapshot)
+        if takesPass {
+            lists = processes == nil ? nil : await SystemProcessLists.made(from: snapshot, provider: provider)
         }
         guard current == session else { return }
         let readings = SystemReadings(
@@ -338,17 +348,14 @@ extension SystemFeed {
             watches: Dictionary(uniqueKeysWithValues: page.sources.map { ($0, board.watch(of: [$0])) }),
             lists: lists?.shown(at: time)
         )
-        // A chart that the readings since cannot be added to as a working-out would draw them: all again.
-        chartsDue = chartsDue || !charts.stitch(readings, tails: tails)
-        if chartsDue {
-            let (worked, readStore) = await SystemCharts.workedOut(readings, tails: tails, history: history)
-            charts = worked
-            chartsWorkedOut += 1
-            storeReads += readStore ? 1 : 0
-        } else {
-            charts = charts.reworkingStale(readings, tails: tails)
-        }
-        guard current == session else { return }
+        let publishes = await charts.bringUpToDate(
+            readings,
+            tails: tails,
+            history: history,
+            isDue: chartsDue,
+            mustPublish: work.mustPublish
+        )
+        guard publishes, current == session else { return }
         await publish(page, from: readings, session: current)
     }
 
@@ -378,22 +385,5 @@ extension SystemFeed {
     /// closed or left for the other page, and the same range.
     private func shows(session current: Int, range: ChartRange) -> Bool {
         current == session && ChartRange(self.range) == range
-    }
-
-    /// The lists from a pass, CPU divided by the core count; not read yet before the first.
-    private func makeLists(from snapshot: ProcessSnapshot?) async {
-        guard processes != nil else {
-            lists = nil
-            return
-        }
-        guard let snapshot else {
-            lists = .notReadYet
-            return
-        }
-        let cores: Observed<Int> = switch await provider.facts(CPUFacts.self) {
-        case let .known(facts): facts.logicalCores
-        case let .unknown(reason): .unknown(reason)
-        }
-        lists = SystemProcessLists(snapshot: snapshot, cores: cores)
     }
 }

@@ -4,17 +4,29 @@ import Foundation
 import SightCore
 import SightVitals
 
-/// A history store a test writes: each bucket's content from a closure, how far it has recorded, and whether a read
-/// fails. It counts the reads it answers.
+/// A history store a test writes: each bucket's content from a closure, how far it has recorded, whether a read fails,
+/// and whether a read is held. It counts the reads it answers.
 actor FixtureHistory: VitalsHistoryProvider {
     typealias Content = @Sendable (MetricID, Date, HistoryResolution) -> HistoryBucket.Content
 
     private let content: Content
     private let recordedThrough: Date?
     private var failure: HistoryReadError?
+    private var isHolding = false
+    private var held: [CheckedContinuation<Void, Never>] = []
+    private var holdWaiters: [(count: Int, waiter: AsyncStream<Void>.Continuation)] = []
+    private var readWaiters: [(count: Int, waiter: AsyncStream<Void>.Continuation)] = []
 
     /// The resolutions of the reads answered, in order.
-    private(set) var reads: [HistoryResolution] = []
+    private(set) var reads: [HistoryResolution] = [] {
+        didSet {
+            let ready = readWaiters.filter { $0.count <= reads.count }
+            readWaiters.removeAll { $0.count <= reads.count }
+            for entry in ready {
+                entry.waiter.finish()
+            }
+        }
+    }
 
     /// The metrics each read answered asked for, in order.
     private(set) var metricsRead: [Set<MetricID>] = []
@@ -37,6 +49,50 @@ actor FixtureHistory: VitalsHistoryProvider {
         failure = error
     }
 
+    /// Makes each later read wait until `release()`, even one whose task is cancelled, as a read stuck on a disk would.
+    /// A test that holds reads releases them before it ends.
+    func hold() {
+        isHolding = true
+    }
+
+    /// Returns once `count` reads are waiting on `hold()`, or the waiting task is cancelled.
+    func waitUntilHeld(_ count: Int = 1) async {
+        guard held.count < count else { return }
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        holdWaiters.append((count, continuation))
+        for await _ in stream {}
+    }
+
+    /// Returns once `count` reads have been answered in all, or the waiting task is cancelled.
+    func waitForReads(_ count: Int) async {
+        guard reads.count < count else { return }
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        readWaiters.append((count, continuation))
+        for await _ in stream {}
+    }
+
+    /// Lets every waiting read answer, and later ones answer at once.
+    func release() {
+        isHolding = false
+        let waiting = held
+        held = []
+        for waiter in waiting {
+            waiter.resume()
+        }
+    }
+
+    private func waitIfHeld() async {
+        guard isHolding else { return }
+        await withCheckedContinuation { continuation in
+            held.append(continuation)
+            let ready = holdWaiters.filter { $0.count <= held.count }
+            holdWaiters.removeAll { $0.count <= held.count }
+            for entry in ready {
+                entry.waiter.finish()
+            }
+        }
+    }
+
     nonisolated var bucketLimit: Int {
         10000
     }
@@ -45,7 +101,8 @@ actor FixtureHistory: VitalsHistoryProvider {
         of metrics: [MetricID],
         in range: DateInterval,
         resolution: HistoryResolution
-    ) throws(HistoryReadError) -> [MetricID: RecordedHistory] {
+    ) async throws(HistoryReadError) -> [MetricID: RecordedHistory] {
+        await waitIfHeld()
         if let failure {
             throw failure
         }

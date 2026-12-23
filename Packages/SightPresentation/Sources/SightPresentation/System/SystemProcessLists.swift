@@ -87,6 +87,17 @@ struct SystemProcessLists: Sendable, Equatable {
         )
     }
 
+    /// The lists from the newest pass, CPU divided by the core count the provider's facts give; not read yet before the
+    /// first pass.
+    static func made(from snapshot: ProcessSnapshot?, provider: any VitalsProvider) async -> SystemProcessLists {
+        guard let snapshot else { return .notReadYet }
+        let cores: Observed<Int> = switch await provider.facts(CPUFacts.self) {
+        case let .known(facts): facts.logicalCores
+        case let .unknown(reason): .unknown(reason)
+        }
+        return SystemProcessLists(snapshot: snapshot, cores: cores)
+    }
+
     /// The lists as an overview at a time shows them: these, while their pass is no older than `maximumAge` and not
     /// dated after now; otherwise every list not reported.
     func shown(at now: Date) -> SystemProcessLists {
