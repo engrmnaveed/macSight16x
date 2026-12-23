@@ -80,8 +80,8 @@ struct DemoLedgerWordsTests {
         #expect(summary.headline?.text == "Sight saw this Mac talk to 26 services today.")
         #expect(summary.stopped?.text == "At least 1 address Sight doesn't recognize was stopped.")
         #expect(summary.notes.map(\.text) == [
+            "Sight looked every 5 seconds from 03:00 to 03:25, so short connections may have been missed.",
             "Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted.",
-            "Sight looks every 5 seconds, so short connections can be missed.",
             "Sight doesn't keep where browsers connect, so those places aren't counted.",
             "Another account's places aren't counted.",
         ])

@@ -4,24 +4,22 @@ import Foundation
 import SightCore
 
 /// The lines under the day's first sentence that say what it leaves out and what Sight may have missed, so that
-/// "nothing listed" never reads as "nothing happened": a line for each gap, then for what the sources cannot see, then
-/// for the browsers and for another account.
+/// "nothing listed" never reads as "nothing happened": a line for each time of the day in which something may have been
+/// missed, then for what the sources cannot see, then for the browsers and for another account.
 ///
 /// Two things have no line: that whose a connection was had to be worked out, and that names were missing in a part of
 /// the day alone, where "Names are not available" would not be true of the rest.
 enum LedgerNotes {
-    /// The most gaps that get a line each. More are counted in one line.
-    static let gapLines = 3
+    /// The most times of the day that get a line each. More are counted in one line.
+    static let timeLines = 3
 
     /// The lines of a day. `isSampled` says that a source that looks at intervals gave a day with no connection, which
     /// says nothing of its source itself.
     static func lines(_ day: LedgerDay, isSampled: Bool, _ context: SentenceContext) -> [String] {
         let coverage = day.coverage
-        var lines = gaps(day, context.formatter)
-        if isSampled || coverage.existence.contains(.sampled) {
-            lines.append(coverage.longestInterval.map {
-                LedgerSummaryKey.shortMissed.text(context.formatter.duration($0))
-            } ?? LedgerSummaryKey.shortMissedAtIntervals.text())
+        var lines = times(day, context.formatter)
+        if let looking = looking(coverage, isSampled: isSampled, context.formatter) {
+            lines.append(looking)
         }
         if coverage.notFollowed > 0 {
             lines.append(LedgerSummaryKey.notFollowed.text())
@@ -38,23 +36,81 @@ enum LedgerNotes {
         return lines
     }
 
-    /// A line for each gap in which something may have been missed, in time order, or one line for all when there are
-    /// more than `gapLines`.
-    private static func gaps(_ day: LedgerDay, _ formatter: SightFormatter) -> [String] {
-        let gaps = day.coverage.gaps.filter(\.reason.mayHaveMissed)
-        let count = gaps.count + day.coverage.gapsLeftOut
-        guard count > gapLines || day.coverage.gapsLeftOut > 0 else {
-            return gaps.map { line($0, since: day.start, formatter) }
+    /// A line for each time in which something may have been missed and that is over, a gap or a stretch seen only at
+    /// looks, in time order; or one line for all when there are more than `timeLines`.
+    private static func times(_ day: LedgerDay, _ formatter: SightFormatter) -> [String] {
+        let coverage = day.coverage
+        let gaps = coverage.gaps.filter(\.reason.mayHaveMissed).map { Missed($0) }
+        let looks = coverage.looksLeftOut > 0 ? [] : coverage.looks.compactMap { Missed($0) }
+        let count = gaps.count + coverage.gapsLeftOut + looks.count
+        guard count > timeLines || coverage.gapsLeftOut > 0 else {
+            return (gaps + looks)
+                .sorted { ($0.from, $0.to) < ($1.from, $1.to) }
+                .map { $0.line(since: day.start, formatter) }
         }
         return [LedgerSummaryKey.manyGaps.text(formatter.count(count))]
     }
 
-    /// The line of one gap, from the day's start when it began before it. One that begins and ends in the same minute
+    /// The line that Sight looks at intervals, or `nil` when nothing says that it does now: a stretch of looks that
+    /// goes on, or the source itself on a day with no connection.
+    ///
+    /// It is said too where when Sight looked is not known: a connection was told of at a look and no stretch was
+    /// given, or there were more stretches than the ledger lists.
+    private static func looking(
+        _ coverage: LedgerCoverage,
+        isSampled: Bool,
+        _ formatter: SightFormatter
+    ) -> String? {
+        let goingOn = coverage.looks.filter { $0.to == nil }
+        let isUndated = coverage.looksLeftOut > 0
+            || coverage.looks.isEmpty && coverage.existence.contains(.sampled)
+        guard isSampled || isUndated || !goingOn.isEmpty else { return nil }
+        let interval = goingOn.isEmpty ? coverage.longestInterval : goingOn.compactMap(\.interval).max()
+        return interval.map { LedgerSummaryKey.shortMissed.text(formatter.duration($0)) }
+            ?? LedgerSummaryKey.shortMissedAtIntervals.text()
+    }
+}
+
+/// A time of the day in which something may have been missed, and is over.
+private struct Missed {
+    /// What made it one.
+    private enum Kind {
+        case notRunning
+        case gap
+        case looks(every: Duration?)
+    }
+
+    let from: Date
+    let to: Date
+    private let kind: Kind
+
+    init(_ gap: ObservationGap) {
+        (from, to) = (gap.from, gap.to)
+        kind = gap.reason == .notRunning ? .notRunning : .gap
+    }
+
+    /// `nil` for a stretch that goes on.
+    init?(_ stretch: LookedOnly) {
+        guard let end = stretch.to else { return nil }
+        (from, to) = (stretch.from, end)
+        kind = .looks(every: stretch.interval)
+    }
+
+    /// The line of the time, from the day's start when it began before it. One that begins and ends in the same minute
     /// says about when it was.
-    private static func line(_ gap: ObservationGap, since start: Date, _ formatter: SightFormatter) -> String {
-        let from = formatter.clockTime(max(gap.from, start))
-        let to = formatter.clockTime(gap.to)
-        guard from != to else { return LedgerSummaryKey.gapAround.text(from) }
-        return (gap.reason == .notRunning ? LedgerSummaryKey.gapNotRunning : .gap).text(from, to)
+    func line(since start: Date, _ formatter: SightFormatter) -> String {
+        let first = formatter.clockTime(max(from, start))
+        let last = formatter.clockTime(to)
+        guard first != last else { return LedgerSummaryKey.gapAround.text(first) }
+        switch kind {
+        case .notRunning:
+            return LedgerSummaryKey.gapNotRunning.text(first, last)
+        case .gap:
+            return LedgerSummaryKey.gap.text(first, last)
+        case let .looks(interval?):
+            return LedgerSummaryKey.looked.text(formatter.duration(interval), first, last)
+        case .looks(nil):
+            return LedgerSummaryKey.lookedAtIntervals.text(first, last)
+        }
     }
 }

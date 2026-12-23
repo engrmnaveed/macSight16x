@@ -43,6 +43,10 @@ enum LedgerSummaryKey: WordsKey {
     case gapAround
     /// "Sight may have missed connections at 5 times today." Proposal.
     case manyGaps
+    /// "Sight looked every 5 seconds from 03:00 to 03:25, so short connections may have been missed." Proposal.
+    case looked
+    /// "Sight looked at intervals from 03:00 to 03:25, so short connections may have been missed." Proposal.
+    case lookedAtIntervals
     /// "Sight looks every 5 seconds, so short connections can be missed." Proposal.
     case shortMissed
     /// "Sight looks at intervals, so short connections can be missed." Proposal.
@@ -63,7 +67,7 @@ enum LedgerSummaryKey: WordsKey {
     case moreAppear
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
-    func resource(_ first: String, _ second: String, _: String, _: String) -> LocalizedStringResource {
+    func resource(_ first: String, _ second: String, _ third: String, _: String) -> LocalizedStringResource {
         switch self {
         case .talkedToday:
             LocalizedStringResource(
@@ -119,6 +123,16 @@ enum LedgerSummaryKey: WordsKey {
             LocalizedStringResource(
                 "Sight may have missed connections at \(first) times today.",
                 comment: "Under the day's summary, in place of a line each. The argument is how many (4 or more)."
+            )
+        case .looked:
+            LocalizedStringResource(
+                "Sight looked every \(first) from \(second) to \(third), so short connections may have been missed.",
+                comment: "Under the day's summary. The arguments are such as '5 seconds', and two times."
+            )
+        case .lookedAtIntervals:
+            LocalizedStringResource(
+                "Sight looked at intervals from \(first) to \(second), so short connections may have been missed.",
+                comment: "Under the day's summary, where the interval is not known. The arguments are two times."
             )
         case .shortMissed:
             LocalizedStringResource(
