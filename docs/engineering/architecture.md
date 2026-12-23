@@ -351,7 +351,7 @@ SQLite through GRDB, WAL mode, in the user's Application Support folder. One fil
 | `flow_gap` | Each source's gaps, per stream (connections, processes) |
 | `flow_coverage` | Per run and minute: interval, state, and the counts of processes not read and records over the limit |
 | `flow_minute` | Per-minute roll-up by source, actor, session and destination (31 days) |
-| `flow_hour` | Per-hour roll-up by source, actor, session and destination class (unrecognized, this Mac, a service, not kept, not known); never a host or an address (1 year) |
+| `flow_hour` | Per-hour roll-up by source, actor, session and destination class (unrecognized, this Mac, a service, not kept, not known), as the knowledge base had it when the hour was last made; never a host or an address (1 year). [store.md](store.md) §15.10 says how both roll-ups are made and read |
 | `flow_progress` | Next revision, how far roll-ups have reached, retention's place, where first-contact history begins, last erase |
 | `event` | The timeline: session start and end, bursts, new, held, stopped, sensitive reads, exposure findings |
 | `scope`, `scope_entry`, `rule` | Policy as authored |

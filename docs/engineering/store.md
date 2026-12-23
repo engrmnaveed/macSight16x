@@ -273,7 +273,7 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 
 ## 15. Flows
 
-Migration `flows-1` (M2-07, its schema piece) adds the tables of connections to the same file, after `metrics-1`. `FlowStore` writes and reads them (§15.7, §15.8), and the flow pipeline calls it (§15.9); nothing in the app starts the pipeline yet. Its SQL is in `StoreSQL+FlowsSchema.swift`; `schema-after-flows-1.sql` pins it. Every table is `STRICT`: a column holds only its declared type, so text, a blob or a fraction can never stand where a number, an identifier or a count belongs. The enumerations' codes are `SightFlows`' as of its commit `0b92ea65` (`FlowCoded`, `NameSource`, `DestinationClass` and the types beside them); the tables below list them.
+Migration `flows-1` (M2-07, its schema piece) adds the tables of connections to the same file, after `metrics-1`. `FlowStore` writes and reads them (§15.7, §15.8) and keeps the roll-ups (§15.10), and the flow pipeline calls it (§15.9); nothing in the app starts the pipeline or calls the jobs yet. Its SQL is in `StoreSQL+FlowsSchema.swift`; `schema-after-flows-1.sql` pins it. Every table is `STRICT`: a column holds only its declared type, so text, a blob or a fraction can never stand where a number, an identifier or a count belongs. The enumerations' codes are `SightFlows`' as of its commit `0b92ea65` (`FlowCoded`, `NameSource`, `DestinationClass` and the types beside them); the tables below list them.
 
 ### 15.1 Tables
 
@@ -348,7 +348,7 @@ What a CHECK cannot hold, because it needs another row, another table or the his
 - **Gaps.** Only a `notRunning` or `subscriberFellBehind` gap ends rows inside it.
 - **Revisions and progress.** `rev` stays below `next_rev`, `next_rev` never goes back, and `flow_progress` is updated, never deleted.
 - **Ids.** Ids are left to SQLite; an outer session is inserted before its inner one.
-- **Roll-ups and retention.** Sums saturate: two rows at `Int64.max` raise "integer overflow" in `sum()`. Recomputing a minute or an hour deletes its old rows first. Retention deletes flows by `first_seen < cut AND end_time < cut`, so the index on `first_seen` serves.
+- **Roll-ups and retention.** Sums saturate: two rows at `Int64.max` raise "integer overflow" in `sum()`, so the upper and the lower halves of the bytes are added apart and a total is held at `Int64.max`. A minute or an hour made again loses the rows it no longer has (§15.10). Retention deletes flows by `first_seen < cut AND end_time < cut`, so the index on `first_seen` serves.
 - **Binding.** A time that is not a finite number is never bound: NaN binds as NULL, which would read as "none" in `latest_look`, `ended` and the progress row's times. Times are bound as `Double`, never as `Date`, which binds as text that `STRICT` refuses. Counts are bound as `Int64`, converted with a check, never as a raw `UInt64`: one above `Int64.max` crashes inside the database library.
 - **Bytes.** Whether a key's bytes are UTF-8.
 
@@ -362,11 +362,11 @@ The references retention deletes through each day, a process's from `flow` and a
 
 The schema uses partial indexes (SQLite 3.8.0), `WITHOUT ROWID` (3.8.2), indexes on expressions (3.9.0) and `STRICT` tables (3.37.0, the newest it needs); the store's statements use UPSERT (3.24.0). The metrics tables of `metrics-1` are not `STRICT`, and stay as released. A later migration that adds a column to a flow table with `ALTER TABLE … ADD COLUMN` must name its type, as `STRICT` requires. The system SQLite on macOS 27.2 is 3.54.0, and the macOS 26 SDK's headers say 3.51.0; a test reads the version and the features the schema uses. **Verify** the version macOS 26 runs, on the test Mac.
 
-Later pieces of M2-07 add the jobs (roll-ups by revision, retention, erase), one store time for the whole database, and the live wiring. M3-07 and M4-09 add their migrations after `flows-1`.
+Later pieces of M2-07 add retention, the clearing by program, erase, one store time for the whole database, and the live wiring. M3-07 and M4-09 add their migrations after `flows-1`.
 
 ### 15.7 The writer and the reads
 
-`FlowStore` is an actor over the `SightDatabase` that `MetricsStore` uses, and the only writer of the flow tables. It implements `SightFlows`' `FlowSink`: `openRun` records a run and gives back its id, `write` takes one `FlowBatch`, `scrubFarEnds(of:)` takes the list of browsers, `leftOpen()` reads what has no end, and `compaction` and `compactIfOwed()` say and do what is owed to the files (§15.8).
+`FlowStore` is an actor over the `SightDatabase` that `MetricsStore` uses, and the only writer of the flow tables. It implements `SightFlows`' `FlowSink`: `openRun` records a run and gives back its id, `write` takes one `FlowBatch`, `scrubFarEnds(of:)` takes the list of browsers, `leftOpen()` reads what has no end, and `compaction` and `compactIfOwed()` say and do what is owed to the files (§15.8). `runJobs(at:)` keeps the roll-ups (§15.10). It is made with a `DestinationClassifier`, which says what kind of destination an hour's connections went to.
 
 **A batch is one transaction, all or nothing.** It is written in this order: sessions, the connections' changes in the order given, exits, gaps, minutes of coverage, and last how far each run was read. So the read-through never says more than the rows show. Each write of a connection takes the next revision, from `flow_progress.next_rev` read inside the transaction; a batch that is refused takes none.
 
@@ -404,7 +404,7 @@ The log has the refused rule's own name or SQLite's code, never a message, which
   - the contact goes to the final actor. The first actor's contact is worked out again from the connections it still has, or deleted when it has none. One older than this connection stays, without this connection's last sighting;
   - an answer that rested on this connection's is put right: a later connection of the final actor's that was called its first there no longer is, and the first actor's next connection there is its first where this one was. So one connection is an actor's first at a destination, whatever order the revisions come in. A connection whose answer changes takes a revision of its own.
 
-  A revision says whether the far end is kept. One that ends on a browser outside a session, or on a program that may be one, does not keep it: in the same transaction both ends, the host and first contact are cleared to reason 3, as the scrub clears them, and nothing stored for anyone else tells of it (§15.8). A far end not kept is never brought back.
+  A revision says whether the far end is kept. One that ends on a browser outside a session, or on a program that may be one, does not keep it: in the same transaction both ends, the host and first contact are cleared to reason 3, as the scrub clears them, the roll-ups that counted it at its place let go of it (§15.10), and nothing stored for anyone else tells of it (§15.8). A far end not kept is never brought back.
 
   A connection that has ended is revised for one purpose only, to take its far end back; a revision that keeps it is refused. Only open rows are indexed by connection, so an ended one is found among those of its process. Its answer must still be provisional.
 
@@ -418,8 +418,9 @@ Every record is held to its run's coverage, as the provider's own table says: it
 - `changes(after:limit:)` gives each connection changed since a revision once, as it stands now, in the order of the changes, and the revision to go on from.
 - `connections(_:firstSeenIn:limit:)` gives all connections, or an actor's, a session's or a destination's, first seen in a span, the latest first; `openConnections()` gives those with no end.
 - `leftOpen()` is what a start needs to end what the last one left open: the runs, the connections and the sessions with no end, in one snapshot. Of a connection it gives the identifier and the run, and reads nothing of where it goes. A session row that cannot be read is left out, and so keeps no end. `unfinishedRuns()` and `latestRun(of:)` give the runs alone. `observation(over:)` gives the runs, gaps and minutes of a span, which say when Sight was looking. `session(_:)` and `sessions(during:limit:)` read the session history.
+- `minutes(in:)` and `hours(in:)` read the roll-ups, and `missingConnections(in:)` says which hours have lost connections (§15.10).
 
-The reads named with a limit return no more than it. `openConnections()`, `leftOpen()`, `unfinishedRuns()` and `observation(over:)` take none: their size is that of what is open, or of the span the caller asks for.
+The reads named with a limit return no more than it. `openConnections()`, `leftOpen()`, `unfinishedRuns()`, `observation(over:)` and the reads of the roll-ups take none: their size is that of what is open, or of the span the caller asks for.
 
 A page carries its connections' runs, because nothing is written for a connection only seen again: `FlowRunRecord.lastSeen(of:)` works out an open connection's last sighting from its run's latest look. Every value is made again by its own checked initializer. A row that holds something no type has, such as a reserved code, is counted in `unreadable` and left out, and the cursor passes it. No read walks `flow` or `flow_coverage` whole, which a test reads from SQLite's own program, and nor does anything a revision or a scrub works out at a destination. `openConnections()` and `leftOpen()` walk the index of the open connections, which they name: left to choose, SQLite walks every connection.
 
@@ -450,7 +451,7 @@ The pipeline counts the connections it stored on the weaker evidence, a program'
 **The scrub.** For each listed app or program, in one transaction for them all, it:
 1. clears both ends, the host and the first contact of every connection of the actor, to reason 3, and names destination 1, in one statement (§15.4). Each connection takes a revision of its own, in the order they had, so a reader that goes on from its cursor meets it again;
 2. deletes the actor's contacts, those older than its connections included;
-3. folds its minutes, for each minute, source and session, into one row of destination 1, and its hours into one row of class 3. The rows are added up as they stand and not made again from the connections, since the connections behind an old minute or hour may be gone. A sum of bytes is held at the greatest number the column holds;
+3. folds its minutes, for each minute, source and session, into one row of destination 1, and its hours into one row of class 3. The rows are added up as they stand and not made again from the connections, since the connections behind an old minute or hour may be gone. A sum of bytes is held at the greatest number the column holds. A connection that was revised to the browser since the roll-ups were last made may still be counted for the actor it had before; its minute and its hour are made again (§15.10);
 4. deletes each destination nothing names any more, and takes the times of one that others still name from their contacts and connections, or from their minutes when neither is left;
 5. works out this Mac's first contact again at each place the browser had reached first. The earliest connection still stored there becomes the first, unless a contact left there is older. It is then its actor's first there too, and another of that actor's that was called so no longer is. Without this, another app's row would go on saying that something had been there before it.
 
@@ -582,3 +583,41 @@ So the figures to plan with, for the whole pipeline at its worst, are 24 MB with
 **Time.** Each run has one difference between store time and the provider's, taken when it is first subscribed to and kept however often it is read again. A minute of coverage is said only from when the store has the run: an earlier one reads as not observed. When the Mac sleeps, what was held for longer than 15 seconds is written at wake with its far end not kept.
 
 **What holds it.** `FlowWorldTests` plays 200 made-up worlds from seeds, with late facts, slow and failing stores, streams that end, crashes, erases and changed lists, and holds the store to what the providers said, on the way and at the end. `PipelineOverStoreTests` plays afternoons of the same kind over a real database, and `FlowPipelineOverStoreTests` runs the actor itself over one. Both search the database's files for where a browser went. All three run with every build.
+
+### 15.10 The jobs: the roll-ups
+
+`FlowStore.runJobs(at:)` does the work that keeps the flow tables. So far that is the roll-ups; retention and the clearing by program come in later pieces of M2-07. The app is to call it once a minute with store time, whether or not anything is watched, but not while store time may still be corrected after a start (§7). Nothing in the app calls it yet.
+
+**What is counted.** A connection counts in the minute and in the hour it was *first seen* in, once and with all it has: its bytes are those of its whole life, not those that moved in that minute. A minute has a row for each source, actor, session and destination, and an hour one for each source, actor, session and class of destination. A row says how many connections there were, for how many the first sighting is when they started, how many have ended, the bytes of those whose bytes are known, and how many connections' bytes are not known.
+
+**A minute or an hour is only ever made whole**, from its connections as they stand now. Every change of a connection takes a revision (§15.7), so the job asks which connections changed since the revision it last reached (`rolled_through_rev`) and makes the minutes and the hours they were first seen in again. A connection written late, an end, a revision and a cleared far end all come that way, and no minute is ever finished. Making one again when nothing changed gives the same, and only the rows that differ are written.
+
+**When, and how much at a time.** Every 15 minutes, and at the first call after a start. One step takes up to 2,000 changed connections, or as many as touch 12 hours, and is one transaction together with the revision it reached. A call makes ten steps at the most, with the pipeline's batches in between, and the next call goes on from there.
+- A quit or a crash costs the step it met, which leaves nothing. The next start goes on from the last whole one.
+- A step that fails, as on a full disk, leaves nothing. The call says so, and the calls of the next ten minutes do nothing.
+- A call that comes while another is at work does nothing. When store time was set back, the work is due at once.
+
+**What is not made again:**
+- *A minute or an hour whose connections were deleted since*, by age or by the size cap. It shows without a mark: its rows count more connections than are stored. It keeps what it counted. The price is that a connection of it which is still open adds no later end or bytes to it; the connection's own row has them. A connection written to such a minute afterwards is not counted there either, or, where as many come as went, takes their place. None is written that late unless the clock was wrong.
+- *One past the time it is kept for*, 31 days for a minute and 365 for an hour, measured from `retention_reference`: a connection may be open for longer than that.
+
+**An hour says a kind of place, never a place.** The class comes from the destination's evidence key alone. A name a program only claimed is never in that key, so it never makes a service of an address. A domain that a service shares with its customers says who serves the host and not whose content it is, so it counts as unrecognized (destinations.md §6.4). The first tier binds no host to a connection, so for now an hour says this Mac, unrecognized, not kept or not known, and never a service. An hour keeps the class it was made with until it is made again: a newer knowledge base does not rewrite the year.
+
+**A far end that is cleared leaves the roll-ups in the same transaction.** The job may have counted a connection at its place while its answer was provisional, under the actor first named. When a revision or a scrub then clears it, its minute and its hour are made again at once, and the place itself goes if nothing else names it. Where some of a minute's connections are gone, nothing tells which of its rows counted the cleared one. Then none of its rows says where any of its connections went any more: they are folded into the destination not kept, and an hour's into the class not kept. The counts stay. In doubt less is kept. A batch settles all it cleared together, so a minute that held many of them is made again once.
+
+**Reading.** `minutes(in:)` and `hours(in:)` are never stale: in the one snapshot they read, what changed since the job last ran is made again and not written. Three things a reader must not mistake:
+- *Nothing counted is not nothing happened.* A minute without connections has no entry. `observation(over:)` says whether Sight was looking.
+- *The last minutes are not complete.* A connection can reach the store about 30 seconds late (§15.7). `FlowObservation.isComplete(until:)` says whether every run that was looking was read past a time. After that only a resync adds to a minute, inside its own gap.
+- *A list with nothing in it is not a quiet hour.* When connections are gone, the hours still count them. `missingConnections(in:)` gives the hours that count more than is stored, with how many are missing, and a reader that lists connections says so for them.
+
+**What it costs**, measured with a made-up day of 100,000 connections in 5,760 batches (`SIGHT_MEASURE=flow-jobs`, release build, twice). Almost no two of them share a minute, an app and a place, so this is the most minutes a day can have, one for each connection:
+
+| | Without the jobs | With them |
+|---|---|---|
+| Written in the day | 2.96 GB | 3.22 and 3.21 GB |
+| CPU time in the day | 13.0 s | 15.9 and 16.1 s |
+| The database afterwards | 28.5 MB | 36.2 MB |
+
+The longest call took 0.17 seconds. An hour of minutes (4,166 entries) reads in 10 to 27 ms, a whole day of them in 0.3 to 0.6 seconds, a day of hours in 10 to 36 ms, and what a day lacks in 3 ms. The reads were made with a quarter of an hour still to be counted.
+
+**What holds it.** `FlowRollUpWorldTests` plays 200 made-up stretches of some hours from seeds: late connections, a clock set back, ends, revisions, ended connections taken back, a browser that is named part of the way through, deleted connections, and the job now and then. It compares every minute and hour read, and what is missing, with a second reading of the same rules in plain Swift, with no SQL. `FlowJobTests` cuts the log inside each of a job's transactions, opens each copy, and has the job end where the uninterrupted one did.
