@@ -329,10 +329,11 @@ if signed:
                     "com.apple.security.application-groups": [group],
                     "com.apple.security.app-sandbox": True},
     }
-    # What a case adds to one bundle's, as JSON.
+    # What a case adds to one bundle's, as JSON; with null, what it takes out.
     entitlements[app].update(json.loads(env.get("STUB_HOST_MORE", "{}")))
     entitlements[extension].update(json.loads(env.get("STUB_FILTER_MORE", "{}")))
     for folder in (app, extension):
+        entitlements[folder] = {key: value for key, value in entitlements[folder].items() if value is not None}
         open(os.path.join(folder, "Contents", "embedded.provisionprofile"), "wb").close()
         with open(os.path.join(folder, "Contents", "_stub_team"), "w", encoding="utf-8") as handle:
             handle.write(signed_teams[folder])
@@ -1655,11 +1656,30 @@ def main(arguments):
 
     # The entitlements, the whole of each: a key that is not expected gives a no, whatever it is, and so does an expected
     # one with another value. Signing with a profile may add two identifiers, which must be the program's own.
+    # Under the no, one fixed line for each key that is wrong says which it is, and never its value; the name of a key
+    # the script has no word for is in the log alone.
     debugging = {"com.apple.security.get-task-allow": True}
     unforeseen = {"com.apple.security.cs.disable-library-validation": True}
+    said = "\n  In the {}, {}.\n"
+    no_word = "a key this script has no word for must not be there"
+    other_value = "{} does not have the value it must have"
     for variable, what, identifier in (("STUB_HOST_MORE", "host", PREFIX), ("STUB_FILTER_MORE", "extension", PREFIX + ".filter")):
         case("the debugging entitlement in the {} fails, and nothing is packed".format(what), signed, 1,
-             has=[no_debugging + ": no", whole[what] + ": no"], calls_lack=["ditto"], **{variable: json.dumps(debugging)})
+             has=[no_debugging + ": no",
+                  whole[what] + ": no" + said.format(what, "the debugging entitlement must not be there")],
+             calls_lack=["ditto"], **{variable: json.dumps(debugging)})
+        case("an entitlement missing from the {} fails, and the line says which".format(what), signed, 1,
+             has=[whole[what] + ": no" + said.format(what, "the app group is missing")], calls_lack=["ditto"],
+             **{variable: json.dumps({"com.apple.security.application-groups": None})})
+        case("an entitlement with another value in the {} fails, and the line says which, not the value".format(what),
+             signed, 1, has=[whole[what] + ": no" + said.format(what, other_value.format("the app group"))],
+             lacks=["com.example.other"], calls_lack=["ditto"],
+             **{variable: json.dumps({"com.apple.security.application-groups": ["com.example.other"]})})
+        case("two entitlements with no word in the {} are one line, and their names are in the log".format(what),
+             signed, 1, has=[whole[what] + ": no" + said.format(what, no_word)], calls_lack=["ditto"],
+             lacks=["disable-library-validation", "made.up", said.format(what, no_word).strip("\n") + "\n  In"],
+             log_has=["'com.apple.security.cs.disable-library-validation'\n", r"'made.up\nThe host: yes'"],
+             log_lacks=["\nThe host: yes"], **{variable: json.dumps(dict(unforeseen, **{"made.up\nThe host: yes": TEAM}))})
         case("the debugging entitlement set to false in the {} fails as well".format(what), signed, 1,
              has=[no_debugging + ": no"], calls_lack=["ditto"],
              **{variable: json.dumps({"com.apple.security.get-task-allow": False})})
@@ -1670,13 +1690,15 @@ def main(arguments):
                            "com.apple.developer.team-identifier": TEAM}
         case("the two identifiers a profile adds are allowed in the {}".format(what), signed, 0, lacks=[": no\n"],
              has=[whole[what] + ": yes"], **{variable: json.dumps(own_identifiers)})
-        for key, value in (("com.apple.application-identifier", TEAM + ".com.example.other"),
-                           ("com.apple.developer.team-identifier", OTHER_TEAM)):
+        for key, word, value in (
+                ("com.apple.application-identifier", "the application identifier", TEAM + ".com.example.other"),
+                ("com.apple.developer.team-identifier", "the team identifier", OTHER_TEAM)):
             case("another program's {} in the {} fails".format(key.rpartition(".")[2], what), signed, 1,
-                 has=[whole[what] + ": no"], calls_lack=["ditto"],
-                 **{variable: json.dumps(dict(own_identifiers, **{key: value}))})
-    case("a lab tool that holds an entitlement fails, and nothing is packed", signed, 1, has=[whole["lab"] + ": no"],
-         calls_lack=["ditto"], STUB_LAB_MORE=json.dumps(debugging))
+                 has=[whole[what] + ": no" + said.format(what, other_value.format(word))], calls_lack=["ditto"],
+                 lacks=[value], **{variable: json.dumps(dict(own_identifiers, **{key: value}))})
+    case("a lab tool that holds an entitlement fails, and nothing is packed", signed, 1, calls_lack=["ditto"],
+         has=[whole["lab"] + ": no" + said.format("lab tool", "the debugging entitlement must not be there")],
+         STUB_LAB_MORE=json.dumps(debugging))
 
     case("a failing watch-only check stops everything after it", ["--compile-only"], 1, STUB_WATCH_ONLY_FAILS="1",
          has=["check-watch-only failed"], calls_lack=["xcodegen", "xcodebuild", "swift test"])
