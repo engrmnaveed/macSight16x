@@ -19,7 +19,7 @@ struct HoldPromptReferenceTests {
         "hold-gave-up": (HoldSamples.gaveUp, HoldSamples.state),
         "hold-refused": (HoldSamples.upload, HoldSamples.refused),
         "hold-changing": (HoldSamples.several, HoldSamples.changing),
-        "hold-held-back": (HoldSamples.upload, HoldSamples.heldBack),
+        "hold-held-back": (HoldSamples.upload, HoldSamples.moved),
         "hold-nowhere": (HoldSamples.nowhere, HoldSamples.state),
         "hold-long": (HoldSamples.long, HoldSamples.state),
         "hold-wide": (HoldSamples.wide, HoldSamples.state),

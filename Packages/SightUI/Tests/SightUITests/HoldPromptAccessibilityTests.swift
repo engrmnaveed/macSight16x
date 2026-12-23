@@ -73,19 +73,23 @@ struct HoldPromptAccessibilityTests {
         ] + Self.c1Foot)
     }
 
-    /// What stands under the answers is read after them, what the panel says first.
-    @Test func `the lines under the answers are read`() {
-        let words = AccessibilityTree(view(HoldSamples.several, HoldSamples.changing)).elements.map(\.words)
-        let changing = "This keeps changing. You can keep it stopped now, or allow it after a second with no change."
+    /// Why no answer that allows counts now is read before the answers, and what stands under them after, what the
+    /// panel says first.
+    @Test func `the lines above and under the answers are read in their places`() {
+        let tree = AccessibilityTree(view(HoldSamples.several, HoldSamples.refusedWhileChanging))
+        let words = tree.elements.map(\.words)
+        let changing = "This keeps changing. You can keep it stopped, or allow it once it's still."
+        #expect(words[Self.c1Head.count] == "AXStaticText | \(changing)")
+        let refused = "Sight couldn't make that change, so it's still held. You can allow it once or keep it stopped."
         let expected: [String] = [
-            "AXStaticText | \(changing)",
+            "AXStaticText | \(refused)",
             "AXStaticText | 3 connections are waiting, on ports 443 and 8443.",
             "AXStaticText | Together these connections tried to send at least 1.2 MB.",
             "AXStaticText | At least 48 KB had already been sent.",
             "AXStaticText | The reasons are the first connection's.",
             "AXStaticText | 2 more holds for the same place are waiting. Keep stopped covers them too.",
         ] + Self.c1Foot
-        #expect(Array(words.dropFirst(Self.c1Head.count + 3)) == expected)
+        #expect(Array(words.dropFirst(Self.c1Head.count + 4)) == expected)
     }
 
     /// The countdown is one element's value, so it can be read at any moment, and nothing else says it.

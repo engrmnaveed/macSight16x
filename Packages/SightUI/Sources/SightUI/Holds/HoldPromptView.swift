@@ -233,7 +233,7 @@ private struct HoldScope: View {
     }
 }
 
-/// The line above the answers that says one of them does not count now, and why. Its place is there from the first
+/// The line above the answers that says why those that allow do not count now. Its place is there from the first
 /// drawing on, on every display, so that nothing moves when it comes or goes, and a person who pressed an answer that
 /// did nothing reads why beside it.
 private struct HoldBackLine: View {
@@ -257,9 +257,9 @@ private struct HoldBackLine: View {
     }
 }
 
-/// What stands under the answers: what the panel says of an earlier answer or of a prompt that keeps changing, then why
-/// an answer is missing, and what waits besides the sentence's connection. No frame draws them; they are here so that
-/// one that comes or goes moves no answer.
+/// What stands under the answers: what the panel says of an earlier answer or of the step for the scope, then why an
+/// answer is missing, and what waits besides the sentence's connection. No frame draws them; they are here so that one
+/// that comes or goes moves no answer.
 private struct HoldNotes: View {
     let said: [ActivityCellText]
     let facts: [ActivityCellText]

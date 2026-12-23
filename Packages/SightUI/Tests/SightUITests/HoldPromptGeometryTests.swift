@@ -144,7 +144,7 @@ struct HoldPromptGeometryTests {
     /// The line that an answer is held back has its place on every prompt, and takes no other when it comes.
     @Test(arguments: [HoldSamples.upload, HoldSamples.address, HoldSamples.nowhere, HoldSamples.long])
     func `nothing moves when a line says that an answer is held back`(prompt: HoldPromptContent) throws {
-        let without = rects(prompt), with = rects(prompt, HoldSamples.heldBack)
+        let without = rects(prompt), with = rects(prompt, HoldSamples.moved)
         for (name, rect) in without {
             #expect(with[name] == rect, "\(name)")
         }
@@ -152,6 +152,17 @@ struct HoldPromptGeometryTests {
         expectRect(with, "heldBack", left: 16, top: place.minY + 4, height: 14)
         #expect(line.maxX <= 424 && without["heldBack"] == nil)
         #expect(try part(with, "room.keepStopped").minY == place.maxY)
+    }
+
+    /// It has one line of room, so each of its forms is drawn whole on one: none is cut, and none is as wide as the
+    /// room, which says that it was not.
+    @Test(arguments: HoldSamples.HeldBack.allCases)
+    func `each form of that line is whole in its room`(form: HoldSamples.HeldBack) throws {
+        let state = HoldPromptState(countdown: HoldSamples.countdown, heldBack: form.line)
+        let line = try part(rects(HoldSamples.upload, state), "heldBack")
+        let free = HoldWords(form.line, in: .caption).sightType(.caption).fixedSize()
+        #expect(try part(WindowCheck.rects(of: free.frameProbe("free")), "free").width == line.width)
+        #expect(line.width < 408 && line.height == 14)
     }
 
     @Test(arguments: [HoldSamples.upload, HoldSamples.long])

@@ -87,7 +87,7 @@ import SightCore
 
         static func details(
             host: String? = nil,
-            address: String,
+            address: String?,
             note: String? = nil,
             ports: String? = nil,
             reason: String = "What Sight noticed about it decided this.",
@@ -98,7 +98,10 @@ import SightCore
                 hide: body(.words("Hide details")),
                 facts: [
                     host.map { fact(.host, "Host", .name($0)) },
-                    fact(.addressAndPort, "Address and port", .words(address), note: note),
+                    address.map { fact(.addressAndPort, "Address and port", .words($0), note: note) }
+                        ?? InspectedFact(.addressAndPort, label: "Address and port", lines: [InspectedFact.Line(
+                            caption(.words("Not known")), style: .caption, isKnown: false
+                        )]),
                 ].compactMap(\.self),
                 ports: ports.map { caption(.words($0)) },
                 reason: caption(.words(reason)),

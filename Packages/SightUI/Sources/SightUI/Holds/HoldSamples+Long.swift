@@ -61,8 +61,10 @@
                 ],
                 forms: forms(sentences, working: [first, [leftRunning]], forSession: [session, allowForRest(host)]),
                 scopeStep: step(
-                    [.words("Adds "), service, .words(", with every address of its own, to ")] + inside
-                        + [.words("'s scope for "), project, .words(".")]
+                    [.words("Adds "), service, .words(", with every address of its own, to ")]
+                        // A name with words before it takes no "'s".
+                        + (names.isLookAlike ? [.words("its scope for ")] : inside + [.words("'s scope for ")])
+                        + [project, .words(".")]
                 ),
                 limit: nil,
                 waiting: everyWaitingLine,
@@ -74,9 +76,10 @@
             )
         }
 
-        /// The program as it begins a sentence and as it stands inside one.
+        /// The program as it begins a sentence and as it stands inside one. A name that could be words is spoken in
+        /// quotation marks.
         private static func programWords(_ names: Names) -> (first: [Part], inside: [Part]) {
-            let name = Part.name(names.program)
+            let name = Part.quoted(names.program)
             guard names.isLookAlike else { return ([name], [name]) }
             return ([.words("A program named "), name], [.words("a program named "), name])
         }
@@ -100,8 +103,10 @@
         ].map { caption(.words($0)) }
 
         /// Thirty-two ports, as many as one hold can have.
-        private static let everyPort = "Ports " + (0 ..< 32).map { String(50000 + $0 * 317) }.joined(separator: ", ")
-            + "."
+        private static let everyPort: String = {
+            let ports = [22, 80, 443] + (4 ..< 32).map { 50000 + $0 * 317 } + [65535]
+            return "Ports " + ports.map(String.init).joined(separator: ", ") + "."
+        }()
     }
 
 #endif

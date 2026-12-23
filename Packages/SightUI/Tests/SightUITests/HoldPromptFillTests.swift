@@ -109,7 +109,7 @@ struct HoldPromptFillTests {
     /// Its place is empty until an answer is held back.
     @Test(arguments: schemes)
     func `the line that an answer is held back is in ink, and nothing is there without it`(scheme: ColorScheme) throws {
-        try draw(state: HoldSamples.heldBack, scheme: scheme).expectInk("heldBack", .ink, on: .surface1)
+        try draw(state: HoldSamples.moved, scheme: scheme).expectInk("heldBack", .ink, on: .surface1)
         let without = try draw(scheme: scheme)
         try without.expectEmpty(without.part("room.heldBack").insetBy(dx: 16, dy: 1))
     }
@@ -165,7 +165,7 @@ struct HoldPromptFillTests {
 
     @Test(arguments: schemes)
     func `the lines under the answers and the footer's controls are in their inks`(scheme: ColorScheme) throws {
-        let drawn = try draw(HoldSamples.several, state: HoldSamples.changing, details: true, scheme: scheme)
+        let drawn = try draw(HoldSamples.several, state: HoldSamples.refused, details: true, scheme: scheme)
         try drawn.expectInk("notes.said.0", .ink, on: .surface1)
         for place in 0 ..< 5 {
             try drawn.expectInk("notes.\(place)", .ink2, on: .surface1)
