@@ -65,14 +65,22 @@ extension TableReference {
 
     private func strictest(_ members: [Member], _ asked: Asked) -> Decision {
         let own = answer(members[0], asked)
-        var given = [Decision(own.finding)]
+        var given: [Decision] = []
         for member in members.dropFirst() {
             let finding = own.isSessionsOwn ? namedStop(member, asked)?.finding : answer(member, asked).finding
-            if let finding, let root = member.root {
-                given.append(Decision(finding, outer: Decision.Outer(root: root, reason: finding.reason)))
-            }
+            // One limit of the same agent is the session's own.
+            guard let finding, let root = member.root,
+                  member.actor != members[0].actor || finding != own.finding
+            else { continue }
+            given.append(Decision(finding, outer: Decision.Outer(root: root, reason: finding.reason)))
         }
-        return Self.strictest(given, \.verdict)!
+        let outer = Self.strictest(given, \.verdict)
+        let commands: [ReasonCode] = [.pausedActor, .pausedAllAgents, .rule]
+        let isCommand = own.finding.verdict == .stop && commands.contains(own.finding.reason)
+        guard let outer, outer.verdict.rank >= own.finding.verdict.rank, outer.verdict != .pass,
+              outer.verdict != own.finding.verdict || !isCommand
+        else { return Decision(own.finding) }
+        return outer
     }
 
     /// The first of the strictest.

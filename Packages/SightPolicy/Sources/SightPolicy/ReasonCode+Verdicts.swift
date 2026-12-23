@@ -25,8 +25,8 @@ public extension ReasonCode {
     ///   and `OnNew.scored` is Note. A floor raises a verdict, so it is never a pass.
     /// - `noScope`: step 7 passes an app or macOS with no scope. An agent with none is scored, or stopped by Lockdown,
     ///   which have codes of their own.
-    /// - `outerSession`: "an enclosing agent's session gave a stricter verdict" (decision #50 e): stricter than a
-    ///   pass is at least a Note.
+    /// - `outerSession`: an enclosing agent's session gave a stricter verdict (decision #50 e), or the same one by
+    ///   limits of its own. Stricter than a pass is at least a Note, and where both pass the flow's own reason stands.
     /// - `otherAccount`: "no alert and no stop follows from it" (decision #62 a), so only a pass.
     var possibleVerdicts: Set<Verdict> {
         switch self {

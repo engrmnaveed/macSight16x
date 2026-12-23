@@ -53,6 +53,12 @@ The steps, for every other flow:
 
 **A session inside other sessions** (`../decisions.md` #50 e). The steps are taken for the flow's own actor, then for the agent of each session around it, and the strictest verdict stands: an agent held to a scope does not widen its reach by starting another agent. Only a rule or a grant that names the inner session itself stands against the sessions around it, and even that not against their pause, or a Stop rule that names one of them, its agent, or its agent in a project. The reason is `outerSession` where an outer session's verdict is the strictest, with that session and its own reason.
 
+**The same verdict from both.** Where the session's own limits and an outer session's give the same verdict, the outer session is named, the first in the order of the chain: widening the session's own scope, or a grant for its agent, would not let the next flow through, and whatever offers that choice must be able to know it (§9). Three ties keep the session's own reason:
+
+- Both pass: there is no limit to explain, and nothing to change.
+- The session's own answer is a pause or a Stop rule: that is the person's own command, and an outer session's limits in its place would read as something still to decide.
+- Both rest on the very same limit of the same agent, as when an agent starts itself again under one scope: changing that one limit changes the answer for both.
+
 **Bounds that are not fully known.** Where Sight cannot tell which of an agent's scopes a session is under (the session is not in the table, its project is not known, or the sessions around it are not all known), the strictest answer of all the agent's scopes stands, and "no scope" is among them for an agent with no default, since it may be working in a project that has none (§8.2). A flow that is macOS's only by weak evidence gets macOS's pause and scope and the rules for everyone, meets a rule on macOS only unconfirmed, uses no grant of macOS's, and is read by none of what macOS has reached (§4): such ground tightens and never loosens.
 
 ## 3. Scopes

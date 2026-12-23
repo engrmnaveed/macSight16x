@@ -50,12 +50,86 @@ struct DecisionOuterTests {
         }
     }
 
-    @Test func `an outer session that is no stricter changes nothing, not even the reason`() {
+    // MARK: The same verdict from both
+
+    /// The person could widen the session's own scope for the flow, and the outer session would hold the next one.
+    @Test func `where the session's own limits and an outer session's give the same verdict the outer one is named`() {
         let first = Fixture.named("new.example")
         // Both are held: the inner agent by its score, the outer one, with no scope, by the same.
         let own = Case.decide(first, under: Case.policy())
         #expect(own.answer == Answer(verdict: .hold, reason: .scored) && own.onNew == .scored)
-        #expect(Self.decide(first, inside: [Self.unlisted]) == own)
+        let decision = Self.decide(first, inside: [Self.unlisted])
+        #expect(decision.answer == Answer(verdict: .hold, reason: .outerSession))
+        #expect(decision.outer == Decision.Outer(root: Self.unlisted, reason: .scored) && decision.onNew == nil)
+        // The first of the outer sessions that do so.
+        let twin = TableFixture.root(pid: 52, agent: Case.unlisted)
+        #expect(Self.decide(first, inside: [twin, Self.unlisted]).outer?.root == twin)
+        // Lockdown stops what is outside each one's own scope.
+        let locked = Self.decide(first, inside: [Self.unlisted], under: Case.policy(.lockdown))
+        #expect(locked.answer == Answer(verdict: .stop, reason: .outerSession))
+        #expect(locked.outer?.reason == .lockdown)
+    }
+
+    @Test func `the same verdict from a rule that notes or holds is an outer session's as well`() {
+        for verdict in [Verdict.note, .hold] {
+            let rules = [
+                Case.rule(Case.host("docs.example"), verdict, id: 1, for: .actor(Fixture.agentActor)),
+                Case.rule(Case.host("docs.example"), verdict, id: 2, for: .actor(Fixture.otherAgentActor)),
+            ]
+            let decision = Self.decide(under: Case.policy(rules: rules))
+            #expect(decision.answer == Answer(verdict: verdict, reason: .outerSession))
+            #expect(decision.outer?.reason == .rule && decision.rule == TableFixture.ruleID(2))
+            // One rule for everyone covers both, and a grant for the inner agent would leave the outer one held.
+            let everyone = Self.decide(under: Case.policy(rules: [Case.rule(.anywhere, verdict)]))
+            #expect(everyone.answer == Answer(verdict: verdict, reason: .outerSession))
+        }
+    }
+
+    @Test func `a flow both let through keeps the session's own reason`() {
+        // Both may reach documentation.
+        let reading = Case.scope(1, owner: Case.unlistedActor, mayReach: [Case.host("docs.example")])
+        let passed = Self.decide(inside: [Self.unlisted], under: Case.policy(scopes: [reading]))
+        #expect(passed.answer == Answer(verdict: .pass, reason: .inScope) && passed.outer == nil)
+    }
+
+    @Test func `a flow the person's own command stops keeps that reason, though an outer session stops it too`() {
+        let stop = Case.rule(.anywhere, .stop, for: .actor(Fixture.agentActor))
+        let commands: [(Policy, ReasonCode)] = [
+            (Case.policy(paused: [Fixture.agentActor]), .pausedActor),
+            (Case.policy(allAgentsPaused: true), .pausedAllAgents),
+            (Case.policy(rules: [stop]), .rule),
+        ]
+        #expect(Self.decide().verdict == .stop)
+        for (policy, reason) in commands {
+            let decision = Self.decide(under: policy)
+            #expect(decision.answer == Answer(verdict: .stop, reason: reason) && decision.outer == nil, "\(reason)")
+        }
+    }
+
+    /// Changing the one scope, or a grant for the agent, changes the answer for both.
+    @Test func `an outer session of the same agent under the same limit is not named`() {
+        let first = Fixture.named("new.example")
+        let outer = TableFixture.root(pid: 53)
+        let own = Case.decide(first, under: Case.policy())
+        #expect(Self.decide(first, inside: [outer]) == own)
+        let hold = Case.policy(rules: [Case.rule(.anywhere, .hold, for: .actor(Fixture.agentActor))])
+        #expect(Self.decide(first, inside: [outer], under: hold).answer == Answer(verdict: .hold, reason: .rule))
+        // Past it, one further out that gives the same is.
+        #expect(Self.decide(first, inside: [outer, Self.unlisted]).outer?.root == Self.unlisted)
+        // In another project the same agent has another scope, which holds the next flow.
+        let scopes = [
+            Case.scope(1, alwaysAsk: [.anywhere]),
+            Case.scope(2, project: Fixture.project, alwaysAsk: [.anywhere]),
+        ]
+        let sessions = [Case.session(inside: [outer]), Case.session(outer, project: TableFixture.otherProject)]
+        let apart = Case.decide(
+            first,
+            from: .session(sessions[0]),
+            under: Case.policy(scopes: scopes),
+            sessions: sessions
+        )
+        #expect(apart.outer == Decision.Outer(root: outer, reason: .alwaysAsk))
+        #expect(apart.scope == TableFixture.scopeID(1))
     }
 
     @Test func `of several outer sessions the strictest is named, and the first of equals`() {

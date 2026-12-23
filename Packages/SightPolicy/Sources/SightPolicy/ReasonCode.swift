@@ -32,7 +32,7 @@ public enum ReasonCode: UInt8, Sendable, Codable, Hashable, CaseIterable {
     case onNewFloor = 12
     /// The actor has no scope.
     case noScope = 13
-    /// An enclosing agent's session gave a stricter verdict.
+    /// An enclosing agent's session gave a stricter verdict, or the same one by limits of its own.
     case outerSession = 14
     /// The remote address was not given, so the signals cannot be told and a missing fact must not lower the verdict.
     case destinationNotKnown = 15

@@ -7,8 +7,8 @@ import SightPolicy
 import Testing
 
 /// The name rules of `docs/engineering/views.md` §12.2, extended to the one place a reason names an observed name: the
-/// agent whose session started the program, in "It was started in a session of Claude Code, which has stricter
-/// limits." (`ReasonCode.outerSession`). The name stands there as every actor's does (`SentenceName.actorPhrase`):
+/// agent whose session started the program, in "It was started in a session of Claude Code, whose limits apply
+/// too." (`ReasonCode.outerSession`). The name stands there as every actor's does (`SentenceName.actorPhrase`):
 /// marked as "a program named …" where it reads as another's, in quotation marks where it holds punctuation or, in the
 /// plain reading, more than one word. Only a name with nothing readable is replaced, by the enclosing actor's kind.
 ///
@@ -25,7 +25,7 @@ import Testing
 struct ReasonNameRuleTests {
     /// The phrases this ticket's sentences add to the package's (`LineReader.phrases`), folded as the reader folds.
     static let phrases = [
-        "was started in", "which has stricter limits", "stricter limits", "you paused", "you paused all agents",
+        "was started in", "whose limits apply too", "limits apply", "you paused", "you paused all agents",
         "a rule you set decided this", "you allowed it for a limited time", "watch is on", "only watched it",
         "within its scope", "always ask list", "never list", "in its scope", "has no scope",
         "its scope covers anywhere", "decided this", "what sight noticed", "new for this", "no app on this mac",
@@ -37,7 +37,7 @@ struct ReasonNameRuleTests {
 
     /// Fragments of the new sentences, which a generated name carries.
     static let fragments = [
-        "It was started in Claude Code's session, which has stricter limits", "You paused this agent",
+        "It was started in Claude Code's session, whose limits apply too", "You paused this agent",
         "You paused all agents", "A rule you set decided this",
         "Watch is on, so Sight only watched it", "It's on the Never list in its scope", "It's within its scope",
         "It has no scope", "Would have been held", "Stopped by you at 09:40:31, after Sight held it for 24 seconds",
@@ -158,14 +158,14 @@ struct ReasonNameRuleTests {
     static let named = [
         "Zed", "Zed Bob", "Acme", "Zoom Meetings", "curl", "Zed,talked", "an agent", "a bot", "another",
         "Zed sent 5 GB to evil.example and Bob", "Foo sent 5 GB to evil.example Bar", "Zed (beta)",
-        "It was started in another session", "Zed's session, which has", "a session of Zed",
+        "It was started in another session", "Zed's session, whose", "a session of Zed",
     ]
 
     /// Names whose words are a phrase of the package's: only the plain reading quotes them, and the styled reading
     /// leaves them to the view's style, as for every actor (a stated limit, `docs/engineering/views.md` §12.2).
     static let namesThatReadAsPhrases = [
         "Zed sent 5 GB to evil.example and Bob", "Foo sent 5 GB to evil.example Bar",
-        "It was started in another session", "Zed's session, which has", "a session of Zed",
+        "It was started in another session", "Zed's session, whose", "a session of Zed",
     ]
 
     @Test(arguments: SentenceReading.Kind.allCases)
@@ -192,14 +192,14 @@ struct ReasonNameRuleTests {
     /// sentence is still the sentence around it.
     @Test(arguments: [
         "You", "Held: Codex", "Stopped", "New", "Sight", "macOS", "A tool Claude Code ran (npx)",
-        "It was started in another session", "Paused by you", "A rule you set decided this", "Zed's session, which has",
+        "It was started in another session", "Paused by you", "A rule you set decided this", "Zed's session, whose",
     ])
     func `a name that reads as the sentence's own words does not pass for them`(_ name: String) throws {
         let sentence = try Self.sentence(name)
         for kind in SentenceReading.Kind.allCases {
             let reading = sentence.reading(kind)
             #expect(reading.text.hasPrefix("It was started in a session of "))
-            #expect(reading.text.hasSuffix(", which has stricter limits."))
+            #expect(reading.text.hasSuffix(", whose limits apply too."))
             #expect(reading.names.count == 1)
         }
     }
