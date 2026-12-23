@@ -98,6 +98,9 @@ struct FlowQueue: Sendable {
     /// The most one batch takes.
     private let batch: Int
 
+    /// The most far ends one batch takes back.
+    private let clearings: Int
+
     private(set) var items: [FlowItem] = []
 
     /// How many of the first items are being written.
@@ -110,9 +113,10 @@ struct FlowQueue: Sendable {
     /// Should the store not take it, it waits again and is put right then.
     private var browsers: Set<ProcessKey> = []
 
-    init(limit: Int, batch: Int) {
+    init(limit: Int, batch: Int, clearings: Int = FlowLimits().clearings) {
         self.limit = limit
         self.batch = batch
+        self.clearings = clearings
         next = batch
     }
 
@@ -125,9 +129,17 @@ struct FlowQueue: Sendable {
         items.append(item)
     }
 
-    /// Takes the next batch's items, which stay until `finish`.
+    /// Takes the next batch's items, which stay until `finish`. The last far end a batch may take back ends it.
     mutating func take() -> ArraySlice<FlowItem> {
         inFlight = min(next, items.count)
+        var takenBack = 0
+        for index in 0 ..< inFlight where items[index].takesBackFarEnd {
+            takenBack += 1
+            if takenBack == clearings {
+                inFlight = index + 1
+                break
+            }
+        }
         return items[..<inFlight]
     }
 
@@ -241,6 +253,6 @@ struct FlowQueue: Sendable {
 
     /// Forgets everything.
     mutating func clear() {
-        self = FlowQueue(limit: limit, batch: batch)
+        self = FlowQueue(limit: limit, batch: batch, clearings: clearings)
     }
 }
