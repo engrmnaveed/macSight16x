@@ -145,7 +145,7 @@ step "SQL rules"
 swift Scripts/check-sql.swift || fail "SQL rules"
 
 step "Signing rule"
-swift Scripts/check-signing.swift || fail "signing rule: a code requirement is made only in AppleAnchorCheck.swift, from the fixed text"
+swift Scripts/check-signing.swift || fail "signing rule: a code requirement is made only in AppleAnchorCheck.swift, from the fixed texts"
 
 step "Signing material"
 Scripts/check-signing-material || fail "signing material: a profile, certificate, key or Team ID is committed (see above)"

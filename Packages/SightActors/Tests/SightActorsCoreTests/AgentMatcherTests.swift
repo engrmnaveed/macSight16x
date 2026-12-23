@@ -243,8 +243,16 @@ struct ChangedSignatureTests {
 /// Threat case 38: an entry aimed at a part of macOS.
 @Suite("A part of macOS")
 struct PlatformProgramTests {
-    @Test func `a platform program with an entry's exact team and identifier matches nothing`() {
+    @Test func `a part of macOS with an entry's exact team and identifier matches nothing`() {
         #expect(Matched.found("/opt/example/moved/x", Record.signing(platform: true)) == nil)
+    }
+
+    /// A provider gives the platform flag only for Apple's own software (`SigningIdentity.isPlatformBinary`), so an
+    /// agent signed with a Developer ID that sets it is given without it, and is known by its signature as ever.
+    @Test func `an agent signed with a Developer ID is matched by its team and identifier, whatever flag it sets`() {
+        let found = Matched.found("/opt/example/moved/x", Record.signing(platform: false))
+        #expect(found?.0 == "example-agent")
+        #expect(found?.1 == .codeSignature)
     }
 
     @Test func `a platform program at a path rule's location matches nothing`() {
