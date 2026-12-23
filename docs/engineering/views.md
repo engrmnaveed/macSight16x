@@ -2144,6 +2144,7 @@ The Network section: B9, the destinations by service, at 1× and 4×, and B10, t
 - A gap that is not listed, and a connection the ledger could not follow, make every total a lower bound too.
 - A connection that a provider saw only because it looked at the right moment, or whose program it learned by looking, makes that one place's totals lower bounds, as others to it can have been missed between looks.
 - A gap of the process stream takes nothing: connections were still observed through it.
+- **Today the rule counts gaps, and not yet a stretch of the day seen only at looks**, though something may have been missed in it too: a place first seen after one can still read whole, here and in the Agents list, until a later piece changes both; and since no gap says when Sight first ran, whoever feeds the ledger must start it when Sight began.
 
 `LedgerCoverage.mayHaveMissed` is the first three, and `countsEveryConnection` whether a count of the whole day may be said without "at least".
 
