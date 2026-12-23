@@ -45,7 +45,7 @@ import SwiftUI
         static let header = AgentSessionHeader(
             kind: .agent,
             name: AgentWords(name: "Claude Code"),
-            project: AgentWords(name: "acme-api", spoken: "“acme-api”"),
+            project: AgentsSamples.project("acme-api"),
             state: AgentWords(plain: "Working for 50 min")
         )
 

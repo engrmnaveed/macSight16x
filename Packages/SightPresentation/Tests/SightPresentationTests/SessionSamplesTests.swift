@@ -20,4 +20,12 @@ struct SessionSamplesTests {
         let words = [row.name.spoken, "Agent", row.project?.spoken, row.state?.spoken].compactMap(\.self)
         #expect(SessionSpoken.header(header).label == words.joined(separator: ", "))
     }
+
+    @Test func `the Agents list's samples give each agent's name, state and project as the list does`() async throws {
+        let made = try await AgentsDay.list(AgentsDay.page()).agents
+        let samples = [AgentsSamples.claudeCode, AgentsSamples.cursor, AgentsSamples.codex]
+        #expect(samples.map(\.name) == made.map(\.name))
+        #expect(samples.map(\.state) == made.map(\.state))
+        #expect(samples.map(\.project) == made.map(\.project))
+    }
 }
