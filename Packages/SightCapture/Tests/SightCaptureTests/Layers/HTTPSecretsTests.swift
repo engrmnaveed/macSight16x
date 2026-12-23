@@ -4,9 +4,9 @@
 import SightCore
 import Testing
 
-/// What of an HTTP message is hidden because a header's name says so, over every line of a value: its place and its
-/// length are known, and its text is nowhere in the tree. The secrets here are made up, and no expected text holds one.
-/// What is hidden in an address is in `HTTPAddressTests`.
+/// What of an HTTP message is hidden because a header's name or a scheme says so, over every line of a value: its place
+/// and its length are known, and its text is nowhere in the tree. The secrets here are made up, and no expected text
+/// holds one. What is hidden in an address is in `HTTPAddressTests`.
 @Suite("Layers: HTTP secrets")
 struct HTTPSecretsTests {
     /// The only header of a request.
@@ -38,6 +38,7 @@ struct HTTPSecretsTests {
         "X-Amz-Credential", "X-CSRF-Check", "X-XSRF-Check", "DPoP", "X-Assertion-JWT", "X-Api-Key", "apikey", "X-OTP",
         "X-Password", "X-Pwd", "X-Client-Secret", "Session-Id", "X-Hub-Signature-256", "Sec-WebSocket-Protocol",
         String(repeating: "a", count: 65),
+        "X-Bearer", "X-Ticket", "X-SAMLResponse", "PHPSESSID", "X-SID", "sid", "X-Pin", "PIN2", "X-PW", "Sig-Input",
     ]
 
     @Test(arguments: hidden)
@@ -51,9 +52,11 @@ struct HTTPSecretsTests {
 
     @Test func `every word is tried by a header that has no other`() {
         let names = Self.hidden.map { name in
-            SecretNames.words.filter(name.lowercased().contains)
+            let name = name.lowercased()
+            let alone = name.split { !$0.isLetter }.map(String.init)
+            return SecretNames.words.filter(name.contains) + SecretNames.wordsAlone.filter(alone.contains)
         }
-        for word in SecretNames.words {
+        for word in SecretNames.words + SecretNames.wordsAlone {
             #expect(names.contains([word]), "\(word)")
         }
     }
@@ -62,9 +65,33 @@ struct HTTPSecretsTests {
         "Host", "Accept", "User-Agent", "Content-Type", "Content-Language", "Connection", "Keep-Alive", "Location",
         "Referer", "Server", "Upgrade", "Sec-WebSocket-Version", "X-Request-Id", "Coo-kie", "X-Tok-en", "aut",
         String(repeating: "a", count: 64),
+        // Words that say something only alone, beside another letter.
+        "X-Spin", "Pinned", "Inside", "Residence", "Design", "Signal", "Upward", "Pws",
     ])
     func `the value of any other header is shown`(name: String) throws {
         #expect(try Self.parts(Self.header(name + ": this and that").parts) == ["this and that"])
+    }
+
+    // MARK: Schemes
+
+    static let schemes: [HTTPAddressTests.Value] = [
+        ("Basic made-up", ["headerValue 13"]),
+        ("bEARER made-up", ["headerValue 14"]),
+        ("Bearer\tmade-up", ["headerValue 14"]),
+        ("Basic\r\n made-up", ["headerValue 5", "headerValue 7"]),
+        ("\r\n \r\n Bearer made-up", ["headerValue 14"]),
+        ("\r\n Bearer\r\n made-up", ["headerValue 6", "headerValue 7"]),
+        // The scheme has to be the first word, and not all of the value.
+        ("Basic", ["Basic"]),
+        ("\r\n Basic", ["Basic"]),
+        ("Basics a", ["Basics a"]),
+        ("Bear a", ["Bear a"]),
+        ("a Basic b", ["a Basic b"]),
+    ]
+
+    @Test(arguments: schemes)
+    func `a credential after its scheme is hidden in any header`(value: String, parts: [String]) throws {
+        #expect(try Self.parts(Self.header("X-Note: " + value).parts) == parts)
     }
 
     // MARK: Lines
@@ -150,7 +177,7 @@ struct HTTPSecretsTests {
     static let messages: [[UInt8]] = [
         Packet.http(
             "GET /a?made-up HTTP/1.1", "Host: made-up@a", "Authorization: made-up", "Cookie: a\r\n made-up",
-            "A: ?made-up", "Referer: http://made-up@a", "C: /a;session=made-up;b=c"
+            "A: ?made-up", "Referer: http://made-up@a", "B: basic made-up", "C: /a;session=made-up;b=c"
         ),
         Packet.http("GET /made-up /a HTTP/1.1", "Accept: a"),
         Packet.http("HTTP/1.1 302 See /a?made-up", "Location: /a;token=made-up"),

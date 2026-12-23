@@ -53,7 +53,7 @@ struct HTTPLayerCheck {
         let start = bytes[(name.range.upperBound + 1)...].firstIndex { $0 != 0x20 && $0 != 0x09 } ?? bytes.endIndex
         let (lines, isEndKnown) = lines(from: start)
         var secret: SecretTextCheck.Secret?
-        if SecretTextCheck.isSecret(text.untrusted) {
+        if SecretTextCheck.isSecret(text.untrusted) || Self.startsWithScheme(lines) {
             secret = SecretTextCheck.Secret(start: start, name: .headerValue)
         } else if lines.count > 1 || !["?0", "?1"].contains(Self.text(lines[0])) {
             let isHost = text.untrusted.lowercased().hasSuffix("host")
@@ -68,6 +68,13 @@ struct HTTPLayerCheck {
 
     private static func text(_ line: ArraySlice<UInt8>) -> String {
         String(line.map { Character(UnicodeScalar($0)) })
+    }
+
+    /// Whether the first word of a value is a scheme that a credential follows, and is not all of the value.
+    private static func startsWithScheme(_ lines: [ArraySlice<UInt8>]) -> Bool {
+        let lines = lines.drop { $0.isEmpty }
+        guard let words = lines.first.map(text)?.split(whereSeparator: { " \t".contains($0) }) else { return false }
+        return words.count + lines.count > 2 && ["basic", "bearer"].contains(words.first?.lowercased())
     }
 
     /// The lines of the value that starts at `start`, without the white space at both ends, and whether the bytes here

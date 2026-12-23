@@ -19,7 +19,7 @@ public extension LayerFieldName {
         /// A header's name.
         case headerName
         /// A header's value, or the part of it on one line, up to what is hidden in it. Hidden itself when the header's
-        /// name says that the value may be a credential.
+        /// name, or the scheme the value starts with, says that the value may be a credential.
         case headerValue
         /// The rest of a target, a reason or a value from its first `?` or `#` on. In an address that is a query or a
         /// fragment, which may carry a credential. Always hidden.

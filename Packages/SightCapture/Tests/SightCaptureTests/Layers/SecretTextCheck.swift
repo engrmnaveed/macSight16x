@@ -52,11 +52,13 @@ struct SecretTextCheck {
     /// Whether a name says that its value is hidden.
     static func isSecret(_ name: String) -> Bool {
         let words = [
-            "auth", "cookie", "credential", "csrf", "dpop", "jwt", "key", "otp", "pass", "pwd", "secret", "session",
-            "signature", "token", "xsrf", "websocket-protocol",
+            "auth", "bearer", "cookie", "credential", "csrf", "dpop", "jwt", "key", "otp", "pass", "pwd", "saml",
+            "secret", "sessid", "session", "signature", "ticket", "token", "xsrf", "websocket-protocol",
         ]
         let name = name.lowercased()
+        let runs = name.split { !("a" ... "z").contains($0) }
         return name.unicodeScalars.count > 64 || words.contains { name.contains($0) }
+            || runs.contains { ["pin", "pw", "sid", "sig"].contains($0) }
     }
 
     /// Adds a line, with every escape in it replaced: a percent sign that may be escaped itself any number of times,

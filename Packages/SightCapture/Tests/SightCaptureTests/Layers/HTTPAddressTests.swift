@@ -68,6 +68,7 @@ struct HTTPAddressTests {
         ("/a;jsessionid=made-up/b", ["/a;jsessionid=", "parameterValue 9"]),
         ("/a;b=c/d/e;f=g;Token=made-up;h=i/j", ["/a;b=c/d/e;f=g;Token=", "parameterValue 13"]),
         ("/;JSESSIONID=made-up", ["/;JSESSIONID=", "parameterValue 7"]),
+        ("/a;sId=made-up", ["/a;sId=", "parameterValue 7"]),
         // Without a semicolon, and with another sign before the name.
         ("/a/session=made-up", ["/a/session=", "parameterValue 7"]),
         ("token=made-up", ["token=", "parameterValue 7"]),
