@@ -111,26 +111,75 @@ struct FilterCopyTests {
         #expect(scalars(decomposed) == scalars("actor:\"e\u{301}\""))
     }
 
-    /// Every Unicode scalar, alone and after a letter: copied, it reads back as exactly itself and the text holds no
-    /// hidden character raw; written raw in quotes, it is read when it is not hidden, not syntax inside quotes, and,
-    /// when it comes first, not a combining mark.
-    @Test func `every scalar copies exactly and is refused raw only when it must be`() throws {
-        var checked = 0
-        for value in UInt32(0) ... 0x10FFFF {
-            guard let scalar = Unicode.Scalar(value) else { continue }
-            checked += 1
-            for name in [[scalar], ["x", scalar]] {
-                let copied = try FilterCopy.text(.actor, name, isCut: false)
-                #expect(!copied.unicodeScalars.contains(where: FilterScalars.isHidden), "U+\(value)")
-                #expect(try parsed(copied).root == .term(.actor(.exact(name))), "U+\(value)")
+    /// Every Unicode scalar, alone and after a letter. It may stand raw in quotes when it is not hidden, not syntax
+    /// there, and, when it comes first, not a combining mark. Copied, it is written raw when it may be and escaped when
+    /// it may not, and what is written reads back as exactly itself. Written raw where it may not be, it is refused.
+    ///
+    /// There are over a million, so each step does no more than it must. Those after a letter are copied and read
+    /// 800 to a name. One alone is read without its key: the key is the same for them all, and most of the work.
+    @Test(arguments: UInt32(0) ... 16)
+    func `every scalar copies exactly and is refused raw only when it must be`(plane: UInt32) {
+        let all = (plane << 16 ... plane << 16 | 0xFFFF).compactMap(Unicode.Scalar.init)
+        #expect(all.count == (plane == 0 ? 0x10000 - 0x800 : 0x10000))
+        for start in stride(from: 0, to: all.count, by: 800) {
+            let part = all[start ..< min(start + 800, all.count)]
+            for scalar in part {
+                Self.expectAlone(scalar)
             }
-            let syntax = scalar == "\"" || scalar == "\\"
-            let allowedAfterLetter = !FilterScalars.isHidden(scalar) && !syntax
-            let allowedFirst = allowedAfterLetter && !FilterScalars.isCombiningMark(scalar)
-            #expect((parseError(text(["\"", "x", scalar, "\""])) == nil) == allowedAfterLetter, "U+\(value)")
-            #expect((parseError(text(["\"", scalar, "\""])) == nil) == allowedFirst, "U+\(value)")
+            guard !Self.copiesAfterLetters(part) else { continue }
+            // One of them does not copy, or they do not together. Each is tried by itself, to name the one.
+            let faulty = part.filter { !Self.copiesAfterLetters([$0]) }.map { "U+" + Self.hex($0) }
+            Issue.record("after a letter, from U+\(Self.hex(part[start])): \(faulty)")
         }
-        #expect(checked == 0x110000 - 0x800)
+    }
+
+    private static func hex(_ scalar: Unicode.Scalar) -> String {
+        String(scalar.value, radix: 16, uppercase: true)
+    }
+
+    private static func mayBeRaw(_ scalar: Unicode.Scalar, first: Bool) -> Bool {
+        guard !FilterScalars.isHidden(scalar), scalar != "\"", scalar != "\\" else { return false }
+        return !first || !FilterScalars.isCombiningMark(scalar)
+    }
+
+    /// The scalar as a copy must write it: as itself when it may stand raw, else as its escape.
+    private static func written(_ scalar: Unicode.Scalar, raw: Bool) -> String {
+        guard !raw else { return String(scalar) }
+        return scalar == "\"" || scalar == "\\" ? "\\" + String(scalar) : "\\u{" + hex(scalar) + "}"
+    }
+
+    /// Whether text in quotes is refused when it is this start and then this scalar, raw.
+    private static func isRefused(_ start: String, _ scalar: Unicode.Scalar) -> Bool {
+        parseError("\"" + start + String(scalar) + "\"") != nil
+    }
+
+    /// Checks one scalar copied alone, and that it is refused raw, alone or after a letter, where it may not be raw.
+    private static func expectAlone(_ scalar: Unicode.Scalar) {
+        let raw = mayBeRaw(scalar, first: true)
+        let quoted = "\"" + written(scalar, raw: raw) + "\""
+        // Compared by their bytes: two `String`s are equal when they are canonically equivalent.
+        let copied = try? FilterCopy.text(.actor, [scalar], isCut: false)
+        if copied?.utf8.elementsEqual(("actor:" + quoted).utf8) != true {
+            Issue.record("U+\(hex(scalar)) alone is not copied as it must be")
+        }
+        if (try? parsed(quoted))?.root != .term(.text(.exact([scalar]))) {
+            Issue.record("U+\(hex(scalar)) alone does not read back")
+        }
+        if !raw, !isRefused("", scalar) {
+            Issue.record("U+\(hex(scalar)) alone is read raw")
+        }
+        if !mayBeRaw(scalar, first: false), !isRefused("x", scalar) {
+            Issue.record("U+\(hex(scalar)) after a letter is read raw")
+        }
+    }
+
+    /// Whether one name of these scalars, each after a letter, is copied as it must be and reads back as itself.
+    private static func copiesAfterLetters(_ part: ArraySlice<Unicode.Scalar>) -> Bool {
+        let name = part.flatMap { ["x", $0] as [Unicode.Scalar] }
+        let wanted = part.map { "x" + written($0, raw: mayBeRaw($0, first: false)) }.joined()
+        guard let copied = try? FilterCopy.text(.actor, name, isCut: false),
+              copied.utf8.elementsEqual(("actor:\"" + wanted + "\"").utf8) else { return false }
+        return (try? parsed(copied))?.root == .term(.actor(.exact(name)))
     }
 
     @Test func `an empty name is refused`() {
