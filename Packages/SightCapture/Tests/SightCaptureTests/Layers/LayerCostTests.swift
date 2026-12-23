@@ -58,6 +58,16 @@ struct LayerCostTests {
             ""
         ).framed(0x0800),
         PacketCase(
+            "a request's target of 30,000 parameters with a name of one letter",
+            Packet.httpPacket(request(30000)),
+            ""
+        ).framed(0x0800),
+        PacketCase(
+            "a request's target of 500,000 parameters with a name of one letter, in a jumbo payload",
+            JumboPayloadTests.jumbo(6, Packet.tcp(request(500_000))),
+            ""
+        ).framed(0x86DD),
+        PacketCase(
             "an HTTP header of 21,000 escaped percent signs",
             Packet.httpPacket(HostileMessages.headers(1, "A: " + String(repeating: "%25", count: 21000))),
             ""
@@ -74,6 +84,11 @@ struct LayerCostTests {
         ).framed(0x0800),
     ]
 
+    /// A request whose target has this many parameters, each looked at for nothing.
+    private static func request(_ parameters: Int) -> [UInt8] {
+        Packet.http("GET \(String(repeating: "s=", count: parameters)) HTTP/1.1")
+    }
+
     @Test func `decoding an ordinary packet`() {
         for packet in Self.ordinary {
             #expect(decode(packet.packet).summary == packet.summary)
@@ -84,7 +99,8 @@ struct LayerCostTests {
 
     @Test func `decoding a hostile packet`() {
         for packet in Self.hostile {
-            Self.measure(packet, times: 2000)
+            // As many bytes for each, so that the largest does not take minutes.
+            Self.measure(packet, times: 100_000_000 / packet.packet.count)
         }
     }
 
