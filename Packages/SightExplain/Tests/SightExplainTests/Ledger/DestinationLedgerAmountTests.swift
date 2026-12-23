@@ -92,6 +92,19 @@ struct DestinationLedgerAmountTests {
         let whole = Record(app, service)
         #expect(try Ledgers.only(Ledgers.day(of: [short, whole])).bytes == item.beside)
         #expect(try Ledgers.only(Ledgers.day(of: [whole, short])).bytes == item.beside)
+        // The Agents list says the same of the same connections.
+        #expect(try Self.sentInAgentsList([short]) == item.alone.sent)
+        #expect(try Self.sentInAgentsList([short, whole]) == item.beside.sent)
+    }
+
+    /// What the Agents list says one actor sent, as the ledger says it.
+    static func sentInAgentsList(_ records: [Record]) throws -> LedgerAmount {
+        let sent = try #require(ActorsToday(records.map { try $0.input }).actors.first).totals.sent
+        return switch sent.value {
+        case let .known(bytes) where sent.exact != nil: .exact(bytes)
+        case let .known(bytes): .atLeast(bytes)
+        case let .unknown(reason): .notKnown(reason)
+        }
     }
 
     @Test func `each direction has its own exactness`() throws {
@@ -165,6 +178,7 @@ struct DestinationLedgerAmountTests {
         }
         let entry = try Ledgers.only(Ledgers.day(of: open + [ended]))
         #expect(entry.bytes.sent == item.expected)
+        #expect(try Self.sentInAgentsList(open + [ended]) == item.expected)
         // Its own amount falls short, and it is still every connection there was.
         #expect(entry.connections == .exact(1))
         #expect(entry.firstSeen == Clock.start)

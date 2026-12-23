@@ -13,7 +13,6 @@ import SightPolicy
 struct LedgerConnection: Sendable {
     let id: ConnectionID
     let firstSeen: Date
-    let firstSeenIsStart: Bool
     private(set) var lastActivity: Date
     private(set) var end: ConnectionEnd?
 
@@ -33,7 +32,7 @@ struct LedgerConnection: Sendable {
     private(set) var reason: ReasonCode?
     private(set) var hold: HoldFacts.Outcome?
     private(set) var isNotKnownOutbound: Bool
-    private(set) var carried = LedgerCount()
+    private(set) var carried: LedgerCount
     private(set) var coverage: ConnectionCoverage
     private(set) var interval: Duration?
 
@@ -41,7 +40,6 @@ struct LedgerConnection: Sendable {
     init(_ record: ConnectionActivity, start: Date) {
         id = record.id
         firstSeen = record.firstSeen
-        firstSeenIsStart = record.firstSeenIsStart
         lastActivity = record.latestActivity
         end = record.end
         user = BurstKey.Subject(record.subject)
@@ -55,9 +53,9 @@ struct LedgerConnection: Sendable {
         reason = record.reason
         hold = record.hold?.outcome
         isNotKnownOutbound = !record.isKnownOutbound
+        carried = LedgerCount(record, start: start)
         coverage = record.coverage
         interval = record.interval
-        carried.note(record, start: start)
     }
 
     var isOpen: Bool {
@@ -69,7 +67,7 @@ struct LedgerConnection: Sendable {
     }
 
     /// Takes in a later record. One older than those before it says nothing new, unless it ends the connection.
-    mutating func note(_ record: ConnectionActivity, start: Date) {
+    mutating func note(_ record: ConnectionActivity) {
         guard record.latestActivity >= lastActivity || record.end != nil else { return }
         lastActivity = max(lastActivity, record.latestActivity)
         end = record.end
@@ -93,9 +91,9 @@ struct LedgerConnection: Sendable {
         reason = record.reason
         hold = record.hold?.outcome ?? hold
         isNotKnownOutbound = isNotKnownOutbound || !record.isKnownOutbound
+        carried.note(record)
         coverage = record.coverage
         interval = record.interval
-        carried.note(record, start: start)
     }
 }
 

@@ -22,17 +22,11 @@ struct ConnectionSum: Equatable {
     /// Each address with no name, once whatever the reason it has none.
     private(set) var addresses: Set<InternetAddress> = []
 
-    /// What the connections with a known count sent, and why any count is not known.
-    private(set) var sent = BurstTally.Sum()
-
-    /// How many connections have a known count.
-    private(set) var counted = 0
+    /// What they sent in the day, added up as the day's ledger adds it up.
+    private(set) var sent = LedgerAmountTally()
 
     /// The weakest coverage of that a connection happened and of whose it was.
     private(set) var existence = Coverage.exact
-
-    /// The weakest coverage of the counts that are known.
-    private(set) var bytes = Coverage.exact
 
     /// Adds a connection, as it stands.
     mutating func add(_ connection: FollowedConnection) {
@@ -48,11 +42,7 @@ struct ConnectionSum: Equatable {
         case .notKept:
             notKept += 1
         }
-        sent.count(record.bytes.map(\.sent), 1)
-        if record.bytes.isKnown {
-            counted += 1
-            bytes = bytes.weaker(record.coverage.bytes)
-        }
+        sent.count(connection.count.bytes.sent)
     }
 
     /// Adds what another set adds up to. A place in both is one.
@@ -61,10 +51,8 @@ struct ConnectionSum: Equatable {
         notKept += other.notKept
         named.merge(other.named) { $0.adding($1) }
         addresses.formUnion(other.addresses)
-        sent.add(other.sent)
-        counted += other.counted
+        sent.merge(other.sent)
         existence = existence.weaker(other.existence)
-        bytes = bytes.weaker(other.bytes)
     }
 
     /// The same connections where others may have been missed, so that each figure is the least it can be. With
@@ -114,14 +102,13 @@ extension ConnectionSum {
         )
     }
 
-    /// How many bytes they sent.
+    /// How many bytes they sent in the day.
     var bytesSent: Figure<UInt64> {
-        Figure(
-            counting: sent.saturated,
-            hasKnownPart: counted > 0,
-            missing: sent.unknown.reason,
-            weakest: existence.weaker(bytes)
-        )
+        switch sent.value(allLeast: existence != .exact) {
+        case let .exact(bytes): Figure(exactly: bytes)
+        case let .atLeast(bytes): Figure(counting: bytes, weakest: existence.weaker(.sampled))
+        case let .notKnown(reason): Figure(notKnown: reason)
+        }
     }
 }
 
@@ -162,12 +149,5 @@ private extension BurstTally.Fact {
         both.yes += other.yes
         both.unknown.add(other.unknown)
         return both
-    }
-}
-
-private extension BurstTally.Sum {
-    mutating func add(_ other: Self) {
-        total += other.total
-        unknown.add(other.unknown)
     }
 }

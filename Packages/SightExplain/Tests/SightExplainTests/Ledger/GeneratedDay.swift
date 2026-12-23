@@ -15,8 +15,8 @@ import Testing
 /// account's programs, a program found to be a browser while its connection is open, several addresses and ports for
 /// one host, and a relaunch after which the clock reads earlier. Its limits are small, so that every one is reached
 /// but the one on open connections. Half the days have no gap, half have no stretch seen only at looks, and half have
-/// only providers that miss no connection, so that some totals are exact. A session's life begins and ends at any
-/// moment of the day, whatever its connections do.
+/// only providers that miss no connection, so that some totals are exact, and on a third every start, end and count
+/// is seen. A session's life begins and ends at any moment of the day, whatever its connections do.
 struct GeneratedDay {
     let start: Double
     let limits: DestinationLedger.Limits
@@ -25,6 +25,7 @@ struct GeneratedDay {
 
     init(seed: UInt64) throws {
         var maker = try Maker(random: SplitMix(seed: seed))
+        maker.seesAll = seed.isMultiple(of: 3)
         let moments = Int.random(in: 10 ... 45, using: &maker.random)
         calls = try maker.calls(moments: moments)
         // Half the days begin with the first record, and the rest at some call's moment or between two.
@@ -57,6 +58,9 @@ extension GeneratedDay {
         let missed: Int
         /// How often of a hundred a moment gives a stretch seen only at looks, whatever its connections say.
         let looks: Int
+        /// Whether every start, end and count of a connection is seen, as on a third of the days, so that what was sent
+        /// can be exact over a whole day. It changes no draw, so the other days are what they would be without it.
+        var seesAll = false
         /// When the stretches given so far began.
         var stretches: [Double] = []
         var live: [Record] = []
@@ -167,7 +171,7 @@ extension GeneratedDay {
             )
             record.id = ConnectionID(rawValue: GeneratedStream.Maker.uuid(&random))
             record.firstSeen = chance(15) ? time - Double(Int.random(in: 1 ... 30, using: &random)) : time
-            record.firstSeenIsStart = chance(85)
+            record.firstSeenIsStart = chance(85) || seesAll
             record.interval = chance(missed) ? .seconds(Int.random(in: 1 ... 5, using: &random)) : nil
             record.bytes = Record.carrying(0, 0)
             place(&record)
@@ -264,7 +268,7 @@ extension GeneratedDay {
             var given = record
             if ends {
                 given.end = time + (chance(30) ? 0.25 : 0)
-                given.endIsExact = chance(85)
+                given.endIsExact = chance(85) || seesAll
             } else {
                 live.append(record)
             }
@@ -279,7 +283,9 @@ extension GeneratedDay {
 
         /// Now and then a record gives no count, or one read at a look or worked out from other facts.
         mutating func hideCount(_ record: inout Record) {
-            switch Int.random(in: 0 ..< 100, using: &random) {
+            let drawn = Int.random(in: 0 ..< 100, using: &random)
+            guard !seesAll else { return }
+            switch drawn {
             case 0 ..< 8:
                 record.bytes = .unknown(.notReported)
             case 8 ..< 14:
