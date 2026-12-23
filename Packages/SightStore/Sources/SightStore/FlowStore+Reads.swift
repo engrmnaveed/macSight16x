@@ -55,6 +55,24 @@ public extension FlowStore {
         try await read { try $0.sessions(during: span, limit: limit) }
     }
 
+    /// What was counted in each minute that begins in a span, by who and where. It is never stale: a connection that
+    /// changed a moment ago is counted as it stands now.
+    nonisolated func minutes(in span: Range<Date>) async throws(FlowReadError) -> FlowRollUpPage<FlowMinute> {
+        try await read { [classifier] in try $0.minutes(in: span, classifier: classifier) }
+    }
+
+    /// What was counted in each hour that begins in a span, by who and by class of destination. It is never stale.
+    nonisolated func hours(in span: Range<Date>) async throws(FlowReadError) -> FlowRollUpPage<FlowHour> {
+        try await read { [classifier] in try $0.hours(in: span, classifier: classifier) }
+    }
+
+    /// The hours that begin in a span, by their start, of which connections were counted and are no longer stored, each
+    /// with how many: they grew too old, or the size cap cut them. A reader that lists connections says so for these,
+    /// and never shows one as a quiet hour.
+    nonisolated func missingConnections(in span: Range<Date>) async throws(FlowReadError) -> [Int64: Int] {
+        try await read { try $0.missingConnections(in: span) }
+    }
+
     /// What has no end, for a start to end. A read that failed is a failed step of the pipeline's: it asks again.
     nonisolated func leftOpen() async throws(FlowSinkError) -> FlowLeftovers {
         do {

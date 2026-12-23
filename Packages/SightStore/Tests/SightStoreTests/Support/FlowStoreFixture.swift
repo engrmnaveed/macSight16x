@@ -134,8 +134,12 @@ struct FlowStoreFixture: Sendable {
 
     /// The values of some columns, a row an array, each as text: for what no read of the store returns.
     func rows(_ sql: String) async throws -> [[String]] {
-        try await flows.pool.read { connection in
-            try Row.fetchAll(connection, sql: sql).map { row in row.databaseValues.map(Self.text) }
+        try await Self.rows(sql, in: flows.database)
+    }
+
+    static func rows(_ sql: String, in database: SightDatabase) async throws -> [[String]] {
+        try await database.pool.read { connection in
+            try Row.fetchAll(connection, sql: sql).map { row in row.databaseValues.map(text) }
         }
     }
 

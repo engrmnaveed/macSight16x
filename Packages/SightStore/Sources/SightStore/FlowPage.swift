@@ -63,6 +63,13 @@ public struct FlowObservation: Sendable, Hashable {
     /// How many stored runs and gaps were read though they hold a code this version does not know, as when a later
     /// version wrote them. Each is in `runs` or `gaps`, with no more said of it than is known.
     public let unrecognized: Int
+
+    /// Whether everything seen before a time of the span is stored: each run that was looking then has ended, or was
+    /// read up to that time. Until then a minute may still count too few. Only a resync adds to an earlier minute, and
+    /// only inside its own gap.
+    public func isComplete(until time: Date) -> Bool {
+        unreadable == 0 && runs.allSatisfy { $0.progress.ended != nil || $0.progress.readThrough >= time }
+    }
 }
 
 /// Stored sessions, the latest first.
