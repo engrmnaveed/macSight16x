@@ -52,7 +52,12 @@ struct PossibleAgentRuleTests {
         Row(name: "another person's login", expected: .notProposed(.anotherPersons)) {
             $0.isAnotherPersons = .known(true)
         },
-        Row(name: "a browser", expected: .notProposed(.browser)) { $0.browser = .known(.inTheRegistry) },
+        Row(name: "a browser the registry lists", expected: .notProposed(.browser)) {
+            $0.browser = .known(.inTheRegistry)
+        },
+        Row(name: "an app registered to open web links", expected: .notProposed(.browser)) {
+            $0.browser = .known(.opensWebLinks)
+        },
         Row(name: "part of macOS", expected: .notProposed(.partOfMacOS)) {
             $0.candidate.signing = EngineProgram.shell.signing
         },
@@ -114,15 +119,22 @@ struct PossibleAgentRuleTests {
         }
     }
 
-    @Test func `an app that only registered itself to open web links is judged like any program`() {
+    /// A chat page open in a browser and one helper script: what would make any other app a possible agent.
+    @Test(arguments: BrowserStanding.allCases)
+    func `an app on the list of browsers is never proposed, whatever put it there, and any other app is`(
+        _ standing: BrowserStanding
+    ) {
         var activity = Fixture.activity(.chat, below: [Fixture.process(201, .shell)])
-        activity.browser = .known(.opensWebLinks)
+        activity.browser = .known(standing)
         let app = AttributedActor.app(bundlePath: ObservedString("/Applications/Example Chat.app"))
-        #expect(Fixture.proposal(activity)?.program == app)
-        activity.below = []
-        #expect(PossibleAgentRule.finding(for: activity) == .notProposed(.tooFewToolsSeen))
-        activity.contacts = .known([])
-        #expect(PossibleAgentRule.finding(for: activity) == .notProposed(.noProviderSeen))
+        guard standing != .notABrowser else {
+            #expect(Fixture.proposal(activity)?.program == app)
+            return
+        }
+        #expect(PossibleAgentRule.finding(for: activity) == .notProposed(.browser))
+        // What it reached is never needed, so nobody has to gather it.
+        activity.contacts = .unknown(.notReported)
+        #expect(PossibleAgentRule.finding(for: activity) == .notProposed(.browser))
     }
 
     // MARK: Facts not known

@@ -37,15 +37,15 @@ public struct ProgramActivity: Sendable, Equatable {
     /// Whether it runs in another person's login. Root and the system's service accounts are not another person.
     public var isAnotherPersons: Observed<Bool>
 
-    /// Whether it is a browser, and what says so. The contacts of one the registry lists need not be gathered: the rule
-    /// never reads them. Those of an app only registered to open web links are needed.
+    /// Whether it is a browser, and what says so. A browser of either kind is never proposed, so its contacts are never
+    /// gathered: where a browser connected is shown in Network and the inspector only (`../decisions.md` #98).
     public var browser: Observed<BrowserStanding>
 
     /// Whether the registry has an entry for it, of any kind; unknown while no registry file is in use.
     public var isInRegistry: Observed<Bool>
 
-    /// The connections the candidate and the processes below it made to model providers; unknown while names are not
-    /// covered, or the knowledge base or its check against the public suffix list cannot be used.
+    /// The connections the candidate and the processes below it made to model providers, a browser's left out; unknown
+    /// while names are not covered, or the knowledge base or its check against the public suffix list cannot be used.
     public var contacts: Observed<[ModelProviderContact]>
 
     /// Makes an activity. Every fact is asked for.

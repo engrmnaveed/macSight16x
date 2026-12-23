@@ -42,7 +42,7 @@ enum PossibleAgentReference {
         }
         let reasons: [(Bool, PossibleAgentFinding.NotProposed)] = [
             (activity.isAnotherPersons == .known(true), .anotherPersons),
-            (activity.browser == .known(.inTheRegistry), .browser),
+            (activity.browser == .known(.inTheRegistry) || activity.browser == .known(.opensWebLinks), .browser),
             (signing?.isPlatformBinary == true && signing?.validity == .anchoredToApple, .partOfMacOS),
             (answer?.attribution.session != nil, .inASession),
             (activity.isInRegistry == .known(true), .inTheRegistry),
