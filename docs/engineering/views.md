@@ -1534,6 +1534,25 @@ Everything C1 says, made once for the view to draw as it is (`HoldText`). No vie
   | `HoldNoticeKey.changeRefused` | Sight couldn't make that change, so it's still held. You can allow it once or keep it stopped. | proposal |
   | `HoldNoticeKey.changeRefusedNothingWaits` | Sight couldn't make that change, so it's still held. You can keep it stopped. | proposal |
 
+### 12.12 The hold prompt's panel: which clicks count (M3-10)
+
+What the panel shows, which clicks on it are an answer, and where it stands, in `SightPresentation`, with no window and no clock. The panel itself comes with the ticket's last pull request; it reports what happens to it and draws what these say.
+
+- **`HoldPanel`** is a value. It follows the queue (`follow`) and gives what the window is to do: come, draw again, or go. It shows the prompt of the hold being asked about, and nothing of another destination that waits behind it.
+- **A click counts once what is under the pointer has stood still for a second.** The second starts again when the hold is first drawn, when the panel moves, when the prompt comes back in sight, and when the step for the scope opens or closes, so a double click answers nothing. Until then the controls look the same and do nothing.
+- **An answer that allows waits again when the hold grows:** a flow joins, another hold comes to share the prompt, or an answer comes or goes from beside it. It is never taken while the prompt cannot be seen. **Keep stopped does not wait again**, so a program that keeps adding connections can delay being allowed, and never being stopped.
+- **An answer is for what was drawn.** Each control names the hold it was drawn for, and a click for one that has gone answers nothing. The answer carries the prompt as it was drawn (`PromptAnswer`), so an Allow once passes those flows and no others (policy-engine §6).
+- **One answer is out at a time**, whichever hold it was for. From the deadline on, the answers take no click; whoever decides ends the hold, and the panel stands until that word comes. Pause waits its second and then always works.
+- **The step for the scope** takes the place of the answers, and only its own "Add to scope" answers from it. The next hold never begins in it.
+- **What is said after an answer** (`HoldNotice`).
+  - An answer that was taken closes the panel, or brings the next hold, with nothing said.
+  - One that came after the hold had ended by itself is told so for four seconds, only where that is not what the person asked for: Keep stopped on a hold that stopped, and Allow once on one that went through, say nothing. It is said only once the reply to the answer is in: at 0:00 the app's own look at its queue can end a hold whose answer was taken just before, and until the reply comes the hold stands as it was drawn. The next hold takes the place of either at once, since its own countdown is running.
+  - One that could not be carried out leaves the hold as it was, with the line that says so, and the person can answer again.
+- **`HoldAnswering`** carries an answer out in the order of policy-engine §6. Compiling, storing, sending and answering are the caller's, so demo mode uses the same path as the live product. If taking a change back fails on the way, it says that what is in force must be stored and sent again (`mustSendAgain`).
+- **`HoldPlacement`** stands the panel under the item, as Glance stands (§6.4). When the item cannot be seen it is at the top right of the display the person works on. The top edge is the fixed one, so a panel that grows moves none of its answers.
+- **What it does not stop.** Another program that is allowed to control this Mac may still click for the person. Whether such a click can be told from a hand's is a **Verify** on the test Mac ([security-privacy.md](security-privacy.md) §2), and nothing here claims to.
+- **Tests.** `HoldPanelTests` each rule about a click, at the last microsecond before it counts and the first at which it does; `HoldPanelAnswerTests` what follows an answer, taken, late and refused; `HoldPanelStreamTests` 300 seeded runs, where a second record of what was on screen judges every click both ways; `HoldAnsweringTests` the order, and a failure at each step, after which the policy and the hold are as they were; `HoldPlacementTests` the displays of Glance's tests.
+
 ## 13. Activity (M2-11)
 
 The activity timeline: B3 at 1×, B4 at 4× and the B5 table at 16×, with the depth keys and the chips. It is built in ten pieces (P1 to P10), each of which adds here what it built, the sizes that are not tokens, where it departs from the frames, the words it proposes and what is still to verify. P1 builds the timeline's inputs and has no view.

@@ -151,8 +151,9 @@ enum ImportRules {
         // already. DemoCheck still scans the demo's own sources; it does not scan SightExplain's.
         "SightDemo": modelModules.union(["SightCore", "SightExplain"]),
         // What the app shows, worked out from the vitals: the menu bar meter's quantizer and presenter. Only the app
-        // imports it, and it imports no interface framework: SightUI's model types, not its views.
-        "SightPresentation": ["SightCore", "SightVitals", "SightExplain", "SightUI"],
+        // imports it, and it imports no interface framework: SightUI's model types, not its views. SightPolicy, for the
+        // holds the prompt shows and what an answer to one changes (a lead's ruling on M3-10).
+        "SightPresentation": ["SightCore", "SightVitals", "SightExplain", "SightUI", "SightPolicy"],
         // The sampling provider (M2-00): only the app imports it. It is not a model package, so neither the store,
         // the sentences nor demo mode may import it, and the network filter never links it. Its pure target may not
         // import its live target; the live readers may import the pure target (architecture §16.9).
@@ -163,10 +164,9 @@ enum ImportRules {
     /// Sight modules a test target may import beyond its own module's rule. SightPresentation's tests check the meter
     /// against demo mode's sample hour; the library itself never links demo mode (a lead's ruling on M1-10). They make
     /// the activity feed's sentence context from the public suffix list and the agent registry, which the library is
-    /// passed by the app and never imports (the lead's ruling on M2-11's review), and the connections behind the
-    /// inspector's samples with the policy's verdicts (the lead's ruling on M2-13's review).
+    /// passed by the app and never imports (the lead's ruling on M2-11's review).
     static let testImports: [String: Set<String>] = [
-        "SightPresentation": ["SightDemo", "SightNet", "SightActorsCore", "SightPolicy"],
+        "SightPresentation": ["SightDemo", "SightNet", "SightActorsCore"],
     ]
 
     /// Interface frameworks. A module may import one only if `uiImports` lists it for that module.
