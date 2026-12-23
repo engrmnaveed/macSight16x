@@ -53,6 +53,15 @@ struct SessionRootSignatureTests {
         #expect(fixture.run.program(fixture.tool) == .some(Self.signed))
     }
 
+    @Test func `reading it leaves everything else of the session as it was, its latest activity too`() throws {
+        var fixture = Unread()
+        var expected = try #require(fixture.run.engine.sessions[fixture.root])
+        fixture.run.exec(fixture.agent, [.pathAgent])
+
+        expected.rootProgram = Self.signed
+        #expect(fixture.run.engine.sessions[fixture.root] == expected)
+    }
+
     @Test func `the answers have it after the session was dropped too`() {
         var limits = SessionEngineLimits()
         limits.endedSessionLimit = 0
@@ -199,7 +208,7 @@ struct SessionRootSignatureTests {
             return session.rootProgram
         }
         #expect(SessionStreamAudit.rules(in: given).isEmpty)
-        #expect(Set(programs) == [Self.signed])
+        #expect(programs == [Self.signed])
     }
 
     @Test func `a path that was not reported at the start is not added later`() {
