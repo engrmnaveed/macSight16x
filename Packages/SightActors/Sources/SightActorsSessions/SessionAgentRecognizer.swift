@@ -2,37 +2,48 @@
 
 import SightActorsCore
 
-/// A recognizer the session engine can use: which agent a process runs, which registry file says so, and what that
-/// file says about each agent that starts sessions.
+/// A recognizer the session engine can use: which agent a process runs, which registry file says so, and what is known
+/// of each agent that starts sessions.
 ///
 /// It claims only what a record carries, as the registry's matcher does: a signature rule only for a signature
 /// anchored to Apple, with a team, that is not ad hoc, and a path rule only for a known path. The resolver checks that
 /// itself before a process can start a session; the engine also asks the recognizer which members of a session run
 /// its agent, to know whether they hold it open, and does not check that answer again.
 ///
-/// Two recognizers with the same `identity` must give the same answers: the engine tells its memory of a change, and
-/// resolves running processes again, only when the identity changes.
+/// Two recognizers with the same `fullIdentity` must give the same answers: the engine tells its memory of a change,
+/// and resolves running processes again, only when that changes.
 public protocol SessionAgentRecognizer: SessionRootRecognizer {
-    /// Which registry file it reads.
+    /// Which registry file it reads. Two that read one file may still differ by what the person said: to tell whether
+    /// a recognizer changed, compare `fullIdentity`.
     var identity: RegistryIdentity { get }
 
-    /// What the registry says about an agent that starts sessions, or `nil` if it says nothing.
+    /// Everything its answers rest on. One that reads more than a registry file says so here; the default is the file.
+    var fullIdentity: RecognizerIdentity { get }
+
+    /// What is known of an agent that starts sessions, or `nil` if nothing is.
     func facts(of agent: AgentKey) -> SessionAgentFacts?
 }
 
-/// What the registry says about the agent a session is of, as it said when the session was recognized.
+public extension SessionAgentRecognizer {
+    /// The registry file alone.
+    var fullIdentity: RecognizerIdentity {
+        RecognizerIdentity(registry: identity)
+    }
+}
+
+/// What was known of the agent a session is of when the session was recognized: from the registry, or from the person.
 public struct SessionAgentFacts: Sendable, Hashable {
     /// Whether its sessions are an agent's or a bot's.
     public let kind: SessionKind
 
-    /// Where it is used.
-    public let surface: RegistryEntry.Surface
+    /// Where it is used, or `nil` if nothing says: the person told Sight about it, and the registry does not list it.
+    public let surface: RegistryEntry.Surface?
 
-    /// The scope preset it starts with.
-    public let defaultScope: RegistryEntry.ScopePreset
+    /// The scope preset it starts with, or `nil` for one with none: again, an agent the registry does not list.
+    public let defaultScope: RegistryEntry.ScopePreset?
 
     /// Makes the facts of an agent.
-    public init(kind: SessionKind, surface: RegistryEntry.Surface, defaultScope: RegistryEntry.ScopePreset) {
+    public init(kind: SessionKind, surface: RegistryEntry.Surface?, defaultScope: RegistryEntry.ScopePreset?) {
         self.kind = kind
         self.surface = surface
         self.defaultScope = defaultScope

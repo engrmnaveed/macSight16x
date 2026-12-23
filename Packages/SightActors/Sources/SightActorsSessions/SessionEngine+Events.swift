@@ -51,14 +51,16 @@ public extension SessionEngine {
         resolveMoment()
     }
 
-    /// Changes the recognizer. When it reads another registry file, the memory keeps what it holds and is told of the
-    /// change at once, so every chain it holds, and every chain built after that, says it may be incomplete; and every
+    /// Changes the recognizer. When it reads another registry file, or the person's answers change what it recognizes
+    /// (`RecognizerIdentity`; both are a change of file here), the memory keeps what it holds and is told of the change
+    /// at once, so every chain it holds, and every chain built after that, says it may be incomplete; and every
     /// running process with no news is noted to be resolved again with the moment under way. One that has exited is
     /// not: the answer kept for it says at once that it may have missed a session, and one of no session stops saying
     /// so when the moment under way is resolved, if the file shows that it missed none. A process remembered in a
     /// session keeps it, unless the new file recognizes it as another agent (a session of its own inside the one it
     /// was in) or as the agent of a session that ended (the same). A session whose agent the new file does not
-    /// recognize goes on while its root runs, as the end rule says, with its processes.
+    /// recognize goes on while its root runs, as the end rule says, with its processes: so does one whose answer the
+    /// person took back.
     ///
     /// It settles nothing and closes no moment, so it may be called at any time, in the middle of a moment too: what it
     /// restates is resolved with the moment's own news when the moment ends. Called once the moment under way was
@@ -69,7 +71,7 @@ public extension SessionEngine {
     /// stream that has gone quiet, the owner must call `settle()` after it for the change to apply: that resolves it at
     /// once, as of the latest moment.
     mutating func replaceRecognizer(_ recognizer: Recognizer) {
-        let changed = recognizer.identity != resolver.recognizer.identity
+        let changed = recognizer.fullIdentity != resolver.recognizer.fullIdentity
         resolver = LineageResolver(recognizer: recognizer)
         if changed {
             memory.noteRegistryChange()

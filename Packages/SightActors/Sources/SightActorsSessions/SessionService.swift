@@ -143,8 +143,8 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
         resume(counters.releaseAll())
     }
 
-    /// Changes the recognizer, as when the registry file is refreshed. It applies once the moment under way is settled:
-    /// at once if the stream stays quiet.
+    /// Changes the recognizer, as when the registry file is refreshed, or the person says what a program is or takes
+    /// that back. It applies once the moment under way is settled: at once if the stream stays quiet.
     public func replaceRecognizer(_ recognizer: Recognizer) async {
         seam.replaceRecognizer(recognizer)
         afterChange()

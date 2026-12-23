@@ -105,7 +105,7 @@ extension SessionSeam {
 
     /// Changes the recognizer. What it changes is published at once, unless a run is under way.
     mutating func replaceRecognizer(_ recognizer: Recognizer) {
-        let changed = recognizer.identity != engine.recognizer.identity
+        let changed = recognizer.fullIdentity != engine.recognizer.fullIdentity
         engine.replaceRecognizer(recognizer)
         if changed {
             focus.noteEveryProcessRestated()
