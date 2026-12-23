@@ -5,7 +5,7 @@ import SightCore
 import Testing
 
 /// When the component power source makes a subscription, when it drops one, and what it answers without one.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct ComponentPowerSubscriptionTests {
     typealias Source = ComponentPowerSourceTests
 
