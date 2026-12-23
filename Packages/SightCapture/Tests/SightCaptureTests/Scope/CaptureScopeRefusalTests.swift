@@ -29,7 +29,7 @@ struct CaptureScopeRefusalTests {
 
     /// Each with the part of the text it marks.
     static let refused: [Row] = [
-        // Nobody named: it would record everyone, browsers and other accounts included.
+        // Nobody named: it would record everyone, browsers and other people's programs included.
         Row("host:github.com", .nobodyNamed, "host:github.com"),
         Row("address:203.0.113.7 port:443", .nobodyNamed, "address:203.0.113.7 port:443"),
         Row("not (host:a.example or dir:in)", .nobodyNamed, "host:a.example or dir:in"),
@@ -81,13 +81,13 @@ struct CaptureScopeRefusalTests {
         Row("actor:example-browser host:a.example", .browser, "actor:example-browser"),
         Row("actor:example-app", .notAnAgent, "actor:example-app"),
         Row("actor:unsettled", .notKnown, "actor:unsettled"),
-        // A session is one that is running, the account's own, and recognized for sure.
+        // A session is one that is running, not another person's, and recognized for sure.
         Row("session:nowhere", .unknownSession, "session:nowhere"),
         Row("session:\"ACME-API\"", .unknownSession, "session:\"ACME-API\""),
         Row("session:long", .unknownSession, "session:long"),
         Row("dir:out session:theirs", .anotherAccount, "session:theirs"),
         Row("session:site", .anotherAccount, "session:site"),
-        Row("session:whose", .notKnown, "session:whose"),
+        Row("session:their-path", .anotherAccount, "session:their-path"),
         Row("session:by-path port:1", .notVerified, "session:by-path"),
         // Nobody is both.
         Row("actor:codex actor:claude-code", .nobodyInCommon, "actor:codex actor:claude-code"),
@@ -140,7 +140,7 @@ struct CaptureScopeRefusalTests {
     }
 
     @Test func `with no actors and no sessions nobody can be named`() throws {
-        let none = CaptureCandidates(account: SampleCandidates.account, actors: [], sessions: [])
+        let none = CaptureCandidates(actors: [], sessions: [])
         #expect(try refusal("actor:claude-code", among: none)?.reason == .unknownActor(suggestion: nil))
         #expect(try refusal("session:acme-api", among: none)?.reason == .unknownSession)
     }
@@ -149,7 +149,7 @@ struct CaptureScopeRefusalTests {
     @Test func `an actor listed twice is refused if either is`() throws {
         let byPath = SampleCandidates.actor("claude-code", "Claude Code", signed: false)
         for actors in [[SampleCandidates.claude, byPath], [byPath, SampleCandidates.claude]] {
-            let twice = CaptureCandidates(account: SampleCandidates.account, actors: actors, sessions: [])
+            let twice = CaptureCandidates(actors: actors, sessions: [])
             #expect(try refusal("actor:claude-code", among: twice)?.reason == .notVerified)
             #expect(try refusal("actor:\"Claude Code\"", among: twice)?.reason == .unknownActor(suggestion: nil))
         }

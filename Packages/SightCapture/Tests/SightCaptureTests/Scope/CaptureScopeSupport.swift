@@ -16,11 +16,26 @@ func sessionID(_ number: UInt8) -> SessionID {
     SessionID(rawValue: UUID(uuid: (number, 0, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, 0)))
 }
 
-/// Who may be recorded, made up for tests: an account, its actors and its sessions.
-enum SampleCandidates {
-    static let account: UInt32 = 501
-    static let otherAccount: UInt32 = 502
+/// Whom a program runs as, and what a caller says of it.
+enum SampleLogin: CaseIterable {
+    /// The person who records.
+    case own
+    /// Root, or an account of the system's: no person's login.
+    case root
+    case anotherPerson
+    case notKnown
 
+    var isAnotherPersons: Observed<Bool> {
+        switch self {
+        case .own, .root: .known(false)
+        case .anotherPerson: .known(true)
+        case .notKnown: .unknown(.notReported)
+        }
+    }
+}
+
+/// Who may be recorded, made up for tests: actors and sessions.
+enum SampleCandidates {
     static func actor(
         _ id: String,
         _ name: String,
@@ -40,9 +55,11 @@ enum SampleCandidates {
         _ number: UInt8,
         _ actor: CaptureCandidates.Actor,
         _ project: Observed<ObservedString?>,
-        account: Observed<UInt32> = .known(account)
+        _ login: SampleLogin = .own
     ) -> CaptureCandidates.Session {
-        CaptureCandidates.Session(id: sessionID(number), actor: actor, project: project, account: account)
+        CaptureCandidates.Session(
+            id: sessionID(number), actor: actor, project: project, isAnotherPersons: login.isAnotherPersons
+        )
     }
 
     static func project(_ name: String) -> Observed<ObservedString?> {
@@ -50,7 +67,6 @@ enum SampleCandidates {
     }
 
     static let all = CaptureCandidates(
-        account: account,
         actors: [
             claude, codex, bot,
             actor("by-path", "By Path", signed: false),
@@ -65,14 +81,16 @@ enum SampleCandidates {
             session(2, codex, project("acme-api")),
             session(3, claude, project("site")),
             session(4, claude, project("Site")),
-            session(5, claude, project("theirs"), account: .known(otherAccount)),
-            session(6, claude, project("whose"), account: .unknown(.notReported)),
+            session(5, claude, project("theirs"), .anotherPerson),
+            session(6, claude, project("whose"), .notKnown),
             session(7, actor("by-path", "By Path", signed: false), project("by-path")),
             session(8, claude, .known(nil)),
             session(9, claude, .unknown(.notReported)),
             session(10, claude, .known(cut("long"))),
-            // The same project as one of the account's own sessions, under another agent and another account.
-            session(11, codex, project("site"), account: .known(otherAccount)),
+            // The same project as one of the person's own sessions, under another agent and another person's login.
+            session(11, codex, project("site"), .anotherPerson),
+            session(12, codex, project("as-root"), .root),
+            session(13, actor("by-path", "By Path", signed: false), project("their-path"), .anotherPerson),
         ]
     )
 }

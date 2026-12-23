@@ -253,9 +253,9 @@ On this system, `inet_pton` is laxer than this reader in three ways, each refuse
 | `FilterConnectionTests` | What a filter reads of a provider's record: a far end the row shows in part or not at all, a name from each source, a direction by each coverage, port 0 over each transport, each protocol over each transport, IPv4-mapped addresses, durations and byte counts for connections open, lost, ended and first seen part-way, times that cannot be, a sum too large to hold; every relation against amounts with one bound, two and none |
 | `FilterSoundnessTests` | Seeds 0 to 59,999: a filter over a record known in full answers as a plain reading of it does; with facts then hidden, names cut, amounts bounded and ends left either way round, it gives the same answer or "not known", never the other one |
 | `FilterAdapterTests` | The same through the adapter, seeds 0 to 59,999: a true connection, what a provider that is told or one that looks saw of it (the start or the end missed, a wrong direction inferred, bytes counted in part), and what the row shows. Seeds 0 to 29,999: two records of a browser that differ only in where it went give every filter the same count |
-| `CaptureScopeTests` | The filters that give a scope, with whom it names, what narrows it and the text it prints, which gives the same scope again; a program that shows an agent's identifier as its name; what an identifier may be; one connection, of each kind and account |
+| `CaptureScopeTests` | The filters that give a scope, with whom it names, what narrows it and the text it prints, which gives the same scope again; a program that shows an agent's identifier as its name; what an identifier may be; one connection of each kind, run as the person, as root, under another person's login and not known |
 | `CaptureScopeRefusalTests` | Every reason with the text it marks, that the first from the left is given, every word of `protocol:`, and the wider scopes that are offered and those that are not; where a filter's terms stand in a text of it |
-| `CaptureScopeSoundnessTests` | Seeds 0 to 19,999: a scope takes in only connections its filter picks and that may be recorded, and leaves out none of them but those picked by a shown name alone; an offered scope takes in at least those; each prints as text that gives it again. Seeds 0 to 2,999 of hostile project names: a copied name picks its own session and no other |
+| `CaptureScopeSoundnessTests` | Seeds 0 to 19,999: a scope takes in only connections its filter picks and that may be recorded, and leaves out none of them but those picked by a shown name alone, a program in a session being the session's whatever user it runs as; an offered scope takes in at least those; each prints as text that gives it again. Seeds 0 to 2,999 of hostile project names: a copied name picks its own session and no other |
 | `AddressPrefixTests`, `AddressPrefixRandomTests` | 34 accepted and 71 refused texts; seeds 0 to 19,999 of random and mutated address text, each read back from its printed form, held to no bit set past its length, and compared with `inet_pton` where that reader is not laxer; 20,000 random IPv6 addresses printed and read back |
 
 Suites that loop over seeds or scalars have a time limit; no test bounds wall-clock time.
@@ -370,11 +370,12 @@ Measured on 23 December 2026 with `FilterCostTests`, a release build on an Apple
 
 | Part | What it holds |
 |---|---|
-| `account` | the numeric account of the person who records. A program of any other account, root's included, is never in the scope |
 | `subjects` | whose connections: actors by registry identifier, sessions by `SessionID`, or one connection by `ConnectionID`. Never empty |
 | `narrowing` | a filter over what a connection's record has when it starts: `host:`, `address:`, `port:`, `dir:`, and `protocol:` with `tcp`, `udp`, `ipv4` or `ipv6`. Empty for all of them |
 
-A connection is in the scope only when its account and its subject are known and fit, and the narrowing filter answers yes (§11.1). An answer of "not known" leaves it out: while a connection's host is not known, `host:a.example` leaves it out, and so does `not host:a.example`.
+A connection is in the scope only when a subject is known to name it and the narrowing filter answers yes (§11.1), and never when it is known to be another person's. An answer of "not known" leaves it out: while a connection's host is not known, `host:a.example` leaves it out, and so does `not host:a.example`. The same goes for `dir:` and a direction the provider only infers (§11.2).
+
+**Another person's** means known to run under another person's login on this Mac. Root and the system's own accounts are no person's login. A program inside an agent's session is that agent's, whatever user it runs as, so what an agent starts with `sudo` is in the agent's scope and is recorded. The caller gives this fact with each session and connection (`isAnotherPersons`), and the scope does not work it out. When it is not known, the session or the connection counts as the person's own.
 
 **An actor is its registry identifier alone**, resolved from a verified signature. The connections list matches `actor:` against the name a row shows too (§11.2), and a program chooses that name. A scope does not: a program that calls itself `claude-code` is in the list that `actor:claude-code` picks, and never in the scope it gives. An actor or a session that Sight recognizes only by where a file is, the registry's weaker rule ([actors-and-agents.md](actors-and-agents.md) §3), is refused.
 
@@ -389,18 +390,19 @@ A connection is in the scope only when its account and its subject are known and
 - **who**: a tree of `actor:` and `session:` joined by `and` and `or`. `actor:claude-code session:acme-api` is that agent's sessions of that project.
 - **where**: a tree of the narrowing keys, `not` included.
 
-`CaptureCandidates` is what the caller knows at that moment: the account, the registry's actors, and the running sessions of every account. A session of another account is refused by name; leaving it out would hide that the filter picks it.
+`CaptureCandidates` is what the caller knows at that moment: the registry's actors, and the running sessions of every person. A session of another person's is refused by name; leaving it out would hide that the filter picks it.
 
-`CaptureScope(connection, for: account)` makes the scope of one connection. It asks whose account it is and whether an agent or a bot made it, not how Sight recognized that agent: the person picked this connection itself, and nothing else can come in under its name.
+`CaptureScope(connection)` makes the scope of one connection. It asks whether it is another person's and whether an agent or a bot made it, not how Sight recognized that agent: the person picked this connection itself, and nothing else can come in under its name.
 
 ### 12.3 What is refused
 
 The first reason met from the left is given (`CaptureScopeRefusal`), with the terms it is about. Three are asked only once every term has been read: whether anybody is named, whether anybody is all that is asked for, and whether the sessions that are left may be recorded. `Filter.range(ofTerms:in:)` finds them in the text the person typed or in the printed one.
 
-- **No who.** A destination for everyone would record browsers, and other accounts. For the same reason a scope is never "everyone except", and never "this agent, or that host".
+- **No who.** A destination for everyone would record browsers, and other people's programs. For the same reason a scope is never "everyone except", and never "this agent, or that host".
 - **Browsers**, always. A scope never says where a person browses. A browser that an agent runs in its own session is that agent's activity (`../decisions.md` #98).
 - **Apps**, and any program that is no agent's or bot's, until the owner decides whether a recording may be for an app a person uses (backlog, M4-08; hard rule 11).
-- **Another account's** session or connection, and one whose account is not known.
+- **Another person's** session or connection, when it is known to be one (§12.1). The reason is named `anotherAccount`.
+- **What made it is not known**: a connection or an actor not known to be an agent's or a bot's.
 - **What is known only later**: `sent:`, `received:`, `bytes:`, `duration:`, `verdict:`, `rule:`, `tls:`, `has:` and the other words of `protocol:`. Recording first and filtering afterwards would write packets outside the scope.
 - **What does not hold still**: `process:`, a name its program chose; `pid:`, a number that passes to another program; plain text; a `*` in an actor or a session.
 
@@ -441,14 +443,14 @@ An actor is suggested only when one entry alone has the name that was written, w
 A scope is a value. Nothing of it is put into a command, a capture expression, a path or a pattern by joining text (hard rule 4), and this piece translates it into none. If the capture engine (M4-08) wants the kernel to drop packets early, that is work of its own, and needs:
 
 - instructions built from the values: an address as its bytes and length, a port as a number, a protocol as one of four cases. Never from `CaptureScope.text`;
-- a rule for what the kernel cannot know. Who made a packet, which account, and a host's name are not in it. So an expression can only be a first sieve, and must let through at least everything in the scope: a part with `host:`, under `not` too, counts as passed;
+- a rule for what the kernel cannot know. Who made a packet, under whose login, and a host's name are not in it. So an expression can only be a first sieve, and must let through at least everything in the scope: a part with `host:`, under `not` too, counts as passed;
 - the whole scope asked behind the sieve, before a packet is written, with "not known" leaving it out.
 
 ## 13. Left for the next pieces
 
 - **P4, packets.** The packet adapter, after M4-02 (a): a type that meets `FilterFacts` from a decoded packet. Its host is the name of the connection the recording joined it to, else one the packet itself carries, else not known. A protocol is known not to be there only when the packet was decoded to its end.
-- **M4-05.** The caller of `FilterConnection`: it gives the words other packages work out, and only what the row may show: `notKept` for a browser's destination outside an agent's session, and no name for another account's (§11.2). It gives the provider's coverage, the name of a program's file and not the system's short name (§11.3), and the latest look as `asOf` (§11.4). The count's words, and a way to show the records this filter could not check, from the count's third part (§11.5). The count is made a page at a time (§11.6). Completion from `FilterKey` (its subjects and relations), the bar's marks from `FilterError.range(in:)`, the chips as filters (`verdict:new`; `verdict:held or verdict:stopped`), and "Copy as filter" for addresses, ports and rows. **Done when** the bar draws each term in its own left-to-right isolate, by text attributes and never by characters put into the string, checked on `actor:"\u{5D0}" "\u{5D1}"` and `not \u{5D0} \u{5D1}` (§14). For Record: the candidates of §12.2 from the registry, the session engine and the list of browsers; the refusals, their marks and the offer; and a line that says a recording takes in only programs of the person's own account.
-- **M4-08, the capture engine.** It asks the scope about each connection (§12.1): the account and the signature rule that recognized the actor, from the attribution and never from a name; the sessions' processes as they start; and `narrowing` through `FilterEvaluator`, where only yes is recorded. It never makes a scope from anything but the two initializers.
+- **M4-05.** The caller of `FilterConnection`: it gives the words other packages work out, and only what the row may show: `notKept` for a browser's destination outside an agent's session, and no name for another account's (§11.2). It gives the provider's coverage, the name of a program's file and not the system's short name (§11.3), and the latest look as `asOf` (§11.4). The count's words, and a way to show the records this filter could not check, from the count's third part (§11.5). The count is made a page at a time (§11.6). Completion from `FilterKey` (its subjects and relations), the bar's marks from `FilterError.range(in:)`, the chips as filters (`verdict:new`; `verdict:held or verdict:stopped`), and "Copy as filter" for addresses, ports and rows. **Done when** the bar draws each term in its own left-to-right isolate, by text attributes and never by characters put into the string, checked on `actor:"\u{5D0}" "\u{5D1}"` and `not \u{5D0} \u{5D1}` (§14). For Record: the candidates of §12.2 from the registry, the session engine and the list of browsers; the refusals, their marks and the offer; completion that writes an actor's identifier, not its name; and a line that says other people's programs are never in a recording.
+- **M4-08, the capture engine.** It asks the scope about each connection (§12.1): whether it is another person's, by the one definition the product has for that; the signature rule that recognized the actor, from the attribution and never from a name; the sessions' processes as they start, whatever user they run as; and `narrowing` through `FilterEvaluator`, where only yes is recorded. It never makes a scope from anything but the two initializers.
 - **Perhaps later: a key for how a name is known**, so that a filter can ask for names tied to the address and leave out those only the program gave (§11.2). Nothing is built for it.
 
 ## 14. Verify

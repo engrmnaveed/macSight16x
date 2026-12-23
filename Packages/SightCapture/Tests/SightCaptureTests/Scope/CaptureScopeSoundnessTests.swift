@@ -15,6 +15,7 @@ struct CaptureScopeSoundnessTests {
         var offered = 0
         var takenIn = 0
         var leftOut = 0
+        var rootTakenIn = 0
         for seed in Self.seeds {
             var world = ScopeWorld(random: SeededGenerator(state: seed))
             let candidates = world.candidates
@@ -32,6 +33,7 @@ struct CaptureScopeSoundnessTests {
                     let isPickedByIdentity = evaluator.answer(for: connection.factsWithoutShownName) == .yes
                     #expect(isIn || !(isPickedByIdentity && connection.mayBeRecorded), "seed \(seed): \(filter.text)")
                     takenIn += isIn ? 1 : 0
+                    rootTakenIn += isIn && connection.login == .root ? 1 : 0
                     leftOut += !isIn && isPicked ? 1 : 0
                 }
                 try Self.expectPrintsAsItself(scope, filter, candidates, seed)
@@ -52,6 +54,7 @@ struct CaptureScopeSoundnessTests {
         #expect(offered > 300)
         #expect(takenIn > 2000)
         #expect(leftOut > 1000)
+        #expect(rootTakenIn > 500)
     }
 
     /// The printed scope is a filter no longer than the one it came from, and gives the same scope.
@@ -78,7 +81,7 @@ struct CaptureScopeSoundnessTests {
             let sessions = ([name] + others.filter { scalars($0) != scalars(name) }).enumerated().map { index, name in
                 SampleCandidates.session(UInt8(index), SampleCandidates.claude, SampleCandidates.project(name))
             }
-            let candidates = CaptureCandidates(account: SampleCandidates.account, actors: [], sessions: sessions)
+            let candidates = CaptureCandidates(actors: [], sessions: sessions)
             let copied = try Filter.copiedText(.session, ObservedString(name))
             let made = try scope(copied + " port:443", among: candidates)
             #expect(made.subjects == [.session(sessionID(0))], "seed \(seed)")
@@ -95,11 +98,14 @@ struct ScopedConnection {
     let actor: CaptureActorID?
     let kind: CaptureCandidates.Kind
     let session: SessionID?
-    let account: UInt32
+    /// Whom the program that made it runs as.
+    let login: SampleLogin
+    /// Whether it is another person's: as its session is, or as its program is outside one.
+    let isAnotherPersons: Observed<Bool>
 
     /// Whether anything of it may be recorded, whatever a scope says.
     var mayBeRecorded: Bool {
-        account == SampleCandidates.account && actor != nil && (kind == .agent || kind == .bot)
+        isAnotherPersons != .known(true) && actor != nil && (kind == .agent || kind == .bot)
     }
 
     /// Whether it is in a scope, read straight from what `CaptureScope` says it means.
@@ -111,7 +117,8 @@ struct ScopedConnection {
             case .connection: false
             }
         }
-        return account == scope.account && isNamed && FilterEvaluator(scope.narrowing).answer(for: facts) == .yes
+        return isAnotherPersons != .known(true) && isNamed
+            && FilterEvaluator(scope.narrowing).answer(for: facts) == .yes
     }
 }
 
@@ -131,18 +138,16 @@ struct ScopeWorld {
             SampleCandidates.actor("web", "Web", .known(.browser)),
             SampleCandidates.actor("app", "App", .known(.app)),
         ]
-        // Sometimes another account runs an agent too, or a session's agent is known only by its path.
+        // Sometimes another person runs an agent too, or a session's agent is known only by its path.
         let sessions = (0 ..< UInt8(random.below(6))).map { number in
             SampleCandidates.session(
                 number,
                 random.chance(95) ? random.pick(agents) : others[0],
                 SampleCandidates.project(random.pick(Self.projects)),
-                account: .known(random.chance(95) ? SampleCandidates.account : SampleCandidates.otherAccount)
+                random.chance(5) ? .anotherPerson : random.pick([.own, .own, .own, .root, .notKnown])
             )
         }
-        candidates = CaptureCandidates(
-            account: SampleCandidates.account, actors: agents + others, sessions: sessions
-        )
+        candidates = CaptureCandidates(actors: agents + others, sessions: sessions)
         self.random = random
     }
 
@@ -218,10 +223,8 @@ struct ScopeWorld {
         let actor = session?.actor ?? random.pick(candidates.actors)
         let isLiar = session == nil && random.chance(25)
         let (id, name) = random.pick(Self.agents)
-        let account = session.map { session -> UInt32 in
-            guard case let .known(account) = session.account else { return 0 }
-            return account
-        }
+        // Inside a session a program may run as anyone, and is still the session's.
+        let login = random.pick(SampleLogin.allCases)
         var facts = SampleConnection.facts { record in
             record.transport = random.pick([.tcp, .udp, .other])
         }
@@ -251,7 +254,8 @@ struct ScopeWorld {
             actor: isLiar || !actor.isRecognizedBySignature ? nil : actor.id,
             kind: kind,
             session: session?.id,
-            account: account ?? (random.chance(85) ? SampleCandidates.account : SampleCandidates.otherAccount)
+            login: login,
+            isAnotherPersons: session?.isAnotherPersons ?? login.isAnotherPersons
         )
     }
 }

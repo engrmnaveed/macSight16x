@@ -48,7 +48,10 @@ struct CaptureScopeTests {
         Row("session:acme-api", [session(1), session(2)]),
         Row("session:\"Site\"", [session(4)]),
         Row("actor:claude-code session:acme-api", [session(1)]),
-        // The other account's session of the same name is another agent's, so nothing here names it.
+        // Root is no person's login, and a login that is not known counts as the person's own.
+        Row("session:as-root", [session(12)]),
+        Row("session:whose", [session(6)]),
+        // The other person's session of the same name is another agent's, so nothing here names it.
         Row("session:site actor:claude-code", [session(3), session(4)]),
         Row("session:\"site\" actor:claude-code", [session(3)]),
         Row(
@@ -75,7 +78,6 @@ struct CaptureScopeTests {
         #expect(made.subjects == row.subjects)
         #expect(try made.narrowing == parsed(row.narrowing))
         #expect(made.text == row.text)
-        #expect(made.account == SampleCandidates.account)
         // What it prints is a filter that gives the same scope.
         #expect(try scope(row.text) == made)
     }
@@ -106,34 +108,38 @@ struct CaptureScopeTests {
 
     static func connection(
         _ kind: Observed<CaptureCandidates.Kind>,
-        _ account: Observed<UInt32> = .known(SampleCandidates.account)
+        _ login: SampleLogin = .own
     ) -> CaptureCandidates.Connection {
-        CaptureCandidates.Connection(id: SampleConnection.observed.id, kind: kind, account: account)
+        CaptureCandidates.Connection(
+            id: SampleConnection.observed.id, kind: kind, isAnotherPersons: login.isAnotherPersons
+        )
     }
 
-    @Test func `one connection of an agent's or a bot's is a scope with no filter to print`() throws {
+    /// What an agent starts with `sudo` runs as root and is still the agent's. Only what is known to run under another
+    /// person's login is another person's.
+    @Test func `one connection of an agent's or a bot's is a scope with no filter to print, root's included`() throws {
         for kind in [CaptureCandidates.Kind.agent, .bot] {
-            let made = try CaptureScope(Self.connection(.known(kind)), for: SampleCandidates.account)
-            #expect(made.subjects == [.connection(SampleConnection.observed.id)])
-            #expect(made.account == SampleCandidates.account)
-            #expect(made.narrowing.root == nil)
-            #expect(made.text == nil)
+            for login in SampleLogin.allCases where login != .anotherPerson {
+                let made = try CaptureScope(Self.connection(.known(kind), login))
+                #expect(made.subjects == [.connection(SampleConnection.observed.id)])
+                #expect(made.narrowing.root == nil)
+                #expect(made.text == nil)
+            }
         }
     }
 
-    @Test func `a connection that is not the account's own agent's is refused`() {
-        let another = Observed.known(SampleCandidates.otherAccount)
+    @Test func `a connection of another person's, or of no agent's, is refused`() {
         for (connection, reason) in [
             (Self.connection(.known(.browser)), CaptureScopeRefusal.Reason.browser),
             (Self.connection(.known(.app)), .notAnAgent),
+            (Self.connection(.known(.app), .root), .notAnAgent),
             (Self.connection(.unknown(.notReported)), .notKnown),
-            (Self.connection(.known(.agent), another), .anotherAccount),
-            (Self.connection(.known(.agent), .known(0)), .anotherAccount),
-            (Self.connection(.known(.agent), .unknown(.notReported)), .notKnown),
-            (Self.connection(.known(.browser), another), .anotherAccount),
+            (Self.connection(.known(.agent), .anotherPerson), .anotherAccount),
+            (Self.connection(.known(.bot), .anotherPerson), .anotherAccount),
+            (Self.connection(.known(.browser), .anotherPerson), .anotherAccount),
         ] {
             #expect(throws: CaptureScopeRefusal(reason, terms: 0 ..< 0)) {
-                try CaptureScope(connection, for: SampleCandidates.account)
+                try CaptureScope(connection)
             }
         }
     }

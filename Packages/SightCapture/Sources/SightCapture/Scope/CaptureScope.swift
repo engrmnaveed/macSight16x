@@ -5,8 +5,9 @@ import SightNet
 
 /// What a recording may take in: whose connections, and which of them (filter-language.md §12).
 ///
-/// A connection is in the scope only when all of this is known and so: a program of `account` made it, one of
-/// `subjects` names it, and `narrowing` answers yes. Anything not known leaves it out.
+/// A connection is in the scope only when one of `subjects` is known to name it and `narrowing` answers yes, and never
+/// when it is known to be another person's (`CaptureCandidates.Connection.isAnotherPersons`). Every program in a
+/// session is that session's, one that runs as root included.
 ///
 /// It is made only from a filter or from one connection, and only when nothing would be recorded that the filter does
 /// not pick. What it cannot hold is refused (`CaptureScopeRefusal`), never left out. A scope is about what comes next:
@@ -22,10 +23,6 @@ public struct CaptureScope: Sendable, Hashable {
         /// One connection.
         case connection(ConnectionID)
     }
-
-    /// The numeric account of the person who records. A program of another account is never in the scope, root's
-    /// included, whoever it is.
-    public let account: UInt32
 
     /// Whose connections. Never empty.
     public let subjects: Set<Subject>
@@ -43,21 +40,19 @@ public struct CaptureScope: Sendable, Hashable {
         filter?.text
     }
 
-    init(account: UInt32, subjects: Set<Subject>, narrowing: Filter, filter: Filter?) {
-        self.account = account
+    init(subjects: Set<Subject>, narrowing: Filter, filter: Filter?) {
         self.subjects = subjects
         self.narrowing = narrowing
         self.filter = filter
     }
 
-    /// The scope of one connection, for the person whose numeric account is `account`. Refused when the connection is
-    /// another account's, or not an agent's or a bot's.
-    public init(_ connection: CaptureCandidates.Connection, for account: UInt32) throws(CaptureScopeRefusal) {
-        if let reason = connection.account.captureRefusal(for: account) ?? connection.kind.captureRefusal {
+    /// The scope of one connection. Refused when the connection is known to be another person's, or is not known to be
+    /// an agent's or a bot's.
+    public init(_ connection: CaptureCandidates.Connection) throws(CaptureScopeRefusal) {
+        if let reason = connection.refusal {
             throw CaptureScopeRefusal(reason, terms: 0 ..< 0)
         }
         self.init(
-            account: account,
             subjects: [.connection(connection.id)],
             narrowing: Filter(subject: .connections, root: nil),
             filter: nil

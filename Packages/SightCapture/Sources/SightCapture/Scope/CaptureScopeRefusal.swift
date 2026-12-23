@@ -33,9 +33,9 @@ public struct CaptureScopeRefusal: Error, Sendable, Hashable {
         case browser
         /// An app or another program that is no agent's or bot's.
         case notAnAgent
-        /// A program of another account on this Mac.
+        /// Known to run under another person's login on this Mac.
         case anotherAccount
-        /// What made it, or for which account, is not known.
+        /// Whether an agent or a bot made it is not known.
         case notKnown
         /// Nobody is all the actors and sessions the filter asks for at once.
         case nobodyInCommon
