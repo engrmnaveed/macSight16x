@@ -240,6 +240,11 @@ struct Pixels {
         return bytes[start ..< start + 4].map(Int.init)
     }
 
+    /// The bytes of a row's pixels at some columns, all of them inside the image, four to a pixel.
+    func run(_ row: Int, _ columns: Range<Int>) -> ArraySlice<UInt8> {
+        bytes[(row * width + columns.lowerBound) * 4 ..< (row * width + columns.upperBound) * 4]
+    }
+
     /// Whether every pixel has one color, as when nothing was drawn.
     var isUniform: Bool {
         stride(from: 4, to: bytes.count, by: 4).allSatisfy { bytes[$0 ..< $0 + 4].elementsEqual(bytes[0 ..< 4]) }

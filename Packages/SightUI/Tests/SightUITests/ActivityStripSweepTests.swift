@@ -10,7 +10,7 @@ import Testing
 /// one: a name of forty Tibetan stacks, of forty ligatures and a milder one, 960 wide, from 600 to 900 tall in steps of
 /// 25 and at 678, with the Offline notice and without. At each, nothing is drawn over a row or over the strip's own
 /// fields, the strip is no taller than its cap, and five rows stay above it; at two of the heights, in light and dark,
-/// the pixels above and below the strip are the window's own.
+/// the pixels around the strip are the table's and the window's own.
 @MainActor
 struct ActivityStripSweepTests {
     /// Forty stacks of five scalars: a sentence a little taller than the room the fields leave, as the review found at
@@ -105,33 +105,62 @@ struct ActivityStripSweepTests {
     }
 
     /// Draws a table whose selected row has a hostile sentence and the same table with an ordinary one, in one window,
-    /// and holds that the pixels above the strip are the same and those below it are the window's alone.
+    /// and holds that not one pixel is drawn outside the strip's frame: above the frame, every pixel is that of the
+    /// table with the ordinary sentence; and under the table's card, around the frame on its four sides, every pixel is
+    /// the window's alone, which also finds what is drawn there with both sentences.
+    ///
+    /// Core Graphics draws both (`ReferenceImages.Drawing.coreGraphics`), since the pixels are compared with no
+    /// tolerance: the GPU's first drawing of the rows in a process differs from its next by 1 of 255 at the edges of
+    /// text and lines (views.md §5.2), so two tables drawn one after the other could differ with nothing wrong.
     static func expectNothingDrawnOutside(
         _ hostile: ActivityTableRow, isOffline: Bool, area: CGSize, scheme: ColorScheme
     ) throws {
         let view = Self.view(hostile, isOffline: isOffline, area: area)
         let ordinary = Self.view(ActivityDetailStripTests.longest, isOffline: isOffline, area: area)
-        let strip = try #require(WindowCheck.rects(of: view, scheme: scheme)["strip"])
-        let reference = try WindowCheck.pixels(of: ordinary, scheme: scheme)
-        let pixels = try WindowCheck.pixels(of: view, scheme: scheme)
-        let top = Int(strip.minY * 2) - 2
-        #expect(top > 0 && pixels.width == reference.width)
-        var changed = 0
-        for row in 0 ..< top {
-            for column in stride(from: 0, to: pixels.width, by: 3) where pixels[column, row] != reference[column, row] {
-                changed += 1
-            }
+        let rects = WindowCheck.rects(of: view, scheme: scheme)
+        let strip = try PixelFrame(#require(rects["strip"]))
+        let table = try PixelFrame(#require(rects["card"]))
+        let reference = try WindowCheck.pixels(of: ordinary, scheme: scheme, drawing: .coreGraphics)
+        let pixels = try WindowCheck.pixels(of: view, scheme: scheme, drawing: .coreGraphics)
+        try #require(pixels.width == reference.width && pixels.height == reference.height)
+        let all = 0 ..< pixels.width
+        try #require(strip.rows.lowerBound > 0 && strip.rows.upperBound < pixels.height)
+        try #require(strip.columns.lowerBound > 0 && strip.columns.upperBound < pixels.width)
+
+        let changed = (0 ..< strip.rows.lowerBound).reduce(0) { count, row in
+            count + Self.differing(pixels.run(row, all), reference.run(row, all))
         }
         #expect(changed == 0, "\(changed) pixels above the strip differ from the same table with an ordinary sentence")
-        let below = Int(strip.maxY * 2) + 3
-        let background = pixels[4, pixels.height - 2]
-        var stray = 0
-        for row in below ..< pixels.height {
-            for column in stride(from: 0, to: pixels.width, by: 3) where pixels[column, row] != background {
-                stray += 1
-            }
+
+        let window = Array(repeating: pixels.run(pixels.height - 2, 4 ..< 5), count: pixels.width).flatMap(\.self)
+        let stray = (table.rows.upperBound ..< pixels.height).reduce(0) { count, row in
+            let outside = strip.rows.contains(row)
+                ? [0 ..< strip.columns.lowerBound, strip.columns.upperBound ..< pixels.width]
+                : [all]
+            return outside.reduce(count) { $0 + Self.differing(pixels.run(row, $1), window.prefix($1.count * 4)) }
         }
-        #expect(stray == 0, "\(stray) pixels below the strip are not the window's")
+        #expect(stray == 0, "\(stray) pixels around the strip are not the window's")
+    }
+
+    /// The pixels a rectangle covers at 2×, those it covers in part among them.
+    @MainActor
+    private struct PixelFrame {
+        let columns: Range<Int>
+        let rows: Range<Int>
+
+        init(_ rect: CGRect) {
+            let scale = ReferenceImages.scale
+            columns = Int((rect.minX * scale).rounded(.down)) ..< Int((rect.maxX * scale).rounded(.up))
+            rows = Int((rect.minY * scale).rounded(.down)) ..< Int((rect.maxY * scale).rounded(.up))
+        }
+    }
+
+    /// How many pixels, of four bytes each, differ between two runs of the same length.
+    private static func differing(_ run: ArraySlice<UInt8>, _ expected: ArraySlice<UInt8>) -> Int {
+        guard run != expected else { return 0 }
+        return stride(from: 0, to: run.count, by: 4).count { offset in
+            run.dropFirst(offset).prefix(4) != expected.dropFirst(offset).prefix(4)
+        }
     }
 
     // MARK: The sweep
@@ -150,7 +179,7 @@ struct ActivityStripSweepTests {
     }
 
     /// Where the review found the worst (960 × 678 without the notice) and in the band with it (800, with), in both
-    /// colour schemes: nothing is drawn above the strip but the table, nor below it but the window.
+    /// colour schemes: nothing is drawn above the strip but the table, nor around it but the window.
     @Test(arguments: names, [ColorScheme.light, .dark])
     func `nothing is drawn outside the strip's frame, in light and dark`(name: String, scheme: ColorScheme) throws {
         let row = ActivityStripCapTests.hostile(name)
