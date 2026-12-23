@@ -84,6 +84,8 @@ struct TableHistorySharedDomainTests {
         }
     }
 
+    /// The one test of the evaluator's own guard against walking past a shared domain. The comparisons over random
+    /// tables no longer meet the case, since the compiler keeps a page on a shared domain as the exact host.
     @Test func `the provider's own domain reached stands for no customer's page`() throws {
         #expect(try Self.newness("api.host.example", after: ["www.host.example"]) == [.notNew, .notNew])
         #expect(try Self.newness("x.shared.host.example", after: ["www.host.example"]) == [.new, .new])
