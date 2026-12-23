@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// One destination of a session (B7): its category, its name, what the policy did with it and how much data moved.
+///
+/// It is made of the parts the destinations ledger has (`NetworkRow`, B9), without the columns B7 does not draw. A row
+/// can stand for destinations that are not named: a browser's reads "Not kept", with `Content.words`, since where a
+/// browser connects is not stored (decision #98).
+public struct AgentSessionRow: Sendable, Hashable, Identifiable {
+    /// The row's identity, opaque and never printed.
+    public let id: NetworkRow.Identity
+
+    /// The category, named on the first row of its group.
+    public let group: NetworkGroup
+
+    /// The destination: a service's name, a host, an address, "Not kept".
+    public let name: ActivityCellText
+
+    /// Whether the name is words, a host or an address, which picks its type.
+    public let content: NetworkRow.Content
+
+    /// What the policy did, which picks the glyph and the color.
+    public let status: NetworkStatus
+
+    /// The status's word: "In scope", "Stopped by you".
+    public let statusText: String
+
+    /// How much data moved, in words that say which way and how sure the figure is: "received 6.2 MB", "sent at least
+    /// 8 KB", "nothing was sent", "not known".
+    public let amount: String
+
+    /// Makes a row.
+    public init(
+        id: NetworkRow.Identity,
+        group: NetworkGroup,
+        name: ActivityCellText,
+        content: NetworkRow.Content = .words,
+        status: NetworkStatus,
+        statusText: String,
+        amount: String
+    ) {
+        self.id = id
+        self.group = group
+        self.name = name
+        self.content = content
+        self.status = status
+        self.statusText = statusText
+        self.amount = amount
+    }
+}
+
+extension AgentSessionRow: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// A placeholder. The words are never printed.
+    public var description: String {
+        "session row"
+    }
+
+    /// A placeholder. The words are never printed.
+    public var debugDescription: String {
+        description
+    }
+
+    /// An empty mirror, so that dumping a row does not print its words.
+    public var customMirror: Mirror {
+        Mirror(self, children: EmptyCollection<Mirror.Child>())
+    }
+}
