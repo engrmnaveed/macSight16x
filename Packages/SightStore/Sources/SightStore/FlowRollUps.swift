@@ -15,9 +15,10 @@ struct FlowRollUps {
     /// The rows of one minute or one hour.
     typealias Rows = [RollUpKey: RollUpCounts]
 
-    /// The most changed connections one step takes, and the most hours they may touch.
+    /// The most changed connections one step reads, and the most hours it makes again. The hours are what a step costs:
+    /// each is made whole, however little of it changed.
     static let connectionsPerStep = 2000
-    static let hoursPerStep = 12
+    static let hoursPerStep = 4
 
     private let connection: Database
     private let classifier: DestinationClassifier
@@ -46,36 +47,59 @@ struct FlowRollUps {
 
     // MARK: - The job
 
-    /// Takes the connections changed since the last step, the oldest change first, makes the minutes and the hours they
-    /// were first seen in again, and saves how far it came. Returns whether that was every change there is.
-    mutating func step() throws -> Bool {
+    /// What the steps of one call have done so far.
+    struct Progress {
+        /// Whether every change there is was taken.
+        fileprivate(set) var isAll = false
+
+        /// Each minute made again, with the revision the next change took then: every change before it is in the minute
+        /// and in its hour, which is made in the same step.
+        fileprivate var made: [Int64: Int64] = [:]
+    }
+
+    /// Takes connections changed since the saved revision, makes the minutes and the hours they were first seen in
+    /// again, and saves how far every change is taken.
+    ///
+    /// What ends together ends in no order, so changes of a few hours lie all through the others. A step takes those of
+    /// the first hours it meets and leaves the rest, and passes over what an earlier step of the call has made. The
+    /// saved revision stays before the first change that is left: cut off there, the next call makes some hours twice
+    /// and misses nothing.
+    mutating func step(after earlier: Progress = Progress()) throws -> Progress {
         let statement = try connection.cachedStatement(sql: StoreSQL.rollUpChanged)
         let changes = try FlowRow.fetchAll(statement, ["after": through, "limit": Self.connectionsPerStep])
-        var isAll = changes.count < Self.connectionsPerStep
+        var progress = earlier
         var reached = through
+        var isLeft = false
         var minutes: Set<Int64> = []
         var hours: Set<Int64> = []
         for change in changes {
+            let revision: Int64 = try change.value("rev")
             let firstSeen: Double = try change.value("first_seen")
-            if let minute = RollUpTier.minute.start(of: firstSeen), let hour = RollUpTier.hour.start(of: firstSeen) {
-                guard hours.contains(hour) || hours.count < Self.hoursPerStep else {
-                    isAll = false
-                    break
+            if let minute = RollUpTier.minute.start(of: firstSeen), let hour = RollUpTier.hour.start(of: firstSeen),
+               progress.made[minute] ?? 0 <= revision
+            {
+                if hours.contains(hour) || hours.count < Self.hoursPerStep {
+                    minutes.insert(minute)
+                    hours.insert(hour)
+                } else {
+                    isLeft = true
                 }
-                minutes.insert(minute)
-                hours.insert(hour)
             }
-            reached = try change.value("rev")
+            reached = isLeft ? reached : revision
         }
         try renew(.minute, minutes)
         try renew(.hour, hours)
-        if isAll {
+        for minute in minutes {
+            progress.made[minute] = next
+        }
+        progress.isAll = !isLeft && changes.count < Self.connectionsPerStep
+        if progress.isAll {
             reached = next - 1
         }
         if reached > through {
             try connection.cachedStatement(sql: StoreSQL.rollUpSave).execute(arguments: ["through": reached])
         }
-        return isAll
+        return progress
     }
 
     /// Makes some minutes or hours again and writes what differs. One that cannot be made again stays as it is.

@@ -19,9 +19,11 @@ public extension FlowStore {
         guard jobs.isRollUpDue(at: time) else { return }
         jobs.isRunning = true
         defer { jobs.isRunning = false }
+        var progress = FlowRollUps.Progress()
         do {
             for _ in 0 ..< Self.transactionsPerRun where !Task.isCancelled {
-                if try await rollUp() {
+                progress = try await rollUp(after: progress)
+                if progress.isAll {
                     jobs.rolledUp(at: time)
                     return
                 }
@@ -32,11 +34,11 @@ public extension FlowStore {
         }
     }
 
-    /// Brings the roll-ups one step nearer to the connections. Returns whether they are up to date.
-    private func rollUp() async throws(FlowSinkError) -> Bool {
+    /// Brings the roll-ups one step nearer to the connections, after the steps this call has already made.
+    private func rollUp(after progress: FlowRollUps.Progress) async throws(FlowSinkError) -> FlowRollUps.Progress {
         try await transaction("make the roll-ups") { [classifier] connection in
             var rollUps = try FlowRollUps(connection, classifier: classifier)
-            return try rollUps.step()
+            return try rollUps.step(after: progress)
         }
     }
 }
