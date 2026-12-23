@@ -20,15 +20,22 @@ struct FlowWriter {
     /// Whether a revision of this batch cleared a far end that was stored.
     var hasCleared = false
 
+    /// The places this batch cleared connections from, and when those were first seen, until they are settled.
+    var forgotten: (places: Set<Int64>, firstSeen: Set<Double>) = ([], [])
+
     /// The revision the next write of a connection takes.
     private(set) var next: Int64
+
+    /// What the hours' roll-ups are made by.
+    let classifier: DestinationClassifier
 
     private var runs: [FlowRunID: SafeReading<FlowRun>] = [:]
 
     /// Starts a batch where the last one ended.
-    init(_ connection: Database, memory: FlowMemory) throws {
+    init(_ connection: Database, memory: FlowMemory, classifier: DestinationClassifier) throws {
         self.connection = connection
         self.memory = memory
+        self.classifier = classifier
         let statement = try connection.cachedStatement(sql: StoreSQL.nextRevision)
         next = try Int64.fetchOne(statement) ?? 1
     }
@@ -40,6 +47,7 @@ struct FlowWriter {
         for change in batch.changes {
             try write(change)
         }
+        try settleForgotten()
         for exit in batch.exits {
             try store(exit)
         }

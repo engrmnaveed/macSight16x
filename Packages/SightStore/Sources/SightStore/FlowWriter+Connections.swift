@@ -79,14 +79,21 @@ extension FlowWriter {
     }
 
     /// The row of a connection's destination, made or seen again, or `nil` when the far end is not known.
-    private func destination(of opening: FlowOpening) throws -> Destination? {
+    private mutating func destination(of opening: FlowOpening) throws -> Destination? {
         guard let key = opening.destination.value else { return nil }
         guard key != .notKept else { return Destination(id: Self.notKeptDestination, isNew: false) }
         let bytes = Data(key.bytes)
         let seen: FlowColumns = [
             "first_seen": opening.facts.firstSeen.stored, "last_seen": opening.facts.lastSeen.stored,
         ]
-        if let id = try row(connection.cachedStatement(sql: StoreSQL.destinationFind), ["key": bytes]) {
+        let find = try connection.cachedStatement(sql: StoreSQL.destinationFind)
+        var known = try row(find, ["key": bytes])
+        if let id = known, forgotten.places.contains(id) {
+            // This connection is the first there if nothing but the cleared ones names the place.
+            try settleForgotten()
+            known = try row(find, ["key": bytes])
+        }
+        if let id = known {
             try connection.cachedStatement(sql: StoreSQL.destinationSeen)
                 .execute(arguments: (seen + ["id": id]).arguments)
             return Destination(id: id, isNew: false)
@@ -211,7 +218,22 @@ extension FlowWriter {
             try takeRevision { try place.renewFirstOfMac(revision: $0) }
             try takeRevision { try place.endOtherFirst(revision: $0) }
         }
-        try place.release()
+        forgotten.places.insert(destination)
+        forgotten.firstSeen.insert(row.firstSeen.stored)
+    }
+
+    /// Takes the connections this batch cleared out of the roll-ups, where the job may have counted them at their
+    /// places while they were provisional, and lets go of each place nothing names any more. It is left to the end of
+    /// the batch where it can be: many of them may be of one minute, which is then made again once.
+    mutating func settleForgotten() throws {
+        guard !forgotten.places.isEmpty else { return }
+        var rollUps = try FlowRollUps(connection, classifier: classifier)
+        try rollUps.forgetFarEnds(firstSeen: forgotten.firstSeen)
+        // In order, so that the same batches always leave the same pages.
+        for destination in forgotten.places.sorted() {
+            try place(destination).release()
+        }
+        forgotten = ([], [])
     }
 
     /// Takes a connection away from the actor it was first given to.

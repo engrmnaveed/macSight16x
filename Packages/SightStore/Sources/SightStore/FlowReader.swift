@@ -175,7 +175,7 @@ struct FlowReader {
 
     /// What could be read of some rows, how many could not, and how many were read though they hold a code this version
     /// does not know.
-    private struct Readable<Value> {
+    struct Readable<Value> {
         var values: [Value] = []
         var unreadable = 0
         var unrecognized = 0
@@ -204,9 +204,9 @@ struct FlowReader {
     }
 
     /// Reads each row, counting one whose values make no sense. A failure of the database itself is thrown.
-    private func readable<Value>(
-        _ rows: some Sequence<FlowRow>,
-        _ read: (FlowRow) throws -> Value
+    func readable<Row, Value>(
+        _ rows: some Sequence<Row>,
+        _ read: (Row) throws -> Value
     ) throws -> Readable<Value> {
         var result = Readable<Value>()
         for row in rows {

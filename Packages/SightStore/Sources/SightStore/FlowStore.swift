@@ -21,11 +21,17 @@ public actor FlowStore: FlowSink {
     /// What one write leaves the next. A batch that is refused leaves nothing.
     nonisolated let memory: Mutex<FlowMemory>
 
+    /// Says what kind of destination the hours' connections went to.
+    nonisolated let classifier: DestinationClassifier
+
     /// What an owed compaction waits by.
     let clock: any Clock<Duration>
 
     /// Rebuilds the files.
     let rebuild: SightDatabase.Rebuild
+
+    /// When the jobs are next due.
+    var jobs = FlowJobSchedule()
 
     /// Why the last compaction could not run, until one does.
     var compactionFailure: FlowCompactionFailure?
@@ -33,18 +39,20 @@ public actor FlowStore: FlowSink {
     /// Waits for the time an owed compaction is due.
     var compactionTimer: Task<Void, Never>?
 
-    /// Makes a store over an open database.
-    public init(database: SightDatabase) {
-        self.init(database: database, clock: ContinuousClock(), rebuild: SightDatabase.rebuild)
+    /// Makes a store over an open database, which names the services of the hours it keeps by a classifier.
+    public init(database: SightDatabase, classifier: DestinationClassifier) {
+        self.init(database: database, classifier: classifier, clock: ContinuousClock())
     }
 
     /// Makes a store that waits by a clock of the caller's, and rebuilds its files as the caller says.
     init(
         database: SightDatabase,
+        classifier: DestinationClassifier,
         clock: any Clock<Duration>,
         rebuild: @escaping SightDatabase.Rebuild = SightDatabase.rebuild
     ) {
         self.database = database
+        self.classifier = classifier
         self.clock = clock
         self.rebuild = rebuild
         // One that was owed and could not run when the database was opened is tried again an interval after the first
@@ -78,7 +86,7 @@ public actor FlowStore: FlowSink {
         let hasCleared = try await transaction("write a batch") { [self] connection in
             let memory = memory.withLock { $0 }
             try memory.checkBrowsersNamed()
-            var writer = try FlowWriter(connection, memory: memory)
+            var writer = try FlowWriter(connection, memory: memory, classifier: classifier)
             try writer.write(batch)
             self.memory.withLock { $0.take(writer) }
             return writer.hasCleared
@@ -106,7 +114,7 @@ public actor FlowStore: FlowSink {
             try FlowScrub.check(browsers)
             // Before the work, so that the list holds even if the scrub then fails and must be asked for again.
             memory.withLock { $0.browsers = browsers }
-            var scrub = try FlowScrub(connection)
+            var scrub = try FlowScrub(connection, classifier: classifier)
             let connections = try scrub.run(browsers)
             if scrub.hasCleared {
                 memory.withLock { $0.owesCompaction = true }
@@ -123,7 +131,7 @@ public actor FlowStore: FlowSink {
     }
 
     /// Runs one write transaction and says why it kept nothing, if it did not.
-    private func transaction<Value: Sendable>(
+    func transaction<Value: Sendable>(
         _ job: StaticString,
         _ work: @escaping @Sendable (Database) throws -> Value
     ) async throws(FlowSinkError) -> Value {

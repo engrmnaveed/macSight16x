@@ -102,6 +102,13 @@ extension StoreSQL {
       UNION SELECT destination FROM flow_minute WHERE actor = :actor AND destination > 1) AS place
     """
 
+    /// When each connection the scrub is about to clear was first seen, of those that were revised (join flag 16) and
+    /// changed since the roll-ups were last made.
+    static let scrubUnrolled = """
+    SELECT DISTINCT first_seen FROM flow WHERE actor = :actor AND remote_unknown IS NOT 3
+      AND (join_flags & 16) = 16 AND rev > (SELECT ifnull(rolled_through_rev, 0) FROM flow_progress)
+    """
+
     /// The scrub itself (store.md §15.8): neither end, no host, no first contact, and the destination not kept, each
     /// row with a revision of its own so that a reader's cursor meets it again.
     static let scrubFlows = """
@@ -134,14 +141,7 @@ extension StoreSQL {
       AND ifnull(session, -1) = ifnull(:session, -1)
     """
 
-    static let scrubMinuteInsert = """
-    INSERT INTO flow_minute (minute, source, actor, session, destination, connections, exact_starts, ended,
-      bytes_sent, bytes_received, bytes_known, bytes_unknown)
-    VALUES (:start, :source, :actor, :session, 1, :connections, :exact_starts, :ended,
-      :bytes_sent, :bytes_received, :bytes_known, :bytes_unknown)
-    """
-
-    /// The same for an actor's hours, into class 3, not kept.
+    /// The same for an actor's hours.
     static let scrubHourTotals = """
     SELECT hour AS start, source, session, sum(connections) AS connections, sum(exact_starts) AS exact_starts,
       sum(ended) AS ended, sum(bytes_known) AS bytes_known, sum(bytes_unknown) AS bytes_unknown,
@@ -154,12 +154,5 @@ extension StoreSQL {
     static let scrubHourDelete = """
     DELETE FROM flow_hour WHERE hour = :start AND source = :source AND actor = :actor
       AND ifnull(session, -1) = ifnull(:session, -1)
-    """
-
-    static let scrubHourInsert = """
-    INSERT INTO flow_hour (hour, source, actor, session, class, service_key, connections, exact_starts, ended,
-      bytes_sent, bytes_received, bytes_known, bytes_unknown)
-    VALUES (:start, :source, :actor, :session, 3, NULL, :connections, :exact_starts, :ended,
-      :bytes_sent, :bytes_received, :bytes_known, :bytes_unknown)
     """
 }

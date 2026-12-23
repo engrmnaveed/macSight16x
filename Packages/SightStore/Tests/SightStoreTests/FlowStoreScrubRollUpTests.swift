@@ -108,14 +108,14 @@ struct FlowStoreScrubRollUpTests {
     }
 
     @Test func `byte sums are held at the largest number rather than overflowing`() {
-        #expect(RollUpTotal.sum(high: nil, low: nil) == nil)
+        #expect(RollUpCounts.sum(high: nil, low: nil) == nil)
         let cases: [([Int64], Int64)] = [
             ([0, 7], 7), ([1, 1], 4_294_967_297), ([0, 8_589_934_592], 8_589_934_592),
             ([2_147_483_647, 4_294_967_294], .max - 1), ([2_147_483_647, 4_294_967_295], .max),
             ([2_147_483_647, 4_294_967_296], .max), ([2_147_483_648, 0], .max), ([.max, .max], .max),
         ]
         for (halves, sum) in cases {
-            #expect(RollUpTotal.sum(high: halves[0], low: halves[1]) == sum)
+            #expect(RollUpCounts.sum(high: halves[0], low: halves[1]) == sum)
         }
     }
 }
