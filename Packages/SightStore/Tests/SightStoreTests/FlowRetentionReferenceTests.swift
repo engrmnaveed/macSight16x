@@ -30,7 +30,7 @@ struct FlowRetentionReferenceTests {
             switch self {
             case .connection, .minute, .hour, .contact: "SELECT count(*) FROM \(rawValue) WHERE actor = 1"
             case .coverage, .gap, .session: "SELECT count(*) FROM \(rawValue)"
-            case .run: "SELECT count(*) FROM flow_run WHERE ended IS NOT NULL"
+            case .run: "SELECT count(*) FROM flow_run WHERE ended = \(FlowRows.start + 200)"
             case .sessionDetails: "SELECT count(*) FROM session WHERE project_path IS NOT NULL"
             }
         }
