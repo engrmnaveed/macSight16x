@@ -111,15 +111,17 @@ struct FilterPacketWithheldTests {
         var second: [UInt8]
     }
 
+    /// What an IP packet says it carries, and the header of that.
+    private typealias Carried = (number: UInt8, header: [UInt8])
+
     /// A frame with IPv6 and no data, and one with IPv4 and twenty bytes of it, which are as long as each other.
-    private static func families(_ name: String, _ transport: Transport, _ number: UInt8, _ header: [UInt8]) -> Pair {
+    private static func families(_ name: String, _ transport: Transport, ipv6: Carried, ipv4: Carried) -> Pair {
         let (here6, there6) = (InternetAddress.ipv6(high: 1, low: 2), InternetAddress.ipv6(high: 1, low: 3))
+        let data = [UInt8](repeating: 7, count: 20)
         return Pair(
             testDescription: name, transport: transport,
-            first: Between.frame(number == 1 ? 58 : number, here6, there6, header),
-            second: Between.frame(
-                number, Endpoint.here.address, Endpoint.there.address, header + [UInt8](repeating: 7, count: 20)
-            )
+            first: Between.frame(ipv6.number, here6, there6, ipv6.header),
+            second: Between.frame(ipv4.number, Endpoint.here.address, Endpoint.there.address, ipv4.header + data)
         )
     }
 
@@ -132,8 +134,12 @@ struct FilterPacketWithheldTests {
     }
 
     private static let pairs = [
-        families("a segment with no data", .tcp, 6, Between.tcp(50123, 443)),
-        families("an echo with no data", .other, 1, Packet.icmp(8, 0, [0, 1, 0, 2])),
+        families("a segment with no data", .tcp, ipv6: (6, Between.tcp(1, 443)), ipv4: (6, Between.tcp(1, 443))),
+        // An echo request is type 128 in ICMPv6 and type 8 in ICMP.
+        families(
+            "an echo with no data", .other,
+            ipv6: (58, Packet.icmp(128, 0, [0, 1, 0, 2])), ipv4: (1, Packet.icmp(8, 0, [0, 1, 0, 2]))
+        ),
         // The decoder of one of these must not tell it by what else it then knows not to be there.
         ports("a DHCP server's port", 67, dhcp),
         ports("a DHCP client's port", 68, dhcp),
