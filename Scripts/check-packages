@@ -385,6 +385,10 @@ def main(arguments):
         print("check-packages: stopped; the packages under way were stopped too.", file=sys.stderr)
         return 128 + stopped.signum
 
+    # Nothing is under way any more, so nobody needs the timer. It must be off before this script ends: Python, as it
+    # ends, gives SIGALRM its default action back, which is to kill, and a run that had passed would end as killed.
+    signal.setitimer(signal.ITIMER_REAL, 0)
+
     # A package whose swift could not start ends without a process; print whatever is left, in order.
     while printed < len(packages):
         lines, failure = packages[printed].report()
