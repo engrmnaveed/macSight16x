@@ -418,7 +418,7 @@ The reads named with a limit return no more than it. `openConnections()`, `unfin
 
 A page carries its connections' runs, because nothing is written for a connection only seen again: `FlowRunRecord.lastSeen(of:)` works out an open connection's last sighting from its run's latest look. Every value is made again by its own checked initializer. A row that holds something no type has, such as a reserved code, is counted in `unreadable` and left out, and the cursor passes it. No read walks `flow` or `flow_coverage` whole, which a test reads from SQLite's own program, and nor does anything a revision or a scrub works out at a destination. `openConnections()` walks the index of the open connections, which it names: left to choose, SQLite walks every connection.
 
-**A code this version does not know**, from a later version or a damaged row, never makes a read fail. In the tables that say when Sight was looking, the row is read so that no more is said to have been observed than is known:
+**A code this version does not know**, from a later version or a damaged row, never makes a read fail. In the tables that say when Sight was looking, the row is read so that no more is said to have been observed than is known. Demo mode's source, whose code the tables accept and the store never writes, counts as one that is not known:
 
 | The code | What is read | Counted in |
 |---|---|---|
