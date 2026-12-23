@@ -21,9 +21,10 @@ struct SystemModelTests {
 
     // MARK: Which panels are drawn
 
-    @Test func `the calm overview draws five panels in the frames' order`() {
-        #expect(SystemSamples.overview().panels == [.cpu, .memory, .network, .disk, .battery])
-        #expect(panels(SystemSamples.overview()).map(\.id) == [.cpu, .memory, .network, .disk, .battery])
+    @Test func `the calm overview draws seven panels in the frames' order`() {
+        let all: [SystemPanelKind] = [.cpu, .memory, .network, .disk, .battery, .sensors, .gpu]
+        #expect(SystemSamples.overview().panels == all)
+        #expect(panels(SystemSamples.overview()).map(\.id) == all)
     }
 
     /// A source not in the provider's list has no panel; the overview says `nil` for it.
@@ -88,7 +89,7 @@ struct SystemModelTests {
 
     @Test func `the sources that have not answered make skeletons, never zeros`() {
         let loading = panels(SystemSamples.loading)
-        #expect(loading.count == 5)
+        #expect(loading.count == 7)
         for model in loading {
             #expect(model.state == .loading, "\(model.label)")
             if case .sentence = model.users {
@@ -105,7 +106,7 @@ struct SystemModelTests {
 
     @Test func `a panel with a value is normal and the unavailable one is the only one that is not`() {
         let states = panels(SystemSamples.unavailable).map(\.state)
-        #expect(states == [.normal, .normal, .normal, .normal, .unavailable(.notSupportedBySystem)])
+        #expect(states == [.normal, .normal, .normal, .normal, .unavailable(.notSupportedBySystem), .normal])
     }
 
     /// One line of a two-line chart that has not answered keeps the panel normal: only the key and the line say so.

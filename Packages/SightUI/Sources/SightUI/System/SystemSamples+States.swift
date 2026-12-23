@@ -51,6 +51,15 @@ import SightCore
                     timeLine: .timeLeft(.unknown(.notReported)),
                     users: .unknown(.notReported)
                 ),
+                sensors: SystemSensorsPanel(
+                    hottest: few(hottestCurve, .celsius, value: 58),
+                    ssd: recent(.celsius, 41),
+                    battery: recent(.celsius, 33),
+                    otherSensors: recent(.celsius, 58),
+                    fans: .notReadYet,
+                    power: nil
+                ),
+                gpu: SystemGPUPanel(usage: few(gpuCurve, .fraction, value: 0.12)),
                 topUsers: .unknown(.notReported),
                 isCollecting: true
             )
@@ -88,12 +97,21 @@ import SightCore
                     timeLine: .none,
                     users: .unknown(.notReported)
                 ),
+                sensors: SystemSensorsPanel(
+                    hottest: .notAnswered(.celsius),
+                    ssd: SystemMetricLine.notAnswered(.celsius).now,
+                    battery: SystemMetricLine.notAnswered(.celsius).now,
+                    otherSensors: SystemMetricLine.notAnswered(.celsius).now,
+                    fans: .notReadYet,
+                    power: nil
+                ),
+                gpu: SystemGPUPanel(usage: .notAnswered(.fraction)),
                 topUsers: .unknown(.notReported)
             )
         }
 
         /// F7, unavailable: the battery's source cannot read on this version of macOS, the disk's per-process figures
-        /// cannot be read, and protection is off.
+        /// and the fans' speed cannot be read, and protection is off. Nor can the GPU be read, so it has no panel.
         static var unavailable: SystemOverview {
             let calm = overview()
             return SystemOverview(
@@ -120,6 +138,8 @@ import SightCore
                     timeLine: .none,
                     users: .known(powerUsers)
                 ),
+                sensors: sensors(fans: .notReported),
+                gpu: SystemGPUPanel(usage: SystemMetricLine(unavailable(.fraction, .notSupportedBySystem))),
                 topUsers: calm.topUsers,
                 notices: [.protectionOff]
             )
@@ -203,6 +223,8 @@ import SightCore
                     .map { SystemNetworkPanel(received: stopped($0.received), sent: stopped($0.sent)) },
                 disk: calm.disk,
                 battery: calm.battery,
+                sensors: calm.sensors,
+                gpu: calm.gpu,
                 topUsers: calm.topUsers,
                 notices: [.offline(since: cut)]
             )

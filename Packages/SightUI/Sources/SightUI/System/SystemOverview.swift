@@ -12,13 +12,15 @@ public enum SystemNotice: Sendable, Codable, Hashable {
     case protectionOff
 }
 
-/// Which panel: the five System has in M1, in the order the frames draw them. Sensors and GPU arrive with M1-07.
+/// Which panel, in the order the frames draw them.
 public enum SystemPanelKind: String, Sendable, Codable, Hashable, CaseIterable {
     case cpu
     case memory
     case network
     case disk
     case battery
+    case sensors
+    case gpu
 }
 
 /// Everything System's overview draws (B16, F7): the panels, the table of top users, what to say once, and the
@@ -54,6 +56,12 @@ public struct SystemOverview: Sendable, Codable, Hashable {
     /// The battery panel, or `nil` when it is not drawn: a Mac without a battery has none.
     public let battery: SystemBatteryPanel?
 
+    /// The Sensors panel, or `nil` when there is no source for it.
+    public let sensors: SystemSensorsPanel?
+
+    /// The GPU panel, or `nil` when there is no source for it.
+    public let gpu: SystemGPUPanel?
+
     /// The table of top users, shown from 4×; `nil` with no per-process provider at all, `.unknown(.notReported)`
     /// before its first pass, `.unknown(.notCovered)` where it cannot be read.
     public let topUsers: Observed<SystemTopUsers>?
@@ -74,6 +82,8 @@ public struct SystemOverview: Sendable, Codable, Hashable {
         network: SystemNetworkPanel?,
         disk: SystemDiskPanel?,
         battery: SystemBatteryPanel?,
+        sensors: SystemSensorsPanel? = nil,
+        gpu: SystemGPUPanel? = nil,
         topUsers: Observed<SystemTopUsers>?,
         notices: [SystemNotice] = [],
         isCollecting: Bool = false
@@ -85,6 +95,8 @@ public struct SystemOverview: Sendable, Codable, Hashable {
         self.network = network
         self.disk = disk
         self.battery = battery
+        self.sensors = sensors
+        self.gpu = gpu
         self.topUsers = topUsers
         self.notices = notices
         self.isCollecting = isCollecting
@@ -97,7 +109,8 @@ public struct SystemOverview: Sendable, Codable, Hashable {
 
     /// The panels that are drawn, in the frames' order: one a source gave, whose hardware is on this Mac. A source
     /// that says it is not on this Mac has no panel; one unavailable for any other cause keeps its panel, which says
-    /// so.
+    /// so. Sensors and GPU read interfaces macOS does not document: they go when nothing in them can be read, whatever
+    /// the cause (`docs/decisions.md` #42).
     public var panels: [SystemPanelKind] {
         SystemPanelKind.allCases.filter { kind in
             switch kind {
@@ -107,12 +120,22 @@ public struct SystemOverview: Sendable, Codable, Hashable {
                 ?? false
             case .disk: disk.map { !$0.free.isAbsentFromThisMac } ?? false
             case .battery: battery.map { !$0.charge.now.isAbsentFromThisMac } ?? false
+            case .sensors: sensors?.isDrawn ?? false
+            case .gpu: gpu?.isDrawn ?? false
             }
         }
     }
 }
 
 extension VitalMetric {
+    /// Whether the source cannot read the metric, whatever the cause.
+    var isUnavailable: Bool {
+        if case .unavailable = availability {
+            return true
+        }
+        return false
+    }
+
     /// Whether the source says this Mac has no such hardware: its panel is not drawn.
     var isAbsentFromThisMac: Bool {
         availability == .unavailable(.notOnThisMac)

@@ -37,6 +37,27 @@ struct SystemPanelModel: Identifiable {
         case sentence(String)
     }
 
+    /// One figure of the Sensors panel with its name: a part's temperature, a fan's speed or a part's power.
+    struct Reading: Identifiable {
+        /// Which figure, never shown: "ssd", "fan.1".
+        let id: String
+        let name: String
+        /// What the figure is, where its unit alone does not say: "over 30 seconds".
+        var caption: String?
+        let figure: VitalReadout
+        let spoken: SpokenElement
+        /// The depth the row shows from.
+        var depth = Depth.glance
+    }
+
+    /// What stands where the Sensors panel lists its figures.
+    enum Readings {
+        /// A row for each figure that can be read.
+        case rows([Reading])
+        /// Nothing has been read yet: skeleton rows.
+        case notRead
+    }
+
     /// A bar beside the disk panel's second line.
     struct Bar: Hashable {
         /// The share used, from 0 to 1.
@@ -53,13 +74,15 @@ struct SystemPanelModel: Identifiable {
     let id: SystemPanelKind
     let label: String
     let state: State
-    /// The value, or what stands in its place. `nil` for the network panel, which has two (`rates`).
+    /// The value, or what stands in its place. `nil` for the network panel, which has two (`rates`), and for a Sensors
+    /// panel whose hottest sensor cannot be read.
     let value: VitalReadout?
     /// The network panel's received and sent rates.
     let rates: Rates?
     /// The second line, after the value: "load 2.41".
     let detail: String?
     let bar: Bar?
+    /// The chart's lines. A panel without any draws no chart.
     let lines: [SystemChartLine]
     let scale: SparklineScale
     let keys: [SystemChartKey]
@@ -69,16 +92,23 @@ struct SystemPanelModel: Identifiable {
     let hasBreaks: Bool
     /// "No connection since 10:01", under the network panel's chart while the Mac is offline.
     let offlineLine: String?
+    /// "Read only while on screen.", under the Sensors panel's chart: always its own, never part of the caption, which
+    /// other panels can share.
+    let readingLine: String?
     let headerSpoken: SpokenElement
     let chartSpoken: SpokenElement
     /// The chart for Audio Graphs.
     let audio: SystemChartDescriptor
     let users: Users?
+    /// The Sensors panel's figures.
+    let readings: Readings?
+    /// What is said under the figures of one that cannot be read: the fans' speed (F7, unavailable).
+    let missingNote: String?
     /// Whether the panel opens a detail page: the CPU panel's.
     let opensDetail: Bool
     /// The sentence in an unavailable panel's chart place: the cause, or "Not available."
     let unavailableNote: String?
-    /// The help tag of the value when the source gives a cause.
+    /// The help tag of the value: the cause when a source gives one, or which sensor the Sensors panel's value is of.
     let help: String?
 
     /// Makes a panel. What a panel does not have is left out: its value or rates, its second line, its bar, its keys.
@@ -91,6 +121,7 @@ struct SystemPanelModel: Identifiable {
         notes: Notes,
         spoken: Spoken,
         users: Users?,
+        readings: Readings? = nil,
         opensDetail: Bool = false
     ) {
         self.id = id
@@ -107,11 +138,14 @@ struct SystemPanelModel: Identifiable {
         caption = notes.caption
         hasBreaks = notes.hasBreaks
         offlineLine = notes.offlineLine
+        readingLine = notes.readingLine
         unavailableNote = notes.unavailableNote
+        missingNote = notes.missingNote
         headerSpoken = spoken.header
         chartSpoken = spoken.chart
         audio = spoken.audio
         self.users = users
+        self.readings = readings
         self.opensDetail = opensDetail
     }
 
@@ -136,7 +170,9 @@ struct SystemPanelModel: Identifiable {
         var caption: String?
         var hasBreaks = false
         var offlineLine: String?
+        var readingLine: String?
         var unavailableNote: String?
+        var missingNote: String?
     }
 
     /// What VoiceOver and Audio Graphs get.
@@ -170,6 +206,12 @@ extension SystemPanelModel.State {
 }
 
 extension SystemPanelModel {
+    /// Whether the panel's figures come from interfaces macOS does not document, which the overview says once under
+    /// the grid (`docs/decisions.md` #42).
+    var isUndocumented: Bool {
+        id == .sensors || id == .gpu
+    }
+
     /// The panel of a kind for an overview, or `nil` when there is none.
     static func make(_ kind: SystemPanelKind, in overview: SystemOverview, formatter: SightFormatter) -> Self? {
         let context = SystemPanelContext(overview: overview, formatter: formatter)
@@ -179,6 +221,8 @@ extension SystemPanelModel {
         case .network: return overview.network.map { context.network($0) }
         case .disk: return overview.disk.map { context.disk($0) }
         case .battery: return overview.battery.map { context.battery($0) }
+        case .sensors: return overview.sensors.map { context.sensors($0) }
+        case .gpu: return overview.gpu.map { context.gpu($0) }
         }
     }
 

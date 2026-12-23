@@ -3,9 +3,14 @@
 import Foundation
 import SightCore
 
-/// The three panels whose chart is one neutral line of a share: CPU, memory and battery (B16). Their values, second
+/// The four panels whose chart is one neutral line of a share: CPU, memory, battery and GPU (B16). Their values, second
 /// lines and words are what differ.
 extension SystemPanelContext {
+    /// The frame's list of the apps that use the GPU most has no source yet, so the panel is its header and chart.
+    func gpu(_ panel: SystemGPUPanel) -> SystemPanelModel {
+        neutral(.gpu, label: SystemText.gpu, line: panel.usage, detail: (shown: nil, spoken: nil), users: nil)
+    }
+
     func cpu(_ panel: SystemCPUPanel) -> SystemPanelModel {
         var detail: String?
         if case let .value(reading) = panel.load.state(at: now), let load = panel.load.unit.value(of: reading) {

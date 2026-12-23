@@ -75,11 +75,13 @@ struct SystemFillTests {
         let table = try part(rects, "table")
         expectFill(pixels, at: CGPoint(x: table.midX, y: table.minY + 3), rgba(.surface1, scheme), "the table's fill")
         let header = try part(rects, "table.header")
-        expectFill(pixels, at: CGPoint(x: 324, y: header.midY), rgba(.surface2, scheme), "the header's band")
+        // Between an app's name and its figures, where a row has no text.
+        let clear = table.minX + 200
+        expectFill(pixels, at: CGPoint(x: clear, y: header.midY), rgba(.surface2, scheme), "the header's band")
         let process = try part(rects, "table.process.47102")
-        expectFill(pixels, at: CGPoint(x: 324, y: process.midY), rgba(.surface2, scheme), "an open app's process")
+        expectFill(pixels, at: CGPoint(x: clear, y: process.midY), rgba(.surface2, scheme), "an open app's process")
         let app = try part(rects, "table.row.0")
-        expectFill(pixels, at: CGPoint(x: 324, y: app.midY), rgba(.surface1, scheme), "an app's own row")
+        expectFill(pixels, at: CGPoint(x: clear, y: app.midY), rgba(.surface1, scheme), "an app's own row")
         // The band is square-edged: the frame's rows are, and the card's corners belong to the card alone.
         expectPixel(
             pixels,

@@ -68,6 +68,15 @@ enum SystemSpoken {
         SpokenElement(label: name, value: figure.spoken)
     }
 
+    /// A row of the Sensors panel: its name, then its figure ("SSD", "41 degrees Celsius"), and after a power how long
+    /// it is an average over ("Processor", "6.1 watts over 30 seconds"). A power without a value has no period.
+    static func reading(name: String, figure: VitalReadout, period: String?) -> SpokenElement {
+        guard let period, figure.hasValue else {
+            return SpokenElement(label: name, value: figure.spoken)
+        }
+        return SpokenElement(label: name, value: SystemText.averaged(figure.spoken, period))
+    }
+
     /// A row of the table: its name, then how many processes it has and each figure with its label
     /// ("Claude Code", "4 processes, CPU 9%, memory 1.4 gigabytes, power 1.4 watts").
     ///

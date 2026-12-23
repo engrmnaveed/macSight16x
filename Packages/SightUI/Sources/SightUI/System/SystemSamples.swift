@@ -195,7 +195,7 @@ import SightCore
 
         // MARK: The overview
 
-        /// The calm overview over a range: all five panels at the copy guide's values, and the table.
+        /// The calm overview over a range: all seven panels at the copy guide's values, and the table.
         static func overview(_ range: ChartRange = .lastHour) -> SystemOverview {
             SystemOverview(
                 now: now,
@@ -227,6 +227,8 @@ import SightCore
                     timeLine: .timeLeft(.known(5 * 3600 + 12 * 60)),
                     users: .known(powerUsers)
                 ),
+                sensors: sensors(range),
+                gpu: gpu(range),
                 topUsers: .known(table)
             )
         }

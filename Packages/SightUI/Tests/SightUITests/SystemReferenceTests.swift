@@ -11,8 +11,10 @@ import Testing
 ///
 /// B16 is drawn as the window gives it room: 972 × 708 at the first size, 752 × 548 at the smallest, in the content
 /// area under the toolbar. 16× draws the overview as tall as it is, with its first app open to show the pid, since the
-/// window would scroll. F7's states are drawn at the crop's 620 wide and as tall as they are: at two columns a 400
-/// high crop shows only the first row of panels. A scrolling region draws nothing into an image, so none is scrolled.
+/// window would scroll; so do the two "whole" ones, 4× at both widths. The Sensors panel's states are drawn beside each
+/// other (`SystemPreviewContent.sensorsStates()`). F7's states are drawn at the crop's 620 wide and as tall as they
+/// are: at two columns a 400 high crop shows only the first row of panels. A scrolling region draws nothing into an
+/// image, so none is scrolled.
 @MainActor
 struct SystemReferenceTests {
     /// The views, by reference name.
@@ -27,6 +29,25 @@ struct SystemReferenceTests {
         case "system-overview-minimum":
             try WindowCheck.image(
                 of: SystemPreviewContent.overview(depth: .detail, size: SystemPreviewContent.minimum),
+                scheme: scheme
+            )
+        case "system-overview-4x-whole":
+            try WindowCheck.image(
+                of: SystemPreviewContent.whole(SystemSamples.overview(), depth: .detail)
+                    .background(SightColor.surface0),
+                scheme: scheme
+            )
+        case "system-overview-minimum-whole":
+            try WindowCheck.image(
+                of: SystemPreviewContent.whole(
+                    SystemSamples.overview(), depth: .detail, width: SystemPreviewContent.minimum.width
+                )
+                .background(SightColor.surface0),
+                scheme: scheme
+            )
+        case "system-sensors-states":
+            try WindowCheck.image(
+                of: SystemPreviewContent.sensorsStates().background(SightColor.surface0),
                 scheme: scheme
             )
         case "system-overview-week":
@@ -59,7 +80,8 @@ struct SystemReferenceTests {
 
     nonisolated static let names = [
         "system-overview-1x", "system-overview-4x", "system-overview-16x", "system-overview-minimum",
-        "system-overview-week", "system-overview-contrast",
+        "system-overview-week", "system-overview-contrast", "system-overview-4x-whole",
+        "system-overview-minimum-whole", "system-sensors-states",
     ] + SystemPreviewContent.State.allCases.map { "system-state-\($0.rawValue)" }
 
     @Test(

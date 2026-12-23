@@ -4,9 +4,9 @@ import SightCore
 import SwiftUI
 
 /// One panel of the System overview (B16): a card with its header, a chart or what stands in its place, and the apps
-/// that use the most.
+/// that use the most, or the Sensors panel's figures.
 ///
-/// Every panel is drawn from its `SystemPanelModel`, so the five are the same view with different words and lines. The
+/// Every panel is drawn from its `SystemPanelModel`, so all are the same view with different words and lines. The
 /// CPU panel is a button that opens the CPU detail (B17); the others are not buttons. A panel in a state without
 /// values says so in its own words (copy guide §5): skeletons at its final size while its source has not answered, and
 /// "Unavailable" with the cause where it cannot be read.
@@ -46,25 +46,36 @@ struct SystemPanelView: View {
             case .loading:
                 SystemSkeleton(height: SystemLayout.chartHeight)
                     .frameProbe("panel.\(model.id.rawValue).chart")
+                // It is true before the first reading too, and holds its place.
+                readingNote
             case .unavailable:
                 if let note = model.unavailableNote {
                     SystemUnavailableNote(text: note)
                         .frameProbe("panel.\(model.id.rawValue).chart")
                 }
             case .normal:
-                SystemChart(
-                    lines: model.lines,
-                    window: window,
-                    scale: model.scale,
-                    keys: model.keys,
-                    spoken: model.chartSpoken,
-                    audio: model.audio,
-                    probe: "panel.\(model.id.rawValue)"
-                )
-                .frameProbe("panel.\(model.id.rawValue).chart")
+                if !model.lines.isEmpty {
+                    SystemChart(
+                        lines: model.lines,
+                        window: window,
+                        scale: model.scale,
+                        keys: model.keys,
+                        spoken: model.chartSpoken,
+                        audio: model.audio,
+                        probe: "panel.\(model.id.rawValue)"
+                    )
+                    .frameProbe("panel.\(model.id.rawValue).chart")
+                }
                 note
             }
             users
+            if let readings = model.readings {
+                SystemReadingRows(
+                    readings: readings,
+                    missingNote: model.missingNote,
+                    probe: "panel.\(model.id.rawValue)"
+                )
+            }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
@@ -104,7 +115,7 @@ struct SystemPanelView: View {
             } detail: {
                 SystemRateValue(direction: .sent, readout: rates.sent, style: .bodyStrong)
             }
-        } else if let value = model.value {
+        } else {
             let detail = model.detail
             SystemPanelHeader(
                 label: model.label,
@@ -112,7 +123,9 @@ struct SystemPanelView: View {
                 hasDetail: detail != nil,
                 probe: "panel.\(model.id.rawValue).header"
             ) {
-                SystemStatValue(readout: value)
+                if let value = model.value {
+                    SystemStatValue(readout: value)
+                }
             } detail: {
                 HStack(spacing: SystemLayout.headerGap) {
                     if let detail {
@@ -141,9 +154,23 @@ struct SystemPanelView: View {
 
     // MARK: Under the chart
 
-    /// What the chart says about history it cannot draw, and the network panel's connection line.
+    /// When the chart's figures are read: the Sensors panel's.
+    @ViewBuilder
+    private var readingNote: some View {
+        if let reading = model.readingLine {
+            Text(verbatim: reading)
+                .sightType(.caption)
+                .foregroundStyle(SightColor.ink3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frameProbe("panel.\(model.id.rawValue).readingLine")
+        }
+    }
+
+    /// When the chart's figures are read, what it says about history it cannot draw, and the network panel's connection
+    /// line.
     @ViewBuilder
     private var note: some View {
+        readingNote
         if let caption {
             Text(verbatim: caption)
                 .sightType(.caption)
@@ -176,17 +203,8 @@ struct SystemPanelView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(SystemText.topUsersList)
             case .notRead:
-                VStack(spacing: 0) {
-                    ForEach(Array([0.8, 0.6, 0.7].enumerated()), id: \.offset) { _, share in
-                        SystemSkeletonShare(share: share)
-                            .frame(minHeight: SystemLayout.rowHeight)
-                            .topHairline()
-                    }
-                }
-                .frameProbe("panel.\(model.id.rawValue).users")
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(SystemText.topUsersList)
-                .accessibilityValue(VitalsText.notReadYetSpoken)
+                SystemSkeletonRows(label: SystemText.topUsersList)
+                    .frameProbe("panel.\(model.id.rawValue).users")
             case .unavailable:
                 Text(verbatim: VitalsText.unavailableShown)
                     .sightType(.caption)
