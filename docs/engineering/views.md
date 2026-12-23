@@ -2382,10 +2382,12 @@ Before there was a limit, 50,000 places held 99 MB. One more connection takes ab
 
 **Status** is `VerdictWord`, by the timeline's own rules (§13.7) and no second set of them: connections that were in no hold earn a flowing line's word, those of each hold outcome a held line's, and the place takes the strictest. So one stopped connection among many reads "Stopped", "In scope" is said only when a scope passed every one, and a place with one connection reads as that connection's line of the timeline does (held by a test). "Stopped" stands before "Stopped by you" where a place has both, since the second would not be true of all that was stopped.
 
+**Another account's row reads "Seen only", always** (`../decisions.md` #62 a). It is there for visibility alone, and the person's policy decides nothing for it, so a pass the evaluator records for such a connection, whatever its reason, is shown by this word and never as "Allowed". No cell or sentence made here says that another account's connection was allowed, held or stopped (held by a test over every decision).
+
 **The order and the fold** (rulings Q3 and Q4). Groups stand in the order above; in each, the most data first, a tie by the place's bytes, and an amount not known last. In Unrecognized, rows worth a look come first and then the calm ones, each newest first. A row is worth a look when its status is New, Noted, Held or Stopped in any form, or when it is another account's.
 
 - Every row worth a look shows, whatever its group and however many there are up to 100 (then the newest 100), and so does the browsers' row. Then the largest of each group, the second largest of each, and so on, and the calm unrecognized places last, until twelve rows show.
-- The footer counts what is hidden. It adds "all in scope or allowed" only when each hidden row reads In scope or Allowed: without the network filter nothing was decided, and it reads “16 more services.”. "Show all" counts rows, so it is more than the day's sentence counts by the browsers' row and another account's.
+- The footer counts what is hidden. It adds "all in scope or allowed" only when each hidden row reads In scope or Allowed: without the network filter nothing was decided, and it reads “16 more services.”. "Show all" counts the rows it shows, as a control should, so on the sample day it says 28 where the day's sentence says 26: the two more are the browsers' row and another account's.
 
 **The day's sentence never says more than was seen** (hard rule 12, ruling Q7).
 
@@ -2397,7 +2399,7 @@ Before there was a limit, 50,000 places held 99 MB. One more connection takes ab
 | No connection, with a gap or from a source that looks at intervals | “Sight has seen nothing go online today.” |
 | No connection and no source that sees any; or only the browsers' or another account's rows | no sentence: the page says its state, or shows its rows |
 
-- It counts the person's places that are kept, those past the listed ones too, "at least" when they were not all told apart. The browsers' row and another account's are in no count.
+- It counts the places of the person's own programs that are kept, those past the listed ones too, "at least" when they were not all told apart. It calls them services, by B9's word, and as B9's 41 does it counts this Mac and a stopped place among them. The browsers' row and another account's are in no count.
 - They are called addresses when none of them has a name.
 - The second sentence counts the places Sight does not recognize whose row reads Stopped or Stopped by you. Another account's are never in it.
 - A line for each thing that may be missing follows, in this order: each gap, or how many there were when there are more than three; a source that looks at intervals; connections past those Sight can follow; no names; the browsers. A gap that began before the day is said from the day's start, and one within a minute as “around” that minute.
@@ -2418,7 +2420,7 @@ Before there was a limit, 50,000 places held 99 MB. One more connection takes ab
 | Analytics | Toolchain telemetry | Claude Code | At least 10 KB | New today, 09:26 | New |
 | This Mac | This Mac | Claude Code | At least 108 KB | Seen before | In scope |
 | Browsers | Not kept | Safari | At least 92 MB | Not kept | Allowed |
-| Unrecognized | Another account on this Mac | Not known | At least 12 KB sent | Seen before | Allowed |
+| Unrecognized | Another account on this Mac | Not known | At least 12 KB sent | Seen before | Seen only |
 | Unrecognized | files.drop.example | Claude Code | Not known | New today, 09:40 | Stopped by you |
 | Unrecognized | staging.acme-api.example | Claude Code | At least 180 KB sent | Seen before | In scope |
 
