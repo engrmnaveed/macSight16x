@@ -127,20 +127,25 @@ struct UndocumentedFigureTests {
         }
     }
 
-    /// The words say how long the means are over: never half a minute before one has been read.
-    @Test func `the power says how long it is an average over`() {
+    /// The words say how long the means are over, and never more time than was read of any part that has a figure:
+    /// where one has fewer than the others, its time is said.
+    @Test func `the power never says it is an average over more time than was read`() {
         let count = { (count: Int) in
             Self.metric(.watts, (0 ..< count).reversed().map { (Double($0) * 5 + 1, 6) }, every: 5)
         }
-        for (figures, seconds) in [(0, 5.0), (1, 5), (2, 10), (5, 25), (6, 30), (12, 30)] {
-            let power = PartPowerAverage.made(
-                processor: count(figures),
-                memory: count(max(figures - 1, 0)),
-                neuralEngine: count(0),
-                interval: 5,
-                at: Self.now
-            )
-            #expect(power.averagedOver == seconds, "\(figures) figures")
+        for processor in 0 ... 12 {
+            for memory in 0 ... 12 {
+                let power = PartPowerAverage.made(
+                    processor: count(processor),
+                    memory: count(memory),
+                    neuralEngine: count(0),
+                    interval: 5,
+                    at: Self.now
+                )
+                #expect(power.averagedOverAtMost == 30)
+                let read = [processor, memory].filter { $0 > 0 }.map { Double(min($0, 6)) * 5 }
+                #expect(power.averagedOver == read.min() ?? 5, "\(processor) and \(memory) figures")
+            }
         }
     }
 

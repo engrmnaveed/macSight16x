@@ -53,8 +53,11 @@ private struct SystemReadingRow: View {
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frameProbe(probe + ".name")
-            if let caption = row.caption {
-                Text(verbatim: caption)
+            if let room = row.captionRoom ?? row.caption {
+                // The words end where the figure begins, in the room the longest of them takes.
+                Text(verbatim: room)
+                    .hidden()
+                    .overlay(alignment: .trailing) { Text(verbatim: row.caption ?? "").fixedSize() }
                     .sightType(.caption)
                     .foregroundStyle(SightColor.ink3)
                     .lineLimit(1)

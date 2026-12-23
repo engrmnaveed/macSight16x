@@ -182,6 +182,7 @@ struct SystemFitTests {
     @Test func `the widest Sensors rows fit the narrowest panel`() throws {
         let power = SystemPartPower(
             averagedOver: 30,
+            atMost: 30,
             processor: SystemSamples.recent(.watts, 300),
             memory: SystemSamples.recent(.watts, 99.9),
             neuralEngine: SystemSamples.recent(.watts, 99.9)
@@ -280,5 +281,45 @@ struct SystemFitTests {
             + SystemLayout.memoryColumn + SystemLayout.powerColumn + SystemLayout.chevronColumn
         let gaps = 6 * SystemLayout.columnGap
         #expect(table - fixed - gaps >= 96, "the name column is \(table - fixed - gaps)")
+    }
+}
+
+// MARK: - The words beside a power
+
+extension SystemFitTests {
+    /// A power's words change five times in the first half minute, "over 5 seconds" to "over 30 seconds". Every part of
+    /// every row is where it ends up from the start, with no value yet as well, and none of the words is wider than the
+    /// room kept for them.
+    @Test func `nothing in a power's row moves as its words change`() throws {
+        let waiting = VitalMetric(unit: .watts, availability: .notAnsweredYet, series: .empty)
+        let none = SystemPartPower(
+            averagedOver: 5, atMost: 30, processor: waiting, memory: waiting, neuralEngine: waiting
+        )
+        let last = try powerRow(SystemSamples.partPower(over: 30))
+        let room = try #require(last["caption"])
+        for seconds in stride(from: 5.0, through: 25, by: 5) {
+            let words = SystemText.over(formatter.duration(.seconds(seconds)))
+            #expect(width(Text(verbatim: words).sightType(.caption)) <= room.width + 0.5, "\(words)")
+            #expect(try powerRow(SystemSamples.partPower(over: seconds)) == last, "\(words)")
+        }
+        let first = try powerRow(none)
+        #expect(first["name"]?.minX == last["name"]?.minX)
+        #expect(first["caption"]?.width == room.width)
+    }
+
+    /// Where the parts of the processor's row are, from the narrowest panel's top left corner.
+    private func powerRow(_ power: SystemPartPower) throws -> [String: CGRect] {
+        let overview = SystemSamples.overview(sensors: SystemSamples.sensors(power: power))
+        let model = try #require(SystemPanelModel.make(.sensors, in: overview, formatter: formatter))
+        let view = SystemPanelView(model: model, range: .lastHour, window: overview.window, caption: nil, onOpen: nil)
+            .environment(\.sightDepth, .detail)
+            .frame(width: Self.narrowest)
+        let rects = WindowCheck.rects(of: view)
+        var parts: [String: CGRect] = [:]
+        for part in ["name", "caption", "figure"] {
+            let rect = try #require(rects["panel.sensors.reading.power.processor.\(part)"], "\(part)")
+            parts[part] = rect
+        }
+        return parts
     }
 }

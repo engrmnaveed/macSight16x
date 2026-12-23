@@ -35,12 +35,18 @@ import SightCore
             VitalMetric(unit: unit, availability: .unavailable(reason), series: .empty)
         }
 
-        static let partPower = SystemPartPower(
-            averagedOver: 30,
-            processor: recent(.watts, 6.1),
-            memory: recent(.watts, 1.2),
-            neuralEngine: recent(.watts, 0)
-        )
+        static let partPower = partPower(over: 30)
+
+        /// The three powers, with less than the whole half minute read so far.
+        static func partPower(over seconds: TimeInterval) -> SystemPartPower {
+            SystemPartPower(
+                averagedOver: seconds,
+                atMost: 30,
+                processor: recent(.watts, 6.1),
+                memory: recent(.watts, 1.2),
+                neuralEngine: recent(.watts, 0)
+            )
+        }
 
         /// The hottest sensor over a range. Temperatures are read only while a view shows them, so a longer range has
         /// the last hour and nothing older.
