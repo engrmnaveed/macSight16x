@@ -5,8 +5,7 @@ import CoreGraphics
 import SwiftUI
 import Testing
 
-/// The Network section against reference images, in light and dark: B9 at 1× in the first window's content area with
-/// the
+/// The Network section against reference images, in light and dark: B9 at 1× at the first window's width with the
 /// sample day at 10:02, also with Increase Contrast and at the smallest window's width, where First seen has left; the
 /// card alone with a row of every group and every status, and with the texts that wrap at the smallest width; and F4's
 /// states. This guards against change only: the lead compares each reference with its frame (B9, F4) when it is
@@ -66,13 +65,14 @@ struct NetworkReferenceTests {
     static let tall = CGSize(width: NetworkPreviewContent.first.width, height: 900)
 
     /// The smallest window's width and a height that holds the whole page of the sample day there.
-    static let minimumTall = CGSize(width: NetworkPreviewContent.minimum.width, height: 780)
+    static let minimumTall = CGSize(width: NetworkPreviewContent.minimum.width, height: 820)
 
     /// The smallest window's width and a height that holds every row of the long texts there.
     static let longTall = CGSize(width: NetworkPreviewContent.minimum.width, height: 760)
 
-    /// The first window's width and a height that holds the sample day under a banner.
-    static let offlineTall = CGSize(width: NetworkPreviewContent.first.width, height: 780)
+    /// The first window's width and a height that holds the sample day, under a banner too: 26 points more than the
+    /// first window shows of it without one.
+    static let dayTall = CGSize(width: NetworkPreviewContent.first.width, height: 790)
 
     /// What a reference draws: its page and the size of its content area.
     static func parts(_ name: String) -> (page: NetworkPage?, size: CGSize) {
@@ -85,9 +85,9 @@ struct NetworkReferenceTests {
         case "network-empty": (.empty(NetworkSamples.empty), first)
         case "network-empty-missed": (.empty(NetworkSamples.emptyWithGaps), first)
         case "network-little": (NetworkSamples.little, first)
-        case "network-offline": (NetworkSamples.dayOffline, offlineTall)
+        case "network-offline": (NetworkSamples.dayOffline, dayTall)
         case "network-unavailable": (.unavailable(NetworkSamples.unavailableFramed), first)
-        default: (NetworkSamples.day, first)
+        default: (NetworkSamples.day, dayTall)
         }
     }
 

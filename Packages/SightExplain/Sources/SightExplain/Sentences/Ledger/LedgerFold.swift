@@ -97,14 +97,11 @@ public struct LedgerFold: Sendable, Equatable {
         return chosen.union(another.prefix(max(rowsOfAnotherAccount, limit - chosen.count)))
     }
 
-    /// The line that counts what "Show all" adds. It calls them "addresses" when none has a name and "in scope or
-    /// allowed" only when each is, and says how many are held and how many were stopped, a place with both in both.
+    /// The line that counts what "Show all" adds. It says "in scope or allowed" only when each is, and how many are
+    /// held and how many were stopped, a place with both in both.
     private static func footer(_ hidden: [Place], _ formatter: SightFormatter) -> String {
         let count = hidden.count
-        let key: LedgerFoldKey = hidden.allSatisfy(\.entry.isAddressAlone)
-            ? Plural.key(for: count, one: .moreAddress, other: .moreAddresses)
-            : Plural.key(for: count, one: .moreService, other: .moreServices)
-        let more = key.text(formatter.count(count))
+        let more = more(hidden).text(formatter.count(count))
         if hidden.allSatisfy({ $0.status == .inScope || $0.status == .allowed }) {
             return Plural.key(for: count, one: LedgerFoldKey.oneMoreCalm, other: .moreCalm).text(more)
         }
@@ -116,6 +113,19 @@ public struct LedgerFold: Sendable, Equatable {
         case (false, true): LedgerFoldKey.moreStopped.text(more, stoppedCount)
         case (false, false): AgentStatusKey.oneClause.text(more)
         }
+    }
+
+    /// What the line calls the places it counts. The day's sentence (`LedgerSummary`) counts the person's own alone,
+    /// as services, or as addresses where none has a name. So those words are for the person's own here too, and a
+    /// count with another account's in it says "places": two counts of one word on a page are of the same things.
+    private static func more(_ hidden: [Place]) -> LedgerFoldKey {
+        let count = hidden.count
+        guard !hidden.contains(where: \.isAnotherAccounts) else {
+            return Plural.key(for: count, one: .hiddenPlace, other: .hiddenPlaces)
+        }
+        return hidden.allSatisfy(\.entry.isAddressAlone)
+            ? Plural.key(for: count, one: .moreAddress, other: .moreAddresses)
+            : Plural.key(for: count, one: .moreService, other: .moreServices)
     }
 }
 

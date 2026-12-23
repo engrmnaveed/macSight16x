@@ -15,17 +15,27 @@ extension NetworkRow {
             id: id,
             group: NetworkGroup(row.group),
             form: Form(row.group),
-            title: ActivityCellText(row.title.sentence, style: title == .words ? .body : .data),
+            title: Self.cell(row.title, style: title == .words ? .body : .data),
             titleContent: title,
-            detail: row.detail.map {
-                ActivityCellText($0.sentence, style: detail == .words ? .body : .dataSmall)
-            },
+            detail: row.detail.map { Self.cell($0, style: detail == .words ? .body : .dataSmall) },
             detailContent: detail,
             users: Users(row.users),
             data: NetworkAmount(row.data),
             firstSeen: row.firstSeen.text,
             status: NetworkStatus(row.status),
             statusText: row.status.text
+        )
+    }
+
+    /// A line of the Service column, with no name in it set apart: B9 sets a service, a host and an address in the
+    /// line's own type and weight. A sentence needs its names set apart from Sight's words, and here a line is all the
+    /// one or all the other.
+    private static func cell(_ line: DestinationRow.Line, style: ActivityCellText.Style) -> ActivityCellText {
+        ActivityCellText(
+            text: line.sentence.reading(.styled).text,
+            names: [],
+            spoken: line.sentence.reading(.plain).text,
+            style: style
         )
     }
 }

@@ -158,7 +158,7 @@ struct LedgerFoldTests {
             #expect(others == Array(fold.all.filter { $0.account == .another }.prefix(3)))
             #expect(others.map(\.firstSeen) == another.suffix(3).reversed().map { Clock.at($0.firstSeen) })
             if services == 8 {
-                #expect(fold.footer?.text == (count > 3 ? "\(count - 3) more \(count == 4 ? "address" : "addresses")."
+                #expect(fold.footer?.text == (count > 3 ? "\(count - 3) more \(count == 4 ? "place" : "places")."
                         : nil))
             }
         }
@@ -169,7 +169,28 @@ struct LedgerFoldTests {
         #expect(try Self.fold(own + Self.anotherAccounts(11)).footer == nil)
         let more = try Self.fold(own + Self.anotherAccounts(13))
         #expect(more.shown.count == LedgerFold.rows)
-        #expect(more.footer?.text == "2 more addresses.")
+        #expect(more.footer?.text == "2 more places.")
+    }
+
+    /// The day's sentence counts the person's own places as services, or as addresses where none has a name, and
+    /// another account's in neither. So a count with another account's in it says "places", and says of the rest what
+    /// it says of any; and without them the two count the same.
+    @Test func `the footer calls services only what the day's sentence counts`() throws {
+        let own = try (0 ..< 40).map { try Self.host("own-\($0).example", at: Double($0) + 1) }
+        let stopped = try Self.hosts("stopped", 130) { try Self.host($0, at: 100 + $1, verdict: .stop) }
+        let addresses = try (0 ..< 40).map { number in
+            let address = InternetAddress.ipv6(high: 0x2001_0DB8_0000_0001, low: UInt64(number))
+            return try Record(LedgerWords.claudeCode(), Places.address(address)).with { $0.verdict = .pass }
+        }
+        let another = try Self.anotherAccounts(20)
+        for (own, alone, beside) in [
+            (own, "28 more services, all in scope or allowed.", "45 more places."),
+            (addresses, "28 more addresses, all in scope or allowed.", "45 more places."),
+            (own + stopped, "70 more services, 30 stopped.", "87 more places, 30 stopped."),
+        ] {
+            #expect(try Self.fold(own).footer?.text == alone)
+            #expect(try Self.fold(own + another).footer?.text == beside)
+        }
     }
 
     // MARK: A flood

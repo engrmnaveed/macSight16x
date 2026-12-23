@@ -17,6 +17,10 @@ enum LedgerFoldKey: WordsKey {
     case moreAddresses
     /// "1 more address". Proposal.
     case moreAddress
+    /// "2,034 more places": where another account's are among them, which the day's sentence does not count. Proposal.
+    case hiddenPlaces
+    /// "1 more place": another account's. Proposal.
+    case hiddenPlace
 
     // The line. With nothing to add, "16 more services." is `AgentStatusKey.oneClause`, one key for one text.
 
@@ -38,7 +42,7 @@ enum LedgerFoldKey: WordsKey {
     /// "Show the first 200": where the list has more rows than it may show. Proposal.
     case showFirst
 
-    // swiftlint:disable:next cyclomatic_complexity
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func resource(_ first: String, _ second: String, _ third: String, _: String) -> LocalizedStringResource {
         switch self {
         case .moreServices:
@@ -52,6 +56,13 @@ enum LedgerFoldKey: WordsKey {
             )
         case .moreAddress:
             LocalizedStringResource("\(first) more address", comment: "One more, with no name. The argument is 1.")
+        case .hiddenPlaces:
+            LocalizedStringResource(
+                "\(first) more places",
+                comment: "How many more there are (2 or more), some of them another account's."
+            )
+        case .hiddenPlace:
+            LocalizedStringResource("\(first) more place", comment: "One more, another account's. The argument is 1.")
         case .moreCalm:
             LocalizedStringResource(
                 "\(first), all in scope or allowed.",

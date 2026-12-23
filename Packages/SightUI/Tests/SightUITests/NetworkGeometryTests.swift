@@ -67,7 +67,7 @@ struct NetworkGeometryTests {
     /// Rows follow one another with nothing between them: a group's hairline is drawn inside the row (B9's
     /// `border-top` under `box-sizing: border-box`), so it does not add a point. A row is 36 high and a place 44, or as
     /// tall as its Service cell needs with 4 above and below when that is more: at the first window a second line
-    /// that does not fit one line wraps to two (the fix round's F4), so the two Unrecognized rows whose words are
+    /// that does not fit one line wraps to two (the fix round's F4), so the three Unrecognized rows whose words are
     /// wider than the column are 52.
     @Test func `rows are 36 high, a place 44 or what its cell needs, and follow one another`() throws {
         let rects = rects()
@@ -81,7 +81,7 @@ struct NetworkGeometryTests {
             grown += height > minimum ? 1 : 0
             top += height
         }
-        #expect(grown == 2, "the two Unrecognized rows whose second line wraps: \(grown)")
+        #expect(grown == 3, "the three Unrecognized rows whose second line wraps: \(grown)")
         for id in ["anthropic", "pypi", "this-mac", "browsers", "another-account"] {
             let place = Self.place(id)
             let band = try #require(rects["row.\(place)"])
@@ -129,7 +129,7 @@ struct NetworkGeometryTests {
     @Test func `the category is named on the first row of each group`() throws {
         let rects = rects()
         let starts = [
-            "anthropic", "github", "npm", "gmail", "toolchain-telemetry", "this-mac", "browsers", "files-drop",
+            "anthropic", "github", "npm", "gmail", "toolchain-telemetry", "this-mac", "browsers", "another-account",
         ]
         for (place, row) in NetworkSamples.rows.enumerated() {
             let isStart = starts.contains(row.id.rawValue)
@@ -145,7 +145,7 @@ struct NetworkGeometryTests {
             #expect(name.maxX <= 24 + 16 + 148 + 0.5, "\(row.id.rawValue): the name stays in its column")
         }
         // The rows that do not start a group.
-        for id in ["pypi", "telegram", "team-chat", "another-account"] {
+        for id in ["pypi", "telegram", "files-drop", "staging", "audio-stream"] {
             let place = Self.place(id)
             #expect(rects["row.\(place)"] != nil && rects["row.\(place).symbol"] == nil, "\(id)")
         }
@@ -155,7 +155,7 @@ struct NetworkGeometryTests {
     @Test func `a hairline stands above each group but the first`() throws {
         let rects = rects()
         let card = try #require(rects["card"])
-        let starts = ["github", "npm", "gmail", "toolchain-telemetry", "this-mac", "browsers", "files-drop"]
+        let starts = ["github", "npm", "gmail", "toolchain-telemetry", "this-mac", "browsers", "another-account"]
         for (place, row) in NetworkSamples.rows.enumerated() {
             let band = try #require(rects["row.\(place)"])
             if starts.contains(row.id.rawValue) {
@@ -178,8 +178,8 @@ struct NetworkGeometryTests {
             #expect(abs(rect.minX - (column.minX + CGFloat(mark) * 26)) <= 0.5, "mark \(mark) at \(rect.minX)")
         }
         #expect(rects["row.\(github).more"] == nil)
-        let anthropic = Self.place("anthropic")
-        #expect(rects["row.\(anthropic).mark.1"] != nil && rects["row.\(anthropic).mark.2"] == nil)
+        let npm = Self.place("npm")
+        #expect(rects["row.\(npm).mark.1"] != nil && rects["row.\(npm).mark.2"] == nil)
     }
 
     @Test func `more than three users are two marks and a count, inside the column`() throws {
@@ -222,7 +222,7 @@ struct NetworkGeometryTests {
     /// line, the two centred; a second line in words that is wider than the column wraps to two lines.
     @Test func `a place's two lines sit in its row, at least 44`() throws {
         let rects = rects()
-        for id in ["browsers", "files-drop", "team-chat", "another-account"] {
+        for id in ["browsers", "files-drop", "staging", "another-account"] {
             let place = Self.place(id)
             let band = try #require(rects["row.\(place)"])
             let title = try #require(rects["row.\(place).title"], "\(id)")
@@ -251,8 +251,8 @@ struct NetworkGeometryTests {
         ).row
         let bare = self.rects(NetworkSamples.card(NetworkLedger(rows: [none])))
         #expect(bare["row.0.mark.0"] == nil && bare["row.0.more"] == nil)
-        let given = self.rects(NetworkSamples.card(NetworkLedger(rows: [NetworkSamples.services[0]])))
-        #expect(given["row.0.mark.0"] != nil && given["row.0.mark.1"] != nil && given["row.0.mark.2"] == nil)
+        let given = self.rects(NetworkSamples.card(NetworkLedger(rows: [NetworkSamples.wholeRow])))
+        #expect(given["row.0.mark.0"] != nil && given["row.0.mark.1"] == nil)
     }
 
     /// A service's name and owner are one line, the owner after the name, in the one row of 36.

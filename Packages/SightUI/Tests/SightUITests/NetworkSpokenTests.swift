@@ -24,14 +24,16 @@ struct NetworkSpokenTests {
         let pypi = try label("pypi")
         let toolchain = try label("toolchain-telemetry")
         let gmail = try label("gmail")
-        #expect(anthropic == "Model providers, Anthropic, Anthropic, PBC, Used by Claude Code and Cursor, "
-            + "Data today 13 MB, First seen Seen before, In scope")
+        #expect(anthropic == "Model providers, Anthropic, Anthropic, Used by aider, Cursor, and Claude Code, "
+            + "Data today At least 13 MB, First seen Seen before, Allowed")
         #expect(pypi == "Package registries, PyPI, Python Software Foundation, "
-            + "Used by Claude Code, Data today 2.1 MB, First seen Seen before, In scope")
+            + "Used by Claude Code, Data today At least 2.1 MB, First seen Seen before, In scope")
         #expect(toolchain == "Analytics, Toolchain telemetry, Example Toolchain, "
-            + "Used by Claude Code, Data today 10 KB, First seen New today, 9:26\u{202F}AM, New")
-        #expect(gmail == "Messaging, Gmail, Google LLC, Used by OpenClaw and Mail, "
+            + "Used by Claude Code, Data today At least 10 KB, First seen New today, 9:26\u{202F}AM, New")
+        #expect(gmail == "Messaging, Gmail, Google, Used by OpenClaw and Mail, "
             + "Data today At least 14 MB, First seen Seen before, Allowed")
+        #expect(NetworkSpoken.row(NetworkSamples.wholeRow).label == "Model providers, Anthropic, Anthropic, "
+            + "Used by Claude Code, Data today 13 MB, First seen Seen before, In scope")
     }
 
     @Test func `a place's row reads its title and its second line`() throws {
@@ -39,20 +41,24 @@ struct NetworkSpokenTests {
         let another = try label("another-account")
         let browsers = try label("browsers")
         #expect(drop == "Unrecognized, files.drop.example, "
-            + "An address Sight doesn't recognize. Owner not known., Used by Claude Code, Data today Nothing sent, "
+            + "An address Sight doesn't recognize. Owner not known., Used by Claude Code, Data today Not known, "
             + "First seen New today, 9:40\u{202F}AM, Stopped by you")
-        #expect(another == "Unrecognized, Another account on this Mac, "
-            + "198.51.100.77:8443, Used by Not known, Data today Not known, First seen Not known, Seen only")
+        #expect(another == "Unrecognized, Another account on this Mac, 192.0.2.17, "
+            + "Used by Not known, Data today At least 12 KB sent, First seen Not known, Seen only")
         #expect(browsers == "Browsers, Not kept, "
-            + "Sight doesn't keep where browsers connect., Used by Safari, Data today 42 MB, First seen Not kept, "
-            + "Allowed")
+            + "Sight doesn't keep where browsers connect., Used by Safari, Data today At least 92 MB, "
+            + "First seen Not kept, Allowed")
+        let nothing = NetworkSamples.stoppedRow(data: NetworkSamples.nothingSent)
+        #expect(NetworkSpoken.row(nothing).label.contains("Data today Nothing sent, "))
     }
 
     /// An amount that is not known is read as the words it arrives as, never as zero.
     @Test func `an amount that is not known is never read as zero`() throws {
-        let another = try label("another-account")
-        #expect(another.hasSuffix("Data today Not known, First seen Not known, Seen only"))
-        for row in NetworkSamples.rows where row.data.kind == .notKnown {
+        let drop = try label("files-drop")
+        #expect(drop.contains("Data today Not known, First seen New today"))
+        let notKnown = NetworkSamples.rows.filter { $0.data.kind == .notKnown }
+        #expect(notKnown.map(\.id.rawValue) == ["files-drop"])
+        for row in notKnown {
             #expect(!NetworkSpoken.row(row).label.contains("Data today 0"), "\(row.id.rawValue)")
         }
     }
@@ -77,8 +83,8 @@ struct NetworkSpokenTests {
         let anthropic = try row("anthropic")
         let drop = try row("files-drop")
         #expect(NetworkSpoken.help(anthropic) == NetworkHelp(
-            service: "Anthropic, Anthropic, PBC", title: "Anthropic", detail: "Anthropic, PBC",
-            users: "Claude Code and Cursor", firstSeen: "Seen before", status: "In scope"
+            service: "Anthropic, Anthropic", title: "Anthropic", detail: "Anthropic",
+            users: "aider, Cursor, and Claude Code", firstSeen: "Seen before", status: "Allowed"
         ))
         let place = NetworkSpoken.help(drop)
         #expect(place.title == "files.drop.example")

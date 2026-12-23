@@ -61,7 +61,14 @@ struct NetworkFillTests {
     /// The text's color, at the pixel farthest from the row's fill, where a stem covers a whole pixel.
     @Test(arguments: schemes)
     func `each cell's words are in their ink`(scheme: ColorScheme) throws {
-        let (pixels, rects) = try render(scheme: scheme)
+        // Under the sample day's rows, the two amounts that a day with a gap in it does not have.
+        let sent = NetworkSamples.place(
+            "nothing-sent", "upload.example-host.example",
+            users: NetworkSamples.users([.agent], "Claude Code"), data: NetworkSamples.nothingSent
+        )
+        let ledger = NetworkLedger(rows: NetworkSamples.rows + [sent, NetworkSamples.wholeRow])
+        let nothing = NetworkSamples.rows.count
+        let (pixels, rects) = try render(ledger, scheme: scheme)
         let background = rgba(.surface1, scheme)
         let anthropic = try part(rects, "row.0.service")
         let name = CGRect(x: anthropic.minX, y: anthropic.minY, width: 36, height: anthropic.height)
@@ -78,10 +85,10 @@ struct NetworkFillTests {
             Words(what: "what the host is", part: "row.\(drop).detail", ink: .ink2),
             Words(what: "another account's address", part: "row.\(another).detail", ink: .ink2),
             Words(what: "another account's title", part: "row.\(another).title", ink: .ink),
-            Words(what: "a total", part: "row.0.data", ink: .ink),
+            Words(what: "a total", part: "row.\(nothing + 1).data", ink: .ink),
             Words(what: "at least", part: "row.\(gmail).data", ink: .ink),
-            Words(what: "nothing sent", part: "row.\(drop).data", ink: .ink2),
-            Words(what: "not known", part: "row.\(another).data", ink: .ink3),
+            Words(what: "nothing sent", part: "row.\(nothing).data", ink: .ink2),
+            Words(what: "not known", part: "row.\(drop).data", ink: .ink3),
             Words(what: "first seen", part: "row.0.firstSeen", ink: .ink2),
         ]
         for item in words {
@@ -98,7 +105,7 @@ struct NetworkFillTests {
     @Test(arguments: schemes)
     func `the category's symbol is ink-2`(scheme: ColorScheme) throws {
         let (pixels, rects) = try render(scheme: scheme)
-        for id in ["anthropic", "this-mac", "files-drop"] {
+        for id in ["anthropic", "this-mac", "another-account"] {
             let symbol = try part(rects, "row.\(place(id)).symbol")
             let inked = mostInked(pixels, in: symbol, background: rgba(.surface1, scheme))
             expectPixel(pixels, column: inked.column, row: inked.row, rgba(.ink2, scheme), "\(id)'s symbol")
@@ -153,13 +160,17 @@ struct NetworkFillTests {
     @Test(arguments: schemes)
     func `the marks are the timeline's tiles`(scheme: ColorScheme) throws {
         let (pixels, rects) = try render(scheme: scheme)
-        for row in [0, place("gmail")] {
-            let mark = try part(rects, "row.\(row).mark.0")
+        for id in ["npm", "gmail"] {
+            let mark = try part(rects, "row.\(place(id)).mark.0")
             let fill = rgba(.accentSoft, scheme)
             expectFill(pixels, at: CGPoint(x: mark.minX + 2.5, y: mark.midY), fill, "an agent's tile")
         }
-        let mail = try part(rects, "row.\(place("gmail")).mark.1")
-        expectFill(pixels, at: CGPoint(x: mail.minX + 2.5, y: mail.midY), rgba(.surface3, scheme), "an app's tile")
+        // Mail is an app; aider, the first of Anthropic's, may be an agent and is not called one.
+        for name in ["row.\(place("gmail")).mark.1", "row.\(place("anthropic")).mark.0"] {
+            let mark = try part(rects, name)
+            let fill = rgba(.surface3, scheme)
+            expectFill(pixels, at: CGPoint(x: mark.minX + 2.5, y: mark.midY), fill, "\(name): not an agent's tile")
+        }
     }
 
     /// With Increase Contrast the card's outline is `line-strong`, an agent's tile gains a `line-strong` outline, and
@@ -174,7 +185,7 @@ struct NetworkFillTests {
         let outline = over(.lineStrong, .surface1, scheme)
         expectPixel(strong, column: edge.column, row: edge.row, outline, "the outline")
         expectPixel(plain, column: edge.column, row: edge.row, over(.line, .surface1, scheme), "the plain outline")
-        let mark = try part(rects, "row.0.mark.0")
+        let mark = try part(rects, "row.\(place("npm")).mark.0")
         let tile = (column: Int(mark.minX * 2), row: Int(mark.midY * 2))
         let tileOutline = over(.lineStrong, .accentSoft, scheme)
         expectPixel(strong, column: tile.column, row: tile.row, tileOutline, "the tile's outline")
