@@ -383,6 +383,8 @@ Measured on 23 December 2026 with `FilterCostTests`, a release build on an Apple
 
 - The host is the connection's. When the row shows none, as for another account's connection (`../decisions.md` #62), it is not known, whatever the bytes name.
 - The packet shows an address only when the connection's is known, and a port only when that is. For a browser's connection outside an agent's session (`notKept`, #98) neither is, so neither end of the packet is, this Mac's included, nor the protocols that would tell of it: IPv4, IPv6, ICMP, ICMPv6, mDNS and DHCP. The capture scope never records such a connection (§12.3). This is a second lock, not the first.
+- Nor is such a packet said to have been read to its end. That nothing else is in it would tell: of two TCP packets of 74 bytes, the one with IPv6 has no data, and a decoder that reads DHCP comes to the end of a datagram to its port and not of another.
+- **Some of the family still shows.** The length is a fact of its own, and a very short packet has only one family it can be: in an Ethernet frame, TCP in fewer than 74 bytes or UDP in fewer than 62 is IPv4. A recording that keeps only the start of each packet, 34 to 53 bytes of such a frame, tells it too: there `protocol:tcp` is yes in IPv4, and not known in IPv6. No address, port or name follows from either.
 
 **A packet joined to no connection** shows its own ends. It could name a host only by a claim in its bytes, one Sight has not tied to an address, and then only the server name of a TLS ClientHello or HTTP's `Host`, never the name a DNS query asks about: the far end there is the resolver. No decoder gives such a name yet, so its host is not known.
 
@@ -392,7 +394,7 @@ Measured on 23 December 2026 with `FilterCostTests`, a release build on an Apple
 
 **A protocol** that was decoded is yes, also when its layer is cut short or malformed. It is known not to be there only for a reason:
 
-- The packet was read to its end: decoding came to TCP, UDP or ICMP, every layer was decoded, and no byte is missing. Then nothing else is there. A TCP segment with no data is known to carry no TLS, also when its connection uses TLS.
+- The packet was read to its end, and its address is not held back: decoding came to TCP, UDP or ICMP, every layer was decoded, and no byte is missing. Then nothing else is there. A TCP segment with no data is known to carry no TLS, also when its connection uses TLS.
 - Decoding came to the transport. Then the protocols up to it are settled, and mDNS, DHCP and QUIC run over UDP only.
 - An IP packet is no ARP frame, and nothing runs over ARP.
 
