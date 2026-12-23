@@ -221,7 +221,7 @@ struct ToldRecognizerTests {
         #expect(!bundled.entries.contains { $0.key.rawValue.hasPrefix(AgentKey.toldPrefix) })
     }
 
-    // MARK: What counts as a change of file
+    // Which answers count as a change of file is held by `RecognizerIdentityTests`.
 
     @Test func `with nothing said it is the registry's matcher`() {
         for listing in ToldFixture.Listing.allCases {
@@ -230,94 +230,6 @@ struct ToldRecognizerTests {
             #expect(recognizer.identity == matcher.identity)
             #expect(recognizer.fullIdentity == matcher.fullIdentity)
             #expect(recognizer.sessionRoot(Fixture.record(.helper)) == matcher.sessionRoot(Fixture.record(.helper)))
-        }
-    }
-
-    @Test func `each answer that changes what is recognized is another identity, and the file's own stays`() {
-        let matcher = Fixture.matcher(.nothing)
-        let identities = ([nil] + PersonsAnswer.allCases).map { Fixture.recognizer(said: $0).fullIdentity }
-
-        #expect(Set(identities).count == identities.count)
-        #expect(identities.allSatisfy { $0.registry == matcher.identity })
-        let bot = Fixture.recognizer(.agent, said: .bot).fullIdentity
-        #expect(Fixture.recognizer(.agent, said: .bot).fullIdentity == bot)
-        #expect(Fixture.recognizer(.agent, sequence: 2, said: .bot).fullIdentity != bot)
-    }
-
-    /// What the file says of the helper, the answer, and whether the answer says anything the file does not.
-    @Test(arguments: [
-        (ToldFixture.Listing.agent, PersonsAnswer.agent, false), (.agent, .bot, true),
-        (.bot, .bot, false), (.bot, .agent, true),
-        (.partOfAnAgent, .agent, true), (.app, .agent, true),
-        // The file knows it at one place alone; the answer is about it at any.
-        (.agentByPath, .agent, true),
-    ])
-    func `saying what the file says already is no change of file`(
-        listing: ToldFixture.Listing,
-        answer: PersonsAnswer,
-        isChange: Bool
-    ) {
-        let said = Fixture.recognizer(listing, said: answer)
-
-        #expect((said.fullIdentity != Fixture.matcher(listing).fullIdentity) == isChange)
-        #expect(said.answer(about: Fixture.record(.helper)) == answer)
-    }
-
-    @Test(arguments: ToldFixture.Listing.allCases)
-    func `just an app is no change of file for a program the file starts no session from`(
-        _ listing: ToldFixture.Listing
-    ) {
-        let matcher = Fixture.onlyMatcher(listing)
-        let recognizer = ToldRecognizer(matcher, answers: [Fixture.helper: .app])
-
-        #expect(
-            (recognizer.fullIdentity == matcher.fullIdentity) == [.nothing, .partOfAnAgent, .app].contains(listing)
-        )
-    }
-
-    @Test func `with an agent known by its place alone, just an app is a change: that program could be put there`() {
-        // The engine's fixture file has such an agent, and any program at its place is taken for it.
-        let atThePlace = EngineProgram(path: EngineProgram.pathAgent.path, signing: EngineProgram.helper.signing)
-        let recognizer = Fixture.recognizer(said: .app)
-
-        #expect(Fixture.matcher(.nothing).sessionRoot(Fixture.record(atThePlace)) != nil)
-        #expect(recognizer.sessionRoot(Fixture.record(atThePlace)) == nil)
-        #expect(recognizer.fullIdentity != Fixture.matcher(.nothing).fullIdentity)
-    }
-
-    @Test func `two with one identity give one answer for every program`() {
-        // Answers a recognizer leaves out of its identity are answers that change nothing: any program, anywhere.
-        let programs: [EngineProgram] = [
-            .helper, .helper.at("/opt/example/tools/path-agent"), .helper.at("/opt/example/bin/example-agent"), .agent,
-            .agent.at("/opt/example/tools/path-agent"), .otherAgent, .search, .pathAgent, .shell, .unreadable,
-        ]
-        let signatures = [Fixture.helper, Fixture.signature(of: .agent), Fixture.signature(of: .search)]
-        var seen: [RecognizerIdentity: (found: [AgentMatch?], facts: [SessionAgentFacts?])] = [:]
-        var shared = 0
-        let files = [.empty, EngineRegistry.matcher(), EngineRegistry.matcher(agentPath: true), Fixture.matcherOfTwo()]
-            + ToldFixture.Listing.allCases.flatMap { [Fixture.matcher($0), Fixture.onlyMatcher($0)] }
-        for matcher in files {
-            for said in Self.everyAnswer(to: signatures) {
-                let recognizer = ToldRecognizer(matcher, answers: said)
-                let found = programs.map { recognizer.sessionRoot(Fixture.record($0)) }
-                let facts = found.map { $0.flatMap { recognizer.facts(of: $0.agent) } }
-                if let before = seen.updateValue((found, facts), forKey: recognizer.fullIdentity) {
-                    #expect(before.found == found && before.facts == facts)
-                    shared += 1
-                }
-                // What it recognizes, it has facts of.
-                #expect(zip(found, facts).allSatisfy { ($0 == nil) == ($1 == nil) })
-            }
-        }
-        #expect(shared > 0)
-    }
-
-    /// Every way to answer about these programs, silence included.
-    static func everyAnswer(to signatures: [ProgramSignature]) -> [[ProgramSignature: PersonsAnswer]] {
-        signatures.reduce([[:]]) { all, signature in
-            all.flatMap { said in
-                [said] + PersonsAnswer.allCases.map { said.merging([signature: $0]) { _, new in new } }
-            }
         }
     }
 }

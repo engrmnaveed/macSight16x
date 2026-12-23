@@ -6,8 +6,9 @@ import SightActorsCore
 import SightCore
 import Testing
 
-// The person's answer in the session engine (docs/engineering/actors-and-agents.md §5): giving, changing and taking
-// back an answer is to the engine what a change of registry file is.
+// The person's answer in the session engine (docs/engineering/actors-and-agents.md §5): an answer that adds a program
+// to what is recognized, or takes one from it, is to the engine what a change of registry file is. A change of kind
+// alone is not: `SessionEngineToldKindTests`.
 
 private typealias Fixture = ToldFixture
 
@@ -177,18 +178,6 @@ struct SessionEngineToldTests {
 
         #expect(scene.session(of: scene.helper) == root)
         #expect(scene.session(of: next) == nil)
-    }
-
-    @Test func `an agent the person calls a bot keeps the kind its session began with until the program starts anew`() {
-        var scene = Scene(Fixture.recognizer(said: .agent))
-        scene.change(to: Fixture.recognizer(said: .bot))
-        scene.world.tick()
-        let next = scene.world.start(710, .helper, parent: scene.shell)
-        scene.run()
-
-        #expect(scene.engine.session(scene.helper, Fixture.told)?.agent?.kind == .agent)
-        #expect(scene.engine.session(next, Fixture.told)?.agent?.kind == .bot)
-        #expect(scene.engine.sessions.count == 3)
     }
 
     @Test func `a file that comes to know the program names what runs next, and keeps what the person said`() throws {

@@ -62,6 +62,10 @@ public extension SessionEngine {
     /// recognize goes on while its root runs, as the end rule says, with its processes: so does one whose answer the
     /// person took back.
     ///
+    /// A recognizer that differs only in what it knows of an agent, as when the person calls an agent a bot, is taken
+    /// into use and puts nothing in doubt. A session keeps what was known of its agent when it started, so that shows
+    /// in the sessions that start from then on.
+    ///
     /// It settles nothing and closes no moment, so it may be called at any time, in the middle of a moment too: what it
     /// restates is resolved with the moment's own news when the moment ends. Called once the moment under way was
     /// settled, by the owner or by a gap, what it restates is resolved at the next moment, with that moment's news,
