@@ -20,7 +20,7 @@ public struct ToldRecognizer: SessionAgentRecognizer {
     /// What the person said of each program.
     public let answers: [ProgramSignature: PersonsAnswer]
 
-    /// The registry file, and those of the answers that change what it recognizes.
+    /// The registry file, and the programs the answers add to what it recognizes or take from it.
     public let fullIdentity: RecognizerIdentity
 
     /// The key each program the person called an agent or a bot has when the registry starts no session of it.
@@ -36,13 +36,16 @@ public struct ToldRecognizer: SessionAgentRecognizer {
     public init(_ registry: AgentMatcher, answers: [ProgramSignature: PersonsAnswer]) {
         self.registry = registry
         self.answers = answers
-        let changedKinds = Self.changedKinds(answers, registry)
-        self.changedKinds = changedKinds
-        fullIdentity = RecognizerIdentity(registry: registry.identity, answers: answers.filter { signature, answer in
-            guard answer != .app else { return registry.mayStartSession(from: signature) }
-            guard let entry = registry.entry(signedBy: signature), entry.isSessionRoot else { return true }
-            return changedKinds[Self.bytes(of: entry.key)] != nil
-        })
+        changedKinds = Self.changedKinds(answers, registry)
+        fullIdentity = RecognizerIdentity(
+            registry: registry.identity,
+            added: Set(answers.filter { signature, answer in
+                answer != .app && registry.entry(signedBy: signature)?.isSessionRoot != true
+            }.keys),
+            removed: Set(answers.filter { signature, answer in
+                answer == .app && registry.mayStartSession(from: signature)
+            }.keys)
+        )
         var toldKeys: [ProgramSignature: AgentKey] = [:]
         var toldKinds: [[UInt8]: SessionKind] = [:]
         for (signature, answer) in answers {

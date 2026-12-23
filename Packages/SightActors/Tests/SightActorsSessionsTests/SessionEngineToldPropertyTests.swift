@@ -22,38 +22,57 @@ struct SessionEngineToldPropertyTests {
         case saidToBeAnApp
 
         /// What the two engines read when the stream has this file.
-        func recognizers(for file: AgentMatcher) -> (listed: AgentMatcher, told: ToldRecognizer) {
+        func recognizers(for file: AgentMatcher) -> Recognizers {
             let other = ToldFixture.signature(of: .otherAgent)
             let sequence = file.identity.sequence
             let isListed = file.registry.entries.contains { $0.key == EngineRegistry.otherAgent }
             let listed = EngineRegistry.matcher(sequence: sequence, other: isListed, otherKey: otherKey)
-            switch self {
+            let (file, said): (AgentMatcher, PersonsAnswer?) = switch self {
             case .fromTheFile:
-                return (listed, ToldRecognizer(listed, answers: [:]))
+                (listed, nil)
             case .saidToBeAnAgent:
-                let without = EngineRegistry.matcher(sequence: sequence, other: false)
-                return (listed, ToldRecognizer(without, answers: isListed ? [other: .agent] : [:]))
+                (EngineRegistry.matcher(sequence: sequence, other: false), isListed ? .agent : nil)
             case .saidToBeAnApp:
-                let with = EngineRegistry.matcher(sequence: sequence, other: true, otherKey: otherKey)
-                return (listed, ToldRecognizer(with, answers: isListed ? [:] : [other: .app]))
+                (EngineRegistry.matcher(sequence: sequence, other: true, otherKey: otherKey), isListed ? nil : .app)
             }
+            let told = ToldRecognizer(file, answers: said.map { [other: $0] } ?? [:])
+            return Recognizers(
+                listed: listed,
+                told: told,
+                toldABot: isListed ? ToldRecognizer(file, answers: [other: .bot]) : told
+            )
         }
+    }
+
+    /// What the two engines read at one time.
+    struct Recognizers {
+        /// The first engine's.
+        let listed: AgentMatcher
+        /// The second one's.
+        let told: ToldRecognizer
+        /// The second one's where the person says "bot" of the other agent wherever the first one's file lists it.
+        let toldABot: ToldRecognizer
     }
 
     /// The other agent's key in the files here. It comes after every other key there, as a told key does: of two
     /// sessions of one process, the one whose key comes first is let go of first when too many have ended.
     static let otherKey = AgentKey(rawValue: "z-other-agent")
 
+    /// On every second stream the person also changes the other agent's kind every few events, wherever in a moment
+    /// that is. The first engine hears nothing of it, and still the two agree: a kind puts nothing in doubt.
     @Test(arguments: Way.allCases)
     func `an answer does to the engine what a registry file that says the same does`(_ way: Way) {
         var differences: [String] = []
         var othersSessions = 0
         var changes = 0
         for history in SessionEnginePropertyTests.histories {
-            var pair = Pair(way, limits: history.limits)
+            var pair = Pair(way, limits: history.limits, kindChanges: history.seed % 2 == 1)
             for (index, event) in history.events.enumerated() {
                 let changed = pair.apply(event, then: history.ownerSteps(after: index))
                 changes += changed
+                if index % 7 == 3 {
+                    pair.changeKind()
+                }
                 // Comparing everything after every event takes minutes. What differs in a session or an answer stays
                 // different for a while, so it is enough to look now and then, after every change, and at the end.
                 guard changed > 0 || index % 50 == 0 || index == history.events.count - 1 else { continue }
@@ -75,14 +94,27 @@ struct SessionEngineToldPropertyTests {
 /// One stream through both engines side by side.
 private struct Pair {
     let way: SessionEngineToldPropertyTests.Way
+    /// Whether the person changes the other agent's kind along the stream, which only the second engine hears of.
+    let kindChanges: Bool
     var listed: Engine
     var told: ToldEngine
+    /// What they read now, and whether the person says "bot" of the other agent now.
+    private var recognizers: SessionEngineToldPropertyTests.Recognizers
+    private var aBot = false
 
-    init(_ way: SessionEngineToldPropertyTests.Way, limits: SessionEngineLimits) {
+    init(_ way: SessionEngineToldPropertyTests.Way, limits: SessionEngineLimits, kindChanges: Bool) {
         self.way = way
-        let first = way.recognizers(for: EngineRegistry.matcher())
-        listed = Engine.fixture(registry: first.listed, limits: limits, opened: false)
-        told = ToldEngine.fixture(first.told, limits: limits, opened: false)
+        self.kindChanges = kindChanges
+        recognizers = way.recognizers(for: EngineRegistry.matcher())
+        listed = Engine.fixture(registry: recognizers.listed, limits: limits, opened: false)
+        told = ToldEngine.fixture(recognizers.told, limits: limits, opened: false)
+    }
+
+    /// Has the person call the other agent a bot, or an agent again, if this stream has that.
+    mutating func changeKind() {
+        guard kindChanges else { return }
+        aBot.toggle()
+        told.replaceRecognizer(aBot ? recognizers.toldABot : recognizers.told)
     }
 
     /// Gives both an event and what the owner does after it. Returns how many changes of file were among that.
@@ -99,9 +131,9 @@ private struct Pair {
                 listed.beginOpening(after: SessionStreamHistory.endReason)
                 told.beginOpening(after: SessionStreamHistory.endReason)
             case let .change(file):
-                let next = way.recognizers(for: file)
-                listed.replaceRecognizer(next.listed)
-                told.replaceRecognizer(next.told)
+                recognizers = way.recognizers(for: file)
+                listed.replaceRecognizer(recognizers.listed)
+                told.replaceRecognizer(aBot ? recognizers.toldABot : recognizers.told)
                 changes += 1
             }
         }
@@ -121,20 +153,22 @@ private struct Pair {
         if one.counts != other.counts {
             return "the counts"
         }
-        return one.kinds == expected(other.kinds, beside: one.kinds) ? nil : "the kinds"
+        return agree(one.kinds, other.kinds) ? nil : "the kinds"
     }
 
-    /// The kinds the second engine gave that the first must have given too.
+    /// Whether the two gave the same kinds, where both can know them.
     ///
     /// A file that lists the other agent no more says nothing of it, while one beside which the person said "just an
     /// app" still does. That shows in a session of the agent's first kept after the change, as when a member brings it
-    /// back from the memory: the first engine then has no kind for it, and the second has the file's.
-    private func expected(
-        _ kinds: [SessionRoot: SessionKind],
-        beside listed: [SessionRoot: SessionKind]
-    ) -> [SessionRoot: SessionKind] {
-        guard way == .saidToBeAnApp else { return kinds }
-        return kinds.filter { $0.key.agent != SessionEngineToldPropertyTests.otherKey || listed[$0.key] != nil }
+    /// back from the memory: the first engine then has no kind for it, and the second has the file's. And where the
+    /// person changes its kind along the stream, the first engine hears nothing of that.
+    private func agree(_ listed: [SessionRoot: SessionKind], _ told: [SessionRoot: SessionKind]) -> Bool {
+        let otherKey = SessionEngineToldPropertyTests.otherKey
+        if kindChanges {
+            return listed.filter { $0.key.agent != otherKey } == told.filter { $0.key.agent != otherKey }
+        }
+        guard way == .saidToBeAnApp else { return listed == told }
+        return listed == told.filter { $0.key.agent != otherKey || listed[$0.key] != nil }
     }
 }
 

@@ -10,14 +10,17 @@ import SightActorsCore
 /// itself before a process can start a session; the engine also asks the recognizer which members of a session run
 /// its agent, to know whether they hold it open, and does not check that answer again.
 ///
-/// Two recognizers with the same `fullIdentity` must recognize the same agents, with the same facts: the engine tells
-/// its memory of a change, and resolves running processes again, only when that changes.
+/// Two recognizers with the same `fullIdentity` must recognize the same agents, by the same keys: the engine tells its
+/// memory of a change, and resolves running processes again, only when that changes. What is known of an agent
+/// (`facts(of:)`) may differ between them: the engine asks for it when a session starts, and takes every recognizer it
+/// is given into use.
 public protocol SessionAgentRecognizer: SessionRootRecognizer {
     /// Which registry file it reads. Two that read one file may still differ by what the person said: to tell whether
     /// a recognizer changed, compare `fullIdentity`.
     var identity: RegistryIdentity { get }
 
-    /// Everything its answers rest on. One that reads more than a registry file says so here; the default is the file.
+    /// Everything that decides which agents it recognizes. One that reads more than a registry file says so here; the
+    /// default is the file.
     var fullIdentity: RecognizerIdentity { get }
 
     /// What is known of an agent that starts sessions, or `nil` if nothing is.
