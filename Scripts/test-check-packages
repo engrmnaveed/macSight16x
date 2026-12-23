@@ -362,6 +362,35 @@ def case_order_by_times():
         expect("a run with a failure does not", code == 1 and line not in out, out)
 
 
+# Runs the script's main in this process, and then says what is left of its timer.
+TIMER_AFTER = r"""
+import importlib.machinery, importlib.util, signal, sys
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("check_packages", sys.argv[1])
+module = importlib.util.module_from_spec(importlib.util.spec_from_loader("check_packages", loader))
+loader.exec_module(module)
+status = module.main(sys.argv[2:])
+print("timer left:", *signal.getitimer(signal.ITIMER_REAL))
+sys.exit(status)
+"""
+
+
+def case_timer():
+    # A timer that is still set when the script ends can kill it in the moment between Python's last work and its exit.
+    # Whether it does is chance, so this looks at the timer and not at the exit.
+    for name, path, test, wanted in (("that passed", None, "pass", 0), ("that failed", None, "fail", 1),
+                                     ("without swift", "/nonexistent", "pass", 1)):
+        with tempfile.TemporaryDirectory() as folder:
+            box = Sandbox(folder)
+            command, env = box.command([box.package("A", test=test)], path=path)
+            result = subprocess.run([command[0], "-c", TIMER_AFTER] + command[1:], cwd=folder, env=env,
+                                    capture_output=True, timeout=120)
+            out = result.stdout.decode(errors="replace")
+            expect("after a run {}, its timer is off".format(name),
+                   result.returncode == wanted and out.splitlines()[-1:] == ["timer left: 0.0 0.0"],
+                   "exit {}: {}{}".format(result.returncode, out, result.stderr.decode(errors="replace")))
+
+
 def case_no_swift():
     with tempfile.TemporaryDirectory() as folder:
         box = Sandbox(folder)
@@ -472,6 +501,7 @@ def main():
     case_start_order()
     case_longest_first()
     case_order_by_times()
+    case_timer()
     case_no_swift()
     case_stopped(signal.SIGTERM, "SIGTERM")
     case_stopped(signal.SIGHUP, "SIGHUP")
