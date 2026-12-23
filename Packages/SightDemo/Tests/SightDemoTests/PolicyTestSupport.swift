@@ -10,8 +10,8 @@ import Testing
 /// The sample day's policy as the tests read it.
 enum SampleDayPolicy {
     /// The policy, made of the activity given or of the one with the bundled suffix list and registry.
-    static func make(_ activity: DemoActivity? = nil) throws -> DemoPolicy {
-        try DemoPolicy(scenario: Day.scenario, activity: activity ?? Activity.make())
+    static func make(_ activity: DemoActivity? = nil, scenario: DemoScenario = Day.scenario) throws -> DemoPolicy {
+        try DemoPolicy(scenario: scenario, activity: activity ?? Activity.make(scenario: scenario))
     }
 
     /// A scope's plain entry for a place that a history holds.

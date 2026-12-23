@@ -12,13 +12,13 @@ import Testing
 /// The sample day's hold and review queue as the tests read them.
 enum SampleDayReview {
     /// The hold and the queue, made of the activity given or of the one with the bundled suffix list and registry.
-    static func make(_ activity: DemoActivity? = nil) throws -> DemoReview {
-        let activity = try activity ?? Activity.make()
+    static func make(_ activity: DemoActivity? = nil, scenario: DemoScenario = Day.scenario) throws -> DemoReview {
+        let activity = try activity ?? Activity.make(scenario: scenario)
         let registry = try #require(Bundled.registry)
         return try DemoReview(
-            scenario: Day.scenario,
+            scenario: scenario,
             activity: activity,
-            policy: SampleDayPolicy.make(activity),
+            policy: SampleDayPolicy.make(activity, scenario: scenario),
             registry: registry,
             registryIdentity: #require(DataIdentity(
                 sequence: UInt64(registry.sequence),
