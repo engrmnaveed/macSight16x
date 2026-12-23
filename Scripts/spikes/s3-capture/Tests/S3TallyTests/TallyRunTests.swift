@@ -41,6 +41,17 @@ struct TallyRunTests {
         return (ends[0], nil)
     }
 
+    /// Whether nobody can read a pipe any more, as the tool that writes to it learns: its next write is refused. The
+    /// reading end's number would not tell: once that end is closed the number is free, and a test running beside this
+    /// one may open a file and be given it.
+    private func isRefused(writingTo writer: Int32) -> Bool {
+        // Without this the refusal comes as a signal, which would end the test process.
+        guard fcntl(writer, F_SETNOSIGPIPE, 1) == 0 else {
+            return false
+        }
+        return write(writer, [0], 1) == -1 && errno == EPIPE
+    }
+
     private static let capture = World.capture(World.ofLab + World.ofOthers, .tapOne)
 
     @Test func `a whole run counts, compares, and writes the sample file`() throws {
@@ -89,12 +100,13 @@ struct TallyRunTests {
         try TruthFile.write(World.truth, to: options.truth)
         var run = TallyRun(options)
         run.lingerNs = 300_000_000
-        let (reader, writer) = pipe(Self.capture, open: true)
-        let report = run.run(reading: reader)
+        let ends = pipe(Self.capture, open: true)
+        let writer = try #require(ends.writer)
+        let report = run.run(reading: ends.reader)
         #expect(report.ending == .labFinished && report.stream.packets == 13)
         // The reading end is closed by then, which is what tells the capture tool to stop.
-        #expect(fcntl(reader, F_GETFD) == -1)
-        try close(#require(writer))
+        #expect(isRefused(writingTo: writer))
+        close(writer)
     }
 
     @Test func `without a truth file nothing is compared and nothing is written`() throws {
