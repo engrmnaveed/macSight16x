@@ -33,8 +33,9 @@ struct DemoReviewStage {
         case let .held(flow, id):
             guard case .waits = holds.hold(flow, newHold: id).outcome else { throw .incompleteRecord }
         case let .keptStopped(hold, id):
-            let answer = HoldResolution(hold: hold, answer: .keepStopped)
+            guard let prompt = holds.prompt, prompt.hold == hold else { throw .incompleteRecord }
             // Keep stopped leaves nothing waiting, so no other hold takes an identifier.
+            let answer = HoldResolution(prompt, answer: .keepStopped)
             let reply = holds.resolve(answer, at: DemoReview.moment(event.time), newHold: hold)
             guard reply.result == .taken, reply.ends.count == 1 else { throw .incompleteRecord }
             for end in reply.ends {

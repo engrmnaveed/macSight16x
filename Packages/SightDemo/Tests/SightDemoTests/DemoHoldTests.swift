@@ -123,8 +123,7 @@ struct DemoHoldTests {
     }
 
     static func answer(_ answer: HoldResolution.Answer, _ holds: inout HoldQueue) throws -> [HoldEnding] {
-        let hold = try #require(holds.prompt).hold
-        let resolution = HoldResolution(hold: hold, answer: answer)
+        let resolution = try HoldResolution(#require(holds.prompt), answer: answer)
         let reply = holds.resolve(resolution, at: DemoReview.moment(asked), newHold: HoldID(rawValue: UUID()))
         #expect(reply.result == .taken)
         #expect(reply.left.isEmpty)

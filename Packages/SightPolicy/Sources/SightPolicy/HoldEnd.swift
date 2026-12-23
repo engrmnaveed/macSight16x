@@ -26,18 +26,21 @@ public struct HoldEnd: Sendable, Equatable, Codable {
     public let ended: HoldMoment
 
     /// Whether the person was asked: the prompt named it for its whole countdown and could be seen all that time, or
-    /// they ended it themselves by an answer or a pause. If not, nobody was asked, or not for as long as they should
-    /// have been.
+    /// they ended it themselves, by an answer on a prompt that named or listed it, or by a pause. If not, nobody was
+    /// asked, or not for as long as they should have been, or their answer to another hold covered this one before the
+    /// prompt had told them of it.
     public let wasShown: Bool
 
-    init(_ waiting: WaitingHold, _ ending: HoldEnding, at moment: HoldMoment) {
+    /// Makes the end of a hold. `wasDrawn` says whether the prompt an answer was given on had it, and is for an ending
+    /// of the person's only.
+    init(_ waiting: WaitingHold, _ ending: HoldEnding, at moment: HoldMoment, wasDrawn: Bool = true) {
         hold = waiting.id
         record = HoldRecord(waiting.first)
         flows = waiting.flows.map(\.flow)
         joined = waiting.joined
         self.ending = ending
         ended = moment
-        wasShown = ending.isPersons || waiting.wasAsked(by: moment.steady)
+        wasShown = ending.isPersons ? wasDrawn : waiting.wasAsked(by: moment.steady)
     }
 
     /// When it ended, where that may be stored, or `nil` where its place is not kept: a browser.

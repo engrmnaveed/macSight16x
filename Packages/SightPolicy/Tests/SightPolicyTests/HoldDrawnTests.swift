@@ -146,8 +146,7 @@ struct HoldDrawnTests {
         #expect(drawn.bench.allowOnce(all: other).ends.map(\.flows) == [[elsewhere.flow]])
     }
 
-    /// Those answers are in force by the time they are given: a flow that came a moment later would go through, or be
-    /// stopped, with nobody asked.
+    /// Those answers reach the destination their control names, and not a number of flows.
     @Test(arguments: [HoldChoice.keepStopped, .allowForSession, .addToScope])
     func `any other answer covers the whole hold, drawn or not`(_ choice: HoldChoice) throws {
         var drawn = try Drawn()

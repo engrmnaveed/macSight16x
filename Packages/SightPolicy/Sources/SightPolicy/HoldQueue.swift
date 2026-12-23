@@ -155,16 +155,17 @@ public extension HoldQueue {
 
     /// Takes the person's answer to a hold.
     ///
-    /// Keep stopped covers every hold on the prompt, whatever it had drawn, and is remembered for the program's
-    /// retries. Allow once covers the flows it names on this hold. What waits on it besides, which the person was not
-    /// shown, waits on, on a hold of its own. A session grant or a scope entry covers this session's holds for the
-    /// same destination that offer it too, whole: it is in force by then, and lets through any flow that comes after
-    /// it. None ends what the person kept stopped at another destination.
+    /// Keep stopped covers every hold for the prompt's actor and destination, whatever the prompt had drawn, and is
+    /// remembered for the retries of each. Allow once covers the flows it names on this hold. What waits on it besides,
+    /// which the person was not shown, waits on, on a hold of its own. A session grant or a scope entry covers this
+    /// session's holds for the same destination that offer it too, whole: it is in force by then. None ends what the
+    /// person kept stopped at another destination. The record of a hold the prompt had not listed says so.
     ///
     /// - Parameters:
     ///   - resolution: The answer.
     ///   - now: When it was given.
-    ///   - newHold: The identifier the hold of its own gets, if there is one.
+    ///   - newHold: The identifier the hold of its own gets, if there is one. It is one no hold ever had, the answered
+    ///     hold included: an answer names a hold, and must not find another under its name.
     mutating func resolve(_ resolution: HoldResolution, at now: HoldMoment, newHold: HoldID) -> HoldReply {
         var ends = advance(to: now)
         var left: [HoldRequest] = []
@@ -176,12 +177,13 @@ public extension HoldQueue {
         guard named.choices.contains(choice) else {
             return HoldReply(result: .choiceNotOffered, ends: ends)
         }
+        let drawn = Set(resolution.alsoDrawn + [named.id])
         switch resolution.answer {
         case .keepStopped:
             for hold in waiting where hold.key.sharesPrompt(with: named.key) {
                 keptStops.remember(hold, at: now)
             }
-            ends += end(at: now) { $0.key.sharesPrompt(with: named.key) ? .keptStopped : nil }
+            ends += end(at: now, drawn: drawn) { $0.key.sharesPrompt(with: named.key) ? .keptStopped : nil }
         case let .allowOnce(flows):
             guard flows.contains(where: named.holds) else {
                 return HoldReply(result: .choiceNotOffered, ends: ends)
@@ -195,10 +197,12 @@ public extension HoldQueue {
         case let .allowForSession(grant):
             guard grant.kind == .session, grant.isLive(at: now.wall), named.first.reach.isAllowed(by: .grant(grant))
             else { return HoldReply(result: .grantDoesNotFit, ends: ends) }
-            ends += end(at: now) { $0.isCovered(by: choice, to: named) ? .allowedForSession(grant.id) : nil }
+            ends += end(at: now, drawn: drawn) {
+                $0.isCovered(by: choice, to: named) ? .allowedForSession(grant.id) : nil
+            }
         case .addToScope:
             keptStops.forget { $0.sharesEntry(with: named.first.reach) }
-            ends += end(at: now) { $0.isCovered(by: choice, to: named) ? .addedToScope : nil }
+            ends += end(at: now, drawn: drawn) { $0.isCovered(by: choice, to: named) ? .addedToScope : nil }
         }
         return HoldReply(result: .taken, ends: ends, left: left)
     }
@@ -239,16 +243,18 @@ public extension HoldQueue {
     }
 
     /// Ends the holds `ending` gives an ending for, puts what an answer left waiting on a hold of its own, then lets
-    /// the prompt name the next one.
+    /// the prompt name the next one. `drawn` has the holds that were on the prompt an answer was given on, and is `nil`
+    /// for an ending that is no answer.
     private mutating func end(
         at moment: HoldMoment,
         leaving left: [HoldRequest] = [],
+        drawn: Set<HoldID>? = nil,
         _ ending: (WaitingHold) -> HoldEnding?
     ) -> [HoldEnd] {
         var ends: [HoldEnd] = []
         waiting.removeAll { hold in
             guard let ending = ending(hold) else { return false }
-            ends.append(HoldEnd(hold, ending, at: moment))
+            ends.append(HoldEnd(hold, ending, at: moment, wasDrawn: drawn?.contains(hold.id) ?? true))
             return true
         }
         left.forEach { place($0) }
@@ -345,9 +351,15 @@ public extension HoldQueue {
 
     /// Takes out the holds that ended, each at its own moment, and puts in what the last of them left waiting before
     /// the prompt names the next one, as `end(at:leaving:_:)` does.
+    ///
+    /// A hold shown later than that moment was shown by this queue's own look, at a deadline that the filter had an
+    /// answer before. It goes back to its turn, so that what the answer left waiting comes before it here too.
     private mutating func follow(_ ends: [HoldEnd], leaving left: [HoldRequest]) {
         for (index, end) in ends.enumerated() {
             waiting.removeAll { $0.id == end.hold }
+            for guess in waiting.indices where waiting[guess].shown.map({ $0 > end.ended.steady }) ?? false {
+                waiting[guess].shown = nil
+            }
             if index == ends.count - 1 {
                 left.forEach { place($0) }
             }

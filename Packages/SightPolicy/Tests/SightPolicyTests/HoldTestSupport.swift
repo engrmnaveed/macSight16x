@@ -159,10 +159,17 @@ struct HoldBench {
         try #require(hold(held).request).hold
     }
 
+    /// Answers a hold. The other holds the prompt had listed are those it lists now, unless said otherwise.
     @discardableResult
-    mutating func answer(_ hold: HoldID, _ answer: HoldResolution.Answer) -> HoldReply {
+    mutating func answer(
+        _ hold: HoldID,
+        _ answer: HoldResolution.Answer,
+        alsoDrawn: [HoldID]? = nil
+    ) -> HoldReply {
+        let drawn = alsoDrawn ?? queue.prompt?.alsoWaiting ?? []
         let reply = queue.resolve(
-            HoldResolution(hold: hold, answer: answer), at: clock.now, newHold: HoldID(rawValue: uuid())
+            HoldResolution(hold: hold, alsoDrawn: drawn, answer: answer), at: clock.now,
+            newHold: HoldID(rawValue: uuid())
         )
         for request in reply.left {
             flows[request.hold, default: []].append(request.flow.flow)

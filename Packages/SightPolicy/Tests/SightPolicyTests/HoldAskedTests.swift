@@ -71,7 +71,7 @@ struct HoldAskedTests {
         #expect(!end.wasShown)
     }
 
-    /// Even one that was not named itself: the prompt they answered was about the same actor and destination.
+    /// Even one that was not named itself: the prompt they answered had listed it.
     @Test func `what the person ended is never said to have gone unasked`() throws {
         var bench = HoldBench()
         let named = try bench.wait(bench.flow(Holder.session(1)))
@@ -80,6 +80,48 @@ struct HoldAskedTests {
         bench.hold(bench.flow(Holder.session(3)))
         bench.hold(bench.flow(Holder.session(3), to: Fixture.named("other.example")))
         #expect(bench.queue.pause(nil, at: bench.clock.now).map(\.wasShown) == [true, true])
+    }
+
+    /// Another session's hold that came between the prompt being drawn and the click. It is stopped, and so are its
+    /// retries, and the item it leaves says that the person was not asked about it.
+    @Test func `a hold that Keep stopped covers before the prompt had listed it was not shown`() throws {
+        var bench = HoldBench()
+        bench.hold(bench.flow(Holder.session(1)))
+        let listed = try bench.wait(bench.flow(Holder.session(2)))
+        let prompt = try #require(bench.queue.prompt)
+        #expect(prompt.alsoWaiting == [listed])
+        let unseen = try bench.wait(bench.flow(Holder.session(3)))
+        let ends = bench.answer(prompt.hold, .keepStopped, alsoDrawn: prompt.alsoWaiting).ends
+        #expect(ends.map(\.hold) == [prompt.hold, listed, unseen])
+        #expect(ends.map(\.ending) == [.keptStopped, .keptStopped, .keptStopped])
+        #expect(ends.map(\.wasShown) == [true, true, false])
+
+        let retry = try #require(bench.hold(bench.flow(Holder.session(3))).keptStop)
+        #expect(retry.hold == unseen)
+        var item = try ReviewItem(id: ReviewItemID(rawValue: Fixture.id(3)), #require(ends.last))
+        item.count(retry)
+        #expect(item.cause == .held(.keptStopped, wasShown: false))
+        #expect(item.flows == 2)
+    }
+
+    /// A second hold of the same session and place, for the flows past the most one hold takes. An answer that lasts
+    /// covers it too.
+    @Test(arguments: [HoldChoice.allowForSession, .addToScope])
+    func `nor was one that an answer that lasts let through before the prompt had listed it`(
+        _ choice: HoldChoice
+    ) throws {
+        for isListed in [true, false] {
+            var bench = HoldBench()
+            for _ in 0 ..< WaitingHold.mostFlows {
+                bench.hold(bench.flow())
+            }
+            let drawn = try #require(bench.queue.prompt)
+            let other = try bench.wait(bench.flow())
+            let answer = try choice == .addToScope ? .addToScope : HoldResolution.Answer.allowForSession(bench.grant())
+            let ends = bench.answer(drawn.hold, answer, alsoDrawn: isListed ? [other] : []).ends
+            #expect(ends.map(\.hold) == [drawn.hold, other])
+            #expect(ends.map(\.wasShown) == [true, isListed])
+        }
     }
 
     // MARK: What one answer to two holds may leave behind
