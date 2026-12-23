@@ -219,7 +219,7 @@ struct DemoActivityTests {
         for record in try Activity.records(Activity.make().inputs(through: Day.now))
             where record.firstContact.forActor != .known(true)
         {
-            let expected: Observed<Bool> = record.destination == .notKept ? .unknown(.notReported) : .known(false)
+            let expected: Observed<Bool> = record.destination == .ofBrowser ? .unknown(.notReported) : .known(false)
             #expect(record.firstContact.forActor == expected)
             #expect(record.firstContact.forMac == expected)
         }

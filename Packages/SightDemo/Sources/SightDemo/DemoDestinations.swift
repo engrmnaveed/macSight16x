@@ -23,13 +23,14 @@ struct DemoDestinations {
     }
 
     /// What an input holds of a record's far end: where it went, its address and port, and the first contact the tables
-    /// state; or, when it is not kept, nothing at all, whatever the record says (decision 98).
+    /// state; or, when it is not kept, nothing at all, whatever the record says (decision 98). The only ones the demo
+    /// does not keep are a browser's, which the actors' table says (`ActorRow.isBrowser`).
     func farEnd(
         of record: ObservedConnection,
         isKept: Bool,
         isFirstContact: Bool
     ) throws(DemoActivityRefusal) -> FarEnd {
-        let destination = isKept ? try destination(of: record) : .notKept
+        let destination = isKept ? try destination(of: record) : .ofBrowser
         let answer: Observed<Bool> = isKept ? .known(isFirstContact) : .unknown(.notReported)
         do throws(InputRefusal) {
             return try FarEnd(

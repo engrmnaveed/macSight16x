@@ -10,7 +10,8 @@ import SightCore
 ///   tied to its address: a name a program claimed is in no entry of the ledger.
 /// - **This Mac** reads "This Mac", with the name the knowledge base gives what listens there, or "this Mac only". Its
 ///   port is the open row's (`lines(_:context:)`).
-/// - **The browsers' row** reads "Not kept", since Sight keeps no place a browser reached (`../decisions.md` #98).
+/// - **The browsers' row** reads "Not kept", since Sight keeps no place a browser reached (`../decisions.md` #98). So
+///   does the row of the programs that could not be told from a browser in time, whose words name no browser.
 /// - **Another account's place** reads "Another account on this Mac" over the address alone, with no site name and no
 ///   program named, and its status is always "Seen only" (`../decisions.md` #62 a).
 ///
@@ -99,7 +100,8 @@ public struct DestinationRow: Sendable, Equatable {
             let service = name.flatMap { SentenceName(service: $0).placed(.destination, bracketed: false) }
             return (Line(RowKey.thisMac.text()), Line(service ?? LedgerKey.thisMacOnly.text()))
         case .notKept:
-            return (Line(RowKey.notKept.text()), Line(AgentsListKey.browsersNotKept.text()))
+            let why = destination.isOfBrowser ? AgentsListKey.browsersNotKept.text() : LedgerKey.placeNotKept.text()
+            return (Line(RowKey.notKept.text()), Line(why))
         }
     }
 

@@ -119,7 +119,7 @@ extension GeneratedStream.Maker {
                     ?? .known(false)
             ),
             interval: chance(50, &random) ? nil : .seconds(Int.random(in: 1 ... 5, using: &random)),
-            blind: chance(15, &random)
+            blind: !countsAll && chance(15, &random)
         )
         let kind = Int.random(in: 0 ..< 100, using: &random)
         if kind < 15 {
@@ -158,7 +158,7 @@ extension GeneratedStream.Maker {
     mutating func record(_ connection: GeneratedStream.Live, end: Bool) throws -> ConnectionActivity {
         let bytes: Observed<ByteCounts> = if connection.blind {
             .unknown(.notCovered)
-        } else if chance(15, &random) {
+        } else if !countsAll, chance(15, &random) {
             .unknown(.notReported)
         } else {
             .known(ByteCounts(
@@ -177,7 +177,7 @@ extension GeneratedStream.Maker {
             lastSeen: time,
             end: end ? time + (chance(30, &random) ? 0.25 : 0) : nil,
             // None is worked out for a destination that is not kept, and one given with it is refused.
-            firstContact: connection.destination == .notKept ? nil : connection.contact,
+            firstContact: connection.destination.naming == .notKept ? nil : connection.contact,
             verdict: connection.verdict,
             reason: connection.reason,
             hold: connection.hold,

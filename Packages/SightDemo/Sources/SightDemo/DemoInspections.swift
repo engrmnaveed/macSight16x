@@ -15,9 +15,9 @@ import SightPolicy
 /// here, and a destination seen before has no date, since the day does not go back that far.
 ///
 /// **Where a browser's connections went is in neither** (`../decisions.md` #98). They are the one list of what is not
-/// kept (`Destination.notKept`), and an inspection of one has its process, its times and its amounts, and neither end's
-/// address. Which sample app is a browser is the actors' table's to say (`ActorRow.isBrowser`), and it is read here
-/// from what `DemoActivity` made of it: a destination that is not kept.
+/// kept (`Destination.ofBrowser`), and an inspection of one has its process, its times and its amounts, and neither
+/// end's address. Which sample app is a browser is the actors' table's to say (`ActorRow.isBrowser`), and it is read
+/// here from what `DemoActivity` made of it.
 ///
 /// The connections are read once, when it is made, into one list for each destination. A question then finds its moment
 /// in that list by halving and reads back from there to its limit, so it costs what it shows, never the day.
@@ -41,43 +41,13 @@ public struct DemoInspections: Sendable {
         let firstSeen: Date
     }
 
-    /// Where a connection went, by its identity alone.
-    private enum FarEnd: Hashable {
-        case service(ServiceKey)
-        case host(HostName)
-        case address(InternetAddress)
-        case thisMac(Observed<UInt16>)
-        case notKept
-
-        init(_ destination: Destination) {
-            self = switch destination.naming {
-            case let .service(key, _, _): .service(key)
-            case let .host(bound): .host(bound.host)
-            case let .address(address, _): .address(address.ipv4MappedAsIPv4)
-            case let .thisMac(_, port): .thisMac(port)
-            case .notKept: .notKept
-            }
-        }
-    }
-
-    /// Which list a connection is in: where it went, and under whose account. Another account's connections are never
-    /// in one list with the person's (`../decisions.md` #62 a).
-    private struct Place: Hashable {
-        let end: FarEnd
-        let account: Subject.Account
-
-        init(_ destination: Destination, _ account: Subject.Account) {
-            end = FarEnd(destination)
-            self.account = account
-        }
-    }
-
     private let scenario: DemoScenario
     private let activity: DemoActivity
     private let lives: [ConnectionID: Life]
     private let observed: [ConnectionID: ObservedConnection]
-    /// Each destination's connections, oldest first. A browser's are all in the one that is not kept.
-    private let places: [Place: [Sighting]]
+    /// Each place's connections, oldest first, by the places the day's ledger has. So a browser's are all in one, and
+    /// another account's connections are never in one list with the person's (`../decisions.md` #62 a).
+    private let places: [LedgerPlace: [Sighting]]
     private let table: SampleProcesses
 
     /// Reads the sample day once. `activity` must be made of `scenario`.
@@ -98,10 +68,10 @@ public struct DemoInspections: Sendable {
             }
         }
         // The stream reports a connection when it is first seen, so `order` is oldest first.
-        var places: [Place: [Sighting]] = [:]
+        var places: [LedgerPlace: [Sighting]] = [:]
         for id in order {
             guard let record = lives[id]?.versions.last?.record else { continue }
-            places[Place(record.destination, record.subject.account), default: []]
+            places[LedgerPlace(record.destination, account: record.subject.account), default: []]
                 .append(Sighting(id: id, firstSeen: record.firstSeen))
         }
         self.lives = lives
@@ -109,14 +79,14 @@ public struct DemoInspections: Sendable {
     }
 
     /// The connections to a destination that had been seen by `moment`, newest first, no more than `limit`: those of
-    /// the person's own account, or another account's alone. A browser's are listed for `Destination.notKept` alone.
+    /// the person's own account, or another account's alone. A browser's are listed for `Destination.ofBrowser` alone.
     public func connections(
         to destination: Destination,
         of account: Subject.Account = .person,
         through moment: Date,
         limit: Int
     ) -> [ConnectionActivity] {
-        let all = places[Place(destination, account)] ?? []
+        let all = places[LedgerPlace(destination, account: account)] ?? []
         let seen = all.prefix(Self.count(of: all, seenBy: moment))
         return seen.suffix(min(max(0, limit), Self.mostConnections)).reversed()
             .compactMap { lives[$0.id]?.record(through: moment) }
@@ -152,7 +122,7 @@ public struct DemoInspections: Sendable {
         let notKnown = Observed<Date>.unknown(.notReported)
         return try ConnectionInspection(
             connection: connection,
-            isBrowsers: .known(!isKept),
+            isBrowsers: .known(connection.destination.isOfBrowser),
             local: (isKept ? record?.local : nil) ?? .unknown(.notReported),
             transport: record.map { .known($0.transport) } ?? .unknown(.notReported),
             processes: processes(of: record),

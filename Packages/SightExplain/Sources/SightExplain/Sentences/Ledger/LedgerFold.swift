@@ -12,11 +12,12 @@ import SightCore
 /// known last. In Unrecognized, the rows worth a look come first, then the rest, each newest first (X5).
 ///
 /// **What shows before "Show all".** Of the person's own places, every one worth a look, whatever its group: a note, a
-/// hold, a stop; and the browsers' row, since nothing else says that browsers connected. Then, up to `rows` in all, the
-/// largest by data of each group in turn, then the second largest, and last the calm places Sight does not recognize,
-/// newest first. So a row a person may want to look at is never behind "Show all", but for a flood of them: past
-/// `rowsWorthALook`, the places with a connection held now show first, then those with one stopped, then the rest, each
-/// newest first, and the footer says how many of those it hides are held and how many stopped.
+/// hold, a stop; and the rows of what is not kept, the browsers' and the other, since nothing else says that their
+/// programs connected. Then, up to `rows` in all, the largest by data of each group in turn, then the second largest,
+/// and last the calm places Sight does not recognize, newest first. So a row a person may want to look at is never
+/// behind "Show all", but for a flood of them: past `rowsWorthALook`, the places with a connection held now show first,
+/// then those with one stopped, then the rest, each newest first, and the footer says how many of those it hides are
+/// held and how many stopped.
 ///
 /// **Another account's places take no row from the person's own.** They show beside them, the newest
 /// `rowsOfAnotherAccount`, or as many as there is room for within `rows`.
@@ -64,7 +65,7 @@ public struct LedgerFold: Sendable, Equatable {
         let always = own.filter { ordered[$0].isWorthALook }
             .sorted { Place.isMorePressing(ordered[$0], ordered[$1]) }
             .prefix(rowsWorthALook)
-        var chosen = Set(always).union(own.filter { ordered[$0].group == .browsers })
+        var chosen = Set(always).union(own.filter { ordered[$0].entry.place.isNotKept })
         let calm = own.filter { !ordered[$0].isWorthALook && !chosen.contains($0) }
         // Where a calm place stands in its group. All of Unrecognized comes after every rank of the others.
         var ranks: [LedgerGroup: Int] = [:]

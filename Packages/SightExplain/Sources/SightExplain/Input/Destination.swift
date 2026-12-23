@@ -34,9 +34,25 @@ public struct Destination: Sendable, Equatable {
     /// whose maker said that the owner is known and not who it is, which shows no owner and never "Owner not known".
     public let owner: ServiceOwner?
 
+    /// Whether it is not kept because Sight knows that a browser made the connection. It is `false` for one that is
+    /// kept, and for one that is not kept because its program could not be told from a browser in time, an agent's
+    /// included: that program is not known to be one, so nothing said of the connection may name a browser.
+    public let isOfBrowser: Bool
+
     /// The destination that stands for every one that is not kept: no name, claim, category or owner. A connection is
-    /// refused with any other whose naming says it is not kept (`ConnectionActivity`).
+    /// refused with any other whose naming says it is not kept (`ConnectionActivity`), but for `ofBrowser`.
     public static let notKept = Destination(naming: .notKept, claim: nil, category: nil, ownerKnown: false)
+
+    /// The same, where Sight knows that a browser made the connection. Whoever makes the inputs says so, and only of a
+    /// program on the list of browsers, outside an agent's or a bot's session; `notKept` is for every other.
+    public static let ofBrowser = Destination(
+        naming: .notKept,
+        claim: nil,
+        category: nil,
+        ownerKnown: false,
+        owner: nil,
+        isOfBrowser: true
+    )
 
     /// Makes a destination, without who its owner is.
     public init(naming: Naming, claim: ClaimedName?, category: CategoryKey?, ownerKnown: Bool) {
@@ -58,8 +74,10 @@ public struct Destination: Sendable, Equatable {
         claim: ClaimedName?,
         category: CategoryKey?,
         ownerKnown: Bool,
-        owner: ServiceOwner?
+        owner: ServiceOwner?,
+        isOfBrowser: Bool = false
     ) {
+        self.isOfBrowser = isOfBrowser
         self.naming = naming
         self.claim = claim
         self.category = category

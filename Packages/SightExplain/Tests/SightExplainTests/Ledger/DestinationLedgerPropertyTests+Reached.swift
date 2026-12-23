@@ -49,7 +49,9 @@ extension DestinationLedgerPropertyTests {
                     "an amount short on its own",
                     entry.connections.isExact && (entry.bytes.sent.isAtLeast || entry.bytes.received.isAtLeast)
                 ),
-                ("not kept", entry.kept == nil), ("another account", entry.account == .another),
+                ("not kept", entry.place.site == .notKept && entry.account == .person),
+                ("a browser's", entry.place.site == .browsers), ("another account", entry.account == .another),
+                ("another account's not kept", entry.place.site == .notKept && entry.account == .another),
                 ("several users", entry.users.named.count > 1), ("users left out", entry.users.leftOut > 0),
                 ("several hosts", (hosts?.named.count ?? 0) > 1), ("hosts left out", (hosts?.leftOut ?? 0) > 0),
                 ("addresses left out", hosts?.named.contains { $0.endpoints.leftOut > 0 } == true),

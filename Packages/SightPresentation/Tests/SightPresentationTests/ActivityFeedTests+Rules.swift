@@ -82,7 +82,7 @@ extension ActivityFeedTests {
         }
         let first = try ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(true))
         let firsts = try changes.map { input -> BurstGrouper.Input in
-            guard case let .connection(record) = input, record.destination != .notKept else { return input }
+            guard case let .connection(record) = input, record.destination.naming != .notKept else { return input }
             return try .connection(ConnectionActivity(
                 id: record.id, subject: record.subject, tool: record.tool, destination: record.destination,
                 remote: record.remote, direction: record.direction, bytes: record.bytes, firstSeen: record.firstSeen,

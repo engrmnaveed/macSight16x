@@ -3,8 +3,8 @@
 import Foundation
 
 /// The names of the two groups of the destinations list that are the list's own (B9's Category column; `WordsKey` says
-/// how they are looked up). The knowledge base's categories and "Unrecognized" are `CategoryWord`'s, and "This Mac" is
-/// `RowKey`'s, one key wherever they are shown.
+/// how they are looked up). The knowledge base's categories and "Unrecognized" are `CategoryWord`'s, and "This Mac" and
+/// "Not kept" are `RowKey`'s, one key wherever they are shown.
 ///
 /// Both are proposals, listed in `docs/engineering/views.md` §15.2.
 enum LedgerGroupKey: WordsKey {

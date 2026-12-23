@@ -11,9 +11,10 @@ import SightCore
 /// - "Today this Mac talked to 26 services." and "Nothing yet." are said only when the system told of every connection
 ///   and no time of the day was missed (`LedgerCoverage.countsEveryConnection`). Otherwise it says what Sight saw:
 ///   "Sight saw this Mac talk to 26 services today.", with a line for each thing that may have been missed.
-/// - A browser's places are not kept and so are not counted (`../decisions.md` #98), and another account's never are,
-///   as reached or as stopped (`../decisions.md` #62 a). This Mac talked to those too, so on a day with either the
-///   sentence says what Sight saw, and a line says that they are not in it.
+/// - A browser's places are not kept and so are not counted (`../decisions.md` #98), nor are those of a program that
+///   could not be told from one in time; and another account's never are, as reached or as stopped (`../decisions.md`
+///   #62 a). This Mac talked to those too, so on a day with any the sentence says what Sight saw, and a line says that
+///   they are not in it. It names browsers only for a program Sight knows to be one.
 /// - "Services" is the guide's word for every place counted. Where each one is an address with no name, they are
 ///   called addresses, since one service can be many of them.
 public struct LedgerSummary: Sendable, Hashable {
@@ -57,8 +58,7 @@ public struct LedgerSummary: Sendable, Hashable {
     /// The summary of a day with a connection in it.
     private init(counting day: LedgerDay, _ context: SentenceContext) {
         let counted = Counted(day)
-        let isWhole = day.coverage.countsEveryConnection && !day.entries.contains(where: \.isBrowsers)
-            && !day.hasAnotherAccounts
+        let isWhole = day.coverage.countsEveryConnection && !day.hasPlacesNotKept && !day.hasAnotherAccounts
         self.init(
             headline: counted.headline(isWhole: isWhole, context.formatter),
             stopped: counted.stoppedSentence(context.formatter),
@@ -87,7 +87,7 @@ private struct Counted {
     let isStoppedAtLeast: Bool
 
     init(_ day: LedgerDay) {
-        let listed = day.entries.filter { $0.account == .person && !$0.isBrowsers }
+        let listed = day.entries.filter { $0.account == .person && !$0.place.isNotKept }
         let rest = day.rest.filter { $0.account == .person }
         places = rest.reduce(listed.count) { $0 + $1.places.number }
         isAtLeast = rest.contains { !$0.places.isExact }
@@ -123,14 +123,12 @@ private struct Counted {
     }
 }
 
-extension LedgerEntry {
-    /// Whether it is the row that stands for every place the person's browsers reached.
-    var isBrowsers: Bool {
-        LedgerGroup(self) == .browsers
-    }
-}
-
 extension LedgerDay {
+    /// Whether the person's programs reached places that are not kept, a browser's or not.
+    var hasPlacesNotKept: Bool {
+        entries.contains { $0.account == .person && $0.place.isNotKept }
+    }
+
     /// Whether Sight saw another account's connections in it, listed or not.
     var hasAnotherAccounts: Bool {
         entries.contains { $0.account == .another } || rest.contains { $0.account == .another }

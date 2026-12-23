@@ -10,8 +10,8 @@ import SightPolicy
 /// It is made of identifiers alone: no display name is part of it, and neither is a name a program only claimed, which
 /// never says where a connection went (policy-engine §3.1). The account is part of it, so another account's
 /// connections are never counted with the person's (`../decisions.md` #62 a). Every connection whose destination is not
-/// kept has the one place that stands for all of them, since nothing says whether they went to one place or several
-/// (`../decisions.md` #98).
+/// kept has a place that stands for all like it, since nothing says whether they went to one place or several
+/// (`../decisions.md` #98): one for those of the programs Sight knows to be browsers, and one for the rest.
 public struct LedgerPlace: Sendable, Hashable {
     /// The place itself.
     public enum Site: Sendable, Hashable {
@@ -26,7 +26,10 @@ public struct LedgerPlace: Sendable, Hashable {
         case thisMac(port: UInt16)
         /// This Mac, at a port that is not known.
         case thisMacPortNotKnown
-        /// Every destination that is not kept.
+        /// Every destination that is not kept because a browser connected there (`Destination.ofBrowser`).
+        case browsers
+        /// Every other destination that is not kept. So it never says that a program is a browser, and every one of
+        /// another account's that is not kept is here, since nothing is to be said of its programs.
         case notKept
     }
 
@@ -44,9 +47,14 @@ public struct LedgerPlace: Sendable, Hashable {
         case let .address(address, _): .address(address.ipv4MappedAsIPv4)
         case let .thisMac(_, .known(port)): .thisMac(port: port)
         case .thisMac(_, .unknown): .thisMacPortNotKnown
-        case .notKept: .notKept
+        case .notKept: destination.isOfBrowser && account == .person ? .browsers : .notKept
         }
         self.account = account
+    }
+
+    /// Whether it stands for destinations that are not kept, of which an entry holds no host, address or port.
+    var isNotKept: Bool {
+        site == .browsers || site == .notKept
     }
 }
 
@@ -60,7 +68,8 @@ extension LedgerPlace {
     var orderBytes: [UInt8] {
         let person: UInt8 = account == .person ? 0 : 1
         return switch site {
-        case .notKept: [person, 0]
+        case .browsers: [person, 0, 0]
+        case .notKept: [person, 0, 1]
         case let .service(key): [person, 1] + Array(key.rawValue.utf8)
         case let .host(host): [person, 2] + host.untrustedBytes
         case let .address(address): [person, 3] + address.orderBytes

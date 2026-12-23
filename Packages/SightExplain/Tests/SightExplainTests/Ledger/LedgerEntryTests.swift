@@ -116,6 +116,8 @@ struct LedgerEntryTests {
         bare.destination = .notKept
         bare.kept = nil
         #expect(try bare.entry().place.site == .notKept)
+        bare.destination = .ofBrowser
+        #expect(try bare.entry().place.site == .browsers)
         // Connections that may not be all there were, with amounts that say so.
         var some = try Parts()
         some.connections = .atLeast(3)
@@ -212,6 +214,7 @@ extension LedgerEntryTests {
             $0.destination = try Places.service("svc-a", host: "api.a.example")
         },
         Case(.keptDisagreesWithDestination, "hosts of a destination that is not kept") { $0.destination = .notKept },
+        Case(.keptDisagreesWithDestination, "hosts of a browser's destination") { $0.destination = .ofBrowser },
         Case(.keptDisagreesWithDestination, "a destination that is kept with no hosts") { $0.kept = nil },
         Case(.keptDisagreesWithDestination, "a category of a destination that is not kept") {
             $0.kept = nil
@@ -250,6 +253,12 @@ extension LedgerEntryTests {
             $0.account = .another
             $0.destination = try Places.address(.ipv4(198, 51, 100, 7))
             try $0.setHosts(ends: [Parts.end(3)])
+        },
+        Case(.namedForAnotherAccount, "that another account's program is a browser") {
+            $0.account = .another
+            $0.users = LedgerUsers(named: [], leftOut: 3)
+            $0.destination = .ofBrowser
+            $0.kept = nil
         },
         Case(.namedForAnotherAccount, "another account's program among the person's") {
             $0.users = try LedgerUsers(

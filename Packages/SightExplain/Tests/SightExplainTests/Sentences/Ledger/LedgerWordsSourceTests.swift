@@ -124,12 +124,12 @@ struct LedgerWordsSourceTests {
         }
     }
 
-    /// The groups stand in the guide's order, but for the two that are no category ("This Mac", "Browsers") and the
-    /// one the guide has and no destination says yet.
+    /// The groups stand in the guide's order, but for the three that are no category ("This Mac", "Browsers", "Not
+    /// kept") and the one the guide has and no destination says yet.
     @Test func `the groups are the guide's categories, in its order`() throws {
         let guide = try Self.categories()
         let titles = LedgerGroup.allCases.map(\.title)
         #expect(titles.filter(guide.contains) == guide.filter { $0 != "Your own services" })
-        #expect(titles.filter { !guide.contains($0) } == ["Other services", "This Mac", "Browsers"])
+        #expect(titles.filter { !guide.contains($0) } == ["Other services", "This Mac", "Browsers", "Not kept"])
     }
 }

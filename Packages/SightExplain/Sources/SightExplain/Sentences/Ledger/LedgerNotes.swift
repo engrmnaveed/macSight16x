@@ -5,7 +5,7 @@ import SightCore
 
 /// The lines under the day's first sentence that say what it leaves out and what Sight may have missed, so that
 /// "nothing listed" never reads as "nothing happened": a line for each time of the day in which something may have been
-/// missed, then for what the sources cannot see, then for the browsers and for another account.
+/// missed, then for what the sources cannot see, then for the places that are not kept and for another account.
 ///
 /// Two things have no line: that whose a connection was had to be worked out, and that names were missing in a part of
 /// the day alone, where "Names are not available" would not be true of the rest.
@@ -27,13 +27,25 @@ enum LedgerNotes {
         if coverage.names == [.unavailable] {
             lines.append(InspectorKey.namesNotCoveredWhy.text())
         }
-        if day.entries.contains(where: \.isBrowsers) {
-            lines.append(LedgerSummaryKey.browsersNotCounted.text())
+        if let notKept = notKept(day) {
+            lines.append(notKept.text())
         }
         if day.hasAnotherAccounts {
             lines.append(LedgerSummaryKey.anotherAccountsNotCounted.text())
         }
         return lines
+    }
+
+    /// The line that places which are not kept are not counted, or `nil` for a day with none. It speaks of browsers
+    /// only where Sight knows that one connected.
+    private static func notKept(_ day: LedgerDay) -> LedgerSummaryKey? {
+        let groups = Set(day.entries.map(LedgerGroup.init))
+        return switch (groups.contains(.browsers), groups.contains(.notKept)) {
+        case (true, true): .browsersAndPlacesNotCounted
+        case (true, false): .browsersNotCounted
+        case (false, true): .placesNotCounted
+        case (false, false): nil
+        }
     }
 
     /// A line for each time in which something may have been missed and that is over, a gap or a stretch seen only at

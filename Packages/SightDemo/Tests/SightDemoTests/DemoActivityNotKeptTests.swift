@@ -46,7 +46,7 @@ struct DemoActivityNotKeptTests {
         #expect(Set(pairs.map(\.record.id)).count == 8)
         for (change, record) in pairs {
             let observed = try #require(change.event.record)
-            #expect(record.destination == .notKept)
+            #expect(record.destination == .ofBrowser)
             #expect(record.remote == .unknown(.notReported))
             #expect(record.firstContact.forActor == .unknown(.notReported))
             #expect(record.firstContact.forMac == .unknown(.notReported))
@@ -78,7 +78,7 @@ struct DemoActivityNotKeptTests {
         for (change, record) in try Activity.pairs(Activity.make()) {
             let actor = try Activity.actor(of: change).name.untrusted
             guard actor != "Safari" else { continue }
-            #expect(record.destination != .notKept, "\(actor)")
+            #expect(record.destination.naming != .notKept, "\(actor)")
             #expect(record.remote.isKnown, "\(actor)")
             if case let .host(bound) = record.destination.naming {
                 kept.insert(bound.host.untrusted)

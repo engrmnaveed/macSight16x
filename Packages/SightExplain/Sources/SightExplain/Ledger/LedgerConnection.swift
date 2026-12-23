@@ -47,7 +47,7 @@ struct LedgerConnection: Sendable {
         user = BurstKey.Subject(record.subject)
         subject = BurstSubject(record.subject)
         place = LedgerPlace(record.destination, account: record.subject.account)
-        destination = record.destination.asLedgerShows
+        destination = record.destination.asLedgerShows(for: record.subject.account)
         host = record.destination.naming.boundHost
         remote = record.remote.ledgerEndpoint
         firstContact = record.firstContact
@@ -86,7 +86,7 @@ struct LedgerConnection: Sendable {
         }
         let isSamePlace = nextPlace == place
         place = nextPlace
-        destination = record.destination.asLedgerShows
+        destination = record.destination.asLedgerShows(for: record.subject.account)
         host = record.destination.naming.boundHost ?? (isSamePlace ? host : nil)
         remote = record.remote.ledgerEndpoint ?? (isSamePlace ? remote : nil)
         verdict = record.verdict
@@ -100,15 +100,20 @@ struct LedgerConnection: Sendable {
 }
 
 private extension Destination {
-    /// The destination as an entry gives it: without a name the program only claimed, without the one host of a
-    /// service, and with an IPv4-mapped IPv6 address as the IPv4 address it carries.
-    var asLedgerShows: Destination {
-        let naming: Naming = switch naming {
-        case let .service(key, name, _): .service(key, name: name, host: .unknown(.notReported))
-        case let .address(address, reason): .address(address.ipv4MappedAsIPv4, nameUnknown: reason)
-        case .host, .thisMac, .notKept: naming
+    /// The destination as an entry of an account's gives it: without a name the program only claimed, without the one
+    /// host of a service, and with an IPv4-mapped IPv6 address as the IPv4 address it carries. Of another account
+    /// nothing says that a browser connected (`LedgerPlace`).
+    func asLedgerShows(for account: Subject.Account) -> Destination {
+        switch naming {
+        case let .service(key, name, _):
+            withoutClaim(named: .service(key, name: name, host: .unknown(.notReported)))
+        case let .address(address, reason):
+            withoutClaim(named: .address(address.ipv4MappedAsIPv4, nameUnknown: reason))
+        case .host, .thisMac:
+            withoutClaim(named: naming)
+        case .notKept:
+            isOfBrowser && account == .person ? .ofBrowser : .notKept
         }
-        return withoutClaim(named: naming)
     }
 }
 

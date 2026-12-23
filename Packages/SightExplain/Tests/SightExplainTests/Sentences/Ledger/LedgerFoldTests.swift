@@ -49,7 +49,7 @@ struct LedgerFoldTests {
     @Test func `groups come in the page's order, and in each the most data first, one not known last`() throws {
         let records = try [
             Self.host("b.example", at: 30), Self.host("a.example", at: 40),
-            Record(Actors.app("Safari"), .notKept), Record(LedgerWords.claudeCode(), Places.thisMac(5432)),
+            Record(Actors.app("Slack"), .notKept), Record(LedgerWords.claudeCode(), Places.thisMac(5432)),
             Self.service("Cdn", .contentDelivery), Self.service("Small", .codeHosting, bytes: 10),
             Self.service("Unknown", .codeHosting).with { $0.bytes = .unknown(.notReported) },
             Self.service("Zero", .codeHosting, bytes: 0), Self.service("Large", .codeHosting, bytes: 9000),
@@ -106,11 +106,14 @@ struct LedgerFoldTests {
     }
 
     /// Whatever the group and however little it carried, a row worth a look is never behind "Show all".
-    @Test func `every row worth a look shows, and the browsers' row, even past twelve`() throws {
+    @Test(arguments: [Destination.ofBrowser, .notKept])
+    func `every row worth a look shows, and those of what is not kept, even past twelve`(
+        _ notKept: Destination
+    ) throws {
         let calm = try (1 ... 20).map { try Self.service("Large-\($0)", .codeHosting, bytes: 1_000_000) }
         let small = try [
             Self.service("Noted", .codeHosting, bytes: 1, verdict: .note, reason: .inScopeNew),
-            Record(Actors.app("Safari"), .notKept).with { $0.verdict = .pass },
+            Record(Actors.app("app-a"), notKept).with { $0.verdict = .pass },
             Record(Actors.otherAccount(), LedgerWords.address(77)),
         ]
         let stopped = try (1 ... 13).map { try Self.host("stopped-\($0).example", at: Double($0), verdict: .stop) }
@@ -144,7 +147,7 @@ struct LedgerFoldTests {
         let another = try Self.anotherAccounts(count)
         for services in [8, 40] {
             let own = try (1 ... services).map { try Self.service("Svc-\($0)", .codeHosting) }
-                + [Record(Actors.app("Safari"), .notKept).with { $0.verdict = .pass }]
+                + [Record(Actors.app("Safari"), .ofBrowser).with { $0.verdict = .pass }]
             let alone = try Self.fold(own)
             let fold = try Self.fold(own + another)
             let shown = fold.shown.filter { $0.account == .person }

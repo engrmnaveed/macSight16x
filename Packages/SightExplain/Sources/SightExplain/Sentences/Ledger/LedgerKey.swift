@@ -20,6 +20,9 @@ enum LedgerKey: WordsKey {
     case addressNotRecognized
     /// "this Mac only". Part of B9's "you · this Mac only".
     case thisMacOnly
+    /// "Sight couldn't keep where this went.": under "Not kept", for programs that could not be told from a browser in
+    /// time. It names no browser, since none is known to be one. Proposal (`../decisions.md` #98).
+    case placeNotKept
 
     // The Used by column, as VoiceOver and a help tag read it.
 
@@ -80,6 +83,11 @@ enum LedgerKey: WordsKey {
             LocalizedStringResource(
                 "this Mac only",
                 comment: "Beside 'This Mac' in the destinations list: the connection never left this Mac."
+            )
+        case .placeNotKept:
+            LocalizedStringResource(
+                "Sight couldn't keep where this went.",
+                comment: "Under 'Not kept' in the destinations list: connections of programs not known to be browsers."
             )
         case .namesAndMore:
             LocalizedStringResource(
