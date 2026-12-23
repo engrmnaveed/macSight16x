@@ -23,14 +23,19 @@ enum HoldLimitKey: WordsKey {
     /// "Sight can't allow incoming connections for a session, but you can add this to the scope."
     case incomingForSession
 
-    /// "A rule you set holds this, so adding it to the scope wouldn't change that."
+    /// "A rule you set holds this, so adding it to the scope wouldn't change that." True also of a rule that only may
+    /// cover it: that is what holds it.
     case ruleHolds
     /// "It's on the Always ask list, so adding it to the scope wouldn't change that."
     case alwaysAskHolds
+    /// "It may be on the Always ask list, so adding it to the scope wouldn't change that.", where nothing says for
+    /// certain that it is (`DecisionFacts.isConfirmed`).
+    case alwaysAskMayHold
     /// "It was started in a session whose limits apply too, so adding it to the scope wouldn't change that." They may
     /// be as strict as its own limits, not stricter (policy-engine §2).
     case outerSessionHolds
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func resource(_: String, _: String, _: String, _: String) -> LocalizedStringResource {
         let comment: StaticString = "On the hold prompt, under the answers: why one of them is not there."
         return switch self {
@@ -74,6 +79,11 @@ enum HoldLimitKey: WordsKey {
         case .alwaysAskHolds:
             LocalizedStringResource(
                 "It's on the Always ask list, so adding it to the scope wouldn't change that.",
+                comment: comment
+            )
+        case .alwaysAskMayHold:
+            LocalizedStringResource(
+                "It may be on the Always ask list, so adding it to the scope wouldn't change that.",
                 comment: comment
             )
         case .outerSessionHolds:

@@ -176,8 +176,8 @@ struct HoldSampleFacts {
     /// The words of a prompt of this subject's flows, on whichever queue they wait.
     func text(of prompt: HoldPrompt) throws -> HoldText {
         let decision = try DecisionFacts(
-            verdict: .hold, reason: prompt.first.reason, outer: nil, actor: subject.kind, onNew: nil, history: .whole,
-            signals: signals, hold: nil, canEnforce: .known(true)
+            verdict: .hold, reason: prompt.first.reason, isConfirmed: true, outer: nil, actor: subject.kind, onNew: nil,
+            history: .whole, signals: signals, hold: nil, canEnforce: .known(true)
         )
         return try HoldText(
             HoldPromptFacts(

@@ -104,6 +104,7 @@ struct DecisionSignalEvaluatorTests {
         _ = try DecisionFacts(
             verdict: .hold,
             reason: .scored,
+            isConfirmed: true,
             outer: nil,
             actor: .bot,
             onNew: nil,

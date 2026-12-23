@@ -14,6 +14,9 @@ public extension Sentence {
     /// - "It's on the Never list in its scope." promises nothing of what a Never entry stops, since under a scope that
     ///   lets new destinations through, an entry on a name does not stop a program that avoids the name
     ///   (policy-engine §3.1, decision #50).
+    /// - A rule or an entry that only may cover the connection is said to cover it by no sentence: "It may be on the
+    ///   Never list in its scope." None says why nothing is certain, which the decision does not
+    ///   (`DecisionFacts.isConfirmed`).
     /// - A sentence says "new" only where the history it rests on is whole (`DecisionFacts.History`), and says what
     ///   Sight has seen otherwise.
     /// - A scope's setting for something new is worded by what it acts on: only `OnNew.note` is about newness, and the
@@ -39,13 +42,13 @@ private func reasonBody(_ reason: ReasonCode, _ facts: DecisionFacts, context: S
     switch reason {
     case .pausedActor: ReasonKey.pausedActor.text(NounKey.words(for: facts.actor))
     case .pausedAllAgents: ReasonKey.pausedAllAgents.text()
-    case .rule: ReasonKey.rule.text()
+    case .rule: (facts.isConfirmed ? ReasonKey.rule : .ruleMayCover).text()
     case .grant: ReasonKey.grant.text()
     case .watch: ReasonKey.watch.text()
     case .inScope: ReasonKey.inScope.text()
     case .inScopeNew: (facts.history == .whole ? ReasonKey.inScopeNew : .inScopeNewUnseen).text()
-    case .alwaysAsk: ReasonKey.alwaysAsk.text()
-    case .never: ReasonKey.never.text()
+    case .alwaysAsk: (facts.isConfirmed ? ReasonKey.alwaysAsk : .alwaysAskMayCover).text()
+    case .never: (facts.isConfirmed ? ReasonKey.never : .neverMayCover).text()
     case .lockdown: AnswerKey.outsideScope.text()
     case .scored: ReasonKey.scored.text()
     case .onNewFloor: facts.onNew.map { ReasonKey.floor($0, history: facts.history).text() }

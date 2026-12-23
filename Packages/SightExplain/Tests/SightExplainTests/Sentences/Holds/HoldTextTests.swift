@@ -214,8 +214,8 @@ struct HoldTextTests {
         words.hold(HeldPlaces.drop)
         let facts = try words.facts()
         let decision = try DecisionFacts(
-            verdict: .hold, reason: .scored, outer: nil, actor: .agent, onNew: nil, history: .notWhole,
-            signals: [DecisionSignal(.newForMac(historyComplete: false), points: 1)], hold: nil,
+            verdict: .hold, reason: .scored, isConfirmed: true, outer: nil, actor: .agent, onNew: nil,
+            history: .notWhole, signals: [DecisionSignal(.newForMac(historyComplete: false), points: 1)], hold: nil,
             canEnforce: .known(true)
         )
         let text = try HoldText(

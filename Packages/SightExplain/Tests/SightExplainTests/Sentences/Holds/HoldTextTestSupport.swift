@@ -153,6 +153,8 @@ struct HoldWords {
 
     var queue: HoldQueue
     let who: HeldActor
+    /// Whether what held the flows certainly covers them.
+    var isConfirmed = true
     private var made = 0
     private var flows: [ConnectionID] = []
 
@@ -220,19 +222,23 @@ struct HoldWords {
             subject: subject ?? who.subject,
             tool: tool,
             project: who.project,
-            decision: Self.decision(prompt.first.reason, actor: who.subject.kind, signals: signals)
+            decision: Self.decision(
+                prompt.first.reason, isConfirmed: isConfirmed, actor: who.subject.kind, signals: signals
+            )
         )
     }
 
     static func decision(
         _ reason: ReasonCode?,
         verdict: Verdict = .hold,
+        isConfirmed: Bool = true,
         actor: Subject.Kind = .agent,
         signals: [DecisionSignal] = []
     ) throws -> DecisionFacts {
         try DecisionFacts(
             verdict: verdict,
             reason: reason,
+            isConfirmed: isConfirmed,
             outer: nil,
             actor: actor,
             onNew: reason == .onNewFloor ? .hold : nil,

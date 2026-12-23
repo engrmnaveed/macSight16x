@@ -63,6 +63,7 @@ struct CopyGuideDecisionTests {
             DecisionFacts(
                 verdict: .hold,
                 reason: .scored,
+                isConfirmed: true,
                 outer: nil,
                 actor: .agent,
                 onNew: nil,
@@ -131,6 +132,7 @@ struct CopyGuideDecisionTests {
             DecisionFacts(
                 verdict: .hold,
                 reason: .scored,
+                isConfirmed: true,
                 outer: nil,
                 actor: .agent,
                 onNew: nil,

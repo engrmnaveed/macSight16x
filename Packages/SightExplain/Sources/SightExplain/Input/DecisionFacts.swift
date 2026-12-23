@@ -14,6 +14,7 @@ import SightPolicy
 /// The parts must agree with each other, and `init` refuses any that do not (`DecisionRefusal`), so that no sentence
 /// reads as false beside them:
 /// - a reason goes only with the verdicts policy-engine §2 allows it (`ReasonCode.possibleVerdicts`);
+/// - only a rule or an entry of a list that did not let the connection through can be one that only may cover it;
 /// - the floor of a scope's setting needs the setting, and the setting and the verdict go together (`OnNew`);
 /// - the enclosing agent goes with the reason that names it, and is an agent or a bot, the only actors with sessions;
 /// - the answer to a hold goes with a hold, and with a provider that can hold;
@@ -42,6 +43,11 @@ public struct DecisionFacts: Sendable, Equatable {
     /// Why, or `nil` when the reason is not given.
     public let reason: ReasonCode?
 
+    /// Whether the rule or the list's entry that decided certainly covers the connection (`Decision.isConfirmed`).
+    /// Where it is false it may cover it, and the sentences say no more than that. Nothing says why, so no sentence
+    /// may say it either: that the program only claimed a name is one of three causes.
+    public let isConfirmed: Bool
+
     /// The enclosing agent whose session gave the verdict, when the reason is that and the agent is known.
     public let outer: Subject?
 
@@ -68,6 +74,7 @@ public struct DecisionFacts: Sendable, Equatable {
     public init(
         verdict: Verdict,
         reason: ReasonCode?,
+        isConfirmed: Bool,
         outer: Subject?,
         actor: Subject.Kind,
         onNew: OnNew?,
@@ -78,6 +85,7 @@ public struct DecisionFacts: Sendable, Equatable {
     ) throws(DecisionRefusal) {
         if let reason {
             try Self.checkReason(reason, verdict: verdict, onNew: onNew)
+            guard isConfirmed || Self.canBeUnconfirmed(reason, verdict) else { throw .nothingToConfirm }
         }
         if let outer {
             guard reason == .outerSession else { throw .outerWithoutOuterSessionReason }
@@ -90,6 +98,7 @@ public struct DecisionFacts: Sendable, Equatable {
         try Self.checkSignals(signals, actor: actor, history: history)
         self.verdict = verdict
         self.reason = reason
+        self.isConfirmed = isConfirmed
         self.outer = outer
         self.actor = actor
         self.onNew = onNew
@@ -111,6 +120,17 @@ public struct DecisionFacts: Sendable, Equatable {
         if reason == .onNewFloor {
             guard let onNew else { throw .onNewFloorWithoutSetting }
             guard floor(of: onNew).contains(verdict) else { throw .settingDisagreesWithVerdict }
+        }
+    }
+
+    /// Whether what gave a verdict can be a rule or an entry that only may cover the connection: one that lets nothing
+    /// through (`MatchUse`), of the connection's own session or of the one around it.
+    private static func canBeUnconfirmed(_ reason: ReasonCode, _ verdict: Verdict) -> Bool {
+        switch reason {
+        case .rule, .alwaysAsk, .never, .outerSession: verdict != .pass
+        case .pausedActor, .pausedAllAgents, .grant, .watch, .inScope, .inScopeNew, .lockdown, .scored, .onNewFloor,
+             .destinationNotKnown, .noScope, .otherAccount:
+            false
         }
     }
 

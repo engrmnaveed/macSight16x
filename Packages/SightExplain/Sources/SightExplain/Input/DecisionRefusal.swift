@@ -27,6 +27,9 @@ public enum DecisionRefusal: Error, Sendable, Hashable, CaseIterable {
     case outerNotAnAgentOrBot
     /// A reason with a verdict that policy-engine §2 makes impossible for it (`ReasonCode.possibleVerdicts`).
     case reasonCannotHaveVerdict
+    /// A rule or an entry that only may cover the connection was given with a reason that is neither, or with a pass,
+    /// which only a certain one gives (`MatchUse`).
+    case nothingToConfirm
     /// Two signals of one kind: a row of policy-engine §4's table counts once.
     case signalGivenTwice
     /// A signal that an agent or a bot made, for an actor that is not that.

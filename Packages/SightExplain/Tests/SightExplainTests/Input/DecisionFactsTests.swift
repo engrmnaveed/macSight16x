@@ -13,6 +13,7 @@ struct DecisionFactsTests {
     static func facts(
         verdict: Verdict = .stop,
         reason: ReasonCode? = .rule,
+        isConfirmed: Bool = true,
         outer: Subject? = nil,
         actor: Subject.Kind = .agent,
         onNew: OnNew? = nil,
@@ -24,6 +25,7 @@ struct DecisionFactsTests {
         try DecisionFacts(
             verdict: verdict,
             reason: reason,
+            isConfirmed: isConfirmed,
             outer: outer,
             actor: actor,
             onNew: onNew,

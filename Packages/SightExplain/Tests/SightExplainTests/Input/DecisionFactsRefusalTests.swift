@@ -118,6 +118,30 @@ struct DecisionFactsRefusalTests {
         #expect(throws: Never.self) { try DecisionFactsTests.facts(reason: .pausedAllAgents, actor: actor) }
     }
 
+    // MARK: A rule or an entry that only may cover it
+
+    /// `MatchUse`: one that would pass counts only where it is certain, and nothing but a rule or a list's entry can
+    /// be one that only may cover the connection. "It's within its scope." would be false beside it.
+    @Test(arguments: ReasonCode.allCases)
+    func `only a rule or an entry that lets nothing through can be one that may cover it`(_ reason: ReasonCode) {
+        for verdict in reason.possibleVerdicts {
+            let setting = OnNew.allCases.first { DecisionFacts.floor(of: $0).contains(verdict) }
+            let make = {
+                try DecisionFactsTests.facts(
+                    verdict: verdict,
+                    reason: reason,
+                    isConfirmed: false,
+                    onNew: reason == .onNewFloor ? setting : nil
+                )
+            }
+            if [.rule, .alwaysAsk, .never, .outerSession].contains(reason), verdict != .pass {
+                #expect(throws: Never.self, "\(verdict)") { try make() }
+            } else {
+                #expect(throws: DecisionRefusal.nothingToConfirm, "\(verdict)") { try make() }
+            }
+        }
+    }
+
     // MARK: The scope's setting for something new
 
     @Test func `the floor of a scope's setting needs the setting`() {

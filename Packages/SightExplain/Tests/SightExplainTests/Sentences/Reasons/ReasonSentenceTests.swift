@@ -284,7 +284,7 @@ struct ReasonSentenceTests {
     // MARK: Words
 
     @Test func `the keys are one for each form, and the sentences read from them`() {
-        #expect(ReasonKey.allCases.count == 23)
+        #expect(ReasonKey.allCases.count == 26)
         #expect(Set(ReasonKey.allCases.map { $0.text("A", "B", "C", "D") }).count == ReasonKey.allCases.count)
     }
 }
