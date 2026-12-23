@@ -155,6 +155,17 @@ final class FeedBench: HoldPromptSource {
         #expect(answers.count == count)
     }
 
+    /// Whether a press on Allow once counts now. An answer is carried out in a task of its own, so a press that counted
+    /// is known only once such a task had its turn.
+    func allowOnceCounts() async throws -> Bool {
+        let before = answers.count
+        try press(.allowOnce)
+        for _ in 0 ..< 100 where answers.count == before {
+            await Task.yield()
+        }
+        return answers.count > before
+    }
+
     /// Answers a hold on the feed's queue as whoever decides does, and gives the outcome.
     func decide(_ answer: PromptAnswer, _ resolution: HoldResolution.Answer) throws -> HoldAnswering.Outcome {
         var reply: HoldReply?

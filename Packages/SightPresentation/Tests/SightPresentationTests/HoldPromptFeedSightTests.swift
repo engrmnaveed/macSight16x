@@ -24,25 +24,15 @@ struct HoldPromptFeedSightTests {
         return bench
     }
 
-    /// Whether an answer that allows counts now, and whether Keep stopped does, each on a prompt of its own.
-    private static func counts(_ bench: FeedBench) async throws -> Bool {
-        let before = bench.answers.count
-        try bench.press(.allowOnce)
-        for _ in 0 ..< 100 where bench.answers.count == before {
-            await Task.yield()
-        }
-        return bench.answers.count > before
-    }
-
     // MARK: Moved
 
     @Test func `a window that moved holds back what allows, and a line says so`() async throws {
         let bench = try Self.standing()
         bench.feed.windowStands(at: FeedBench.frame.offsetBy(dx: 0, dy: -40))
         #expect(bench.state?.heldBack?.spoken == Self.moved)
-        #expect(try await !Self.counts(bench))
+        #expect(try await !bench.allowOnceCounts())
         bench.pass()
-        #expect(try await Self.counts(bench))
+        #expect(try await bench.allowOnceCounts())
     }
 
     @Test func `a window that only grew downward has not moved`() throws {
@@ -59,9 +49,9 @@ struct HoldPromptFeedSightTests {
         let bench = try Self.standing()
         bench.feed.displaysChanged(windowAt: FeedBench.frame)
         #expect(bench.state?.heldBack?.spoken == Self.moved)
-        #expect(try await !Self.counts(bench))
+        #expect(try await !bench.allowOnceCounts())
         bench.pass()
-        #expect(try await Self.counts(bench))
+        #expect(try await bench.allowOnceCounts())
     }
 
     // MARK: Covered
@@ -73,14 +63,14 @@ struct HoldPromptFeedSightTests {
         // Past the deadline it had. The cap goes on: no hold lasts longer than a minute, seen or not.
         bench.pass(seconds: 40)
         #expect(bench.prompt != nil)
-        #expect(try await !Self.counts(bench))
+        #expect(try await !bench.allowOnceCounts())
 
         bench.feed.windowIsSeen(true)
         #expect(bench.countdown == "Stops by itself in 0:18")
         #expect(bench.state?.heldBack?.spoken == Self.moved)
-        #expect(try await !Self.counts(bench))
+        #expect(try await !bench.allowOnceCounts())
         bench.pass()
-        #expect(try await Self.counts(bench))
+        #expect(try await bench.allowOnceCounts())
     }
 
     @Test func `the same report twice changes nothing`() throws {
