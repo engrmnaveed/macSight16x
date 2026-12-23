@@ -9,9 +9,10 @@ import Testing
 
 /// The provider's status on scripted seams and a clock moved by hand: asked while a look's reads do not return, it
 /// answers at once, says since when the look is under way, and then that the provider is overdue, so a stuck provider
-/// shows as stuck and never as quiet; a look that returns late and one that fails say what they did. Each test has the
-/// suite's time limit, so a status that waited on a read would fail its test rather than hang the run.
-@Suite(.timeLimit(.minutes(1)))
+/// shows as stuck and never as quiet; a look that returns late and one that fails say what they did. Every wait is for
+/// something the provider did, never for time; a status that waited on a read would hang its test, which the suite's
+/// ceiling then ends and names.
+@Suite(.hangCeiling)
 struct SamplingProviderStatusTests {
     static let origin = Duration.seconds(100)
     static let tool = Fixture.key(40, started: 3)
@@ -20,6 +21,7 @@ struct SamplingProviderStatusTests {
         let clock = SteppedClock(continuous: SamplingProviderStatusTests.origin)
         let processes = TreeProcesses([Fixture.facts(SamplingProviderStatusTests.tool)])
         let reads = GatedReads()
+        let signing = NotedSigning()
         let provider: SamplingProvider
 
         init() {
@@ -27,7 +29,7 @@ struct SamplingProviderStatusTests {
                 configuration: Fixture.configuration(),
                 processes: processes,
                 sockets: LimitedSockets([:]),
-                signing: NotedSigning(),
+                signing: signing,
                 queue: reads,
                 clock: clock
             )
@@ -46,7 +48,13 @@ struct SamplingProviderStatusTests {
         func holdLook(at seconds: Int64) async -> Bool {
             reads.holdNext()
             clock.advance(to: SamplingProviderStatusTests.origin + .seconds(seconds))
-            return await eventually { reads.isHolding }
+            return await reads.waitUntilHolding()
+        }
+
+        /// Lets the held look's reads return, and waits until the look, the second, has ended.
+        func finishHeldLook() async -> Bool {
+            reads.release()
+            return await signing.waitForPasses(2)
         }
 
         /// The provider's status, asked while nothing else reads (`statusOffTheQueue`).
@@ -91,8 +99,8 @@ struct SamplingProviderStatusTests {
         #expect(stuck.overdueSince == Fixture.at(11.25))
         #expect(stuck.lookUnderWaySince == Fixture.at(5))
         await setup.provider.switchOff()
-        setup.reads.release()
-        #expect(await eventually { !setup.reads.isHolding })
+        #expect(await setup.finishHeldLook())
+        #expect(await setup.status().lookUnderWaySince == nil)
     }
 
     @Test func `while a look's reads do not return, the status answers at once: since when, then overdue`() async {
@@ -122,8 +130,8 @@ struct SamplingProviderStatusTests {
         await setup.provider.switchOff()
         let off = await setup.status()
         #expect(!off.isOn && !off.isOverdue && off.lookUnderWaySince == Fixture.at(5))
-        setup.reads.release()
-        #expect(await eventually { !setup.reads.isHolding })
+        #expect(await setup.finishHeldLook())
+        #expect(await setup.status().lookUnderWaySince == nil)
     }
 
     @Test func `a look that returns late leaves the provider overdue until the look after it, which sends the gap`(
@@ -217,13 +225,15 @@ struct SamplingProviderStatusTests {
         setup.processes.set([Fixture.facts(shell), Fixture.facts(child, parent: shell)])
         setup.reads.holdNext()
         setup.watch.post(.forked(shell))
-        #expect(await eventually { setup.reads.isHolding })
+        #expect(await setup.reads.waitUntilHolding())
         let round = await Self.statusOffTheQueue(setup.provider, reads: setup.reads)
         #expect(round.roundUnderWaySince == Fixture.at(4.99))
         #expect(round.lookUnderWaySince == nil && !round.isOverdue)
         // The look's slot comes and goes while the round's reads are held: the look waits, and the provider is overdue
         // from the time that look was owed, the slot at 5 s and its tolerance.
         setup.clock.advance(to: origin + .seconds(12))
+        #expect(await setup.clock.waitUntilRead())
+        #expect(await setup.provider.looksWaiting == 1)
         let behind = await Self.statusOffTheQueue(setup.provider, reads: setup.reads)
         #expect(behind.overdueSince == Fixture.at(6.25))
         #expect(behind.roundUnderWaySince == Fixture.at(4.99))

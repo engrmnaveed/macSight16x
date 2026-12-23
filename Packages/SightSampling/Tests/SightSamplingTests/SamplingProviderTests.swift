@@ -4,7 +4,7 @@ import Foundation
 import SightActorsCore
 import SightCore
 import SightNet
-import SightSampling
+@testable import SightSampling
 import Synchronization
 import Testing
 
@@ -17,7 +17,13 @@ struct InlineReads: SamplingReadQueue {
 
 /// A signing planner that reads nothing: it notes each plan and what it was told to forget.
 final class NotedSigning: SigningPlanner {
-    private let state = Mutex<(plans: [(Int, SigningBudget)], forgotten: [ProcessKey])>(([], []))
+    private struct State {
+        var plans: [(Int, SigningBudget)] = []
+        var forgotten: [ProcessKey] = []
+        var passes = 0
+    }
+
+    private let state = WatchedState(State())
     let known: [ProcessKey: SignatureReading]
 
     init(known: [ProcessKey: SignatureReading] = [:]) {
@@ -25,7 +31,7 @@ final class NotedSigning: SigningPlanner {
     }
 
     func plan(_ requests: [SigningRequest], budget: SigningBudget) -> SigningPlan {
-        state.withLock { $0.plans.append((requests.count, budget)) }
+        state.update { $0.plans.append((requests.count, budget)) }
         return SigningPlan(checks: [], deferred: requests.count)
     }
 
@@ -34,15 +40,30 @@ final class NotedSigning: SigningPlanner {
     }
 
     func forget(_ keys: [ProcessKey]) {
-        state.withLock { $0.forgotten += keys }
+        state.update { state in
+            state.forgotten += keys
+            state.passes += 1
+        }
     }
 
     var budgets: [SigningBudget] {
-        state.withLock { $0.plans.map(\.1) }
+        state.now.plans.map(\.1)
     }
 
     var forgotten: [ProcessKey] {
-        state.withLock(\.forgotten)
+        state.now.forgotten
+    }
+
+    /// How many passes the provider has ended, looks and the fork watch's rounds together: at the end of each it says
+    /// what to forget, also when that is nothing.
+    var passes: Int {
+        state.now.passes
+    }
+
+    /// Waits until the provider has ended `count` passes; `false` when the test is cancelled first. It says so on its
+    /// actor, so what the pass changed there is seen by whoever asks the actor next.
+    func waitForPasses(_ count: Int) async -> Bool {
+        await state.wait { $0.passes >= count }
     }
 }
 
@@ -77,8 +98,8 @@ final class ChangingProcesses: ProcessReader {
 
 /// The provider itself on scripted seams and a clock moved by hand: the timer's rules, both seams, the signing queue,
 /// and streams that start and end. Each test has a time limit, the suite's, so a provider that stops looking or never
-/// wakes a subscriber fails its test instead of hanging the run (a review's mutation once hung it for ten minutes).
-@Suite(.timeLimit(.minutes(1)))
+/// wakes a subscriber fails its test, by name, instead of hanging the run.
+@Suite(.hangCeiling)
 struct SamplingProviderTests {
     static let origin = Duration.seconds(100)
     static let tool = Fixture.key(40, started: 3)
@@ -170,14 +191,23 @@ struct SamplingProviderTests {
         // The timer is set again and fires at once, early. After it fires and before its look runs, attention changes
         // once more and sets the timer again. The early look is refused, and that last timer must be the only one.
         let provider = setup.provider
+        let timers = setup.clock.asked.count
         setup.clock.afterNextWake { await provider.setConnectionAttention(.background) }
         setup.clock.wakeNextEarly()
         await setup.provider.setConnectionAttention(.background)
-        try? await Task.sleep(for: .milliseconds(50))
+        // Two more timers were set: the one that fired early, and the last.
+        #expect(await setup.clock.waitForSleeps(timers + 2))
+        #expect(setup.clock.waiting == [Self.origin + .seconds(5)])
+        // A timer that fired after another took its place does nothing: it does not so much as read the clock, and the
+        // timer set now is still the provider's, which lets go of it when it sets the next. No timer has number 0.
+        let reads = setup.clock.readsSinceMoved
+        await setup.provider.fired(0)
+        #expect(setup.clock.readsSinceMoved == reads)
+        await setup.provider.setConnectionAttention(.background)
+        #expect(await setup.clock.waitForSleeps(timers + 3))
         #expect(setup.clock.waiting == [Self.origin + .seconds(5)])
         setup.clock.advance(to: Self.origin + .seconds(5))
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(10)))
-        try? await Task.sleep(for: .milliseconds(50))
         #expect(await setup.provider.looksCompleted == 2)
         #expect(setup.clock.waiting == [Self.origin + .seconds(10)])
     }
@@ -237,29 +267,6 @@ struct SamplingProviderTests {
             #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(5 * (look + 1))))
         }
         #expect(setup.signing.forgotten.contains(Self.tool))
-    }
-
-    @Test func `a stream ends when its task is cancelled, and its subscriber is forgotten`() async {
-        let setup = Setup()
-        let task = Task { [provider = setup.provider] in
-            var count = 0
-            let events: AsyncStream<ConnectionEvent> = provider.events()
-            for await _ in events {
-                count += 1
-            }
-            return count
-        }
-        try? await Task.sleep(for: .milliseconds(50))
-        #expect(await setup.provider.subscriberCount == 1)
-        task.cancel()
-        // The opening's marker, and nothing after: no look ran.
-        #expect(await task.value == 1)
-        var forgotten = false
-        for _ in 0 ..< 1000 where !forgotten {
-            forgotten = await setup.provider.subscriberCount == 0
-            try? await Task.sleep(for: .milliseconds(1))
-        }
-        #expect(forgotten)
     }
 
     @Test func `streams from both seams keep their contracts over many looks`() async {

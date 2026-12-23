@@ -31,11 +31,10 @@ extension SamplingProviderForkWatchTests {
         // Held back for want of budget: counted once, its time counted once it is taken.
         #expect(await setup.provider.forkWatchCounts.noticesHeldBack == 1)
         #expect(await setup.provider.forkWatchCounts.noticesHeldBackFor == .zero)
+        let passes = setup.signing.passes
         setup.clock.advance(to: Self.origin + .milliseconds(471))
-        #expect(await eventually { setup.watch.waiting == 0 })
-        for _ in 0 ..< 500 where await setup.provider.forkWatchCounts.rounds == rounds {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        #expect(await setup.signing.waitForPasses(passes + 1))
+        #expect(setup.watch.waiting == 0)
         #expect(await setup.provider.forkWatchCounts.rounds == rounds + 1)
         #expect(await setup.provider.forkWatchCounts.noticesHeldBack == 1)
         #expect(await setup.provider.forkWatchCounts.noticesHeldBackFor == .milliseconds(171))
@@ -49,7 +48,7 @@ extension SamplingProviderForkWatchTests {
             configuration: Fixture.configuration(),
             processes: setup.processes,
             sockets: LimitedSockets([:]),
-            signing: NotedSigning(),
+            signing: setup.signing,
             queue: setup.reads,
             clock: setup.clock,
             forkWatch: setup.watch,
@@ -62,7 +61,8 @@ extension SamplingProviderForkWatchTests {
         _ = await Self.take(2, from: &iterator)
         // The round that starts watching runs on the poll timer, the fork's on the watch's wake.
         setup.clock.advance(to: Self.origin + .milliseconds(1))
-        #expect(await eventually { setup.watch.watched == [Self.shell] })
+        #expect(await setup.signing.waitForPasses(2))
+        #expect(setup.watch.watched == [Self.shell])
         setup.processes.set([Fixture.facts(Self.shell), Fixture.facts(Self.child, parent: Self.shell)])
         setup.clock.advance(to: Self.origin + .milliseconds(300))
         setup.watch.post(.forked(Self.shell))
@@ -82,31 +82,24 @@ extension SamplingProviderForkWatchTests {
         setup.processes.set([Fixture.facts(Self.shell), Fixture.facts(Self.child, parent: Self.shell)])
         setup.reads.holdNext()
         setup.watch.post(.forked(Self.shell))
-        #expect(await eventually { setup.reads.isHolding })
-        // A look called now, before its slot, waits for the round; a fork meanwhile wakes no one, a round running.
-        let look = Task { await setup.provider.look() }
-        for _ in 0 ..< 200 where await setup.provider.looksWaiting == 0 {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(await setup.reads.waitUntilHolding())
+        // A look called now, before its slot, waits for the round; a fork meanwhile starts nothing, a round running.
+        let look = await setup.provider.startLook()
+        #expect(await setup.provider.looksWaiting == 1)
         setup.processes.set([
             Fixture.facts(Self.shell),
             Fixture.facts(Self.child, parent: Self.shell),
             Fixture.facts(second, parent: Self.shell),
         ])
-        setup.watch.post(.forked(Self.shell))
+        await setup.postAndServe(.forked(Self.shell))
         setup.reads.release()
-        await look.value
+        #expect(await value(of: look) != nil)
         // The look was not due and did not begin; the fork is served all the same, long before the next look: a round
         // is set for a microsecond after the one just run.
         let soon = Self.origin + .milliseconds(300) + .microseconds(1)
         #expect(await setup.clock.waitForSleeper(at: soon))
         setup.clock.advance(to: soon)
-        var served = false
-        for _ in 0 ..< 200 where !served {
-            served = await setup.provider.state.runningProcesses.contains { $0.key == second }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(served)
+        #expect(await Self.take(2, from: &iterator).map(\.summary) == ["appeared 11", "appeared 12"])
         #expect(await setup.provider.looksCompleted == 1)
         await setup.provider.switchOff()
     }
@@ -124,19 +117,25 @@ extension SamplingProviderForkWatchTests {
         await provider.setProcessAttention(Attention(isWatched: true, focus: [Self.shell]))
         await provider.switchOn()
         for second in 1 ... 3 {
-            // Between looks only the look's timer waits: no round is set, and the clock moving on runs none.
+            // Between looks only the look's timer waits: no round is set, so the clock moving on runs none.
             #expect(await clock.waitForSleeper(at: Self.origin + .seconds(second)))
+            #expect(await provider.pollDeadline == nil)
             clock.advance(to: Self.origin + .seconds(second - 1) + .milliseconds(10))
-            try? await Task.sleep(for: .milliseconds(20))
             #expect(clock.waiting == [Self.origin + .seconds(second)])
             clock.advance(to: Self.origin + .seconds(second))
         }
-        for _ in 0 ..< 200 where await provider.looksCompleted < 4 {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(await clock.waitForSleeper(at: Self.origin + .seconds(4)))
         #expect(await provider.looksCompleted == 4)
         let counts = await provider.forkWatchCounts
         #expect(counts == ForkWatchCounts(), "\(counts)")
         await provider.switchOff()
+    }
+}
+
+private extension SamplingProvider {
+    /// Starts a look, and returns once it waits for the round under way: an immediate task runs where it is started,
+    /// here on the provider, as far as its first wait.
+    func startLook() -> Task<Void, Never> {
+        Task.immediate { await self.look() }
     }
 }
