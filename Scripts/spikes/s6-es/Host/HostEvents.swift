@@ -15,8 +15,12 @@ enum HostEventKind: String, CaseIterable, Sendable {
     case deactivationCompleted
     case deactivationCompletesAfterRestart
     case deactivationFailed
+    /// What the system knows of the client: one event for each copy, or `statusNone` when it knows of none.
+    /// `statusFinished` says that the system called the request done, which it may do or not (**Verify**).
     case statusAsked
     case statusFound
+    case statusNone
+    case statusFinished
     case statusFailed
     /// The client's report is recent and both its clients are listening, or not: seconds since the report was written,
     /// then for each of the two clients how often one was started, and how often one was refused as not permitted.
@@ -45,6 +49,34 @@ enum HostEventKind: String, CaseIterable, Sendable {
     case startupItemNotAdded
     case startupItemRemoved
     case startupItemNotRemoved
+}
+
+/// What the host asks the system about the client, and the event each answer is recorded as. No answer to one kind of
+/// request is ever recorded as another's.
+enum ExtensionRequestKind: CaseIterable, Sendable {
+    case activation, deactivation, properties
+
+    /// The system called the request done, at once or only after a restart.
+    func finished(afterRestart: Bool) -> HostEventKind {
+        switch self {
+        case .activation: afterRestart ? .activationCompletesAfterRestart : .activationCompleted
+        case .deactivation: afterRestart ? .deactivationCompletesAfterRestart : .deactivationCompleted
+        case .properties: .statusFinished
+        }
+    }
+
+    var failed: HostEventKind {
+        switch self {
+        case .activation: .activationFailed
+        case .deactivation: .deactivationFailed
+        case .properties: .statusFailed
+        }
+    }
+
+    /// The events for the copies of the client the system knows, each given as its numbers.
+    static func status(ofCopies copies: [[Int64]]) -> [(kind: HostEventKind, numbers: [Int64])] {
+        copies.isEmpty ? [(.statusNone, [])] : copies.map { (.statusFound, $0) }
+    }
 }
 
 /// A fixed word an event may show beside its numbers: a case of one of the host's or the report's own enumerations,

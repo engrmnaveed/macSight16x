@@ -79,7 +79,7 @@ final class HostModel {
     }
 
     private func submit(
-        _ kind: ExtensionRequests.Kind,
+        _ kind: ExtensionRequestKind,
         asked: HostEventKind,
         _ make: (String) -> OSSystemExtensionRequest
     ) {

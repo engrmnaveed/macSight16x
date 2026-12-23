@@ -8,14 +8,10 @@ import SystemExtensions
 ///
 /// Requests are made with the main queue, so every answer arrives on the main thread, where the model lives.
 final class ExtensionRequests: NSObject, OSSystemExtensionRequestDelegate {
-    enum Kind {
-        case activation, deactivation, properties
-    }
-
-    private let kind: Kind
+    private let kind: ExtensionRequestKind
     private let note: @MainActor @Sendable (HostEventKind, [Int64]) -> Void
 
-    init(kind: Kind, note: @escaping @MainActor @Sendable (HostEventKind, [Int64]) -> Void) {
+    init(kind: ExtensionRequestKind, note: @escaping @MainActor @Sendable (HostEventKind, [Int64]) -> Void) {
         self.kind = kind
         self.note = note
     }
@@ -46,31 +42,24 @@ final class ExtensionRequests: NSObject, OSSystemExtensionRequestDelegate {
     }
 
     func request(_: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
-        switch (kind, result) {
-        case (.deactivation, .completed): record(.deactivationCompleted)
-        case (.deactivation, _): record(.deactivationCompletesAfterRestart)
-        case (_, .completed): record(.activationCompleted)
-        case (_, _): record(.activationCompletesAfterRestart)
-        }
+        record(kind.finished(afterRestart: result != .completed))
     }
 
     func request(_: OSSystemExtensionRequest, didFailWithError error: any Error) {
-        let code = ErrorCodes.code(of: error)
-        switch kind {
-        case .activation: record(.activationFailed, [code])
-        case .deactivation: record(.deactivationFailed, [code])
-        case .properties: record(.statusFailed, [code])
-        }
+        record(kind.failed, [ErrorCodes.code(of: error)])
     }
 
     /// One event per copy of the client the system knows: enabled, awaiting approval and uninstalling as 0 or 1, and
-    /// its version stamp.
+    /// its version stamp. One that says so when it knows of none.
     func request(_: OSSystemExtensionRequest, foundProperties properties: [OSSystemExtensionProperties]) {
-        for found in properties {
-            record(.statusFound, [
+        let copies = properties.map { found in
+            [
                 found.isEnabled ? 1 : 0, found.isAwaitingUserApproval ? 1 : 0, found.isUninstalling ? 1 : 0,
                 Self.stamp(found.bundleVersion),
-            ])
+            ]
+        }
+        for event in ExtensionRequestKind.status(ofCopies: copies) {
+            record(event.kind, event.numbers)
         }
     }
 }
