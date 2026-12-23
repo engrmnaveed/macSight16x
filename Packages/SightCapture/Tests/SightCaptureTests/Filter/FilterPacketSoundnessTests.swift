@@ -37,6 +37,10 @@ private struct TruePacket {
     /// What the innermost IP packet carries.
     private enum Inside: CaseIterable {
         case tcp, udp, echo, icmpError
+        /// An HTTP request, and perhaps other data after it in the same segment.
+        case request
+        /// A DHCP message to the port of a server.
+        case dhcp
         /// A protocol with ports that no decoder reads.
         case unread
         /// TCP that only its two ends can read.
@@ -55,12 +59,14 @@ private struct TruePacket {
         truth.protocols = Dictionary(uniqueKeysWithValues: FilterProtocol.allCases.map { ($0, false) })
         let family = world.random.pick(InternetAddress.Family.allCases)
         let source = world.end(family)
-        let destination = world.end(family)
+        var destination = world.end(family)
+        let inside = world.random.pick([Inside.tcp, .tcp, .udp, .udp] + Inside.allCases)
+        if inside == .dhcp {
+            destination.port = 67
+        }
         far = truth.direction == .known(.outbound) ? destination : source
         truth.farAddress = .known(.one(far.address))
-
-        let inside = world.random.pick([Inside.tcp, .tcp, .udp, .udp] + Inside.allCases)
-        transport = [.tcp: .tcp, .udp: .udp][inside] ?? .other
+        transport = [.tcp: .tcp, .request: .tcp, .udp: .udp, .dhcp: .udp][inside] ?? .other
         let carried = Self.carried(inside, from: source, to: destination, &truth, &world)
         truth.farPort = .known([.echo, .icmpError].contains(inside) ? nil : .one(far.port))
         let part = world.random.pick([Between.Part.whole, .whole, .whole] + Between.Part.allCases)
@@ -108,6 +114,15 @@ private struct TruePacket {
         case .udp:
             truth.protocols[.udp] = true
             return (17, Between.udp(source.port, destination.port, data))
+        case .request:
+            truth.protocols[.tcp] = true
+            truth.protocols[.http] = true
+            return (6, Between.tcp(source.port, destination.port, Packet.http("GET / HTTP/1.1") + data))
+        case .dhcp:
+            truth.protocols = truth.protocols.mapValues { _ in false }
+            truth.protocols[.udp] = true
+            truth.protocols[.dhcp] = true
+            return (17, Between.udp(source.port, destination.port, Packet.dhcp([255])))
         case .echo:
             truth.protocols[isIPv4 ? .icmp : .icmpv6] = true
             return (isIPv4 ? 1 : 58, Packet.icmp(isIPv4 ? 8 : 128, 0, hex("00010002") + data))

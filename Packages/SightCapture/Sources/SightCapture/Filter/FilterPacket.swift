@@ -56,7 +56,11 @@ public struct FilterPacket: FilterFacts {
         farPort = Self.farEnd(ends.source.port, ends.destination.port, self.direction)
         // Bytes that are here were on the wire, whatever length the file states.
         length = UInt64(tree.bytes.count + tree.missingBytes)
-        protocols = PacketProtocols(of: tree, showsAddress: connection?.farAddress.isKnown ?? true)
+        protocols = PacketProtocols(
+            of: tree,
+            showsAddress: connection?.farAddress.isKnown ?? true,
+            showsPort: connection?.farPort.isKnown ?? true
+        )
     }
 
     /// Whether the packet has a protocol, for `protocol:`. Not known when some of it was not read and may hold it.

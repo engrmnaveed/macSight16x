@@ -150,8 +150,13 @@ struct FilterPacketWithheldTests {
     /// say that nothing else is in it.
     @Test(arguments: pairs)
     func `what is not in a browser's packet does not tell where it went`(_ pair: Pair) throws {
+        try Self.expectNoDifference(pair, joinedTo: .notKept)
+    }
+
+    /// Two packets of connections that show the same give every question about a protocol the same answer.
+    private static func expectNoDifference(_ pair: Pair, joinedTo destination: FilterDestination) throws {
         #expect(pair.first.count == pair.second.count)
-        let connection = SampleConnection.facts(destination: .notKept) { $0.transport = pair.transport }
+        let connection = SampleConnection.facts(destination: destination) { $0.transport = pair.transport }
         let first = FilterPacket(decoding: pair.first, joinedTo: connection)
         let second = FilterPacket(decoding: pair.second, joinedTo: connection)
         for value in FilterProtocol.allCases {
@@ -174,14 +179,17 @@ struct FilterPacketWithheldTests {
         init(_ world: inout SmallWorld) {
             let family = world.random.pick(InternetAddress.Family.allCases)
             source = world.end(family)
-            destination = world.end(family)
+            let end = world.end(family)
+            destination = Endpoint(address: end.address, port: world.random.chance(30) ? 67 : end.port)
             host = world.random.pick(["a.example", "b.example", "aab.examp"])
         }
 
-        /// A frame of a TCP segment, a datagram or an echo, with a name in its data, or with no data where IPv6 has it.
+        /// A frame of a TCP segment, a datagram or an echo, with a name in its data. Without one, a datagram has a DHCP
+        /// message, which only the port tells, and the others have no data where IPv6 has it.
         func frame(_ transport: Transport, _ kind: NamedBytes?) -> [UInt8] {
             let isIPv4 = source.address.family == .ipv4
-            let payload = (kind?.naming(host) ?? []) + [UInt8](repeating: 0, count: isIPv4 ? 20 : 0)
+            let named = kind?.naming(host) ?? (transport == .udp ? FilterPacketWithheldTests.dhcp : [])
+            let payload = named + [UInt8](repeating: 0, count: isIPv4 ? 20 : 0)
             let (number, inside): (UInt8, [UInt8]) = switch transport {
             case .tcp: (6, Between.tcp(source.port, destination.port, payload))
             case .udp: (17, Between.udp(source.port, destination.port, payload))
@@ -253,12 +261,77 @@ struct FilterPacketWithheldTests {
         }
     }
 
-    /// Joined to no connection, a packet could name itself only by a claim in its bytes, and no decoder reads one yet.
+    /// Joined to no connection, a packet could name itself only by a claim in its bytes, and a filter takes none yet.
     @Test(arguments: NamedBytes.allCases)
     func `a packet joined to no connection has no host yet`(_ kind: NamedBytes) throws {
         let packet = FilterPacket(decoding: Between.segment(.here, .there, kind.naming(Self.site)))
         #expect(!packet.hostName.isKnown)
         #expect(try answer("host:\(Self.site)", packet) == .notKnown)
         #expect(try answer("address:203.0.113.7 port:443", packet) == .yes)
+    }
+}
+
+/// A row that holds back the address or the port, and shows the other.
+extension FilterPacketWithheldTests {
+    private static func destination(
+        address: Observed<InternetAddress> = .known(Endpoint.there.address),
+        port: Observed<UInt16>
+    ) -> FilterDestination {
+        .shown(hostName: .unknown(.notCovered), address: address, port: port)
+    }
+
+    /// A protocol whose decoder is chosen by the port would tell it.
+    @Test(arguments: pairs.filter { $0.transport == .udp })
+    func `what a packet carries does not tell a port that is held back`(_ pair: Pair) throws {
+        try Self.expectNoDifference(pair, joinedTo: Self.destination(port: .unknown(.notCovered)))
+    }
+
+    /// The two packets go to one port.
+    @Test(arguments: pairs.filter { $0.transport != .udp })
+    func `what a packet carries does not tell an address that is held back`(_ pair: Pair) throws {
+        try Self.expectNoDifference(pair, joinedTo: Self.destination(address: .unknown(.notCovered), port: .known(443)))
+    }
+
+    /// Of all the protocols only DHCP is known by the port, so it is the only one that is held back with it. It goes to
+    /// one place alone, so it is held back with the address too.
+    @Test(arguments: [67, 68] as [UInt16])
+    func `a DHCP message is one only when the row shows its address and its port`(_ port: UInt16) throws {
+        let frame = Self.ports("a DHCP message", port, Self.dhcp).first
+        func packet(joinedTo destination: FilterDestination) -> FilterPacket {
+            FilterPacket(
+                decoding: frame,
+                joinedTo: SampleConnection.facts(destination: destination) { $0.transport = .udp }
+            )
+        }
+        let shown = packet(joinedTo: Self.destination(port: .known(port)))
+        #expect(try answer("protocol:dhcp protocol:ipv4 protocol:udp not protocol:quic", shown) == .yes)
+        let noPort = packet(joinedTo: Self.destination(port: .unknown(.notCovered)))
+        #expect(try answer("protocol:ipv4 protocol:udp not protocol:tcp", noPort) == .yes)
+        let noAddress = packet(joinedTo: Self.destination(address: .unknown(.notCovered), port: .known(port)))
+        #expect(try answer("protocol:udp not protocol:tcp", noAddress) == .yes)
+        for text in ["protocol:dhcp", "not protocol:dhcp", "protocol:quic", "not protocol:quic"] {
+            #expect(try answer(text, noPort) == .notKnown, "\(text)")
+            #expect(try answer(text, noAddress) == .notKnown, "\(text)")
+        }
+    }
+
+    /// HTTP is known by its bytes, on any port, so it tells none and is not held back.
+    @Test func `an HTTP message is one whatever the row shows of its port`() throws {
+        for port in [80, 443, 50000] as [UInt16] {
+            let there = Endpoint(address: Endpoint.there.address, port: port)
+            let frame = Between.segment(.here, there, NamedBytes.http.naming(Self.site))
+            let destinations = [
+                Self.destination(port: .known(port)),
+                Self.destination(port: .unknown(.notCovered)),
+                .notKept,
+            ]
+            for destination in destinations {
+                let packet = FilterPacket(decoding: frame, joinedTo: SampleConnection.facts(destination: destination))
+                #expect(try answer("protocol:http", packet) == .yes)
+                // That it was read to its end is told only when the row holds nothing back.
+                let isWhole = destination == destinations[0]
+                #expect(try answer("protocol:tls", packet) == (isWhole ? .no : .notKnown))
+            }
+        }
     }
 }
