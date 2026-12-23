@@ -81,6 +81,9 @@ The frames were drawn before the sensors were read. Where a frame shows a figure
 | B16 | No power of the chip's parts, which A7f draws | Three rows in the Sensors panel from 4×: Processor, Memory, Neural Engine, each an average over up to 30 seconds that says how long it covers so far ("over 5 seconds" at first) | Nothing opens A7f yet, and System at 4× is the place for figures of parts. The average is there because one figure can lie a quarter off ([component-power.md](component-power.md) §4) |
 | B16 at 4× in the first window | Every panel and the table in one view | With two fans the Sensors panel has eight rows, so the view scrolls to the table. At 1× it does not | The fans' and the powers' five rows are figures of parts, which belong at 4×, and none of them is worth leaving out for the table ([views.md](../views.md) §9) |
 | B16 over 24 hours and longer | A temperature line over the whole range | A line only for the times System was on screen, and under it "Read only while on screen." | The temperatures are read only while someone looks (rule 18). Whether to read them once a minute at other times is a later decision |
+| B16 | The GPU's three top apps: Xcode 6%, Safari 3%, Cursor 2% | The GPU's use and its line, and no list of apps | No source reads the GPU's time per app |
+
+**What is read when.** "Read only while on screen." stands under the temperatures' line and is true of the temperatures, and of the power of the chip's parts, which is read from 4× only. It is not true of the GPU's use, the fans' speed and the thermal state: they are read every five seconds with no window open too, for the history ([gpu.md](gpu.md), [fans.md](fans.md), [thermal.md](thermal.md)). The thermal state is not drawn yet.
 
 ## What the platform does that the headers do not say
 
