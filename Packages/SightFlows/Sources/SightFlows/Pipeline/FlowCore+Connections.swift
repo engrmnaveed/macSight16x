@@ -207,7 +207,7 @@ extension FlowCore {
         case .kept(.signature): counts.farEndsKept.bySignature += 1
         case .kept(.path): counts.farEndsKept.byPath += 1
         case .browser: counts.farEndsNotKept.browser += 1
-        case .mayBeBrowser, .actorNotKnown: break
+        case .mayBeBrowser, .actorNotKnown, .rootNotKnown: break
         }
     }
 
