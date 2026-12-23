@@ -18,7 +18,7 @@ public enum PossibleAgentFinding: Sendable, Hashable {
     public enum NotProposed: Sendable, Hashable, CaseIterable {
         /// It runs in another person's login, which Sight never judges.
         case anotherPersons
-        /// It is a browser the registry lists.
+        /// It is a browser: the registry lists it, or it is registered to open web links.
         case browser
         /// It is part of macOS, by a signature that verifies.
         case partOfMacOS

@@ -13,9 +13,9 @@ import SightCore
 /// are the other programs those same processes started, none from the app's own bundle. A shell, an interpreter or a
 /// launcher stands alone, and is never the app that ships it: it runs whatever it is given.
 ///
-/// What is never judged is said first, whatever the evidence: another person's program, a browser the registry lists, a
-/// part of macOS, a program in an agent's session, and one the registry knows. Then any fact that is missing: the rule
-/// never proposes on a guess, and never reads a missing fact as "not one".
+/// What is never judged is said first, whatever the evidence: another person's program, a browser, a part of macOS, a
+/// program in an agent's session, and one the registry knows. Then any fact that is missing: the rule never proposes on
+/// a guess, and never reads a missing fact as "not one".
 ///
 /// It is pure: it reads no clock, keeps nothing and remembers no answer. The four constants are starting values, to
 /// check on real installs.
@@ -60,8 +60,8 @@ public enum PossibleAgentRule {
         if activity.isAnotherPersons == .known(true) {
             return .anotherPersons
         }
-        // Not one only registered to open web links: an app says that of itself, and could silence the rule with it.
-        if activity.browser == .known(.inTheRegistry) {
+        // Also one that is there only because it opens web links, which an app says of itself: a stated limit (§5).
+        if case let .known(standing) = activity.browser, standing.isBrowser {
             return .browser
         }
         if case let .known(signing) = activity.candidate.signing, signing.isPartOfMacOS {
