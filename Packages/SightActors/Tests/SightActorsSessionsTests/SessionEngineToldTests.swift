@@ -178,6 +178,11 @@ struct SessionEngineToldTests {
 
         #expect(scene.session(of: scene.helper) == root)
         #expect(scene.session(of: next) == nil)
+
+        // Called a bot after all, it is one at once: the run that was in no session, and what it starts.
+        scene.change(to: Fixture.recognizer(.agent, said: .bot))
+        #expect(scene.session(of: next) == engineRoot(next, Fixture.listed))
+        #expect(scene.engine.session(next, Fixture.listed)?.agent?.kind == .bot)
     }
 
     @Test func `a file that comes to know the program names what runs next, and keeps what the person said`() throws {

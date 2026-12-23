@@ -102,7 +102,7 @@ Hardened runtime and notarization apply to every binary. The app is not sandboxe
 
 - **We stopped something legitimate.** The Stop appears in review with "Allow and add to scope" one click away. The agent's own retry usually succeeds after that.
 - **We broke the network.** The crash-loop breaker disables filtering by itself and screen C6 explains. The manual escape (System Settings, then Network) is documented in the app's help and in onboarding.
-- **We mislabeled an agent.** The person can reclassify any actor; the override is local and permanent.
+- **We mislabeled an agent.** The person can say what a program is: an agent, a bot or just an app. That takes a signature the answer can be kept by, which many command-line tools do not have (`actors-and-agents.md` §5). The answer stays on this Mac, and holds until they take it back.
 - **A security report arrives.** Reports come in through GitHub's private vulnerability reporting, as `SECURITY.md` describes (`../decisions.md` #14). A security e-mail address is added once a monitored one exists. The maintainers own the response.
 
 ## 8. Being open source
