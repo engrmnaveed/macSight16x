@@ -83,7 +83,7 @@ struct LiveProcessReaderTests {
     @Test func `a child the test starts is read with the test process as its parent, and is gone once reaped`(
     ) async throws {
         let tested = try #require(Self.facts(getpid()))
-        let child = try ChildProcess("/bin/sleep", ["30"])
+        let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         defer { child.stop() }
         let started = await eventually { Self.facts(child.pid)?.executablePath == Self.path("/bin/sleep") }
         expectQuietly(started, "the child runs its program")
@@ -127,7 +127,8 @@ struct LiveProcessReaderTests {
     }
 
     @Test func `a program replaced by exec keeps its key, and its new path is read`() async throws {
-        let child = try ChildProcess("/bin/sh", ["-c", "read line; exec /bin/sleep 30"])
+        let script = "read line; exec /bin/sleep \(ChildProcess.outlastingTheTest)"
+        let child = try ChildProcess("/bin/sh", ["-c", script])
         defer { child.stop() }
         let key = try #require(await Self.readable(child.pid))
         child.send("go")
@@ -139,7 +140,8 @@ struct LiveProcessReaderTests {
     }
 
     @Test func `a process whose parent exits is given to pid 1 by the time the parent is a zombie`() async throws {
-        let shell = try ChildProcess("/bin/sh", ["-c", "/bin/sleep 30 & read line"])
+        let script = "/bin/sleep \(ChildProcess.outlastingTheTest) & read line"
+        let shell = try ChildProcess("/bin/sh", ["-c", script])
         defer { shell.stop() }
         let shellKey = try #require(await Self.readable(shell.pid))
         var grandchild: Int32?

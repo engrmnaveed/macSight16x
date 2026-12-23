@@ -35,7 +35,7 @@ struct LiveSigningReaderTests {
 
     @Test func `a child running a program of macOS: anchored, part of macOS, read for the path the reader reports`(
     ) async throws {
-        let child = try ChildProcess("/bin/sleep", ["30"])
+        let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         defer { child.stop() }
         let sleep = Observed<ObservedString>.known(ObservedString("/bin/sleep"))
         let running = await eventually { Self.facts(child.pid)?.executablePath == sleep }
@@ -54,7 +54,7 @@ struct LiveSigningReaderTests {
     /// The program a child runs carries the flag and satisfies both requirements, so only a stand-in for the system's
     /// call shows which of them the whole check rests the flag on.
     @Test func `the flag on a program of macOS stands only while the system says it is Apple's own`() async throws {
-        let child = try ChildProcess("/bin/sleep", ["30"])
+        let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         defer { child.stop() }
         let sleep = Observed<ObservedString>.known(ObservedString("/bin/sleep"))
         let running = await eventually { Self.facts(child.pid)?.executablePath == sleep }
@@ -123,7 +123,7 @@ struct LiveSigningReaderTests {
         guard let copy = AdHocCopy(of: "/bin/sleep", identifier: "com.example.sleep") else {
             try Test.cancel("A copy could not be signed ad hoc here")
         }
-        let child = try ChildProcess(copy.path, ["30"])
+        let child = try ChildProcess(copy.path, [ChildProcess.outlastingTheTest])
         defer {
             child.stop()
             copy.remove()
@@ -148,7 +148,7 @@ struct LiveSigningReaderTests {
         guard let copy = AdHocCopy(of: "/bin/sleep", identifier: "com.example.sleep") else {
             try Test.cancel("A copy could not be signed ad hoc here")
         }
-        let child = try ChildProcess(copy.path, ["30"])
+        let child = try ChildProcess(copy.path, [ChildProcess.outlastingTheTest])
         defer {
             child.stop()
             copy.remove()
@@ -168,7 +168,7 @@ struct LiveSigningReaderTests {
         let tested = try #require(Self.facts(getpid()))
         let earlier = ProcessKey(pid: tested.key.pid, startMicroseconds: tested.key.startMicroseconds - 1)
         expectQuietly(Self.reader.readSigning(of: earlier) == .failure(.gone), "another key on the pid is gone")
-        let child = try ChildProcess("/bin/sleep", ["30"])
+        let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         let key = await LiveProcessReaderTests.readable(child.pid)
         child.stop()
         if let key {

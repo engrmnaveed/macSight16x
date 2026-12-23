@@ -136,7 +136,7 @@ struct LiveForkWatchTests {
     /// the product, which tries again after its next look; so this tries until one is in time, and does not ask how
     /// many tries that took.
     @Test func `a watch started as the product starts it is kept, and gives the exit`() async throws {
-        let child = try ChildProcess("/bin/sleep", ["30"])
+        let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         defer { child.stop() }
         guard let key = Self.key(child.pid) else {
             Issue.record("The child could not be read")
@@ -156,7 +156,7 @@ struct LiveForkWatchTests {
     /// What a watch allows its wait, given to a stand-in for the wait: the time asked, at most 100 ms and never less
     /// than none. How long the system takes to register it, which a busy Mac decides, is not asked.
     @Test func `a watch waits for its registration no longer than it is allowed`() throws {
-        let child = try ChildProcess("/bin/sleep", ["30"])
+        let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         defer { child.stop() }
         guard let key = Self.key(child.pid) else {
             Issue.record("The child could not be read")
@@ -184,7 +184,7 @@ struct LiveForkWatchTests {
     /// The watch must give up with no help. It runs on a thread of its own, so that a wait without end fails at the
     /// test's time limit, which lets the queue go, and does not hang the run.
     @Test func `a watch whose registration does not come gives up, and says how long it waited`() async throws {
-        let child = try ChildProcess("/bin/sleep", ["30"])
+        let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         defer { child.stop() }
         guard let key = Self.key(child.pid) else {
             Issue.record("The child could not be read")
@@ -207,7 +207,7 @@ struct LiveForkWatchTests {
     }
 
     @Test func `a process that exited, or a key its pid no longer holds, cannot be watched`() async throws {
-        let child = try ChildProcess("/bin/sleep", ["30"])
+        let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         guard let key = Self.key(child.pid) else {
             Issue.record("The child could not be read")
             return
