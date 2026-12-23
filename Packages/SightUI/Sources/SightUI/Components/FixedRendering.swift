@@ -47,5 +47,7 @@ struct FixedRendering: ViewModifier {
             .environment(\.isEnabled, true)
             .environment(\.givesReadingFocus, false)
             .environment(\.sightFormatter, Self.formatter)
+            // The Mac's first language otherwise decides how far apart letters stand.
+            .typesettingLanguage(Self.formatter.locale.language)
     }
 }

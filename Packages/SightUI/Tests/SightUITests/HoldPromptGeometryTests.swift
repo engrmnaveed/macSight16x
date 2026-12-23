@@ -220,16 +220,21 @@ struct HoldPromptGeometryTests {
         #expect(pause.minX >= scope.maxX, "the pause is cut before it runs into the link")
     }
 
-    /// Every line of the details is there too: a reason of two lines is as high beside its strength as it needs.
-    @Test func `the details cut no line`() throws {
+    /// Every line of the details is there too: a reason of two lines is as high beside its strength as it needs. And
+    /// the word beside each reason is its own: no two strengths are as wide as each other.
+    @Test func `the details cut no line, and each reason has its own strength`() throws {
         let prompt = HoldSamples.upload
         let rects = rects(prompt, details: true)
+        var widths: Set<CGFloat> = []
         for (place, signal) in prompt.details.signals.enumerated() {
             let row = try part(rects, "details.signal.\(place)")
             let strength = Text(verbatim: signal.strength ?? "").sightType(.caption).fixedSize()
             let beside = try part(WindowCheck.rects(of: strength.frameProbe("free")), "free").width
             #expect(try row.height == height(signal.text, .caption, width: 300 - 12 - beside), "\(place)")
+            #expect(try part(rects, "details.signal.\(place).strength").width == beside, "\(place)")
+            widths.insert(beside)
         }
         #expect(try part(rects, "details.signal.1").height > 14, "no reason has two lines, so this says nothing")
+        #expect(widths.count == 3, "two strengths are as wide as each other, so this says nothing")
     }
 }

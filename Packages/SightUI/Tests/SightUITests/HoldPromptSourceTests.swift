@@ -65,6 +65,10 @@ struct HoldPromptSourceTests {
         "role: .cancel", ".accentColor", ".controlSize(",
     ]
 
+    /// What would leave out the head or the middle of a line where it runs out of room. `HoldNameFit` cuts names, and
+    /// the pause is cut at its end, so that what it does is still there.
+    static let cuts = [".truncationMode"]
+
     /// What would move a part while it is on screen, or change one by a clock of the view's own.
     static let motion = [
         "withAnimation", ".animation(", ".transition(", "matchedGeometryEffect", "TimelineView", "Timer", ".task",
@@ -78,7 +82,7 @@ struct HoldPromptSourceTests {
 
     /// Every rule that fires on a line of a source.
     static func violations(_ line: String, file: String) -> [String] {
-        var found = (NetworkSourceTests.searching + keys + focus + presses + system + motion)
+        var found = (NetworkSourceTests.searching + keys + focus + presses + system + cuts + motion)
             .filter { line.contains($0) }
         if drawing.contains(file), file != "HoldWords.swift", line.firstMatch(of: /\bText\(/) != nil,
            !uncut.contains(line.trimmingCharacters(in: .whitespaces))
@@ -139,6 +143,7 @@ struct HoldPromptSourceTests {
             ("HoldPromptView.swift", ".onKeyPress(.escape) { .handled }"),
             ("HoldPromptView.swift", "@FocusState private var answer: Bool"),
             ("HoldChoiceButton.swift", ".buttonStyle(.borderedProminent)"),
+            ("HoldPromptView.swift", ".truncationMode(.head)"),
             ("HoldPromptView.swift", ".animation(.default, value: state)"),
             ("HoldChoiceButton.swift", ".onTapGesture { press(.allowForSession) }"),
             ("HoldPromptView.swift", "Text(prompt.sentence.text)"),

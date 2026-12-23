@@ -84,7 +84,8 @@ struct HoldPromptStillTests {
     }
 
     /// C1's hold through what really happens to it, on one view.
-    @Test func `an answer that goes leaves its place empty, and comes back to it`() throws {
+    @Test(.readsAccessibilityTree)
+    func `an answer that goes leaves its place empty, and comes back to it`() throws {
         let tree = AccessibilityTree(HoldPreviewContent.prompt())
         let names = ["Keep stopped", "Allow once", "Allow for this session"]
         let before = try names.map { try #require(tree.button($0)).frame }
@@ -99,7 +100,8 @@ struct HoldPromptStillTests {
 
     /// The lines under the answers push the footer down when they come, and nothing pulls it up when they go: a control
     /// that moves up would come to stand where another was.
-    @Test func `the footer never moves up`() throws {
+    @Test(.readsAccessibilityTree)
+    func `the footer never moves up`() throws {
         let tree = AccessibilityTree(HoldPreviewContent.prompt())
         let start = try #require(tree.button("Pause Claude Code")).frame.minY
         tree.show(HoldPreviewContent.prompt(HoldSamples.several, state: HoldSamples.changing))
@@ -119,7 +121,8 @@ struct HoldPromptStillTests {
 
     /// What Sight learns of a place is not among the forms, since the program does not cause it. Words that grow
     /// shorter by it pull nothing up either.
-    @Test func `a place that gets shorter words pulls no answer up`() throws {
+    @Test(.readsAccessibilityTree)
+    func `a place that gets shorter words pulls no answer up`() throws {
         let tree = AccessibilityTree(HoldPreviewContent.prompt())
         let before = try #require(tree.button("Allow once")).frame
         let service = HoldSamples.service

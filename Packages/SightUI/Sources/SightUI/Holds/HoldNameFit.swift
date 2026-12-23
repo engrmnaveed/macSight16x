@@ -8,15 +8,16 @@ import SwiftUI
 /// (views.md §12.13).
 ///
 /// A program chooses its own name, and how much room a number of characters takes is the font's to say. Forty letters
-/// can be nine lines wide; a row of one joined letter climbs over the lines above. So a name is drawn no wider than
-/// `width`, and none of its ink reaches the letters of the line above it or below it.
+/// can be nine lines wide, and in some fonts a row of one joined letter climbs over the lines above. So a name is drawn
+/// no wider than `width`, and none of its ink reaches the letters of the line above it or below it.
 ///
 /// What is left out is left out visibly:
 /// - A name whose ink leaves its line ends before the letter it does so with.
 /// - A name that is too wide is cut in its middle, as Finder cuts a file's: a program is known by how its name begins,
 ///   a host by how it ends. One that shows an ellipsis at its end already is cut there again.
 ///
-/// VoiceOver reads every name whole, from the plain reading.
+/// Where Urdu is among the Mac's languages Arabic letters are drawn in such a font, and about 4% of ordinary words in
+/// them lose letters in the sentence (views.md §12.13). VoiceOver reads every name whole, from the plain reading.
 struct HoldNameFit {
     /// The widest a name is drawn.
     let width: CGFloat
@@ -109,7 +110,7 @@ private struct Place {
     }
 
     /// Whether the name's ink stays between the foot of the line above and the head of the capitals below. It may touch
-    /// them by a twelfth of a small letter's height, half a stroke: a few long words of real scripts do.
+    /// them by a twelfth of a small letter's height, half a stroke, which real words of real scripts need.
     func isInLine(_ name: String) -> Bool {
         isInLine(CTLine.of(name, font: font))
     }

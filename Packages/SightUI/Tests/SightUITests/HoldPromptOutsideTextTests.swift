@@ -14,9 +14,9 @@ struct HoldPromptOutsideTextTests {
     /// bar takes at most 37 of it, and the panel hangs 6 under that.
     private static let end: CGFloat = 640 - 37 - 6
 
-    /// Forty of the widest letters there are, of letters that climb out of their line, and of others that have been
-    /// found to take more room than most: a cuneiform sign more than four times as wide as a W, a whole phrase and a
-    /// long dash in one letter each, Arabic letters that join upward, a W, W's in words, a Han character.
+    /// Forty of the widest letters there are, and of others that have been found to take more room than most: a
+    /// cuneiform sign more than four times as wide as a W, a whole phrase and a long dash in one letter each, an Arabic
+    /// letter that climbs as it joins in one of the fonts a Mac can draw it in, a W, W's in words, a Han character.
     nonisolated static let names = [
         String(repeating: "\u{1242B}", count: 40), String(repeating: "\u{12219}", count: 40),
         String(repeating: "\u{FDFD}", count: 40), String(repeating: "\u{2E3B}", count: 40),

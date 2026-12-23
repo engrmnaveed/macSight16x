@@ -107,14 +107,13 @@ struct HoldNameFitTests {
         #expect(shown.contains(Self.ellipsis))
     }
 
-    /// Letters with no mark at all can climb as they join, each a little higher than the last. The name ends before the
-    /// first that leaves the line.
-    @Test func `a name whose letters climb out of the line ends before they do`() throws {
-        let name = String(repeating: "\u{62D}", count: 40)
+    /// Letters with no mark at all can be higher than their line. The name ends before the first that leaves it, though
+    /// it is not too wide. The letters are cuneiform, which every Mac draws in one font: the languages a person has
+    /// chosen decide the font of Arabic letters, and only in some do those climb as they join.
+    @Test func `a name whose letters leave the line ends before they do`() throws {
         for style in [TypeStyle.title, .body, .caption] {
-            try #require(try !fits(name, style), "\(style): the font draws them on one line, so this says nothing")
-            let shown = try #require(fit(style).cut(name, font: font(style)))
-            #expect(shown.hasSuffix(Self.ellipsis) && shown.count < 20, "\(style)")
+            let cut = try fit(style).cut("Zoom \u{12031}\u{12031} One", font: font(style))
+            #expect(cut == "Zoom" + Self.ellipsis, "\(style)")
         }
     }
 
