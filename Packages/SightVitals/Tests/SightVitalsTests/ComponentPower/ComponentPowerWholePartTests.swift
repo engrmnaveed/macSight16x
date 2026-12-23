@@ -120,6 +120,44 @@ struct ComponentPowerWholePartTests {
         #expect(await source.capabilities() == Source.every)
     }
 
+    /// The look that makes a subscription sees its first report only. The reads after it show the part is larger.
+    @Test func `a counter that only the later reports have still counts as one of its part's`() async throws {
+        let reports = ScriptedReports(PowerFixtures.all)
+        reports.leaveOutOfFirstReports(["DRAM1"])
+        let (source, line) = await Source.connected(reports)
+        _ = await source.capabilities()
+        _ = try await source.sample(context: Source.first)
+        #expect(!line.take().capabilitiesChanged.isEmpty)
+        #expect(await source.capabilities() == Source.every)
+
+        // The reads know the whole of it by now, so the source is not asked again for what its look lacked.
+        let whole = try await Self.read(source, line, times: 14)
+        #expect(whole == [Read(readings: Source.allUnknown)] + Array(
+            repeating: Read(readings: Source.readings), count: 13
+        ))
+        reports.change("DRAM1") { $0.group = "Made-up Group" }
+        #expect(try await Self.read(source, line, times: 30) == Self.expected(without: Source.memory, reads: 30))
+    }
+
+    /// Its reads fail, so there is no use in waiting for the minute between two requests to be over.
+    @Test func `a subscription that gives nothing any more is dropped at once, soon after a request too`(
+    ) async throws {
+        let reports = ScriptedReports(PowerFixtures.all)
+        let (source, line) = try await Source.begun(reports)
+        reports.change("DRAM1") { $0.group = "Made-up Group" }
+        #expect(try await Self.read(source, line, times: 4) == Self.expected(without: Source.memory, reads: 4))
+        #expect(reports.asked.subscriptions.count == 2)
+
+        reports.replace(with: [])
+        await #expect(throws: SampleFailure.readFailed) {
+            try await source.sample(context: Source.after(5))
+        }
+        #expect(line.take().capabilitiesChanged.isEmpty)
+        reports.replace(with: PowerFixtures.all)
+        #expect(await source.capabilities() == Source.every)
+        #expect(reports.asked.subscriptions.count == 3)
+    }
+
     @Test func `a report gives a part only when it has every counter the part is made of`() {
         typealias Report = EnergyReportTests
         let before = EnergyReport([Report.memory(0, 0), Report.memory(1, 0)].map {

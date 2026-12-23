@@ -54,10 +54,10 @@ public actor ComponentPowerSource: MetricSource {
     private var subscription: EnergySubscription?
     /// The report the next figures are made from, and how long before the last read it was made.
     private var baseline: (report: EnergyReport, age: Duration)?
-    /// The parts a request in this run has found counters for, each with the most it had at one time. They stay covered
-    /// for the rest of the run, as one odd look is no proof that they are gone (docs/decisions.md #30 d). A part with
-    /// fewer counters than that is not whole, and unknown until it has as many again: the figure would be too small,
-    /// and neither a reading nor the row that shows one can say "at least".
+    /// The parts a request in this run has found counters for, each with the most it had in one report. They stay
+    /// covered for the rest of the run, as one odd look is no proof that they are gone (docs/decisions.md #30 d). A
+    /// part with fewer counters than that is not whole, and unknown until it has as many again: the figure would be too
+    /// small, and neither a reading nor the row that shows one can say "at least".
     private var whole: [PowerComponent: Int] = [:]
     /// How many reads were made since the source last asked to be asked.
     private var readsSinceRequest = readsBetweenRequests
@@ -171,6 +171,9 @@ public actor ComponentPowerSource: MetricSource {
     private func askAgainIfDue(after channels: [PowerComponent: Int]) {
         readsSinceRequest += 1
         guard channels != whole else { return }
+        // The report a look makes can lack a counter that the later ones have, so the reads count too. Only a look
+        // adds a part, since it says what the source covers.
+        whole.merge(channels.filter { whole[$0.key] != nil }, uniquingKeysWith: max)
         let isDue = readsSinceRequest >= Self.readsBetweenRequests
         if isDue || channels.isEmpty {
             drop()
