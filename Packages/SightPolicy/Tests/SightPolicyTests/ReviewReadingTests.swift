@@ -129,7 +129,7 @@ struct ReviewReadingTests {
         }
     }
 
-    @Test func `of several enclosing sessions that refuse, the strictest is named, and the nearest of equals`() throws {
+    @Test func `of the enclosing sessions that refuse, the strictest is named, and the outermost of equals`() throws {
         let agents = (0 ..< 3).map { AgentKey(rawValue: "outer-\($0)") }
         let roots = agents.map { Holder.root(9, agent: $0) }
         for (settings, named) in [([OnNew.note, .stop, .stop], 1), ([.hold, .hold, .note], 0)] {

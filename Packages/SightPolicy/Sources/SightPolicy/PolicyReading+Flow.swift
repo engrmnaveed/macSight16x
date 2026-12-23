@@ -23,7 +23,7 @@ extension PolicyReading {
         let destination: FlowDestination
         let own: Member
 
-        /// The sessions its own was started inside, the nearest first.
+        /// The sessions its own was started inside, the outermost first, as `SessionChain` has them.
         let around: [Member]
     }
 
