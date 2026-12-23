@@ -49,6 +49,13 @@ enum ToldFixture {
         return AgentMatcher(try! AgentRegistry(decoding: bytes), digest: RegistryDigest.sha256(of: bytes)!)
     }
 
+    /// The engine's fixture file with one more agent, which is two programs: the helper and the search tool.
+    static func matcherOfTwo() -> AgentMatcher {
+        let rules = #"{"kind":"codeSignature","teamId":"EXAMPLETM9","signingId":"com.example.helper"},"# +
+            #"{"kind":"codeSignature","teamId":"EXAMPLETM4","signingId":"com.example.search"}"#
+        return EngineRegistry.matcher(adding: entry("agent", startsSessions: true, rules))
+    }
+
     static func entry(_ listing: Listing) -> String? {
         let signed = #"{"kind":"codeSignature","teamId":"EXAMPLETM9","signingId":"com.example.helper"}"#
         let placed = #"{"kind":"executablePath","directory":"/opt/example/bin","name":"example-helper"}"#
