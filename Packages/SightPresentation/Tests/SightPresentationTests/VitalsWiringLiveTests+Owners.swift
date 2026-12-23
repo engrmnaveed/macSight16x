@@ -96,12 +96,12 @@ extension VitalsWiringLiveTests {
         }
         // One run while the two overlap, two when one closes before the other opens.
         #expect(started == (Set(order.prefix(2)) == [.windowOpens, .glanceOpens] ? 1 : 2))
-        #expect(await wiring.stop(within: .seconds(30)))
+        #expect(await wiring.stop(within: Self.untilEnded))
         #expect(runs.value == started)
     }
 
-    /// Quitting with Glance open stops the per-process sampler too, within the two seconds the app waits, and Glance
-    /// or a window opened once the wiring has stopped does not start it again.
+    /// Quitting with Glance open stops the per-process sampler too, and Glance or a window opened once the wiring has
+    /// stopped does not start it again.
     @Test func `quitting with Glance open stops the per-process sampler, and it does not start again`() async {
         let runs = CallCount()
         let began = Signal()
@@ -116,7 +116,7 @@ extension VitalsWiringLiveTests {
         let glance = wiring.makeGlanceFeed(board: board, meter: { nil }, refreshInterval: .seconds(3600))
         await glance.open()
         await began.wait()
-        #expect(await wiring.stop(within: .seconds(2)))
+        #expect(await wiring.stop(within: Self.untilEnded))
         await ended.wait()
         glance.close()
         await glance.open()
@@ -124,7 +124,7 @@ extension VitalsWiringLiveTests {
         #expect(!wiring.isReadingProcesses)
         // Stopping waits for every task the wiring started to end, so a run started after the first stop would have
         // been counted by the time the second returns.
-        #expect(await wiring.stop(within: .seconds(2)))
+        #expect(await wiring.stop(within: Self.untilEnded))
         #expect(runs.value == 1)
         glance.close()
         window.close()

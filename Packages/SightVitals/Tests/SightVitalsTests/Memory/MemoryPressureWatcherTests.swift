@@ -80,8 +80,9 @@ struct MemoryPressureWatcherTests {
             await memory.connect(SourceRequests(of: "memory", on: SourceRequestLine()))
             try pressureSources.append(#require(memory.pressureWatcher?.pressureSource))
         }
-        // Each watcher cancels its dispatch source when it goes, with its source.
-        for _ in 0 ..< 10000 where pressureSources.contains(where: { !$0.isCancelled }) {
+        // Each watcher cancels its dispatch source when it goes, with its source. Nothing says so, so this looks, for
+        // as long as the test's time limit allows.
+        while !Task.isCancelled, pressureSources.contains(where: { !$0.isCancelled }) {
             await Task.yield()
         }
         let allCancelled = pressureSources.allSatisfy(\.isCancelled)

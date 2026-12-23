@@ -17,6 +17,8 @@ final class FakeNotifyCenter: Sendable {
     }
 
     private let state = Mutex(State())
+    /// Says so each time a registration is cancelled.
+    private let (cancellations, cancelled) = AsyncStream<Void>.makeStream()
     /// The status every registration is refused with, or `nil` when registrations succeed.
     private let refusal: UInt32?
 
@@ -41,6 +43,7 @@ final class FakeNotifyCenter: Sendable {
             },
             cancel: { token in
                 _ = self.state.withLock { $0.active.removeValue(forKey: token) }
+                self.cancelled.yield()
             }
         )
     }
@@ -53,6 +56,14 @@ final class FakeNotifyCenter: Sendable {
     /// How many registrations were ever made.
     var registered: Int {
         state.withLock { $0.registered }
+    }
+
+    /// Returns once every registration made has been cancelled, or once the test is cancelled.
+    func waitUntilNoneIsActive() async {
+        guard !activeNames.isEmpty else { return }
+        for await _ in cancellations where activeNames.isEmpty {
+            return
+        }
     }
 
     /// Calls every active handler for `name` once, as the system would on a notification.

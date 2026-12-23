@@ -12,6 +12,8 @@ final class FakeVolumeEvents: Sendable {
     }
 
     private let state = Mutex(State())
+    /// Says so each time a watch is stopped.
+    private let (stops, stopped) = AsyncStream<Void>.makeStream()
 
     /// The seam the sources take.
     var events: VolumeEvents {
@@ -24,6 +26,7 @@ final class FakeVolumeEvents: Sendable {
             }
             return {
                 _ = self.state.withLock { $0.active.removeValue(forKey: id) }
+                self.stopped.yield()
             }
         })
     }
@@ -36,6 +39,14 @@ final class FakeVolumeEvents: Sendable {
     /// How many watches were started and not stopped.
     var active: Int {
         state.withLock { $0.active.count }
+    }
+
+    /// Returns once every watch started has been stopped, or once the test is cancelled.
+    func waitUntilNoneIsActive() async {
+        guard active > 0 else { return }
+        for await _ in stops where active == 0 {
+            return
+        }
     }
 
     /// Calls every active handler once, as DiskArbitration would on an event.

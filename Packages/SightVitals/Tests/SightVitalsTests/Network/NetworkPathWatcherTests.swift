@@ -209,24 +209,37 @@ struct NetworkPathWatcherTests {
     }
 
     /// Stands for what a source's readers hold: in the app, the path watcher, whose monitor is cancelled when it goes.
-    final class Held: Sendable {}
+    /// It says so when it goes.
+    final class Held: Sendable {
+        private let gone: AsyncStream<Void>.Continuation
+
+        init(sayingGoneTo gone: AsyncStream<Void>.Continuation) {
+            self.gone = gone
+        }
+
+        deinit {
+            gone.yield()
+        }
+    }
 
     @Test func `network sources made and dropped many times let go of their readers, and so of their path watchers`(
     ) async {
-        var released: [() -> Bool] = []
+        let (departures, gone) = AsyncStream<Void>.makeStream()
         for _ in 0 ..< 100 {
-            let held = Held()
-            weak let gone = held
-            released.append { gone == nil }
+            let held = Held(sayingGoneTo: gone)
             var readers = StandInNetworkReaders(Self.interfaces).readers
             readers.connectEvents = { [held] _ in _ = held }
             let network = NetworkSource(readers: readers)
             await network.connect(SourceRequests(of: Self.source, on: SourceRequestLine()))
         }
-        // A source goes when the last task that used it lets go: a bounded number of turns, not a wait.
-        for _ in 0 ..< 10000 where !released.allSatisfy({ $0() }) {
-            await Task.yield()
+        // A source goes when the last task that used it lets go, and what its readers held with it.
+        var released = 0
+        for await _ in departures {
+            released += 1
+            if released == 100 {
+                break
+            }
         }
-        #expect(released.allSatisfy { $0() })
+        #expect(released == 100)
     }
 }

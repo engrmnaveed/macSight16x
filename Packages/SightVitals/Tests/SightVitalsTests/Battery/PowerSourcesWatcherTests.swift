@@ -81,10 +81,8 @@ struct PowerSourcesWatcherTests {
             await battery.connect(SourceRequests(of: BatteryMetric.source, on: SourceRequestLine()))
             await power.connect(SourceRequests(of: PowerMetric.source, on: SourceRequestLine()))
         }
-        // A source goes when the last task that used it lets go: a bounded number of turns, not a wait.
-        for _ in 0 ..< 10000 where !fake.activeNames.isEmpty {
-            await Task.yield()
-        }
+        // A source goes when the last task that used it lets go, and its registrations with it.
+        await fake.waitUntilNoneIsActive()
         #expect(fake.registered == 400)
         #expect(fake.activeNames.isEmpty)
         // A notification after the sources are gone reaches nothing.
