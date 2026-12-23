@@ -36,6 +36,8 @@ final class ScriptedReports: Sendable {
         var channels: [MadeUpChannel]
         var refusal: ReportFailure?
         var makesReports = true
+        /// The names that each subscription's first report lacks.
+        var late: Set<String> = []
         var stuck: StuckRead?
         var asked = Asked()
         /// How many subscriptions are still held by someone.
@@ -45,6 +47,15 @@ final class ScriptedReports: Sendable {
     /// Goes with a subscription, and is gone when nobody can read it any more.
     private final class Lease: Sendable {
         let reports: ScriptedReports
+        private let hasReported = Mutex(false)
+
+        /// Whether the report being made is the subscription's first.
+        func isFirstReport() -> Bool {
+            hasReported.withLock { had in
+                defer { had = true }
+                return !had
+            }
+        }
 
         init(of reports: ScriptedReports) {
             self.reports = reports
@@ -105,6 +116,11 @@ final class ScriptedReports: Sendable {
         state.withLock { $0.makesReports = makes }
     }
 
+    /// Leaves channels of these names out of the first report of every subscription, though they are in it.
+    func leaveOutOfFirstReports(_ names: Set<String>) {
+        state.withLock { $0.late = names }
+    }
+
     /// Makes every report from now on wait for `stuck` first, or none.
     func hold(on stuck: StuckRead?) {
         state.withLock { $0.stuck = stuck }
@@ -127,7 +143,10 @@ final class ScriptedReports: Sendable {
                 state.asked.subscriptions.append(names)
             }
             let lease = Lease(of: self)
-            return { lease.reports.report(group, of: Set(names), isWanted) }
+            return {
+                let late = lease.isFirstReport() ? lease.reports.state.withLock { $0.late } : []
+                return lease.reports.report(group, of: Set(names).subtracting(late), isWanted)
+            }
         }
     }
 
