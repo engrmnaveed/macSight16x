@@ -142,7 +142,7 @@ struct FlowStoreRunTests {
         }
     }
 
-    @Test func `coverage of a run the store does not have is refused by its reference`() async throws {
+    @Test func `coverage of a run the store does not have is refused`() async throws {
         let fixture = try await FlowStoreFixture.make()
         let none = try CountReading(latest: .known(0), maximum: 0)
         let reading = try CoverageReading(
@@ -154,7 +154,7 @@ struct FlowStoreRunTests {
             overLimit: none,
             processesOverLimit: .known(0)
         )
-        #expect(try await fixture.refusal(of: FlowBatch(coverage: [reading])) == "FOREIGN KEY constraint failed")
+        #expect(try await fixture.refusal(of: FlowBatch(coverage: [reading])) == "unknownRun")
     }
 
     @Test func `an empty batch writes nothing`() async throws {

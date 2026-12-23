@@ -165,11 +165,53 @@ struct FlowStoreUnknownCodeTests {
         #expect(try await fixture.store.openConnections().runs[fixture.exact] == latest)
     }
 
-    @Test func `nothing is written for a run with a code that is not known, as before`() async throws {
+    /// A later version was used and then this one again: what the later one left open has to end, or it stays open for
+    /// good. Nothing else of the run is this version's to write.
+    @Test(arguments: [ConnectionProviderID.sampling, .contentFilter])
+    func `a run with a later source of names is ended with its connections, and takes nothing new`(
+        source: ConnectionProviderID
+    ) async throws {
         let fixture = try await made()
-        try await fixture.write(MadeFlow.exact().opened(fixture.exact))
-        #expect(try await fixture.refusal(of: MadeFlow.exact().updated()) == nil)
-        try await fixture.damage("UPDATE flow_run SET name_sources = 15 WHERE id = \(fixture.exact.rawValue)")
-        #expect(try await fixture.refusal(of: MadeFlow.exact().updated()) == "unknownRun")
+        let hasLooks = source == .sampling
+        let id = hasLooks ? fixture.looks : fixture.exact
+        let run = hasLooks ? FlowStoreFixture.looksRun : FlowStoreFixture.exactRun
+        let flows = try (1 ... 2).map { try hasLooks ? MadeFlow.seen($0, at: 1) : MadeFlow.exact($0) }
+        try await fixture.write(flows[0].opened(id))
+        let progress = try FlowRunProgress(
+            run: id, of: run, readThrough: Made.time(5), latestLook: nil, ended: nil
+        )
+        let minute = try CoverageReading(
+            run: id,
+            minute: Made.minute + 600,
+            interval: hasLooks ? .seconds(5) : nil,
+            state: .looking,
+            unreadable: CountReading(latest: .known(0), maximum: 0),
+            overLimit: CountReading(latest: .known(0), maximum: 0),
+            processesOverLimit: .known(0)
+        )
+        let new = try [
+            FlowBatch(changes: [flows[1].opened(id)]), FlowBatch(changes: [flows[0].updated()]),
+            FlowBatch(coverage: [minute]), FlowBatch(runs: [progress]),
+        ]
+        try await fixture.damage("UPDATE flow_run SET name_sources = 15 WHERE id = \(id.rawValue)")
+        let before = try await fixture.contents()
+        for batch in new {
+            #expect(try await fixture.refusal(of: batch) == "unknownRun")
+        }
+        #expect(try await fixture.contents() == before)
+
+        let end = try flows[0].endedInsideGap(from: 5, to: 9, bytes: run.bytesReasonInsideGap)
+        try await fixture.store.write(FlowBatch(
+            runs: [FlowRunProgress(
+                run: id, of: run, readThrough: Made.time(5), latestLook: hasLooks ? Made.time(5) : nil,
+                ended: Made.time(5)
+            )],
+            changes: [end]
+        ))
+        #expect(try await fixture.record(flows[0]).facts.end?.isInsideGap == true)
+        let left = try await fixture.store.leftOpen()
+        #expect(left.connections.isEmpty)
+        #expect(left.runs.map(\.id) == [hasLooks ? fixture.exact : fixture.looks])
+        #expect(try await fixture.rows("SELECT name_sources FROM flow_run WHERE id = \(id.rawValue)") == [["15"]])
     }
 }

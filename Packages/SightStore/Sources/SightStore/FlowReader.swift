@@ -87,16 +87,11 @@ struct FlowReader {
 
     /// A run, or `nil` when the store has none by that id or cannot read it.
     func run(_ id: FlowRunID) throws -> FlowRunRecord? {
-        try stored(id)?.value
+        try reading(of: id)?.value
     }
 
-    /// A run as a write goes by it, or `nil` also when the run holds a code this version does not know: what was left
-    /// out of it then cannot be told from what it never had.
-    func runToWrite(_ id: FlowRunID) throws -> FlowRunRecord? {
-        try stored(id).flatMap { $0.hasUnknownCode ? nil : $0.value }
-    }
-
-    private func stored(_ id: FlowRunID) throws -> SafeReading<FlowRunRecord>? {
+    /// The same, and whether the run holds a code this version does not know, which a write goes by.
+    func reading(of id: FlowRunID) throws -> SafeReading<FlowRunRecord>? {
         let statement = try connection.cachedStatement(sql: StoreSQL.runByID)
         return try readable(FlowRow.fetchAll(statement, ["id": id.rawValue])) { try $0.runRecord() }.values.first
     }

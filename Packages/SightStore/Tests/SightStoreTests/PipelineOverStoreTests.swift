@@ -128,7 +128,9 @@ struct PipelineOverStoreTests {
 
     // MARK: - A start after a stop
 
-    @Test func `what a crash left open is ended by the next start, inside its gap`() async throws {
+    /// Also where a later version of Sight left it, whose run has a source of names that this one does not know.
+    @Test(arguments: [false, true])
+    func `what a crash left open is ended by the next start, inside its gap`(isLaterVersions: Bool) async throws {
         let (flows, store) = try await Self.store()
         var bench = StoreBench(store, [Self.app, Self.tool])
         await bench.subscribe()
@@ -139,6 +141,15 @@ struct PipelineOverStoreTests {
         await bench.commit()
         #expect(try await store.leftOpen().connections.count == 2)
         #expect(try await store.leftOpen().sessions.count == 1)
+        if isLaterVersions {
+            try await flows.pool.writeWithoutTransaction { connection in
+                try connection.execute(sql: """
+                PRAGMA ignore_check_constraints = ON;
+                UPDATE flow_run SET name_sources = 8;
+                PRAGMA ignore_check_constraints = OFF;
+                """)
+            }
+        }
 
         let next = FlowStore(database: flows.database, clock: HandClock())
         var again = StoreBench(next, [Self.app, Self.tool], at: 60)
