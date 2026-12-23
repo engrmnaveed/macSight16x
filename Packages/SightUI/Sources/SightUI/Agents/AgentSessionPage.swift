@@ -29,12 +29,13 @@ public struct AgentSessionPage: Sendable, Hashable, Identifiable {
     /// Who it talked to, or `nil` where connections cannot be shown.
     public let ledger: AgentSessionLedger?
 
-    /// Makes a page.
+    /// Makes a page. `notice` has no default, so that nobody makes a page without saying whether it has the line: one
+    /// left out by mistake would leave "at least" with no reason beside it, and nothing would show that.
     public init(
         id: AgentRow.Identity,
         header: AgentSessionHeader,
         summary: AgentSessionSummary? = nil,
-        notice: String? = nil,
+        notice: String?,
         timeline: AgentSessionTimeline? = nil,
         ledger: AgentSessionLedger? = nil
     ) {

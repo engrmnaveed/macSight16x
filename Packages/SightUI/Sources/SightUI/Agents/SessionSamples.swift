@@ -192,7 +192,8 @@ import SwiftUI
 
         static func page(timeline: AgentSessionTimeline?, ledger: AgentSessionLedger? = ledger) -> AgentSessionPage {
             AgentSessionPage(
-                id: AgentRow.Identity(1), header: header, summary: sentence, timeline: timeline, ledger: ledger
+                id: AgentRow.Identity(1), header: header, summary: sentence, notice: nil, timeline: timeline,
+                ledger: ledger
             )
         }
 
@@ -208,6 +209,7 @@ import SwiftUI
             summary: summary([
                 ("Today ", false), ("OpenClaw", true), (" talked to 3 services and received at least 4.8 MB.", false),
             ]),
+            notice: nil,
             timeline: AgentSessionTimeline(
                 span: time(0, 0) ... now,
                 endsNow: true,
