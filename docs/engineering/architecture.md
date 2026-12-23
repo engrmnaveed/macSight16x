@@ -151,7 +151,7 @@ Each source of vitals is a `MetricSource` with `capabilities()` and `sample(cont
 | Battery and power | IOKit power sources, by documented keys, and a few undocumented keys of the battery's registry entry | Two sources, `battery` and `power` (`../decisions.md` #31). The registry entry gives the cycle count and the power drawn, and the voltage and maximum capacity where the documented keys are missing, as `../decisions.md` #42 and #59 allow ([vitals/battery.md](vitals/battery.md)) |
 | Temperatures | The HID event system client, from sensors named by part | Partly undocumented (`../decisions.md` #42 B). One file and eight functions, range-checked, read every two seconds and only while someone looks (§6.3). The battery, the SSD, and the hottest and the average of a set of numbered sensors: `temperature.sensors.hottest` and `temperature.sensors.average`. Where those sit is not known, so nothing calls them the processor's; "Internal sensors" is the label proposed. **Verify** from a signed app, and per chip ([vitals/temperature.md](vitals/temperature.md)) |
 | Fans | The System Management Controller (SMC), by four patterns of key | Undocumented (`../decisions.md` #42 C). Read and never written: one file makes the calls, and it sends no block that is not one of the project's questions. The speed of each fan, `fans.speed`, with its minimum and maximum as facts. A fan at 0 rpm has stopped. **Verify** per chip ([vitals/fans.md](vitals/fans.md)) |
-| Power rails | IOReport | Undocumented (`../decisions.md` #42 D). Not built yet. **Verify** per chip generation |
+| Power of components | libIOReport, by the energy counters of whole components | Undocumented (`../decisions.md` #42 D). One file and seven functions, range-checked, read every five seconds and only while someone looks (§6.3). The processor, the Neural Engine and the memory: `component.power.cpu`, `.neural` and `.memory`. Not the GPU: two channels carry its name and disagreed. The counters move in steps, so a figure swings while the load stays the same. **Verify** per chip ([vitals/component-power.md](vitals/component-power.md)) |
 | GPU | IOKit accelerator statistics | **Verify** |
 | Wi-Fi name | CoreWLAN | Needs Location permission. Ask only if the person turns the Wi-Fi name on |
 | Public address | An outside lookup | Off by default. Performed only on request and shown in the app's own activity |
@@ -250,7 +250,7 @@ Which sources are read always, and which only while watched:
 | `battery`, `power` | Every five seconds | Every minute | Read always, for the same reason. The figures move slowly, and a change of the power supply asks for a read at once |
 | `disk.space` | Every ten seconds | Every minute | Read always. Space changes slowly, and a volume that comes or goes asks for a read at once |
 | `temperature` | Every two seconds | Never | Used only while watched. A read asks some fifty sensors, and if macOS ever asked for a permission, it should be when the person opens something that shows a temperature |
-| Component power, not built yet | Every five seconds | Never | Used only while watched: decision #42 D allows it only while a view that shows it is open |
+| `component.power` | Every five seconds | Never | Used only while watched: decision #42 D allows it only while a view that shows it is open |
 
 ### 6.4 The last hour in memory
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Darwin
 import Foundation
 import SightCore
 @testable import SightVitals
@@ -148,5 +149,39 @@ struct ComponentPowerMeasurementTests {
             let looks = try await grown(by: 100, look)
             print(String(format: "Round %d: 1,000 reads grew by %.0f KB, 100 looks by %.0f KB", round, reads, looks))
         }
+    }
+
+    /// A subscription is a connection to a part of the system. Dropped, it has to be closed too, which memory does not
+    /// show.
+    @Test func `a subscription that is dropped leaves no port open`() async throws {
+        let source = ComponentPowerSource()
+        func look(_ times: Int) async {
+            for _ in 0 ..< times {
+                await source.letGo()
+                _ = await source.capabilities()
+            }
+        }
+        await look(5)
+        let before = try Self.ports()
+        await look(50)
+        let after = try Self.ports()
+        print("Ports of this process: \(before) before 50 more looks, \(after) after them")
+        // Other parts of the process open and close a few.
+        #expect(after < before + 25)
+    }
+
+    /// How many Mach port names this process holds.
+    static func ports() throws -> Int {
+        var names: mach_port_name_array_t?
+        var types: mach_port_type_array_t?
+        var nameCount: mach_msg_type_number_t = 0
+        var typeCount: mach_msg_type_number_t = 0
+        guard mach_port_names(mach_task_self_, &names, &nameCount, &types, &typeCount) == KERN_SUCCESS else {
+            throw CostRun.Failure.usageUnreadable
+        }
+        let size = vm_size_t(MemoryLayout<UInt32>.size)
+        vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: names)), vm_size_t(nameCount) * size)
+        vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: types)), vm_size_t(typeCount) * size)
+        return Int(nameCount)
     }
 }
