@@ -15,6 +15,12 @@ enum ConnectionsSpoken {
         return SpokenElement(label: VitalsText.listing(time.compactMap(\.self) + rest))
     }
 
+    /// The help tag of a row that has no room for the far end, over the whole row and its glyph: the far end and the
+    /// verdict ("files.drop.example, Stopped by you").
+    static func narrowTag(_ item: ConnectionListItem) -> String {
+        VitalsText.listing([item.remote.spoken, item.verdictText])
+    }
+
     /// The path diagram, as one element: its nodes from the actor to the address, each with the line beneath it, and
     /// the verdict where the diagram has it, before the address.
     static func path(_ path: ConnectionPath) -> SpokenElement {

@@ -22,7 +22,7 @@ struct ConnectionInspectorMappingTests {
         let item: ConnectionListItem
     }
 
-    /// Every connection of the sample day but the browsers', which have no inspection, as it stood at a moment.
+    /// Every connection of the sample day, a browser's among them, as it stood at a moment.
     private static func day(at moment: Date = ActivityDemoTests.scenario.now) throws -> [Mapped] {
         let activity = try ActivityDemoTests.activity()
         let inspections = DemoInspections(scenario: ActivityDemoTests.scenario, activity: activity)
@@ -35,10 +35,9 @@ struct ConnectionInspectorMappingTests {
         }
         let watermark = Watermark(connections: .known(moment), processes: .known(moment), now: moment)
         let gaps = inspections.gaps(through: moment)
-        return try order.compactMap { id in
-            guard let record = last[id], let inspection = try? inspections.inspect(id, through: moment) else {
-                return nil
-            }
+        return try order.map { id in
+            let record = try #require(last[id])
+            let inspection = try #require(try inspections.inspect(id, through: moment))
             let content = try #require(InspectorContent(
                 inspection, gaps: gaps, at: watermark, context: ActivityDemoTests.context
             ))
@@ -153,7 +152,27 @@ struct ConnectionInspectorMappingTests {
             case .thisMac: #expect(one.item.remoteContent == .words && Self.words(one.item.remote) == "This Mac")
             case .address: #expect(one.item.remoteContent == .address, "never a column of hidden names")
             case .host, .service: #expect(one.item.remoteContent == .host)
+            case .notKept: #expect(one.item.remoteContent == .words && Self.words(one.item.remote) == "Not kept")
             }
+        }
+    }
+
+    /// A browser's own connection (docs/decisions.md #98): its place reads "Not kept" in the path, in the facts and in
+    /// the row, as words that state no fact, with no dashed circle; who made it and how much it carried are drawn.
+    @Test func `a connection whose destination is not kept says so and is drawn whole`() throws {
+        let browsers = try Self.day().filter { $0.record.destination.naming == .notKept }
+        #expect(!browsers.isEmpty, "the day has none")
+        for one in browsers {
+            let path = one.drawn.path
+            #expect([path.host, path.address].map { Self.words($0.title) } == ["Not kept", "Not kept"])
+            #expect([path.host, path.address].allSatisfy { !$0.isKnown && $0.style == .caption })
+            #expect(one.drawn.place.facts.map(\.id) == [.host, .addressAndPort, .firstSeen])
+            for line in one.drawn.place.facts.flatMap(\.lines) {
+                #expect(Self.words(line.text) == "Not kept" && line.note == nil && !line.isKnown && line.style == .body)
+            }
+            #expect(one.drawn.place.facts.allSatisfy { $0.mark == nil })
+            #expect(path.mark == .other && Self.words(path.actor.title) == "Safari")
+            #expect(!one.drawn.amount.facts.flatMap(\.lines).contains { !$0.isKnown })
         }
     }
 

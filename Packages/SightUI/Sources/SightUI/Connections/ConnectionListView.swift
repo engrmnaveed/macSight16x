@@ -211,7 +211,7 @@ struct ConnectionListRow: View {
         .spoken(ConnectionsSpoken.row(item, now: now, formatter: formatter))
         .accessibilityAddTraits(ActivitySpoken.rowTraits(isSelected: isSelected))
         .accessibilityAction(.default, onSelect)
-        .helpTag(showsHost ? nil : item.remote.spoken)
+        .helpTag(showsHost ? nil : ConnectionsSpoken.narrowTag(item))
     }
 
     private var time: some View {
@@ -231,7 +231,8 @@ struct ConnectionListRow: View {
         .frameProbe("row.\(place).time")
     }
 
-    /// The verdict's glyph with its words as a help tag; nothing in its column where nothing was decided.
+    /// The verdict's glyph with its words as a help tag, which the row's own tag has in the one column; nothing in its
+    /// column where nothing was decided.
     private var glyph: some View {
         let look = ConnectionVerdictLook(item.verdict)
         return Group {

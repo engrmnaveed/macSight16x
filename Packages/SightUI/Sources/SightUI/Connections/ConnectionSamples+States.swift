@@ -9,7 +9,7 @@ import Foundation
     extension ConnectionSamples {
         // MARK: The hold (B10)
 
-        private static let claudeCode = node(.name("Claude Code"), caption: [.name("acme-api")], isActor: true)
+        private static let claudeCode = node(.name("Claude Code"), caption: [.quoted("acme-api")], isActor: true)
         private static let curl = node(.name("curl"), caption: [.words("PID 48213")])
         private static let filesDrop = node(.name("files.drop.example"), caption: [.words("name")])
         private static let filesDropAddress = node(
@@ -17,7 +17,7 @@ import Foundation
         )
 
         private static func session(_ project: String, _ time: String) -> InspectedFact {
-            fact(.session, .name(project), .words(" · started \(morning(time))"))
+            fact(.session, .quoted(project), .words(" · started \(morning(time))"))
         }
 
         /// Who made the hold, as demo mode has it: the sample processes have no path and no signature.
@@ -28,7 +28,7 @@ import Foundation
             fact(.pid, .words("48213")),
             notKnown(.signedBy),
             fact(.parentChain, [
-                line(.parentChain, [.words("← "), .name("Claude Code"), .words(" 47102")]),
+                line(.parentChain, [.words("← "), .quoted("Claude Code"), .words(" 47102")]),
                 line(
                     .parentChain, [.words("← "), .name("Terminal"), .words(" 611")],
                     note: [.words("Sight doesn't know what started the last one.")]
@@ -113,14 +113,13 @@ import Foundation
             who: [
                 fact(.actor, .name("Claude Code"), mark: .agent),
                 session("acme-api", "9:12"),
-                fact(.process, .name("/usr/libexec/git-core/git-remote-https")),
+                fact(.process, .quoted("/usr/libexec/git-core/git-remote-https")),
                 fact(.pid, .words("47988")),
                 fact(.signedBy, .words("Apple, as part of macOS"), note: callsItself("com.example.git-remote-https")),
                 fact(.parentChain, [
                     line(.parentChain, [.words("← "), .name("zsh"), .words(" 47980")]),
-                    line(.parentChain, [.words("← "), .name("Claude Code"), .words(" 47102")]),
+                    line(.parentChain, [.words("← "), .quoted("Claude Code"), .words(" 47102")]),
                     line(.parentChain, [.words("← "), .name("Terminal"), .words(" 611")]),
-                    line(.parentChain, [.words("← launchd 1")]),
                 ]),
             ],
             place: [
@@ -191,10 +190,14 @@ import Foundation
                 notKnown(.session),
                 notKnown(.process),
                 fact(.pid, .words("2210")),
-                notKnown(
-                    .signedBy, "Not checked",
-                    note: "Its signature names team EXAMPLETM1, which Sight can't confirm."
-                ),
+                fact(.signedBy, [line(
+                    .signedBy, [.words("Not checked")],
+                    note: [
+                        .words("Its signature names team "), .name("EXAMPLETM1"),
+                        .words(", which Sight can't confirm."),
+                    ],
+                    isKnown: false
+                )]),
                 fact(.parentChain, .words("← launchd 1")),
             ],
             place: [
@@ -268,59 +271,74 @@ import Foundation
         // MARK: As long as they come
 
         static let longHost = "a-very-long-subdomain-label.paypal-com-account-verification-secure-login-update.example"
-        static let longAddress = "[2001:0db8:85a3:0000:0000:8a2e:0370:7334]:65535"
+        static let longAddress = "[2001:db8:85a3:4d5e:1319:8a2e:9370:7334]:65535"
         static let longProgram = "example-tool-with-a-long-name-of-its-own"
         static let longPath = "/Users/Shared/Example Tools/node_modules/a-package-with-a-long-name/dist/bin/run-it"
+        static let longProject = "a-project-with-its-name-of-40-characters"
+        static let longService = "An Example Package Registry Of Some Size"
+        static let longOwner = "An Example Company With A Long Registered Name, Inc."
+        /// `longOwner` as the words have it: cut at 40 characters, as every name but a host's is.
+        private static let longOwnerCut = "An Example Company With A Long Register\u{2026}"
+        /// The programs above it, whose names begin with this and end with a number.
+        static let longParent = "example-parent-"
 
-        /// As long as a connection's names come, and longer: a project, a program, a path, a full IPv6 address, a chain
-        /// with more above it than is listed, and a host that `SightExplain` would have cut at its head.
-        static let long = connection(
-            10,
-            ConnectionPath(
-                mark: .agent,
-                actor: node(
-                    .name("Claude Code"), caption: [.name("a-project-with-a-name-of-forty-characters")], isActor: true
+        /// `longHost` as `SightExplain`'s words have it: cut at its head, never inside its registrable domain.
+        static let longHostCut = "\u{2026}paypal-com-account-verification-secure-login-update.example"
+
+        /// As long as a connection's names come: a project, a program, a service, a path, a full IPv6 address and a
+        /// chain with more above it than is listed. Its host is longer than comes: the view is given `longHostCut`, and
+        /// this one shows that it would cut nothing itself.
+        static let long = long(host: longHost)
+
+        static func long(host: String) -> InspectedConnection {
+            connection(
+                10,
+                ConnectionPath(
+                    mark: .agent,
+                    actor: node(.name("Claude Code"), caption: [.quoted(longProject)], isActor: true),
+                    process: node(.name(longProgram), caption: [.words("PID 4194303")]),
+                    host: node(.name(host), caption: [.words("name")]),
+                    address: node(.words(longAddress), caption: [.words("address and port")]),
+                    verdict: .stopped, verdictText: "Stopped"
                 ),
-                process: node(.name(longProgram), caption: [.words("PID 4194303")]),
-                host: node(.name(longHost), caption: [.words("name")]),
-                address: node(.words(longAddress), caption: [.words("address and port")]),
-                verdict: .stopped, verdictText: "Stopped"
+                text([
+                    .name("Claude Code"), .words(", through "), .name(longProgram),
+                    .words(", tried to send at least 1.2 MB to "), .name(longService),
+                    .words(". Sight held a connection, and it stopped by itself when no one answered."),
+                ]),
+                who: longWho,
+                place: [
+                    fact(.host, .name(host)),
+                    fact(.nameFrom, .words("Connection")),
+                    fact(.addressAndPort, .words(longAddress)),
+                    fact(.owner, .name(longOwnerCut)),
+                    fact(.category, .words("Package registries")),
+                    fact(
+                        .firstSeen, .words("Yesterday at \(morning("10:40:07"))"),
+                        note: [.words("for this agent and for this Mac")]
+                    ),
+                ],
+                amount: [
+                    fact(.sent, .words("At least 999 bytes"), note: [.words("It tried to send at least 1.2 MB.")]),
+                    fact(.received, .words("At least 0 bytes")),
+                    fact(.heldFor, .words("Less than a second")),
+                ]
+            )
+        }
+
+        private static let longWho = [
+            fact(.actor, .name("Claude Code"), mark: .agent),
+            session(longProject, "9:12"),
+            fact(.process, .quoted(longPath)),
+            fact(.pid, .words("4194303")),
+            fact(
+                .signedBy, .words("Team "), .name("EXAMPLETM1"),
+                note: callsItself("com.example.packages-with-a-longer-name\u{2026}")
             ),
-            text([
-                .name("Claude Code"), .words(", through "), .name(longProgram),
-                .words(", tried to send at least 1.2 MB to "), .name(longHost),
-                .words(". Sight held a connection, and it stopped by itself when no one answered."),
-            ]),
-            who: [
-                fact(.actor, .name("Claude Code"), mark: .agent),
-                session("a-project-with-a-name-of-forty-characters", "9:12"),
-                fact(.process, .name(longPath)),
-                fact(.pid, .words("4194303")),
-                fact(
-                    .signedBy, .words("Team EXAMPLETM1"),
-                    note: callsItself("com.example.packages-with-a-longer-name\u{2026}")
-                ),
-                fact(.parentChain, (1 ... 15).map {
-                    line(.parentChain, [.words("← "), .name("a-program-above-\($0)"), .words(" \(48000 - $0)")])
-                } + [line(.parentChain, [.words("and at least 240 more")])]),
-            ],
-            place: [
-                fact(.host, .name(longHost)),
-                fact(.nameFrom, .words("TLS server name")),
-                fact(.addressAndPort, .words(longAddress)),
-                fact(.owner, .name("An Example Company With A Long Registered Name, Inc.")),
-                fact(.category, .words("Package registries")),
-                fact(
-                    .firstSeen, .words("Yesterday at \(morning("10:40:07"))"),
-                    note: [.words("for this agent and for this Mac")]
-                ),
-            ],
-            amount: [
-                fact(.sent, .words("At least 999 bytes"), note: [.words("It tried to send at least 1.2 MB.")]),
-                fact(.received, .words("At least 0 bytes")),
-                fact(.heldFor, .words("Less than a second")),
-            ]
-        )
+            fact(.parentChain, (1 ... 16).map {
+                line(.parentChain, [.words("← "), .name("\(longParent)\($0)"), .words(" \(48000 - $0)")])
+            } + [line(.parentChain, [.words("and at least 240 more")])]),
+        ]
 
         /// Every state, by the name its preview has.
         static let states: [(name: String, connection: InspectedConnection)] = [
@@ -362,7 +380,7 @@ import Foundation
         static let everyKind = ConnectionList(
             chips: [
                 ConnectionList.Chip(actor: .bot, text: text([.name("OpenClaw")], .caption)),
-                ConnectionList.Chip(text: text([.name("a-project-with-a-name-of-forty-characters")], .caption)),
+                ConnectionList.Chip(text: text([.quoted(longProject)], .caption)),
             ],
             items: [
                 item(20, secondsAgo: 60, "This Mac", .words, .allowed, "Allowed"),
