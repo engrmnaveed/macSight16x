@@ -18,8 +18,9 @@ public struct FlowAttribution: Sendable, Hashable {
     /// The actor.
     public let actor: FlowActor
 
-    /// The agent's session, by its root, or `nil` when the answer names none.
-    public let session: SessionRoot?
+    /// The agent's session, by its root, with the program it was recognized by, or `nil` when the answer names none.
+    /// The program may be not known; it decides whether the session is a browser's.
+    public let rootProgram: FlowRootProgram?
 
     /// How much the answer rests on.
     public let strength: AttributionStrength
@@ -42,7 +43,7 @@ public struct FlowAttribution: Sendable, Hashable {
     public init(
         process: FlowProcess?,
         actor: FlowActor,
-        session: SessionRoot?,
+        rootProgram: FlowRootProgram?,
         strength: AttributionStrength,
         chainComplete: Bool?,
         rootRunning: FlowFact<Bool>?,
@@ -51,7 +52,7 @@ public struct FlowAttribution: Sendable, Hashable {
     ) throws(FlowValueRefusal) {
         self.process = process
         self.actor = actor
-        self.session = session
+        self.rootProgram = rootProgram
         self.strength = strength
         self.chainComplete = chainComplete
         self.rootRunning = rootRunning
@@ -60,12 +61,19 @@ public struct FlowAttribution: Sendable, Hashable {
         try check()
     }
 
+    /// The agent's session, by its root, or `nil` when the answer names none.
+    public var session: SessionRoot? {
+        rootProgram?.session
+    }
+
     /// The attribution of a resolver's answer for the connection's process. `sessionKind` and `registryName` are what
-    /// the registry said of a session's agent; `process` must be the answer's process when given.
+    /// the registry said of a session's agent; `rootProgram` must be the answer's session's, and `process` the answer's
+    /// process when given.
     public init(
         _ attribution: Attribution,
         sessionKind: SessionKind?,
         registryName: ObservedString? = nil,
+        rootProgram: FlowRootProgram?,
         process: FlowProcess?,
         rootRunning: FlowFact<Bool>?,
         joinFlags: JoinFlags,
@@ -73,10 +81,11 @@ public struct FlowAttribution: Sendable, Hashable {
     ) throws(FlowValueRefusal) {
         guard process == nil || process?.key == attribution.process else { throw .processDisagrees }
         let session = attribution.session
+        guard rootProgram?.session == session else { throw .sessionDisagrees }
         try self.init(
             process: process,
             actor: FlowActor(of: attribution.actor, sessionKind: sessionKind, registryName: registryName),
-            session: session,
+            rootProgram: rootProgram,
             strength: attribution.strength,
             chainComplete: session == nil ? nil : attribution.enclosing?.isComplete ?? false,
             rootRunning: rootRunning,
@@ -86,6 +95,7 @@ public struct FlowAttribution: Sendable, Hashable {
     }
 
     private func check() throws(FlowValueRefusal) {
+        let session = session
         try FlowPID.check(session?.process)
         let hasSession = session != nil
         guard (chainComplete != nil) == hasSession, (rootRunning != nil) == hasSession,

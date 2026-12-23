@@ -98,7 +98,7 @@ enum Made {
         return try FlowAttribution(
             process: process,
             actor: actor,
-            session: nil,
+            rootProgram: nil,
             strength: actor.key.kind == .notKnown ? .none : .observed,
             chainComplete: nil,
             rootRunning: nil,
@@ -118,7 +118,7 @@ enum Made {
         try FlowAttribution(
             process: process,
             actor: FlowActor(of: .session(root), sessionKind: kind, registryName: registryName),
-            session: root,
+            rootProgram: .notKnown(root),
             strength: .observed,
             chainComplete: true,
             rootRunning: .known(true),
@@ -143,7 +143,7 @@ struct MadeSession {
 
     func session() throws -> FlowSession {
         try FlowSession(
-            root: root,
+            rootProgram: .notKnown(root),
             actor: FlowActor(of: .session(root), sessionKind: kind, registryName: registryName),
             outer: outer,
             isChainComplete: isChainComplete,

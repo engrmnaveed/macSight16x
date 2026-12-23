@@ -23,6 +23,18 @@ struct PipelineProgram {
     /// The actor the seam names before its signature is known, when that is another one.
     var takenFor: AttributedActor?
 
+    /// The program of the example agent, which is on no list of browsers.
+    static let agentProgram = SessionRootProgram(
+        path: .known(ObservedString("/opt/example/bin/example-agent")),
+        signing: .known(SigningIdentity(
+            signingIdentifier: ObservedString("com.example.agent"),
+            teamIdentifier: ObservedString("EXAMPLETEAM"),
+            isPlatformBinary: false,
+            isAdHoc: false,
+            validity: .anchoredToApple
+        ))
+    )
+
     /// The browser of the tests, by its bundle, and a program that connects for it from outside the bundle.
     static let browserBundle = "/Applications/Browser.app"
     static let browsers = BrowserList(
@@ -91,7 +103,7 @@ struct PipelineProgram {
                 responsibility: .itself
             ),
             mayHaveLostSession: false,
-            rootProgram: session == nil ? nil : .notKnown
+            rootProgram: session == nil ? nil : Self.agentProgram
         ))
         return FlowAnswer(answered, [record(at: now, isSigned: isSigned)], answered, of: key)
     }

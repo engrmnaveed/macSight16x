@@ -16,6 +16,8 @@ struct MadeProcess {
     var bundle: String?
     /// The session it is in, when it is an agent's.
     var session: SessionRoot?
+    /// The program that session was recognized by, as the seam says it.
+    var rootProgram = MadeSession.agentProgram
     var signing = MadeProcess.signature("com.example.tool", team: "EXAMPLETEAM")
     /// When the seam first answers for it, in seconds of the pipeline's clock; `nil` when it never does.
     var knownAt: Double? = 0
@@ -106,7 +108,7 @@ struct MadeProcess {
     func answer(at elapsed: Double) -> FlowAnswer {
         guard let knownAt, knownAt <= elapsed else { return .notYet }
         let answered = SessionAttribution.answered(ProcessAnswer(
-            attribution: attribution, mayHaveLostSession: false, rootProgram: session == nil ? nil : .notKnown
+            attribution: attribution, mayHaveLostSession: false, rootProgram: session == nil ? nil : rootProgram
         ))
         return FlowAnswer(answered, [record(at: elapsed)], answered, of: key)
     }

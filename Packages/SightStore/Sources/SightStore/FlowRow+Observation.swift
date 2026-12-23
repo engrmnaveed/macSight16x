@@ -19,7 +19,7 @@ extension FlowRow {
         let outerID: UUID? = try optional("outer_uuid")
         let host: String? = try optional("host_name")
         let session = try FlowSession(
-            root: root,
+            rootProgram: .notKnown(root),
             actor: flowActor(),
             outer: sessionRoot("outer_pid", "outer_start", "outer_agent_key", "outer_rule"),
             isChainComplete: value("chain_complete"),

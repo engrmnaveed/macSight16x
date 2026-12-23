@@ -41,7 +41,7 @@ struct RedactionTests {
         try FlowAttribution(
             process: process,
             actor: actor,
-            session: nil,
+            rootProgram: nil,
             strength: .observed,
             chainComplete: nil,
             rootRunning: nil,
@@ -99,7 +99,9 @@ struct RedactionTests {
             outerID: nil,
             session: session
         )
+        let program = FlowRootProgram(session: Fixture.root, path: .known(Self.path), signing: .unknown(.notReported))
         Self.expectPlaceholders([
+            (program, "<root program>"),
             (project, "<project>"),
             (session, "<session>"),
             (record, "<session record>"),

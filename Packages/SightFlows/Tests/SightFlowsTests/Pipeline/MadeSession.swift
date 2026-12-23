@@ -8,7 +8,15 @@ import SightCore
 
 /// A made-up session as the session feed tells it, with its times in seconds of the pipeline's clock.
 struct MadeSession {
+    /// The program of the example agent, which is on no list of browsers.
+    static let agentProgram = SessionRootProgram(
+        path: .known(ObservedString("/opt/example/bin/example-agent")),
+        signing: .known(MadeProcess.signature("com.example.agent", team: "EXAMPLETEAM"))
+    )
+
     var root = Fixture.root
+    /// The program it was recognized by.
+    var rootProgram = agentProgram
     var firstSeen = 0.0
     var firstSeenIsStart = false
     var chain = SessionChain.none
@@ -32,7 +40,7 @@ struct MadeSession {
             root: root,
             agent: nil,
             registry: RegistryIdentity(sequence: 1, digest: RegistryDigest(bytes: Array(repeating: 1, count: 32))!),
-            rootProgram: .notKnown,
+            rootProgram: rootProgram,
             chain: chain,
             replaced: nil,
             rootNowIn: nil,
