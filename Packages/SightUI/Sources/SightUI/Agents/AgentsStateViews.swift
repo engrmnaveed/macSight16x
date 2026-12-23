@@ -73,8 +73,9 @@ struct AgentsSkeletonView: View {
 /// offline, stands above it.
 struct AgentsEmptyView: View {
     let isOffline: Bool
-    /// One line under the sentences that says part of the picture cannot be seen, or `nil` (the lead's close-out, P1):
-    /// "No agents found." must not read as a complete list where possible agents cannot be detected.
+    /// One line under the sentences that says part of the picture cannot be seen, or was not read yet, or `nil` (the
+    /// lead's close-out, P1): "No agents found." must not read as a complete list where possible agents cannot be
+    /// detected, or one may be missing.
     var notice: String?
 
     var body: some View {

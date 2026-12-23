@@ -37,8 +37,10 @@ struct AgentsPageMaker {
     let recognizesBots: Bool
     /// How many sessions were left out because their parts cannot be right. With any, no words claim a whole list.
     let leftOut: Int
-    /// Why the figures are the least there may have been, while the connections were read less far than the page's
-    /// moment (`Sentence.connectionsBehind(_:context:)`), or `nil`.
+    /// Why the page may lack something, while the connections were read less far than its moment
+    /// (`Sentence.connectionsBehind(_:context:)`), or `nil`: its figures are the least there may have been, and a
+    /// possible agent, which only a connection to a model provider brings onto the list, may be missing. So every page
+    /// that lists says it, and "No agents found." too, which is a claim as well (the lead's ruling).
     let behind: Sentence?
     /// The moment every length of time ends at: how far the source's streams were read, which may be behind the clock
     /// (`Watermark.readThrough`).
@@ -60,15 +62,14 @@ struct AgentsPageMaker {
         let bots = rows.filter(\.isBot)
         let status = Sentence.agentsStatus(rows.map(\.run.run), context: context)
             ?? Sentence.possibleAgentsStatus(possible.count, context: context)
-        let others = others()
         return AgentsList(
             status: status?.text ?? "",
             agents: agents.map(row),
             possibleAgents: possible.map(row),
             bots: bots.map(row),
-            others: others,
+            others: others(),
             footnote: closingLine()?.text,
-            notice: Sentence.agentsNotices(noticesUnderRows, behind: behindLine(others))?.text,
+            notice: Sentence.agentsNotices(noticesUnderRows, behind: behind)?.text,
             rest: rest(agents: agents, bots: bots)?.text,
             isOffline: isOffline
         )
@@ -83,12 +84,6 @@ struct AgentsPageMaker {
         guard recognizesBots else { return .noBotsRecognized }
         let isWhole = notices.isEmpty && leftOut == 0 && behind == nil
         return isWhole && rows.count + possible.count == 1 ? .agentsListComplete : nil
-    }
-
-    /// Why the figures are the least there may have been, on a page that lists something whose connections are counted:
-    /// a session, an app or macOS. A possible agent's row has no figure, and nor has a page with nothing on it.
-    private func behindLine(_ others: [AgentsGroup]) -> Sentence? {
-        rows.isEmpty && others.isEmpty ? nil : behind
     }
 
     /// The words for the rows the view does not draw: it draws the agents, then the possible agents, then the bots, to
@@ -135,7 +130,9 @@ struct AgentsPageMaker {
 
     /// The page with no agent, bot or possible agent: the one notice that claims least stands in place of the rows
     /// (`AgentsNotice.shown(_:listsRows:)`), over the Apps and macOS rows when there are any, and alone otherwise, with
-    /// what may stand under it. When sessions were left out, it never says that no agent was found.
+    /// what may stand under it: while the connections are behind, first the line that says so (`behind`). Only "No
+    /// agents found." claims a list by itself, so the others have no line where they stand alone. When sessions were
+    /// left out, it never says that no agent was found.
     private func nothingListed() -> AgentsPage {
         let applying = notices.union([leftOut > 0 ? .notVisibleYet : .empty])
         let shown = AgentsNotice.shown(applying, listsRows: false).map(\.notice)
@@ -149,7 +146,7 @@ struct AgentsPageMaker {
             others: others,
             // With nothing at all the view draws F3's Empty, which has both sentences.
             footnote: others.isEmpty ? nil : notice.detail?.text,
-            notice: Sentence.agentsNotices(Array(shown.dropFirst()), behind: behindLine(others))?.text,
+            notice: Sentence.agentsNotices(Array(shown.dropFirst()), behind: behind)?.text,
             isOffline: isOffline
         ))
     }
