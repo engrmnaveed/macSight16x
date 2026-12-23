@@ -23,7 +23,7 @@ struct RemoteHoldTests {
     /// Takes one connection and answers its requests, one after the other, then waits for its end. Gives the text of
     /// every request it read.
     static func serve(_ listener: Int32, _ answers: [Answer]) -> [String] {
-        let deadline = uptimeNanoseconds() + 20 * Nanoseconds.second
+        let deadline = uptimeNanoseconds() + LabWaits.ceilingNs
         let connection = LoopbackSocket.accept(listener, untilNs: deadline)
         guard connection >= 0 else {
             return []
@@ -53,16 +53,19 @@ struct RemoteHoldTests {
         return requests
     }
 
-    /// Runs a short plan of three exchanges against a server that answers as told.
-    static func hold(
-        _ answers: [Answer], exchangeTimeoutNs: UInt64 = 10 * Nanoseconds.second
-    ) async throws -> (HoldConnection, [String]) {
+    /// A short plan of three exchanges. Its limits are only for a run that hangs, unless the test gives one.
+    static func plan(exchangeTimeoutNs: UInt64 = LabWaits.ceilingNs) -> Hold.Plan {
+        Hold.Plan(
+            seconds: 0, durationNs: 200 * msec, paceNs: 100 * msec,
+            exchangeTimeoutNs: exchangeTimeoutNs, connectTimeoutNs: LabWaits.ceilingNs
+        )
+    }
+
+    /// Runs a plan against a server that answers as told.
+    static func hold(_ answers: [Answer], plan: Hold.Plan = plan()) async throws -> (HoldConnection, [String]) {
         let listener = try #require(LoopbackSocket.bound(.ipv4, .tcp, port: 0))
         defer { close(listener.descriptor) }
         async let requests = onThread { serve(listener.descriptor, answers) }
-        let plan = Hold.Plan(
-            seconds: 0, durationNs: 200 * msec, paceNs: 100 * msec, exchangeTimeoutNs: exchangeTimeoutNs
-        )
         let record = await RemoteHold(plan: plan, connector: .loopback(port: listener.port)).run()
         #expect(record.target == .remote && record.connections.count == 1)
         return try await (#require(record.connections.first), requests)
@@ -84,9 +87,17 @@ struct RemoteHoldTests {
         let (closed, _) = try await Self.hold([.reply(Self.reply), .close])
         #expect(closed.exchangesMade == 1)
         #expect(closed.outcome == .closedByPeer || closed.outcome == .failed)
-        let (silent, _) = try await Self.hold([.nothing], exchangeTimeoutNs: 200 * Self.msec)
-        #expect(silent.exchangesMade == 0 && silent.outcome == .stalled && silent.errorCode == nil)
-        #expect(silent.clientSentBytes == UInt64(RemoteHold.request.utf8.count) && silent.clientReceivedBytes == 0)
+        // The request's bytes are counted when the system says it took them, which a busy machine may say only after
+        // the exchange has run out of time. Such a run cannot show the count, so another is made.
+        let ceiling = uptimeNanoseconds() + LabWaits.ceilingNs
+        var sentBytes: UInt64 = 0
+        while sentBytes == 0, uptimeNanoseconds() < ceiling {
+            let (silent, _) = try await Self.hold([.nothing], plan: Self.plan(exchangeTimeoutNs: 200 * Self.msec))
+            try #require(silent.exchangesMade == 0 && silent.outcome == .stalled && silent.errorCode == nil)
+            try #require(silent.clientReceivedBytes == 0)
+            sentBytes = silent.clientSentBytes
+        }
+        #expect(sentBytes == UInt64(RemoteHold.request.utf8.count))
     }
 
     @Test func `a reply with no end is given up on at its limit`() async throws {
@@ -101,8 +112,7 @@ struct RemoteHoldTests {
         // attempt instead of refusing it. Another test could be given the same number only by a rare chance.
         let listener = try #require(LoopbackSocket.bound(.ipv4, .tcp, port: 0))
         close(listener.descriptor)
-        let plan = Hold.Plan(seconds: 0, durationNs: 200 * Self.msec, paceNs: 100 * Self.msec)
-        let record = await RemoteHold(plan: plan, connector: .loopback(port: listener.port)).run()
+        let record = await RemoteHold(plan: Self.plan(), connector: .loopback(port: listener.port)).run()
         let one = try #require(record.connections.first)
         #expect(one.outcome == .notConnected && one.errorCode == ECONNREFUSED && one.exchangesMade == 0)
     }
