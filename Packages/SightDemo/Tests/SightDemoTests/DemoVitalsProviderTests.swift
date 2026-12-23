@@ -190,8 +190,9 @@ struct DemoVitalsProviderTests {
         clock.finish()
         let firstUpdates = await collect(first)
         #expect(await collect(second) == firstUpdates)
-        // Four sources read every second, disk space at 10:02:00, battery and power at 10:01:55 and 10:02:00.
-        let expected = 40 + 1 + 4
+        // Seven sources read every second and the temperatures every other one, disk space at 10:02:00, battery, power
+        // and the parts' power at 10:01:55 and 10:02:00.
+        let expected = 70 + 5 + 1 + 6
         #expect(firstUpdates.count == expected)
     }
 }

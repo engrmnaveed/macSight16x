@@ -279,6 +279,17 @@ VoiceOver reads each of these as one element, its label and then its value, in t
 | System (F7) | Unavailable | This Mac doesn't report fan speed. Temperatures still work. · Protection is off, so top users are listed by app, not by agent. · Turn on · Top users by app |
 | System (F7) | Offline | This Mac is offline. Vitals keep running. · No connection since 10:01 |
 
+**System's Sensors and GPU panels** (B16, M1-07; `../engineering/vitals/README.md` says where they depart from the frames, and why). They name only what a source can name: never the processor, the GPU or the enclosure for a temperature, and never a side for a fan.
+
+| Element | Words |
+|---|---|
+| Beside the hottest temperature | "hottest", then the fastest fan: "hottest · fans 2,350 rpm". VoiceOver reads "hottest sensor". Help tag: "The hottest of the sensors Sight can read." |
+| The fans in that line | "fans 2,350 rpm", or "fan 2,350 rpm" on a Mac with one; "fans off" or "fan off" when none turns; nothing on a Mac without a fan |
+| The rows | "SSD", "Battery", "Other sensors"; from 4× also "Fan 1" and "Fan 2" ("Fan" when there is one), "Processor", "Memory" and "Neural Engine" |
+| Beside each power | How long it is an average over so far: "over 5 seconds", then up to "over 30 seconds". Never more time than was read |
+| Under the chart | "Read only while on screen." |
+| Under the grid | "Temperatures, fan speeds, power and GPU use come from parts of macOS that Apple doesn't document. They may stop working after an update." |
+
 **Demo mode.** When the app is started on the sample data of section 8, it says so wherever a person could take the data for their own. The first line of the menu bar item's menu: "Demo mode: sample data, not this Mac". The main window's subtitle reads the same (M1-13, `../decisions.md` #57). VoiceOver reads the menu bar item as "16x Sight, demo mode".
 
 **The menu bar item and the main window** (M1-10, M1-13; `../decisions.md` #48, #57; `../engineering/views.md` §6.3 and §7):
@@ -328,7 +339,8 @@ At most one Needs-you banner at a time. Heads-ups are grouped. Nothing during a 
 - **Compact rates, in vitals tiles only** (A3, and every tile after it): exactly zero reads "0 KB/s", 1 to 999 bytes a second reads "<1 KB/s", and from 1 KB/s up a rate reads as above. A tile has no room for "512 bytes/s". VoiceOver reads the exact rate in every case. Everywhere else, rates under 1 KB/s count bytes.
 - Whole hours drop the minutes ("1 h"). One day is "1 day". Under a minute, count seconds ("1 second", "12 seconds").
 - Countdowns as a clock: "0:24", and "1:00:00" from an hour up. At zero, "0:00".
-- Percentages without decimals. A share above zero that rounds to none reads "<1%", the pattern of "<1 KB/s", so a small share is never shown as none; VoiceOver reads it "less than 1%". Temperatures in the system's unit.
+- Percentages without decimals. A share above zero that rounds to none reads "<1%", the pattern of "<1 KB/s", so a small share is never shown as none; VoiceOver reads it "less than 1%".
+- Temperatures in the system's unit, in whole degrees: "58 °C", or "136 °F". A fan's speed as "2,350 rpm", and "Off" when it stands still. Power in watts: "14.2 W", "0 W"; the power of a part of the chip has beside it how long it is an average over, "over 30 seconds".
 - Load averages with two decimals, as the system's own tools print them: "2.41" (A7a).
 - Uptime is a duration like any other: "6 days" (A7a's frame shows "6 days 4 h"; days stand alone).
 - Times in the system format. Relative for the last hour ("3 min ago"), clock time after.
@@ -346,11 +358,11 @@ Illustrative values for design only. They are not measurements, and details abou
 
 **Two clock times.** "Now" is 10:02. The hold happened at 09:40, when Sight held the upload and waited 24 seconds for a decision. Screens about the hold itself (A4, B2, C1, C2 and the start of P13) are set at 09:40, with "Stops by itself in 0:24" on the countdown. Every other screen is set at 10:02, after the person chose Keep stopped, so there the 09:40 line reads "Stopped: Claude Code tried to send 1.2 MB to files.drop.example. You kept it stopped." (B3).
 
-**Vitals:** CPU 23% (performance cores 31%, efficiency cores 9%), load 2.41 · Memory 61% of 24 GB, pressure normal, no swap · Network ↓ 4.2 MB/s ↑ 310 KB/s on Wi-Fi "Studio-5G" · Disk 412 GB free of 994 GB · Battery 78%, 5 h 12 min left, drawing 14.2 W · CPU 58 °C · Fans 1,450 rpm · GPU 12%.
+**Vitals:** CPU 23% (performance cores 31%, efficiency cores 9%), load 2.41 · Memory 61% of 24 GB, pressure normal, no swap · Network ↓ 4.2 MB/s ↑ 310 KB/s on Wi-Fi "Studio-5G" · Disk 412 GB free of 994 GB · Battery 78%, 5 h 12 min left, drawing 14.2 W · Hottest sensor 58 °C (SSD 41 °C, battery 33 °C) · Fans 2,350 rpm (Fan 1 2,350 rpm, Fan 2 2,330 rpm) · Processor 6.1 W, memory 1.2 W, Neural Engine 0 W · GPU 12%.
 
 **Vitals in detail:** CPU 12 cores, user 17%, system 6%, load averages 2.41, 2.18 and 1.96, uptime 6 days · Memory 15 GB used: app 9.8 GB, wired 3.1 GB, compressed 1.7 GB · Network private address 192.168.1.24 · Disk read 18 MB/s, write 6.0 MB/s · Volumes Macintosh HD, 412 GB free of 994 GB; Backup, external, 1.2 TB free of 2.0 TB.
 
-The second line takes its figures from the dropdown frames (A7a to A7d), with numbers as §7 prints them. Demo mode serves both lines, except what the live product cannot show yet: usage by kind of core, the Wi-Fi network's name, temperatures, fans and the GPU (`../engineering/architecture.md` §15.1). A test checks the demo fixtures against both lines.
+The second line takes its figures from the dropdown frames (A7a to A7d), with numbers as §7 prints them. Demo mode serves both lines, except what the live product cannot show yet: usage by kind of core and the Wi-Fi network's name (`../engineering/architecture.md` §15.1). The frames say "CPU 58 °C" and "Fans 1,450 rpm" where the first line says "Hottest sensor 58 °C" and "Fans 2,350 rpm": no source can say which sensor is the processor's, and a fan turns at about 2,300 rpm or more, or not at all (`../engineering/vitals/README.md`). A test checks the demo fixtures against both lines.
 
 **Actors today:**
 

@@ -74,12 +74,14 @@ struct DemoHistoryGapTests {
 
     @Test func `no minute of it was recorded, for any metric, and the minutes beside it were`() async throws {
         let metrics = await Past.everyMetric()
+        let readUnwatched = await Set(Past.everyMetricReadUnwatched())
+        #expect(readUnwatched.count < metrics.count)
         let histories = try await Past.read(metrics, from: Past.at(3, 0), to: Past.at(8, 0), .minute)
         for (metric, history) in histories {
             #expect(history.buckets.count == 300)
             for bucket in history.buckets {
                 let inside = bucket.start >= Self.from && bucket.start < Self.to
-                if inside {
+                if inside || !readUnwatched.contains(metric) {
                     #expect(bucket.content == .unknown(.notReported), "\(metric.name.text) at \(bucket.start)")
                 } else if !Self.notAlwaysKnown.contains(metric.name) {
                     #expect(bucket.summary != nil, "\(metric.name.text) at \(bucket.start)")

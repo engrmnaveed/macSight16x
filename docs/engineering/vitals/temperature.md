@@ -1,6 +1,6 @@
 # Temperature source
 
-Ticket M1-07, requirement VIT-6 in [`PRD.md`](../../product/PRD.md). The code is in [`Packages/SightVitals/Sources/SightVitals/Temperature/`](../../../Packages/SightVitals/Sources/SightVitals/Temperature/), the tests in `Packages/SightVitals/Tests/SightVitalsTests/Temperature/`. The source plugs into the sampler framework of [`architecture.md`](../architecture.md) §6. It is not in the app's list of sources yet ([README.md](README.md)), and it does not join it before the open question of §7 has an answer.
+Ticket M1-07, requirement VIT-6 in [`PRD.md`](../../product/PRD.md). The code is in [`Packages/SightVitals/Sources/SightVitals/Temperature/`](../../../Packages/SightVitals/Sources/SightVitals/Temperature/), the tests in `Packages/SightVitals/Tests/SightVitalsTests/Temperature/`. The source plugs into the sampler framework of [`architecture.md`](../architecture.md) §6. It is in the app's list of sources ([README.md](README.md)), by a change that is merged only after the run that §7 asks for.
 
 **`TemperatureSource`**, id `temperature`, reads the temperatures of the battery, of the SSD, and of a set of numbered sensors whose place in the Mac is not known. No documented interface gives a temperature in degrees. They come from the HID event system client of IOKit, **an interface that is undocumented where it matters**, which decision #42 (group B) in [`../../decisions.md`](../../decisions.md) allows, after spike S2 ([`../spikes/S2-sensors.md`](../spikes/S2-sensors.md) §4.2).
 
@@ -156,7 +156,7 @@ It is the only test that opens the HID event system. It prints costs and changes
 
 macOS guards the keyboard's and the pointer's events with the Input Monitoring permission. S2 read the temperature sensors without a prompt, but from a program started in a terminal, which can use the terminal's own permissions. **So it is not known whether the signed app, with no such permission, can read these sensors, and whether macOS would show a prompt.** The hardened runtime has not been tried either. The client the source needs is not the kind Apple offers to ordinary apps (§2), so what holds for that kind need not hold here.
 
-The product must not ask for Input Monitoring: it would be asking to watch the keyboard in order to show a temperature. If macOS prompts, the source stays out of the app. That is why it is not wired in, and why a person has to run a signed, hardened build once before it is.
+The product must not ask for Input Monitoring: it would be asking to watch the keyboard in order to show a temperature. If macOS prompts, the source stays out of the app. That is why a person has to run a signed, hardened build of the change that wires it in once, before that change is merged.
 
 ## 8. **Verify** items
 

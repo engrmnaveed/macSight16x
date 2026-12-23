@@ -48,6 +48,12 @@ struct DemoHistoryValuesTests {
         PowerMetric.supply: 0 ... 2, PowerMetric.lowPowerMode: Double(LowPowerMode.disabled.rawValue)
             ... Double(LowPowerMode.disabled.rawValue),
         PowerMetric.adapterRating: 0 ... 500, PowerMetric.draw: 2 ... 60,
+        GPUMetric.usage: share, GPUMetric.memoryUsed: 0 ... installed,
+        ThermalMetric.level: Double(ThermalLevel.nominal.rawValue) ... Double(ThermalLevel.nominal.rawValue),
+        TemperatureMetric.hottest: 40 ... 90, TemperatureMetric.sensorsHottest: 40 ... 90,
+        TemperatureMetric.sensorsAverage: 35 ... 80, TemperatureMetric.ssd: 30 ... 60,
+        TemperatureMetric.battery: 25 ... 40, FanMetric.speed: 0 ... SampleVitals.fanLimits.maximum,
+        ComponentPowerMetric.cpu: 0 ... 30, ComponentPowerMetric.memory: 0 ... 10, ComponentPowerMetric.neural: 0 ... 0,
     ]
 
     @Test func `every figure of every metric is inside its range, over a week`() async throws {

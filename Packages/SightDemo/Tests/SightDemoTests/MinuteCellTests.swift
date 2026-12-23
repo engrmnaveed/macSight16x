@@ -80,13 +80,13 @@ struct MinuteCellTests {
 
     // MARK: A source that is read less often than every minute
 
-    /// A source of one constant metric, read as slowly as asked while watched.
+    /// A source of one constant metric, read as slowly as asked, whether or not someone looks.
     static func slow(every seconds: Int) -> DemoHistoryProvider {
         let source = DemoSourceVitals(
             id: "cpu",
             capabilities: SourceCapabilities(
                 coverage: [CPUMetric.usage: .exact],
-                rule: SamplingRule(whileWatched: .seconds(seconds), otherwise: nil)
+                rule: SamplingRule(whileWatched: .seconds(seconds), otherwise: .seconds(seconds))
             ),
             facts: nil,
             series: [DemoSeries(CPUMetric.usage) { _ in 0.5 }]

@@ -6,7 +6,7 @@ import SightUI
 import SightVitals
 import Testing
 
-/// Measures Glance open against NFR-1, as the app runs it: the live wiring's sampler with its seven sources, the
+/// Measures Glance open against NFR-1, as the app runs it: the live wiring's sampler with all its sources, the
 /// meter's feed with a counting display, and Glance's feed building its model once a second with the fourth tile's
 /// source watched. One run with Glance closed, one with it open, so the difference is Glance's. It reads this Mac's
 /// vitals and records only costs, counts and times. It takes about twenty minutes, so it runs only when asked for,
@@ -25,7 +25,8 @@ struct GlanceCostTests {
         let seconds = GlanceCostRun.seconds
         let closed = try await GlanceCostRun.measure(seconds: seconds, open: false)
         let open = try await GlanceCostRun.measure(seconds: seconds, open: true)
-        print("Glance cost: seven live sources, the meter's watched; \(seconds) s per run")
+        let sources = VitalsWiring.liveSources().count
+        print("Glance cost: \(sources) live sources, the meter's watched; \(seconds) s per run")
         print("| Run | Share of one core | Interrupt wakeups per second | Models built per minute |"
             + " Models changed per minute | Build time, mean | Build time, 99th percentile | Build time, longest |")
         print("|---|---|---|---|---|---|---|---|")

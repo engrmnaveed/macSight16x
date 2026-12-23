@@ -1,6 +1,6 @@
 # Component power source
 
-Ticket M1-07, requirement VIT-6 in [`PRD.md`](../../product/PRD.md). The code is in [`Packages/SightVitals/Sources/SightVitals/ComponentPower/`](../../../Packages/SightVitals/Sources/SightVitals/ComponentPower/), the tests in `Packages/SightVitals/Tests/SightVitalsTests/ComponentPower/`. The source plugs into the sampler framework of [`architecture.md`](../architecture.md) §6. It is not in the app's list of sources yet ([README.md](README.md)).
+Ticket M1-07, requirement VIT-6 in [`PRD.md`](../../product/PRD.md). The code is in [`Packages/SightVitals/Sources/SightVitals/ComponentPower/`](../../../Packages/SightVitals/Sources/SightVitals/ComponentPower/), the tests in `Packages/SightVitals/Tests/SightVitalsTests/ComponentPower/`. The source plugs into the sampler framework of [`architecture.md`](../architecture.md) §6. It is in the app's list of sources ([README.md](README.md)).
 
 **`ComponentPowerSource`**, id `component.power`, gives the power that the processor, the Neural Engine and the memory use. No documented interface does. It comes from the energy counters macOS keeps, read through libIOReport, **an undocumented library**, which decision #42 (group D) in [`../../decisions.md`](../../decisions.md) allows, after spike S2 ([`../spikes/S2-sensors.md`](../spikes/S2-sensors.md) §4.4): the channels of whole components only, every five seconds, and only while someone looks.
 

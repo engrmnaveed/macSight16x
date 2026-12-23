@@ -1,6 +1,6 @@
 # Thermal source
 
-Ticket M1-07. The code is in [`Packages/SightVitals/Sources/SightVitals/Thermal/`](../../../Packages/SightVitals/Sources/SightVitals/Thermal/), the tests in `Packages/SightVitals/Tests/SightVitalsTests/Thermal/`. The source plugs into the sampler framework of [`architecture.md`](../architecture.md) §6. It is not in the app's list of sources yet ([README.md](README.md)).
+Ticket M1-07. The code is in [`Packages/SightVitals/Sources/SightVitals/Thermal/`](../../../Packages/SightVitals/Sources/SightVitals/Thermal/), the tests in `Packages/SightVitals/Tests/SightVitalsTests/Thermal/`. The source plugs into the sampler framework of [`architecture.md`](../architecture.md) §6. It is in the app's list of sources, and no screen shows it yet ([README.md](README.md)).
 
 **`ThermalSource`**, id `thermal`, reads one figure: how heat affects the Mac, in macOS's own four levels. It is meant for the high temperature alert (VIT-9) and its history. **It is not a temperature**, and temperatures in degrees (VIT-6) are another source.
 

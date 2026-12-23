@@ -169,7 +169,7 @@ struct DemoHistoryHourTests {
     // MARK: Where it meets the hour
 
     @Test func `no figure steps where the history meets the hour`() async throws {
-        let metrics = await Past.everyMetric()
+        let metrics = await Past.everyMetricReadUnwatched()
         // The hour begins at 09:02: 09:01 is the last minute made up, 09:02 holds the hour's first 59 seconds, 09:03 is
         // the first whole minute of it.
         let histories = try await Past.read(metrics, from: Past.at(8, 50), to: Past.at(9, 15), .minute)

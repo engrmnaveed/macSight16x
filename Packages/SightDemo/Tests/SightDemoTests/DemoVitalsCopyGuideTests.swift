@@ -20,8 +20,6 @@ struct DemoVitalsCopyGuideTests {
         static let coreKinds = " (performance cores 31%, efficiency cores 9%)"
         /// The Wi-Fi network's name: it needs Location permission, and no source reads it.
         static let wifiName = " \"Studio-5G\""
-        /// Temperatures, fans and GPU: no source until the later parts of M1-07.
-        static let sensors = " · CPU 58 °C · Fans 1,450 rpm · GPU 12%"
     }
 
     @Test func `the vitals line is what demo serves, with what live cannot show left out`() async throws {
@@ -32,7 +30,10 @@ struct DemoVitalsCopyGuideTests {
             + " · \(Self.networkPart())" + LeftOut.wifiName
             + " · \(Self.diskPart())"
             + " · \(Self.batteryPart())"
-            + LeftOut.sensors + "."
+            + " · \(Self.temperaturePart())"
+            + " · \(Self.fanPart())"
+            + " · \(Self.partPowerPart())"
+            + " · GPU \(Self.percent(GPUMetric.usage))."
         #expect(served == line)
     }
 
@@ -77,9 +78,18 @@ struct DemoVitalsCopyGuideTests {
         #expect(try await Hour.value(BatteryMetric.cycles) == 212)
     }
 
-    @Test func `no source gives temperatures, fans or the GPU`() async {
-        let sources = await Set(Hour.atNow.capabilities().keys)
-        #expect(sources == ["cpu", "memory", "network", "disk.space", "disk.io", "battery", "power"])
+    /// The frames draw the processor's, the GPU's and the enclosure's temperature, and a left and a right fan. No
+    /// source can name any of them (docs/engineering/vitals/README.md), so nothing here has such a name.
+    @Test func `no figure is of a part that no source can name`() async {
+        let temperatures = await Set(Hour.atNow.metrics(of: TemperatureMetric.source))
+        #expect(temperatures == Set([
+            TemperatureMetric.hottest, TemperatureMetric.sensorsHottest, TemperatureMetric.sensorsAverage,
+            TemperatureMetric.ssd, TemperatureMetric.battery,
+        ].map { MetricID($0) }))
+        let fans = await Set(Hour.atNow.metrics(of: FanMetric.source))
+        #expect(fans == [
+            MetricID(FanMetric.speed, instance: .index(0)), MetricID(FanMetric.speed, instance: .index(1)),
+        ])
     }
 
     // MARK: - The parts, rebuilt
@@ -112,6 +122,26 @@ struct DemoVitalsCopyGuideTests {
         let left = try await Hour.value(BatteryMetric.timeToEmpty)
         return try await "Battery \(Self.percent(BatteryMetric.charge)), \(format.duration(.seconds(left))) left"
             + ", drawing \(format.watts(Hour.value(PowerMetric.draw)))"
+    }
+
+    static func temperaturePart() async throws -> String {
+        let written = try await [TemperatureMetric.hottest, TemperatureMetric.ssd, TemperatureMetric.battery]
+            .asyncMap { try await format.temperature(celsius: Hour.value($0)) }
+        return "Hottest sensor \(written[0]) (SSD \(written[1]), battery \(written[2]))"
+    }
+
+    static func fanPart() async throws -> String {
+        let fans = try await Hour.facts(FanFacts.self).fans
+        let speeds = try await fans.asyncMap { try await Hour.value(FanMetric.speed, .index($0.index)) }
+        let fastest = try #require(speeds.max())
+        let each = zip(fans, speeds).map { "Fan \($0.index + 1) \(format.fanSpeed(revolutionsPerMinute: $1))" }
+        return "Fans \(format.fanSpeed(revolutionsPerMinute: fastest)) (\(each.joined(separator: ", ")))"
+    }
+
+    static func partPowerPart() async throws -> String {
+        let written = try await [ComponentPowerMetric.cpu, ComponentPowerMetric.memory, ComponentPowerMetric.neural]
+            .asyncMap { try await format.watts(Hour.value($0)) }
+        return "Processor \(written[0]), memory \(written[1]), Neural Engine \(written[2])"
     }
 
     static func cpuDetail() async throws -> String {

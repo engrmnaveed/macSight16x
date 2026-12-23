@@ -11,7 +11,9 @@ enum Past {
     /// A provider whose clock stands at the sample day's "now". No test moves this clock.
     static let atNow = DemoHistoryProvider(scenario: Day.scenario, clock: DemoClock(start: Day.now))
 
-    /// The seven lines System draws: processor, memory, the network's two, the disk's two and the battery.
+    /// Seven of the nine lines System draws: processor, memory, the network's two, the disk's two and the battery. The
+    /// GPU's behaves as these do, and the hottest sensor's has nothing from before the hour, which tests of its own
+    /// check.
     static let charted: [MetricID] = [
         MetricID(CPUMetric.usage), MetricID(MemoryMetric.usedShare), MetricID(NetworkMetrics.receivedRate),
         MetricID(NetworkMetrics.sentRate), MetricID(DiskIOMetrics.readRate), MetricID(DiskIOMetrics.writeRate),
@@ -27,6 +29,17 @@ enum Past {
         for source in Hour.intervals.keys.sorted(by: { $0.text < $1.text }) {
             all += await Hour.atNow.metrics(of: source).sorted {
                 DemoVitalsNoMacTests.key($0) < DemoVitalsNoMacTests.key($1)
+            }
+        }
+        return all
+    }
+
+    /// Every metric whose source is read while nobody looks as well, so its history goes back past the hour.
+    static func everyMetricReadUnwatched() async -> [MetricID] {
+        var all: [MetricID] = []
+        for metric in await everyMetric() {
+            if let source = await source(of: metric), !Hour.readOnlyWhileWatched.contains(source) {
+                all.append(metric)
             }
         }
         return all
