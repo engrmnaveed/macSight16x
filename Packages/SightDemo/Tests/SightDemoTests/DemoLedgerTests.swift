@@ -56,11 +56,10 @@ struct DemoLedgerTests {
     }
 
     static func total(_ entries: [LedgerEntry]) -> Total {
-        let bytes = LedgerBytes(summing: entries.map(\.bytes))
-        return Total(
+        Total(
             entries.reduce(0) { $0 + $1.connections.number },
-            sent: number(bytes.sent),
-            received: number(bytes.received)
+            sent: entries.reduce(0) { $0 + number($1.bytes.sent) },
+            received: entries.reduce(0) { $0 + number($1.bytes.received) }
         )
     }
 
@@ -129,9 +128,11 @@ struct DemoLedgerTests {
         #expect(Self.total(session.entries) == DemoTrafficTotalsTests.byActor["Claude Code"])
         #expect(session.coverage.countsEveryConnection && session.coverage.gaps.isEmpty)
         #expect(session.entries.allSatisfy { $0.connections.isExact })
-        let bytes = LedgerBytes(summing: session.entries.map(\.bytes))
         let expected = try #require(DemoTrafficTotalsTests.byActor["Claude Code"])
-        #expect(bytes == LedgerBytes(sent: .exact(expected.sent), received: .exact(expected.received)))
+        #expect(session.bytes(of: .person) == LedgerBytes(
+            sent: .exact(expected.sent),
+            received: .exact(expected.received)
+        ))
     }
 
     // MARK: What the day says of single places

@@ -20,7 +20,9 @@ public enum LedgerAmount: Sendable, Hashable {
 
     /// The sum of amounts: exact only when every one is, and not known when none is known. The sum of none is not
     /// known. A sum past `UInt64.max` is at least that.
-    public static func sum(_ amounts: some Sequence<LedgerAmount>) -> LedgerAmount {
+    ///
+    /// Internal, since a sum of some of a day's places can read as all of them: a day's is `LedgerDay.bytes(of:)`.
+    static func sum(_ amounts: some Sequence<LedgerAmount>) -> LedgerAmount {
         var tally = LedgerAmountTally()
         for amount in amounts {
             tally.count(amount)
@@ -43,14 +45,7 @@ public struct LedgerBytes: Sendable, Hashable {
         self.received = received
     }
 
-    /// The sum of several entries' amounts, each direction by `LedgerAmount.sum(_:)`: a session's or the day's.
-    public init(summing bytes: some Sequence<LedgerBytes>) {
-        let all = Array(bytes)
-        sent = .sum(all.map(\.sent))
-        received = .sum(all.map(\.received))
-    }
-
-    /// Both directions together, by `LedgerAmount.sum(_:)`.
+    /// Both directions together, exact only when both are.
     public var total: LedgerAmount {
         .sum([sent, received])
     }

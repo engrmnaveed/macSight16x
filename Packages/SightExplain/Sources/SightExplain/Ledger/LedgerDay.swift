@@ -37,6 +37,15 @@ public struct LedgerDay: Sendable, Equatable {
         self.rest = rest
         self.coverage = coverage
     }
+
+    /// All that one account's connections carried in the time the ledger covers: the places listed and the rest, which
+    /// the entries alone would leave out. Each direction is exact only when every place's amount is, and not known when
+    /// none is known. The accounts are never added together (`../decisions.md` #62 a).
+    public func bytes(of account: Subject.Account) -> LedgerBytes {
+        let all = entries.filter { $0.account == account }.map(\.bytes)
+            + rest.filter { $0.account == account }.map(\.bytes)
+        return LedgerBytes(sent: .sum(all.map(\.sent)), received: .sum(all.map(\.received)))
+    }
 }
 
 extension LedgerDay: PlaceholderPrinting {
