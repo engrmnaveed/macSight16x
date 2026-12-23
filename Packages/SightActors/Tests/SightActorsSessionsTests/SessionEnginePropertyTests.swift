@@ -12,6 +12,10 @@ import Testing
 /// never reads its chain as complete again. A failure names the seed that makes it.
 /// `SIGHT_FUZZ_SEED` sets the first seed and `SIGHT_FUZZ_COUNT` the number of streams; to repeat one, run with its seed
 /// and a count of 1.
+///
+/// The tests that take long over these streams, here and in other suites, give way after each one (`Task.yield()`).
+/// Tests share one pool of threads, one a core: on a machine with three cores, three of these at once would otherwise
+/// keep every other test from going on until they end.
 @Suite("Session engine on random streams")
 struct SessionEnginePropertyTests {
     static let defaultCount = 300
@@ -41,10 +45,11 @@ struct SessionEnginePropertyTests {
         #expect(broken.isEmpty, "\(broken.prefix(5))")
     }
 
-    @Test func `after every event, the engine equals the reference model`() {
+    @Test func `after every event, the engine equals the reference model`() async {
         var mismatches: [String] = []
         var reached: [String: Int] = [:]
         for history in Self.histories {
+            await Task.yield()
             var run = Run(history: history)
             for (index, event) in history.events.enumerated() {
                 run.apply(event, then: history.ownerSteps(after: index))
@@ -84,10 +89,8 @@ struct SessionEnginePropertyTests {
         ] + SessionStreamHistory.secondOpeningCases
         let enough = min(5, Self.histories.count / 20)
         for name in cases {
-            #expect(
-                reached[name, default: 0] >= enough,
-                "\(name): \(reached[name, default: 0]) of \(Self.histories.count)"
-            )
+            let streams = reached[name, default: 0]
+            #expect(streams >= enough, "\(name): \(streams) of \(Self.histories.count)")
         }
         print(
             "Session engine streams reaching each case, of \(Self.histories.count):",
@@ -95,9 +98,10 @@ struct SessionEnginePropertyTests {
         )
     }
 
-    @Test func `the same stream gives the same sessions, and so do its moments in any order`() {
+    @Test func `the same stream gives the same sessions, and so do its moments in any order`() async {
         var differences: [String] = []
         for history in Self.histories {
+            await Task.yield()
             let once = Self.final(history.events, history)
             let shuffled = Self.final(history.permuted(seed: history.seed &+ 7), history)
             if history.seed % 10 == 0, once.sessions != Self.final(history.events, history).sessions {

@@ -93,10 +93,11 @@ struct SessionEngineFilePlaceTests {
     @Test(arguments: [Place.atTheMomentsEnd, .beforeTheMoment])
     func `a new file inside a moment gives the same sessions and answers as one at its end or before it`(
         place: Place
-    ) {
+    ) async {
         var differences: [String] = []
         var moved = 0
         for history in SessionEnginePropertyTests.histories {
+            await Task.yield()
             let inside = SessionEnginePropertyTests.final(history.events, history)
             let elsewhere = Self.moving(history, to: place)
             moved += elsewhere.moved

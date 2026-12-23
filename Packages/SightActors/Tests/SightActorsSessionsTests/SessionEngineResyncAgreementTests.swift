@@ -21,10 +21,11 @@ import Testing
 /// be incomplete where the other's is complete, and an end that is a window around the other's.
 @Suite("Session engine: a resync agrees with the same world without falling behind")
 struct SessionEngineResyncAgreementTests {
-    @Test func `after every resync's marker, the engine agrees with the same world that did not fall behind`() {
+    @Test func `after every resync's marker, the engine agrees with the same world that did not fall behind`() async {
         var differences: [String] = []
         var compared = 0
         for drawn in SessionEnginePropertyTests.histories {
+            await Task.yield()
             // The world without falling behind is one stream, never opened again: a seed's streams without second
             // openings.
             let history = drawn.hasSecondOpenings
