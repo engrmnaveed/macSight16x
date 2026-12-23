@@ -145,15 +145,15 @@ The cases that settle it, for the next sitting:
 4. A lookup by the program's own resolver, with none by the system's, then a connection to the bare address.
 5. A connection made by name through the system's own API.
 6. Each of the connections above from a second process that did not make the lookup.
-7. A connection made by name through the system's API, with an encrypted resolver the **program** names. Does the system ask that resolver, and does the flow carry the name for the address it gave? The system's header says that the fallback is used only where no other encrypted resolver is set up, so the case needs a Mac with none. Last step: **another** program then looks the same name up in the ordinary way and connects. Is it ever given the answer that came from the first program's resolver, or does its flow carry the name for that address?
+7. A connection made by name through the system's API, with an encrypted resolver the **program** names. Does the system ask that resolver, and does the flow carry the name for the address it gave? The system's header says that the fallback is used only where no other encrypted resolver is set up, so the case needs a Mac with none. Last step: **another** program then looks the same name up in the ordinary way and connects. Does **its** flow ever carry the name for the address that the first program's resolver gave?
 8. A connection made by name through a proxy the program names. Which name and which address does the flow carry?
 
 The flow's own name can be bound only where the address came from the **system's** resolver, and not from one the program chose. So:
 
 - If cases 1 to 6 show a name only on addresses the system's resolver gave for it, and cases 7 and 8 show no name that rests on the program's own resolver or proxy, the name stays bound.
-- If the system asks a resolver the program chose, and the flow carries that name, the name is claimed, unless the filter can tell which resolver answered. Whether it can is not known either: in the `names` run it was shown the lookup only as a connection to port 443 with no name (§4.4).
+- If the system asks a resolver the program chose, and the flow carries that name, the name is claimed, unless the filter can tell which resolver answered. Whether it can is not known either: in the `names` run it was shown the lookup only as a connection to port 443 with no name (§4.4), and the spike kept what kind of address that was, not the address.
 - If a flow through a proxy carries the name of the far end with the proxy's address, or any case from 1 to 6 shows a name on another address, the name is claimed too.
-- If the last step of case 7 shows that such an answer reaches another program, the ground of decision #61, that a program cannot write the system resolver's answers, does not hold for it. The name sources (M2-08) would then have to tell such answers apart or leave them out.
+- If the last step of case 7 shows the name with that address on another program's flow, the flow's own name is claimed for every program, and not only for the one that chose the resolver. The names Sight reads from DNS answers (`../../decisions.md` #61) are not touched by it: an encrypted answer is one it cannot read, so none is kept ([name sources](../name-sources.md) §5).
 
 A claimed name can make a verdict stricter, never looser, and scopes by name then rest on the resolver's answers alone (`../../decisions.md` #61). **Until the test is made, nothing on a real Mac may let a connection through on the flow's own name.** That is the lead's ruling, not a finding, and a condition on M3-16, the first ticket whose builds let the filter act on the evaluator's verdict.
 
