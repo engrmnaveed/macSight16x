@@ -13,7 +13,7 @@ import SightFlows
 /// every call takes a `ProgramSignature`, which nobody can make from a path or a name, and the table refuses one too.
 /// An answer is a setting and no activity, so nothing the store does with age or size deletes one. How it works is in
 /// docs/engineering/store.md §16.
-public struct ProgramAnswerStore: Sendable {
+public struct ProgramAnswerStore: PersonsAnswers {
     static let log = SightLog(.store)
 
     /// The database the store writes to.
