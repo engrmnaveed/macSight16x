@@ -25,8 +25,12 @@ import SightNet
 /// counted (`Limits`): the places past theirs are added up in `LedgerDay.rest`. Of a place that is not kept it holds
 /// nothing that says where the place is (`LedgerEntry`).
 public struct DestinationLedger: Sendable {
-    /// When the day began, or whatever moment it counts from: when the person erased the activity later that day
-    /// (`CoveredTime.dayStart(midnight:erased:)`), and a session's page can count from the session's start.
+    /// When the day began: at its midnight, or when the person erased the activity later that day
+    /// (`CoveredTime.dayStart(midnight:erased:)`).
+    ///
+    /// A session's ledger begins with the day too, never with the session, whose life its scope says
+    /// (`LedgerScope.Life`). Begun when Sight first saw a session already running, it would read whole though what the
+    /// session did before is not known: a day that begins at that very moment is one the session was watched through.
     public let start: Date
 
     /// Whose connections it counts.
