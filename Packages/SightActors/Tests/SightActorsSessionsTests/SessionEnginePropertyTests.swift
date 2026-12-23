@@ -75,7 +75,7 @@ struct SessionEnginePropertyTests {
             "registry changed", "registry changed inside a moment", "a gap",
             "the owner settled while the stream was quiet",
             "a resync", "a resync voided by falling behind again", "a resync left out an exit",
-            "a change waited for the next moment", "a change waited after a gap", "33-deep chain",
+            "a change waited for the next moment", "a change waited after a gap", "33-deep chain", "an end timed",
             "a session ended", "a member outlived its session", "a session dropped", "memory dropped a process",
             "an answer in doubt", "a chain possibly incomplete", "an agent process in a session of its own",
             "an agent process in a session inside one the engine never kept",
@@ -136,6 +136,7 @@ private struct Run {
     let ampleMemory: Bool
     var firstSeen: [SessionRoot: Date] = [:]
     var ends: [SessionRoot: AgentSession.End] = [:]
+    var endWatch = SessionEndWatch()
     var dropped: Set<SessionRoot> = []
     /// Every session known to have ended, kept or not.
     var endedSeen: Set<SessionRoot> = []
@@ -216,7 +217,7 @@ private struct Run {
     /// What differs between the engine and the reference, or `nil`.
     mutating func compare() -> String? {
         noteEndedSessions()
-        return gapProblem ?? reference.doubt.problem ?? compareSessions() ?? compareAnswers()
+        return gapProblem ?? reference.doubt.problem ?? endWatch.check(engine) ?? compareSessions() ?? compareAnswers()
     }
 
     /// How the sessions the engine keeps differ from the reference's, or `nil`.
@@ -378,6 +379,9 @@ private struct Run {
         }
         if engine.endedSessionsDropped > 0 {
             cases.insert("a session dropped")
+        }
+        if endWatch.held > 0 {
+            cases.insert("an end timed")
         }
         return nil
     }

@@ -46,7 +46,9 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     var membership: [SessionRoot: Membership] = [:]
     /// The kept sessions each process is root of.
     var rootedAt: [ProcessKey: [SessionRoot]] = [:]
-    /// When a process that held each session open last stopped doing so: its root or a member that runs its agent.
+    /// For each session a process stopped holding open at the moment being resolved, its root or a member that runs its
+    /// agent, the latest time one did. Empty between moments: a process that left while another held the session open
+    /// never gives the session's end.
     var holderExits: [SessionRoot: AgentSession.End] = [:]
     /// Ended sessions in the order they ended, for dropping the oldest.
     var endedOrder: [SessionRoot] = []
@@ -55,6 +57,9 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
 
     /// The processes with news at the moment not yet resolved, and what the news was.
     var news: [ProcessKey: News] = [:]
+    /// The final record of each process whose exit is news: over its limit, the table may let go of one before the
+    /// moment is resolved. Apart from the news, whose storage is kept from one moment to the next.
+    var finalRecords: [ProcessKey: ObservedProcess] = [:]
     /// The processes the table let go of since the last moment was resolved.
     var released: [ProcessKey] = []
     /// The moment of the latest event outside a run.
@@ -181,7 +186,8 @@ extension SessionEngine {
         var isRestated = false
         /// The moment of the latest event about it.
         var moment: Date
-        /// For news a resync gave, the process's last sighting before it: what changed came at some time after.
+        /// For news a resync gave, or a program that only the final record gives, the process's last sighting before
+        /// it: what changed came at some time after.
         var sightedBefore: Date?
         /// Running before a resync that left it out: it exited at some time inside the gap before the resync.
         var leftOutOfRun = false

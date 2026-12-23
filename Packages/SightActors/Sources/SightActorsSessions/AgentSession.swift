@@ -11,7 +11,8 @@ import SightCore
 /// clock, except `rootStarted`, which is the kernel's wall clock and for display only.
 public struct AgentSession: Sendable, Hashable {
     /// How a session ended: the window from the last sighting of the process whose exit ended it to the moment it was
-    /// found gone.
+    /// found gone. If the engine saw no process leave it, the window is all it knows: from the session's first sighting
+    /// to the moment it was found ended, never exact.
     public struct End: Sendable, Hashable {
         /// When that process was last seen running.
         public let lastSeen: Date

@@ -108,6 +108,7 @@ extension SessionEngine {
             }
         }
         news.removeAll(keepingCapacity: true)
+        finalRecords.removeAll()
         forgetReleased(touched: &touched)
         askKeptAnswers()
         bringUpToDate(touched)
@@ -121,12 +122,14 @@ extension SessionEngine {
         released.removeAll(keepingCapacity: true)
     }
 
-    /// Brings the sessions touched up to date, then drops the ended ones over the limit.
+    /// Brings the sessions touched up to date, forgets who left them at this moment, then drops the ended ones over the
+    /// limit.
     mutating func bringUpToDate(_ touched: Set<SessionRoot>) {
         // In a fixed order, so that sessions that end at one moment are dropped in the same order every time.
         for root in touched.sorted(by: Self.rootsFirst) {
             review(root)
         }
+        holderExits.removeAll(keepingCapacity: true)
         dropEndedOverLimit()
     }
 
@@ -143,7 +146,9 @@ extension SessionEngine {
             restatedByRun.insert(key)
         }
         // Nothing after an exit counts, and nothing in a resync before its marker.
-        guard run != .resync, before?.exit == nil, let after = table.process(key) else { return }
+        guard run != .resync, before?.exit == nil else { return }
+        // Over its limit, the table may let go of an exit as it takes it. The exit is news all the same.
+        guard let after = table.process(key) ?? (before == nil ? nil : process) else { return }
         // An exit of a process never seen running is not news: what began and ended unseen is never claimed.
         if after.exit != nil, before == nil, news[key] == nil {
             return
@@ -158,6 +163,10 @@ extension SessionEngine {
             item.replacedProgram = item.replacedProgram || before.map { Self.programChanged($0, after) } ?? false
         case .exited:
             item.exited = true
+            finalRecords[key] = after
+            if let before, Self.programChanged(before, after) {
+                item.sightedBefore = before.lastSeen
+            }
         case .gap, .resynchronized:
             break
         }
@@ -216,22 +225,15 @@ extension SessionEngine {
 
     /// Notes, for each process the subscriber `held` running that the table let go of at a resync's marker, that it
     /// stopped holding open what it held: in the window from its last sighting to the resync's moment, inside the gap.
-    /// In start order, before the moment is resolved, so that the end found for a session does not fall back to an
-    /// earlier holder's.
+    /// In start order, before the moment is resolved, so that the end found for a session is this one.
     mutating func noteHoldersLetGo(_ held: [ProcessKey: ObservedProcess]) {
         guard let foundGone = table.latest else { return }
         for key in held.keys.sorted(by: Self.startsFirst) where table.process(key) == nil {
             guard let record = held[key] else { continue }
-            let window = AgentSession.End(
+            let member = tracked[key].flatMap { $0.runsTheAgent ? $0.member : nil }
+            noteLeft((rootedAt[key] ?? []) + [member].compactMap(\.self), in: AgentSession.End(
                 lastSeen: record.lastSeen, foundGone: foundGone, isExact: false, isInsideGap: true
-            )
-            var holding = rootedAt[key] ?? []
-            if let before = tracked[key], before.runsTheAgent, let member = before.member {
-                holding.append(member)
-            }
-            for root in holding where keeps(root) && holderExits[root].map({ $0.foundGone < foundGone }) ?? true {
-                holderExits[root] = window
-            }
+            ))
         }
     }
 

@@ -6,29 +6,38 @@ import SightActorsCore
 import SightCore
 import Testing
 
-/// The shortest streams of two faults the seeded streams show past the seeds of a default run, each a known issue
-/// until it is ruled on (M2-29). With any step after the opening left out, neither fails.
+/// The shortest streams of two faults the seeded streams showed past the seeds of a default run (M2-29): one of the
+/// engine, and one of the rule the seam's stream was held to, which is a known issue. With any step after the opening
+/// left out, neither showed.
 @Suite("Session engine: faults the seeded streams found")
 struct SessionSeededFaultTests {
-    /// Seed 308 of `SessionEngineResyncAgreementTests`.
-    ///
-    /// An agent's child of the same agent exits; the agent is seen again; then the agent and a shell exit at one
-    /// moment, and a table that keeps one exited record lets go of the agent's before that moment is resolved. The
-    /// engine that saw every event then ends the session at the child's exit, exactly, before the agent was last seen.
-    /// The one that fell behind over the last moment gives the window from that sighting to the resync.
+    /// Seed 308 of `SessionEngineResyncAgreementTests`, with a table that keeps one exited record.
     @Test func `a root let go of at its own exit does not end its session at an earlier holder's exit`() throws {
+        var limits = SessionEngineLimits()
+        limits.exitedLimit = 1
+        try Self.checkRootLetGo(limits: limits, others: 1)
+    }
+
+    /// The same at the limits the app runs with: as many shells as the table keeps exited records exit with the root.
+    @Test func `the same at the app's own limits`() throws {
+        try Self.checkRootLetGo(limits: SessionEngineLimits(), others: ProcessTableState.defaultExitedLimit)
+    }
+
+    /// An agent's child of the same agent exits; the agent is seen again; then the agent and `others` shells exit at
+    /// one moment, and the table lets go of the agent's exit before that moment is resolved. The engine that saw every
+    /// event must end the session at the agent's exit, never at the child's. The one that fell behind over the last
+    /// moment gives the window from the agent's last sighting to the resync.
+    static func checkRootLetGo(limits: SessionEngineLimits, others: Int) throws {
         var world = EngineWorld()
         let root = world.start(700, .agent)
         let child = world.start(701, .agent, parent: root)
-        let shell = world.start(702, .shell)
+        let shells = (0 ..< others).map { world.start(Int32(702 + $0), .shell) }
         world.tick()
         world.exit(child)
         world.tick()
         world.chdir(root, "/Users/example/dev/elsewhere")
         let sighted = world.time
 
-        var limits = SessionEngineLimits()
-        limits.exitedLimit = 1
         var live = Engine.fixture(limits: limits)
         var applied = 0
         live.run(world, from: &applied)
@@ -36,16 +45,18 @@ struct SessionSeededFaultTests {
 
         world.tick()
         world.exit(root)
-        world.exit(shell)
+        shells.forEach { world.exit($0) }
         live.run(world, from: &applied)
         try SessionEngineResyncTests.resync(&given, &world, since: sighted, restating: [])
 
+        #expect(live.table.process(root) == nil)
+        #expect(live.session(root)?.end == AgentSession.End(
+            lastSeen: world.time, foundGone: world.time, isExact: true
+        ))
         #expect(given.session(root)?.end == AgentSession.End(
             lastSeen: sighted, foundGone: world.time, isExact: false, isInsideGap: true
         ))
-        withKnownIssue("An exit let go of at the exited limit in its own moment is lost to the session it held open.") {
-            #expect(SessionEngineResyncAgreementTests.disagreement(given, live) == nil)
-        }
+        #expect(SessionEngineResyncAgreementTests.disagreement(given, live) == nil)
     }
 
     /// Seed 715 of `SessionSeamPropertyTests`.
