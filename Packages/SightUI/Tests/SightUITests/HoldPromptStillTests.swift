@@ -57,7 +57,7 @@ struct HoldPromptStillTests {
         let states = everyState(prompt)
         #expect(states.count >= 6)
         for (turn, state) in states.enumerated() {
-            for more in [HoldSamples.state, HoldSamples.changing] {
+            for more in [HoldSamples.state, HoldSamples.refusedWhileChanging] {
                 let rects = WindowCheck.rects(of: HoldPreviewContent.prompt(state, state: more))
                 for answer in Self.answers {
                     #expect(rects["room.\(answer)"] == first["room.\(answer)"], "\(answer) in state \(turn)")
@@ -104,7 +104,7 @@ struct HoldPromptStillTests {
     func `the footer never moves up`() throws {
         let tree = AccessibilityTree(HoldPreviewContent.prompt())
         let start = try #require(tree.button("Pause Claude Code")).frame.minY
-        tree.show(HoldPreviewContent.prompt(HoldSamples.several, state: HoldSamples.changing))
+        tree.show(HoldPreviewContent.prompt(HoldSamples.several, state: HoldSamples.refusedWhileChanging))
         let low = try #require(tree.button("Pause Claude Code")).frame.minY
         #expect(low > start + 60)
         for (prompt, state) in [

@@ -86,8 +86,8 @@ import SwiftUI
         }
     }
 
-    #Preview("An answer is held back") {
-        WindowPreviewFrame(scheme: .light) { HoldPreviewContent.prompt(state: HoldSamples.heldBack) }
+    #Preview("It moved or was hidden") {
+        WindowPreviewFrame(scheme: .light) { HoldPreviewContent.prompt(state: HoldSamples.moved) }
     }
 
     #Preview("A place that cannot be seen") {

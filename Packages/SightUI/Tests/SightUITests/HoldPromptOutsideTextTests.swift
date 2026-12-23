@@ -106,7 +106,7 @@ struct HoldPromptOutsideTextTests {
     func `reasons without end scroll above answers that stay on the display`(name: String) throws {
         let page = HoldSamples.caption(.words(String(repeating: "It read a file. ", count: 200)))
         let prompt = HoldSamples.named(.all(name, isLookAlike: true), why: [page, page, page])
-        for state in [HoldSamples.state, HoldSamples.adding, HoldSamples.heldBack] {
+        for state in [HoldSamples.state, HoldSamples.adding, HoldSamples.moved] {
             let rects = rects(prompt, state)
             #expect(try part(rects, "above").height == HoldLayout.aboutMaximum)
             #expect(try part(rects, "about").height > 3 * HoldLayout.aboutMaximum)

@@ -6,15 +6,15 @@ public struct HoldPromptState: Sendable, Hashable {
     /// "Stops by itself in 0:24", made in `caption`. It is drawn once, on the strip.
     public var countdown: ActivityCellText
 
-    /// That an answer does not count now, and why, made in `caption`: one line, or `nil` while every answer counts. Its
+    /// Why the answers that allow do not count now (`HoldPanel.heldBack`), made in `caption`: one line, or `nil`. Its
     /// place above the answers is always there, so that nothing moves when it comes or goes.
     public var heldBack: ActivityCellText?
 
     /// Whether the step for the scope stands in place of the answers.
     public var isAddingToScope: Bool
 
-    /// What came of an earlier answer, that the step says something new, and that the prompt keeps changing
-    /// (`HoldPanel.lines`), each made in `body`, in the order they are read. Most often there is none.
+    /// What came of an earlier answer, and that the step says something new (`HoldPanel.lines`), each made in `body`,
+    /// in the order they are read. Most often there is none.
     public var lines: [ActivityCellText]
 
     /// Makes a state.

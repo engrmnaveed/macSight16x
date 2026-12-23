@@ -60,9 +60,7 @@
                 choices: [keepStopped([app]), allowOnce("This connection goes through.")],
                 forms: forms([sentence], working: [[app]]),
                 scopeStep: nil,
-                limit: caption(.words(
-                    "A lasting answer would cover everything at this address, so Sight can only allow it once."
-                )),
+                limit: caption(.words("A rule you set holds this, so adding it to the scope wouldn't change that.")),
                 waiting: [],
                 pause: pause([app]),
                 details: details(address: "198.51.100.24:443", reason: "A rule you set decided this.")
@@ -84,7 +82,7 @@
                 )),
                 why: [],
                 choices: [keepStopped([bot]), allowOnce("These 2 connections go through.")],
-                forms: forms([sentence], working: [[bot]]),
+                forms: forms([sentence], working: [[bot], [leftRunning]]),
                 scopeStep: nil,
                 limit: caption(.words("Sight can't see where this goes, so it can only allow it once.")),
                 waiting: [
@@ -92,7 +90,7 @@
                     caption(.words("Sight doesn't know how much all of them would send.")),
                 ],
                 pause: pause([bot]),
-                details: details(address: "Not known")
+                details: details(address: nil, reason: "Sight can't tell which address it goes to.")
             )
         }()
 
@@ -100,6 +98,7 @@
         static let service: HoldPromptContent = {
             let bot = Part.name("OpenClaw"), service = Part.name("GitHub"), host = Part.name("api.github.com")
             let sentence = title(bot, .words(" tried to reach "), service, .words("."))
+            let new = caption(.words("New for this bot"))
             let session = forSession(
                 [.words("Allows "), host, .words(" until this session of "), bot, .words(" ends.")]
             )
@@ -112,7 +111,7 @@
                     InspectedFact.Line(ConnectionSamples.text([host], .dataSmall), style: .dataSmall),
                     service: caption(service)
                 ),
-                why: [caption(.words("New for this bot"))],
+                why: [new],
                 choices: [keepStopped([bot]), allowOnce("This connection goes through."), session],
                 forms: forms([sentence], working: [[bot], [leftRunning]], forSession: [session, allowForRest(host)]),
                 scopeStep: step([
@@ -122,7 +121,9 @@
                 limit: nil,
                 waiting: [],
                 pause: pause([bot]),
-                details: details(address: "192.0.2.41:443")
+                details: details(
+                    address: "192.0.2.41:443", signals: [HoldPromptDetails.Signal(new, strength: "Medium")]
+                )
             )
         }()
 
@@ -138,27 +139,42 @@
             "Sight couldn't make that change, so it's still held. You can allow it once or keep it stopped."
         ))])
 
-        /// While the program opens and closes connections, so that no answer that allows counts.
-        static let changing = HoldPromptState(countdown: countdown, lines: [body(.words(
-            "This keeps changing. You can keep it stopped now, or allow it after a second with no change."
-        ))])
+        /// The line above the answers, in each of its four forms (views.md §12.12): the prompt keeps changing, or it
+        /// moved or was hidden, each over the answers and over the step for the scope.
+        enum HeldBack: CaseIterable {
+            case keepsChanging, keepsChangingInStep, moved, movedInStep
 
-        /// While an answer is held back, with the line above the answers that says so. Its words are a stand-in: those
-        /// of the product come with the panel (views.md §12.13).
-        static let heldBack = HoldPromptState(
-            countdown: countdown,
-            heldBack: caption(.words("Allowing counts again in a moment. Keep stopped works now."))
+            var line: ActivityCellText {
+                caption(.words(words))
+            }
+
+            private var words: String {
+                switch self {
+                case .keepsChanging: "This keeps changing. You can keep it stopped, or allow it once it's still."
+                case .keepsChangingInStep: "This keeps changing. You can add it once it's still, or go back."
+                case .moved: "This moved or was hidden. You can keep it stopped, or allow it in a second."
+                case .movedInStep: "This moved or was hidden. You can add it in a second, or go back."
+                }
+            }
+        }
+
+        /// While the program opens and closes connections, so that no answer that allows counts.
+        static let changing = HoldPromptState(countdown: countdown, heldBack: HeldBack.keepsChanging.line)
+
+        /// The same, after an answer that could not be carried out: a line above the answers and one under them.
+        static let refusedWhileChanging = HoldPromptState(
+            countdown: countdown, heldBack: changing.heldBack, lines: refused.lines
         )
+
+        /// Within two seconds of the panel moving, or coming back in sight.
+        static let moved = HoldPromptState(countdown: countdown, heldBack: HeldBack.moved.line)
 
         /// The step for the scope with every line it can have: an earlier Add to scope that may still apply, what the
         /// step adds has changed, and the prompt keeps changing.
-        static let addingWithEveryLine = HoldPromptState(countdown: countdown, isAddingToScope: true, lines: [
-            notUndone,
-            body(.words("What this adds has changed, so nothing was added. Read it again.")),
-            body(.words(
-                "This keeps changing. You can go back and keep it stopped, or add it after a second with no change."
-            )),
-        ])
+        static let addingWithEveryLine = HoldPromptState(
+            countdown: countdown, heldBack: HeldBack.keepsChangingInStep.line, isAddingToScope: true,
+            lines: [notUndone, body(.words("What this adds has changed, so nothing was added. Read it again."))]
+        )
 
         /// Where the change of an answer that did not count may still apply.
         static let notUndone = body(.words(

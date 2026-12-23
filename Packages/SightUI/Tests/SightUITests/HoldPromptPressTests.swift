@@ -11,7 +11,7 @@ import Testing
 /// what is drawn.
 @MainActor
 struct HoldPromptPressTests {
-    private nonisolated static let states = [HoldSamples.state, HoldSamples.adding, HoldSamples.heldBack]
+    private nonisolated static let states = [HoldSamples.state, HoldSamples.adding, HoldSamples.moved]
 
     /// The control each probe stands for, by what VoiceOver calls it.
     private func boxes(_ prompt: HoldPromptContent, _ state: HoldPromptState) -> [String: CGRect] {
