@@ -29,6 +29,8 @@ struct FirstRunTests {
 
     static let neverErased = [
         Case(what: "the first run in the day", firstRun: afternoon, gapFrom: 0),
+        // The minute that a run may take to begin after an erase is an erase's alone.
+        Case(what: "the first run half a minute into the day", firstRun: 30, gapFrom: 0),
         Case(what: "the first run as the day began", firstRun: 0, gapFrom: nil),
         Case(what: "the first run the day before", firstRun: -1, gapFrom: nil),
     ]
