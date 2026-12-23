@@ -93,7 +93,9 @@ public struct SystemOverviewView: View {
                 }
             }
             .frameProbe("grid")
-            if overview.isCollecting || captions.shared != nil || panels.contains(where: \.hasBreaks) {
+            if overview.isCollecting || captions.shared != nil || panels.contains(where: \.hasBreaks)
+                || panels.contains(where: \.isUndocumented)
+            {
                 underTheGrid(panels: panels, sharedCaption: captions.shared)
             }
         }
@@ -113,8 +115,8 @@ public struct SystemOverviewView: View {
         }
     }
 
-    /// What is said once for the whole view: a caption every chart shares, what a break is, and that nothing has been
-    /// recorded yet.
+    /// What is said once for the whole view: that nothing has been recorded yet, a caption every chart shares, what a
+    /// break is, and that some figures come from parts of macOS Apple does not document (`docs/decisions.md` #42).
     private func underTheGrid(panels: [SystemPanelModel], sharedCaption: String?) -> some View {
         VStack(alignment: .leading, spacing: SightSpacing.space2) {
             if overview.isCollecting {
@@ -134,6 +136,12 @@ public struct SystemOverviewView: View {
                     .sightType(.caption)
                     .foregroundStyle(SightColor.ink3)
                     .frameProbe("breakExplanation")
+            }
+            if panels.contains(where: \.isUndocumented) {
+                Text(verbatim: SystemText.undocumentedParts)
+                    .sightType(.caption)
+                    .foregroundStyle(SightColor.ink3)
+                    .frameProbe("undocumentedParts")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

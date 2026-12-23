@@ -25,9 +25,10 @@ extension View {
 struct FixedRendering: ViewModifier {
     let scheme: ColorScheme
 
-    /// US English, the base localization, in a fixed time zone.
+    /// US English, the base localization, in a fixed time zone, with temperatures in degrees Celsius as the frames have
+    /// them. (US English alone would write Fahrenheit.)
     nonisolated static let formatter = SightFormatter(
-        locale: Locale(identifier: "en_US"),
+        locale: Locale(identifier: "en_US@mu=celsius"),
         calendar: Calendar(identifier: .gregorian),
         timeZone: TimeZone(identifier: "UTC") ?? .gmt
     )

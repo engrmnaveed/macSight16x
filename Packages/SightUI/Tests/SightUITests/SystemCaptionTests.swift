@@ -90,6 +90,7 @@ struct SystemCaptionTests {
 
     @Test func `the break sentence shows while any chart has a break and not before`() {
         #expect(!panels(SystemSamples.overview(.lastHour)).contains { $0.hasBreaks })
-        #expect(panels(SystemSamples.overview(.last7Days)).allSatisfy { $0.hasBreaks })
+        let week = panels(SystemSamples.overview(.last7Days))
+        #expect(week.filter { !$0.hasBreaks }.map(\.id) == [.sensors], "temperatures have only the last hour")
     }
 }

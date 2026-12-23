@@ -160,6 +160,54 @@ struct SystemFitTests {
         try expectFits(header(.battery, overview), .battery, "battery at 100%")
     }
 
+    /// The hottest a sensor and the fastest a fan can be written, in either unit. The frame's sample takes one line in
+    /// the first window's columns, so its chart lines up with its neighbors'.
+    @Test func `the widest Sensors header fits the narrowest panel, and the sample is one line`() throws {
+        let hot = SystemSensorsPanel(
+            hottest: SystemMetricLine(SystemSamples.recent(.celsius, 150)),
+            ssd: SystemSamples.recent(.celsius, 150),
+            battery: SystemSamples.recent(.celsius, 150),
+            otherSensors: SystemSamples.recent(.celsius, 150),
+            fans: SystemSamples.fans(10000, 10000),
+            power: nil
+        )
+        try expectFits(header(.sensors, SystemSamples.overview(sensors: hot)), .sensors, "150 °C and 10,000 rpm")
+        let sample = try header(.sensors, SystemSamples.overview(), column: 300)
+        expectFits(sample, .sensors, column: 300, "the sample")
+        #expect(sample["panel.sensors.header"]?.height == SystemLayout.headerHeight, "\(sample)")
+    }
+
+    /// The Sensors panel's rows, all of them, at the widest figure each can have: the source believes no more than
+    /// 300 W of a processor and 100 W of the other two.
+    @Test func `the widest Sensors rows fit the narrowest panel`() throws {
+        let power = SystemPartPower(
+            averagedOver: 30,
+            processor: SystemSamples.recent(.watts, 300),
+            memory: SystemSamples.recent(.watts, 99.9),
+            neuralEngine: SystemSamples.recent(.watts, 99.9)
+        )
+        let overview = SystemSamples.overview(
+            sensors: SystemSamples.sensors(fans: SystemSamples.fans(10000, 10000), power: power)
+        )
+        let model = try #require(SystemPanelModel.make(.sensors, in: overview, formatter: formatter))
+        let view = SystemPanelView(model: model, range: .lastHour, window: overview.window, caption: nil, onOpen: nil)
+            .environment(\.sightDepth, .detail)
+            .frame(width: Self.narrowest)
+        let rects = WindowCheck.rects(of: view)
+        guard case let .rows(rows) = model.readings else {
+            Issue.record("the panel has no rows")
+            return
+        }
+        #expect(rows.count == 8)
+        for row in rows {
+            let name = try #require(rects["panel.sensors.reading.\(row.id).name"])
+            let words = width(Text(verbatim: row.name).sightType(.body))
+            #expect(name.width >= words - 0.5, "\(row.name) needs \(words) and has \(name.width)")
+            let figure = try #require(rects["panel.sensors.reading.\(row.id).figure"])
+            #expect(figure.maxX <= Self.narrowest - SystemLayout.panelPaddingAcross + 0.5, "\(row.name)")
+        }
+    }
+
     /// The words that stand where a value would, in each state, fit the narrowest panel.
     @Test func `the words in a value's place fit the narrowest panel`() throws {
         for state in [SystemSamples.loading, SystemSamples.unavailable, SystemSamples.collecting] {

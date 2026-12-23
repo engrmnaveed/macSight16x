@@ -76,6 +76,26 @@ import SwiftUI
             )
         }
 
+        /// What the Sensors panel becomes when something in it cannot be read, as 4× shows it, each in a first window's
+        /// column: fans that stand still, a Mac with no fans, fans that cannot be read (F7), one fan and one part
+        /// missing, a silent sensor that takes the hottest with it, and the fans alone.
+        static func sensorsStates() -> some View {
+            HStack(alignment: .top, spacing: SystemLayout.gridGap) {
+                ForEach(Array(SystemSamples.sensorsStates.enumerated()), id: \.offset) { _, panel in
+                    let overview = SystemSamples.overview(sensors: panel)
+                    if let model = SystemPanelModel.make(.sensors, in: overview, formatter: FixedRendering.formatter) {
+                        SystemPanelView(
+                            model: model, range: overview.range, window: overview.window, caption: nil, onOpen: nil
+                        )
+                        .frame(width: 300)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(WindowLayout.contentInsets)
+            .environment(\.sightDepth, .detail)
+        }
+
         /// F7's states.
         enum State: String, CaseIterable {
             case empty, loading, unavailable, offline
@@ -151,6 +171,14 @@ import SwiftUI
         WindowPreviewFrame(scheme: .dark) {
             SystemPreviewContent.overview(depth: .detail).environment(\.sightReducedTransparency, true)
         }
+    }
+
+    #Preview("B16 System, the Sensors panel's states, 4× · light") {
+        WindowPreviewFrame(scheme: .light) { SystemPreviewContent.sensorsStates() }
+    }
+
+    #Preview("B16 System, the Sensors panel's states, 4× · dark") {
+        WindowPreviewFrame(scheme: .dark) { SystemPreviewContent.sensorsStates() }
     }
 
     #Preview("F7 System, empty · light") {

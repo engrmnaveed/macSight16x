@@ -31,19 +31,86 @@ struct SystemGeometryTests {
         )
     }
 
+    /// The calm overview of a Mac on which neither the sensors nor the GPU can be read: five panels.
+    private static let five = SystemSamples.overview(sensors: nil, gpu: nil)
+
     // MARK: The first window
 
-    /// 972 × 708 less the insets: the grid is 924 wide from 24 in and 20 down, three columns of 300 and 12 apart.
+    /// 972 × 708 less the insets: the grid is 924 wide from 24 in and 20 down, three columns of 300 and 12 apart. The
+    /// Sensors panel says when it is read, a 14 pt line and its gap more than the others, so its row is 220.
     @Test(arguments: schemes)
-    func `three columns of 300 fill the first window's content`(scheme: ColorScheme) {
+    func `three columns of 300 fill the first window's content`(scheme: ColorScheme) throws {
         let rects = rects(depth: .glance, scheme: scheme)
         expectRect(rects, "grid", left: 24, top: 20, width: 924)
-        for (name, left, top) in [
-            ("cpu", 24.0, 20.0), ("memory", 336, 20), ("network", 648, 20), ("disk", 24, 230), ("battery", 336, 230),
-        ] {
-            expectRect(rects, "panel.\(name)", left: left, top: top, width: 300, height: 198)
+        for (name, left) in [("cpu", 24.0), ("memory", 336), ("network", 648)] {
+            expectRect(rects, "panel.\(name)", left: left, top: 20, width: 300, height: 198)
         }
+        for (name, left) in [("disk", 24.0), ("battery", 336), ("sensors", 648)] {
+            expectRect(rects, "panel.\(name)", left: left, top: 230, width: 300, height: 220)
+        }
+        // The GPU panel has no list: 8, the header's 26, 8, the chart's 56, 8.
+        expectRect(rects, "panel.gpu", left: 24, top: 462, width: 300, height: 106)
         #expect(rects["table"] == nil, "1× shows the panels only")
+        let line = try #require(rects["undocumentedParts"])
+        #expect(line.maxY + WindowLayout.contentInsets.bottom <= SystemPreviewContent.first.height, "1× never scrolls")
+    }
+
+    /// Inside the Sensors panel: the header and the chart where its neighbors have them, 8, the 14 pt line, 8, three
+    /// 28 pt rows, 8; from 4× five rows more.
+    @Test func `the Sensors panel is a header, a chart, when it is read, and its rows`() {
+        let glance = rects(depth: .glance)
+        expectRect(glance, "panel.sensors.header", left: 660, top: 238, height: 26)
+        expectRect(glance, "panel.sensors.chart", left: 660, top: 272, width: 276, height: 56)
+        expectRect(glance, "panel.sensors.readingLine", left: 660, top: 336, height: 14, tolerance: 1)
+        expectRect(glance, "panel.sensors.readings", left: 660, top: 358, width: 276, height: 84)
+        #expect(glance["panel.sensors.reading.fan.1"] == nil)
+        #expect(glance["panel.sensors.reading.power.processor"] == nil)
+        let detail = rects(depth: .detail)
+        expectRect(detail, "panel.sensors.readings", top: 358, height: 8 * 28)
+        expectRect(detail, "panel.sensors", height: 220 + 5 * 28)
+        #expect(detail["panel.sensors.missing"] == nil)
+    }
+
+    /// F7, unavailable: the fans' sentence under the rows, 8 below them, in its dashed box.
+    @Test func `the fans that cannot be read are said under the rows`() throws {
+        let rects = rects(SystemSamples.unavailable, depth: .glance)
+        let rows = try #require(rects["panel.sensors.readings"])
+        expectRect(rects, "panel.sensors.missing", left: rows.minX, top: rows.maxY + 8, width: rows.width)
+        let panel = try #require(rects["panel.sensors"])
+        let note = try #require(rects["panel.sensors.missing"])
+        #expect(note.maxY + 8 <= panel.maxY + 0.5)
+        #expect(rects["panel.gpu"] == nil)
+    }
+
+    /// With nothing but the fans there is no chart, and nothing is drawn where it would be.
+    @Test func `without a temperature the Sensors panel is its header, and the fans from 4 times`() {
+        let none = SystemSamples.unavailable(.celsius)
+        let fans = SystemSensorsPanel(
+            hottest: SystemMetricLine(none), ssd: none, battery: none, otherSensors: none,
+            fans: SystemSamples.fans(2350, 2330), power: nil
+        )
+        let overview = SystemSamples.overview(sensors: fans)
+        let glance = rects(overview, depth: .glance)
+        expectRect(glance, "panel.sensors.header", top: 238, height: 26)
+        for part in ["chart", "readingLine", "readings", "header.value"] {
+            #expect(glance["panel.sensors.\(part)"] == nil, "\(part)")
+        }
+        expectRect(rects(overview, depth: .detail), "panel.sensors.readings", top: 272, height: 56)
+    }
+
+    /// Said once, under the grid, while one of the two panels is drawn.
+    @Test func `the line about undocumented parts is there with Sensors or GPU and gone without both`() throws {
+        let either = [
+            SystemSamples.overview(),
+            SystemSamples.overview(sensors: SystemSamples.sensors(), gpu: nil),
+            SystemSamples.overview(sensors: nil),
+        ]
+        for overview in either {
+            let rects = rects(overview, depth: .glance)
+            let grid = try #require(rects["grid"])
+            expectRect(rects, "undocumentedParts", left: 24, top: grid.maxY + 12, height: 14, tolerance: 1)
+        }
+        #expect(rects(Self.five, depth: .glance)["undocumentedParts"] == nil)
     }
 
     /// Inside a panel: 8 down, the 26 pt header, 8, the 56 pt chart, 8, three 28 pt rows, 8 (198 in all).
@@ -94,7 +161,7 @@ struct SystemGeometryTests {
     /// 198 + 12), 924 wide. Its title row is 8 + 14 + 4, its header 28, each row 28, the coverage row 28.
     @Test(arguments: schemes)
     func `the table takes a row of its own under five panels`(scheme: ColorScheme) {
-        let rects = rects(depth: .detail, scheme: scheme)
+        let rects = rects(Self.five, depth: .detail, scheme: scheme)
         expectRect(rects, "table", left: 24, top: 440, width: 924, height: 222)
         expectRect(rects, "table.title", top: 440, height: 26, tolerance: 1)
         expectRect(rects, "table.header", left: 24, top: 466, width: 924, height: 28)
@@ -127,9 +194,18 @@ struct SystemGeometryTests {
 
     /// Two rows of panels and the table fit the first window without scrolling at 4×: 662 of 708, with the 20 pt inset
     /// below.
-    @Test func `at 4 times the table fits the first window`() throws {
-        let table = try #require(rects(depth: .detail)["table"])
+    @Test func `at 4 times the table fits the first window under five panels`() throws {
+        let table = try #require(rects(Self.five, depth: .detail)["table"])
         #expect(table.maxY + WindowLayout.contentInsets.bottom <= SystemPreviewContent.first.height)
+    }
+
+    /// Seven panels leave two cells, which the table takes, beside the GPU panel (B16's frame) and as tall as it. The
+    /// Sensors panel's eight rows put it 602 down, so in the first window its first rows show and the rest scrolls.
+    @Test(arguments: schemes)
+    func `seven panels leave the table beside the GPU panel`(scheme: ColorScheme) {
+        let rects = rects(depth: .detail, scheme: scheme)
+        expectRect(rects, "panel.gpu", left: 24, top: 602, width: 300, height: 222)
+        expectRect(rects, "table", left: 336, top: 602, width: 612, height: 222)
     }
 
     @Test func `the table is not there at 1 times and is there from 4 times`() {
@@ -141,7 +217,7 @@ struct SystemGeometryTests {
     /// An app that is open shows its processes under it, 28 each, and "N more" in a row of its own.
     @Test func `an open app shows its processes under it`() throws {
         let open = SystemSamples.tableOpen
-        let rects = rects(depth: .detail, open: open)
+        let rects = rects(Self.five, depth: .detail, open: open)
         let claude = try #require(rects["table.row.0"])
         #expect(rects["table.process.47102"]?.minY == claude.maxY)
         for pid in [47102, 47388, 47533, 47240] {
@@ -185,8 +261,10 @@ struct SystemGeometryTests {
         expectRect(rects, "panel.network", left: 24, width: 346)
         expectRect(rects, "panel.disk", left: 382, width: 346)
         expectRect(rects, "panel.battery", left: 24, width: 346)
-        let battery = try #require(rects["panel.battery"])
-        expectRect(rects, "table", left: 24, top: battery.maxY + 12, width: 704)
+        expectRect(rects, "panel.sensors", left: 382, width: 346)
+        expectRect(rects, "panel.gpu", left: 24, width: 346)
+        let gpu = try #require(rects["panel.gpu"])
+        expectRect(rects, "table", left: 24, top: gpu.maxY + 12, width: 704)
     }
 
     // MARK: States
@@ -197,11 +275,12 @@ struct SystemGeometryTests {
         expectRect(rects, "panel.cpu", top: 56 + 12)
     }
 
-    /// Loading panels hold the size of loaded ones, so nothing jumps when the values arrive.
+    /// Loading panels hold the size of loaded ones, so nothing jumps when the values arrive. From 4× the Sensors panel
+    /// grows by its fans and powers when they answer: how many fans there are is not known before.
     @Test func `a skeleton panel is as tall as a loaded one`() {
-        let loaded = rects(depth: .detail)
-        let loading = rects(SystemSamples.loading, depth: .detail)
-        for name in ["cpu", "memory", "network", "disk", "battery"] {
+        let loaded = rects(depth: .glance)
+        let loading = rects(SystemSamples.loading, depth: .glance)
+        for name in SystemPanelKind.allCases.map(\.rawValue) {
             expectRect(
                 loading,
                 "panel.\(name)",
