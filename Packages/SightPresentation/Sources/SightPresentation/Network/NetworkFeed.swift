@@ -29,6 +29,10 @@ import SightUI
 /// The list stays open through every read, and while the window is hidden, until another section is chosen (`fold()`)
 /// or the window closes. A page made for the other choice, or before the one shown, is never published.
 ///
+/// **When the day begins again** (`dayBeganAgain()`), at an erase and at midnight, the page and the ledger go at once,
+/// whether the list can be seen or not, and nothing asked for before then is ever shown. A read finds out by itself
+/// that the day has turned since the last one, so a list that comes into sight the next morning begins with no page.
+///
 /// The section reads at 1× alone, so the feed has no depth.
 @MainActor
 @Observable
@@ -41,14 +45,30 @@ public final class NetworkFeed {
     /// did not answer, and else the day (`NetworkPage`).
     public private(set) var page: NetworkPage?
 
-    /// Whether Network can be seen, as the window last said: the view ticks only while it can.
+    /// Whether Network can be seen, as the window last said.
     public private(set) var isShown = false
 
-    @ObservationIgnored private let keeper: LedgerKeeper?
+    /// Whether the view asks for a newer page once a minute (`refresh()`): while Network can be seen, and never with no
+    /// source, whose one page no read can change.
+    public var isRefreshing: Bool {
+        isShown && keeper != nil
+    }
+
+    /// Keeps the day. Tests ask it what it still has.
+    @ObservationIgnored let keeper: LedgerKeeper?
+    /// The calendar that says which day a moment is of, as the words' own does, or `nil` with no source.
+    @ObservationIgnored private let calendar: Calendar?
     @ObservationIgnored private let connectivity: ActivityConnectivity?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let waitForLimit: @Sendable () async -> Void
     @ObservationIgnored private var isClosed = false
+
+    /// How many times the day has begun again: which of the keeper's days is asked for.
+    @ObservationIgnored private var day = 0
+    /// The moment the day was last read at, or `nil` while it was not.
+    @ObservationIgnored private var lastRead: Date?
+    /// The keeper being told that the day began again. Tests wait for it.
+    @ObservationIgnored private(set) var beginning: Task<Void, Never>?
 
     /// Whether "Show all" was chosen.
     @ObservationIgnored private var isOpen = false
@@ -104,6 +124,7 @@ public final class NetworkFeed {
     ) {
         self.init(
             keeper: source.map { LedgerKeeper(source: $0, context: context) },
+            calendar: context.formatter.calendar,
             connectivity: connectivity,
             now: now,
             waitForLimit: waitForLimit
@@ -113,16 +134,18 @@ public final class NetworkFeed {
     /// A feed with no source of connections: "Connections aren't visible yet." alone. It takes no sentence context, so
     /// nothing is read, hashed or parsed to make it.
     public static func unavailable() -> NetworkFeed {
-        NetworkFeed(keeper: nil, connectivity: nil, now: { .now }, waitForLimit: waitForReadLimit)
+        NetworkFeed(keeper: nil, calendar: nil, connectivity: nil, now: { .now }, waitForLimit: waitForReadLimit)
     }
 
     private init(
         keeper: LedgerKeeper?,
+        calendar: Calendar?,
         connectivity: ActivityConnectivity?,
         now: @escaping @Sendable () -> Date,
         waitForLimit: @escaping @Sendable () async -> Void
     ) {
         self.keeper = keeper
+        self.calendar = calendar
         self.connectivity = connectivity
         self.now = now
         self.waitForLimit = waitForLimit
@@ -135,7 +158,7 @@ public final class NetworkFeed {
     }
 
     /// Whether Network can be seen (`SystemPresence.canBeSeen(_:)`). Coming into sight reads once, from no page when
-    /// the last read did not answer; going out of it drops whatever is being read.
+    /// the last read did not answer or was of another day; going out of it drops whatever is being read.
     public func setShown(_ shown: Bool) {
         guard shown != isShown else { return }
         isShown = shown
@@ -167,6 +190,16 @@ public final class NetworkFeed {
     /// Another section was chosen: the list is as it was before "Show all" when the person comes back to it.
     public func fold() {
         open(false)
+    }
+
+    /// The day began again: the person's erase of the activity is done, or it is midnight. The page and all that was
+    /// kept to make it go at once, whether Network can be seen or not, so that nothing from before is shown, brought
+    /// out by "Show all" or held any longer. While Network can be seen the day is read again from its start. Made while
+    /// an erase is still to come, the call would read again what is about to go.
+    public func dayBeganAgain() {
+        guard !isClosed else { return }
+        beginAgain()
+        refresh()
     }
 
     /// The window is closing: nothing more is read or published.
@@ -218,16 +251,41 @@ private extension NetworkFeed {
         limit?.cancel()
     }
 
+    /// Lets go of the page and of the day behind it, with whatever was asked for of that day, and goes over to another.
+    /// The page goes here and the rest as soon as the keeper has its turn; what is asked of it from now on is of the
+    /// new day, so it can bring back nothing of the old one before then either.
+    func beginAgain() {
+        guard let keeper else { return }
+        drop()
+        remaking?.cancel()
+        hasGivenUp = false
+        lastRead = nil
+        day += 1
+        let day = day
+        beginning = Task { await keeper.begin(day) }
+        publish(nil)
+    }
+
+    /// Whether a moment is of another day than the one last read.
+    func isAnotherDay(_ moment: Date) -> Bool {
+        guard let calendar, let lastRead else { return false }
+        return !calendar.isDate(lastRead, inSameDayAs: moment)
+    }
+
     func read() {
         guard let keeper, !isClosed else { return }
+        let moment = now()
+        if isAnotherDay(moment) {
+            beginAgain()
+        }
+        lastRead = moment
         drop()
         let request = latest
-        let moment = now()
-        let (connectivity, isOpen, waitForLimit) = (connectivity, isOpen, waitForLimit)
+        let (connectivity, isOpen, day, waitForLimit) = (connectivity, isOpen, day, waitForLimit)
         reading = Task { [weak self] in
             let isOffline = await connectivity?.isOffline(moment) ?? false
             guard self?.begin(request) == true else { return }
-            let result = await keeper.read(at: moment, isOpen: isOpen, isOffline: isOffline)
+            let result = await keeper.read(at: moment, isOpen: isOpen, isOffline: isOffline, of: day)
             self?.finish(result, request: request)
         }
         limit = Task { [weak self] in
@@ -257,9 +315,9 @@ private extension NetworkFeed {
     func remake() {
         guard let keeper, !isClosed, !hasGivenUp else { return }
         remaking?.cancel()
-        let isOpen = isOpen
+        let (isOpen, day) = (isOpen, day)
         remaking = Task { [weak self] in
-            let made = await keeper.page(isOpen: isOpen)
+            let made = await keeper.page(isOpen: isOpen, of: day)
             guard !Task.isCancelled, let made else { return }
             self?.show(made)
         }
