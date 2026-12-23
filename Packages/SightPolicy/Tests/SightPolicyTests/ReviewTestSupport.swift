@@ -147,14 +147,13 @@ struct ReviewBench {
         compiler other: PolicyCompiler? = nil
     ) throws -> Verdict {
         let sessions = [Holder.root(), Holder.root(1), Holder.root(2)].map(self.session)
-        return try verdict(
-            policy, .session(self.session(session)), Fixture.named(host), other ?? compiler, sessions
-        )
+        let table = try (other ?? compiler).compile(policy, generation: 1, sessions: sessions)
+        return TableReference(table).verdict(flow(.session(self.session(session)), to: Fixture.named(host)))
     }
 
     /// The verdict a policy would give the flow of an item now, with the score left out. A session that has ended is
-    /// taken as its flow was seen, without the grants it had.
-    func verdict(_ policy: Policy, _ item: ReviewItem) throws -> Verdict {
+    /// taken as its flow was seen. A grant for a session ends with it.
+    func verdict(_ policy: Policy, _ item: ReviewItem, isNew: Bool = false) throws -> Verdict {
         var actor = item.record.actor
         var policy = policy
         var sessions = live.map(session)
@@ -163,27 +162,25 @@ struct ReviewBench {
                 actor = .session(session(seen.root))
             } else {
                 sessions.append(seen)
-                policy.grants.removeAll { $0.subject == (try? .session(root: seen.root)) }
             }
         }
-        return try verdict(policy, actor, #require(item.record.place.destination), compiler, sessions)
+        policy.grants.removeAll { grant in
+            guard case let .session(root) = grant.subject.kind else { return false }
+            return !live.contains(root)
+        }
+        var flow = try flow(actor, to: #require(item.record.place.destination))
+        flow.newForActor = isNew ? .new : .notNew
+        return try TableReference(compiler.compile(policy, generation: 1, sessions: sessions)).verdict(flow)
     }
 
-    private func verdict(
-        _ policy: Policy,
-        _ actor: FlowActor,
-        _ destination: FlowDestination,
-        _ compiler: PolicyCompiler,
-        _ sessions: [FlowSession]
-    ) throws -> Verdict {
-        let flow = TableReference.Flow(
+    private func flow(_ actor: FlowActor, to destination: FlowDestination) -> TableReference.Flow {
+        TableReference.Flow(
             // No scope, rule or grant can name such a program, and the reference looks an actor up by its name.
             actor: actor.policyOwner ?? .app(signature: Holder.otherSignature(99)),
             session: actor.asSession?.root,
             destination: destination,
             now: flows.clock.now.wall
         )
-        return try TableReference(compiler.compile(policy, generation: 1, sessions: sessions)).verdict(flow)
     }
 }
 

@@ -9,7 +9,8 @@ enum HoldKind: Sendable, Hashable {
     case alwaysAsk
     /// An enclosing session's limits.
     case outerSession
-    /// The score, or a setting.
+    /// The score, a setting, or an address that is not known, which leaves nothing to score: in each the person had not
+    /// asked to be asked about this destination.
     case judged
 
     /// Reads the kind of a reason.
@@ -18,9 +19,9 @@ enum HoldKind: Sendable, Hashable {
         case .rule: .rule
         case .alwaysAsk: .alwaysAsk
         case .outerSession: .outerSession
-        case .inScopeNew, .scored, .onNewFloor, .noScope: .judged
+        case .inScopeNew, .scored, .onNewFloor, .noScope, .destinationNotKnown: .judged
         // None of these holds a flow.
-        case .pausedActor, .pausedAllAgents, .grant, .watch, .inScope, .never, .lockdown: .judged
+        case .pausedActor, .pausedAllAgents, .grant, .watch, .inScope, .never, .lockdown, .otherAccount: .judged
         }
     }
 

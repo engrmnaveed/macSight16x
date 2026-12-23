@@ -24,7 +24,7 @@ struct HoldQueueJoinTests {
         #expect(alone.placement(of: bench.flow(isOtherAccount: true), key: key) == .notHeld)
     }
 
-    @Test(arguments: [ReasonCode.scored, .onNewFloor, .inScopeNew, .noScope])
+    @Test(arguments: [ReasonCode.scored, .onNewFloor, .inScopeNew, .noScope, .destinationNotKnown])
     func `a flow of the same session to the same host joins, whatever its address`(_ reason: ReasonCode) throws {
         var bench = HoldBench()
         let hold = try bench.wait(bench.flow())
