@@ -47,6 +47,9 @@ struct LayerDecoder {
     private var depth = 0
     /// How many more options may be read in this packet.
     var optionsLeft = LayerLimits.options
+    /// How many more HTTP messages, and lines of their headers, may be read in this packet.
+    var messagesLeft = LayerLimits.messages
+    var headerLinesLeft = LayerLimits.headerLines
 
     init(bytes: [UInt8]) {
         self.bytes = bytes
@@ -76,10 +79,7 @@ struct LayerDecoder {
         var inner: [Layer] = []
         do throws(LayerStop) {
             if let next = try read(kind, inside: outer, &reader) {
-                let child = layer(next, inside: kind)
-                reader.pass(to: child.range.upperBound)
-                // Bytes that are not decoded and not here have nothing to show. How many are missing, this layer says.
-                inner = child.kind == .data && child.range.isEmpty ? [] : [child]
+                inner = layers(from: next, in: kind, &reader)
             }
         } catch {
             condition = error.condition
@@ -94,6 +94,27 @@ struct LayerDecoder {
             fields: reader.fields,
             carried: inner
         )
+    }
+
+    /// The layers that a layer of this kind carries, one after the other. There is one, unless it is an HTTP message
+    /// that ends before its segment does. One that does not say where it ends takes the rest of the segment.
+    private mutating func layers(
+        from first: CarriedBytes,
+        in kind: LayerKind,
+        _ reader: inout FieldReader
+    ) -> [Layer] {
+        var layers: [Layer] = []
+        var next: CarriedBytes? = first
+        while let carried = next {
+            let child = layer(carried, inside: kind)
+            reader.pass(to: child.range.upperBound)
+            // Bytes that are not decoded and not here have nothing to show. How many are missing, this layer says.
+            if child.kind != .data || !child.range.isEmpty {
+                layers.append(child)
+            }
+            next = child.kind == .http ? nextInSegment(reader) : nil
+        }
+        return layers
     }
 
     /// Reads one protocol's header and says what it carries, or `nil` when it carries nothing.

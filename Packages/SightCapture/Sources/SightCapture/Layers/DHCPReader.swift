@@ -4,9 +4,13 @@
 /// name fields), with each option's layout from RFC 2132 (`DHCPOptionLayout`), values sent in several parts from
 /// RFC 3396, and the option that authenticates a message from RFC 3118 §2, whose value is hidden: it may be a password.
 ///
-/// A message without the four bytes is one of BOOTP, which DHCP extends; what follows its fixed fields is left as
-/// bytes. An option past the end of its field, or of a length its value cannot have, is malformed. A list of options
-/// with no End option is read to the end of its field: RFC 2131 §4.1 asks for one, and nothing is lost without it.
+/// Any name or text may be an address or have one in it, so each is shown up to what may be a credential in it
+/// (`SecretSearch`). The options that are not read are hidden, because they may be any of these.
+///
+/// A message without the four bytes is one of BOOTP, whose format DHCP takes; what follows its fixed fields is left as
+/// bytes. One with them may be either (RFC 2132 §2), and is read in the same way. An option past the end of its field,
+/// or of a length its value cannot have, is malformed. A list of options with no End option is read to the end of its
+/// field: RFC 2131 §4.1 asks for one, and nothing is lost without it.
 extension LayerDecoder {
     private static let ethernetHardware: UInt64 = 1
     private static let hardwareSize = 16
@@ -39,7 +43,7 @@ extension LayerDecoder {
     /// The two name fields and the options, in the order they come.
     private mutating func readDHCPNamesAndOptions(_ reader: inout FieldReader) throws(LayerStop) {
         let outline = DHCPOutline(reader.ahead, isWhole: reader.rest.wireEnd == reader.rest.end)
-        reader.hidesUnread = outline.hasSecret
+        reader.hidesUnread = true
         var options = DHCPOptionReader(outline: outline, optionsLeft: optionsLeft)
         defer { optionsLeft = options.optionsLeft }
 
@@ -47,23 +51,27 @@ extension LayerDecoder {
         switch outline.serverName {
         case .name: try reader.name(DHCPOutline.serverNameSize, .dhcp(.serverName))
         case .options: try options.read(until: nameEnd, .serverNameOptions, &reader)
-        case .unknown: try reader.bytes(DHCPOutline.serverNameSize, .dhcp(.serverName))
+        // It may hold options, and one of them a password.
+        case .unknown: try reader.bytes(DHCPOutline.serverNameSize, .dhcp(.serverName), isHidden: true)
         }
         let fileEnd = nameEnd + DHCPOutline.bootFileSize
         switch outline.bootFile {
         case .name: try reader.name(DHCPOutline.bootFileSize, .dhcp(.bootFile))
         case .options: try options.read(until: fileEnd, .bootFileOptions, &reader)
-        case .unknown: try reader.bytes(DHCPOutline.bootFileSize, .dhcp(.bootFile))
+        case .unknown: try reader.bytes(DHCPOutline.bootFileSize, .dhcp(.bootFile), isHidden: true)
         }
 
         try reader.require(DHCPOutline.cookie.count)
-        let end = reader.rest.wireEnd ?? reader.rest.end
+        let wireEnd = reader.rest.wireEnd
+        let end = wireEnd ?? reader.rest.end
         if reader.ahead.starts(with: DHCPOutline.cookie) {
             try reader.number(DHCPOutline.cookie.count, .dhcp(.cookie))
             try options.read(until: end, .options, &reader)
         } else {
             try reader.bytes(end - reader.offset, .dhcp(.vendorArea))
         }
+        // In the first fragment of a jumbo datagram nothing says where the message ends, unless its End option does.
+        guard wireEnd != nil || outline.isWhole else { throw .cutShort }
     }
 }
 
@@ -176,15 +184,25 @@ private extension FieldReader {
     mutating func name(_ count: Int, _ name: LayerFieldName) throws(LayerStop) {
         try require(count)
         let used = ahead.prefix(count).prefix { $0 != 0 }.count
-        try text(used, name)
-        try bytes(count - used, .dhcp(.textPadding))
+        try text(used, of: count, name)
     }
 
     /// The text of an option, without the zeros that end it (RFC 2132 §2).
     mutating func textWithoutFinalZeros(_ count: Int, _ name: LayerFieldName) throws(LayerStop) {
         try require(count)
         let used = ahead.prefix(count).lastIndex { $0 != 0 }.map { $0 + 1 - offset } ?? 0
-        try text(used, name)
+        try text(used, of: count, name)
+    }
+
+    /// The text in the first `used` of `count` bytes that are here, up to what may be a credential in it, and what
+    /// fills the others. It may be an address without its `//`, as a server's name is.
+    private mutating func text(_ used: Int, of count: Int, _ name: LayerFieldName) throws(LayerStop) {
+        let secret = SecretSearch.secret(in: ahead.prefix(used), startsWithUserName: true)
+        try text(
+            until: offset + used,
+            name,
+            hidden: secret.map { HiddenRest(start: $0.start, name: .dhcp(.hiddenText)) }
+        )
         try bytes(count - used, .dhcp(.textPadding))
     }
 }

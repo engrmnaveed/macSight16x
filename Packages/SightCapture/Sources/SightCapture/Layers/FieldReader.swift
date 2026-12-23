@@ -12,6 +12,12 @@ struct Stretch {
     var wireEnd: Int?
 }
 
+/// The rest of a text that is not shown: where it starts, and the field it is.
+struct HiddenRest {
+    var start: Int
+    var name: LayerFieldName
+}
+
 /// Why the reading of a layer stopped before its end.
 enum LayerStop: Error {
     /// The bytes it needs exist and are not here.
@@ -176,6 +182,15 @@ struct FieldReader {
         let text = String(decoding: kept, as: UTF8.self)
         fields.append(LayerField(name, offset ..< offset + count, value: .text(ObservedString(text))))
         offset += count
+    }
+
+    /// The bytes up to `end`, which are here, as text up to where `hidden` starts and as hidden from there on.
+    mutating func text(until end: Int, _ name: LayerFieldName, hidden: HiddenRest?) throws(LayerStop) {
+        let shownEnd = min(max(hidden?.start ?? end, offset), end)
+        try text(shownEnd - offset, name)
+        if let hidden {
+            try bytes(end - offset, hidden.name, isHidden: true)
+        }
     }
 
     /// The next two bytes as a number, not read yet.

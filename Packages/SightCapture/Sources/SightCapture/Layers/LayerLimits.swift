@@ -2,12 +2,13 @@
 
 /// The most the packet decoders will follow in one packet, whatever its bytes say.
 ///
-/// A packet may be hostile, so every chain in it has an end here. Bytes past a limit are kept and shown as not decoded;
-/// reaching one is never an error. The rest of the work is bounded by the packet's length: no byte is read as two
-/// fields, and one is looked at ahead of its reading a fixed number of times.
+/// A packet may be hostile, so every chain in it has an end here. The numbers are Sight's own choice: no RFC gives
+/// them, and they say nothing of what packets have. Bytes past a limit are kept and shown as not decoded; reaching one
+/// is never an error. The rest of the work is bounded by the packet's length: no byte is read as two fields, and one is
+/// looked at ahead of its reading a fixed number of times.
 public enum LayerLimits {
-    /// The most layers inside one another. Real packets have three to six; packets inside packets (RFC 2003, RFC 2473)
-    /// and packets that an ICMP error quotes add two or three each time.
+    /// The most layers inside one another. An HTTP message in a frame is the fourth; packets inside packets (RFC 2003,
+    /// RFC 2473) and packets that an ICMP error quotes add two or three each time.
     public static let depth = 16
 
     /// The most extension headers of one IPv6 packet. RFC 8200 §4.1 names seven places for them and says each kind
@@ -27,7 +28,10 @@ public enum LayerLimits {
     /// or 255 codes of other options, and a message may have hundreds.
     public static let optionValues = 256
 
-    /// The most lines read of an HTTP message's headers. A segment has room for hundreds. RFC 9110 §5.4 sets no limit
-    /// but lets a reader have one, and this is chosen to be past what a message has.
+    /// The most HTTP messages read in one packet. The shortest has 14 bytes, so a segment has room for a hundred.
+    public static let messages = 16
+
+    /// The most lines read of the headers of a packet's HTTP messages, all of them together. A segment has room for
+    /// hundreds, and RFC 9110 §5.4 sets no limit.
     public static let headerLines = 128
 }

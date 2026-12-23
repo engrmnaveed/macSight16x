@@ -5,8 +5,8 @@ import SightCore
 import SightNet
 import Testing
 
-/// The options of a DHCP message: the layout of each, those in the name fields, values in several parts, and the one
-/// that is hidden.
+/// The options of a DHCP message: the layout of each, those in the name fields, and values in several parts. What is
+/// hidden is in `DHCPSecretsTests`.
 @Suite("Layers: DHCP options")
 struct DHCPOptionTests {
     /// The layer of a message with these options.
@@ -114,6 +114,11 @@ struct DHCPOptionTests {
         Value([2], hex("ffffb9b0"), "timeOffset = 4294949296"),
         Value([3], address + [192, 0, 2, 8], "router = 192.0.2.7", "router = 192.0.2.8"),
         Value([6], address, "nameServer = 192.0.2.7"),
+        Value(
+            [6],
+            address + [198, 51, 100, 1, 203, 0, 113, 1],
+            "nameServer = 192.0.2.7", "nameServer = 198.51.100.1", "nameServer = 203.0.113.1"
+        ),
         Value([12], "studio", "hostName = \"studio\""),
         Value([15], "example.com", "domainName = \"example.com\""),
         Value([26], hex("05dc"), "interfaceMTU = 1500"),
@@ -207,12 +212,16 @@ struct DHCPOptionTests {
         }
     }
 
-    @Test func `an overload that is not one value is not followed`() throws {
-        for options in ["34 01 01 34 01 01 ff", "ff 34 01 01"] {
+    /// One that comes twice, one after the End option, and ones whose length is not 1: with two bytes, with none, and
+    /// with one here of the 200 it says.
+    @Test func `an overload that is not one value of one byte is not followed`() throws {
+        for options in ["340101 340101 ff", "ff 340101", "34020101", "34020101 ff", "3400 ff", "34c801"] {
             let message = Packet.dhcp(hex(options), bootFile: Self.inNames)
-            let dhcp = try #require(decode(Packet.dhcpPacket(message), .ipv4).layer(.dhcp))
-            #expect(dhcp.field(.dhcp(.bootFileOptions)) == nil)
-            #expect(dhcp.field(.dhcp(.bootFile)) != nil)
+            let tree = decode(Packet.dhcpPacket(message), .ipv4)
+            #expect(LayerTreeCheck.problems(of: tree).isEmpty)
+            let dhcp = try #require(tree.layer(.dhcp))
+            #expect(dhcp.field(.dhcp(.bootFileOptions)) == nil, "\(options)")
+            #expect(dhcp.field(.dhcp(.bootFile)) != nil, "\(options)")
         }
     }
 
@@ -223,7 +232,7 @@ struct DHCPOptionTests {
         #expect(dhcp.field(.dhcp(.bootFileOptions)) != nil)
     }
 
-    @Test func `the name fields are bytes when the capture ends before the message says what they are`() {
+    @Test func `the name fields are not read when the capture ends before the message says what they are`() {
         let whole = Packet.dhcpPacket(Packet.dhcp(hex("350101 34 01 03 ff 00"), serverName: Self.inNames))
         // The End option is the last byte that matters; the one after it only fills the message.
         for (missing, fields) in [(1, ["serverNameOptions", "bootFileOptions"]), (2, ["serverName", "bootFile"])] {
@@ -231,7 +240,7 @@ struct DHCPOptionTests {
             #expect(tree.summary == "ipv4, udp, dhcp (cut short)")
             let names = tree.layer(.dhcp)?.fields.filter { $0.range.lowerBound >= 72 && $0.range.upperBound <= 264 }
             #expect(names?.map(\.name.parts.name) == fields)
-            #expect(names?.map(\.value) == [missing == 1 ? .group : .bytes, missing == 1 ? .group : .bytes])
+            #expect(names?.map(\.value) == [missing == 1 ? .group : .hidden, missing == 1 ? .group : .hidden])
         }
     }
 
@@ -266,35 +275,5 @@ struct DHCPOptionTests {
         let cut = decode(Array(whole.dropLast(4)), .ipv4, originalLength: whole.count)
         #expect(cut.summary == "ipv4, udp, dhcp (cut short)")
         #expect(cut.layer(.dhcp)?.field(.dhcp(.optionData))?.range.count == 3)
-    }
-
-    // MARK: The hidden one
-
-    /// The value is made up. It is in no expected text, as no such value is in a tree.
-    static let password = Array("not-a-password".utf8)
-
-    @Test func `the authentication of a message is hidden`() throws {
-        let dhcp = try Self.layer(hex("350103") + Packet.option(90, Self.password) + [255])
-        let field = try #require(dhcp.field(.dhcp(.authentication)))
-        #expect(field.value == .hidden)
-        #expect(field.range.count == Self.password.count)
-        // A second one is a part of it, and hidden too.
-        let twice = try Self.layer(Packet.option(90, Self.password) + Packet.option(90, Self.password))
-        #expect(twice.everyPart(.dhcp(.authentication)).map(\.value) == [.hidden, .hidden])
-    }
-
-    @Test func `the bytes left are hidden too when they may hold the authentication`() throws {
-        let past = try Self.layer([90, 200] + Self.password)
-        #expect(past.condition == .malformed(.optionLength))
-        #expect(past.fields.last?.name == .undecoded)
-        #expect(past.fields.last?.value == .hidden)
-
-        let many = [[UInt8]](repeating: [12, 1, 0x61], count: LayerLimits.options).flatMap(\.self)
-        let unread = try Self.layer(many + Packet.option(90, Self.password))
-        #expect(unread.field(.dhcp(.optionsNotRead))?.value == .hidden)
-
-        let whole = Packet.dhcpPacket(Packet.dhcp(Packet.option(90, Self.password)))
-        let cut = decode(Array(whole.dropLast(3)), .ipv4, originalLength: whole.count)
-        #expect(cut.layer(.dhcp)?.fields.last?.value == .hidden)
     }
 }

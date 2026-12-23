@@ -166,14 +166,19 @@ extension LayerTree {
 
     /// Every field with no parts, in every layer.
     var everyLeaf: [LayerField] {
-        func leaves(_ field: LayerField) -> [LayerField] {
-            field.parts.isEmpty ? [field] : field.parts.flatMap(leaves)
-        }
-        return everyLayer.flatMap(\.fields).flatMap(leaves)
+        everyLayer.flatMap(\.everyLeaf)
     }
 }
 
 extension Layer {
+    /// Every field with no parts, of this layer alone.
+    var everyLeaf: [LayerField] {
+        func leaves(_ field: LayerField) -> [LayerField] {
+            field.parts.isEmpty ? [field] : field.parts.flatMap(leaves)
+        }
+        return fields.flatMap(leaves)
+    }
+
     /// Every field of this name, among the fields and their parts.
     func everyPart(_ name: LayerFieldName) -> [LayerField] {
         func all(_ field: LayerField) -> [LayerField] {

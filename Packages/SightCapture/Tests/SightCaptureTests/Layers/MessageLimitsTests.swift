@@ -96,7 +96,10 @@ enum HostileMessages {
     )
 
     /// The longest name that is looked through, of the letter that most of the words that hide a value start with.
-    static let name = String(repeating: "s", count: HTTPSecrets.nameLimit)
+    static let name = String(repeating: "s", count: SecretNames.limit)
+
+    /// Text with 980 parameters of that name, none of them hidden.
+    static let parameters = String(repeating: name + "=", count: 980)
 
     /// A request with `count` times the same header.
     static func headers(_ count: Int, _ header: String) -> [UInt8] {

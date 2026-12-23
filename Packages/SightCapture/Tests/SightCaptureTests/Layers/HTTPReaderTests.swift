@@ -16,7 +16,7 @@ struct HTTPReaderTests {
 
     @Test func `a request decodes to its whole tree`() {
         #expect(decode(Packet.httpPacket(Self.request), .ipv4).outline(.http) == """
-        http 40..<138, may go on
+        http 40..<138
           - method 40..<43 = "GET"
           - separator 43..<44 = bytes
           - target 44..<53 = "/v1/items"
@@ -70,23 +70,29 @@ struct HTTPReaderTests {
             - headerValue 105..<108 = "two"
             - lineEnd 108..<110 = bytes
           - headersEnd 110..<112 = bytes
-          data 112..<116 not decoded: messageBody, may go on
+          data 112..<116 not decoded: messageRest, may go on
         """)
     }
 
     /// Whole messages, for the tests that cut packets short.
     static let messages = [
         Case("an HTTP request", Packet.httpPacket(request), "ipv4, tcp, http"),
-        Case("an HTTP response with content", Packet.httpPacket(response), "ipv4, tcp, http, data (messageBody)"),
+        Case("an HTTP response with content", Packet.httpPacket(response), "ipv4, tcp, http, data (messageRest)"),
         Case("a request to a proxy, with a name and a password", Packet.httpPacket(Packet.http(
             "PUT http://user:made-up@example.com/a HTTP/1.0", "Cookie: a=1;", "Referer: https://example.com/?b\r\n\t c",
-            "X-Empty:", "X-Blank: \r\n \t", content: "?x=1"
+            "X-Empty:", "X-Blank: \r\n \t", "Content-Length: 4", content: "?x=1"
         )), "ipv4, tcp, http, data (messageBody)"),
         Case(
             "a message whose lines end with a line feed",
-            Packet.httpPacket(Array("POST / HTTP/1.1\nHost: a\n\n1".utf8)),
+            Packet.httpPacket(Array("POST / HTTP/1.1\nHost: a\nContent-Length: 1\n\n1".utf8)),
             "ipv4, tcp, http, data (messageBody)"
         ),
+        Case("an HTTP response after another", Packet.httpPacket(HTTPFramingTests.continued), "ipv4, tcp, http, http"),
+        Case("addresses in folded lines, and a request after content", Packet.httpPacket(Packet.http(
+            "POST /a;b=c;session=made-up/d HTTP/1.1", "Host:\r\n user:made-up\r\n @example.com",
+            "Referer: https:/\r\n /example.com/a%3B\r\n token%3D\r\n made-up", "X-Note:\r\n basic\r\n made-up",
+            "Content-Length: 4", content: "goneGET /a?b HTTP/1.1\r\n\r\n"
+        )), "ipv4, tcp, http, data (messageBody), http"),
         Case(
             "a message of more headers than are read",
             Packet.httpPacket(HostileMessages.headers(LayerLimits.headerLines + 2, "A: b")),
@@ -153,18 +159,20 @@ struct HTTPReaderTests {
         #expect(http.fields.map(\.value) == [.text(ObservedString(method)), .bytes, .hidden])
     }
 
-    // MARK: Where a message ends
+    // MARK: Lines that are not whole
 
-    /// The segment says nothing of its message's end, so neither does the layer, whether the capture has all of the
-    /// segment or not.
-    @Test func `an HTTP message may go on, and the segment knows what it misses itself`() {
+    /// The segment says nothing of its message's end, and the message does not until its headers are here, whether the
+    /// capture has all of the segment or not.
+    @Test func `a message whose headers are not all here may go on, and its segment knows what it misses`() {
         let whole = Packet.httpPacket(Self.request)
-        for (kept, summary) in [(138, "ipv4, tcp, http"), (128, "ipv4, tcp, http (cut short)")] {
+        for kept in [138, 137, 128] {
             let tree = decode(Array(whole.prefix(kept)), .ipv4, originalLength: whole.count)
-            #expect(tree.summary == summary)
-            let missing = 138 - kept
-            #expect(tree.path.map(\.missingBytes) == [.known(missing), .known(missing), .unknown(.notReported)])
+            #expect(tree.summary == (kept == 138 ? "ipv4, tcp, http" : "ipv4, tcp, http (cut short)"))
+            let missing = Observed.known(138 - kept)
+            #expect(tree.path.map(\.missingBytes) == [missing, missing, kept == 138 ? missing : .unknown(.notReported)])
         }
+        let segment = decode(Packet.httpPacket(Array(Self.request.dropLast())), .ipv4)
+        #expect(segment.path.map(\.missingBytes) == [.known(0), .known(0), .unknown(.notReported)])
     }
 
     @Test func `a header that is not whole shows its name, once its colon is here`() throws {
@@ -220,6 +228,9 @@ struct HTTPReaderTests {
         faulty("HTTP/1.1 20\r\n\r\n", "startLine"),
         faulty("HTTP/1.1 20 OK\r\n\r\n", "startLine"),
         faulty("HTTP/1.1 2000 OK\r\n\r\n", "startLine"),
+        faulty("HTTP/1.1 x00 OK\r\n\r\n", "startLine"),
+        faulty("HTTP/1.1 2x0 OK\r\n\r\n", "startLine"),
+        faulty("HTTP/1.1 20x OK\r\n\r\n", "startLine"),
         faulty("HTTP/1.1  200 OK\r\n\r\n", "startLine"),
         faulty("HTTP/1.1 /00 OK\r\n\r\n", "startLine"),
         faulty("HTTP/1.1 :00 OK\r\n\r\n", "startLine"),

@@ -232,7 +232,7 @@ struct DHCPReaderTests {
         """)
     }
 
-    @Test(arguments: [(4, LayerFieldValue.text(ObservedString("a"))), (5, .bytes)])
+    @Test(arguments: [(4, LayerFieldValue.text(ObservedString("a"))), (5, .hidden)])
     func `the names of a cut BOOTP message are read once its four bytes are here`(missing: Int, name: LayerFieldValue) {
         let message = Packet.dhcp([5, 6, 7, 8], serverName: hex("61"), cookie: [1, 2, 3, 4])
         let whole = Packet.dhcpPacket(message)
@@ -288,7 +288,18 @@ extension DHCPReaderTests {
             - option 271..<273
               - optionCode 271..<272 = 1
               - optionLength 272..<273 = 3 bytes (3)
-          - undecoded 273..<277 = bytes
+          - undecoded 273..<277 = hidden
         """)
+    }
+
+    /// In the first fragment of a datagram that says no length of its own, only the End option says that the message is
+    /// whole. What follows it, and what a BOOTP message has, may go on.
+    @Test(arguments: [("350101 ff", ""), ("350101", " (cut short)"), ("350101 ff 00", "")])
+    func `a message with no known end is whole once its End option is here`(options: String, condition: String) {
+        let datagram = Packet.udp(Packet.dhcp(hex(options)), length: 0, to: 67)
+        let first = Packet.fragmentHeader(next: 17, offset: 0, hasMore: true)
+        let tree = decode(Packet.ipv6(44, first + datagram), .ipv6)
+        #expect(tree.summary == "ipv6, udp, dhcp" + condition)
+        #expect(LayerTreeCheck.problems(of: tree).isEmpty)
     }
 }

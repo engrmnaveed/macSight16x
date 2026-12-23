@@ -33,10 +33,16 @@ struct LayerTreeCheck {
         }
         let count = options
         require(count <= LayerLimits.options, "\(count) options")
-        // Fifteen layers of 11 fields and sixteen headers of 6; an HTTP message of 9 fields and 128 lines of 5, which
-        // is more than a DHCP message of 25 fields and 256 values; and 256 options of 10.
+        let messages = tree.everyLayer.filter { $0.kind == .http }
+        require(messages.count <= LayerLimits.messages, "\(messages.count) HTTP messages")
+        let lines = messages.flatMap { $0.everyPart(.http(.header)) }.flatMap(\.parts).count {
+            $0.name == .http(.lineEnd)
+        }
+        require(lines <= LayerLimits.headerLines, "\(lines) lines of headers")
+        // Fifteen layers of 11 fields and sixteen headers of 6; sixteen HTTP messages of 9 fields and 128 lines of 5,
+        // which is more than a DHCP message of 27 fields and 256 values; and 256 options of 10.
         let leaves = tree.everyLeaf.count
-        require(leaves <= 4814, "\(leaves) fields")
+        require(leaves <= 4949, "\(leaves) fields")
     }
 
     private mutating func require(_ condition: Bool, _ problem: @autoclosure () -> String) {
@@ -123,18 +129,12 @@ struct LayerTreeCheck {
     /// The limits on the headers, tags and values of one layer.
     private mutating func checkCounts(_ layer: Layer) {
         if layer.kind == .dhcp {
-            let values = layer.everyPart(.dhcp(.option)).flatMap(\.parts).count { part in
-                switch part.value {
-                case .address: true
-                case .number: part.name != .dhcp(.optionCode) && part.name != .dhcp(.clientIdentifierType)
-                default: false
-                }
-            }
-            require(values <= LayerLimits.optionValues, "\(values) values")
+            problems += DHCPLayerCheck.problems(of: layer, in: tree)
         }
         if layer.kind == .http {
-            problems += HTTPLayerCheck.problems(of: layer)
+            problems += HTTPLayerCheck.problems(of: layer, in: tree)
         }
+        require(layer.carried.count <= 1 || layer.kind == .tcp, "\(layer.kind.rawValue) carries several layers")
         let headers: Set<LayerFieldName> = [
             .ipv6(.hopByHopOptions), .ipv6(.destinationOptions), .ipv6(.routing), .ipv6(.fragment),
             .ipv6(.authentication),

@@ -20,8 +20,8 @@ public struct Layer: Sendable, Hashable {
 
     /// How many more bytes the layer has than are here: 0 for a layer that is whole. They are missing when the capture
     /// kept only the start of the packet, when an ICMP error quotes only the start of one, or when the rest is in later
-    /// fragments. Not known when nothing here says where the layer ends, as for any HTTP message: it may go on in later
-    /// segments.
+    /// fragments. Not known when nothing here says where the layer ends, as for an HTTP message that may go on in later
+    /// segments. Such a message knows it only when all of it is here and says where it ends.
     public let missingBytes: Observed<Int>
 
     /// The layer's own fields, in the order their bytes come. Bytes after what the layer carries are the last field
@@ -30,6 +30,7 @@ public struct Layer: Sendable, Hashable {
     public let fields: [LayerField]
 
     /// The layers this one carries, in the order their bytes come. Empty when it carries nothing or decoding stopped.
+    /// One, except in a TCP segment with several HTTP messages.
     public let carried: [Layer]
 
     /// The first field of this name, among the fields and their parts.
@@ -120,8 +121,11 @@ public enum LayerNotDecodedReason: String, Sendable, Hashable, CaseIterable {
     /// They are an Encapsulating Security Payload (RFC 4303): encrypted, unless its two ends agreed otherwise, which
     /// nothing in the packet says.
     case securityPayload
-    /// They are what an HTTP message has after its headers: its content, which is never decoded.
+    /// They are the content of an HTTP message whose headers give its length. Content is never decoded.
     case messageBody
-    /// They are nested deeper than Sight follows (`LayerLimits`).
+    /// They are what follows the headers of an HTTP message when nothing that is read says where its content ends:
+    /// content, and perhaps more messages after it, which are not read.
+    case messageRest
+    /// They are nested deeper, or come after more HTTP messages, than Sight follows (`LayerLimits`).
     case limit
 }
