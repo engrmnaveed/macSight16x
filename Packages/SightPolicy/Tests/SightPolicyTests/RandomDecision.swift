@@ -69,6 +69,8 @@ struct RandomDecision {
         }
         if random.chance(3) {
             flow.destination = destination(from: flow.destination)
+        } else if random.chance(8) {
+            flow.destination = manyNames(for: flow.destination)
         }
         return Asked(flow: flow, facts: RandomFlow.facts(&random), moment: moment())
     }
@@ -242,6 +244,11 @@ extension RandomInputs {
         }
         for index in 0 ..< draw.random.below(6) {
             policy.grants.append(RandomDecision.grant(0x80000 + index, of: draw.random.pick(roots), &draw.random))
+        }
+        if draw.random.chance(3) {
+            let crowd = draw.crowd()
+            draw.add(to: &policy, for: crowd)
+            sessions += crowd
         }
         policy.scopes = policy.scopes.map { scope in
             guard draw.random.chance(3) else { return scope }
