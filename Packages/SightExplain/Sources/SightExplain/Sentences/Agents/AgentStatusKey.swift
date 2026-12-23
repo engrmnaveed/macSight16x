@@ -47,7 +47,8 @@ enum AgentStatusKey: WordsKey {
     case running
     /// "Bots", the group of bots (B6).
     case bots
-    /// "6 of 9": the rows of a group shown, of all of them (F3).
+    /// "6 of 9": the rows of a group shown, of all of them (F3). Also what a held upload sent, of what it tried to:
+    /// "0 of 1.2 MB" in its row (`AmountCell`), "0 bytes of 1.2 MB" in the inspector (B10).
     case shownOf
     /// "28 of 46 agents and bots": the rows a filter matched, of all of them (F3).
     case matchedOf
@@ -133,7 +134,7 @@ enum AgentStatusKey: WordsKey {
         case .shownOf:
             LocalizedStringResource(
                 "\(first) of \(second)",
-                comment: "A part of a whole: rows shown ('6 of 9'), or what was sent ('0 bytes of 1.2 MB')."
+                comment: "A part of a whole: rows shown ('6 of 9'), or what was sent ('0 of 1.2 MB')."
             )
         case .matchedOf:
             LocalizedStringResource(

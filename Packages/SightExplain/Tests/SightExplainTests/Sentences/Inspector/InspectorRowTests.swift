@@ -132,8 +132,15 @@ struct InspectorRowTests {
         let sentence = Sentence.connection(burst, at: watermark, depth: .inspect, context: context)
         #expect(content.summary == sentence)
         #expect(content.path.verdict == row.verdict)
+        // Both begin with the one count. A held upload of which nothing left is "0 of 1.2 MB" in the row, whose words
+        // the inspector never takes for its count: it says "0 bytes of 1.2 MB", never "0 of 1.2 MB of 1.2 MB".
         let sent = try #require(content.field(.sent).lines.first).text.text
-        #expect(sent == row.sent.text || sent.hasPrefix("\(row.sent.text) of "))
+        let count = AmountCell.sentCount(burst, formatter: context.formatter).text
+        #expect(sent == count || sent == "\(count) of 1.2 MB")
+        if row.sent.text != count {
+            #expect(row.sent.text == "0 of 1.2 MB" && count == "0 bytes")
+            #expect(try content.lines(.sent).joined().contains("1.2 MB"))
+        }
         #expect(try #require(content.field(.received).lines.first).text.text == row.received.text)
         // "0 bytes of 1.2 MB" and "The upload never left this Mac." only beside "Nothing was sent."
         let neverLeft = try content.lines(.sent).contains { $0.hasSuffix("The upload never left this Mac.") }
@@ -146,6 +153,29 @@ struct InspectorRowTests {
         let gaps = try gaps.made()
         let content = try Inspections.content(sample.inspection(of: record), gaps: gaps)
         try Self.expectAgreement(content, with: record, gaps: gaps)
+    }
+
+    /// The two forms of one fact, side by side, for a hold that waits, one that ended in a stop and one let through.
+    @Test(arguments: [
+        ("held", "Not known yet", "Not known yet / It tried to send 1.2 MB."),
+        ("held, over with no answer", "0 bytes", "0 bytes / It tried to send 1.2 MB."),
+        ("kept stopped", "0 of 1.2 MB", "0 bytes of 1.2 MB / The upload never left this Mac."),
+        ("stopped at the timeout", "0 of 1.2 MB", "0 bytes of 1.2 MB / The upload never left this Mac."),
+        ("kept stopped after some went out", "4.0 KB", "4.0 KB / It tried to send 1.2 MB."),
+        ("allowed for the session", "0 bytes", "0 bytes / It tried to send 1.2 MB."),
+    ])
+    func `a held upload is said once in the row and once in the inspector`(
+        name: String,
+        row: String,
+        inspector: String
+    ) throws {
+        let sample = try #require(Self.cases.first { $0.testDescription == name })
+        let record = try sample.record()
+        let bursts = BurstGrouper.group([.connection(record), .watermark(SampleTime.watermark(SampleTime.now))])
+        let burst = try #require(bursts.first)
+        let cells = try #require(try ConnectionRow(burst, session: nil, context: Inspections.context()))
+        #expect(cells.sent.text == row)
+        #expect(try Inspections.content(sample.inspection(of: record)).lines(.sent) == [inspector])
     }
 
     // MARK: In words

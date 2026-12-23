@@ -331,7 +331,7 @@ The system cuts names too, and does not say so: a process's short name holds 15 
 
 An amount is exact, or known only to lie between bounds (`FilterMeasure`). A comparison is answered when every amount within the bounds gives that answer. With at least 1 MB sent, `sent:>500KB` is yes, `sent:<500KB` is no, and `sent:>2MB` is not known.
 
-- **Byte counts** are exact when Sight saw the connection from its start to its end. Otherwise they are the least it carried. While it is open the count is that of the last report, and more may have moved since.
+- **Byte counts** are exact when Sight saw the connection from its start to its end. Otherwise they are the least it carried. While it is open the count is that of the last report, and more may have moved since. What a hold kept back was not sent: the row of a held upload reads "0 of 1.2 MB" ([views.md](views.md) §13.7), `sent:` compares the 0, and `sent:>1MB` does not find it.
 - **A duration** runs from the start to the end, or to the reader's moment (`asOf`) while the connection is open. For a provider that looks at intervals that moment is its latest look (`ConnectionEvent.lookedAt`), never the time now: nobody saw the connection after it. When the start was not seen, it is at least what was seen. When the end was not seen, it is at least until the last sighting, and at most until the connection was found gone, or until the reader's moment while the provider's looks cannot tell whether it is still open.
 - Durations are counted in whole milliseconds, to the nearest. Times that contradict each other, such as an end before the first sighting, make the duration not known.
 - `bytes` is the sum. One too large to hold is at least the largest number there is.
