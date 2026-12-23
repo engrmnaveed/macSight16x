@@ -106,7 +106,7 @@ struct HoldPromptFeedTests {
         let flow = try bench.hold()
         bench.outcome = { try $0.decide($1, .allowOnce($1.prompt.flows)) }
         bench.pass(microseconds: FeedBench.second - 1)
-        try bench.press(.allowOnce)
+        #expect(try await !bench.allowOnceCounts())
         bench.wait(microseconds: 1)
         try bench.press(.allowOnce)
         // The feed goes on drawing the hold until word of it comes.
@@ -220,20 +220,16 @@ struct HoldPromptFeedTests {
         try bench.hold()
         bench.pass()
         bench.feed.factsChanged()
-        try bench.press(.allowOnce)
-        await bench.answered()
-        #expect(bench.answers.count == 1, "the same words make nothing wait")
+        #expect(try await bench.allowOnceCounts(), "the same words make nothing wait")
 
         bench.pass()
         bench.hasSinceExited = true
         bench.feed.factsChanged()
         #expect(bench.prompt?.choices.first?.consequence.spoken
             == "Nothing leaves. What its session left running keeps working.")
-        try bench.press(.allowOnce)
+        #expect(try await !bench.allowOnceCounts())
         bench.pass()
-        #expect(bench.answers.count == 1)
-        try bench.press(.allowOnce)
-        await bench.answered(2)
+        #expect(try await bench.allowOnceCounts())
     }
 
     /// Nothing is drawn of a hold with no words, so nobody can answer it, and a window with nothing in it never comes.
