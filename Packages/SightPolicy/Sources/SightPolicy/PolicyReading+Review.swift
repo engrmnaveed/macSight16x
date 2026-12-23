@@ -59,7 +59,7 @@ extension PolicyReading {
             return own.isOtherScopes ? .overruled(.otherScope) : Self.obstacle(own.source)
         }
         // An agent held to a scope does not widen its reach by starting another agent (`docs/decisions.md` #50 e). Of
-        // several that refuse, the strictest is named, the nearest of equals.
+        // several that refuse, the strictest is named, the outermost of equals.
         var barrier: (root: SessionRoot, verdict: Verdict)?
         for member in flow.around {
             let verdict = own.isSessionsOwn
