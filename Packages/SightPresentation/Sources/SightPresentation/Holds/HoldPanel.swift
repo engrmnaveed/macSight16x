@@ -25,11 +25,15 @@ public struct HoldPanel: Sendable, Equatable {
     /// How long a notice stands in place of a hold that has ended: four seconds.
     public static let noticeLasts: Int64 = 4 * PolicyTime.microsecondsPerSecond
 
+    /// How long the notice of a change that could not be taken back stands by itself: ten seconds, for its three
+    /// sentences.
+    public static let undoNoticeLasts: Int64 = 10 * PolicyTime.microsecondsPerSecond
+
     /// What the panel holds.
     public enum Content: Sendable, Equatable {
         /// The prompt of a hold that waits.
         case hold(HoldPrompt)
-        /// What became of a hold that ended before the person's answer reached it.
+        /// What became of a hold that ended before the person's answer reached it, or of a change that answer made.
         case notice(HoldNotice)
     }
 
@@ -70,6 +74,10 @@ public struct HoldPanel: Sendable, Equatable {
     /// Whether an answer was given to carry out and nothing has come of it yet.
     private var isAnswerOut = false
 
+    /// What there is to say of a change that did not count and could not be taken back: an entry or a permission that
+    /// may still apply. It is kept until it has stood by itself for its time, or the change is undone.
+    private var owed: HoldNotice?
+
     /// Makes a panel that is closed.
     public init() {}
 
@@ -87,9 +95,11 @@ public struct HoldPanel: Sendable, Equatable {
         drawn?.isAddingToScope ?? false
     }
 
-    /// The line on a hold whose last answer could not be carried out, or `nil`. The hold still waits.
+    /// The line on a hold, which still waits, about the last answer: that it could not be carried out, or, whichever
+    /// hold it was for, that what it changed may still apply. `nil` when there is nothing to say.
     public var refusal: HoldNotice? {
-        guard let drawn, drawn.wasRefused else { return nil }
+        guard let drawn else { return nil }
+        guard owed == nil, drawn.wasRefused else { return owed }
         return drawn.prompt.choices.contains(.allowOnce) ? .changeRefused : .changeRefusedNothingWaits
     }
 
@@ -139,7 +149,10 @@ public extension HoldPanel {
 
     /// Takes in the time alone: a notice that has stood long enough goes.
     mutating func advance(to now: Int64) -> Change? {
-        guard case let .notice(_, until) = state, now >= until else { return nil }
+        guard case let .notice(notice, until) = state, now >= until else { return nil }
+        if notice == owed {
+            owed = nil
+        }
         state = .closed
         return .close
     }
@@ -151,41 +164,70 @@ public extension HoldPanel {
         state = .hold(drawn)
     }
 
-    /// Nothing waits any more. The panel closes, or says for a moment that an answer came too late.
+    /// Nothing waits any more. The panel closes, or says for a moment that an answer came too late, or that what it
+    /// changed may still apply. For that last one it comes even where it had closed.
     ///
-    /// It says that only once the reply is in. At the deadline the app's own look at its queue can end a hold whose
-    /// answer was taken just before, with the word of it still on the way. Until then the hold stands as it was drawn.
+    /// It says that an answer came too late only once the reply is in. At the deadline the app's own look at its queue
+    /// can end a hold whose answer was taken just before, with the word of it still on the way. Until then the hold
+    /// stands as it was drawn.
     private mutating func leave(_ ends: [HoldEnd], at now: Int64) -> Change? {
         switch state {
         case .closed:
-            return nil
-        case .notice:
-            return advance(to: now)
+            guard let owed else { return nil }
+            stand(owed, for: Self.undoNoticeLasts, at: now)
+            return .show
+        case let .notice(notice, _):
+            guard let owed, owed != notice else { return advance(to: now) }
+            stand(owed, for: Self.undoNoticeLasts, at: now)
+            return .redraw
         case var .hold(drawn):
             if let answered = drawn.answered, let end = ends.first(where: { $0.hold == drawn.prompt.hold }) {
                 drawn.late = Self.notice(end.ending, answered)
             }
-            guard let notice = drawn.late else {
-                state = .closed
-                return .close
-            }
-            if isAnswerOut {
+            if drawn.late != nil, isAnswerOut {
                 state = .hold(drawn)
                 return nil
             }
-            let until = now.addingReportingOverflow(Self.noticeLasts)
-            state = .notice(notice, until: until.overflow ? .max : until.partialValue)
+            guard let notice = owed ?? drawn.late else {
+                state = .closed
+                return .close
+            }
+            stand(notice, for: owed == nil ? Self.noticeLasts : Self.undoNoticeLasts, at: now)
             return .redraw
         }
     }
 
+    private mutating func stand(_ notice: HoldNotice, for time: Int64, at now: Int64) {
+        let until = now.addingReportingOverflow(time)
+        state = .notice(notice, until: until.overflow ? .max : until.partialValue)
+    }
+
     /// What to say of a hold that nobody's answer ended, though the person gave one, or `nil` where it came to what
-    /// they asked for.
+    /// they asked for. That nothing was added or allowed is true once the change was taken back; where it could not
+    /// be, `owed` is said instead.
     private static func notice(_ ending: HoldEnding, _ answered: HoldChoice) -> HoldNotice? {
         switch ending {
         case .keptStopped, .allowedOnce, .allowedForSession, .addedToScope, .stoppedByPause: nil
-        case .timedOut(.stop), .noApp(.stop), .noRoom(.stop): answered == .keepStopped ? nil : .alreadyStopped
-        case .timedOut(.pass), .noApp(.pass), .noRoom(.pass): answered == .allowOnce ? nil : .alreadyWentThrough
+        case .timedOut(.stop), .noApp(.stop), .noRoom(.stop): stopped(answered)
+        case .timedOut(.pass), .noApp(.pass), .noRoom(.pass): wentThrough(answered)
+        }
+    }
+
+    private static func stopped(_ answered: HoldChoice) -> HoldNotice? {
+        switch answered {
+        case .keepStopped: nil
+        case .allowOnce: .alreadyStopped
+        case .allowForSession: .alreadyStoppedNotForSession
+        case .addToScope: .alreadyStoppedNotAdded
+        }
+    }
+
+    private static func wentThrough(_ answered: HoldChoice) -> HoldNotice? {
+        switch answered {
+        case .keepStopped: .alreadyWentThrough
+        case .allowOnce: nil
+        case .allowForSession: .alreadyWentThroughNotForSession
+        case .addToScope: .alreadyWentThroughNotAdded
         }
     }
 
@@ -244,23 +286,40 @@ public extension HoldPanel {
     ///
     /// - Parameters:
     ///   - answer: The answer, as `press` gave it.
-    ///   - outcome: What came of it.
+    ///   - result: What came of it.
     ///   - queue: The queue, which has taken the reply in already.
     ///   - now: The moment.
     mutating func answered(
         _ answer: PromptAnswer,
-        _ outcome: HoldAnswering.Outcome,
+        _ result: HoldAnswering.Result,
         _ queue: HoldQueue,
         at now: Int64
     ) -> Change? {
+        let outcome = result.outcome
+        let line = refusal
         isAnswerOut = false
+        if result.mustSendAgain {
+            owed = answer.choice == .addToScope ? .scopeNotUndone : .sessionNotUndone
+        } else if outcome.sentPolicy(for: answer.choice) {
+            owed = nil
+        }
         let change = follow(queue, ends: outcome.ends, at: now)
-        guard var drawn, drawn.prompt.hold == answer.prompt.hold, outcome.mayAnswerAgain else { return change }
+        guard var drawn, drawn.prompt.hold == answer.prompt.hold, outcome.mayAnswerAgain else {
+            return change ?? (refusal == line ? nil : .redraw)
+        }
         drawn.answered = nil
         drawn.wasRefused = outcome.isChangeRefused
         drawn.settled = now
         state = .hold(drawn)
         return .redraw
+    }
+
+    /// Takes in that a change which could not be taken back has been since, everywhere. The line about it goes from a
+    /// hold. A notice that stands already stands its time.
+    mutating func undone() -> Change? {
+        let line = refusal
+        owed = nil
+        return refusal == line ? nil : .redraw
     }
 
     /// The hold a control was drawn for, if it is still the one on screen and has stood long enough.
@@ -290,6 +349,15 @@ private extension HoldAnswering.Outcome {
         switch self {
         case .refused: true
         case let .replied(reply): reply.result == .choiceNotOffered || reply.result == .grantDoesNotFit
+        }
+    }
+
+    /// Whether an answer led to a whole policy being stored and sent, whatever became of its own change. An answer that
+    /// lasts did where a reply came, since it changes the policy before the hold is answered.
+    func sentPolicy(for choice: HoldChoice) -> Bool {
+        switch (self, choice) {
+        case (.refused, _), (_, .keepStopped), (_, .allowOnce): false
+        case (.replied, .allowForSession), (.replied, .addToScope): true
         }
     }
 

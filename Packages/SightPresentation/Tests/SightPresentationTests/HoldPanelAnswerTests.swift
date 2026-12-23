@@ -85,11 +85,11 @@ struct HoldPanelAnswerTests {
     static let late: [Late] = [
         Late(choice: .keepStopped, isApp: false, notice: nil),
         Late(choice: .allowOnce, isApp: false, notice: .alreadyStopped),
-        Late(choice: .allowForSession, isApp: false, notice: .alreadyStopped),
-        Late(choice: .addToScope, isApp: false, notice: .alreadyStopped),
+        Late(choice: .allowForSession, isApp: false, notice: .alreadyStoppedNotForSession),
+        Late(choice: .addToScope, isApp: false, notice: .alreadyStoppedNotAdded),
         Late(choice: .keepStopped, isApp: true, notice: .alreadyWentThrough),
         Late(choice: .allowOnce, isApp: true, notice: nil),
-        Late(choice: .addToScope, isApp: true, notice: .alreadyWentThrough),
+        Late(choice: .addToScope, isApp: true, notice: .alreadyWentThroughNotAdded),
     ]
 
     /// Whichever comes first: the end of the hold, or the reply that carries it.
@@ -170,7 +170,24 @@ struct HoldPanelAnswerTests {
         bench.wait(seconds: 30)
         #expect(bench.endDue() == nil)
         #expect(bench.tell(answer, .refused) == .redraw)
-        #expect(bench.panel.content == .notice(.alreadyStopped))
+        #expect(bench.panel.content == .notice(.alreadyStoppedNotForSession))
+    }
+
+    /// The person may have set an agent's connections to go through when nobody answers.
+    @Test func `an Allow for this session that came after the connection went through says nothing new is allowed`()
+        throws
+    {
+        let usual = PolicySettings.standard
+        var bench = try PanelBench(settings: PolicySettings(
+            noteFrom: usual.noteFrom, holdFrom: usual.holdFrom, holdTimeoutSeconds: usual.holdTimeoutSeconds,
+            holdCapSeconds: usual.holdCapSeconds, agentTimeout: .pass, appTimeout: usual.appTimeout
+        ))
+        try bench.hold()
+        bench.wait()
+        let answer = try Self.answer(.allowForSession, &bench)
+        bench.wait(seconds: 30)
+        #expect(try bench.tell(answer, .replied(bench.resolve(answer))) == .redraw)
+        #expect(bench.panel.content == .notice(.alreadyWentThroughNotForSession))
     }
 
     /// Its countdown runs, so it is not kept waiting behind a line about another.

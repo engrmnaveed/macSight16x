@@ -250,11 +250,26 @@ struct HoldTextTests {
     @Test func `each notice has words of its own`() {
         #expect(HoldNotice.allCases.map(\.sentence.text) == [
             "It had already stopped by itself. Nothing was allowed.",
+            "It had already stopped by itself. Nothing was added.",
+            "It had already stopped by itself. Nothing new is allowed for this session.",
             "It had already gone through by itself.",
+            "It had already gone through by itself. Nothing was added.",
+            "It had already gone through by itself. Nothing new is allowed for this session.",
+            "Your last answer didn't count, but what it added to the scope may still apply. "
+                + "Sight keeps trying to undo it. Scopes shows what applies now.",
+            "Your last answer didn't count, but what it allowed for the session may still apply. "
+                + "Sight keeps trying to undo it. Scopes shows what applies now.",
             "Sight couldn't make that change, so it's still held. You can allow it once or keep it stopped.",
             "Sight couldn't make that change, so it's still held. You can keep it stopped.",
         ])
         #expect(HoldText.detailsLabel(open: true).text == "Hide details")
+    }
+
+    /// While an answer that lasts is on its way, its change is in force for a moment, and another connection can pass
+    /// by it. So "Nothing was allowed." is said of an Allow once alone, which changes no policy.
+    @Test func `nothing is said to have been allowed by no answer but an Allow once`() {
+        let saying = HoldNotice.allCases.filter { $0.sentence.text.contains("Nothing was allowed") }
+        #expect(saying == [.alreadyStopped])
     }
 
     @Test func `printing gives placeholders and no name`() throws {

@@ -185,8 +185,19 @@ struct PanelBench {
         )
     }
 
-    mutating func tell(_ answer: PromptAnswer, _ outcome: HoldAnswering.Outcome) -> HoldPanel.Change? {
-        panel.answered(answer, outcome, queue, at: now.steady)
+    /// Tells the panel what came of an answer, with every change that was not to stand taken back unless said
+    /// otherwise.
+    mutating func tell(
+        _ answer: PromptAnswer,
+        _ outcome: HoldAnswering.Outcome,
+        mustSendAgain: Bool = false
+    ) -> HoldPanel.Change? {
+        guard let policy = Held.admitted else {
+            Issue.record("the sample policy was refused")
+            return nil
+        }
+        let result = HoldAnswering.Result(outcome: outcome, policy: policy, mustSendAgain: mustSendAgain)
+        return panel.answered(answer, result, queue, at: now.steady)
     }
 }
 
