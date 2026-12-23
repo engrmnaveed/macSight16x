@@ -66,12 +66,11 @@ struct SessionEnginePropertyTests {
         // Each hard case is reached by a share of the streams (the counts are printed for the record).
         let cases = [
             "pid reused", "parent exits before its children", "names an exited parent", "names a parent past its time",
-            "child runs its parent's program",
-            "an agent runs another in its place", "changed folder", "registry changed",
-            "registry changed inside a moment", "a gap", "the owner settled while the stream was quiet",
+            "child runs its parent's program", "an agent runs another in its place", "changed folder",
+            "registry changed", "registry changed inside a moment", "a gap",
+            "the owner settled while the stream was quiet",
             "a resync", "a resync voided by falling behind again", "a resync left out an exit",
-            "a change waited for the next moment", "a change waited after a gap",
-            "33-deep chain",
+            "a change waited for the next moment", "a change waited after a gap", "33-deep chain",
             "a session ended", "a member outlived its session", "a session dropped", "memory dropped a process",
             "an answer in doubt", "a chain possibly incomplete", "an agent process in a session of its own",
             "an agent process in a session inside one the engine never kept",
@@ -79,7 +78,9 @@ struct SessionEnginePropertyTests {
             "after a change, an answer of no session not in doubt", "a session kept at a change",
             "after a change, a walk met the change's very microsecond", "a start shares the latest start's microsecond",
             "a start reads earlier than the latest", "a change put a kept answer's chain in doubt",
-            "a change put a kept answer of no session in doubt",
+            "a change put a kept answer of no session in doubt", "a kept answer of no session left its doubt",
+            "a kept answer of no session stayed in doubt", "after a change, no session known below one read before it",
+            "after a change, a process above left an agent of the file in use",
         ] + SessionStreamHistory.secondOpeningCases
         let enough = min(5, Self.histories.count / 20)
         for name in cases {
@@ -101,7 +102,7 @@ struct SessionEnginePropertyTests {
             let shuffled = Self.final(history.permuted(seed: history.seed &+ 7), history)
             if history.seed % 10 == 0, once.sessions != Self.final(history.events, history).sessions {
                 differences.append("seed \(history.seed): two runs differ")
-            } else if once.sessions != shuffled.sessions || once.tracked.keys != shuffled.tracked.keys {
+            } else if once.sessions != shuffled.sessions || once.doubts != shuffled.doubts {
                 differences.append("seed \(history.seed): its moments shuffled give other sessions")
             } else if once.eventsAfterSettle + shuffled.eventsAfterSettle > 0 {
                 differences.append("seed \(history.seed): events came at a moment already settled")

@@ -35,9 +35,9 @@ public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
     }
 
     /// Who is behind a process, as `resolve` says, and whether an answer of no session may have lost one: the memory
-    /// may have dropped a session the process was in, or a registry file used before may have missed one above it,
-    /// and the walks the answer rests on do not show otherwise. Never set for an answer that names a session, whose
-    /// chain says it instead. The answer has no place for this, so it travels beside it.
+    /// may have dropped a session the process was in, or a registry file used before may have missed one, and the walks
+    /// the answer rests on do not show otherwise (`mayHaveMissedSession(on:in:memory:)`). Never set for an answer that
+    /// names a session, whose chain says it instead. The answer has no place for this, so it travels beside it.
     package func resolveNotingLoss(
         _ key: ProcessKey,
         in table: some ProcessTable,
@@ -45,11 +45,12 @@ public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
     ) -> (answer: Attribution, mayHaveLostSession: Bool) {
         guard let record = table.record(key) else {
             let answer = Self.notInTable(key, memory: &memory)
-            return (answer, answer.session == nil && memory.mayHaveLostSessions(above: nil))
+            // Nothing shows what the process was, nor what lay above it.
+            return (answer, answer.session == nil && (memory.evictions > 0 || memory.registryChanges > 0))
         }
         let responsibility = Responsibility(of: record)
 
-        let walk = walk(from: record, linkLimit: Self.depthLimit, in: table, memory: &memory)
+        let walk = walk(from: record, linkLimit: Self.depthLimit, in: table, memory: memory)
         memory.noteRead(walk)
         if let found = settle(walk, memory: &memory) {
             let answer = Attribution(
@@ -63,14 +64,14 @@ public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
             return (answer, false)
         }
 
-        var reach = walk.reach
         let responsible = responsibleProcess(of: record, after: walk, in: table)
+        var mayHaveMissed = memory.evictions > 0
         if let responsible {
-            let hop = self.walk(from: responsible.record, linkLimit: responsible.linkLimit, in: table, memory: &memory)
+            let hop = self.walk(from: responsible.record, linkLimit: responsible.linkLimit, in: table, memory: memory)
             memory.noteRead(hop)
-            // The answer rests on both walks: this process found no session above it, and the hop found one.
-            reach = Walk.reach(walk.reach, hop.reach)
             if var found = settle(hop, memory: &memory) {
+                // The answer rests on both walks: this process found no session above it, and the hop found one.
+                let reach = Walk.reach(walk.reach, hop.reach)
                 // Not remembered for this process: what the system holds responsible is not a parent link.
                 let link = found.link == .remembered
                     ? AttributionLink.remembered
@@ -90,10 +91,13 @@ public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
                 )
                 return (answer, false)
             }
+            mayHaveMissed = mayHaveMissed || mayHaveMissedSession(on: hop, in: table, memory: memory)
+        } else {
+            mayHaveMissed = mayHaveMissed || Self.couldNotAskResponsible(of: record, memory: memory)
         }
 
         let answer = fallback(for: record, walk: walk, responsible: responsible, in: table)
-        return (answer, memory.mayHaveLostSessions(above: reach))
+        return (answer, mayHaveMissed || mayHaveMissedSession(on: walk, in: table, memory: memory))
     }
 }
 
@@ -165,12 +169,13 @@ struct ResponsibleProcess {
 
 extension LineageResolver {
     /// Follows parent links up from a process until a rule ends the walk, and never past what the walk's
-    /// storage holds.
+    /// storage holds. It writes nothing to the memory: an answer that rests on it notes that it was read
+    /// (`AttributionMemory.noteRead(_:)`).
     func walk(
         from record: ObservedProcess,
         linkLimit: Int,
         in table: some ProcessTable,
-        memory: inout AttributionMemory
+        memory: AttributionMemory
     ) -> Walk {
         let linkLimit = min(linkLimit, Walk.linkLimit)
         var walk = Walk(first: record.key)
@@ -203,7 +208,7 @@ extension LineageResolver {
                 current = next
                 continue
             }
-            if let kept = memory.recall(parent) {
+            if let kept = memory.session(of: parent) {
                 walk.seed = (parent, kept)
                 walk.end = .remembered
             } else {

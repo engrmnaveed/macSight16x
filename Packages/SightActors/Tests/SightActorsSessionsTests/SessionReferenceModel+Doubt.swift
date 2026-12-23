@@ -16,9 +16,8 @@ import SightCore
 ///   and never makes a chain complete;
 /// - an answer whose lineage ever held a process that started no later than that time never reads complete;
 /// - an answer whose walk reached launchd and met only later starts reads exactly as it would without any change;
-/// - an answer of no session is in doubt when the second memory may have lost a session, or, after a change, when its
-///   walk did not reach launchd or a remembered process, met a start no later than that time, or its lineage ever held
-///   one.
+/// - an answer of no session is in doubt when the second memory dropped a process, or, after a change, when a session
+///   may have been missed by what every process above it was ever seen to run (`mayHide(_:)`).
 struct ChangeDoubt {
     /// A memory never told of a change, resolved in step with the reference's own.
     var shadow: AttributionMemory
@@ -28,10 +27,21 @@ struct ChangeDoubt {
     var changedAfter: Int64?
     /// For each process resolved, the earliest start the model ever saw in its lineage.
     var floors: [ProcessKey: Int64] = [:]
+    /// Every record the table held of each process it holds, but for those that say what the one before them said.
+    var seen: [ProcessKey: [ObservedProcess]] = [:]
+    /// The answers of no session kept over a change that are asked about when the moment under way ends.
+    var waiting: Set<ProcessKey> = []
     /// The first answer that broke the rule, if any.
     var problem: String?
     /// The cases met, for the property test's counts.
     var met: Set<String> = []
+
+    /// Forgets a process the table let go of.
+    mutating func forget(_ key: ProcessKey) {
+        shadow.forget(key)
+        floors[key] = nil
+        waiting.remove(key)
+    }
 }
 
 /// One process resolved in both memories: with the reference's own, without any change, and what the model's own walk
@@ -54,6 +64,8 @@ struct Lineage {
     var earliest: Int64
     /// The latest start among the processes the walk read.
     var latest: Int64
+    /// The processes the walk read, nearest first.
+    var keys: [ProcessKey] = []
     var end = End.elsewhere
 }
 
@@ -67,6 +79,7 @@ extension SessionReferenceModel {
         var rememberedOnTheWay = false
         for links in 0 ... LineageResolver<AgentMatcher>.depthLimit {
             guard let record = table.process(current), record.key == current else { break }
+            line.keys.append(current)
             line.earliest = min(line.earliest, current.startMicroseconds)
             line.latest = max(line.latest, current.startMicroseconds)
             rememberedOnTheWay = rememberedOnTheWay || memory.session(of: current) != nil
@@ -110,7 +123,7 @@ extension SessionReferenceModel {
 
     /// Notes a change of file: the time it is compared with, from the model's own walks, which the memory must give
     /// too. Only running processes are resolved again, so every answer kept for another, which a file used before gave,
-    /// is in doubt from now on.
+    /// is in doubt from now on: one in a session for good, and one of no session until it is asked about.
     mutating func noteChange() {
         doubt.changedAfter = max(doubt.changedAfter ?? .min, doubt.latestRead)
         if memory.latestStartBeforeChange != doubt.changedAfter {
@@ -120,6 +133,7 @@ extension SessionReferenceModel {
             guard var chain = answer.enclosing else {
                 if doubts[key] != true {
                     doubt.met.insert("a change put a kept answer of no session in doubt")
+                    doubt.waiting.insert(key)
                 }
                 doubts[key] = true
                 continue
@@ -154,7 +168,9 @@ extension SessionReferenceModel {
     /// of no session is in doubt.
     mutating func check(_ resolved: Resolved, key: ProcessKey) -> Bool {
         let (answer, plain, shown) = (resolved.answer, resolved.plain, resolved.shown)
-        let lost = doubt.shadow.mayHaveLostSessions
+        doubt.waiting.remove(key)
+        // A chain let go for a root holds no process, so it costs no answer its session: only a drop can.
+        let lost = doubt.shadow.evictions > 0
         guard let changedAfter = doubt.changedAfter else {
             if answer != plain {
                 fail("an answer differs from the one without a change, before any change")
@@ -174,9 +190,12 @@ extension SessionReferenceModel {
             fail("a change altered an answer beyond whether its chain is complete")
         }
         guard let chain = answer.enclosing else {
-            let inDoubt = lost || !shownLater || readBefore
+            let inDoubt = lost || mayHide(shown)
             if !inDoubt {
                 doubt.met.insert("after a change, an answer of no session not in doubt")
+                if readBefore {
+                    doubt.met.insert("after a change, no session known below one read before it")
+                }
             }
             return answer.session == nil && inDoubt
         }

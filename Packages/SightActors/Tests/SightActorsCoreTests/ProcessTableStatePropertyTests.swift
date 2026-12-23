@@ -48,11 +48,12 @@ struct ProcessTableStatePropertyTests {
                     mismatches.append("seed \(history.seed), event \(index): released \(released.count)")
                 }
                 if table.processes != plain.kept || table.latest != plain.latest
-                    || table.exitsDroppedAtLimit != plain.dropped
+                    || table.exitsDroppedAtLimit != plain.dropped || !plain.agreesOnPasts(with: table)
                 {
                     mismatches.append("seed \(history.seed), event \(index): the tables differ")
                     break
                 }
+                seen.formUnion(Self.programsLeft(in: table))
                 if Self.letGoOfParentWithChild(released, records: before) {
                     seen.insert("let go of a parent with its child")
                 }
@@ -69,6 +70,7 @@ struct ProcessTableStatePropertyTests {
         let cases = [
             "pid reused", "parent exits before its children", "names an exited parent", "voided resync",
             "left out of a resync", "let go of a parent with its child", "over the limit", "parents held outside",
+            "a program left", "a program left before an exit",
         ]
         for name in cases {
             #expect(reached[name, default: 0] >= 10, "\(name): \(reached[name, default: 0]) of 300")
@@ -102,7 +104,7 @@ struct ProcessTableStatePropertyTests {
         #expect(differences.isEmpty, "\(differences.prefix(5))")
         let cases = [
             "a child names a parent past its time", "over the limit", "a child is handed to launchd",
-            "a child stops naming a parent past its time",
+            "a child stops naming a parent past its time", "a process runs another program",
         ]
         for name in cases {
             #expect(reached[name, default: 0] >= 30, "\(name): \(reached[name, default: 0]) of 300")
@@ -115,6 +117,13 @@ struct ProcessTableStatePropertyTests {
         Set(records.compactMap { record in
             guard case let .known(parent) = record.parent, parent != record.key else { return nil }
             return parent
+        })
+    }
+
+    /// The cases of a program left that a table shows.
+    static func programsLeft(in table: ProcessTableState) -> Set<String> {
+        Set(table.processes.filter { table.past(of: $0.key) != .nothingLeft }.map {
+            $0.exit == nil ? "a program left" : "a program left before an exit"
         })
     }
 
@@ -213,6 +222,35 @@ private struct MomentStream {
                 moment.append(.appeared(process))
             }
             moments.append(moment)
+        }
+        runPrograms(seed: seed)
+    }
+
+    /// Gives every record a program: the one its process ran at its record before, or, half of the time, another. Drawn
+    /// apart from the rest, so that the stream stays as it was drawn.
+    private mutating func runPrograms(seed: UInt64) {
+        var random = SeededGenerator(state: seed ^ 0x9E37_79B9_7F4A_7C15)
+        var runs: [ProcessKey: Int] = [:]
+        for moment in moments.indices {
+            moments[moment] = moments[moment].map { event in
+                func running(_ process: ObservedProcess) -> ObservedProcess {
+                    let before = runs[process.key]
+                    let now = before == nil || random.chance(50) ? random.below(3) : before ?? 0
+                    if let before, before != now {
+                        cases.insert("a process runs another program")
+                    }
+                    runs[process.key] = now
+                    var process = process
+                    process.executablePath = .known(ObservedString("/opt/example/bin/tool-\(now)"))
+                    return process
+                }
+                return switch event {
+                case let .appeared(process): .appeared(running(process))
+                case let .changed(process): .changed(running(process))
+                case let .exited(process): .exited(running(process))
+                case .gap, .resynchronized: event
+                }
+            }
         }
     }
 

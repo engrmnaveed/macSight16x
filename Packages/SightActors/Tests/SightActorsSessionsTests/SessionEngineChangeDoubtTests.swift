@@ -71,7 +71,7 @@ struct SessionEngineChangeDoubtTests {
         #expect(run.engine.session(agent)?.chain.isComplete == complete)
     }
 
-    @Test func `after a change, an answer of no session is in doubt unless its walk shows everything above is later`() {
+    @Test func `after a change, an answer of no session is in doubt if its walk stopped, and not for an older shell`() {
         var run = ChangedFile()
         let fresh = run.world.start(800, .curl)
         let underOld = run.world.start(801, .curl, parent: run.shell)
@@ -80,7 +80,7 @@ struct SessionEngineChangeDoubtTests {
 
         let doubts = [fresh, underOld, unknownParent].map { run.engine.answer(for: $0)?.mayHaveLostSession }
         #expect([fresh, underOld, unknownParent].allSatisfy { run.engine.answer(for: $0)?.attribution.session == nil })
-        #expect(doubts == [false, true, true])
+        #expect(doubts == [false, false, true])
     }
 
     @Test func `after two changes, a session started between them is in doubt, and one started after both is not`() {
@@ -216,18 +216,20 @@ struct SessionEngineChangeAfterExitTests {
             run.run()
         }
 
-        /// Both answers are kept, and both say that a session may have been missed.
-        func expectDoubt(sourceLocation: SourceLocation = #_sourceLocation) throws {
+        /// Both answers are kept, and both say that a session may have been missed: the one in a session for good, the
+        /// one in none until it `isAsked` about, since the new file finds nothing the file before it missed.
+        func expectDoubt(isAsked: Bool, sourceLocation: SourceLocation = #_sourceLocation) throws {
             let session = try #require(run.engine.answer(for: inSession), sourceLocation: sourceLocation)
             #expect(session.attribution.session == engineRoot(run.agent), sourceLocation: sourceLocation)
             #expect(session.attribution.enclosing?.isComplete == false, sourceLocation: sourceLocation)
             let none = try #require(run.engine.answer(for: inNone), sourceLocation: sourceLocation)
-            #expect(none.attribution.session == nil && none.mayHaveLostSession, sourceLocation: sourceLocation)
+            #expect(none.attribution.session == nil, sourceLocation: sourceLocation)
+            #expect(none.mayHaveLostSession == !isAsked, sourceLocation: sourceLocation)
         }
     }
 
     @Test(arguments: [true, false])
-    func `an answer kept for a process that exited says from a change on that it may have missed a session`(
+    func `an answer kept for a process that exited says at a change that it may have missed a session, until asked`(
         fileChanged: Bool
     ) throws {
         var exited = Exited()
@@ -236,15 +238,16 @@ struct SessionEngineChangeAfterExitTests {
         #expect(exited.run.engine.answer(for: exited.inNone)?.mayHaveLostSession == false)
         exited.run.engine.replaceRecognizer(EngineRegistry.matcher(sequence: fileChanged ? 2 : 1))
 
-        // At once, with nothing settled: no news of the process will come.
-        for _ in 0 ..< 2 {
+        // At once, with nothing settled: no news of the process will come. The one in no session is asked about when
+        // the moment is settled, and the new file finds nothing above it that the file before it missed.
+        for isAsked in [false, true, true] {
             let after = try #require(exited.run.engine.answer(for: exited.inSession))
             #expect(after.attribution.enclosing?.isComplete == !fileChanged)
             #expect(after.attribution.enclosing?.sessions == [])
             #expect(after.attribution.session == engineRoot(exited.run.agent))
             #expect(after.attribution.link == before.link)
             #expect(!after.mayHaveLostSession)
-            #expect(exited.run.engine.answer(for: exited.inNone)?.mayHaveLostSession == fileChanged)
+            #expect(exited.run.engine.answer(for: exited.inNone)?.mayHaveLostSession == (fileChanged && !isAsked))
             #expect(exited.run.engine.answer(for: exited.inNone)?.attribution.enclosing == nil)
             exited.run.engine.settle()
         }
@@ -282,7 +285,8 @@ struct SessionEngineChangeAfterExitTests {
         try exited.run.engine.apply(.appeared(#require(exited.run.world.records[exited.run.shell])))
         #expect(exited.run.engine.isInRun)
         exited.run.engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
-        try exited.expectDoubt()
+        exited.run.engine.settle()
+        try exited.expectDoubt(isAsked: false)
 
         try exited.run.engine.apply(.appeared(#require(exited.run.world.records[exited.run.agent])))
         exited.run.engine.apply(.resynchronized)
@@ -292,7 +296,7 @@ struct SessionEngineChangeAfterExitTests {
         try exited.run.engine.apply(#require(exited.run.world.events.last))
         exited.run.engine.settle()
         #expect(!exited.run.engine.isInRun)
-        try exited.expectDoubt()
+        try exited.expectDoubt(isAsked: true)
     }
 
     @Test func `the seam gives the kept answer with the change's doubt`() {
@@ -310,6 +314,14 @@ struct SessionEngineChangeAfterExitTests {
         }
         #expect(answer.attribution.session == nil)
         #expect(answer.mayHaveLostSession)
+
+        driver.run()
+        guard case let .answered(asked) = driver.seam.attribution(of: tool) else {
+            Issue.record("A process that exited has no answer once a change of file is settled.")
+            return
+        }
+        #expect(asked.attribution == answer.attribution)
+        #expect(!asked.mayHaveLostSession)
     }
 }
 

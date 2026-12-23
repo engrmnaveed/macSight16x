@@ -74,6 +74,9 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     /// Whether the news held is only what a change of registry file restated after the moment under way was settled: it
     /// waits for the next moment, to be resolved with that moment's news.
     var restatesAwaitNextMoment = false
+    /// Whether the doubt of some answer kept over a change of registry file waits to be asked about when the moment
+    /// under way is resolved.
+    var keptAnswersWait = false
 
     /// Makes an engine for a stream from its first event, the start of its opening.
     ///
@@ -196,24 +199,9 @@ extension SessionEngine {
         var member: SessionRoot?
         var runsTheAgent: Bool
         var mayHaveLostSession: Bool
-
-        /// Says from now on that the answer may have missed a session: its chain may be incomplete, or, when it names
-        /// no session, there may have been one.
-        mutating func takeDoubt() {
-            guard var chain = answer.enclosing else {
-                mayHaveLostSession = true
-                return
-            }
-            chain.isComplete = false
-            answer = Attribution(
-                process: answer.process,
-                actor: answer.actor,
-                enclosing: chain,
-                link: answer.link,
-                walkEnd: answer.walkEnd,
-                responsibility: answer.responsibility
-            )
-        }
+        /// Whether an answer of no session is in doubt only until the engine has asked whether the change of registry
+        /// file that brought the doubt can have shown a session missed (`askKeptAnswers()`).
+        var doubtWaits = false
     }
 
     /// The running members of a session, its root left out.

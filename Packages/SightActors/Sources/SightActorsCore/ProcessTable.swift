@@ -15,12 +15,23 @@ public protocol ProcessTable {
     /// its parent, and the walk stops with `WalkEnd.parentNotOlder`. The answer is then incomplete, never a
     /// wrong session. A table that can order processes without the wall clock supplies its own comparison.
     func started(_ earlier: ProcessKey, before later: ProcessKey) -> Bool
+
+    /// What the table saw of this process that its record no longer says: the programs it left.
+    ///
+    /// The default is that nothing is kept. After a change of registry file, an answer of no session below a process
+    /// that may have been read under the file used before then stays in doubt.
+    func past(of key: ProcessKey) -> ProcessPast
 }
 
 public extension ProcessTable {
     /// Compares the start times in the keys, which come from the wall clock.
     func started(_ earlier: ProcessKey, before later: ProcessKey) -> Bool {
         earlier.startMicroseconds < later.startMicroseconds
+    }
+
+    /// Nothing is kept.
+    func past(of _: ProcessKey) -> ProcessPast {
+        .notKept
     }
 
     /// Whether the table holds the process and the provider has not seen it exit.
