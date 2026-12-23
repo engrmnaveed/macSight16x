@@ -159,6 +159,7 @@ struct HoldTextTests {
     struct Row: Sendable, CustomTestStringConvertible {
         let place: FlowDestination
         let name: String
+        let kind: HoldText.PlaceKind
         let service: String?
         let caption: String?
         let whenNew: String?
@@ -166,12 +167,14 @@ struct HoldTextTests {
         init(
             _ place: FlowDestination,
             _ name: String,
+            _ kind: HoldText.PlaceKind,
             service: String? = nil,
             _ caption: String?,
             canBeNew: Bool = true
         ) {
             self.place = place
             self.name = name
+            self.kind = kind
             self.service = service
             self.caption = caption
             let new = "No app on this Mac other than a browser has contacted it before."
@@ -184,21 +187,22 @@ struct HoldTextTests {
     }
 
     static let places: [Row] = [
-        Row(HeldPlaces.drop, "files.drop.example", "Not recognized."),
-        Row(HeldPlaces.service, "api.code.example", service: "Example Code Host", nil),
-        Row(HeldPlaces.shared, "someone.pages.code-host.example", "Sight can't tell whose it is."),
-        Row(HeldPlaces.bareAddress, "203.0.113.9", "It has no name, only an address."),
-        Row(HeldPlaces.claimed, "203.0.113.9", "It has no name Sight can confirm, only an address."),
-        Row(HeldPlaces.thisMac(), "This Mac", "127.0.0.1:5432", canBeNew: false),
+        Row(HeldPlaces.drop, "files.drop.example", .host, "Not recognized."),
+        Row(HeldPlaces.service, "api.code.example", .host, service: "Example Code Host", nil),
+        Row(HeldPlaces.shared, "someone.pages.code-host.example", .host, "Sight can't tell whose it is."),
+        Row(HeldPlaces.bareAddress, "203.0.113.9", .address, "It has no name, only an address."),
+        Row(HeldPlaces.claimed, "203.0.113.9", .address, "It has no name Sight can confirm, only an address."),
+        Row(HeldPlaces.thisMac(), "This Mac", .thisMac, "127.0.0.1:5432", canBeNew: false),
         // The far port of a connection this Mac did not open says nothing of what it reached.
-        Row(HeldPlaces.thisMac(50001, .known(.inbound)), "This Mac", "127.0.0.1", canBeNew: false),
-        Row(HeldPlaces.nowhere, "Not known", "Sight can't see where this goes.", canBeNew: false),
+        Row(HeldPlaces.thisMac(50001, .known(.inbound)), "This Mac", .thisMac, "127.0.0.1", canBeNew: false),
+        Row(HeldPlaces.nowhere, "Not known", .notKnown, "Sight can't see where this goes.", canBeNew: false),
     ]
 
     @Test(arguments: places)
     func `the place is named as an answer reaches it, with what is known of it`(_ row: Row) throws {
         let plain = try HoldWords.text(.agent(), to: row.place).place
         #expect(plain.name.text == row.name)
+        #expect(plain.kind == row.kind)
         #expect(plain.service?.text == row.service)
         #expect(plain.caption?.text == row.caption)
         let new = try DecisionSignal(.newForMac(historyComplete: true), points: 1)

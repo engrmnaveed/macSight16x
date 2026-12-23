@@ -32,10 +32,23 @@ public struct HoldText: Sendable, Hashable {
         public let tool: Sentence?
     }
 
+    /// What the name of a place is, so that a view can set it in its type without reading it.
+    public enum PlaceKind: Sendable, Hashable, CaseIterable {
+        case host
+        case address
+        /// Words: "This Mac".
+        case thisMac
+        /// Words where a fact is missing: "Not known".
+        case notKnown
+    }
+
     /// Where the flows go.
     public struct Place: Sendable, Hashable {
         /// The host, the address where no name is bound to it, "This Mac" or "Not known".
         public let name: Sentence
+
+        /// Which of them it is.
+        public let kind: PlaceKind
 
         /// The service the host is on, by a domain of the service's own, or `nil`.
         public let service: Sentence?

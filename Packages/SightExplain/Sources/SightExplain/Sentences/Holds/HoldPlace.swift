@@ -66,6 +66,16 @@ enum HoldPlace: Equatable {
         }
     }
 
+    /// What that name is.
+    var kind: HoldText.PlaceKind {
+        switch self {
+        case .service, .host, .ownerNotCertain: .host
+        case .address: .address
+        case .thisMac: .thisMac
+        case .notSeen: .notKnown
+        }
+    }
+
     /// The host whole, where the row cuts it (`SentenceName.init(host:suffixes:)`), or `nil`.
     func wholeHost(_ context: SentenceContext) -> String? {
         switch self {
