@@ -9,9 +9,10 @@ let strictSettings: [SwiftSetting] = [
     .treatAllWarnings(as: .error),
 ]
 
-/// The flow pipeline's model (M2-07, architecture §3): the values the pipeline hands the store and a reader gets back,
-/// the rules that key an actor and a destination, and the store's side of the seam as a protocol. Pure: no clock, no
-/// file, no system call, no database (`Scripts/check-imports.swift` holds it to that).
+/// The flow pipeline (M2-07, architecture §3) and its model: the values it hands the store and a reader gets back, the
+/// rules that key an actor and a destination and say whose far ends are not stored, and the store's side of the seam as
+/// a protocol. No file, no system call, no database, and no clock but the one the pipeline is handed
+/// (`Scripts/check-imports.swift` holds it to that).
 let package = Package(
     name: "SightFlows",
     platforms: [.macOS(.v26)],

@@ -273,7 +273,7 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 
 ## 15. Flows
 
-Migration `flows-1` (M2-07, its schema piece) adds the tables of connections to the same file, after `metrics-1`. `FlowStore` writes and reads them (§15.7, §15.8); nothing in the app calls it yet. Its SQL is in `StoreSQL+FlowsSchema.swift`; `schema-after-flows-1.sql` pins it. Every table is `STRICT`: a column holds only its declared type, so text, a blob or a fraction can never stand where a number, an identifier or a count belongs. The enumerations' codes are `SightFlows`' as of its commit `0b92ea65` (`FlowCoded`, `NameSource`, `DestinationClass` and the types beside them); the tables below list them.
+Migration `flows-1` (M2-07, its schema piece) adds the tables of connections to the same file, after `metrics-1`. `FlowStore` writes and reads them (§15.7, §15.8), and the flow pipeline calls it (§15.9); nothing in the app starts the pipeline yet. Its SQL is in `StoreSQL+FlowsSchema.swift`; `schema-after-flows-1.sql` pins it. Every table is `STRICT`: a column holds only its declared type, so text, a blob or a fraction can never stand where a number, an identifier or a count belongs. The enumerations' codes are `SightFlows`' as of its commit `0b92ea65` (`FlowCoded`, `NameSource`, `DestinationClass` and the types beside them); the tables below list them.
 
 ### 15.1 Tables
 
@@ -362,15 +362,16 @@ The references retention deletes through each day, a process's from `flow` and a
 
 The schema uses partial indexes (SQLite 3.8.0), `WITHOUT ROWID` (3.8.2), indexes on expressions (3.9.0) and `STRICT` tables (3.37.0, the newest it needs); the store's statements use UPSERT (3.24.0). The metrics tables of `metrics-1` are not `STRICT`, and stay as released. A later migration that adds a column to a flow table with `ALTER TABLE … ADD COLUMN` must name its type, as `STRICT` requires. The system SQLite on macOS 27.2 is 3.54.0, and the macOS 26 SDK's headers say 3.51.0; a test reads the version and the features the schema uses. **Verify** the version macOS 26 runs, on the test Mac.
 
-Later pieces of M2-07 add the pipeline that calls the writer, the jobs (roll-ups by revision, retention, erase), one store time for the whole database, and the live wiring. M3-07 and M4-09 add their migrations after `flows-1`.
+Later pieces of M2-07 add the jobs (roll-ups by revision, retention, erase), one store time for the whole database, and the live wiring. M3-07 and M4-09 add their migrations after `flows-1`.
 
 ### 15.7 The writer and the reads
 
-`FlowStore` is an actor over the `SightDatabase` that `MetricsStore` uses, and the only writer of the flow tables. It implements `SightFlows`' `FlowSink`: `openRun` records a run and gives back its id, `write` takes one `FlowBatch`, `scrubFarEnds(of:)` takes the list of browsers, and `compaction` and `compactIfOwed()` say and do what is owed to the files (§15.8).
+`FlowStore` is an actor over the `SightDatabase` that `MetricsStore` uses, and the only writer of the flow tables. It implements `SightFlows`' `FlowSink`: `openRun` records a run and gives back its id, `write` takes one `FlowBatch`, `scrubFarEnds(of:)` takes the list of browsers, `leftOpen()` reads what has no end, and `compaction` and `compactIfOwed()` say and do what is owed to the files (§15.8).
 
 **A batch is one transaction, all or nothing.** It is written in this order: sessions, the connections' changes in the order given, exits, gaps, minutes of coverage, and last how far each run was read. So the read-through never says more than the rows show. Each write of a connection takes the next revision, from `flow_progress.next_rev` read inside the transaction; a batch that is refused takes none.
 
-**Refused, failed, not open.** The caller is told which:
+**Refused, failed, not open, not told the browsers.** The caller is told which:
+- **Not told the browsers:** since it was opened, the store was not given the list of browsers (§15.8). It takes no run and no batch until it is, and the same write is then taken.
 - **Refused:** the tables or the writer cannot hold the batch, and the same batch is refused again. That is any constraint SQLite reports (a CHECK, a unique index, a reference, a `STRICT` type) and any `FlowRefusal`, the writer's own rules below.
 - **Failed:** anything else, such as a full disk or a busy file. The same batch may be written later.
 - **Not open:** the store was closed.
@@ -412,11 +413,11 @@ Every record is held to its run's coverage, as the provider's own table says: it
 **Reads** run outside the actor, each on one snapshot, and a closed store or a failed read is an error, never an empty page:
 - `changes(after:limit:)` gives each connection changed since a revision once, as it stands now, in the order of the changes, and the revision to go on from.
 - `connections(_:firstSeenIn:limit:)` gives all connections, or an actor's, a session's or a destination's, first seen in a span, the latest first; `openConnections()` gives those with no end.
-- `unfinishedRuns()` and `latestRun(of:)` are what a start needs to end what the last one left open. `observation(over:)` gives the runs, gaps and minutes of a span, which say when Sight was looking. `session(_:)` and `sessions(during:limit:)` read the session history.
+- `leftOpen()` is what a start needs to end what the last one left open: the runs, the connections and the sessions with no end, in one snapshot. Of a connection it gives the identifier and the run, and reads nothing of where it goes. A session row that cannot be read is left out, and so keeps no end. `unfinishedRuns()` and `latestRun(of:)` give the runs alone. `observation(over:)` gives the runs, gaps and minutes of a span, which say when Sight was looking. `session(_:)` and `sessions(during:limit:)` read the session history.
 
-The reads named with a limit return no more than it. `openConnections()`, `unfinishedRuns()` and `observation(over:)` take none: their size is that of what is open, or of the span the caller asks for.
+The reads named with a limit return no more than it. `openConnections()`, `leftOpen()`, `unfinishedRuns()` and `observation(over:)` take none: their size is that of what is open, or of the span the caller asks for.
 
-A page carries its connections' runs, because nothing is written for a connection only seen again: `FlowRunRecord.lastSeen(of:)` works out an open connection's last sighting from its run's latest look. Every value is made again by its own checked initializer. A row that holds something no type has, such as a reserved code, is counted in `unreadable` and left out, and the cursor passes it. No read walks `flow` or `flow_coverage` whole, which a test reads from SQLite's own program, and nor does anything a revision or a scrub works out at a destination. `openConnections()` walks the index of the open connections, which it names: left to choose, SQLite walks every connection.
+A page carries its connections' runs, because nothing is written for a connection only seen again: `FlowRunRecord.lastSeen(of:)` works out an open connection's last sighting from its run's latest look. Every value is made again by its own checked initializer. A row that holds something no type has, such as a reserved code, is counted in `unreadable` and left out, and the cursor passes it. No read walks `flow` or `flow_coverage` whole, which a test reads from SQLite's own program, and nor does anything a revision or a scrub works out at a destination. `openConnections()` and `leftOpen()` walk the index of the open connections, which they name: left to choose, SQLite walks every connection.
 
 **A code this version does not know**, from a later version or a damaged row, never makes a read fail. In the tables that say when Sight was looking, the row is read so that no more is said to have been observed than is known. Demo mode's source, whose code the tables accept and the store never writes, counts as one that is not known:
 
@@ -434,7 +435,13 @@ A gap is kept because leaving it out would say that Sight was looking; a run and
 
 ### 15.8 The browsers: the list, the scrub and the compaction
 
-**The list.** `scrubFarEnds(of:)` takes every browser there is, not only a new one. It is called at each start, before anything is written, and whenever the list changes. The store then refuses a far end of a listed app or program outside a session, whether a connection is opened with it or a revision would keep it. Who is a browser is the pipeline's to say; the refusal makes a slip there a lost batch and not a stored destination. The store does not remember the list when Sight quits, and it cannot know a browser that the pipeline has not named.
+**The list.** `scrubFarEnds(of:)` takes every browser there is, not only a new one. It is called at each start, before anything is written, and whenever the list changes. The store then refuses a far end of a listed app or program outside a session, whether a connection is opened with it or a revision would keep it. Who is a browser is the pipeline's to say (§15.9); the refusal makes a slip there a change that is lost and not a stored destination. The store does not remember the list when Sight quits, so after it is opened it takes no run and no batch until it is given one, an empty one included. A list stands even if the scrub that came with it failed; the scrub is then asked for again.
+
+**Who is known as a browser, and who is not.** The list names a browser by where its bundle is and, for those whose signature was read, by that signature. So Sight knows a browser by its verified signature and, while a signature cannot be checked, by where its program is. Two are not known:
+- A copy of a listed browser under another name, while its signature cannot be checked or is not on the list. Its far ends are stored until it is known.
+- A browser that is not on the list at all. It is stored like any other app until the list has it.
+
+The pipeline counts the connections it stored on the weaker evidence, a program's place alone, apart from the others.
 
 **The scrub.** For each listed app or program, in one transaction for them all, it:
 1. clears both ends, the host and the first contact of every connection of the actor, to reason 3, and names destination 1, in one statement (§15.4). Each connection takes a revision of its own, in the order they had, so a reader that goes on from its cursor meets it again;
@@ -447,7 +454,7 @@ What is stored for anyone else is then what it would have been had the browser n
 
 Times, counts, bytes, the process, the actor and the attribution stay. A second run changes nothing, and an app the store never met has nothing to clear. Only an app's or a program's key is taken: an agent's session is the agent's activity, a browser it ran included, and macOS and an actor not known are not browsers.
 
-After it, a later record of an open connection it cleared is taken only with its far end not kept; one that still carries it is refused. The pipeline must therefore apply the new list to what it holds before it asks for the scrub.
+After it, a later record of an open connection it cleared is taken only with its far end not kept; one that still carries it is refused. The pipeline therefore holds what waits to be written to the same list once the store has cleared, before the next batch (§15.9).
 
 **Nothing left in the files.** Clearing a row takes its values out of the tables, and not every copy out of the file. When SQLite moves rows between pages, the old copy can stay in the unused part of a page. Three things together leave none:
 - *What is deleted is overwritten* (`secure_delete=ON`, on always). The system's own setting (`FAST`) leaves a page that becomes free as it was. Neither setting reaches the unused part of a page.
@@ -458,7 +465,7 @@ A scrub that cleared anything ends with a compaction. One that cleared nothing o
 
 **A revision that ends on a browser** (§15.7) is overwritten and its log emptied at once, and it makes a compaction owed. The compaction runs ten minutes after the first revision that asked for it (`FlowStore.compactionInterval`), once for all that asked meanwhile, so there is at most one in any ten minutes. If one is still owed at an orderly quit it runs then (`compactIfOwed()`). So while Sight runs, and unless a compaction cannot run, a stray copy stays for ten minutes at most.
 
-**After a crash or a forced quit** the copy stays until Sight is next opened, and no longer. That a compaction is owed is marked in the database itself, in the same transaction as the revision or the scrub that cleared something: `PRAGMA user_version` is 1. SQLite keeps that number in the file's header for the application and does nothing with it. Nothing else uses it: GRDB never reads or writes it, and its migrator keeps a table of its own. `SightDatabase.open(at:)` reads the mark, and when it is set runs the compaction before anything else can read or write, vitals included; opening then takes that much longer. The mark is set back to 0 once the files are rebuilt and the log is empty. A crash just before that costs one compaction too many.
+**After a crash or a forced quit** the copy stays until Sight is next opened, and no longer. That a compaction is owed is marked in the database itself, in the same transaction as the revision or the scrub that cleared something: `PRAGMA user_version` is 1. SQLite keeps that number in the file's header for the application and does nothing with it. Nothing else uses it: GRDB never reads or writes it, and its migrator keeps a table of its own. `SightDatabase.open(at:)` reads the mark, and when it is set runs the compaction before anything else can read or write, vitals included; opening then takes that much longer. The mark is set back to 0 once the files are rebuilt and the log is empty. A crash just before that costs one compaction too many. If the mark is ever lost, as when another tool changes that number in the file, no data is lost, but a stray copy left by a crash stays, and nothing says so, until a later compaction.
 
 **A compaction that could not run is said, never passed over.** The scrub's result and `compaction` give the reason: no room on the disk, the database busy with another process's read, not open, or something else. The tables are clear all the same. The compaction stays owed, its mark stays set, and it is tried again after ten minutes. One that cannot run when the database is opened does not keep it from opening; it is tried again ten minutes after the first write.
 
@@ -475,6 +482,51 @@ Measured with made-up days in which the browser's addresses come in no order and
 - *Overwriting, on ordinary writes.* 100,000 connections in 5,002 commits: 2.36 GB written with either setting, under 0.1% apart, and no difference in CPU time beyond that between two runs with the same setting. A day of 250 vitals series: 326 MB written against 301 MB, 8% more, all of it in the jobs that delete. A plain pull writes the same.
 - *A compaction* writes up to three times the size of the rebuilt database: the copy, the log and the file. A database of 170 MB took 1.5 seconds and 510 MB of writes, on a Mac busy with other work. While it runs it needs free space for two more of the database: the copy, which is in the user's temporary folder, and the log. The app's memory grew by 18 MB. With the copy in memory, as the store's sorts are, it grew by 270 MB, so for this statement alone the copy goes to a file and changed pages are written out early.
 - *The writer and new reads wait for it*, vitals' too, from its first moment to its last. Whoever writes must hold what arrives meanwhile and drop nothing: a wait here is not a gap in what Sight saw.
-- *It grows with the store.* By the rate measured, 1 GB would take about 9 seconds and 3 GB of writes. That is an estimate; no store of that size was measured. So the pipeline must keep revisions onto a browser rare, by not handing over a far end while its connection's answer may still change.
+- *It grows with the store.* By the rate measured, 1 GB would take about 9 seconds and 3 GB of writes. That is an estimate; no store of that size was measured. So the pipeline keeps revisions onto a browser rare: it hands over no far end while its connection may still turn out a browser's (§15.9), and counts those it had to take back.
 
 As with erasing (§6), no program can promise what an SSD keeps in blocks it has not reused, and a backup or a local snapshot made earlier keeps what the file held then.
+
+### 15.9 The flow pipeline
+
+The pipeline is what calls `FlowStore` (M2-07's fourth piece). It reads the connection providers (architecture §16) and the session feed (architecture §16.10), joins each connection to who made it, and hands the store rows, gaps and minutes of coverage. It is in `SightFlows`, in two parts: `FlowCore`, a value that decides everything and is told what happened and when, and `FlowPipeline`, an actor with a task for each stream, one that asks the session seam, one that calls the store and one that waits. It reads no clock of its own: the app hands it the time (`FlowClock`), the browsers, the agents' names and the person's user ID. Nothing in the app starts it yet.
+
+**A connection waits until it is known whether it is a browser's.** The whole connection is held in memory, not only its far end, and nothing of it is in the store or in the queue to it meanwhile. Its process is asked about 0.4 seconds after it was reported, and then every second.
+
+| What is known of the connection | What happens |
+|---|---|
+| It is in an agent's or a bot's session, whatever program made it | Written with its far end |
+| Its actor is known, and neither where its program is nor its signature could be a listed browser's | Written with its far end |
+| It is a listed browser's, outside any session | Written, its far end not kept |
+| Its actor, or its program's path, is not known; or its signature is missing and could be a listed browser's | Held |
+| Still so after 15 seconds; or it is the oldest when 4,096 are held and another comes; or Sight quits; or the provider named no process, so nothing will ever be known | Written with what is known, its far end not kept, for good |
+
+- *In doubt less is kept.* A signature that names a listed browser counts though it was not checked, or no longer matches the file. It does not count when the check showed that it does not lead to Apple, or when it is ad hoc, since anyone can write any name in those.
+- *Never the other way.* A far end that was not kept is never stored later, whatever is learned. A later answer still corrects who made the connection.
+- *Why 15 seconds.* It is three looks of the sampling provider in the background: one finds a new process, its signature is checked after it, and the next look reports it. Where many processes start at once some signatures come one look later still.
+- *What it costs.* A row that is held is stored up to 15 seconds later, and a crash's gap starts that much earlier. What is shown live waits for neither.
+- *It is counted* (`FlowCounts`): the far ends kept, by what ruled a browser out (a session, a verified signature, or only the program's place), and those not kept, by why (a browser, the time limit, the room limit, quitting, no process). The counts are numbers only.
+
+**Where a browser went is in memory only** (`recentFarEnd(of:)`): while its connection is open and for ten minutes after it ended, 1,024 ended ones at the most. It is dropped at a quit and at an erase, and is never logged. The same holds for any other connection that was written with its far end not kept.
+
+**One provisional answer, one final one.** An answer is final when no signature it rests on is still to be read. A row written on a provisional answer is asked about every five seconds while it is open and revised once (§15.7). A program ruled out by its place whose signature then names a listed browser loses its far end in that revision, which makes a compaction owed (§15.8).
+
+**The store is asked for one thing at a time, in this order:** the list of browsers, what the last run of Sight left, each provider's run, and then batches, every 15 seconds or as soon as 2,000 changes wait. A step that failed is taken again after 15 seconds with all it had. When a batch is refused, what is refused is found by halves and left out alone, and counted; it is a fault in Sight. A run that is refused is given up, and the other providers go on.
+
+**How far a run was read** is said only in a batch that takes all that waits, and never past a connection that is still held. So if Sight stops at any moment, the next start's gap covers everything the store does not have. While nothing happens this is written once a minute.
+
+**What ends a connection the provider did not end:**
+- *A resync* that leaves it out: inside the resync's gap.
+- *A stream that ended.* The provider is subscribed to again a second later, under the same run, with a `notRunning` gap from the last moment read; what the new opening leaves out ended inside it.
+- *A crash, or a quit.* The next start ends what `leftOpen()` gives, inside a `notRunning` gap from how far each run was read to the new run's start, and then the old run. A provider that is no longer read has its runs ended at once. A session the last run left is ended at the session feed's first marker, unless the feed still has it.
+
+A quit writes what is held and what waits, and ends no run: the next start finds its rows as it would a crash's. What a failing store does not take then is lost, and that gap covers it.
+
+**When there is no room, the reading stops and nothing is dropped.** The write queue holds 16,384 changes, with two places kept for each connection that is held. While it is full, or an opening is still being applied, the provider's events stay where they are, and its own way of falling behind says what was missed: a gap, then a resync (architecture §16.5). So a slow store, or one that is compacting, makes a gap only once the queue and the provider's own buffer are both full.
+
+**When the list of browsers changes**, every connection decided from then on is decided by the new one. The store is told before anything more is written, and once it has cleared, what waits in the queue is held to the same list. If the clearing fails nothing is forgotten in memory either, so memory and rows always agree. A connection stored under another actor, such as macOS, whose program joins the list by its signature is not cleared: the store clears by actor.
+
+**After an erase** nothing from before comes back. The providers are read again under new runs, a connection first seen before the erase is passed over for as long as it lasts, and a session still going on starts at the erase with its project and its host not kept.
+
+**Time.** Each run has one difference between store time and the provider's, taken when it is first subscribed to and kept however often it is read again. A minute of coverage is said only from when the store has the run: an earlier one reads as not observed. When the Mac sleeps, what was held for longer than 15 seconds is written at wake with its far end not kept.
+
+**What holds it.** `FlowWorldTests` plays 200 made-up worlds from seeds, with late facts, slow and failing stores, streams that end, crashes, erases and changed lists, and holds the store to what the providers said, on the way and at the end. `PipelineOverStoreTests` plays afternoons of the same kind over a real database and searches its files for where a browser went. Both run with every build.
