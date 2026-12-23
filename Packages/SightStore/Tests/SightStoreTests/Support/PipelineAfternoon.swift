@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+@testable import SightFlows
+import SightNet
+@testable import SightStore
+
+/// Ten made-up minutes of a sampling provider, drawn from a seed: some programs of each kind, their connections, and
+/// what happens to Sight meanwhile. It is over when every connection has ended and everything is written.
+struct PipelineAfternoon {
+    private static let look = 5.0
+    private static let length = 600.0
+
+    private var random: SeededGenerator
+    private(set) var programs: [ProcessKey: PipelineProgram] = [:]
+    /// Every connection a look saw.
+    private(set) var flows: [PipelineFlow] = []
+    private var planned: [(flow: PipelineFlow, end: Double)] = []
+    private var open: [(flow: PipelineFlow, end: Double)] = []
+    /// How many connections were open over a restart.
+    private var again = 0
+    private(set) var refused = 0
+    private(set) var failed = 0
+    private var now = 0.0
+    private var browsers = PipelineProgram.browsers
+
+    init(seed: UInt64) {
+        random = SeededGenerator(state: seed)
+        for number in 0 ..< 12 {
+            let program = Self.program(Int32(100 + number), number, &random)
+            programs[program.key] = program
+        }
+        let all = programs.values.sorted { $0.pid < $1.pid }
+        planned = (1 ... 150).map { number in
+            let start = Double.random(in: 0 ... Self.length, using: &random)
+            let end = start + Double.random(in: 1 ... 200, using: &random)
+            let program = all[Int.random(in: 0 ..< all.count, using: &random)]
+            return (PipelineFlow(number, program, at: start), end)
+        }.sorted { $0.flow.firstSeen < $1.flow.firstSeen }
+    }
+
+    private static func program(
+        _ pid: Int32,
+        _ number: Int,
+        _ random: inout SeededGenerator
+    ) -> PipelineProgram {
+        var program: PipelineProgram
+        switch number % 6 {
+        case 0: program = .browser(pid)
+        case 1: program = .helper(pid)
+        case 2: program = .tool(pid)
+        case 3:
+            program = PipelineProgram(
+                pid: pid, path: "/opt/example/bin/child", bundle: PipelineProgram.browserBundle
+            )
+            program.takenFor = .program(path: ObservedString("/opt/example/bin/child"))
+        default: program = .app(pid, "Example \(number)")
+        }
+        program.knownAt = Double.random(in: 0 ... 300, using: &random)
+        program.signedAt = Double.random(in: 0 ... 400, using: &random)
+        if Int.random(in: 0 ..< 6, using: &random) == 0, program.takenFor == nil {
+            program.signedAt = nil
+        }
+        return program
+    }
+
+    /// A pipeline of this world over a store, at the present moment.
+    func bench(over store: FlowStore) -> StoreBench {
+        StoreBench(store, Array(programs.values), browsers: browsers, at: now)
+    }
+
+    mutating func run(over first: FlowStore, _ database: FlowsDatabase) async throws {
+        var bench = bench(over: first)
+        await bench.subscribe()
+        while now < Self.length + 300 {
+            await bench.pass(Self.look)
+            now = bench.now
+            await takeLook(&bench)
+            switch Int.random(in: 0 ..< 60, using: &random) {
+            case 0:
+                bench = await restart(bench, database)
+            case 1:
+                // The list with one more app, and back again another time.
+                browsers = browsers == PipelineProgram.browsers ? Self.longerList : PipelineProgram.browsers
+                bench.core.use(browsers)
+            default:
+                break
+            }
+        }
+        await bench.commit()
+        count(bench)
+    }
+
+    private static let longerList = BrowserList(
+        bundlePaths: [PipelineProgram.browserBundle, "/Applications/Example 4.app"].map { ObservedString($0) },
+        signatures: [BrowserSignature(
+            teamIdentifier: "EXAMPLETEAM", signingIdentifier: "com.example.web-helper", programName: "web-helper"
+        )]
+    )
+
+    /// What a look finds now: what began and is still there, and what is gone since the last one.
+    private mutating func takeLook(_ bench: inout StoreBench) async {
+        while let next = planned.first, next.flow.firstSeen <= now {
+            planned.removeFirst()
+            guard next.end > now else { continue }
+            var flow = next.flow
+            flow.firstSeen = now
+            flows.append(flow)
+            open.append((flow, next.end))
+            bench.send(.appeared(flow.record()), of: flow)
+        }
+        for (flow, _) in open.filter({ $0.end <= now }) {
+            bench.send(.ended(flow.record(lastSeen: max(flow.firstSeen, now - Self.look), end: now)), of: flow)
+        }
+        open.removeAll { $0.end <= now }
+        await bench.endLook()
+    }
+
+    /// Sight stops, orderly or not, and starts again half a minute later. The connections still open then are new to
+    /// it, under identifiers of their own.
+    private mutating func restart(_ stopped: StoreBench, _ database: FlowsDatabase) async -> StoreBench {
+        var stopped = stopped
+        if Bool.random(using: &random) {
+            _ = await stopped.quit()
+        } else {
+            await stopped.commit()
+            let held = Set(stopped.core.waiting.connections(of: .sampling))
+            flows.removeAll { held.contains($0.id) }
+        }
+        count(stopped)
+        now += 30
+        open = open.filter { $0.end > now }.map { flow, end in
+            again += 1
+            var flow = flow
+            flow.number = 1000 + again
+            flow.firstSeen = now
+            return (flow, end)
+        }
+        flows += open.map(\.flow)
+        var next = bench(over: FlowStore(database: database.database, clock: HandClock()))
+        await next.subscribe(open.map(\.flow))
+        return next
+    }
+
+    private mutating func count(_ bench: StoreBench) {
+        refused += bench.core.counts.changesRefused
+        failed += bench.core.counts.writesFailed
+    }
+}

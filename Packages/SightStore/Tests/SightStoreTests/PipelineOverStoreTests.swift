@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import GRDB
+import SightActorsCore
+import SightCore
+@testable import SightFlows
+import SightNet
+@testable import SightStore
+import Testing
+
+/// What the pipeline decides, written by the real store: the store refuses none of it, and what is read back and what
+/// the files hold is what it should be (store.md §15.9).
+struct PipelineOverStoreTests {
+    private static let host = "xkq7-only-the-browser-reached-this.example.net"
+
+    private static let app = PipelineProgram.app(10)
+    private static let browser = PipelineProgram.browser(11)
+    private static let tool = PipelineProgram.tool(12)
+
+    private static func store() async throws -> (flows: FlowsDatabase, store: FlowStore) {
+        let flows = try await FlowsDatabase.make(withGraph: false)
+        return (flows, FlowStore(database: flows.database, clock: HandClock()))
+    }
+
+    /// How often the made-up host stands in the database's file and in its log, read as bytes.
+    private static func copiesOfHost(_ database: SightDatabase) throws -> Int {
+        let path = database.url.path(percentEncoded: false)
+        return try [path, path + "-wal"].reduce(0) { total, file in
+            let data = try Data(contentsOf: URL(filePath: file))
+            var copies = 0
+            var from = data.startIndex
+            while let found = data.range(of: Data("only-the-browser-reached".utf8), in: from ..< data.endIndex) {
+                copies += 1
+                from = found.upperBound
+            }
+            return total + copies
+        }
+    }
+
+    // MARK: - Who and where
+
+    @Test func `an app, a browser and an agent's browser are each stored as they should be`() async throws {
+        let (flows, store) = try await Self.store()
+        var inSession = PipelineProgram.browser(13)
+        inSession.session = Made.root()
+        let flowsMade = [
+            PipelineFlow(1, Self.app),
+            PipelineFlow(2, Self.browser),
+            PipelineFlow(3, Self.tool),
+            PipelineFlow(4, inSession),
+            PipelineFlow(5, Self.app, host: "www.example.com"),
+            PipelineFlow(6, Self.browser, host: Self.host),
+        ]
+        var bench = StoreBench(
+            store, [Self.app, Self.browser, Self.tool, inSession],
+            sources: [.sampling, .contentFilter(watchOnly: true)]
+        )
+        await bench.subscribe()
+        for flow in flowsMade {
+            bench.send(.appeared(flow.record()), of: flow)
+        }
+        await bench.endLook()
+        await bench.pass(20)
+
+        let records = try await bench.records()
+        #expect(records.count == 6)
+        for flow in flowsMade {
+            let record = try #require(records[flow.id])
+            let program = try #require(bench.programs[flow.process])
+            #expect(record.attribution.actor.key == ActorKey(of: program.actor))
+            #expect(record.facts.isFarEndNotKept == program.isBrowser)
+            #expect((record.sessionID != nil) == (program.session != nil))
+            if !program.isBrowser {
+                #expect(record.facts.remote == .known(flow.remote))
+            }
+            #expect(record.facts.firstSeen == Made.time(0))
+        }
+        #expect(try Self.copiesOfHost(flows.database) == 0)
+        #expect(bench.core.counts.changesRefused == 0)
+        #expect(bench.core.counts.writesFailed == 0)
+    }
+
+    /// Where its program is ruled a browser out, and its signature then shows whose it is: what was stored is taken
+    /// back, and the files are rebuilt when Sight quits.
+    @Test func `an answer that turns out the browser's takes back where it went`() async throws {
+        let (flows, store) = try await Self.store()
+        var child = PipelineProgram(pid: 20, path: "/opt/example/bin/child", bundle: PipelineProgram.browserBundle)
+        child.takenFor = .program(path: ObservedString("/opt/example/bin/child"))
+        child.signedAt = 40
+        var bench = StoreBench(store, [child], sources: [.contentFilter(watchOnly: true)])
+        await bench.subscribe()
+        let flow = PipelineFlow(1, child, host: Self.host)
+        bench.send(.appeared(flow.record()), of: flow)
+        await bench.pass(20)
+        #expect(try await bench.record(flow).facts.isFarEndNotKept == false)
+        #expect(bench.core.counts.farEndsKept.byPath == 1)
+        #expect(try Self.copiesOfHost(flows.database) > 0, "or the test shows nothing")
+
+        await bench.pass(60)
+        let record = try await bench.record(flow)
+        #expect(record.facts.isFarEndNotKept)
+        #expect(record.attribution.actor.key == ActorKey(of: child.actor))
+        #expect(bench.core.counts.farEndsTakenBack == 1)
+        #expect(await store.compaction == .owed)
+        #expect(await bench.quit() == .done)
+        #expect(try Self.copiesOfHost(flows.database) == 0)
+        #expect(bench.core.counts.changesRefused == 0)
+    }
+
+    @Test func `an app that joins the list is cleared from the store and its files`() async throws {
+        let (flows, store) = try await Self.store()
+        var bench = StoreBench(
+            store, [Self.app, Self.browser], sources: [.contentFilter(watchOnly: true)],
+            browsers: BrowserList(bundlePaths: [], signatures: [])
+        )
+        await bench.subscribe()
+        let kept = PipelineFlow(1, Self.app, host: "www.example.com")
+        let cleared = PipelineFlow(2, Self.browser, host: Self.host)
+        for flow in [kept, cleared] {
+            bench.send(.appeared(flow.record()), of: flow)
+        }
+        await bench.pass(20)
+        #expect(try Self.copiesOfHost(flows.database) > 0, "or the test shows nothing")
+        bench.core.use(PipelineProgram.browsers)
+        await bench.takeSteps()
+        #expect(try Self.copiesOfHost(flows.database) == 0)
+        for flow in [kept, cleared] {
+            bench.send(.ended(flow.record(end: 20)), of: flow)
+        }
+        await bench.pass(20)
+        let records = try await bench.records()
+        #expect(records[kept.id]?.facts.isFarEndNotKept == false)
+        #expect(records[cleared.id]?.facts.isFarEndNotKept == true)
+        #expect(records.values.allSatisfy { $0.facts.end?.time != nil })
+        #expect(bench.core.counts.changesRefused == 0)
+    }
+
+    // MARK: - A start after a stop
+
+    @Test func `what a crash left open is ended by the next start, inside its gap`() async throws {
+        let (flows, store) = try await Self.store()
+        var bench = StoreBench(store, [Self.app, Self.tool])
+        await bench.subscribe()
+        let before = [PipelineFlow(1, Self.app), PipelineFlow(2, Self.tool)]
+        await bench.appear(before[0], before[1])
+        await bench.pass(20)
+        await bench.endLook()
+        await bench.commit()
+        #expect(try await store.leftOpen().connections.count == 2)
+        #expect(try await store.leftOpen().sessions.count == 1)
+
+        let next = FlowStore(database: flows.database, clock: HandClock())
+        var again = StoreBench(next, [Self.app, Self.tool], at: 60)
+        let after = PipelineFlow(3, Self.app, at: 60)
+        await again.subscribe([after])
+        await again.pass(20)
+        let records = try await again.records()
+        #expect(records.count == 3)
+        for flow in before {
+            let end = try #require(records[flow.id]?.facts.end)
+            #expect(end.isInsideGap)
+            #expect(end.time == Made.time(60))
+            #expect(records[flow.id]?.facts.isFarEndNotKept == false)
+        }
+        #expect(records[after.id]?.facts.end == nil)
+        let left = try await next.leftOpen()
+        #expect(left.runs.count == 1)
+        #expect(left.connections.map(\.id) == [after.id])
+        #expect(left.sessions.isEmpty)
+        let seen = try await next.observation(over: Made.time(0) ..< Made.time(120))
+        #expect(Set(seen.gaps.map(\.stream)) == [.connections, .processes])
+        #expect(seen.gaps.map(\.reason) == [.known(.notRunning), .known(.notRunning)])
+        #expect(again.core.counts.changesRefused == 0)
+    }
+
+    @Test func `quitting stores what was still held`() async throws {
+        let (flows, store) = try await Self.store()
+        defer { flows.database.close() }
+        var unknown = PipelineProgram.app(30, "Other")
+        unknown.knownAt = nil
+        var bench = StoreBench(store, [Self.app, unknown])
+        await bench.subscribe()
+        let flowsMade = [PipelineFlow(1, Self.app), PipelineFlow(2, unknown)]
+        await bench.appear(flowsMade[0], flowsMade[1])
+        await bench.pass(2)
+        #expect(await bench.quit() == .notOwed)
+        let records = try await bench.records()
+        #expect(records[flowsMade[0].id]?.facts.isFarEndNotKept == false)
+        #expect(records[flowsMade[1].id]?.facts.isFarEndNotKept == true)
+        #expect(bench.core.counts.farEndsNotKept.quitting == 1)
+        #expect(bench.core.counts.changesRefused == 0)
+    }
+
+    // MARK: - An erase
+
+    @Test func `after an erase only what is new is stored, and the store takes it`() async throws {
+        let (flows, store) = try await Self.store()
+        var bench = StoreBench(store, [Self.app, Self.tool])
+        await bench.subscribe()
+        let old = PipelineFlow(1, Self.app)
+        await bench.appear(old)
+        await bench.pass(20)
+        try await flows.pool.write { connection in
+            try connection.execute(sql: "PRAGMA defer_foreign_keys = ON")
+            // The one row of `flow_progress` and the place that stands for "not kept" are the tables' own.
+            for table in FlowRows.tables.reversed() where table != "flow_progress" {
+                try connection.execute(sql: "DELETE FROM \(table) \(table == "destination" ? "WHERE id <> 1" : "")")
+            }
+        }
+        bench.core.erase(at: bench.moment)
+        let new = PipelineFlow(2, Self.tool, at: 20)
+        await bench.subscribe([old, new])
+        await bench.pass(20)
+        let records = try await bench.records()
+        #expect(Set(records.keys) == [new.id])
+        #expect(bench.core.counts.changesRefused == 0)
+    }
+
+    // MARK: - Many of everything
+
+    /// Made-up afternoons: programs that become known late, late signatures, browsers, sessions, a list that changes,
+    /// crashes and quits, over one store each. Nothing is refused, and no browser's destination stays.
+    @Test(arguments: UInt64(0) ..< 25)
+    func `the store refuses nothing that the pipeline writes`(seed: UInt64) async throws {
+        let (flows, store) = try await Self.store()
+        var afternoon = PipelineAfternoon(seed: seed)
+        try await afternoon.run(over: store, flows)
+        let records = try await afternoon.bench(over: store).records()
+        #expect(records.count == afternoon.flows.count)
+        for flow in afternoon.flows {
+            let record = try #require(records[flow.id])
+            let program = try #require(afternoon.programs[flow.process])
+            // One that ended before its signature showed whose it is stays stored as the program it was taken for.
+            let isStillTakenForAnother = record.attribution.actor.key == program.takenFor.map { ActorKey(of: $0) }
+            if program.isBrowser, !isStillTakenForAnother {
+                #expect(record.facts.isFarEndNotKept)
+            } else if !record.facts.isFarEndNotKept {
+                #expect(record.facts.remote == .known(flow.remote))
+            }
+        }
+        #expect(afternoon.refused == 0)
+        #expect(afternoon.failed == 0)
+        // An address only a browser reached is no destination of the store's. The first row stands for "not kept".
+        let kept = Set(records.values.compactMap { record in
+            record.facts.isFarEndNotKept ? nil : record.destination
+        })
+        let stored = try await flows.pool.read { connection in
+            try Int.fetchOne(connection, sql: "SELECT count(*) FROM destination WHERE id <> 1")
+        }
+        #expect(stored == kept.count)
+        let broken = try await flows.pool.read { connection in
+            try Row.fetchAll(connection, sql: "PRAGMA foreign_key_check").count
+        }
+        #expect(broken == 0)
+    }
+}
