@@ -66,6 +66,9 @@ struct PlainRollUps {
     /// The time ages are measured from, in seconds after the hour, once the job deleted what was too old.
     var reference: Double?
 
+    /// When Sight read, from the beginning of each run to how far it came. The first are the fixture's.
+    var runs: [ClosedRange<Double>] = [0 ... 0]
+
     /// How often each case that is rare was met.
     private(set) var met: [String: Int] = [:]
 

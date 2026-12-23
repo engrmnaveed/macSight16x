@@ -46,6 +46,9 @@ struct RollUpWorld {
     /// The day whose deletions were last done.
     private var retained: Int64?
 
+    /// The run in which Sight has read since it was last off.
+    private var sight: (id: FlowRunID, run: FlowRun)?
+
     private var browserIsNamed = false
 
     /// The sessions met so far.
@@ -87,6 +90,9 @@ struct RollUpWorld {
     /// Some days in which nothing connects. The job runs in them, or Sight is off.
     private mutating func beQuiet() async throws {
         let isOff = Int.random(in: 0 ..< 5, using: &random) == 0
+        if isOff {
+            sight = nil
+        }
         for _ in 0 ..< Int.random(in: 1 ... 12, using: &random) {
             // Not a whole day, so that the hour of the day changes too.
             now += 74000
@@ -125,18 +131,17 @@ struct RollUpWorld {
         jobTime += 900
         if pace == .months {
             jobTime = max(jobTime, now)
+            try await read()
         }
         let day = FlowRetentionDay.day(of: Made.time(jobTime).stored)
         let calls = try await fixture.runDay(at: jobTime)
         plain.roll()
         if pace == .months, day != retained {
-            let lastDay = retained.map { Double($0) - FlowRows.start }
             retained = day
             let reference = try await Double(fixture.number("SELECT retention_reference FROM flow_progress"))
             try plain.retain(
                 from: reference - FlowRows.start,
-                asked: (0 ..< calls).map { jobTime + Double($0) * 60 },
-                lastDay: lastDay
+                asked: (0 ..< calls).map { jobTime + Double($0) * 60 }
             )
             try await compareWhatIsLeft()
         }
@@ -305,5 +310,26 @@ struct RollUpWorld {
             """)
         }
         plain.delete(Array(gone))
+    }
+}
+
+private extension RollUpWorld {
+    /// Says that Sight has read until now, in a run that began when it was last off.
+    mutating func read() async throws {
+        if sight == nil {
+            let run = try FlowRun(
+                capabilities: .contentFilter(watchOnly: true),
+                started: Made.time(jobTime),
+                streamOffset: 0,
+                offsetSettled: true
+            )
+            sight = try await (fixture.store.openRun(run), run)
+            plain.runs.append(jobTime ... jobTime)
+        }
+        guard let (id, run) = sight, let began = plain.runs.last?.lowerBound else { return }
+        plain.runs[plain.runs.count - 1] = began ... jobTime
+        try await fixture.store.write(FlowBatch(runs: [
+            FlowRunProgress(run: id, of: run, readThrough: Made.time(jobTime), latestLook: nil, ended: nil),
+        ]))
     }
 }
