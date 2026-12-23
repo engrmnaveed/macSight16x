@@ -152,7 +152,10 @@ struct RandomRegistry {
         if case let .known(known) = process.signing {
             signing = known
         }
-        guard signing?.isPlatformBinary != true else { return ([], []) }
+        // Only Apple's own signature shows that a program is part of macOS: the flag alone is what the file says.
+        if let signing, signing.isPlatformBinary, signing.validity == .anchoredToApple {
+            return ([], [])
+        }
         let team = Self.trustedTeam(signing)
         let teamBytes = team.flatMap(Self.plainBytes)
         let identifierBytes = signing.flatMap { Self.plainBytes($0.signingIdentifier) }

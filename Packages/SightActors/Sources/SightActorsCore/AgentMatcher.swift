@@ -12,7 +12,8 @@ import SightCore
 ///   a stronger one. No two rules claim one signature or one path, so the answer never depends on the order of the
 ///   entries.
 /// - A signature counts only when its check was anchored to Apple, it is not ad hoc and it names a team.
-/// - A platform program matches nothing: no entry may claim a part of macOS.
+/// - A part of macOS matches nothing: no entry may claim one. A program that only says it is one, by a signature that
+///   was not shown to lead to Apple, is matched like any other.
 /// - An entry with a signature rule does not match by its path a program validly signed by another team.
 ///
 /// A lookup is at most one scan of the observed path and two lookups in tables built when the file was read.
@@ -50,7 +51,7 @@ public struct AgentMatcher: SessionRootRecognizer {
     public func recognize(_ process: ObservedProcess) -> RegistryMatch? {
         var signedTeam: ObservedString?
         if case let .known(signing) = process.signing {
-            guard !signing.isPlatformBinary else { return nil }
+            guard !signing.isPartOfMacOS else { return nil }
             if signing.validity == .anchoredToApple, !signing.isAdHoc,
                let team = signing.teamIdentifier, !team.untrusted.isEmpty
             {
