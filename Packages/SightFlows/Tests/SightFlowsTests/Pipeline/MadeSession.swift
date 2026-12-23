@@ -32,6 +32,7 @@ struct MadeSession {
             root: root,
             agent: nil,
             registry: RegistryIdentity(sequence: 1, digest: RegistryDigest(bytes: Array(repeating: 1, count: 32))!),
+            rootProgram: .notKnown,
             chain: chain,
             replaced: nil,
             rootNowIn: nil,

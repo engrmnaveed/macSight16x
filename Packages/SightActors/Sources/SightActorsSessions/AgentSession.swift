@@ -75,6 +75,9 @@ public struct AgentSession: Sendable, Hashable {
     /// nothing.
     public let registry: RegistryIdentity
 
+    /// The program it was recognized by, as its root process ran it then. Never log or encode it.
+    public internal(set) var rootProgram: SessionRootProgram
+
     /// The sessions it was started inside, as its answers gave them. Once any answer naming it said the chain may be
     /// incomplete, or gave another chain, it says it may be incomplete for the rest of the session's life.
     public internal(set) var chain: SessionChain

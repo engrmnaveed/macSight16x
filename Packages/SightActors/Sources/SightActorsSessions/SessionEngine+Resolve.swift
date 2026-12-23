@@ -53,7 +53,8 @@ extension SessionEngine {
             answer: answer,
             member: member,
             runsTheAgent: runsTheAgent,
-            mayHaveLostSession: named == nil && mayHaveLostSession
+            mayHaveLostSession: named == nil && mayHaveLostSession,
+            rootProgram: named.map { rootProgram(of: $0, heldBy: previous) }
         )
         if let held {
             touched.insert(held)
@@ -154,6 +155,7 @@ extension SessionEngine {
             root: root,
             agent: recognizer.facts(of: root.agent),
             registry: recognizer.identity,
+            rootProgram: program(of: root, in: record),
             chain: chain,
             replaced: ownAnswer && left != root ? left : nil,
             rootNowIn: nil,
@@ -174,7 +176,8 @@ extension SessionEngine {
     }
 
     /// Takes a record of a process into every kept session it is root of: where the root is now, how strong its own
-    /// answer is, and its working directory, which the project counts and never follows.
+    /// answer is, its working directory, which the project counts and never follows, and the signature of the program
+    /// the session was recognized by, if it was still missing.
     mutating func takeRootRecord(_ record: ObservedProcess, answer: Attribution, touched: inout Set<SessionRoot>) {
         let home = home
         for root in rootedAt[record.key] ?? [] {
@@ -186,6 +189,7 @@ extension SessionEngine {
                 }
                 session.project.observe(record.workingDirectory, rule: home)
             }
+            completeRootProgram(of: root, from: record)
             assignProjectID(root)
         }
     }

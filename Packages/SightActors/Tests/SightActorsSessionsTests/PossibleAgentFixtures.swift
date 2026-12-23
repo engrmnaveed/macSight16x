@@ -125,7 +125,8 @@ enum PossibleAgentFixture {
                 walkEnd: walkEnd,
                 responsibility: .notReported(.notCovered)
             ),
-            mayHaveLostSession: mayHaveLostSession
+            mayHaveLostSession: mayHaveLostSession,
+            rootProgram: nil
         ))
     }
 

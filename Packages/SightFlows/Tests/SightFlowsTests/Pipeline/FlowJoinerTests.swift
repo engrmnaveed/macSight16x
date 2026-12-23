@@ -92,7 +92,7 @@ struct FlowJoinerTests {
             .answered(ProcessAnswer(attribution: Attribution(
                 process: process.key, actor: actor, enclosing: nil, link: .itself, walkEnd: .launchd,
                 responsibility: .itself
-            ), mayHaveLostSession: mayHaveLost))
+            ), mayHaveLostSession: mayHaveLost, rootProgram: nil))
         }
         let one = answered(process.actor)
         #expect(FlowAnswer(one, [record], one, of: process.key).answer != nil)
@@ -152,7 +152,7 @@ struct FlowJoinerTests {
         let answered = SessionAttribution.answered(ProcessAnswer(attribution: Attribution(
             process: process.key, actor: process.actor, enclosing: walk.isInSession ? SessionChain.none : nil,
             link: .itself, walkEnd: .launchd, responsibility: .itself
-        ), mayHaveLostSession: false))
+        ), mayHaveLostSession: false, rootProgram: walk.isInSession ? .notKnown : nil))
         #expect(FlowAnswer(answered, records, answered, of: process.key).isFinal == walk.isFinal)
         #expect(!FlowAnswer.notYet.isFinal)
     }
