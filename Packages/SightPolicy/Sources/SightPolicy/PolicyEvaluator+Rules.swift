@@ -173,10 +173,11 @@ private extension PolicyEvaluator {
     /// The first live grant of the table for a subject that covers the flow.
     func grant(for subject: TableGrant.Subject, _ question: Question) -> GrantID? {
         let start = subject.order
+        let now = question.moment.time
         var place = TableSearch.first(in: 0 ..< table.grants.count) { table.grants[$0].order < start }
         while place < table.grants.count, table.grants[place].subject == subject {
             let grant = table.grants[place]
-            if grant.issued <= question.moment.time, question.moment.time < grant.expires, covers(grant, question.keys) {
+            if grant.issued <= now, now < grant.expires, covers(grant, question.keys) {
                 return GrantID(rawValue: grant.id)
             }
             place += 1

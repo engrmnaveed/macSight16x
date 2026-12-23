@@ -37,12 +37,12 @@ struct DecisionRuleTests {
         }
     }
 
-    @Test func `for one subject the narrower destination answers first, though the wider rule is stricter`() {
+    @Test func `for one subject the narrower destination answers first, though the wider rule is stricter`() throws {
         // Every one of these matches the flow.
-        let targets: [[ScopeEntry.Target]] = [
+        let targets: [[ScopeEntry.Target]] = try [
             [Case.host("git.code.example"), .address(Fixture.documentationAddress)],
             [.domain(Fixture.domain("code.example")), .range(Address.range("192.0.2.0/24"))],
-            [.category(.codeHosting), .service(try! ServiceKey("example-code-host"))],
+            [.category(.codeHosting), .service(ServiceKey("example-code-host"))],
             [.anywhere],
         ]
         for (place, narrow) in targets.enumerated().dropLast() {
@@ -70,11 +70,11 @@ struct DecisionRuleTests {
         #expect(Self.rule(of: twins, for: flow) == TableFixture.ruleID(1))
     }
 
-    @Test func `a rule for another session, project, agent or app says nothing`() {
-        let others: [RuleSubject] = [
-            try! .session(root: TableFixture.root(pid: 9)),
-            try! .agentInProject(agent: Fixture.agent, project: TableFixture.otherProject),
-            try! .agentInProject(agent: Fixture.otherAgent, project: Fixture.project),
+    @Test func `a rule for another session, project, agent or app says nothing`() throws {
+        let others: [RuleSubject] = try [
+            .session(root: TableFixture.root(pid: 9)),
+            .agentInProject(agent: Fixture.agent, project: TableFixture.otherProject),
+            .agentInProject(agent: Fixture.otherAgent, project: Fixture.project),
             .actor(Fixture.otherAgentActor), .actor(TableFixture.appActor), .actor(.system),
         ]
         for subject in others {
@@ -107,11 +107,11 @@ struct DecisionRuleTests {
     }
 
     /// The same example with a grant for the address: it answers the Hold in both, and leaves the Stop.
-    @Test func `a grant answers a Hold rule the same with a claimed name as with a bound one`() {
+    @Test func `a grant answers a Hold rule the same with a claimed name as with a bound one`() throws {
         let agent = RuleSubject.actor(Fixture.agentActor)
         let hold = Case.rule(Case.host("code.example"), .hold, id: 1, for: agent)
         let stop = Case.rule(.range(Address.range("203.0.113.0/24")), .stop, id: 2, for: agent)
-        let grant = try! Grant(
+        let grant = try Grant(
             id: TableFixture.grantID(1),
             subject: .actor(Fixture.agentActor),
             destination: .address(Address.v4("203.0.113.7")),

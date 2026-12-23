@@ -11,7 +11,13 @@ extension PolicyEvaluator {
         let signals = signals(for: member, question)
         var strictest: Finding?
         for scope in scopes(for: member) {
-            let found = finding(scope, member, question, signals, floors: floors, in: mode)
+            let found = if let scope {
+                finding(scope, question, signals, floors: floors, in: mode)
+            } else if member.session != nil {
+                floors.settle(outside(nil, question, signals, in: mode))
+            } else {
+                floors.settle(Finding(verdict: .pass, reason: .noScope))
+            }
             if strictest.map({ found.verdict.isStricter(than: $0.verdict) }) ?? true {
                 strictest = found
             }
@@ -46,24 +52,17 @@ extension PolicyEvaluator {
         guard let own = question.members.first, own.actor != member.actor, let reading = question.reading else {
             return question.signals
         }
-        return self.signals(question.signals, asOf: member.actor, reading)
+        return signals(question.signals, asOf: member.actor, reading)
     }
 
-    /// What one scope, or having none, gives.
+    /// What one scope gives.
     private func finding(
-        _ scope: Int?,
-        _ member: FlowMember,
+        _ scope: Int,
         _ question: Question,
         _ signals: FlowSignals,
         floors: FloorRule,
         in mode: Mode
     ) -> Finding {
-        guard let scope else {
-            guard member.session != nil else {
-                return floors.settle(Finding(verdict: .pass, reason: .noScope))
-            }
-            return floors.settle(outside(nil, question, signals, in: mode))
-        }
         let keys = question.keys
         var floors = floors
         let id = table.scopes[scope].shownID

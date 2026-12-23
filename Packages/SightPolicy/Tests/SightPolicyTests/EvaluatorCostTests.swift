@@ -17,7 +17,7 @@ import Testing
 /// the target stated there for the stated large policy (`TableCostTests.Large`).
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "policy"))
 struct EvaluatorCostTests {
-    /// The most the slowest flow in a hundred may take on the stated large policy, in microseconds.
+    /// The most processor time 99 flows in a hundred may take on the stated large policy, in microseconds.
     static let target = 20.0
 
     struct Asked {
@@ -86,31 +86,43 @@ struct EvaluatorCostTests {
     // MARK: Timing
 
     /// How long each flow took alone, in microseconds, the shortest first.
-    static func times(_ evaluator: PolicyEvaluator, _ asked: [Asked], _ time: PolicyTime) -> [Double] {
-        let clock = ContinuousClock()
+    struct Times {
+        /// The processor time of the thread that decided it, which other programs' load does not add to.
+        let processor: [Double]
+        /// The time that passed, which on a busy Mac counts the waits too.
+        let passed: [Double]
+    }
+
+    static func times(_ evaluator: PolicyEvaluator, _ asked: [Asked], _ time: PolicyTime) -> Times {
         let moment = EvaluationMoment(time: time)
-        var times: [Double] = []
-        times.reserveCapacity(asked.count)
+        var processor: [Double] = []
+        var passed: [Double] = []
+        processor.reserveCapacity(asked.count)
+        passed.reserveCapacity(asked.count)
         var strictness = 0
         for item in asked {
-            let start = clock.now
+            let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+            let thread = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             let signals = evaluator.signals(for: item.flow, facts: item.facts)
             let decision = evaluator.decide(item.flow, signals, at: moment)
-            times.append((clock.now - start) / .microseconds(1))
+            processor.append(Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - thread) / 1000)
+            passed.append(Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start) / 1000)
             strictness += decision.verdict.rank
         }
         #expect(strictness > 0)
-        return times.sorted()
+        return Times(processor: processor.sorted(), passed: passed.sorted())
     }
 
-    static func report(_ name: String, _ times: [Double]) {
-        print(name + String(
-            format: ": median %.2f us, 99th percentile %.2f, slowest %.2f, of %d",
-            times[times.count / 2],
-            times[times.count * 99 / 100],
-            times[times.count - 1],
-            times.count
-        ))
+    static func report(_ name: String, _ times: Times) {
+        for (kind, times) in [("processor", times.processor), ("passed", times.passed)] {
+            print(name + String(
+                format: ", \(kind): median %.2f us, 99th percentile %.2f, slowest %.2f, of %d",
+                times[times.count / 2],
+                times[times.count * 99 / 100],
+                times[times.count - 1],
+                times.count
+            ))
+        }
     }
 
     @Test func `deciding a flow on the stated large policy`() throws {
@@ -126,7 +138,7 @@ struct EvaluatorCostTests {
             return session.chain.sessions.count == 4
         }
         Self.report("  in five sessions", Self.times(evaluator, nested, now))
-        #expect(times[times.count * 99 / 100] <= Self.target)
+        #expect(times.processor[times.processor.count * 99 / 100] <= Self.target)
     }
 
     /// The flows a table can make the slowest: nothing decides early, and every list is long. They have no target, and

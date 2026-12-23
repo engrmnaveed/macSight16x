@@ -104,14 +104,14 @@ struct DecisionOuterTests {
     // MARK: What names the inner session
 
     /// What the person said of this very session, a rule or a grant, and what an outer session still holds against it.
-    @Test func `a rule or a grant that names the session stands, but not against an outer pause or Stop rule`() {
+    @Test func `a rule or a grant that names the session stands, but not against an outer pause or Stop`() throws {
         let said: [Policy] = [
             Case.policy(rules: [Case.rule(Case.host("docs.example"), .pass, id: 9, for: Fixture.sessionSubject)]),
             Case.policy(grants: [Case.grant("docs.example")]),
         ]
-        let outerRules: [RuleSubject] = [
-            try! .session(root: Self.strict),
-            try! .agentInProject(agent: Fixture.otherAgent, project: Fixture.project),
+        let outerRules: [RuleSubject] = try [
+            .session(root: Self.strict),
+            .agentInProject(agent: Fixture.otherAgent, project: Fixture.project),
             .actor(Fixture.otherAgentActor),
         ]
         for policy in said {

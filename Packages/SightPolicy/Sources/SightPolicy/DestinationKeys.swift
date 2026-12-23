@@ -51,7 +51,8 @@ struct DestinationKeys {
 
     init(_ destination: FlowDestination, table: DecisionTable, index: TableIndex) {
         var names: [Key] = []
-        for (given, basis) in [(destination.boundNames, MatchBasis.confirmed), (destination.claimedNames, .unconfirmed)] {
+        let given = [(destination.boundNames, MatchBasis.confirmed), (destination.claimedNames, .unconfirmed)]
+        for (given, basis) in given {
             for name in given {
                 let places = table.pool.places(of: name)
                 for place in places.domains {
@@ -85,7 +86,11 @@ struct DestinationKeys {
         }
         self.groups = Self.merged(groups)
         port = destination.port
-        direction = if case let .known(direction) = destination.direction { direction } else { nil }
+        direction = if case let .known(direction) = destination.direction {
+            direction
+        } else {
+            nil
+        }
     }
 
     /// Keys in the order of their places, each place once with the strongest match it has.

@@ -19,8 +19,8 @@ public extension ReasonCode {
     /// - `never`: step 5, "in its Never list → Stop".
     /// - `lockdown`: step 6, "Lockdown → Stop".
     /// - `scored`: step 6, "score the signals … Pass, Note or Hold". The score never gives a Stop.
-    /// - `destinationNotKnown`: step 6 holds a flow whose address is not known, which nothing can score; in a scope that
-    ///   reaches anywhere, the setting for something new notes, holds or stops it. Never a pass.
+    /// - `destinationNotKnown`: step 6 holds a flow whose address is not known, which nothing can score; in a scope
+    ///   that reaches anywhere, the setting for something new notes, holds or stops it. Never a pass.
     /// - `onNewFloor`: step 6, the scope's setting "can raise the floor to Hold or Stop", and the floor of `OnNew.note`
     ///   and `OnNew.scored` is Note. A floor raises a verdict, so it is never a pass.
     /// - `noScope`: step 7 passes an app or macOS with no scope. An agent with none is scored, or stopped by Lockdown,
