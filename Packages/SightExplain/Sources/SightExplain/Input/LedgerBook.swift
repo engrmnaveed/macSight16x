@@ -9,6 +9,8 @@ import Foundation
 /// and tells the day again from its start. It does so:
 ///
 /// - at midnight, and when the person erases the activity, since the day then begins at another moment;
+/// - when the Mac's time zone is another, on the same date too, and when its clock is set to another day, for the same
+///   reason;
 /// - when the list of browsers changes, since what was kept of a program's connections and what was not then changes
 ///   (`../decisions.md` #98);
 /// - when it works out the times of what it has stored again, since a connection told of at one time and then at

@@ -46,9 +46,9 @@ struct NetworkPageRefreshTests {
         return false
     }
 
-    @Test func `the app's page waits no more than a minute`() {
+    @Test func `the app's page asks once a minute`() {
         let interval = EnvironmentValues().networkRefreshInterval
-        #expect(interval > .zero && interval <= .seconds(60))
+        #expect(interval == .seconds(60))
     }
 
     @Test(arguments: Shown.allCases)
