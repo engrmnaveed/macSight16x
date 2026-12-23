@@ -52,9 +52,9 @@ struct DecisionGrantTests {
         #expect(Self.decide(Case.policy(grants: [agents]), ended).answer == Self.granted)
     }
 
-    @Test func `a grant covers its own session or actor and nobody else's`() {
-        let others: [Grant.Subject] = [
-            try! .session(root: TableFixture.root(pid: 3)), .actor(Fixture.otherAgentActor),
+    @Test func `a grant covers its own session or actor and nobody else's`() throws {
+        let others: [Grant.Subject] = try [
+            .session(root: TableFixture.root(pid: 3)), .actor(Fixture.otherAgentActor),
             .actor(TableFixture.appActor), .actor(.system),
         ]
         for subject in others {

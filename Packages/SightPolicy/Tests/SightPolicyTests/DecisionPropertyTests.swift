@@ -62,8 +62,7 @@ struct DecisionPropertyTests {
 
     @Test func `a reason stands only beside a verdict it can go with, and the parts agree`() throws {
         try Self.eachDecision(200) { drawn, asked, _, decision in
-            let seed = drawn.seed
-            var said: Comment { "seed \(seed): \(decision.summary): \(asked)" }
+            let said: Comment = "seed \(drawn.seed): \(decision.summary): \(asked)"
             #expect(decision.reason.possibleVerdicts.contains(decision.verdict), said)
             #expect((decision.outer != nil) == (decision.reason == .outerSession), said)
             let reason = decision.outer?.reason ?? decision.reason
@@ -98,7 +97,7 @@ struct DecisionPropertyTests {
 
     // MARK: Watch
 
-    @Test func `Watch never holds, stops only for a pause or a Stop rule, and is never stricter than Guard`() throws {
+    @Test func `in Watch nothing is held, only a pause or a Stop rule stops, and Guard is as strict`() throws {
         var stopped = 0
         for seed in FuzzRun(defaultCount: 200).seeds {
             var drawn = try RandomDecision(seed: seed)
@@ -108,7 +107,7 @@ struct DecisionPropertyTests {
                 let asked = drawn.asked()
                 let watched = DecisionLooseningTests.decide(watch, asked)
                 let inGuard = DecisionLooseningTests.decide(guarded, asked)
-                var said: Comment { "seed \(seed): \(watched.summary) and \(inGuard.summary): \(asked)" }
+                let said: Comment = "seed \(seed): \(watched.summary) and \(inGuard.summary): \(asked)"
                 #expect(watched.inGuard == inGuard.answer, said)
                 #expect(!watched.verdict.isStricter(than: inGuard.verdict), said)
                 switch watched.verdict {

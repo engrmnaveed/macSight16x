@@ -49,16 +49,18 @@ struct DecisionBrowserTests {
 
     @Test func `outside its scope a browser's flow gets the setting, but for the one that acts on what is new`() {
         // An app's flow to a name nothing recognizes scores 1, and 3 more where its history is read.
-        let answers: [(OnNew, browser: Answer, app: Answer)] = [
-            (.scored, Answer(verdict: .note, reason: .onNewFloor), Answer(verdict: .note, reason: .scored)),
-            (.note, Answer(verdict: .pass, reason: .scored), Answer(verdict: .note, reason: .scored)),
-            (.hold, Answer(verdict: .hold, reason: .onNewFloor), Answer(verdict: .hold, reason: .onNewFloor)),
-            (.stop, Answer(verdict: .stop, reason: .onNewFloor), Answer(verdict: .stop, reason: .onNewFloor)),
+        let browsers: [Answer] = [
+            Answer(verdict: .note, reason: .onNewFloor), Answer(verdict: .pass, reason: .scored),
+            Answer(verdict: .hold, reason: .onNewFloor), Answer(verdict: .stop, reason: .onNewFloor),
         ]
-        for (onNew, browser, app) in answers {
-            let destination = Fixture.named("new.example")
-            #expect(Self.decide(destination, Self.scope(onNew)).answer == browser, "\(onNew)")
-            #expect(Self.decide(destination, Self.scope(onNew), isBrowser: false).answer == app, "\(onNew)")
+        let apps: [Answer] = [
+            Answer(verdict: .note, reason: .scored), Answer(verdict: .note, reason: .scored),
+            Answer(verdict: .hold, reason: .onNewFloor), Answer(verdict: .stop, reason: .onNewFloor),
+        ]
+        let destination = Fixture.named("new.example")
+        for (place, onNew) in Self.everySetting.enumerated() {
+            #expect(Self.decide(destination, Self.scope(onNew)).answer == browsers[place], "\(onNew)")
+            #expect(Self.decide(destination, Self.scope(onNew), isBrowser: false).answer == apps[place], "\(onNew)")
         }
     }
 

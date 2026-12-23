@@ -57,8 +57,9 @@ struct TableIndexTests {
                 }
                 #expect(index.rules.rules(inAnyProjectOf: agent) == expected.map { UInt32($0) }, "seed \(seed)")
             }
-            #expect(index.rules.rules(for: .actor(.max)).isEmpty && index.rules.everyone.count
-                == table.rules.count { $0.subject == .everyone }, "seed \(seed)")
+            #expect(index.rules.rules(for: .actor(.max)).isEmpty, "seed \(seed)")
+            let forEveryone = table.rules.count { $0.subject == .everyone }
+            #expect(index.rules.everyone.count == forEveryone, "seed \(seed)")
         }
     }
 

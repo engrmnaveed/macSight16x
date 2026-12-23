@@ -117,8 +117,9 @@ struct DecisionLooseningTests {
             var drawn = try RandomDecision(seed: seed)
             guard !drawn.inputs.policy.scopes.isEmpty else { continue }
             let scope = drawn.random.below(drawn.inputs.policy.scopes.count)
+            let services = drawn.inputs.classes.services.map(\.key)
             let entry = drawn.random.chance(4)
-                ? ScopeEntry(.anywhere) : RandomInputs.entry(&drawn.random, services: drawn.inputs.classes.services.map(\.key))
+                ? ScopeEntry(.anywhere) : RandomInputs.entry(&drawn.random, services: services)
             let wider = try drawn.evaluator { $0.scopes[scope].mayReach.append(entry) }
             for _ in 0 ..< Properties.flowsPerTable {
                 let asked = drawn.asked()
@@ -137,8 +138,8 @@ struct DecisionLooseningTests {
     @Test func `another grant never makes a verdict stricter`() throws {
         var loosened = 0
         try Properties.eachDecision(200) { drawn, asked, signals, decision in
-            guard case let .session(session) = asked.flow.actor else { return }
-            guard let to = Self.grantable(asked.flow.destination) else { return }
+            guard case let .session(session) = asked.flow.actor, let to = Self.grantable(asked.flow.destination)
+            else { return }
             let roots = [session.root] + session.chain.sessions
             let root = drawn.random.pick(roots)
             let subject: Grant.Subject = try drawn.random.chance(2)

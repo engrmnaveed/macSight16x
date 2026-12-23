@@ -101,24 +101,31 @@ struct DecisionNotKnownTests {
         // The key need not repeat what the table says.
         #expect(Self.decide(Case.session(project: nil), recorded: [known]).verdict == .note)
         let elsewhere = ProjectID(rawValue: Fixture.id(0xC3))
-        let doubtful: [(Comment, FlowSession, [FlowSession])] = [
-            ("the table does not know the session", known, []),
-            ("the key and the table name different projects", Case.session(project: elsewhere), [known]),
-            ("the key names a project and the table none", known, [Case.session(project: nil)]),
-            ("the flow's chain is not complete", Case.session(isComplete: false), [known]),
-            ("the flow's chain left sessions out", Case.session(leftOut: 1), [known]),
-            ("the table's chain is not complete", known, [Case.session(isComplete: false)]),
+        // What is not known, with the flow's session and the table's record of it.
+        struct Doubt {
+            let what: Comment
+            let session: FlowSession
+            var recorded: FlowSession?
+        }
+        let doubtful = [
+            Doubt(what: "the table does not know the session", session: known),
+            Doubt(what: "they name different projects", session: Case.session(project: elsewhere), recorded: known),
+            Doubt(what: "only the key names a project", session: known, recorded: Case.session(project: nil)),
+            Doubt(what: "the flow's chain is not complete", session: Case.session(isComplete: false), recorded: known),
+            Doubt(what: "the flow's chain left sessions out", session: Case.session(leftOut: 1), recorded: known),
+            Doubt(what: "the table's chain is not complete", session: known, recorded: Case.session(isComplete: false)),
         ]
-        for (what, session, recorded) in doubtful {
-            let decision = Self.decide(session, recorded: recorded)
-            #expect(decision.answer == Answer(verdict: .stop, reason: .never), what)
-            #expect(decision.scope == TableFixture.scopeID(3), what)
+        for doubt in doubtful {
+            let decision = Self.decide(doubt.session, recorded: doubt.recorded.map { [$0] } ?? [])
+            #expect(decision.answer == Answer(verdict: .stop, reason: .never), doubt.what)
+            #expect(decision.scope == TableFixture.scopeID(3), doubt.what)
         }
     }
 
     @Test func `an agent with no default scope may be under none, and is then scored`() {
         let unlisted = TableFixture.root(pid: 3, agent: Case.unlisted)
-        let open = Case.scope(1, owner: Case.unlistedActor, project: Fixture.project, mayReach: [.anywhere], onNew: .note)
+        let owner = Case.unlistedActor
+        let open = Case.scope(1, owner: owner, project: Fixture.project, mayReach: [.anywhere], onNew: .note)
         let recorded = Case.session(unlisted)
         #expect(Self.decide(recorded, recorded: [recorded], scopes: [open]).verdict == .note)
         // It may be at work in a project with no scope, where the score holds it.
@@ -126,8 +133,8 @@ struct DecisionNotKnownTests {
         #expect(decision.answer == Answer(verdict: .hold, reason: .scored) && decision.scope == nil)
     }
 
-    @Test func `a rule for the agent in a project only tightens where the project is not known`() {
-        let subject = try! RuleSubject.agentInProject(agent: Fixture.agent, project: TableFixture.otherProject)
+    @Test func `a rule for the agent in a project only tightens where the project is not known`() throws {
+        let subject = try RuleSubject.agentInProject(agent: Fixture.agent, project: TableFixture.otherProject)
         let rows: [(Verdict, Answer)] = [
             (.pass, Answer(verdict: .pass, reason: .inScope)), (.note, Answer(verdict: .note, reason: .rule)),
             (.hold, Answer(verdict: .hold, reason: .rule)), (.stop, Answer(verdict: .stop, reason: .rule)),

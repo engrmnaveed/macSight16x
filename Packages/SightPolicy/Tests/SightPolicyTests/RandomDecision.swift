@@ -62,7 +62,8 @@ struct RandomDecision {
     /// or none that is known.
     private mutating func session() -> FlowSession {
         let session = random.pick(inputs.sessions)
-        let chains = [session.chain, .none, SessionChain(sessions: session.chain.sessions, leftOut: 1, isComplete: true)]
+        let known = session.chain.sessions
+        let chains = [session.chain, .none, SessionChain(sessions: known, leftOut: 1, isComplete: true)]
         return try! FlowSession(
             root: session.root,
             kind: session.kind,

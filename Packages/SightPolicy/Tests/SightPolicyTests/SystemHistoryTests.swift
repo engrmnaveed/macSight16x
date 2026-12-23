@@ -59,8 +59,9 @@ struct SystemHistoryTests {
             == LargeUpload(bytes: 5001, isOverKnownUsual: true, isOverSizeLimit: false))
         for strength in Self.guessed {
             #expect(Self.signals("else.example", strength, sent: 5000, in: table).upload == nil, "\(strength)")
-            #expect(Self.signals("else.example", strength, sent: 5001, in: table).upload
-                == LargeUpload(bytes: 5001, isOverKnownUsual: false, isOverSizeLimit: false), "\(strength)")
+            let upload = Self.signals("else.example", strength, sent: 5001, in: table).upload
+            let unsaid = LargeUpload(bytes: 5001, isOverKnownUsual: false, isOverSizeLimit: false)
+            #expect(upload == unsaid, "\(strength)")
         }
         // Where the table names no usual upload of macOS's and says that it left some out, any upload counts for both.
         let shed = Case.table().with(header: Case.table().header.with(usualUploadsShed: true))
@@ -70,10 +71,10 @@ struct SystemHistoryTests {
         }
     }
 
-    @Test func `a scope that reaches anywhere gives a program only taken to be macOS its setting for something new`() {
+    @Test func `a scope that reaches anywhere gives a program only taken to be macOS its setting for the new`() throws {
         let scope = DecisionCase.scope(owner: .system, mayReach: [.anywhere], onNew: .hold)
         let reached: Set = [Case.name("reached.example")]
-        let table = try! TableFixture.compiler.compile(
+        let table = try TableFixture.compiler.compile(
             CompileCase.policy(scopes: [scope]),
             history: DestinationHistory(byActor: [.system: reached], onThisMac: reached, usualUpload: [:])
         )
