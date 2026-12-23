@@ -131,6 +131,28 @@ struct LiveForkWatchTests {
         expectQuietly(watch.watchedCount == 0, "a source suspended is stopped")
     }
 
+    /// The call the product makes, with its own wait and the most it allows: the registration comes, the watch is kept
+    /// and the process's exit comes from it. On a busy Mac a try can end before its registration comes, as it can in
+    /// the product, which tries again after its next look; so this tries until one is in time, and does not ask how
+    /// many tries that took.
+    @Test func `a watch started as the product starts it is kept, and gives the exit`() async throws {
+        let child = try ChildProcess("/bin/sleep", ["30"])
+        defer { child.stop() }
+        guard let key = Self.key(child.pid) else {
+            Issue.record("The child could not be read")
+            return
+        }
+        let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
+        let started = await eventually {
+            watch.watch(key, waitingAtMost: LiveForkWatch.registrationWait).failure == nil
+        }
+        expectQuietly(started, "a watch registered in time says it started")
+        expectQuietly(watch.watchedCount == 1, "and is kept")
+        kill(child.pid, SIGKILL)
+        let taken = await Self.notices(from: watch) { $0.contains(.exited(key)) }
+        expectQuietly(taken.contains(.exited(key)), "the exit came as a notice")
+    }
+
     /// What a watch allows its wait, given to a stand-in for the wait: the time asked, at most 100 ms and never less
     /// than none. How long the system takes to register it, which a busy Mac decides, is not asked.
     @Test func `a watch waits for its registration no longer than it is allowed`() throws {
