@@ -22,10 +22,10 @@ The first sitting drills rungs 1 to 3, with a time for each, while everything wo
 
 | Rung | Who | What to do | What you should see |
 |---|---|---|---|
-| 1 | At the ordinary end of a sitting, a listed step: the agent may click this one button, under the sitting's one yes. When the client is faulty, or the Mac hangs or misbehaves: the owner | In the host's window: **Deactivate**. Nothing else is part of this rung | The event list shows `deactivationAsked`, then `deactivationCompleted`; or `deactivationCompletesAfterRestart`, and then the Mac is restarted, and the owner logs in. `deactivationNeedsApproval` means that macOS waits in System Settings: what it asks for there is the owner's to answer. `deactivationFailed` means rung 2. The client's row may still stand in the Full Disk Access list afterwards: taking it out there is the owner's too |
+| 1 | At the ordinary end of a sitting, a listed step: the agent may click this one button, under the sitting's one yes. When the client is faulty, or the Mac hangs or misbehaves: the owner | In the host's window: **Deactivate**. Nothing else is part of this rung | The event list shows `deactivationAsked`, then `deactivationCompleted`; or `deactivationCompletesAfterRestart`, and then the Mac is restarted, and the owner logs in. `deactivationNeedsApproval` means that macOS waits in System Settings: what it asks for there is the owner's to answer. `deactivationFailed`, or no answer in five minutes, means rung 2. Whatever it showed, the client is gone only when `systemextensionsctl list` has no line for it. The client's row may still stand in the Full Disk Access list afterwards: taking it out there is the owner's too |
 | 2 | The owner, always | System Settings → Privacy & Security → Full Disk Access: switch "16x Sight (S6 spike)" off | The client is still installed and may still run, but the next time it starts, the system refuses it a client. Whether one that is already running stops being told of events at once is not known: write down what you see |
 | 3 | The owner, always | System Settings → General → Login Items & Extensions. The documentation has Endpoint Security Extensions there, with an ⓘ button. Spike S1 saw another layout for its filter on macOS 27.2.1: Extensions, then the "By App" tab, which opens first, the row "16x Sight" and its ⓘ button; or the "By Category" tab and the extension's kind. In either, switch the entry off ("16x Sight", or "16x Sight (S6 spike)"), and write down which one you found | Asks for your administrator password. The switch stays off: the client is installed and does not run. For its filter, spike S1 saw System Settings add that turning it off may not end the extension at once; look for the same here |
-| 4 | The owner, always | Quit the host. Move `/Applications/16x Sight.app` to the Trash. Restart the Mac, and log in. Then, in Terminal: `systemextensionsctl list` (it only reads; no `sudo`) | No line for `com.16xbrains.sight.endpointsecurity`. If there still is one, write down the state it gives, with the team replaced by `TEAM`, and stop there: that is a finding to hand back, and no reason to go further while the Mac works |
+| 4 | The owner, always | Quit the host. Move `/Applications/16x Sight.app` to the Trash. Restart the Mac, and log in. Then, in Terminal: `systemextensionsctl list` (it only reads; no `sudo`) | No line for `com.16xbrains.sight.endpointsecurity`. If there still is one, write down the state it gives, with the team replaced by `TEAM`: that is a finding to hand back. Then do rung 3, so that the client does not run, put the host back from its archive, and do rung 1 with it (step 3.10 has this in order). If there is a line even then, leave the switch off, and go to rung 5 |
 | 5 | The owner, always | The Mac does not respond, or cannot be used. **First turn it off:** hold the power button (on a laptop with Touch ID, the Touch ID button) for up to 10 seconds, until the Mac is off. What was not saved is lost. **Then, from off, start it in Safe Mode:** press the button again and hold it until the startup options appear, let go, choose the disk (usually Macintosh HD), hold Shift, click "Continue in Safe Mode", and log in. Then do rung 4, or rung 1 if the host opens | "Safe Boot" or "Safe Mode" shows at the top right of the screen. Apple says that Safe Mode keeps extensions macOS does not need from loading; whether that covers a system extension like this client is not known (**Verify**): hope for it, and do not count on it. Rung 4's restart leaves Safe Mode |
 | 6 | The owner, always, and the owner's choice alone | The last resort on a Mac that still works, on the dedicated test Mac only (whether macOS offers it in Safe Mode too is not known: **Verify**): System Settings → General → Transfer or Reset → Erase All Content and Settings | Asks for the account's password and may ask for the Apple Account's. Everything on the Mac is erased but macOS itself |
 | 7 | The owner, always, and the owner's choice alone | The last way that remains when Safe Mode does not help either: macOS Recovery. Turn the Mac off as in rung 5; from off, press the power button and hold it until the disk and **Options** appear; click Options, then Continue; choose the disk if asked, choose an administrator and type the password. First try **Reinstall macOS**, onto the same disk. If the Mac still cannot be used: **Disk Utility**, Macintosh HD, Erase (Erase Volume Group if it is offered), then Reinstall macOS | Both need an internet connection. **Reinstall macOS** keeps the files and settings, and takes as long as a download of macOS and its installation; whether it takes the client away is not known (**Verify**). **Erasing costs everything on that Mac**: every account, file, app and setting. The Mac then has to be activated over the internet, macOS installed and the Mac set up again, which may ask for the Apple Account it belongs to |
@@ -87,7 +87,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer python3 -I Scripts/spik
 | `test-build` | Tests of the build script, with stand-in tools on copies in a temporary folder: nothing real is built, signed or run |
 | `Host/` | The host app: one window of buttons (see "The host app" below). It installs and removes the client, reads and saves the client's report, asks for the permissions whose prompts the spike measures, tries the permission databases and adds itself as a startup item |
 | `Lab/` | The lab tool: one scenario at a time, named on its command line, each printing one line of numbers and fixed names (see "The lab tool" below). `Lab/Children.c` is its one place that makes a process, from a fixed list of two programs, each by an absolute path |
-| `Tests/HostAndLabTests/`, `test-lab` | The tests of the host, the lab tool and the runbook. `test-lab` compiles both programs' sources as far as the compiler's own intermediate form, runs the parts that start nothing and ask for nothing on files of its own, and holds the runbook to the code: its scenarios, its buttons, the names it quotes, and the form of its steps. It starts neither the host nor the lab tool. `swift test` does not see this folder |
+| `Tests/HostAndLabTests/`, `test-lab` | The tests of the host, the lab tool and the runbook. `test-lab` compiles both programs' sources as far as the compiler's own intermediate form, runs the parts that start nothing and ask for nothing on files of its own, and holds the runbook to the code: its scenarios, its buttons, the names it quotes, the form of its steps, and, as far as words show it, who does what, that every wait on the client ends, and that each sitting ends with the client's removal and a look after it. That a step is right rests on the review. It starts neither the host nor the lab tool. `swift test` does not see this folder |
 | `prove-guard` | Shows, by generating the project into temporary folders and type-checking only, that the project is the one pinned, that the client's sources are exactly the pinned ones, that the client does not compile without `SIGHT_NOTIFY_ONLY` and does with it, that the generator holds, and that a set of forbidden edits is refused (see "The guard" below) |
 | `Scripts/check-notify-only`, `Scripts/fixtures/notify-only/` | The check: every file the extension compiles, and every file that says what is compiled and how it is signed, pinned whole by the SHA-256 of its bytes, the generated project's files pinned for the proof and the build to compare, and every source file in this folder read for names and control characters; and its self-test's fixtures (see "The guard" below) |
 
@@ -160,7 +160,7 @@ One window, named for the product so that the approval screens are the real ones
 |---|---|---|
 | **Activate** | Asks macOS to install and start the client | `activationAsked`, then `activationNeedsApproval` when macOS waits for an approval in System Settings, `activationReplacing` with two version stamps when another build of the client is in place, and at last `activationCompleted`, `activationCompletesAfterRestart`, or `activationFailed` with a code |
 | **Deactivate** | Asks macOS to remove the client: rung 1 of the ladder | `deactivationAsked`, then the results rung 1 names |
-| **Status** | Asks macOS about the client, reads the client's report, and reads the host's own permissions. It asks you for nothing and changes nothing | `statusFound` with four numbers: enabled, waiting for approval, being uninstalled (each 0 or 1), and the version stamp. `clientReporting` or `clientNotReporting` with five: the seconds since the report was written; for client P, how often it was started and how often it was refused for want of Full Disk Access; and the same two for client F. `startupItemState`, and a `permissionState` for each permission macOS tells an app about |
+| **Status** | Asks macOS about the client, reads the client's report, and reads the host's own permissions. It asks you for nothing and changes nothing | `statusFound` with four numbers: enabled, waiting for approval, being uninstalled (each 0 or 1), and the version stamp; or `statusNone` when macOS knows of no copy of the client. It may say that with `statusFailed 4` instead, the system's number for "not found", and it may add `statusFinished` (**Verify** both): where a step below expects `statusNone`, `statusFailed 4` is the same answer. `clientReporting` or `clientNotReporting` with five: the seconds since the report was written; for client P, how often it was started and how often it was refused for want of Full Disk Access; and the same two for client F. `startupItemState`, and a `permissionState` for each permission macOS tells an app about |
 | **Save report** | Copies the client's report, byte for byte, and the host's events into `~/Library/Application Support/com.16xbrains.sight/S6/`, as `s6-report-<time>.json` and `s6-host-<time>.json`, the time in UTC. No file is ever written over | `reportSaved` with the size of the client's report, 0 when there was none to copy. `reportMissing`, `reportNotDecoded` or `reportTooLarge` say why there was none, and `reportNotSaved` that nothing was saved |
 | **Try permission databases** | Opens each file macOS keeps permissions in, reads its first 16 bytes, forgets them and closes it | `databaseTried` for each: opened (0 or 1), the bytes read, and the error number. `containersListed`: whether the folder that may hold the account's database could be listed, how many were found there, and the error number |
 | **Add startup item**, **Remove startup item** | Adds the host to the apps that open at login, and takes it out | `startupItemAdded` or `startupItemNotAdded`, `startupItemRemoved` or `startupItemNotRemoved`, and `startupItemState`: 0 not there, 1 on, 2 waiting for approval, 3 not found |
@@ -169,9 +169,16 @@ One window, named for the product so that the approval screens are the real ones
 Two things are easily lost:
 
 - **The events are in memory only**, the last 1,000 of them. Click **Save report** before you quit the host.
-- **A client that starts again counts from zero**, and its first report takes the place of the old one. Click **Save report** before anything that ends the client: **Deactivate**, a rung of the ladder, a restart.
+- **A client that starts again counts from zero**, and its first report takes the place of the old one. Click **Save report** before anything that ends the client: **Deactivate**, a rung of the ladder, a restart. Only a faulty client is removed first and saved after: its last report stays in its folder, and **Save report** still finds it once the client is gone.
 
-The client writes its report about once a minute, so what has just happened is not in it yet. "Wait for the next report" below means: click **Status** now and then until the time after `written`, in the list on the right, is later than what you are waiting for.
+The client writes its report about once a minute, so what has just happened is not in it yet. The steps below wait in two ways, and both have an end:
+
+- **"Wait for the next report"**: click **Status** every half minute until the time after `written`, in the list on the right, is later than what you are waiting for. **Five minutes at most.**
+- **"Wait until the client reports"**: click **Status** every half minute until `clientReporting` shows. **Five minutes at most.**
+
+When the five minutes are over, nobody waits any longer: the step says what comes next, or else the table under "When something is wrong" does. No wait ever holds up **Deactivate**.
+
+`clientReporting` needs both of the client's halves at work, P and F. If macOS allowed only one of them, it never shows. One of the lines `client processes` and `client files`, in the list on the right, then has `tooManyClients` and no `success`. In that case the client reports when the other line has `success` and the first number of `clientNotReporting`, the report's age in seconds, is 150 or less.
 
 ## The lab tool
 
@@ -207,8 +214,9 @@ Below, "you" is the owner, and "the agent" is the coding agent that works on the
 | Sitting | What it is for | How long | Your hands-on part |
 |---|---|---|---|
 | 1 | Installing, the permission databases, the first approval, the lab tool's trees and decoys, and the first three rungs of the ladder, timed | About 2 and a half hours | About 25 minutes |
-| 2 | The list of permissions, what a program inherits from Terminal, startup items, a restart, and a crash if you choose | About 2 and a half hours | About 40 minutes |
-| 3 | What the client costs: a fixed workload without it and with it, an hour of ordinary use by the agent, and rung 4 | About 2 hours | About 10 minutes |
+| 2 | The list of permissions, what a program inherits from Terminal, startup items, a restart, and a crash if you choose | About 2 and a half hours | About 45 minutes |
+| Before 3 | The browsers' signatures, read on the test Mac, and a second signed build that knows them (steps P1 to P3) | Not one sitting: a review comes between P2 and P3 | About 20 minutes |
+| 3 | What the client costs: a fixed workload without it and with it, an hour of ordinary use by the agent, and rung 4 | About 2 and a half hours | About 15 minutes |
 
 ### Who does what
 
@@ -219,36 +227,53 @@ Below, "you" is the owner, and "the agent" is the coding agent that works on the
 - every password and Touch ID, wherever macOS asks for one. The agent stops, and says which window asks and what for;
 - the client's approval in System Settings, the first time and whenever macOS asks for it again;
 - Full Disk Access on or off, for the client, the host or Terminal;
-- a yes before a switch in System Settings is changed for one of the other permissions, one yes for each permission. The agent then does the clicking;
+- a yes before a switch in System Settings is changed for one of the other permissions, one yes for each place, asked for before the first click there. The yes names every change of that place. The agent then does the clicking, and nothing the yes did not name;
 - anything with `sudo` or `tccutil` in it, which you type yourself and only if you want to;
 - the restarts, and the login after each;
-- every rung of the ladder past the first, and every rung, the first included, when something is wrong;
+- every rung of the ladder past the first, and every rung, the first included, when something is wrong: the table below says when that is;
 - anything that is not in this runbook.
+
+A switch of Full Disk Access is always flipped by your own hand. The agent never touches that list, with or without a yes.
 
 **Stay within reach while the client is loaded**: in the room and able to step in, not at the screen. The ladder at the top of this file lies beside the Mac, on paper or on another device.
 
-### When to stop
+### When something is wrong
 
-**Go to the ladder yourself, and end the sitting,** when the Mac hangs, or gets so slow that it cannot be used, or does something odd it did not do before the client was loaded; or when the client keeps ending and starting again (the time after `clientStarted` changes by itself between two clicks on **Status**). If the agent stops answering, look at the Mac first: it may be the Mac and not the agent.
+**Go to the ladder yourself, and end the sitting,** when the Mac hangs, or gets so slow that it cannot be used, or does something odd it did not do before the client was loaded. If the agent stops answering, look at the Mac first: it may be the Mac and not the agent.
 
-**The agent stops, writes it down and asks you** when macOS shows a window the step does not name, or when a step gives something other than what it says to expect and does not say how to go on. It goes to the sitting's end when `activationFailed` shows, or when `notNotify` or `notOnList` is anything but 0: the client would then be getting events nobody asked for.
+**The agent goes by what it reads, never by its own judgement.** A client that is faulty is not the agent's to remove. When a line of this table that says **Stop** fits, the agent clicks nothing more in the host or in System Settings, writes down the time and what it read, and tells you which line it was. From then on every rung is yours, the first included. Open the ladder, and go to the sitting's last steps: in 1.16 and 2.13 the click on **Deactivate** is then yours; in sitting 3 you click it before 3.9, and 3.10 follows.
 
-An answer that is not the one expected is not a failure. It is what the spike is for: write it down and go on.
+| What the agent reads | What it means | What the agent does |
+|---|---|---|
+| In the report's line `messages`, the number after `notNotify` or after `notOnList` is not 0. The agent looks at that line first, each time it reads a report | The client is getting events nobody asked for | **Stop** |
+| `activationCompleted` has not shown five minutes after you approved the client | Nobody can say what state it is in | **Stop** |
+| `reportMissing`, `reportNotDecoded` or `reportTooLarge`, still there four minutes after `activationCompleted` or at the end of a wait | The client runs, and nobody can read what it does | **Stop** |
+| `clientNotReporting` with a first number above 150 at the end of a wait | The client wrote reports, and has stopped. While you have it switched off in 1.14 or 1.15, that is the answer the step asks for, and the step goes on | **Stop** |
+| The time after `clientStarted` changes from one click on **Status** to the next, and no step had just ended the client | The client ends by itself, and macOS starts it again | **Stop** |
+| `deactivationFailed`, or no answer five minutes after **Deactivate** | The client was not removed | **Stop**: the next rung is yours |
+| At the start of sitting 2 or 3, or after the restart that ends a removal, a line for the client in `systemextensionsctl list`, or `statusFound` | The last removal did not reach its end | **Stop**: no step comes before the rungs, from the first on |
+| `clientNotReporting` with a first number of 150 or less at the end of a wait | The client is at work and writes its report. macOS refuses it Endpoint Security: the third and the fifth number say how often | Not faulty: go on as the step says |
+| `activationFailed`, and then `statusNone` after a click on **Status** | Nothing was loaded, and there is nothing to remove | Write down the code, click **Save report**, quit the host and hand back: the sitting is over. If `statusFound` shows instead: **Stop** |
+
+**The agent stops and asks you** as well when macOS shows a window the step does not name, or when a step gives something other than what it says to expect and does not say how to go on.
+
+An answer that is not the one expected, and is in no line of the table, is not a failure. It is what the spike is for: write it down and go on.
 
 ### Before the first sitting
 
 - **The review is done.** The commit the build is made from is one the full independent review has read.
-- **You make the signed build**, on the development Mac: steps B0 to B4 above, with `Scripts/spikes/s6-es/build --signed` as the command of step B3. They are yours because they use your Apple developer account and your signing key, which no agent may touch. All three sittings wait on them. The capability (B0) lets the client ask for Endpoint Security at all; the profile check (B2) shows that the build can run on the test Mac and nowhere else; the USB drive (B4) keeps macOS from marking the app as downloaded.
+- **You make the signed build**, on the development Mac: steps B0 to B4 above, with `Scripts/spikes/s6-es/build --signed` as the command of step B3. They are yours because they use your Apple developer account and your signing key, which no agent may touch. Sittings 1 and 2 wait on them, and sitting 3 waits on a second build ("Before sitting 3" below). The capability (B0) lets the client ask for Endpoint Security at all; the profile check (B2) shows that the build can run on the test Mac and nowhere else; the USB drive (B4) keeps macOS from marking the app as downloaded.
 - **Spike S1 is off the test Mac**, its filter and its host: rung 5 of its own ladder, which is yours because it needs a restart and a login. The first activation waits on it, since the two hosts have the same name and identifier.
 - **No personal account is signed in** on the test Mac while a sitting runs: no mail, no cloud storage, no browser profile of yours. The client counts what every program there does.
-- **For sitting 3 only**: Xcode, or its command line tools, and a copy of this repository on the test Mac. No commit and no push is made from there.
+- **The agent does not itself run in the Terminal app.** It runs in an app of its own, or in another terminal. Steps 2.6 and 2.7 quit Terminal, change its permissions, and compare what is started from it with what the agent starts: an agent inside Terminal would be ended by them, and would spoil the answer.
+- **For step P2 and sitting 3 only**: Xcode, or its command line tools, and a copy of this repository on the test Mac. No commit and no push is made from there.
 
-In a sitting, the agent's shell and your Terminal use these names. Set them again in every new window; the number is the sitting's:
+In a sitting, the agent's shell and your Terminal use these names. Set them again in every new window, with the sitting's number in place of `<n>`. Pasted as it stands, the last line is refused by the shell, so that no result lands in another sitting's folder:
 
 ```
 LAB_APP="/Applications/16x Sight.app/Contents/Helpers/S6 Lab.app"
 LAB="$LAB_APP/Contents/MacOS/s6-lab"
-RESULTS=~/S6-results/sitting-1
+RESULTS=~/S6-results/sitting-<n>
 ```
 
 The notes go into `notes.txt` in that folder: each step's time, what the lists showed, each window macOS put up and where it sent you, and anything odd. This runbook quotes no prompt. An agent may not be able to read macOS's own windows, so a wording you want kept is one you type.
@@ -263,6 +288,7 @@ The notes go into `notes.txt` in that folder: each step's time, what the lists s
 | 1.9 Full Disk Access for the client | 2 minutes |
 | 1.14 Rung 2, off and on | 5 minutes |
 | 1.15 Rung 3, off and on | 5 minutes |
+| 1.16 What macOS asks for at the removal: nothing, an approval, or a restart and the login | 5 minutes |
 
 **1.1 Your yes for the sitting.** *You.*
 
@@ -297,9 +323,11 @@ Click **Try permission databases**. Expected: every database that is there refus
 
 **Yours:** you let the test host read almost every file on this Mac, for a few minutes, so that it can try the same files again. It is yours because Full Disk Access is one of the widest permissions macOS has, and macOS asks for your password. What waits on it is question 2: whether the product could ever show permissions given before it was installed. In System Settings → Privacy & Security → Full Disk Access, switch "16x Sight" on. If it is not in the list, add it with the + button, from `/Applications`.
 
-The agent: if macOS wants to quit the host, let it, and open it again. Click **Try permission databases**, and write down which were opened now. Click **Save report**.
+The agent: quit the host and open it again, whether macOS offers that or not: a program that was already running may not have the permission until it starts anew, and the answer would be a false no. Click **Try permission databases**, and write down which were opened now. Click **Save report**.
 
 Then you, in the same place: switch it off, and take "16x Sight" out of the list with the − button. The host needs it for nothing else until sitting 2.
+
+The agent: quit the host and open it once more, for the same reason. Click **Try permission databases**: every one refused again, as in 1.5. Write down any that is not.
 
 **1.7 Activate the client, and its first approval (question 6).** *The agent, then you.*
 
@@ -307,17 +335,19 @@ The agent: click **Activate**. Expected: `activationAsked`, then `activationNeed
 
 **Yours:** you allow the client to be installed. It is yours because this is the moment a program of ours gets to run as root on this Mac, and macOS asks an administrator for that, with a password. Everything after this step waits on it. Follow macOS to System Settings → General → Login Items & Extensions, and switch the client on: under Endpoint Security Extensions with its ⓘ button, as the documentation has it, or under Extensions on the "By App" tab, as spike S1 saw it (**Verify**). Write down where you found it, and what macOS said on the way there.
 
-Expected then: `activationCompleted`.
+Expected then: `activationCompleted`, within five minutes.
 
 **1.8 The client without Full Disk Access.** *The agent.*
 
-Wait two minutes and click **Status**. Expected: `statusFound 1 0 0` and the version stamp, and `clientNotReporting`, whose second and fourth numbers are 0 while its third and fifth grow at every click: each of the two clients is refused, and asks again about every 30 seconds. If the event is `reportMissing` instead, wait two minutes more. If it stays, the client cannot write its report on this macOS: write that down and go to 1.16, since nothing more could be read.
+Wait two minutes and click **Status**. Expected: `statusFound 1 0 0` and the version stamp, and `clientNotReporting`. Its second and fourth numbers are 0. Its third and fifth go up with each new report, about once a minute: each of the two clients is refused, and asks again about every 30 seconds. If `reportMissing` shows instead, wait two minutes more and click once more. If it still shows, the client cannot write its report on this macOS: the table's line on `reportMissing` holds.
 
 **1.9 Full Disk Access for the client.** *You, then the agent.*
 
 **Yours:** you give the client the permission without which macOS lets no program listen to Endpoint Security. It is yours because it is Full Disk Access again, this time for a program that runs as root, and macOS asks for your password. Every measurement waits on it. In System Settings → Privacy & Security → Full Disk Access, switch "16x Sight (S6 spike)" on. macOS should have put it in the list by itself (**Verify**). If it is not there, write that down and tell the agent, and the sitting goes to 1.16.
 
-The agent: write down the time of the switch, then click **Status** every half minute until `clientReporting` shows, five minutes at most. Expected: both clients start within about 30 seconds, and the report that says so comes within two minutes. In the report, the lines `client processes` and `client files` each show `success 1`. If one of them shows `tooManyClients`, write it down and go on: that client's part stays unanswered.
+The agent: write down the time of the switch, then wait until the client reports. Expected: both clients start within about 30 seconds, and the report that says so comes within two minutes. In the report, the lines `client processes` and `client files` each show `success 1`. If one of them shows `tooManyClients`, write it down and go on with the other: that client's part stays unanswered.
+
+If the five minutes run out and the first number of `clientNotReporting` is 150 or less, the switch was not enough on this macOS. Write that down and go to 1.16: it is an ordinary end.
 
 **1.10 The home folder.** *The agent.*
 
@@ -350,27 +380,38 @@ Click **Save report**. The next steps end the client, and its counts with it.
 
 **Yours:** you take the client's Full Disk Access away while it runs, and give it back. It is yours because every rung past the first is, and because macOS asks for your password. What waits on it is whether this rung can be counted on when a client misbehaves: nobody knows yet whether a client that is already running goes deaf at once. In System Settings → Privacy & Security → Full Disk Access, switch "16x Sight (S6 spike)" off, and tell the agent.
 
-The agent: write down the time and the number after `lab starts`. Run `"$LAB" forkThenExec >> "$RESULTS/lab.jsonl"`, wait for two reports, and write down whether that number went up. Then tell you.
+The agent: write down the time and the number after `lab starts`. Run `"$LAB" forkThenExec >> "$RESULTS/lab.jsonl"`, wait for the next report twice, and write down whether that number went up. If no report comes, the switch silenced the client altogether: that is an answer too. Then tell you.
 
-Then you, in the same place: switch it on again. The agent runs the same line once more and writes down whether the number goes up now, five minutes at most. If it does not, go on: the next step starts the client anew.
+Then you, in the same place: switch it on again.
+
+The agent: run the same line once more, and write down whether the number goes up now, five minutes at most. If it does not, go on: the next step starts the client anew.
 
 **1.15 Rung 3 of the ladder, timed.** *You, then the agent, then you.*
 
 **Yours:** you switch the client off where you approved it in 1.7, and on again. It is yours because it is the rung you would use on a client that keeps coming back, and macOS asks for your password. What waits on it is the time it takes, and whether the client ends at once. Switch it off, and tell the agent.
 
-The agent: write down the time, and click **Status** every half minute until `clientNotReporting` shows, five minutes at most: a report is called old after two and a half minutes. Write down the numbers of `statusFound`, and the time after `written`, which says when the client wrote last.
+The agent: write down the time, and click **Status** every half minute until the first number of `clientNotReporting` is above 150, five minutes at most: the client has then written nothing for two and a half minutes. Write down the numbers of `statusFound`, and the time after `written`, which says when the client wrote last. If new reports still come after five minutes, the switch did not end the client: that is the answer, and the step goes on.
 
-Then you: switch it on again. The agent clicks **Status** until `clientReporting` shows, five minutes at most, and writes down the time. If it does not come back, write that down, and go on to 1.16.
+Then you: switch it on again, and tell the agent.
 
-**1.16 The sitting's end, with rung 1, timed.** *The agent.*
+The agent: wait until the client reports, and write down the time. If the five minutes run out, the table says what holds. A first number of 150 or less means that the client is back and refused: write that down, and go on to 1.16 as an ordinary end.
 
-1. Wait for the next report, and click **Save report**.
-2. Click **Deactivate**, and write down the time until `deactivationCompleted` shows. If `deactivationNeedsApproval` shows, macOS wants something in System Settings, and that is yours to answer, since it decides about the client's approval. If `deactivationCompletesAfterRestart` shows, the restart and the login are yours too: the client may stay loaded until then, so stay within reach.
-3. `systemextensionsctl list`: no line for `com.16xbrains.sight.endpointsecurity`, or one that says it goes at the next restart. Write down the state, never the line.
-4. Click **Save report** once more, for the events, and quit the host.
+**1.16 The sitting's end, with rung 1, timed.** *The agent, then you.*
+
+If the agent has stopped, by the table under "When something is wrong", point 1 is left out and the click of point 2 is yours, with the ladder open. The rest is the same.
+
+1. Click **Save report**. Do not wait for one more report first: nothing holds up the removal.
+2. Click **Deactivate**, and write down the time until `deactivationCompleted` shows, five minutes at most. `deactivationNeedsApproval` says that macOS waits for something only you may answer. After `deactivationCompletesAfterRestart` the client may stay loaded until the restart, which comes after point 5. `deactivationFailed`, or no answer in five minutes: stop, as the table says.
+3. `systemextensionsctl list`: no line for `com.16xbrains.sight.endpointsecurity`, or, before a restart, one that says it goes at the next one. Write down the state, never the line. Then click **Status**: `statusNone`, or, before a restart, a `statusFound` whose third number is 1.
+4. Click **Save report** once more, for the events, and quit the host. The events are now in a file, and a restart loses none.
 5. `cp ~/Library/Application\ Support/com.16xbrains.sight/S6/s6-*.json "$RESULTS/"`.
+6. If there was a restart: set the names again, open the host, and do point 3 once more. Now there must be no line, and `statusNone`. Write down that it is so, and quit the host. Anything else: stop, as the table says.
 
-The host stays in `/Applications`, and the decoys stay. Write down whether "16x Sight (S6 spike)" is still in the Full Disk Access list, and leave it as it is: without the client it does nothing, and you take it out at the end of sitting 3.
+**Yours:** what macOS may ask for while the client is removed: an answer in System Settings after `deactivationNeedsApproval`, or a restart and the login after `deactivationCompletesAfterRestart`, once the agent has done point 5. They are yours because the first decides about a program that runs as root, and the second takes your password and ends the agent, which you then start again. What waits on them is the end of the sitting: until the agent has told you that the list shows no line, the client may still be loaded, so stay within reach. If the agent has stopped because the removal failed, go on down the ladder, from rung 2 to rung 4, until there is no line. The sitting is not over before that.
+
+The host stays in `/Applications` for the next sitting, and so do the decoys.
+
+**Yours, and only if no later sitting follows:** the client's row in Full Disk Access. Between sittings it stays as it is, since without the client it does nothing. If the spike ends here, switch "16x Sight (S6 spike)" off and take it out with −. It is yours because it is Full Disk Access. Nothing else waits on it. The agent then removes the decoys as in 3.8, moves the host to the Trash, and tidies up as in 3.12.
 
 **1.17 Hand back.** *The agent.*
 
@@ -382,12 +423,14 @@ The folder, as "What to hand back" below says.
 |---|---|
 | 2.1 Your yes | 2 minutes |
 | 2.3 The client's approval, if macOS asks again | 2 minutes |
-| 2.4 A yes for each permission's switches, and the passwords | 10 minutes |
+| 2.4 A yes for each row of the table, and the passwords | 10 minutes |
 | 2.5 Full Disk Access for the host | 3 minutes |
-| 2.6 and 2.7 Lines typed in Terminal | 10 minutes |
-| 2.8 Undoing it all | 3 minutes |
+| 2.6 and 2.7 Lines typed in Terminal, and Terminal's permissions | 10 minutes |
+| 2.8 A yes for each of three places, and a look at Full Disk Access | 4 minutes |
+| 2.9 The startup item, only if it was not removed | 1 minute |
 | 2.10 A restart, and the login | 5 minutes |
 | 2.12 Ending the client by hand, only if you want to | 3 minutes |
+| 2.13 What macOS asks for at the removal, as after sitting 1 | 5 minutes |
 
 **2.1 Your yes for the sitting.** *You.*
 
@@ -395,7 +438,11 @@ The folder, as "What to hand back" below says.
 
 **2.2 The Mac and the build.** *The agent.*
 
-`mkdir -p ~/S6-results/sitting-2`, and set the three names again with `sitting-2`. Write down what `sw_vers` prints. If a new build was made since sitting 1, check and extract it as in 1.3, quit the host, and in Finder replace the app in `/Applications`; write down what macOS says to that. Open the host.
+`mkdir -p ~/S6-results/sitting-2`, and set the three names again. Write down what `sw_vers` prints.
+
+First, no client may be loaded: `systemextensionsctl list` has no line for `com.16xbrains.sight.endpointsecurity`, and in the host a click on **Status** gives `statusNone`. Write down that it is so. If there is a line, or `statusFound` shows, the last removal did not reach its end: stop, as the table says, before anything else is done.
+
+If a new build was made since sitting 1, check and extract it as in 1.3, quit the host, and in Finder replace the app in `/Applications`; write down what macOS says to that. Open the host.
 
 **2.3 Activate.** *The agent, then you.*
 
@@ -403,18 +450,21 @@ The agent: click **Activate**.
 
 **Yours:** the approval, if macOS asks for it again, as in 1.7. For spike S1's filter it asked, with the password, each time the extension had been removed. It is yours because it is the same decision as the first time. The rest of the sitting waits on it. If the agent tells you that the client is refused, its Full Disk Access went away with the last sitting: give it back as in 1.9.
 
-The agent: click **Status** until `clientReporting` shows. Then `cd ~ && "$LAB" home >> "$RESULTS/lab.jsonl"`, and wait for a report with `homeFolder known`.
+The agent: wait until the client reports. If the five minutes run out and the first number of `clientNotReporting` is 150 or less, the client is refused: say so, and once the permission is back, wait until the client reports once more. If it is still refused then, write that down and go to 2.13: it is an ordinary end.
+
+Then the agent runs `cd ~ && "$LAB" home >> "$RESULTS/lab.jsonl"`, and waits for the next report: `homeFolder known`.
 
 **2.4 The host's permissions, one at a time (question 1).** *The agent, then you.*
 
-**Yours:** a yes for each row's switches, and your password where macOS asks for one. They are yours because each switch is a privacy setting of this Mac, even though it is only the test host's and is switched back off in 2.8. What waits on them is the first question of the spike: which of these changes Endpoint Security tells a program about, and which it misses.
+**Yours:** one yes for each row of the table, asked for before its button is clicked, and your password where macOS asks for one. The yes covers every change of that row, and no other: the answer to the prompt, or the switch itself where the prompt only leads there; the switch off and on; the host out of the list; and off again in 2.8 if it is still on. They are yours because each is a privacy setting of this Mac, even though it is only the test host's. What waits on them is the first question of the spike: which of these changes Endpoint Security tells a program about, and which it misses.
 
 The agent, for each row of the table:
 
-1. Click the row's button. When macOS asks, choose to allow. For the microphone alone, choose to refuse, so that a refusal is seen too. Some prompts only lead to System Settings, and the answer is the switch there: write that down.
-2. Say which switches come next and for which permission, and wait for the yes. Then, in the row's place in System Settings → Privacy & Security, switch "16x Sight" off, then on, about 15 seconds apart. (If it was off already, on, off and on.)
-3. If the list has a − button, take the host out of it. If it has none, write "no removal here".
-4. Write down the time of each action. Wait for the next report, and write next to each action how many `permission` lines came for it, and copy them: they hold fixed words only. None is an answer too.
+1. Say which permission comes next and name each of its changes, for example "Camera, for 16x Sight: allowed when macOS asks, by the prompt or by the switch; then off, on, and out of the list; and off in step 2.8 if it is still on", and wait for the yes. A row that gets none is left out, and the notes say so.
+2. Click the row's button. When macOS asks, choose to allow. For the microphone alone, choose to refuse, so that a refusal is seen too. Some prompts only lead to System Settings, and the answer is the switch there: write that down.
+3. In the row's place in System Settings → Privacy & Security, switch "16x Sight" off, then on, about 15 seconds apart. (If it was off already, on, off and on.)
+4. If the list has a − button, take the host out of it. If it has none, write "no removal here".
+5. Write down the time of each action. Wait for the next report, and write next to each action how many `permission` lines came for it, and copy them: they hold fixed words only. None is an answer too.
 
 If macOS wants to quit the host to go on, click **Save report** first. A row that takes longer than six minutes is written down as far as it got, and left.
 
@@ -439,7 +489,11 @@ The agent: write down the times, and the `permission` lines as in 2.4.
 
 **2.6 What a program inherits from Terminal (questions 1 and 3).** *The agent, then you.*
 
-The agent makes the file. It has the system start the lab tool on its own, not from Terminal, because macOS may let a program read a file that program made itself (**Verify**):
+The agent first writes down what Terminal has now, for 2.8 to put back. In System Settings → Privacy & Security, look at Files & Folders (Documents), Automation (the Finder), Accessibility, Input Monitoring, and Screen & System Audio Recording, and change nothing: for each, on, off, or not in the list.
+
+**Yours, before the rest:** tell the agent whether Terminal is in the list of Full Disk Access, and whether it is on. It is yours because that list is, and the whole step waits on it: Full Disk Access covers the Documents folder too, so with it on the four lines below would say nothing. If it is on, either switch it off yourself for this step, and on again in 2.8, or leave the step out.
+
+The agent then makes the file. It has the system start the lab tool on its own, not from Terminal, because macOS may let a program read a file that program made itself (**Verify**):
 
 ```
 open -n -g -W --stdout "$RESULTS/make-document.json" "$LAB_APP" --args makeDocument
@@ -456,27 +510,47 @@ If macOS asks whether the lab tool may use the Documents folder, choose to allow
 
 macOS should ask whether Terminal may use the Documents folder: choose to allow, within a minute, since the lab tool is ended after that. Write down whether it asked, for which app, and whether it asked again for the second line. Wait ten seconds.
 
-Then the agent says so and waits for your yes, and switches Documents off for Terminal in Files & Folders. If macOS wants to quit Terminal, let it, and open it and set the names again. Paste the same two lines with `inherit-off.jsonl` in place of `inherit-on.jsonl`, and wait ten seconds.
+**Yours too:** a yes for one switch, once the first two lines have run: Terminal's permission for the Documents folder, off. It is yours because it is a privacy setting of an app that is not the spike's. The second half of the comparison waits on it, and 2.8 puts the switch back as it was.
+
+The agent: ask, and wait for the yes. Then switch Documents off for Terminal in System Settings → Privacy & Security → Files & Folders, and say so.
+
+Then you: if macOS wants to quit Terminal, let it, and open it and set the names again. Paste the same two lines with `inherit-off.jsonl` in place of `inherit-on.jsonl`, and wait ten seconds.
 
 The agent: write down `opened`, `matched` and `detached` of the four lines, and the `permission` lines of the next report whose subject is `terminal`. Then `open -n -g -W --stdout "$RESULTS/remove-document.json" "$LAB_APP" --args removeDocument`.
 
 **2.7 Terminal's other permissions (question 1).** *You, then the agent.*
 
-**Yours:** the same changes for an app that is not ours. They are yours because the first is a line typed in Terminal, and the others ask for your password. What waits on them is whether Endpoint Security tells of another app's permissions as it does of ours. In Terminal, paste `osascript -e 'tell application "Finder" to get version'`, which asks the Finder for its version number, and choose to allow. Then, in System Settings → Privacy & Security, for Accessibility, for Input Monitoring and for Screen & System Audio Recording: add Terminal with the + button, switch it off, and take it out with −, about 15 seconds apart. Full Disk Access for Terminal the same way, only if you want to.
+**Yours:** the same changes for an app that is not ours. They are yours because the first is a line typed in Terminal, and the others ask for your password. What waits on them is whether Endpoint Security tells of another app's permissions as it does of ours. In Terminal, paste `osascript -e 'tell application "Finder" to get version'`, which asks the Finder for its version number, and choose to allow. Then, in System Settings → Privacy & Security, for Accessibility, for Input Monitoring and for Screen & System Audio Recording: add Terminal with the + button, switch it off, and take it out with −, about 15 seconds apart. Where Terminal was in the list before, as the notes of 2.6 have it, switch it off and on instead, and leave it as it was. Full Disk Access for Terminal the same way, only if you want to.
 
 The agent: write down the times, and the `permission` lines whose subject is `terminal`. Terminal has no way to ask for the camera, the microphone, contacts, calendars or photos, so those stay unmeasured for it. Say so in the notes.
 
 **2.8 Undo the sitting's permissions.** *The agent, then you.*
 
-The agent, with your yes: in every place of 2.4, 2.6 and 2.7, switch the host and Terminal off, or take them out of the list, and the lab tool ("S6 Lab") too where macOS lists it. Then click **Status**, and check that no `permissionState` reads `allowed`. A place that asks for a password is yours to finish.
+The host first, in the places of 2.4. You said yes to this change of each row there, so the agent does not wait for the yes again: it names each place, and in System Settings → Privacy & Security switches "16x Sight" off where it is still on. A row that was left out has nothing to undo.
+
+**Yours:** a yes for each of the three places below, one at a time, and your password where macOS asks for one. They are yours because they are privacy settings of programs other than the test host. Only one thing waits on them: that this Mac is left as it was found.
+
+| Place in System Settings → Privacy & Security | What changes | What the agent says when it asks |
+|---|---|---|
+| Files & Folders, Documents, for Terminal | Back to what the notes of 2.6 say | "This lets Terminal, and all that is started from it, read your Documents folder again, or not, as it was before the sitting. It is your app and your folder" |
+| Files & Folders, Documents, for "S6 Lab", if it is there | Off | "This takes away what you let the lab tool do in 2.6: read and write in your Documents folder. It is done with it" |
+| Automation, the Finder, for Terminal | Back to what the notes of 2.6 say | "This takes away what you allowed in 2.7: that Terminal, and all that is started from it, controls the Finder. It is your app" |
+
+The agent, for each of the three: say the sentence, and wait for the yes. Then make that one change, and no other.
+
+**Yours, by your own hand:** the list of Full Disk Access. Look at it once: "16x Sight" is not in it, and Terminal is as it was before the sitting. What is not so, you change back. It is yours because no agent touches that list. Nothing else waits on it.
+
+The agent: click **Status**. No `permissionState` may read `allowed`, or `limited`, which is allowed in part. That covers nine of the ten rows of 2.4: macOS has no such answer for the Documents folder, and gives none about Terminal or the lab tool. For those, look at the lists in System Settings, change nothing, and write down for each: on, off, or not there.
 
 **Yours, and only if you want to:** `tccutil reset All com.16xbrains.sight`, typed in Terminal. It makes macOS forget every permission answer it holds for the test host, and for no other app. It is yours because it changes the permissions macOS keeps, which an agent never does by a command. Nothing in the spike waits on it: it would show how Endpoint Security tells of a reset, and leave the Mac tidier. Type the line whole: without the identifier at its end it would reset every app's answers.
 
 The agent: wait for the next report, and write down the `permission` lines that came.
 
-**2.9 The host as a startup item.** *The agent.*
+**2.9 The host as a startup item.** *The agent, then you.*
 
-Click **Add startup item**. Expected: `startupItemAdded` and `startupItemState 1`; macOS may tell you about it. About 15 seconds later, click **Remove startup item**. The next report should show two `startupItem` lines, `added` and `removed`, with the app `ours`.
+The agent: click **Add startup item**. Expected: `startupItemAdded` and `startupItemState 1`; macOS may show a notice about it. If `startupItemNotAdded` shows, write it down and leave out the rest of the step. About 15 seconds later, click **Remove startup item**. Expected: `startupItemRemoved` and `startupItemState 0`. The next report should show two `startupItem` lines, `added` and `removed`, with the app `ours`. If `startupItemNotRemoved` shows, or a click on **Status** still gives `startupItemState 1` or `2`, stop here and say so: a restart comes next, and the host would open at the login.
+
+**Yours, and only if it was not removed:** take "16x Sight" out of the apps that open at login, in System Settings → General → Login Items & Extensions. It is yours because it is a setting of your account that the sitting's yes does not name. The restart of 2.10 waits on it.
 
 **2.10 Restart with the client loaded (question 6).** *The agent, then you.*
 
@@ -486,31 +560,68 @@ The agent: wait for the next report, click **Save report**, and quit the host.
 
 **2.11 After the restart (question 6).** *The agent.*
 
-Set the names again, open the host and click **Status**. Expected: `clientReporting`, and after `clientStarted` a time that is after the restart. If `clientNotReporting` shows, wait five minutes, write it down, and go to 2.13. Then `cd ~ && "$LAB" home >> "$RESULTS/lab.jsonl"`, wait for the next report, and click **Save report**: the file's `firstMessage`, for each client, holds the wall clock and the time since the Mac started.
+Set the names again, open the host, and wait until the client reports. Expected: `clientReporting`, and after `clientStarted` a time that is after the restart. If the five minutes run out:
+
+- the first number of `clientNotReporting` is above 150: the client did not come back, or not so that anyone can see it. That is an answer to question 6, and the table's line on that number holds;
+- it is 150 or less: the client came back, and macOS refuses it. Write that down, leave out the rest of this step and 2.12, and go to 2.13: it is an ordinary end.
+
+Then `cd ~ && "$LAB" home >> "$RESULTS/lab.jsonl"`, wait for the next report, and click **Save report**: the file's `firstMessage`, for each client, holds the wall clock and the time since the Mac started.
 
 **2.12 End the client by hand, if you choose (question 6).** *You, then the agent.*
 
 **Yours, and only if you want to:** you end the client as a crash would. It is yours because it takes `sudo` and your password, and because no agent may look up a process on this Mac. What waits on it is whether macOS starts a client again that has ended, and how long the gap is. Without it, that stays an open question for M5, and nothing else does. First let the agent click **Save report**. Open Activity Monitor, find the process named `com.16xbrains.sight.endpointsecurity`, and read its number (PID). In Terminal, type `sudo kill` and that number. Tell the agent the time, and never write the number down.
 
-The agent: click **Status** every half minute until the time after `clientStarted` has changed, five minutes at most, and write down that time and the last `written` before it. If it starts and ends more than once, that is a client that keeps ending: the ladder is yours, at once.
+The agent: click **Status** every half minute until the time after `clientStarted` has changed, five minutes at most, and write down that time and the last `written` before it. If it has not changed by then, macOS did not start the client again: that is the answer, and the table's line on a first number above 150 holds, so the click on **Deactivate** in 2.13 is yours. If the time changes a second time, the client keeps ending: the table's line on `clientStarted` holds.
 
-**2.13 The sitting's end.** *The agent.*
+If you leave this step out, the agent writes that down and goes on to 2.13.
+
+**2.13 The sitting's end.** *The agent, then you.*
 
 As 1.16.
+
+**Yours:** what macOS may ask for while the client is removed, as in 1.16: an answer in System Settings, or a restart and the login; and every rung if the agent has stopped. They are yours because they decide about a program that runs as root, or take your password. What waits on them is the end of the sitting: stay within reach until the agent has told you that the list shows no line.
 
 **2.14 Hand back.** *The agent.*
 
 The folder, as "What to hand back" below says.
+
+### Before sitting 3: the browsers, and a second signed build
+
+**Sitting 3 does not start without this.** Question 4 asks who opens the files in a browser's profile, and the client knows a browser only by its signature: its signing identifier, with who signed it. Those are read from real installs and never guessed (`CLAUDE.md`, hard rule 8), so the first build cannot have them. They are read once the probe can find a program by its exact name (`docs/planning/backlog.md`, M0-21): until then it takes a process number, which no agent may look up. No client is loaded for these steps, and they can come any time after sitting 1.
+
+| Your steps | About |
+|---|---|
+| P1 A yes for two browsers | 2 minutes |
+| P2 Two facts for each browser, handed back | 5 minutes |
+| P3 The second signed build | 10 minutes |
+
+**P1 Chrome and Firefox on the test Mac.** *You, then the agent.*
+
+**Yours:** a yes for Google Chrome and Firefox to be installed on the test Mac, if spike S1 did not leave them there, each from its maker's own site: `https://www.google.com/chrome/` and `https://www.mozilla.org/firefox/`. It is yours because it puts two programs of other makers on that Mac (`docs/decisions.md` #65), and macOS may ask for your password. The figures for their profiles wait on it.
+
+The agent, after the yes: install both in `/Applications`, and open each once. Sign in to nothing, and let neither become the default browser.
+
+**P2 The browsers' signatures.** *The agent, then you.*
+
+The agent: open Safari, Chrome and Firefox, and read each with `Scripts/probe`, by its exact name, as the probe's own README then says. The reports go into `~/S6-work/browsers/`, and stay on that Mac.
+
+**Yours:** you read those reports, and hand back two things for each browser: its signing identifier, and its team, or for Safari that it is part of macOS and has none. It is yours because the reports hold more than that, and nothing else in them leaves that Mac. The second build waits on it.
+
+Then the signatures go into the spike's code (`BrowserSigning`, in `Shared/ProcessClassifier.swift`), as a small change of its own, with its test and its pins, and the full independent review reads it. That happens away from the test Mac.
+
+**P3 The second signed build.** *You.*
+
+**Yours:** steps B3 and B4 once more, on the development Mac, from the reviewed commit that has the signatures: `Scripts/spikes/s6-es/build --signed`, and a new archive on the USB drive. B0 to B2 stay as they are. It is yours because it uses your Apple developer account and your signing key, which no agent may touch. Sitting 3 waits on it.
 
 ### Sitting 3
 
 | Your steps | About |
 |---|---|
 | 3.1 Your yes | 2 minutes |
-| 3.4 A yes for one switch | 1 minute |
+| 3.4 A yes for one permission | 1 minute |
 | 3.5 The client's approval, if macOS asks again | 2 minutes |
 | 3.9 Rung 4: the host to the Trash, a restart, the login | 5 minutes |
-| 3.10 The client's row in Full Disk Access | 1 minute |
+| 3.10 The client's row in Full Disk Access, and the client itself if it is still there | 2 minutes, or 10 |
 
 **3.1 Your yes for the sitting.** *You.*
 
@@ -518,7 +629,7 @@ The folder, as "What to hand back" below says.
 
 **3.2 The Mac, the build and the workload's folder.** *The agent.*
 
-As 2.2, with `sitting-3`. Put the copy of this repository at `~/S6-work/repository`, at the commit the build was made from. The client is not loaded yet.
+As 2.2, with a folder for sitting 3. The check comes first here too: `systemextensionsctl list` has no line for `com.16xbrains.sight.endpointsecurity`, and **Status** gives `statusNone`. The three runs of 3.3 rest on it. Then put the second build (P3) in place of the first. Put the copy of this repository at `~/S6-work/repository`, at the commit the second build was made from.
 
 **3.3 The workload without the client (questions 4 and 5).** *The agent.*
 
@@ -540,11 +651,13 @@ echo "$run clone status $? $(grep '^real' "$work/clone.log")" >> "$RESULTS/workl
 
 Then, in Safari, open `https://www.apple.com/`, `https://www.wikipedia.org/` and `https://example.com/`, one after the other, 20 seconds each, and quit Safari. Write down when the run started and ended, and wait one minute before the next.
 
-Each run builds from nothing, in a folder of its own. The builds and `timeDecoys` are what is compared. The clone and the pages depend on the network: they are there for the events they make. The three runs without the client come first and the three with it last, so that you have to approve it only once; a Mac that gets warmer or busier over the hour would count against the client, and the report has to say so.
+Each run builds from nothing, in a folder of its own. The builds and `timeDecoys` are what is compared. The clone and the pages depend on the network: they are there for the events they make. The three runs without the client come first and the three with it last, so that it has to be approved only once; a Mac that gets warmer or busier over the hour would count against the client, and the report has to say so. The run of 3.11, with the client gone again, shows how much that was.
 
 **3.4 A permission changed while no client runs (question 1).** *You, then the agent.*
 
-**Yours:** a yes for one switch: the test host's camera permission, on and off again. It is yours because it is a privacy setting of this Mac. What waits on it is whether the product has to say that its timeline has gaps: a change made now should never show up in the client's report. The agent then clicks **Ask: camera**, and chooses to allow if macOS asks; if it does not ask, it switches "16x Sight" on and off in System Settings → Privacy & Security → Camera. It writes down the time.
+**Yours:** a yes for one permission, the test host's use of the camera: on, and off again. It is yours because it is a privacy setting of this Mac. What waits on it is whether the product has to say that its timeline has gaps: a change made now should never show up in the client's report.
+
+The agent: name both changes, and wait for the yes. Click **Ask: camera**, and choose to allow if macOS asks. If it does not ask, switch "16x Sight" on in System Settings → Privacy & Security → Camera. About 15 seconds later, switch it off there. Write down both times. The camera stays off, and 3.5 changes nothing about it.
 
 **3.5 Activate.** *The agent, then you.*
 
@@ -552,7 +665,7 @@ The agent: click **Activate**.
 
 **Yours:** the approval, if macOS asks for it again, as in 2.3. It is yours because it is the same decision as the first time. The second half of the sitting waits on it.
 
-The agent: click **Status** until `clientReporting` shows, run `home` as in 2.3, and check that the report shows no `permission` line for the camera. Then switch the host's camera permission off, if 3.4 left it on: that is part of the same yes.
+The agent: wait until the client reports, as in 2.3, and with the same two ways on if the five minutes run out; an ordinary end is here 3.8 and what follows. Check that `statusFound` ends with the second build's version stamp, run `home` as in 2.3, and check that the report shows no `permission` line for the camera.
 
 **3.6 The workload with the client (questions 4 and 5).** *The agent.*
 
@@ -560,7 +673,13 @@ The same block and the same pages, three times, with `on-1`, `on-2` and `on-3`. 
 
 **3.7 An hour of ordinary use (question 5).** *The agent.*
 
-The agent works for an hour as it would on any day, with the client loaded: it builds and tests packages in `~/S6-work`, searches and edits files there, clones public repositories and opens the three pages. You do not have to use the Mac; stay within reach. It writes down when the hour began and ended, and every ten minutes what it was doing, in a few words. Every ten minutes it also clicks **Status**: if `clientNotReporting` shows twice in a row, or the Mac gets slow, the hour is over. At the end, wait for the next report, and click **Save report**.
+The agent works for an hour as it would on any day, with the client loaded, and with nothing but what is named here:
+
+- it builds and tests this repository's own packages, in `~/S6-work/repository`, and searches and edits files there;
+- it clones these three repositories into `~/S6-work/clones`, and reads and searches them: `https://github.com/swiftlang/swift-format.git`, `https://github.com/apple/swift-argument-parser.git` and `https://github.com/apple/swift-collections.git`. What is cloned is never built and never run;
+- it opens the three pages of 3.3 in Safari, in Chrome and in Firefox, signed in to nothing.
+
+It writes down when the hour began and ended, and every ten minutes what it was doing, in a few words. Every ten minutes it also clicks **Status**. If the first number of `clientNotReporting` is above 150, or no report can be read, it waits until the client reports; when those five minutes run out too, the hour is over, and the table says what holds. If the Mac gets slow, the hour is over at once, and the ladder is the owner's. At the end, wait for the next report, and click **Save report**.
 
 **3.8 Save, and remove what the lab tool made.** *The agent.*
 
@@ -568,17 +687,32 @@ The agent works for an hour as it would on any day, with the client loaded: it b
 
 **3.9 Rung 4 of the ladder.** *You.*
 
-**Yours:** you remove the client by removing the app it came in, and restart. It is yours because every rung past the first is, and because macOS may ask for your password, and the login takes it. What waits on it is whether taking the app away is enough to be rid of the client, which is what someone who uninstalls the product will do. Quit the host, and move `/Applications/16x Sight.app` to the Trash. Write down what macOS says to that. Restart from the Apple menu, log in, and start the agent again.
+**Yours:** you remove the client by removing the app it came in, and restart. It is yours because every rung past the first is, and because macOS may ask for your password, and the login takes it. What waits on it is whether taking the app away is enough to be rid of the client, which is what someone who uninstalls the product will do. Quit the host, and move `/Applications/16x Sight.app` to the Trash. Write down what macOS says to that. Restart from the Apple menu, log in, and start the agent again. If the agent has stopped, by the table under "When something is wrong", click **Deactivate** first, as in 1.16: what rung 4 does by itself then stays unanswered.
 
-**3.10 After the restart.** *The agent, then you.*
+**3.10 Nothing is left installed.** *The agent, then you.*
 
-The agent: `systemextensionsctl list`. Expected: no line for `com.16xbrains.sight.endpointsecurity`. If there is one, write down its state, never the line, and stop there: it is a finding to hand back, as rung 4 says. Keep the archive on the Mac until the lead has answered, so that the host can be put back to remove the client by rung 1.
+The agent: `systemextensionsctl list`. Expected: no line for `com.16xbrains.sight.endpointsecurity`. Write down that it is so. If there is a line, write down its state, never the line, and stop: say so at once, while the owner is there.
 
-**Yours:** the client's row in System Settings → Privacy & Security → Full Disk Access, if it is still there: switch it off, and take it out with −. It is yours because it is Full Disk Access. Nothing else waits on it: it leaves the Mac as it was before the spike.
+**Yours, and only if there is a line:** the client is still installed and may still run, as root, and you take it away before anyone leaves the Mac. First rung 3: switch it off in System Settings → General → Login Items & Extensions, so that it does not run. Then put the host back from its archive, as in 1.3, open it, and click **Deactivate** yourself: rung 1. If it asks for a restart, do that and log in. The agent then looks at the list once more. It is yours because every rung is, once something is wrong. What waits on it is that nothing of the spike stays on that Mac. If there is a line even then, leave the switch off, use the Mac for nothing else, tell the lead the same day, and go on with the ladder from rung 5: the spike is not over while there is a line. The host then goes to the Trash again.
 
-**3.11 Hand back, and tidy up.** *The agent.*
+**Yours, whatever the list showed:** the client's row in System Settings → Privacy & Security → Full Disk Access, if it is still there: switch it off, and take it out with −. It is yours because it is Full Disk Access. Nothing else waits on it: it leaves the Mac as it was before the spike.
 
-The folder, as "What to hand back" below says. Then move `~/S6-work` to the Trash, and `~/Downloads/S6` too unless 3.10 found the client still there. The client's last report stays in `/Library/Application Support/com.16xbrains.sight.endpointsecurity/`, a folder of root's: it holds numbers and fixed words, and removing it is your choice (see the end of the ladder).
+**3.11 The builds once more, with the client gone (question 5).** *The agent.*
+
+Set `RESULTS` again, and run the block of 3.3 from its first line to `done`, with `run=gone`: the four builds alone, with no clone, no `timeDecoys` and no pages. Beside `off-1` to `off-3` it shows how much slower the Mac itself had become over the sitting. If 3.10 still has a line for the client, leave this step out.
+
+**3.12 Hand back, and tidy up.** *The agent.*
+
+The folder, as "What to hand back" below says. Then move `~/S6-work` to the Trash, and `~/Downloads/S6` too unless 3.10 still has a line for the client: the host's archive is in it.
+
+What is left on that Mac, none of it running:
+
+- the client's last report, in `/Library/Application Support/com.16xbrains.sight.endpointsecurity/`, a folder of root's. Removing it is the owner's choice (see the end of the ladder);
+- the host's saved files, in `~/Library/Application Support/com.16xbrains.sight/S6/`, and `~/S6-results`. Both may go to the Trash once the lead has said that the results have arrived;
+- Chrome and Firefox;
+- what is in the Trash, the host and the logs of `~/S6-work` among it, until it is emptied.
+
+The saved files and the reports hold numbers and fixed words. The logs hold paths, and stay on that Mac.
 
 ## What to hand back
 
@@ -589,7 +723,8 @@ After each sitting, its folder in `~/S6-results/`, which is kept outside the rep
 - from sitting 3, `workload.txt`: the run, the package, whether it built, and the seconds;
 - `notes.txt`: the times, what was shown and what was expected, what macOS said and where it sent you, yes and no for each rung, and anything odd;
 - the macOS version and build number;
-- before sitting 1, the yes and no lines of `Scripts/inspect-profile` (B2) and the lines `build --signed` printed (B3), never its log.
+- before sitting 1, the yes and no lines of `Scripts/inspect-profile` (B2) and the lines `build --signed` printed (B3), never its log. Before sitting 3, those lines of the second build;
+- from P2, for each browser its signing identifier and its team, and nothing else of the probe's reports.
 
 A picture of one of macOS's windows only if you took it and cropped it yourself.
 
@@ -604,11 +739,13 @@ In the saved files. The report's fields are described under "What a report holds
 | 1. Which permission changes are reported, and which are missed | `permissionChanges[]`: `kind`, `change`, `right`, `reason`, `subject`, `instigator`, `responsible` and `serviceForm`, in order, with `minute` counted from `clientStarted`; held against the times of 2.4 to 2.8 in the notes. A change with no record is a miss, unless `permissionChangesNotKept` or the kind's `lost` is above 0. The host's own view: `permissionState` in its events. Changes made with no client: 3.4 and 3.5. Startup items: `startupItems[]` |
 | 2. Whether permissions given before an install can be read | `databaseTried` and `containersListed` in the host's events of 1.5 and 1.6. They say only whether the files open |
 | 3. What a program start says about who started it | `lab.trees[]` and `lab.counts`; `lineage`, and its `presence[]`, which says how often each field was there (`withStartTime`, `withSigningIdentity`, `withParentAndResponsible`) and how often the responsible process was not the parent (`responsibleNotParent`); the kinds' `lost`. What is inherited: `opened` beside `detached` in the four lines of 2.6 |
-| 4. What watching files costs | `fileOpens[]`; the `fileOpen` entry of `kinds[]` with its `handling`; `elapsedNs` of `timeDecoys` and the seconds in `workload.txt`, without the client and with it |
+| 4. What watching files costs | `fileOpens[]`, by entry of the watch list ("The watch list" below) and by opener; the `fileOpen` entry of `kinds[]` with its `handling`; `elapsedNs` of `timeDecoys` and the seconds in `workload.txt`, without the client, with it, and once it is gone |
 | 5. How much there is on a working day, and what the client uses | `minutes[]`: `events`, `lost`, `lostByClient`, `handling` and `cost` for each minute of 3.6 and 3.7; `cost` over the run (`userCPUNs`, `systemCPUNs`, `peakResidentBytes`); `run.reportLockHeld` |
 | 6. Restart and crash | `clientStarted`, and `clients[].firstMessage`, whose `continuousNs` counts from the Mac's start, in the report of 2.11; the times of 2.10 and 2.12 in the notes; the approval's steps in 1.7, 2.3 and 3.5 |
 
-**What the sittings do not answer.** No browser is known by its signature in this build ("Placeholders still to confirm" below), so the opens in a browser's profile are counted, but as another team's or Apple's, and not as that browser's own. An hour of an agent's work is not a person's working day. Microphone, camera and screen capture in use are not asked of Endpoint Security at all: it has no event for them. The answers go into `docs/engineering/spikes/S6-permission-watch.md`, with each **Verify** of this file confirmed, corrected or carried on.
+**A figure of question 4 that could not be measured is given as "not measured"**, never as 0 and never as a guess. That is so for a browser whose signature is not in the build that ran, or that was not opened; and for every entry but the decoys when `homeFolder` stayed `unknown`, or when `homeTargetsAdded` is below 12, the number of the list's places in the home folder. In sittings 1 and 2 no browser is known by its signature yet, so what opens a browser's profile is counted there as another team's or Apple's. A 0 with all of that in place is a real 0, of a Mac that holds few keys and no cloud logins: it says little about a Mac in daily use.
+
+**What the sittings do not answer.** An hour of an agent's work is not a person's working day. Microphone, camera and screen capture in use are not asked of Endpoint Security at all: it has no event for them. The answers go into `docs/engineering/spikes/S6-permission-watch.md`, with each **Verify** of this file confirmed, corrected or carried on.
 
 ## The client
 
@@ -849,6 +986,6 @@ The ways round earlier versions of the check found by the full independent revie
 
 ### `prove-guard`
 
-Without building, signing or running anything but XcodeGen into a temporary folder, and without making a client. It refuses to start unless it and the check are where they say they are. A guard must not run what it has not yet checked: so it first runs the check on the spike as it stands and stops on any finding, before it generates a project (XcodeGen would run a spec's `preGenCommand` or `postGenCommand`) or runs any script, and it reads a script's first line before it runs it, never running one that does not start with `#!/usr/bin/env -S python3 -I`; `Scripts/check` runs `prove-guard`, and the spike's `swift test`, and every other step that names this folder, only in the branch where the check has passed, and `prove-guard` reads `Scripts/check`'s shape and refuses any line of code holding the spike's name, `s6-es`, outside that branch, the branch ending at the first line that starts with `else`, `elif` or `fi` (with made-up shapes it must refuse: the tests after the branch, a second step outside it, the tests in the failing branch, the proof before the check, an `else` with a comment after it or the tests on its own line, an `else` at another indent, the name spelt with `./` or in capitals, quoted in halves, or split over two lines). A line that ends in a backslash is read joined to the next. It cannot see the spike's path held in a variable or built from parts, a glob in place of the spike's name such as `Scripts/spikes/*/`, a script that is sourced, a `trap` whose path comes from a variable, or an edit inside another script `Scripts/check` runs before this step, such as `Scripts/check-packages`: those rest on review of `Scripts/check`. It also holds that `Scripts/check` runs the check, `prove-guard` and the test scripts that stand, and that no line of code there names the build script or could reach it without its name, in that branch or out of it, with any argument or none: the script is run by hand, by rule, since its signed mode uses the owner's key (it runs the check and `prove-guard` itself, on its own copy, and `test-build` holds it to that). `prove-guard` adds each of thirty ways of running or reaching the build script to `Scripts/check` as it stands, and refuses it each time. Then it runs a copy of the check, of itself and of each of the spike's other Python scripts (each given an argument it does not know, so that it stops at its usage line) with a `hashlib.py` and a `tempfile.py` planted beside each, and shows that none is imported in isolated mode, and that each is without it; the build script, without it, refuses to start. Then the project: XcodeGen must be 2.49.0; the project generated in two copies of the repository, under folders of different names and depths, must be the same bytes and exactly the files `GENERATED` pins, and so must the project generated beside made-up local signing files that set a team and a signing style (XcodeGen does not follow `#include?`); and the sources proof reads the client's sources back from `project.pbxproj` and refuses any list but the pinned Swift files of `Client/` and `Shared/` without `BuildValues.swift`, with `main.swift`, and the one generated `BuildValues.swift`, a file of `Host/`, `Lab/`, `Tests/` or `Config/` among them, any kind of object in the project it does not read (so a legacy or aggregate target, a synchronized folder, a script, resources, headers or frameworks phase, a build rule or a package), a target that is not an ordinary one of its kind with exactly its phases, a copy phase of the host's that writes anywhere but its system-extensions folder (the client alone) or its `Contents/Helpers` (the lab tool alone), so never into the embedded client, a flag, a search path, the sources left out of a build (`EXCLUDED_SOURCE_FILE_NAMES`), the compiler (`SWIFT_EXEC`) or a setting under a condition, an `OTHER_LDFLAGS` in the project's own configurations but `$(inherited)` (it would reach the client through `$(inherited)`), a client not built with `SIGHT_NOTIFY_ONLY` or not linked with exactly `-lbsm -lEndpointSecurity`, and a key of Endpoint Security's own anywhere in the project. It type-checks exactly that list as one module, once without `SIGHT_NOTIFY_ONLY` (which must fail with the guard's message) and once with it (which must pass). It shows that the generator's output with signing off is the pinned `BuildValues.swift`, that its signed output with made-up values type-checks with the client, differs on the three value lines alone and trips no rule, and that it refuses 22 values of a bad shape (a quote, a backslash, a line break, the wrong length, case or type), templates that are not the expected one, and a repository spec whose two values are missing, repeated or of a bad shape. Then it makes each of a set of forbidden edits to a fresh copy and asserts both verdicts for each: the compiler accepts it, and the check refuses it with every rule the edit names. The edits are an authorization event and a notification off the list in the mapping, a response and a file read in the handler, a process mute in the seam, the guard taken out, a test that makes a client, and the review's worst tries: an authorization event subscribed through a member type on an unpinned line of the seam (A1), a program-path mute through a generic helper (A3), the inversion's constant shadowed (A4), the writer's no-follow flag shadowed (C9), the writer's open copied into a second function (P1), a read under a comment that ends in `func` (B2), Foundation imported behind a block comment (C6) and a test that runs a program (T1); and the later check's tries: an overload of `map` in `extension [EventKind]` that makes the seam subscribe to an authorization event (S1), overloads in `extension [UInt8]` that send the writer out of its folder (S2) or move the report's folder (S3), and a type named `Darwin` hidden behind a division (S7), each refused both by its pin and by the repaired tripwire; and the last check's two plantings in `Package.swift` (B1), code after a carriage return in a comment line: a test target made to depend on the system target, and Foundation, an unsafe flag, a remote dependency and a test's file in `S6Shared`'s sources, each refused by the manifest's pin and the `control` rule. An edit to the client is type-checked with the rest of the client; a test's edit is type-checked on its own; an edit to `Package.swift` is type-checked as a manifest, against the toolchain's `PackageDescription`, and never built or run. Then fifteen forbidden edits of the project, each of which XcodeGen accepts, and each refused by the check, by `GENERATED` and by the sources proof: `Host/` or a lab file added to the client's sources, a file added to `Shared/`, a script phase on the host that could sign the embedded client again, `OTHER_SWIFT_FLAGS`, the early-boot key as a setting, a build rule, a package, a library linked into the client, a legacy target in place of the lab tool, the host's copy of the lab tool written into the embedded client's bundle, `Shared/` given to the client as a synchronized folder, a listed source left out of the client's build by `EXCLUDED_SOURCE_FILE_NAMES`, another compiler for the client by `SWIFT_EXEC`, and a library linked from the project's own `OTHER_LDFLAGS` (the last six each refused by the sources proof for its own reason). Last, it shows that nothing unchecked runs: a copy of `prove-guard`, run in a copy of the repository whose spec has a `preGenCommand` and a `postGenCommand`, and in one whose `test-lab` is a shell script, with a stand-in for XcodeGen first on the path, ends with the check's refusal and its own words for stopping there, and the stand-in's marker stays unwritten, so XcodeGen never ran, and with it no command of the spec (these two assertions carry it; a marker for the spec's command could never be written, since the stand-in runs none, so none is asserted; the shell script writes a marker of its own, which must stay unwritten too, so that a `prove-guard` that one day ran it by another route is caught); as a control, a copy of the spike as it stands reaches the stand-in, which writes its marker; and proof 0 alone refuses that shell script by its first line without running it. Every edit is made in a temporary folder that is removed when the script ends, also when it is interrupted; the spike's own files are only read. It takes about a minute and a half.
+Without building, signing or running anything but XcodeGen into a temporary folder, and without making a client. It refuses to start unless it and the check are where they say they are. A guard must not run what it has not yet checked: so it first runs the check on the spike as it stands and stops on any finding, before it generates a project (XcodeGen would run a spec's `preGenCommand` or `postGenCommand`) or runs any script, and it reads a script's first line before it runs it, never running one that does not start with `#!/usr/bin/env -S python3 -I`; `Scripts/check` runs `prove-guard`, and the spike's `swift test`, and every other step that names this folder, only in the branch where the check has passed, and `prove-guard` reads `Scripts/check`'s shape and refuses any line of code holding the spike's name, `s6-es`, outside that branch, the branch ending at the first line that holds the word `else`, `elif` or `fi`, wherever on it, in a comment too (with made-up shapes it must refuse: the tests after the branch, a second step outside it, the tests in the failing branch, the proof before the check, an `else` with a comment after it or the tests on its own line, an `else` at another indent, an `else` or a `fi` at the end of a line, the name spelt with `./` or in capitals, quoted in halves, or split over two lines). A line that ends in a backslash is read joined to the next. It cannot see the spike's path held in a variable or built from parts, a glob in place of the spike's name such as `Scripts/spikes/*/`, a script that is sourced, a `trap` whose path comes from a variable, or an edit inside another script `Scripts/check` runs before this step, such as `Scripts/check-packages`: those rest on review of `Scripts/check`. It also holds that `Scripts/check` runs the check, `prove-guard` and the test scripts that stand, and that no line of code there names the build script or could reach it without its name (by going into the spike's folder, by a glob, a brace or a variable after the spike's name in a path, or by `eval`, `xargs` or a `find` that runs what it finds), in that branch or out of it, with any argument or none: the script is run by hand, by rule, since its signed mode uses the owner's key (it runs the check and `prove-guard` itself, on its own copy, and `test-build` holds it to that). `prove-guard` adds each of thirty-five ways of running or reaching the build script to `Scripts/check` as it stands, and refuses it each time. Then it runs a copy of the check, of itself and of each of the spike's other Python scripts (each given an argument it does not know, so that it stops at its usage line) with a `hashlib.py` and a `tempfile.py` planted beside each, and shows that none is imported in isolated mode, and that each is without it; the build script, without it, refuses to start. Then the project: XcodeGen must be 2.49.0; the project generated in two copies of the repository, under folders of different names and depths, must be the same bytes and exactly the files `GENERATED` pins, and so must the project generated beside made-up local signing files that set a team and a signing style (XcodeGen does not follow `#include?`); and the sources proof reads the client's sources back from `project.pbxproj` and refuses any list but the pinned Swift files of `Client/` and `Shared/` without `BuildValues.swift`, with `main.swift`, and the one generated `BuildValues.swift`, a file of `Host/`, `Lab/`, `Tests/` or `Config/` among them, any kind of object in the project it does not read (so a legacy or aggregate target, a synchronized folder, a script, resources, headers or frameworks phase, a build rule or a package), a target that is not an ordinary one of its kind with exactly its phases, a copy phase of the host's that writes anywhere but its system-extensions folder (the client alone) or its `Contents/Helpers` (the lab tool alone), so never into the embedded client, a flag, a search path, the sources left out of a build (`EXCLUDED_SOURCE_FILE_NAMES`), the compiler (`SWIFT_EXEC`) or a setting under a condition, an `OTHER_LDFLAGS` in the project's own configurations but `$(inherited)` (it would reach the client through `$(inherited)`), a client not built with `SIGHT_NOTIFY_ONLY` or not linked with exactly `-lbsm -lEndpointSecurity`, and a key of Endpoint Security's own anywhere in the project. It type-checks exactly that list as one module, once without `SIGHT_NOTIFY_ONLY` (which must fail with the guard's message) and once with it (which must pass). It shows that the generator's output with signing off is the pinned `BuildValues.swift`, that its signed output with made-up values type-checks with the client, differs on the three value lines alone and trips no rule, and that it refuses 22 values of a bad shape (a quote, a backslash, a line break, the wrong length, case or type), templates that are not the expected one, and a repository spec whose two values are missing, repeated or of a bad shape. Then it makes each of a set of forbidden edits to a fresh copy and asserts both verdicts for each: the compiler accepts it, and the check refuses it with every rule the edit names. The edits are an authorization event and a notification off the list in the mapping, a response and a file read in the handler, a process mute in the seam, the guard taken out, a test that makes a client, and the review's worst tries: an authorization event subscribed through a member type on an unpinned line of the seam (A1), a program-path mute through a generic helper (A3), the inversion's constant shadowed (A4), the writer's no-follow flag shadowed (C9), the writer's open copied into a second function (P1), a read under a comment that ends in `func` (B2), Foundation imported behind a block comment (C6) and a test that runs a program (T1); and the later check's tries: an overload of `map` in `extension [EventKind]` that makes the seam subscribe to an authorization event (S1), overloads in `extension [UInt8]` that send the writer out of its folder (S2) or move the report's folder (S3), and a type named `Darwin` hidden behind a division (S7), each refused both by its pin and by the repaired tripwire; and the last check's two plantings in `Package.swift` (B1), code after a carriage return in a comment line: a test target made to depend on the system target, and Foundation, an unsafe flag, a remote dependency and a test's file in `S6Shared`'s sources, each refused by the manifest's pin and the `control` rule. An edit to the client is type-checked with the rest of the client; a test's edit is type-checked on its own; an edit to `Package.swift` is type-checked as a manifest, against the toolchain's `PackageDescription`, and never built or run. Then fifteen forbidden edits of the project, each of which XcodeGen accepts, and each refused by the check, by `GENERATED` and by the sources proof: `Host/` or a lab file added to the client's sources, a file added to `Shared/`, a script phase on the host that could sign the embedded client again, `OTHER_SWIFT_FLAGS`, the early-boot key as a setting, a build rule, a package, a library linked into the client, a legacy target in place of the lab tool, the host's copy of the lab tool written into the embedded client's bundle, `Shared/` given to the client as a synchronized folder, a listed source left out of the client's build by `EXCLUDED_SOURCE_FILE_NAMES`, another compiler for the client by `SWIFT_EXEC`, and a library linked from the project's own `OTHER_LDFLAGS` (the last six each refused by the sources proof for its own reason). Last, it shows that nothing unchecked runs: a copy of `prove-guard`, run in a copy of the repository whose spec has a `preGenCommand` and a `postGenCommand`, and in one whose `test-lab` is a shell script, with a stand-in for XcodeGen first on the path, ends with the check's refusal and its own words for stopping there, and the stand-in's marker stays unwritten, so XcodeGen never ran, and with it no command of the spec (these two assertions carry it; a marker for the spec's command could never be written, since the stand-in runs none, so none is asserted; the shell script writes a marker of its own, which must stay unwritten too, so that a `prove-guard` that one day ran it by another route is caught); as a control, a copy of the spike as it stands reaches the stand-in, which writes its marker; and proof 0 alone refuses that shell script by its first line without running it. Every edit is made in a temporary folder that is removed when the script ends, also when it is interrupted; the spike's own files are only read. It takes about a minute and a half.
 
 No source from a GPL-licensed project was read or adapted. The code was written from the macOS SDK's headers and manual pages and from Apple's public documentation.
