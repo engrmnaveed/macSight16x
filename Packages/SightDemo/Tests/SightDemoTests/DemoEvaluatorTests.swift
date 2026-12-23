@@ -98,6 +98,30 @@ struct DemoEvaluatorTests {
         #expect(listed.matches(of: /\(([a-z])\)/).map { String($0.output.1) } == ["a", "b", "c", "d"])
     }
 
+    /// The evaluator reads what was reached from the table and the timeline states it, and the two are one: a place is
+    /// new for its actor, or for this Mac, exactly where the record calls the connection a first contact. Beside a pass
+    /// that rests on something else a wrong history would show nowhere else. Another account's connection is left out:
+    /// it is in no history, and its record calls it no first contact.
+    @Test func `what is new to the evaluator is what the timeline calls a first contact`() throws {
+        let day = try EvaluatedDay.standard()
+        let records = try Activity.records(Activity.make().inputs(through: Day.now))
+        let contacts = Dictionary(records.map { ($0.id, $0.firstContact) }, uniquingKeysWith: { first, _ in first })
+        var new: [String?] = []
+        for asked in day.asked where !asked.key.isOtherAccount {
+            let signals = try day.evaluation(of: asked).signals
+            let contact = try #require(contacts[asked.connection])
+            #expect((signals.newForActor == .new) == (contact.forActor == .known(true)), "\(asked.label)")
+            #expect((signals.newForMac == .new) == (contact.forMac == .known(true)), "\(asked.label)")
+            if signals.newForActor == .new {
+                new.append(asked.host)
+            }
+            // Only for the actors whose connections can be scored does the table keep a history.
+            let isKept = asked.key.actor.sessionKind != nil || asked.key.actor == .system(strength: .observed)
+            #expect((signals.newForActor == .notKnown) == !isKept, "\(asked.label)")
+        }
+        #expect(new == [SampleDayReview.telemetry, SampleDayReview.held])
+    }
+
     // MARK: - The hold at 09:40:07
 
     /// Without the departures it is a hold all the same: at its start, with nothing sent and no read seen, the four
@@ -195,6 +219,7 @@ struct DemoEvaluatorTests {
             .autonomousActor(.agent), .newForActor(historyComplete: true), .newForMac(historyComplete: true),
             .bareAddress, .notRecognized,
         ])
+        #expect(given.signals.kinds.reduce(0) { $0 + $1.points } == 8)
 
         // With the preset's own setting it would have been held, by its score.
         let scored = try EvaluatedDay { policy in
@@ -204,6 +229,29 @@ struct DemoEvaluatorTests {
         let without = try Self.earlierStop(in: scored).given.decision
         #expect(without.verdict == .hold)
         #expect(without.reason == .scored)
+    }
+
+    /// The other scopes' settings show in none of the day's decisions: nothing the bot reached was new. So each session
+    /// is asked about the telemetry as it was first reached, a place new to all four that scores a note and no more.
+    @Test func `something new gets what each scope's own setting does with it`() throws {
+        let day = try EvaluatedDay.standard()
+        let telemetry = try day.connection(to: SampleDayReview.telemetry)
+        let expected: [(name: String, decided: (verdict: Verdict, reason: ReasonCode))] = [
+            ("Claude Code", (.note, .scored)), ("Cursor", (.note, .scored)),
+            ("Codex", (.stop, .onNewFloor)), ("OpenClaw", (.hold, .onNewFloor)),
+        ]
+        #expect(expected.count == day.demo.admitted.policy.scopes.count)
+        for row in expected {
+            let actor = try #require(Day.scenario.actors.first { $0.name.untrusted == row.name })
+            let own = try #require(day.asked.first { $0.actor == actor.id && $0.key.actor.sessionKind != nil })
+            var key = telemetry.key
+            key.actor = own.key.actor
+            let given = try day.evaluation(of: key, at: telemetry.start)
+            #expect(given.decision.verdict == row.decided.verdict, "\(row.name)")
+            #expect(given.decision.reason == row.decided.reason, "\(row.name)")
+            #expect(given.decision.scope == day.demo.scope(of: actor.id)?.id, "\(row.name)")
+            #expect(given.signals.newForActor == .new && given.signals.newForMac == .new, "\(row.name)")
+        }
     }
 
     // MARK: - Another account's connection
