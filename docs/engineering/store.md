@@ -452,7 +452,7 @@ The pipeline counts the connections it stored on the weaker evidence, a program'
 2. deletes the actor's contacts, those older than its connections included;
 3. folds its minutes, for each minute, source and session, into one row of destination 1, and its hours into one row of class 3. The rows are added up as they stand and not made again from the connections, since the connections behind an old minute or hour may be gone. A sum of bytes is held at the greatest number the column holds;
 4. deletes each destination nothing names any more, and takes the times of one that others still name from their contacts and connections, or from their minutes when neither is left;
-5. works out this Mac's first contact again at each place the browser had reached first. The earliest connection still stored there becomes the first, unless a contact left there is older. Without this, another app's row would go on saying that something had been there before it.
+5. works out this Mac's first contact again at each place the browser had reached first. The earliest connection still stored there becomes the first, unless a contact left there is older. It is then its actor's first there too, and another of that actor's that was called so no longer is. Without this, another app's row would go on saying that something had been there before it.
 
 What is stored for anyone else is then what it would have been had the browser never been there, but for one thing: a connection whose answer changed takes a new revision, so that a reader meets it again. An answer that was not known stays so.
 

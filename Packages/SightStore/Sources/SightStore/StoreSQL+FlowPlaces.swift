@@ -88,6 +88,16 @@ extension StoreSQL {
           AND stored.first_seen = contact.first_seen AND +stored.actor = contact.actor))
     """
 
+    /// The other connection called its actor's first at a destination, where the first of all of them, which is this
+    /// Mac's first, is that actor's too.
+    static let placeOtherFirst = """
+    UPDATE flow SET new_for_actor = 0, rev = :rev WHERE id = (SELECT min(later.id) FROM flow AS mac_first
+      JOIN flow AS later ON later.destination = mac_first.destination AND +later.actor = mac_first.actor
+      WHERE mac_first.id = (SELECT min(any_row.id) FROM flow AS any_row WHERE any_row.destination = :destination)
+        AND mac_first.new_for_mac = 1 AND later.id > mac_first.id AND later.new_for_actor = 1
+        AND later.new_for_mac = 0)
+    """
+
     // MARK: - Destinations
 
     static let destinationDeleteUnnamed = """

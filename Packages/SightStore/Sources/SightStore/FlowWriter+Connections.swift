@@ -209,6 +209,7 @@ extension FlowWriter {
         // Where the connection was not new for this Mac, others' answers never rested on it.
         if row.isFirstForMac != false {
             try takeRevision { try place.renewFirstOfMac(revision: $0) }
+            try takeRevision { try place.endOtherFirst(revision: $0) }
         }
         try place.release()
     }
