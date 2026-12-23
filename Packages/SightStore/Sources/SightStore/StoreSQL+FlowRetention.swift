@@ -61,6 +61,10 @@ extension StoreSQL {
     WHERE end_found_gone < :cut AND (project_path IS NOT NULL OR host_name IS NOT NULL)
     """
 
+    /// Whether a run began before the cut. Every connection that has gone by its age was seen under such a run, and a
+    /// run is kept for a year.
+    static let expiredAny = "SELECT EXISTS (SELECT 1 FROM flow_run WHERE started < :cut)"
+
     // MARK: - Contacts, processes and destinations
 
     /// Contacts not seen since the cut that no stored connection backs, in their order, after one of them. A contact's

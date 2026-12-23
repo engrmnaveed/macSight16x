@@ -25,6 +25,10 @@ struct FlowRetention {
     /// The furthest one day's work moves the reference, so that a wrong clock cannot delete much at once.
     static let furthestMove: Double = 2 * 86400
 
+    /// How many days there are to one compaction. What is deleted is overwritten at once, but not the copies of it that
+    /// SQLite left in the unused parts of pages when it moved rows (store.md §15.8). Those go only with this.
+    static let compactionDays: Int64 = 30
+
     /// The most rows one transaction deletes. A connection costs the most: seven indexes name it.
     static let connectionsAtOnce = 2500
     static let rowsAtOnce = 5000
@@ -61,9 +65,22 @@ struct FlowRetention {
         try connection.cachedStatement(sql: StoreSQL.retentionBegin).execute(arguments: ["reference": next])
     }
 
-    /// Saves that a day's work is done.
-    func save(day: Int64) throws {
+    /// Saves that a day's work is done. In the first of every thirty days it makes a compaction owed, if anything is
+    /// old enough for some of it to have been deleted, and returns whether it did.
+    func save(day: Int64) throws -> Bool {
+        let last = try Self.lastDay(connection)
         try connection.cachedStatement(sql: StoreSQL.retentionEnd).execute(arguments: ["day": day])
+        guard let reference, last.map(Self.compactionTurn) != Self.compactionTurn(of: day) else { return false }
+        let anyOld = try connection.cachedStatement(sql: StoreSQL.expiredAny)
+        let cut = reference - Expiring.connections.kept
+        guard try Bool.fetchOne(anyOld, arguments: ["cut": cut]) == true else { return false }
+        try SightDatabase.oweCompaction(connection)
+        return true
+    }
+
+    /// Which of the stretches of thirty days a day is in.
+    private static func compactionTurn(of day: Int64) -> Int64 {
+        floorDivide(day, compactionDays * 86400)
     }
 
     // MARK: - By age
