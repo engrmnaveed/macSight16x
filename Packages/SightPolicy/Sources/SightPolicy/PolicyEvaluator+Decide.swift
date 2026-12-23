@@ -57,7 +57,7 @@ extension PolicyEvaluator {
     struct Outcome {
         let finding: Finding
 
-        /// Whether a rule or a grant that names this very session answered.
+        /// Whether a rule that names this very session answered, or a grant that does is live beside the answer.
         var isSessionsOwn = false
     }
 

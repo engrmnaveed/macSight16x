@@ -36,13 +36,26 @@ struct RandomDecision {
     func evaluator(changing change: (inout Policy) -> Void) throws -> PolicyEvaluator {
         var policy = inputs.policy
         change(&policy)
+        return try evaluator(of: policy, inputs.history, with: suffixes)
+    }
+
+    /// The evaluator of the same policy with another history and public suffix list.
+    func evaluator(of history: DestinationHistory, with list: PublicSuffixList) throws -> PolicyEvaluator {
+        try evaluator(of: inputs.policy, history, with: list)
+    }
+
+    private func evaluator(
+        of policy: Policy,
+        _ history: DestinationHistory,
+        with list: PublicSuffixList
+    ) throws -> PolicyEvaluator {
         let changed = RandomInputs(
             policy: policy,
             classes: inputs.classes,
             sessions: inputs.sessions,
-            history: inputs.history
+            history: history
         )
-        return try PolicyEvaluator(changed.compile(suffixes: suffixes))
+        return try PolicyEvaluator(changed.compile(suffixes: list))
     }
 
     // MARK: Asking
@@ -143,6 +156,23 @@ struct RandomDecision {
 }
 
 extension RandomInputs {
+    /// The history as the app keeps it with this knowledge base: a name on a service's own domain is that service's
+    /// (policy-engine §8.7), so none stands under its name.
+    var historyKeyedByService: DestinationHistory {
+        let owned = classes.services.flatMap(\.domains).map(\.text)
+        func keyed(_ known: Set<KnownDestination>) -> Set<KnownDestination> {
+            known.filter { destination in
+                guard case let .name(name) = destination else { return true }
+                return !owned.contains { name.untrusted == $0 || name.untrusted.hasSuffix("." + $0) }
+            }
+        }
+        return DestinationHistory(
+            byActor: history.byActor.mapValues(keyed),
+            onThisMac: keyed(history.onThisMac),
+            usualUpload: history.usualUpload
+        )
+    }
+
     /// Every session the inputs name: those they give and those these were started inside.
     var sessionRoots: [SessionRoot] {
         sessions.flatMap { [$0.root] + $0.chain.sessions }

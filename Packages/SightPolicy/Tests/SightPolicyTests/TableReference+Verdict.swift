@@ -17,7 +17,7 @@ extension TableReference {
     struct Turn {
         let finding: Finding
         var isFloor = false
-        /// Whether a rule or a grant that names the session itself says it.
+        /// Whether a rule that names the session itself says it, or a grant that does is live beside it.
         var isSessionsOwn = false
     }
 
@@ -163,22 +163,22 @@ extension TableReference {
             ? Turn(finding: Finding(verdict: .stop, reason: .pausedAllAgents)) : nil
     }
 
-    /// Steps 1 to 3: the pause, every rule that matches, and the grant, which takes the place of every Hold.
+    /// Steps 1 to 3: the pause, every rule that matches, and the grant, which takes the place of every Hold. Where the
+    /// grant names the session, every rule's say is the session's own.
     private func ruleTurns(_ member: Member, _ asked: Asked) -> [Turn] {
         let grant = grantTurn(member, asked)
         var turns = pauseTurn(member).map { [$0] } ?? []
         for (index, rule) in table.rules.enumerated() {
-            guard let turn = turn(index, rule, member, asked.destination) else { continue }
-            if turn.finding.verdict == .hold, let grant {
-                if !turn.isFloor {
-                    turns.append(Turn(
-                        finding: grant.finding,
-                        isSessionsOwn: grant.isSessionsOwn || turn.isSessionsOwn
-                    ))
+            guard var turn = turn(index, rule, member, asked.destination) else { continue }
+            if let grant {
+                let isSessionsOwn = turn.isSessionsOwn || grant.isSessionsOwn
+                if turn.finding.verdict == .hold {
+                    guard !turn.isFloor else { continue }
+                    turn = grant
                 }
-            } else {
-                turns.append(turn)
+                turn.isSessionsOwn = isSessionsOwn
             }
+            turns.append(turn)
         }
         return turns + (grant.map { [$0] } ?? [])
     }

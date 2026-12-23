@@ -211,6 +211,27 @@ struct DecisionOuterTests {
         }
     }
 
+    /// The grant would have answered: a rule that lets the flow through before it is no reason to hold it to more.
+    @Test func `a grant that names the session stands though another rule answers first`() {
+        let subjects: [RuleSubject] = [.actor(Fixture.agentActor), Fixture.projectSubject, .everyone]
+        for subject in subjects {
+            for verdict in [Verdict.pass, .note, .hold] {
+                var policy = Case.policy(
+                    rules: [Case.rule(Case.host("docs.example"), verdict, for: subject)],
+                    grants: [Case.grant("docs.example")]
+                )
+                let decision = Self.decide(under: policy)
+                #expect(decision.verdict == (verdict == .note ? .note : .pass), "\(subject), \(verdict)")
+                #expect(decision.outer == nil, "\(subject), \(verdict)")
+                // A grant for its agent does not stand. A rule for everyone is left out here: it answers for the outer
+                // session too.
+                guard subject != .everyone else { continue }
+                policy.grants = [Case.grant("docs.example", for: .actor(Fixture.agentActor))]
+                #expect(Self.decide(under: policy).answer == Answer(verdict: .stop, reason: .outerSession))
+            }
+        }
+    }
+
     @Test func `a rule for everyone never comes in through an outer session`() {
         var policy = Case.policy(rules: [
             Case.rule(Case.host("docs.example"), .pass, id: 1, for: Fixture.sessionSubject),
