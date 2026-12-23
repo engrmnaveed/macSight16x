@@ -14,6 +14,10 @@ struct GapReasonTests {
         #expect(GapReason.allCases.filter(\.startsResync) == [.subscriberFellBehind])
     }
 
+    @Test func `no reason tells of a time in which nothing could be missed`() {
+        #expect(GapReason.allCases.filter { !$0.mayHaveMissed }.isEmpty)
+    }
+
     @Test(arguments: GapReason.allCases)
     func `a reason survives coding unchanged`(reason: GapReason) throws {
         #expect(try Coding.throughJSON(reason) == reason)

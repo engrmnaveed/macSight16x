@@ -24,4 +24,16 @@ public extension GapReason {
     var startsResync: Bool {
         self == .subscriberFellBehind
     }
+
+    /// Whether something may have happened that Sight did not see while observing had stopped for this reason, so that
+    /// a total over a time that holds the gap is a lower bound.
+    ///
+    /// Every reason there is today says only that Sight was not observing, a Mac that slept through it included
+    /// (architecture §6.2), so none tells of a time in which nothing could happen. A reason that does says `false`
+    /// here.
+    var mayHaveMissed: Bool {
+        switch self {
+        case .notRunning, .switchedOff, .fellBehind, .sourceFailed, .subscriberFellBehind: true
+        }
+    }
 }
