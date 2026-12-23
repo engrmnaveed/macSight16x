@@ -9,7 +9,7 @@ import Foundation
 ///
 /// Words from the copy guide or a frame say so; the rest are proposals, listed in `docs/engineering/views.md` §14.5.
 enum AgentsListKey: WordsKey {
-    /// "1 connection": what a browser did, whose places are not kept. Proposal.
+    /// "1 connection": what a browser did, or another app with a place that is not kept. Proposal.
     case connection
     /// "Online today": something that connected, with no figure known exactly. Proposal.
     case onlineToday
@@ -47,7 +47,7 @@ enum AgentsListKey: WordsKey {
         case .connection:
             LocalizedStringResource(
                 "\(first) connection",
-                comment: "What a browser did today: one connection. The argument is 1."
+                comment: "What an app did today, where a place isn't kept: one connection. The argument is 1."
             )
         case .onlineToday:
             LocalizedStringResource("Online today", comment: "An app that connected today, with no figure known.")

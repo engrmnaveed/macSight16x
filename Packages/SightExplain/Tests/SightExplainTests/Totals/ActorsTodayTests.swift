@@ -123,18 +123,50 @@ struct ActorsTodayTests {
     }
 
     /// Decision 98 and the owner's ruling of 16 December 2026: a browser's connections are counted, and never as
-    /// places.
-    @Test func `places that are not kept are connections and no service, and never zero services`() throws {
-        let browser = try Subjects.observed("browser-a")
+    /// places. So are those of a program that could not be told from one in time.
+    @Test(arguments: [Destination.ofBrowser, .notKept])
+    func `places that are not kept are connections and no service, and never zero services`(
+        _ destination: Destination
+    ) throws {
+        let app = try Subjects.observed("app-a")
         let actor = try Self.only([
-            Flow.ended(browser, .notKept, from: 0, to: 1),
-            Flow.ended(browser, .notKept, from: 2, to: 3),
+            Flow.ended(app, destination, from: 0, to: 1),
+            Flow.ended(app, destination, from: 2, to: 3),
         ])
         #expect(!actor.keepsDestinations)
         #expect(actor.connections.exact == 2)
         #expect(actor.totals.services.value == .unknown(.notCovered))
         #expect(actor.totals.newServices.value == .unknown(.notCovered))
         #expect(actor.totals.sent.exact == 200)
+    }
+
+    /// A place that is not kept does not say that its program is a browser: only the input does, by the latest record
+    /// of a connection, and never of another account's program.
+    @Test func `only a program that Sight knows to be a browser is one`() throws {
+        let app = try Subjects.observed("app-a")
+        let place = try Places.service("svc-a")
+        #expect(try Self.only([Flow.ended(app, .ofBrowser, from: 0, to: 1)]).isBrowser)
+        #expect(try Self.only([
+            Flow.ended(app, .notKept, from: 0, to: 1),
+            Flow.ended(app, .ofBrowser, from: 2, to: 3),
+        ]).isBrowser)
+        #expect(try !Self.only([Flow.ended(app, .notKept, from: 0, to: 1)]).isBrowser)
+        #expect(try !Self.only([Flow.ended(app, place, from: 0, to: 1)]).isBrowser)
+        let id = ConnectionID()
+        func records(_ first: Destination, then second: Destination) throws -> [BurstGrouper.Input] {
+            try [
+                .connection(Flow.record(id, subject: app, destination: first, firstSeen: 0)),
+                .connection(Flow.record(id, subject: app, destination: second, firstSeen: 0, end: 5)),
+            ]
+        }
+        #expect(try Self.only(records(.notKept, then: .ofBrowser)).isBrowser)
+        #expect(try !Self.only(records(.ofBrowser, then: .notKept)).isBrowser)
+        let other = try Subject(
+            id: app.id, session: nil, kind: .app, name: app.name, basis: app.basis, account: .another
+        )
+        #expect(try !Self.only([Flow.ended(other, .ofBrowser, from: 0, to: 1)]).isBrowser)
+        let agent = try Subjects.registered("Claude Code")
+        #expect(try !Self.only([Flow.ended(agent, .ofBrowser, from: 0, to: 1)]).isBrowser)
     }
 
     @Test func `two sessions of one agent are two actors, and so is one actor under two accounts`() throws {

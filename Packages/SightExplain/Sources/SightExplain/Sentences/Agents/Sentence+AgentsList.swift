@@ -13,8 +13,8 @@ public extension Sentence {
     /// `serviceTotals(_:context:)` says it ("At least 2 services" where Sight saw only part, "2 services and 1 address"
     /// where one has no name), with no count of new services, as the Apps row has none.
     ///
-    /// - A browser, whose places are not kept: "8 connections · sent 2.0 MB", never a count of services (the owner's
-    ///   ruling of 16 December 2026).
+    /// - A browser, or another app with a place that is not kept: "8 connections · sent 2.0 MB", never a count of
+    ///   services (the owner's ruling of 16 December 2026).
     /// - Another account's program: "Another account on this Mac · 1 connection · sent 12 KB". Its connections alone
     ///   are said, and nothing is judged of it (`../decisions.md` #62 a).
     /// - With no figure to say: "Online today", or "Another account on this Mac" alone.
@@ -36,7 +36,8 @@ public extension Sentence {
         Sentence(body: AgentsListKey.onlineToday.text())
     }
 
-    /// The line over the apps when one of them is a browser: "Sight doesn't keep where browsers connect."
+    /// The line over the apps when Sight knows one of them to be a browser (`ActorToday.isBrowser`): "Sight doesn't
+    /// keep where browsers connect."
     static var browsersNotKept: Sentence {
         Sentence(body: AgentsListKey.browsersNotKept.text())
     }

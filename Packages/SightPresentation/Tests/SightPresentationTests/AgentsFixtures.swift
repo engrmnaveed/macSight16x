@@ -199,6 +199,19 @@ extension ConnectionActivity {
     }
 }
 
+extension ConnectionActivity {
+    /// The same connection with where it went not kept, by one of the two destinations that say so.
+    func going(to destination: Destination) throws -> ConnectionActivity {
+        try ConnectionActivity(
+            id: id, subject: subject, tool: tool, destination: destination, remote: .unknown(.notReported),
+            direction: direction, bytes: bytes, firstSeen: firstSeen, firstSeenIsStart: firstSeenIsStart,
+            lastSeen: lastSeen, end: end,
+            firstContact: FirstContact(forActor: .unknown(.notReported), forMac: .unknown(.notReported)),
+            verdict: verdict, reason: reason, hold: hold, coverage: coverage, interval: interval
+        )
+    }
+}
+
 /// What a test that reads one kind of page throws for another.
 enum AgentsFixtureFailure: Error {
     case otherPage

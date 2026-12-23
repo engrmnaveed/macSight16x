@@ -27,7 +27,8 @@ public extension ActorsToday {
     }
 
     /// The Apps row's figures, over `apps`, or `nil` when no app connected. A place two apps reached is one service,
-    /// and a browser's places are not counted (the owner's ruling of 16 December 2026).
+    /// and places that are not kept, a browser's for the most part, are not counted (the owner's ruling of 16 December
+    /// 2026).
     var appsSummary: AppsSummary? {
         let apps = apps
         guard !apps.isEmpty else { return nil }

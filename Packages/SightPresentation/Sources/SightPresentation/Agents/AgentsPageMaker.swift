@@ -177,9 +177,10 @@ struct AgentsPageMaker {
         return groups
     }
 
-    /// Whether one of the person's apps is a browser, whose places are not kept.
+    /// Whether one of the person's apps is known to be a browser. An app whose places are not kept for another reason
+    /// is not one, and brings no line that names browsers.
     private var hasBrowser: Bool {
-        apps.contains { $0.actor.subject.account == .person && !$0.actor.keepsDestinations }
+        apps.contains(where: \.actor.isBrowser)
     }
 
     // MARK: - A row

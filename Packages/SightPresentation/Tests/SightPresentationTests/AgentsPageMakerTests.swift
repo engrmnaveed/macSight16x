@@ -56,6 +56,27 @@ struct AgentsPageMakerTests {
         #expect(AgentsDay.drawn(safari.detail)?.hasPrefix("Another account on this Mac · ") == true)
     }
 
+    /// Where an app connected is not kept either when it could not be told from a browser in time. It is told by its
+    /// connections, and nothing on the page says that it is a browser, or that one connected.
+    @Test func `an app that could not be told from a browser brings no line about browsers`() async throws {
+        func apps(_ destination: Destination, of name: String) async throws -> AgentsGroup {
+            let inputs = try AgentsDay.connections { $0.kind == .app }.compactMap { input -> BurstGrouper.Input? in
+                guard case let .connection(record) = input else { return input }
+                if case let .observed(observed) = record.subject.name, observed.untrusted == name {
+                    return try .connection(record.going(to: destination))
+                }
+                return record.destination.naming == .notKept ? nil : input
+            }
+            let list = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(inputs: inputs)))
+            return try #require(list.others.first)
+        }
+        let unsure = try await apps(.notKept, of: "Slack")
+        #expect(unsure.note == nil)
+        let slack = try #require(unsure.entries.first { AgentsDay.drawn($0.name) == "Slack" })
+        #expect(AgentsDay.drawn(slack.detail)?.contains(" connections · sent ") == true)
+        #expect(try await apps(.ofBrowser, of: "Slack").note == "Sight doesn't keep where browsers connect.")
+    }
+
     /// F3's Unavailable card stands only where there is nothing to list at all: with apps, its words stand over them.
     @Test(arguments: [
         (AgentsNotice.notVisibleYet, "Agents aren't visible yet."),
