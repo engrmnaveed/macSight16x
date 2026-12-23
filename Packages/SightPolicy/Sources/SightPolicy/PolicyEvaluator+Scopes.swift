@@ -7,18 +7,25 @@ import SightCore
 extension PolicyEvaluator {
     /// What the member's scope gives or, where it may be under any of several, the strictest they give: of equals the
     /// first, and of Holds the first that the person asked for. `floors` are those its rules left.
+    ///
+    /// An entry in one of several scopes is the person's word only for a session under that one, so what lets the flow
+    /// through is surely their word only where it is under each. Nor is it where the scope is macOS's and the flow may
+    /// not be (`Outcome.isPersonsWord`).
     func scoped(_ member: FlowMember, _ question: Question, floors: FloorRule, in mode: Mode) -> Outcome {
         let signals = signals(for: member, question)
         var strictest: Finding?
         var isOneOfSeveral = false
+        var isPersonsWord = !member.isDoubtful
         for scope in scopes(for: member) {
-            let found = if let scope {
-                finding(scope, question, signals, floors: floors, in: mode)
+            let given = if let scope {
+                outcome(scope, question, signals, floors: floors, in: mode)
             } else if member.session != nil {
-                floors.settle(outside(nil, question, signals, in: mode))
+                Self.outcome(outside(nil, question, signals, in: mode), floors)
             } else {
-                floors.settle(Finding(verdict: .pass, reason: .noScope))
+                Self.outcome(Finding(verdict: .pass, reason: .noScope), floors)
             }
+            isPersonsWord = isPersonsWord && given.isPersonsWord
+            let found = given.finding
             guard let first = strictest, !found.outweighs(first) else {
                 isOneOfSeveral = strictest?.verdict == found.verdict
                 strictest = found
@@ -34,8 +41,14 @@ extension PolicyEvaluator {
         }
         return Outcome(
             finding: strictest ?? Finding(verdict: .pass, reason: .noScope),
-            isOneOfSeveral: isOneOfSeveral
+            isOneOfSeveral: isOneOfSeveral,
+            isPersonsWord: isPersonsWord
         )
+    }
+
+    /// What a scope's answer becomes under the floors met before it. Whose word it is depends on the answer alone.
+    private static func outcome(_ answer: Finding, _ floors: FloorRule) -> Outcome {
+        Outcome(finding: floors.settle(answer), isPersonsWord: answer.reason.isPersonsWord)
     }
 
     /// The scopes a member is held to, as places among the table's; `nil` stands for having none. There is always one:
@@ -84,13 +97,13 @@ extension PolicyEvaluator {
     }
 
     /// What one scope gives.
-    private func finding(
+    private func outcome(
         _ scope: Int,
         _ question: Question,
         _ signals: FlowSignals,
         floors: FloorRule,
         in mode: Mode
-    ) -> Finding {
+    ) -> Outcome {
         let keys = question.keys
         var floors = floors
         let id = table.scopes[scope].shownID
@@ -105,18 +118,18 @@ extension PolicyEvaluator {
                 scope: id
             )
             if let answer = floors.meet(found, as: use) {
-                return answer
+                return Outcome(finding: answer)
             }
         }
         // An entry that lets a flow through counts only on a confirmed match.
         let mayReach = index.lists.place(.mayReach, ofScope: scope)
         if matchNamed(mayReach, keys) == .confirmed {
-            return floors.settle(Finding(verdict: .pass, reason: .inScope, scope: id))
+            return Self.outcome(Finding(verdict: .pass, reason: .inScope, scope: id), floors)
         }
         if matchAnywhere(mayReach, keys) == .confirmed {
-            return floors.settle(anywhere(table.scopes[scope], question, signals))
+            return Self.outcome(anywhere(table.scopes[scope], question, signals), floors)
         }
-        return floors.settle(outside(table.scopes[scope], question, signals, in: mode))
+        return Self.outcome(outside(table.scopes[scope], question, signals, in: mode), floors)
     }
 
     /// Whether the destination counts as new for the member: it is, or nobody can say that it is not. Never for a

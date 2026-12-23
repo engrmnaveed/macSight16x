@@ -215,6 +215,14 @@ struct HoldBench {
         }
     }
 
+    /// The stop for a flow let through for the reason it has, where what gave that reason surely covers the flow.
+    func keptStop(letThrough flow: HeldFlow) -> KeptStop? {
+        let finding = Finding(verdict: .pass, reason: flow.reason)
+        return queue.keptStop(
+            letThrough: flow, by: Decision(finding, isPersonsWord: flow.reason.isPersonsWord)
+        )
+    }
+
     @discardableResult
     mutating func look() -> [HoldEnd] {
         queue.advance(to: clock.now)

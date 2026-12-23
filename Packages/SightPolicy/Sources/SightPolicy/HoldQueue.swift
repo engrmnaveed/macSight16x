@@ -124,7 +124,7 @@ extension HoldQueue {
             return .joins(index)
         }
         guard !held.isOtherAccount else { return .notHeld }
-        if let hold = keptStops.hold(for: key.retry, at: held.paused.steady) {
+        if let hold = keptStops.hold(for: held, at: held.paused.steady) {
             return .keptStopped(hold)
         }
         let unasked = HoldTerms(settings: settings, for: held).unanswered(wasAsked: false)
@@ -156,12 +156,12 @@ public extension HoldQueue {
 
     /// Takes the person's answer to a hold.
     ///
-    /// Keep stopped covers every hold for the prompt's actor and destination, whatever the prompt had drawn, and is
-    /// remembered for the retries of each. Allow once covers the flows it names on this hold. What waits on it besides,
-    /// which the person was not shown, waits on, on a hold of its own. A session grant or a scope entry covers this
-    /// session's holds for the same destination that offer it too, whole: it is in force by then. None ends what the
-    /// person kept stopped at another destination. The record of a hold says how many of its flows the prompt had not
-    /// drawn yet.
+    /// Keep stopped covers every hold for the prompt's actor and destination, whatever the prompt had drawn and
+    /// whatever server name a program gave (`HoldTarget.all(_:)`), and is remembered for the retries of each. Allow
+    /// once covers the flows it names on this hold. What waits on it besides, which the person was not shown, waits on,
+    /// on a hold of its own. A session grant or a scope entry covers this session's holds for the same destination that
+    /// offer it too, whole: it is in force by then. None ends what the person kept stopped at another destination. The
+    /// record of a hold says how many of its flows the prompt had not drawn yet.
     ///
     /// - Parameters:
     ///   - resolution: The answer.
@@ -182,10 +182,14 @@ public extension HoldQueue {
         let drawn = Set(resolution.drawn)
         switch resolution.answer {
         case .keepStopped:
-            for hold in waiting where hold.key.sharesPrompt(with: named.key) {
-                keptStops.remember(hold, at: now)
+            let shared = waiting.filter { $0.key.sharesPrompt(with: named.key) }
+            let targets = Set(shared.flatMap(\.retryKeys).map(\.target))
+            for hold in waiting where hold.isKeptStopped(with: named.key, at: targets) {
+                keptStops.remember(hold, named: named.key.retry.target, covering: targets, at: now)
             }
-            ends += end(at: now, drawn: drawn) { $0.key.sharesPrompt(with: named.key) ? .keptStopped : nil }
+            ends += end(at: now, drawn: drawn) {
+                $0.isKeptStopped(with: named.key, at: targets) ? .keptStopped : nil
+            }
         case let .allowOnce(flows):
             guard flows.contains(where: named.holds) else {
                 return HoldReply(result: .choiceNotOffered, ends: ends)
@@ -271,17 +275,17 @@ public extension HoldQueue {
 // MARK: What Keep stopped covers
 
 public extension HoldQueue {
-    /// The stop for a flow the evaluator let through, if the person kept the same program and destination stopped. The
-    /// flow is given as it would be if it were held at its start.
+    /// The stop for a flow that `decision` lets through, if the person kept the same program and destination stopped.
+    /// The flow is given as it would be if it were held at its start.
     ///
     /// An upload is held only once it is under way, so without this every retry would send as much again before it was
-    /// held. What a rule or a scope entry lets through is not stopped, and nor is anything in Watch, which stops only
-    /// for a pause and the person's Stop rules (`docs/decisions.md` #51). What a grant lets through is stopped: one
-    /// for this very destination ended the memory when it was given, so while the memory stands the grant is for
-    /// another, such as the address this host is at.
-    func keptStop(letThrough flow: HeldFlow) -> KeptStop? {
-        guard !keptStops.isEmpty, !flow.isOtherAccount, !flow.reason.isPersonsWord,
-              let hold = keptStops.hold(for: RetryKey(flow), at: flow.paused.steady)
+    /// held. What a rule or a scope entry surely covers is not stopped, and nor is anything in Watch, which stops only
+    /// for a pause and the person's Stop rules (`docs/decisions.md` #51): the evaluator says so
+    /// (`Decision.outweighsKeepStopped`). What a grant lets through is stopped: one for this very destination ended the
+    /// memory when it was given, so while the memory stands the grant is for another, such as this host's address.
+    func keptStop(letThrough flow: HeldFlow, by decision: Decision) -> KeptStop? {
+        guard !keptStops.isEmpty, !flow.isOtherAccount, !decision.outweighsKeepStopped,
+              let hold = keptStops.hold(for: flow, at: flow.paused.steady)
         else { return nil }
         return KeptStop(hold: hold, flow: flow.flow, stopped: flow.paused)
     }
@@ -290,7 +294,7 @@ public extension HoldQueue {
     /// change ends or is undone, they are asked again.
     ///
     /// Whoever gives a grant tells the filter of it: review, a connection's detail strip, and any other place that
-    /// gives one. A grant alone does not let a retry through (`keptStop(letThrough:)`), so without this the person
+    /// gives one. A grant alone does not let a retry through (`keptStop(letThrough:by:)`), so without this the person
     /// allows the destination and the program is still stopped.
     mutating func allow(_ change: PolicyChange) {
         keptStops.forget { $0.isAllowed(by: change) }

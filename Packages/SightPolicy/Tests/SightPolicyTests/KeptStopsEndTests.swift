@@ -57,7 +57,7 @@ struct KeptStopsEndTests {
     @Test(arguments: ReasonCode.allCases)
     func `an upload kept stopped cannot start again, unless the person let it`(_ reason: ReasonCode) throws {
         var bench = HoldBench()
-        #expect(bench.queue.keptStop(letThrough: bench.flow(reason: reason)) == nil)
+        #expect(bench.keptStop(letThrough: bench.flow(reason: reason)) == nil)
         let upload = bench.flow(amount: .midFlow(alreadySent: 10_000_000, attempted: .known(400_000)))
         let hold = try bench.wait(upload)
         bench.answer(hold, .keepStopped)
@@ -65,11 +65,11 @@ struct KeptStopsEndTests {
         let retry = bench.flow(reason: reason)
         let stop = KeptStop(hold: hold, flow: retry.flow, stopped: bench.clock.now)
         let expected = Self.notThePersonsWord.contains(reason) ? stop : nil
-        #expect(bench.queue.keptStop(letThrough: retry) == expected)
+        #expect(bench.keptStop(letThrough: retry) == expected)
         let elsewhere = bench.flow(to: Fixture.named("other.example"), reason: reason)
-        #expect(bench.queue.keptStop(letThrough: elsewhere) == nil)
+        #expect(bench.keptStop(letThrough: elsewhere) == nil)
         bench.queue.sessionEnded(Holder.root())
-        #expect(bench.queue.keptStop(letThrough: retry) == nil)
+        #expect(bench.keptStop(letThrough: retry) == nil)
     }
 
     // MARK: An answer for another destination
@@ -82,8 +82,8 @@ struct KeptStopsEndTests {
         #expect(try bench.answer(address, .allowForSession(bench.grant())).result == .taken)
         #expect(bench.hold(bench.flow()).keptStop?.hold == kept)
         // The evaluator answers by the address too, so the retry is let through by that grant.
-        #expect(bench.queue.keptStop(letThrough: bench.flow(reason: .grant))?.hold == kept)
-        #expect(bench.queue.keptStop(letThrough: bench.flow(to: bare, reason: .grant)) == nil)
+        #expect(bench.keptStop(letThrough: bench.flow(reason: .grant))?.hold == kept)
+        #expect(bench.keptStop(letThrough: bench.flow(to: bare, reason: .grant)) == nil)
     }
 
     @Test func `allowing one port of this Mac leaves another kept stopped`() throws {

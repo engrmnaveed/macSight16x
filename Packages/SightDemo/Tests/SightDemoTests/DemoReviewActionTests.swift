@@ -121,13 +121,34 @@ struct DemoReviewActionTests {
     func `allowing the held place ends what Keep stopped remembers of it`(_ action: ReviewAction) throws {
         var desk = try ReviewDesk()
         let retry = try DemoHoldTests.prompt(desk.review).first
+        let decision = try Self.byGrant(retry.key, desk)
+        #expect(decision.verdict == .pass && decision.reason == .grant)
         let later = HeldFlow(
             flow: ConnectionID(rawValue: UUID()), key: retry.key, process: retry.process, isOtherAccount: false,
-            isBrowser: false, reason: .grant, rule: nil, amount: .atStart, paused: DemoReview.moment(Day.now)
+            isBrowser: false, reason: decision.reason, rule: nil, amount: .atStart, paused: DemoReview.moment(Day.now)
         )
-        #expect(desk.holds.keptStop(letThrough: later) != nil)
+        #expect(desk.holds.keptStop(letThrough: later, by: decision) != nil)
         try desk.take(action)
-        #expect((desk.holds.keptStop(letThrough: later) == nil) == (action != .stop))
+        #expect((desk.holds.keptStop(letThrough: later, by: decision) == nil) == (action != .stop))
+    }
+
+    /// The decision on a flow to the held host once the agent has a grant for it.
+    static func byGrant(_ key: FlowKey, _ desk: ReviewDesk) throws -> Decision {
+        let table = try desk.review.compiler.compile(
+            desk.admitted, generation: 1, sessions: desk.review.sessions(at: Day.now)
+        )
+        let now = DemoReview.moment(Day.now).wall
+        let grant = try Grant(
+            id: GrantID(rawValue: UUID()), subject: .actor(.agent(key: AgentKey(rawValue: "claude-code"))),
+            destination: .host(DomainName(SampleDayReview.held)), kind: .untilTime, issued: now,
+            expires: now.adding(microseconds: hour)
+        )
+        let facts = SignalFacts(
+            sentBytes: .known(0), localDevicesInLastMinute: .known(0), screenIsLocked: .unknown(.notReported),
+            idleTime: .unknown(.notReported)
+        )
+        let moment = EvaluationMoment(time: now, waitingGrants: [grant])
+        return PolicyEvaluator(table).evaluate(key, facts: facts, at: moment).decision
     }
 
     // MARK: - Undo

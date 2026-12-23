@@ -53,7 +53,7 @@ struct HoldAddressNotKnownTests {
         // person's word on this host.
         let noted = try Self.decide(Self.anywhere(.note), &bench)
         #expect(noted.decision.answer == Case.Answer(verdict: .note, reason: .destinationNotKnown))
-        #expect(bench.queue.keptStop(letThrough: noted.flow)?.hold == hold)
+        #expect(bench.queue.keptStop(letThrough: noted.flow, by: noted.decision)?.hold == hold)
     }
 
     @Test(arguments: [(OnNew.note, ReviewItem.Cause.noted), (.stop, .stopped)])

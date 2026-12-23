@@ -68,6 +68,19 @@ struct WaitingHold: Sendable, Equatable {
         HoldChoice.offered(for: first, waiting: flows.count)
     }
 
+    /// What Keep stopped can cover its flows under, each once: those that wait on it and its first, which the program
+    /// may have closed.
+    var retryKeys: [RetryKey] {
+        ([first] + flows).flatMap(RetryKey.all).eachOnce()
+    }
+
+    /// Whether Keep stopped, answered to a prompt that named `named`, covers it: the two share the prompt, or it is the
+    /// same actor's and every flow of it has one of `targets`, those of the holds that share it.
+    func isKeptStopped(with named: HoldKey, at targets: Set<HoldTarget>) -> Bool {
+        key.sharesPrompt(with: named) || key.retry.subject.isSameActor(as: named.retry.subject)
+            && ([first] + flows).allSatisfy { !targets.isDisjoint(with: RetryKey.all($0).map(\.target)) }
+    }
+
     /// Whether a flow waits on it.
     func holds(_ flow: ConnectionID) -> Bool {
         flows.contains { $0.flow == flow }

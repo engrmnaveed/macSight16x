@@ -49,8 +49,9 @@ extension TableReference {
     }
 
     func decide(_ flow: FlowKey, _ signals: FlowSignals, at moment: EvaluationMoment) -> Decision {
+        let others = Decision(Finding(verdict: .pass, reason: .otherAccount), isPersonsWord: true)
         func inMode(_ mode: Mode) -> Decision {
-            guard !flow.isOtherAccount else { return Decision(Finding(verdict: .pass, reason: .otherAccount)) }
+            guard !flow.isOtherAccount else { return others }
             let members = members(flow.actor)
             var project: UUID?
             if case let .session(session) = flow.actor, case let .known(given) = session.project {
@@ -95,7 +96,7 @@ extension TableReference {
         let isCommand = own.finding.verdict == .stop && commands.contains(own.finding.reason)
         guard let outer, outer.verdict.rank >= own.finding.verdict.rank, outer.verdict != .pass,
               outer.verdict != own.finding.verdict || !isCommand
-        else { return Decision(own.finding) }
+        else { return Decision(own.finding, isPersonsWord: isPersonsWord(members[0], asked)) }
         return outer
     }
 
@@ -211,7 +212,7 @@ extension TableReference {
 
     /// Steps 1 to 3: the pause, every rule that matches, and the grant, which takes the place of every Hold. Where the
     /// grant names the session, every rule's say is the session's own.
-    private func ruleTurns(_ member: Member, _ asked: Asked) -> [Turn] {
+    func ruleTurns(_ member: Member, _ asked: Asked) -> [Turn] {
         let grant = grantTurn(member, asked)
         var turns = pauseTurn(member).map { [$0] } ?? []
         for (index, rule) in table.rules.enumerated() {
@@ -318,7 +319,7 @@ extension TableReference {
     // MARK: Scopes
 
     /// The scopes a member may be under, as places in the table, `nil` standing for none.
-    private func scopes(_ member: Member) -> [Int?] {
+    func scopes(_ member: Member) -> [Int?] {
         let owned = table.scopes.indices.filter { Self.actor(table, table.scopes[$0].owner) == member.actor }
         let standard = owned.first { table.scopes[$0].project == nil }
         guard member.isProjectKnown, member.areBoundsKnown else {
@@ -328,7 +329,7 @@ extension TableReference {
     }
 
     /// Steps 4 to 7 under one scope.
-    private func laterTurns(_ member: Member, _ scope: Int?, _ asked: Asked) -> [Turn] {
+    func laterTurns(_ member: Member, _ scope: Int?, _ asked: Asked) -> [Turn] {
         guard asked.mode != .watch else { return [Turn(finding: Finding(verdict: .pass, reason: .watch))] }
         guard let scope else {
             guard member.root != nil else { return [Turn(finding: Finding(verdict: .pass, reason: .noScope))] }
