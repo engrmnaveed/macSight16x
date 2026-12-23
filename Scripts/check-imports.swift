@@ -1999,13 +1999,18 @@ enum RegistryCheck {
 }
 
 /// What the person said a program is, is kept by the program's checked signature and nothing else
-/// (docs/engineering/actors-and-agents.md §5). Two things hold that beyond the types: only the store of the answers may
-/// make a signature from stored text, and only its statements may name its table.
+/// (docs/engineering/actors-and-agents.md §5). Three things hold that beyond the types: only the store of the answers
+/// may make a signature from stored text, only its statements may name its tables, and only it may run them.
 enum AnswerCheck {
-    /// The type, the store that reads it back, and the store's statements.
+    /// The type, the store that reads it back, the rest of the store, and its statements.
     static let signature = "Packages/SightActors/Sources/SightActorsCore/ProgramSignature.swift"
     static let store = "Packages/SightStore/Sources/SightStore/ProgramAnswerStore.swift"
+    static let debt = "Packages/SightStore/Sources/SightStore/ProgramAnswerStore+Debt.swift"
     static let statements = "Packages/SightStore/Sources/SightStore/StoreSQL+Answers.swift"
+
+    /// The migrations, which run the one statement that makes the tables.
+    static let migrations = "Packages/SightStore/Sources/SightStore/StoreMigrations.swift"
+    static let making = "answers1"
 
     /// Where the repository's code is, and what in it is not the product's or a tool's: what is built, what others
     /// wrote, the fixtures of these checks, and tests, which make signatures of their own.
@@ -2014,32 +2019,53 @@ enum AnswerCheck {
 
     /// The label that shows the initializer for stored text, and the initializers taken as a value, which show none.
     static let storedLabel = #"\bstoredTeam\b"#
-    static let initializerValue = #"\bProgramSignature\s*\.\s*init\b(?!\s*\()"#
+    static let initializerValue = #"\bProgramSignature\s*(?:\.\s*self\s*)?\.\s*init\b(?!\s*\()"#
 
-    /// The answers' table, and the one package that runs SQL.
-    static let table = #"\bprogram_answer\b"#
+    /// The answers' tables, in any case, as SQLite takes them, and also right after an escape such as `\n`. And the one
+    /// package that runs SQL.
+    static let table = "(?i)program_answer"
     static let storeSources = "Packages/SightStore/Sources/"
 
     static let fixture = "Scripts/fixtures/answers-violations.swift"
+
+    /// Which of the statements a file may run.
+    enum Statements {
+        case none, making, every
+    }
 
     /// How a file is held to the rule: by where it is.
     struct Place {
         let mayReadBack: Bool
         let mayNameTable: Bool
+        let mayRun: Statements
 
         init(path: String) {
+            let isElsewhere = !path.hasPrefix(storeSources)
             mayReadBack = path == signature || path == store
-            mayNameTable = path == statements || !path.hasPrefix(storeSources)
+            mayNameTable = path == statements || isElsewhere
+            mayRun = isElsewhere || [store, debt, statements].contains(path) ? .every
+                : path == migrations ? .making : .none
         }
 
-        init(mayReadBack: Bool, mayNameTable: Bool) {
+        init(mayReadBack: Bool, mayNameTable: Bool, mayRun: Statements) {
             self.mayReadBack = mayReadBack
             self.mayNameTable = mayNameTable
+            self.mayRun = mayRun
         }
     }
 
+    /// The names of the statements, as their file has them, so that a new one is held to the rule too.
+    static func statementNames(root: URL) -> Set<String> {
+        let text = (try? String(contentsOf: root.appending(path: statements), encoding: .utf8)) ?? ""
+        let code = SourceCleaner.clean(text, keepingStrings: false)
+        return Set(SamplingCheck.matches(of: #"\b(?:let|var|func)\s+\w+"#, in: code).compactMap { match in
+            match.written.split(whereSeparator: \.isWhitespace).last.map(String.init)
+        })
+    }
+
     static func run(root: URL) -> [Violation] {
-        var violations = selfTest(root: root) + placeViolations(root: root)
+        let names = statementNames(root: root)
+        var violations = selfTest(root: root, names: names) + placeViolations(root: root)
         for folder in folders {
             for file in swiftFiles(in: root.appending(path: folder)) {
                 let path = ImportCheck.relativePath(of: file, root: root)
@@ -2047,7 +2073,7 @@ enum AnswerCheck {
                     violations.append(Violation(location: path, message: "could not read the file"))
                     continue
                 }
-                violations += refused(in: text, at: Place(path: path)).map { line in
+                violations += refused(in: text, at: Place(path: path), names: names).map { line in
                     Violation(location: "\(path):\(line.number)", message: line.message)
                 }
             }
@@ -2059,20 +2085,36 @@ enum AnswerCheck {
         + "text: anyone else has a process, and `ProgramSignature(of:)`"
     static let valueMessage = "`ProgramSignature.init` may not be taken as a value, which does not show whether it is "
         + "the one for stored text"
-    static let tableMessage = "only \(statements) may name the table of the person's answers: no other statement "
+    static let tableMessage = "only \(statements) may name a table of the person's answers: no other statement "
         + "reads, changes or deletes one"
+    static let runMessage = "only the store of the person's answers may run a statement of \(statements)"
 
-    /// Everything the rule refuses in a file's text. Few files hold a word of it, and only those are cleaned.
-    static func refused(in text: String, at place: Place) -> [(number: Int, message: String)] {
+    /// Everything the rule refuses in a file's text, with the names of the answers' statements. Few files outside the
+    /// store's package hold a word of it, and only those are cleaned.
+    static func refused(
+        in text: String,
+        at place: Place,
+        names: Set<String>
+    ) -> [(number: Int, message: String)] {
         var found: [(number: Int, message: String)] = []
         if !place.mayReadBack, text.contains("storedTeam") || text.contains("ProgramSignature") {
             let code = SourceCleaner.clean(text, keepingStrings: false)
             found += SamplingCheck.matches(of: storedLabel, in: code).map { ($0.number, storedMessage) }
             found += SamplingCheck.matches(of: initializerValue, in: code).map { ($0.number, valueMessage) }
         }
-        if !place.mayNameTable, text.contains("program_answer") {
-            let code = SourceCleaner.clean(text, keepingStrings: true)
+        guard !place.mayNameTable || place.mayRun != .every else { return found }
+        let code = SourceCleaner.clean(text, keepingStrings: true)
+        if !place.mayNameTable {
             found += SamplingCheck.matches(of: table, in: code).map { ($0.number, tableMessage) }
+        }
+        let others = switch place.mayRun {
+        case .none: names
+        case .making: names.subtracting([making])
+        case .every: Set<String>()
+        }
+        if !others.isEmpty {
+            let pattern = #"\b(?:"# + others.sorted().joined(separator: "|") + #")\b"#
+            found += SamplingCheck.matches(of: pattern, in: code).map { ($0.number, runMessage) }
         }
         return found
     }
@@ -2080,7 +2122,11 @@ enum AnswerCheck {
     /// A violation for each file the rule names that does not exist or does not hold what it alone may: the rule would
     /// then guard nothing.
     static func placeViolations(root: URL) -> [Violation] {
-        let held = [(signature, storedLabel, false), (store, storedLabel, false), (statements, table, true)]
+        let held = [
+            (signature, storedLabel, false), (store, storedLabel, false), (statements, table, true),
+            (debt, #"\bStoreSQL\s*\.\s*answers"#, false), (statements, #"\blet\s+"# + making + #"\b"#, false),
+            (migrations, #"\bStoreSQL\s*\.\s*"# + making + #"\b"#, false),
+        ]
         return held.flatMap { file, pattern, inStrings -> [Violation] in
             let missing = SamplingCheck.missingFile(file, root: root, rule: "answers")
             guard missing.isEmpty else { return missing }
@@ -2107,22 +2153,33 @@ enum AnswerCheck {
         return files.sorted { $0.path < $1.path }
     }
 
-    /// Checks that the rule refuses exactly the fixture's marked lines, and none of them where they are allowed.
-    static func selfTest(root: URL) -> [Violation] {
+    /// Checks that the rule refuses exactly the fixture's marked lines, and none of them where they are allowed. The
+    /// migrations may run the statement that makes the tables, and are refused every other marked line.
+    static func selfTest(root: URL, names: Set<String>) -> [Violation] {
         guard let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8) else {
             return [Violation(location: fixture, message: "could not read the fixture")]
         }
-        let marked = Set(text.components(separatedBy: "\n").enumerated().compactMap { offset, line in
-            line.contains(SamplingCheck.mark) ? offset + 1 : nil
-        })
-        let lines = Set(refused(in: text, at: Place(mayReadBack: false, mayNameTable: false)).map(\.number))
+        func numbers(where test: (String) -> Bool) -> Set<Int> {
+            Set(text.components(separatedBy: "\n").enumerated().compactMap { test($1) ? $0 + 1 : nil })
+        }
+        func refusedLines(_ mayRun: Statements) -> Set<Int> {
+            let place = Place(mayReadBack: false, mayNameTable: false, mayRun: mayRun)
+            return Set(refused(in: text, at: place, names: names).map(\.number))
+        }
+        let marked = numbers { $0.contains(SamplingCheck.mark) }
+        let lines = refusedLines(.none)
         var problems = marked.subtracting(lines).sorted().map { line in
             Violation(location: "\(fixture):\(line)", message: "the answers rule missed this refused line")
         }
         problems += lines.subtracting(marked).sorted().map { line in
             Violation(location: "\(fixture):\(line)", message: "the answers rule refused a line with no mark")
         }
-        if !refused(in: text, at: Place(mayReadBack: true, mayNameTable: true)).isEmpty {
+        let makingLines = numbers { $0.contains(SamplingCheck.mark) && $0.contains(making) }
+        if makingLines.isEmpty || refusedLines(.making) != marked.subtracting(makingLines) {
+            problems.append(Violation(location: fixture, message: "the answers rule holds the migrations wrongly"))
+        }
+        let all = Place(mayReadBack: true, mayNameTable: true, mayRun: .every)
+        if !refused(in: text, at: all, names: names).isEmpty {
             problems.append(Violation(location: fixture, message: "the answers rule refused what a place may hold"))
         }
         if marked.isEmpty {
