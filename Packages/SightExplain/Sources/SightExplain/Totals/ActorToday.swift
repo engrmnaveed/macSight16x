@@ -16,7 +16,7 @@ public struct ActorToday: Sendable, Equatable {
     public let connections: Figure<Int>
 
     /// The services it reached and what it sent, over the day. A session's own row says them over the session
-    /// (`ActorsToday.totals(of:since:)`).
+    /// (`ActorsToday.totals(of:during:)`).
     public let totals: ServiceTotals
 
     /// Whether every place it connected to is kept. A browser's are not, and it is then told by its connections and

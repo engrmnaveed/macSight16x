@@ -131,6 +131,13 @@ extension ListedRun {
     }
 }
 
+extension ActorsToday {
+    /// The day's inputs added up, on a day that began at `Clock.start`, as every test's does unless it says otherwise.
+    init(_ inputs: some Sequence<BurstGrouper.Input>) {
+        self.init(inputs, dayStart: Clock.start)
+    }
+}
+
 /// The design frames, read from this checkout, so that an expected string is checked against the frame it comes from.
 enum Frames {
     static let folder = "docs/design/handoff/"

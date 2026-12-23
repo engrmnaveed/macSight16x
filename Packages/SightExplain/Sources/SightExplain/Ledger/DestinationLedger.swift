@@ -14,8 +14,8 @@ import SightNet
 /// list of browsers changes, since nothing is ever taken out of a ledger.
 ///
 /// **What its totals claim.** They are of the time the ledger covers: the day from `start` on, or for a session the
-/// part of it the session ran for (`LedgerScope`). With a gap in that time in which something may have been missed, or
-/// a session Sight first saw already running, every total is the least there may have been (`LedgerEntry`).
+/// part of it the session ran for (`LedgerScope`). Where something may have been missed in that time, by the rule the
+/// Agents list has too (`CoveredTime`), every total is the least there may have been (`LedgerEntry`).
 ///
 /// **The order inputs come in** changes nothing, inside one call or across calls, as long as a connection's records
 /// come in the order of their moments, and none after the one that ends it. Inside one call any order will do.
@@ -25,7 +25,8 @@ import SightNet
 /// counted (`Limits`): the places past theirs are added up in `LedgerDay.rest`. Of a place that is not kept it holds
 /// nothing that says where the place is (`LedgerEntry`).
 public struct DestinationLedger: Sendable {
-    /// When the day began, or whatever moment it counts from: a session's page can count from the session's start.
+    /// When the day began, or whatever moment it counts from: when the person erased the activity later that day
+    /// (`CoveredTime.dayStart(midnight:erased:)`), and a session's page can count from the session's start.
     public let start: Date
 
     /// Whose connections it counts.
@@ -33,6 +34,9 @@ public struct DestinationLedger: Sendable {
 
     /// How much it lists and follows.
     public let limits: Limits
+
+    /// The time its totals speak of.
+    private let time: CoveredTime
 
     /// The open connections, whoever made them: one can come into the scope later, and its earlier records count.
     private(set) var followed: [ConnectionID: LedgerConnection] = [:]
@@ -50,6 +54,7 @@ public struct DestinationLedger: Sendable {
         self.start = start
         self.scope = scope
         self.limits = limits
+        time = CoveredTime(dayStart: start, life: scope.life)
         ended = LedgerPlaces(limits: limits)
         gaps = LedgerNames(limit: limits.gaps)
     }
@@ -69,7 +74,7 @@ public struct DestinationLedger: Sendable {
         for arrival in arrivals {
             switch inputs[arrival.offset] {
             case let .connection(record): receive(record)
-            case let .gap(gap) where scope.holds(gap.gap, since: start): gaps.add(LedgerGap(gap.gap))
+            case let .gap(gap) where time.holds(gap.gap): gaps.add(LedgerGap(gap.gap))
             case .gap, .watermark: break
             }
         }
@@ -102,6 +107,7 @@ public struct DestinationLedger: Sendable {
 
     private func coverage(_ tally: LedgerCoverageTally) -> LedgerCoverage {
         LedgerCoverage(
+            time: time,
             existence: tally.existence,
             processes: tally.processes,
             names: tally.names,
@@ -109,7 +115,6 @@ public struct DestinationLedger: Sendable {
             longestInterval: tally.longestInterval,
             gaps: gaps.items.map(\.key.gap),
             gapsLeftOut: gaps.leftOut,
-            startWasSeen: scope.startWasSeen,
             readThrough: reading.value,
             notFollowed: notFollowed
         )

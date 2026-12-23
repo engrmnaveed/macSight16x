@@ -88,7 +88,7 @@ struct ActorsTodayPropertyTests {
             let inputs = stream.calls.flatMap(\.self)
             let bursts = BurstGrouper.group(inputs, configuration: stream.configuration)
             let expected = Self.told(by: bursts, at: Self.watermark(of: inputs))
-            let today = ActorsToday(inputs, configuration: stream.configuration)
+            let today = ActorsToday(inputs, dayStart: Clock.start, configuration: stream.configuration)
             let given = Dictionary(uniqueKeysWithValues: today.actors.map { actor in
                 let key = BurstKey.Subject(actor.subject)
                 return (key, Self.told(by: actor, sentIsKnown: expected[key]?.sent != nil))

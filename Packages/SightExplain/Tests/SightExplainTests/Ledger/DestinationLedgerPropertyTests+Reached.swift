@@ -89,8 +89,8 @@ extension DestinationLedgerPropertyTests {
             counts["open when the day began", default: 0] += day.entries.count { $0.firstSeen == day.start }
             counts["one subject", default: 0] += day.scope != .wholeDay && !day.entries.isEmpty ? 1 : 0
             guard case .session = day.scope, !day.entries.isEmpty else { return }
-            counts["a session seen from its start", default: 0] += day.coverage.startWasSeen ? 1 : 0
-            counts["a session already running", default: 0] += day.coverage.startWasSeen ? 0 : 1
+            counts["a session seen from its start", default: 0] += day.coverage.time.startWasSeen ? 1 : 0
+            counts["a session already running", default: 0] += day.coverage.time.startWasSeen ? 0 : 1
             counts["a session with no gap", default: 0] += day.coverage.gaps.isEmpty ? 1 : 0
             counts["a session with a gap", default: 0] += day.coverage.gaps.isEmpty ? 0 : 1
         }

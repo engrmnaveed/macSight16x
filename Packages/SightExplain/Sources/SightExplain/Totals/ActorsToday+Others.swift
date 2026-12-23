@@ -33,7 +33,7 @@ public extension ActorsToday {
         guard !apps.isEmpty else { return nil }
         return AppsSummary(
             apps,
-            missed: latestMissedEnd != nil,
+            missed: mayHaveMissed,
             isReadThrough: watermark?.connections.isKnown ?? false
         )
     }
@@ -44,7 +44,7 @@ public extension ActorsToday {
     var macOS: ServiceTotals? {
         let system = actors.filter { $0.subject.kind == .system && $0.subject.account == .person }
         guard !system.isEmpty else { return nil }
-        return ServiceTotals(ConnectionSum(system).missingSome(latestMissedEnd != nil))
+        return ServiceTotals(ConnectionSum(system).missingSome(mayHaveMissed))
     }
 
     private static func mostSentFirst(_ actors: [ActorToday]) -> [ActorToday] {

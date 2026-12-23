@@ -224,7 +224,8 @@ struct OngoingSessionTests {
     @Test func `nothing of a session or a reading is printed`() throws {
         let session = try Self.session(Subjects.bot("do-not-print"))
         let reading = AgentsReading(
-            inputs: [], connectionsCountedSince: .unknown(.notCovered), sessions: [session], recognizesBots: true
+            inputs: [], dayStart: Clock.start, connectionsCountedSince: .unknown(.notCovered), sessions: [session],
+            recognizesBots: true
         )
         var dumped = ""
         dump(session, to: &dumped)

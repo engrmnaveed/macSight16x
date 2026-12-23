@@ -161,6 +161,7 @@ enum AgentsDay {
     ) -> AgentsReading {
         AgentsReading(
             inputs: inputs + (watermark.map { [.watermark($0)] } ?? []),
+            dayStart: at(0, 0),
             connectionsCountedSince: .known(.distantPast),
             sessions: sessions,
             possibleAgents: possible,

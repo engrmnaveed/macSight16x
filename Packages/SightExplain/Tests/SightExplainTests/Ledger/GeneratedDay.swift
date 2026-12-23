@@ -94,7 +94,7 @@ extension GeneratedDay {
             let end = Double.random(in: start ... max(time, start) + 5, using: &random)
             return LedgerScope.Life(
                 start: chance(80) ? .began(Clock.at(start)) : .seenSince(Clock.at(start)),
-                end: chance(50) ? Clock.at(end) : nil
+                foundGone: chance(50) ? Clock.at(end) : nil
             )
         }
 

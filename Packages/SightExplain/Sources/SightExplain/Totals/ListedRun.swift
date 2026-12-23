@@ -38,7 +38,7 @@ public extension ListedRun {
         for session in sessions where seen.insert(BurstKey.Subject(session.subject)).inserted {
             do throws(AgentsInputRefusal) {
                 let run = try session.run(today: today, at: watermark, countedSince: countedSince)
-                let totals = today.totals(of: session.subject, since: session.start)
+                let totals = today.totals(of: session.subject, during: LedgerScope.Life(start: session.start))
                 rows.append(ListedRun(run: run, totals: totals, tellApart: session.tellApart))
             } catch {
                 refused += 1

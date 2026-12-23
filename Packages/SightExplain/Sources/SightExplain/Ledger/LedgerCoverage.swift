@@ -10,6 +10,9 @@ import SightCore
 /// of it** (the sets are empty): whether "nothing yet" may be said of such a day is the source's own capabilities' to
 /// answer.
 public struct LedgerCoverage: Sendable, Equatable {
+    /// The time the ledger covers.
+    public let time: CoveredTime
+
     /// How the providers of the connections counted learn that a connection was made at all: each coverage any of them
     /// had. Only `[.exact]` says that none was missed.
     public let existence: Set<Coverage>
@@ -35,10 +38,6 @@ public struct LedgerCoverage: Sendable, Equatable {
     /// How many more gaps there were; one given twice counts twice.
     public let gapsLeftOut: Int
 
-    /// Whether Sight saw from the start of the time covered: not a session that was already running when Sight first
-    /// saw it.
-    public let startWasSeen: Bool
-
     /// How far the connection stream has been read, or why that is not known.
     public let readThrough: Observed<Date>
 
@@ -49,6 +48,7 @@ public struct LedgerCoverage: Sendable, Equatable {
 
     /// Makes the coverage of a day.
     public init(
+        time: CoveredTime,
         existence: Set<Coverage>,
         processes: Set<Coverage>,
         names: Set<Coverage>,
@@ -56,10 +56,10 @@ public struct LedgerCoverage: Sendable, Equatable {
         longestInterval: Duration?,
         gaps: [ObservationGap],
         gapsLeftOut: Int,
-        startWasSeen: Bool,
         readThrough: Observed<Date>,
         notFollowed: Int
     ) {
+        self.time = time
         self.existence = existence
         self.processes = processes
         self.names = names
@@ -67,7 +67,6 @@ public struct LedgerCoverage: Sendable, Equatable {
         self.longestInterval = longestInterval
         self.gaps = gaps
         self.gapsLeftOut = gapsLeftOut
-        self.startWasSeen = startWasSeen
         self.readThrough = readThrough
         self.notFollowed = notFollowed
     }
@@ -75,10 +74,10 @@ public struct LedgerCoverage: Sendable, Equatable {
     /// Whether connections may have been made in the time covered that the ledger does not count, whatever told of
     /// those it does: every count and every amount is then the least there may have been.
     ///
-    /// A gap whose reason says that nothing can have been missed in it is not one that hides any
-    /// (`GapReason.mayHaveMissed`); one that is not listed is taken to be.
+    /// The time covered says so (`CoveredTime`), as it does for the Agents list's totals. A gap that is not listed is
+    /// taken to hide some, and so is a record the ledger could not follow.
     public var mayHaveMissed: Bool {
-        !startWasSeen || gapsLeftOut > 0 || notFollowed > 0 || gaps.contains(where: \.reason.mayHaveMissed)
+        gapsLeftOut > 0 || notFollowed > 0 || time.mayHaveMissed(gaps: gaps)
     }
 
     /// Whether a count of the connections, or of the places they went, may be said without "at least" or a line that
