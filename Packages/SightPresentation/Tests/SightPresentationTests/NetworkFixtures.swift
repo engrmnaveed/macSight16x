@@ -101,10 +101,11 @@ enum NetworkDay {
         ))
     }
 
-    /// Two services of the sample day.
+    /// Three services of the sample day, each of another group.
     enum Site: String {
         case gitHub = "github"
         case npm
+        case anthropic
 
         @MainActor
         func records() throws -> [ConnectionActivity] {
