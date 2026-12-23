@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// Why an agent registry and a list of browsers are not used together. Each case is fixed text and carries nothing
+/// from either.
+public enum AgentsAndBrowsersRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLoggable {
+    /// The list holds more signatures than `AgentsAndBrowsers.browserLimit`.
+    case tooManyBrowsers
+    /// A team, an identifier or a program's name on the list is longer than `AgentsAndBrowsers.textLimit`.
+    case browserTextTooLong
+    /// A signature rule of an entry that starts sessions names a listed browser.
+    case sharedSignature
+    /// A path rule of an entry that starts sessions has the file name of a listed browser's program. The two may be
+    /// different programs: the list does not say where a browser's program is, so this is as much as can be asked.
+    case sharedProgramName
+}
