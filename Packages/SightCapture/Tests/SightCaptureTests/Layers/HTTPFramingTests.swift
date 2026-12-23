@@ -77,6 +77,7 @@ struct HTTPFramingTests {
         segment("POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\n", "http"),
         // What starts a message is read as one where content should be: an answer to `HEAD` has none.
         segment("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nHTTP/1.1 200 OK\r\n\r\n", "http, http"),
+        segment("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n" + get, "http, http"),
         segment("HTTP/1.1 200 OK\r\n\r\n" + get, "http, http"),
         segment("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" + get, "http, http"),
         // The start of a line is not enough there, nor is a method that is not known. Elsewhere either is.
@@ -94,6 +95,8 @@ struct HTTPFramingTests {
         """),
         segment("POST / HTTP/1.1\r\ntransfer-encoding: a\r\nContent-Length: 4\r\n\r\ngone", "http, data (messageRest)"),
         segment("POST / HTTP/1.1\r\nContent-Length: 4\r\nTransfer-Encoding:\r\n\r\ngone", "http, data (messageRest)"),
+        // One message more than are read.
+        segment(String(repeating: get, count: 17), String(repeating: "http, ", count: 16) + "data (limit)"),
     ] + [
         "", "+4", "-4", "4a", "4 4", "4, 4", "0x4", "4.0", "\r\n 4", "4\r\n 4", "4\r\nContent-Length: 5",
         "a\r\nContent-Length: 4", "4\r\nContent-Length: a", "a\r\nContent-Length: 4\r\nContent-Length: 4",
