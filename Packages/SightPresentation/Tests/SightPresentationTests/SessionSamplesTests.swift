@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightDemo
+@testable import SightPresentation
+@testable import SightUI
+import Testing
+
+/// The samples a session's page is drawn and read from, against what the app makes of the same sample day, so that a
+/// picture or a pinned reading cannot show what the app does not say (views.md §14.6). Only the header has a maker so
+/// far, the Agents list's; the rest of the page is compared once its own exists.
+@MainActor
+struct SessionSamplesTests {
+    @Test func `the header's name, project and state are the ones the list gives, drawn and read`() async throws {
+        let row = try #require(try await AgentsDay.list(AgentsDay.page()).agents.first)
+        let header = SessionSamples.header
+        #expect(header.name == row.name)
+        #expect(header.project == row.project)
+        #expect(header.state == row.state)
+        // What VoiceOver reads is made of these, in the order drawn.
+        let words = [row.name.spoken, "Agent", row.project?.spoken, row.state?.spoken].compactMap(\.self)
+        #expect(SessionSpoken.header(header).label == words.joined(separator: ", "))
+    }
+}

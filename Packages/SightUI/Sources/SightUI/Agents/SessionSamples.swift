@@ -45,7 +45,7 @@ import SwiftUI
         static let header = AgentSessionHeader(
             kind: .agent,
             name: AgentWords(name: "Claude Code"),
-            project: AgentWords(name: "acme-api"),
+            project: AgentWords(name: "acme-api", spoken: "“acme-api”"),
             state: AgentWords(plain: "Working for 50 min")
         )
 
@@ -93,7 +93,7 @@ import SwiftUI
         ]
 
         static let read = AgentSessionTimeline.Read(
-            time: time(9, 39, 48), words: AgentWords(plain: "Read your AWS credentials file")
+            time: time(9, 39, 55), words: AgentWords(plain: "Read your AWS credentials file")
         )
 
         /// What the line says while files are not watched. The guide's second sentence, "Turn on file insights to see
@@ -147,7 +147,7 @@ import SwiftUI
         static let contentDelivery = NetworkGroup(kind: .contentDelivery, title: "Content delivery")
 
         static let telemetry = row(
-            "telemetry", NetworkSamples.analytics, "Toolchain telemetry", "sent 8 KB", status: .new, word: "New"
+            "telemetry", NetworkSamples.analytics, "Toolchain telemetry", "sent 8.0 KB", status: .new, word: "New"
         )
         static let filesDrop = row(
             "files-drop", NetworkSamples.unrecognized, "files.drop.example", "nothing was sent", content: .host,
@@ -168,9 +168,7 @@ import SwiftUI
             telemetry,
             row("jsdelivr", contentDelivery, "jsDelivr", "received 12 KB"),
             row("unpkg", contentDelivery, "unpkg", "received 9.4 KB"),
-            row(
-                "postgres", NetworkSamples.thisMac, "Postgres on this Mac", "received 96 KB", detail: "this Mac only"
-            ),
+            row("this-mac", NetworkSamples.thisMac, "This Mac", "received 96 KB", detail: "this Mac only"),
             filesDrop,
         ]
 
@@ -200,8 +198,8 @@ import SwiftUI
 
         // MARK: What the frame does not draw
 
-        /// A bot's day so far: no project, a span from midnight, a browser's row that names nothing, lower bounds, a
-        /// slice that is not known, and commands that cannot be watched.
+        /// A bot's day so far: no project, a span from midnight, an address that is held as the page is made, lower
+        /// bounds, a slice that is not known, and commands that cannot be watched.
         static let bot = AgentSessionPage(
             id: AgentRow.Identity(5),
             header: AgentSessionHeader(
@@ -222,7 +220,13 @@ import SwiftUI
                         AgentSessionTimeline.Bar(start: time(6, 0), end: time(6, 10), amount: .atLeast(2_600_000)),
                         AgentSessionTimeline.Bar(start: time(8, 30), end: time(8, 40), amount: .atLeast(1_300_000)),
                     ],
-                    marks: [],
+                    marks: [
+                        AgentSessionTimeline.Mark(
+                            notice: .held,
+                            time: time(10, 1, 50),
+                            spoken: "Held: OpenClaw tried to send 4.0 KB to 198.51.100.77. Waiting for you."
+                        ),
+                    ],
                     total: "3 services"
                 ),
                 files: .notWatched(filesOff)
@@ -233,11 +237,7 @@ import SwiftUI
                     row("gmail", NetworkSamples.messaging, "Gmail", "received at least 3.9 MB"),
                     row("telegram", NetworkSamples.messaging, "Telegram", "received at least 900 KB"),
                     row(
-                        "browsers", NetworkSamples.browsers, "Not kept", "not known", status: .seenOnly,
-                        word: "Seen only"
-                    ),
-                    row(
-                        "address", NetworkSamples.unrecognized, "198.51.100.77:8443", "sent 4.0 KB", content: .address,
+                        "address", NetworkSamples.unrecognized, "198.51.100.77", "nothing was sent", content: .address,
                         status: .held, word: "Held"
                     ),
                 ]

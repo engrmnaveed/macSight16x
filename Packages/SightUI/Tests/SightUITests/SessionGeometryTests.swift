@@ -141,7 +141,8 @@ struct SessionGeometryTests {
     func `a read is a diamond at its time, 5 down, with its words 12 after its middle`(window: Window) throws {
         let rects = rects(size: window.size)
         let lane = try part(rects, "files.lane")
-        let middle = lane.minX + window.lane * 27.8 / 50
+        // 9:39:55, 1,675 seconds into 50 minutes.
+        let middle = lane.minX + window.lane * 1675 / 3000
         expectRect(rects, "read.0.diamond", left: middle - 4, top: lane.minY + 5, width: 8, height: 8)
         expectRect(rects, "read.0.words", left: middle + 12, top: lane.minY + 2, height: 14)
         let words = try part(rects, "read.0.words")
@@ -206,14 +207,12 @@ struct SessionGeometryTests {
                 expectRect(rects, "row.\(place).line", left: card.minX, top: top, width: card.width, height: 1)
                 top += 1
             }
-            // Postgres has a second line: 18 and 14, with 4 above and below.
-            let height: CGFloat = place == 6 ? 40 : 28
-            expectRect(rects, "row.\(place)", left: card.minX, top: top, width: card.width, height: height)
+            expectRect(rects, "row.\(place)", left: card.minX, top: top, width: card.width, height: 28)
             expectRect(rects, "row.\(place).category", left: card.minX + 16, width: 124)
             expectRect(rects, "row.\(place).name", left: card.minX + 16 + 124 + 12 + 12 + 8)
             expectRect(rects, "row.\(place).amount", width: 112, right: card.maxX - 16)
             expectRect(rects, "row.\(place).status", width: 92, right: card.maxX - 16 - 112 - 12)
-            top += height
+            top += 28
         }
         expectRect(rects, "fold.line", top: top, height: 1)
         expectRect(rects, "fold", left: card.minX, top: top + 1, height: 28)
@@ -223,14 +222,35 @@ struct SessionGeometryTests {
         #expect(abs(card.maxY - (fold.maxY + 8)) <= 0.5)
     }
 
-    @Test func `a second line stands right under the name, and only a row that has one draws it`() throws {
-        let rects = rects()
-        let name = try part(rects, "row.6.name")
+    @Test(arguments: windows)
+    func `what stays on this Mac is said on the row's one line`(window: Window) throws {
+        let name = try part(rects(size: window.size), "row.6.name")
         #expect(name.height == 18)
-        expectRect(rects, "row.6.detail", left: name.minX, top: name.maxY, height: 14)
-        for place in [0, 1, 2, 3, 4, 5, 7] {
-            #expect(rects["row.\(place).detail"] == nil)
-        }
+        let line = NetworkServiceCell.line(title: SessionSamples.rows[12].name, owner: SessionSamples.rows[12].detail)
+        #expect(String(line.characters) == "This Mac this Mac only")
+        let alone = Text(line).sightType(.body).fixedSize().frameProbe("line")
+        #expect(try #require(WindowCheck.rects(of: alone)["line"]).width <= name.width)
+    }
+
+    /// Near the lane's end the words stand before the glyph, which stays at its time.
+    @Test(arguments: windows)
+    func `a mark and a read near the lane's end are at their time, with their words before them`(
+        window: Window
+    ) throws {
+        let time = SessionSamples.time(10, 1)
+        let timeline = SessionSamples.timeline(
+            network: .seen([], marks: [.init(notice: .stopped, time: time, spoken: "")], total: ""),
+            files: .seen([.init(time: time, words: AgentWords(plain: "Read a file"))], total: "")
+        )
+        let rects = rects(SessionSamples.page(timeline: timeline), size: window.size)
+        let lane = try part(rects, "network.lane")
+        let middle = lane.minX + window.lane * 49 / 50
+        let glyph = try part(rects, "mark.0.glyph")
+        #expect(abs(glyph.midX - middle) <= 0.5)
+        expectRect(rects, "mark.0.word", right: glyph.minX - 4)
+        let diamond = try part(rects, "read.0.diamond")
+        #expect(abs(diamond.midX - middle) <= 0.5)
+        expectRect(rects, "read.0.words", right: middle - 12)
     }
 
     @Test func `show all draws fourteen rows and no fold line`() {
@@ -240,9 +260,13 @@ struct SessionGeometryTests {
     }
 
     @Test func `a status with no glyph keeps its space, so names line up`() throws {
-        let rects = rects(SessionSamples.bot)
-        #expect(rects["row.2.glyph"] == nil)
-        let names = try (0 ..< 4).map { try part(rects, "row.\($0).name").minX }
+        let seen = SessionSamples.row(
+            "seen", NetworkSamples.codeHosting, "Sample", "not known", status: .seenOnly, word: "Seen only"
+        )
+        let ledger = AgentSessionLedger(caption: "", rows: [SessionSamples.telemetry, seen, SessionSamples.filesDrop])
+        let rects = rects(SessionSamples.page(timeline: nil, ledger: ledger))
+        #expect(rects["row.0.glyph"] != nil && rects["row.1.glyph"] == nil)
+        let names = try (0 ..< 3).map { try part(rects, "row.\($0).name").minX }
         #expect(Set(names).count == 1)
     }
 }
@@ -268,6 +292,34 @@ struct SessionRoomTests {
         #expect(width("Yesterday", .micro, TypeStyle.micro.weight) <= SessionLayout.tickRoom - 4)
         let end = times.map { width(SessionText.now($0), .micro, TypeStyle.micro.weight) }.max() ?? .infinity
         #expect(end <= SessionLayout.endRoom + SessionLayout.tickRoom / 2 - widest / 2 - 2, "\(end)")
+    }
+
+    /// Other formats write a time wider: "10:50 a. m." in US Spanish. A few are wider than any room that leaves B7's
+    /// four times at the smallest window, as Amharic's 61 (§14.6).
+    @Test(arguments: ["en_US", "en_GB", "en_IN", "es_US", "es_MX", "de_DE", "fr_FR", "ja_JP", "ko_KR", "zh_TW"])
+    func `a time keeps clear of its neighbors and of the end's label in other formats`(locale: String) throws {
+        let formatter = try SightFormatter(
+            locale: Locale(identifier: locale), calendar: Calendar(identifier: .gregorian),
+            timeZone: #require(TimeZone(identifier: "UTC"))
+        )
+        let times = [(0, 50), (10, 50), (12, 40), (22, 40)].map {
+            formatter.clockTime(SessionSamples.time($0.0, $0.1))
+        }
+        let widest = times.map { width($0, .micro, TypeStyle.micro.weight) }.max() ?? .infinity
+        let end = times.map { width(SessionText.now($0), .micro, TypeStyle.micro.weight) }.max() ?? .infinity
+        let room = SessionLayout.endRoom + SessionLayout.tickRoom / 2
+        #expect(widest <= SessionLayout.tickRoom - 2 && end + widest / 2 + 2 <= room, "\(widest), \(end), \(room)")
+    }
+
+    @Test func `a day with its year fits the room it is given, beside another and beside the ends`() {
+        let formatter = FixedRendering.formatter
+        let days = [(2024, 12, 27), (2024, 11, 30), (2024, 10, 28), (2024, 3, 20)].map { year, month, day in
+            let date = DateComponents(calendar: formatter.calendar, year: year, month: month, day: day).date
+            return formatter.day(date ?? .distantPast, now: SessionSamples.now)
+        }
+        #expect(days.first == "Dec 27, 2024")
+        let widest = days.map { width($0, .micro, TypeStyle.micro.weight) }.max() ?? .infinity
+        #expect(widest <= SessionLayout.yearRoom - 4, "\(widest)")
     }
 
     @Test func `a mark's word and a read's fit theirs at weight 600`() {

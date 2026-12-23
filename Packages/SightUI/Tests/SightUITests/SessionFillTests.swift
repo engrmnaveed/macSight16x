@@ -161,11 +161,12 @@ struct SessionFillTests {
     }
 
     @Test(arguments: schemes)
-    func `a row's second line is in ink-3, under a name in ink`(scheme: ColorScheme) throws {
+    func `what goes with a name is in ink-3 after it, and a name alone has none`(scheme: ColorScheme) throws {
         let drawn = try draw(scheme: scheme)
-        #expect(try drawn.count("row.6.detail", of: rgba(.ink3, scheme)) > 0)
-        #expect(try drawn.count("row.6.detail", of: rgba(.ink, scheme)) == 0)
         #expect(try drawn.count("row.6.name", of: rgba(.ink, scheme)) > 0)
+        let secondary = try drawn.count("row.6.name", of: rgba(.ink3, scheme))
+        let alone = try drawn.count("row.0.name", of: rgba(.ink3, scheme))
+        #expect(secondary > 4 * max(alone, 1), "\(secondary) beside \(alone) at the edges of a name's letters")
     }
 
     /// Only what is new, held or stopped takes a color: a row in scope has none, nor does the page around it.

@@ -124,12 +124,13 @@ enum SessionLayout {
 
     // MARK: The axis (B7: `t-micro ink3`)
 
-    /// The width a time on the axis is given, centred on its place, with room beside it; the time at the start's; and
-    /// the end's, with ", now". A label that would not fit is left out. Proposals: the widest times fit
-    /// (`SessionRoomTests`), and at the smallest window B7's four times are all there.
+    /// The width a time or a day on the axis is given, centred on its place, with room beside it; a day's with its
+    /// year; the time at the start's; and the end's, with ", now". A label that would not fit is left out. Proposals:
+    /// the widest fit (`SessionRoomTests`), and at the smallest window B7's four times are all there.
     static let tickRoom: CGFloat = 56
+    static let yearRoom: CGFloat = 72
     static let startRoom: CGFloat = 45.5
-    static let endRoom: CGFloat = 76
+    static let endRoom: CGFloat = 80
 
     // MARK: The ledger (B7: `padding: 12px 0 8px`; `grid-template-columns: 124px minmax(0, 1fr) 84px 112px`)
 
@@ -175,7 +176,8 @@ enum SessionLayout {
     /// The least a row is high: `size-row-compact` (28). B7 draws 30, which no token is (design-outcome §7).
     static let rowHeight = SightSize.sizeRowCompact
 
-    /// The status's glyph before the name (`.g`, 12 px by default) and its distance to it (`gap: 8px`).
-    static let statusGlyph: CGFloat = 12
+    /// The square the status's glyph is centred in, before the name (`.g`, 12 px by default), and its distance to it
+    /// (`gap: 8px`). The glyph itself is the destinations card's size (`NetworkLayout.statusGlyph`).
+    static let statusGlyphBox: CGFloat = 12
     static let statusGlyphGap = SightSpacing.space2
 }

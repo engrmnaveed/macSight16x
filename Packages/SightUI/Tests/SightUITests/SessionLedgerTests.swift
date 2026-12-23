@@ -24,7 +24,7 @@ struct SessionLedgerTests {
 
     @Test func `the frame's ledger shows eight rows and folds six, with the fold's words`() {
         let shown = Samples.ledger.shown(all: false)
-        #expect(ids(shown) == ["anthropic", "github", "npm", "pypi", "acme", "telemetry", "postgres", "files-drop"])
+        #expect(ids(shown) == ["anthropic", "github", "npm", "pypi", "acme", "telemetry", "this-mac", "files-drop"])
         #expect(shown.hidden == 6 && shown.words == "6 more, all in scope.")
     }
 
@@ -37,9 +37,9 @@ struct SessionLedgerTests {
 
     @Test func `the first row of a category names it, folded or not`() {
         let folded = Samples.ledger.shown(all: false).entries.filter(\.startsGroup).map(\.row.id.rawValue)
-        #expect(folded == ["anthropic", "github", "npm", "acme", "telemetry", "postgres", "files-drop"])
+        #expect(folded == ["anthropic", "github", "npm", "acme", "telemetry", "this-mac", "files-drop"])
         let all = Samples.ledger.shown(all: true).entries.filter(\.startsGroup).map(\.row.id.rawValue)
-        #expect(all == ["anthropic", "github", "npm", "mdn", "acme", "telemetry", "jsdelivr", "postgres", "files-drop"])
+        #expect(all == ["anthropic", "github", "npm", "mdn", "acme", "telemetry", "jsdelivr", "this-mac", "files-drop"])
     }
 
     @Test(arguments: NetworkStatus.allCases)
@@ -56,6 +56,33 @@ struct SessionLedgerTests {
         #expect(shown.entries.count == AgentsPage.rowsShown)
         #expect(shown.hidden == 80 - AgentsPage.rowsShown)
         #expect(shown.words == nil, "\"1 more\" would not be true")
+    }
+
+    /// "Unrecognized" is the last category, so in a long session a stopped row stands past the bound. The bound falls
+    /// on the calm rows, with a fold and without, and the line under them counts the rest.
+    @Test(arguments: NetworkStatus.allCases, [nil, ["row.0", "odd"]])
+    func `a new, held or stopped row past the bound is drawn, in its place`(
+        status: NetworkStatus,
+        folding: [String]?
+    ) {
+        let row = Samples.row("odd", NetworkSamples.unrecognized, "Sample", "", status: status)
+        let shown = ledger(rows(60) + [row], folding: folding).shown(all: false)
+        #expect(ids(shown).contains("odd") == status.isNotable)
+        #expect(!status.isNotable || ids(shown).last == "odd")
+        #expect(shown.entries.count == AgentsPage.rowsShown && shown.hidden == 61 - AgentsPage.rowsShown)
+        #expect(shown.words == nil)
+        let calm = AgentsPage.rowsShown - (status.isNotable ? 1 : 0)
+        let first = folding == nil ? 0 : 1
+        #expect(Array(ids(shown).prefix(calm)) == (first ..< first + calm).map { "row.\($0)" })
+    }
+
+    @Test func `more notable rows than the bound are all drawn, and then no calm one is`() {
+        let stopped = (0 ..< 70).map { place in
+            Samples.row("stop.\(place)", NetworkSamples.unrecognized, "Sample", "", status: .stopped)
+        }
+        let shown = ledger(rows(5) + stopped).shown(all: false)
+        #expect(ids(shown) == stopped.map(\.id.rawValue))
+        #expect(shown.hidden == 5)
     }
 
     @Test func `a fold that names a row the ledger does not have has its words left out`() {
@@ -79,7 +106,7 @@ struct SessionLedgerTests {
         var dumped = ""
         dump(page, to: &dumped)
         let printed = dumped + "\(page)" + String(reflecting: page)
-        for name in ["Claude Code", "acme-api", "files.drop.example", "Postgres", "npx", "credentials"] {
+        for name in ["Claude Code", "acme-api", "files.drop.example", "this Mac only", "npx", "credentials"] {
             #expect(!printed.contains(name), "\(name)")
         }
     }

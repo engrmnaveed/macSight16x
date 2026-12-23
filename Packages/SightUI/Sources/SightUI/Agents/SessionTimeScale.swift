@@ -106,10 +106,12 @@ enum SessionAxis {
         let time: Date
         /// Whether a day starts here, which the label says by the day and not as "12:00 AM".
         let startsDay: Bool
+        /// The width its label is given, centred on its place.
+        var room = SessionLayout.tickRoom
 
         /// Where the width its label is given starts.
         var leading: CGFloat {
-            middle - SessionLayout.tickRoom / 2
+            middle - room / 2
         }
     }
 
@@ -120,19 +122,24 @@ enum SessionAxis {
     private static let day: TimeInterval = 86400
 
     /// The times between the span's ends whose labels run into neither each other nor the ends'.
-    static func ticks(scale: SessionTimeScale, calendar: Calendar) -> [Tick] {
+    ///
+    /// - Parameter today: The day the labels are told from. A day of another year is written with its year, so a span
+    ///   that starts in one gives every label the room of such a day.
+    static func ticks(scale: SessionTimeScale, calendar: Calendar, today: Date) -> [Tick] {
         guard scale.duration > 0, scale.width > 0, scale.duration.isFinite else { return [] }
-        let least = Double(SessionLayout.tickRoom / scale.width) * scale.duration
+        let isOneYear = calendar.isDate(scale.span.lowerBound, equalTo: today, toGranularity: .year)
+        let room = isOneYear ? SessionLayout.tickRoom : SessionLayout.yearRoom
+        let least = Double(room / scale.width) * scale.duration
         let times = steps.first { Double($0) * minute >= least }
             .map { minutesApart($0, in: scale.span, calendar: calendar) }
             ?? daysApart(least / day, in: scale.span, calendar: calendar)
-        let half = SessionLayout.tickRoom / 2
         return times.compactMap { time in
-            let middle = scale.place(of: time)
-            guard middle - half >= SessionLayout.startRoom, middle + half <= scale.width - SessionLayout.endRoom else {
-                return nil
-            }
-            return Tick(middle: middle, time: time, startsDay: calendar.startOfDay(for: time) == time)
+            let tick = Tick(
+                middle: scale.place(of: time), time: time, startsDay: calendar.startOfDay(for: time) == time, room: room
+            )
+            let isClear = tick.leading >= SessionLayout.startRoom
+                && tick.leading + room <= scale.width - SessionLayout.endRoom
+            return isClear ? tick : nil
         }
     }
 
