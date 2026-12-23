@@ -164,11 +164,15 @@ struct NetworkLedgerTests {
         #expect(symbols.allSatisfy { !$0.isEmpty })
     }
 
-    /// A name that is no symbol draws nothing, and says nothing of it.
-    @Test func `every group's symbol is one the system has`() {
-        for kind in NetworkGroup.Kind.allCases {
-            #expect(NSImage(systemSymbolName: kind.symbol, accessibilityDescription: nil) != nil, "\(kind)")
+    /// A name that is no symbol draws nothing, and says nothing of it: it has no size.
+    @Test @MainActor func `every group's symbol is one the system has`() throws {
+        let size = { (name: String) in
+            try #require(WindowCheck.rects(of: Image(systemName: name).frameProbe("symbol"))["symbol"]).size
         }
+        for kind in NetworkGroup.Kind.allCases {
+            #expect(try size(kind.symbol).width > 4, "\(kind)")
+        }
+        #expect(try size("no.symbol.of.this.name").width <= 4, "or the sizes above say nothing")
     }
 
     // MARK: A service's line
