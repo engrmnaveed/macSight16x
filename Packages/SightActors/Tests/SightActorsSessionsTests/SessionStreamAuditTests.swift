@@ -124,7 +124,7 @@ struct SessionStreamAuditTests {
         #expect(SessionStreamAudit.rules(in: changed) == [.firstSightChanged])
     }
 
-    @Test func `an inner session listed before its outer, in the opening, in a resync and live`() {
+    @Test func `an inner session listed before its outer, in the opening and in a resync, and no breach live`() {
         let opening: [SessionEvent] = [
             .opened(Self.inner, at: Fixture.at(1)), .opened(Self.outer, at: Fixture.at(1)), .resynchronized,
         ]
@@ -135,15 +135,14 @@ struct SessionStreamAuditTests {
             .opened(Self.inner, at: Fixture.at(2)), .opened(Self.outer, at: Fixture.at(2)), .resynchronized,
         ]
         #expect(SessionStreamAudit.rules(in: resync) == [.innerBeforeOuter])
-        let live: [SessionEvent] = [
-            .resynchronized, .opened(Self.inner, at: Fixture.at(1)), .opened(Self.outer, at: Fixture.at(1)),
-        ]
-        #expect(SessionStreamAudit.rules(in: live) == [.innerBeforeOuter])
-        // A session a walk named only as an outer one starts when an answer names it as a process's own: later.
-        let later: [SessionEvent] = [
-            .resynchronized, .opened(Self.inner, at: Fixture.at(1)), .opened(Self.outer, at: Fixture.at(2)),
-        ]
-        #expect(SessionStreamAudit.rules(in: later).isEmpty)
+        // A session a walk named only as an outer one starts when an answer names it as a process's own: in a later
+        // step of the seam, at a later time or at the same one.
+        for second in [1.0, 2.0] {
+            let live: [SessionEvent] = [
+                .resynchronized, .opened(Self.inner, at: Fixture.at(1)), .opened(Self.outer, at: Fixture.at(second)),
+            ]
+            #expect(SessionStreamAudit.rules(in: live).isEmpty)
+        }
     }
 
     @Test func `a restatement in a resync of what the reader held, outer first, is no breach`() {

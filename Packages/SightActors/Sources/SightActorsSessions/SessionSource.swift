@@ -18,9 +18,10 @@ import SightCore
 /// the whole of that life. Nothing comes for a session before it opened or after its life is over.
 ///
 /// **Outer before inner.** In the opening and a resync, an outer session comes before every session that names it
-/// among its bounds; outside them, so do the sessions opened at one moment. The engine starts a session when an answer
-/// names it as a process's own, so a session that a walk named only as an outer one may open at a later moment than a
-/// session inside it.
+/// among its bounds; outside them, so do the sessions opened in one step, as one moment is resolved. The engine starts
+/// a session when an answer names it as a process's own, so a session that a walk named only as an outer one may open
+/// in a later step than a session inside it, and two steps can carry one time: a reader never takes sessions opened at
+/// one time to come outer before inner.
 ///
 /// **Time.** Every session event carries the moment it reports, on the process stream's clock: the latest moment the
 /// engine had. Outside the opening and a resync the moments never go back, a gap reports its start and then its end,

@@ -7,8 +7,7 @@ import SightCore
 import Testing
 
 /// The shortest streams of two faults the seeded streams showed past the seeds of a default run (M2-29): one of the
-/// engine, and one of the rule the seam's stream was held to, which is a known issue. With any step after the opening
-/// left out, neither showed.
+/// engine, and one of the rule the seam's stream was held to. With any step after the opening left out, neither showed.
 @Suite("Session engine: faults the seeded streams found")
 struct SessionSeededFaultTests {
     /// Seed 308 of `SessionEngineResyncAgreementTests`, with a table that keeps one exited record.
@@ -64,7 +63,9 @@ struct SessionSeededFaultTests {
     /// An agent runs a shell in its place, and its child of the same agent stays in its session by the memory alone. A
     /// memory of one process drops the child for a bot. Another agent under the child then opens a session whose walk
     /// names the child as the root of a session of its own, which starts at the next moment, when the child is seen
-    /// again. The first is told when that moment begins and the second when it settles, both with its time.
+    /// again. The first is told when that moment begins and the second when it settles, both with its time: "Every
+    /// session event carries the latest moment the engine had" (architecture §16.10). The audit once took one time for
+    /// one step, in which an outer session does come first.
     @Test func `the audit finds no breach where an outer session starts one moment after one inside it`() {
         var limits = SessionEngineLimits()
         limits.memoryCapacity = 1
@@ -85,8 +86,6 @@ struct SessionSeededFaultTests {
         let told = SeamDriver.shape(driver.read(0))
         #expect(told == ["marker", "opened 700", "opened 702", "opened 703", "changed 700", "opened 701"])
         #expect(driver.seam.engine.eventsAfterSettle == 0)
-        withKnownIssue("The audit takes two steps of the seam that carry one time for one step.") {
-            #expect(driver.violations(0).isEmpty)
-        }
+        #expect(driver.violations(0).isEmpty)
     }
 }

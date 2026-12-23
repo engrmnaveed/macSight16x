@@ -12,8 +12,9 @@ import SightCore
 /// A stream starts inside its opening, which like a resync is a run that ends with the `resynchronized` marker. Inside
 /// a run the time rule does not apply (a resync's events report no moment after its own), the order of outer and inner
 /// sessions is checked across the run, and what follows the marker is held to the latest moment the run carried.
-/// Outside a run the order is checked among the sessions opened at one moment: the engine starts a session when an
-/// answer names it as a process's own, so a session that a walk named only as an outer one may start later.
+/// Outside a run a stream does not show that order. It holds among the sessions the seam opens in one step, and "every
+/// session event carries the latest moment the engine had" (architecture §16.10): two steps can carry one time, the
+/// second opening a session that a walk named only as an outer one in the first. The seam's tests check each step.
 public struct SessionStreamAudit: Sendable {
     /// One event that breaks one rule.
     public struct Violation: Sendable, Hashable {
@@ -45,9 +46,6 @@ public struct SessionStreamAudit: Sendable {
     private var held: [SessionRoot: AgentSession] = [:]
     /// Every session whose life the stream has said is over: ended, opened already over, or left out of a resync.
     private var over: Set<SessionRoot> = []
-    /// Every session named among the bounds of a session the stream opened at `namedAt`, outside a run.
-    private var namedAsBound: Set<SessionRoot> = []
-    private var namedAt: Date?
     /// The run under way. A stream starts inside its opening.
     private var run: Run? = Run(moment: nil)
     /// The last moment observed, while the stream says observing has stopped, until the gap that ends it.
@@ -119,10 +117,6 @@ private extension SessionStreamAudit {
             notObservingSince = since
         case let .opened(session, moment):
             observe(moment, session.root)
-            if namedAt != moment {
-                namedAt = moment
-                namedAsBound = []
-            }
             opened(session)
         case let .changed(session, moment):
             observe(moment, session.root)
@@ -169,10 +163,6 @@ private extension SessionStreamAudit {
             report(.openedTwice, root)
             return
         }
-        if namedAsBound.contains(root) {
-            report(.innerBeforeOuter, root)
-        }
-        namedAsBound.formUnion(session.bounds)
         if session.life.isEnded {
             over.insert(root)
         } else {

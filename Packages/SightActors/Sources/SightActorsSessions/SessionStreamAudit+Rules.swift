@@ -28,8 +28,7 @@ public extension SessionStreamAudit {
         case notObservingTwice
         /// The gap that ends `notObserving` does not start at the last moment observed it named.
         case gapNotFromLastObserved
-        /// A session opened after a session that names it among its bounds: inside a run, after one the run opened;
-        /// outside a run, after one opened at the same moment.
+        /// Inside a run, a session opened after one the run opened that names it among its bounds.
         case innerBeforeOuter
         /// Outside a run (the opening or a resync), a moment earlier than one the stream already reported, a gap's
         /// start and end included, or the latest moment a run carried.
