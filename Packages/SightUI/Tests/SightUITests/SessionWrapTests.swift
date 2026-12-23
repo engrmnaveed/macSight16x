@@ -12,7 +12,7 @@ import Testing
 struct SessionWrapTests {
     nonisolated static let sizes = [CGSize(width: 972, height: 708), CGSize(width: 752, height: 548)]
 
-    /// A host of the longest there is: labels of 63 letters.
+    /// A long host: three labels of 63 letters, the longest a label can be.
     static let host = Array(repeating: String(repeating: "a", count: 63), count: 3).joined(separator: ".")
         + ".example"
     static let address = "[2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff]:65535"

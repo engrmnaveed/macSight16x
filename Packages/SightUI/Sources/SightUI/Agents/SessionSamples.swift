@@ -55,10 +55,10 @@ import SwiftUI
             (" talked to 14 services (2 new), sent 3.4 MB, received 61 MB, and ran 212 commands.", false),
         ])
 
-        /// How densely commands ran, in B7's eight bands: 212 in all.
+        /// How densely commands ran, in B7's eight bands with the sample day's counts (views.md §14.2): 212 in all.
         static let bands: [AgentSessionTimeline.Band] = [
-            (0, 5, 44), (5, 13, 31), (13, 15, 14), (15, 22, 38),
-            (22, 27, 11), (27, 28.5, 12), (28.5, 44, 30), (44, 50, 32),
+            (0, 5, 41), (5, 13, 28), (13, 15, 13), (15, 22, 35),
+            (22, 27, 10), (27, 28.5, 12), (28.5, 44, 43), (44, 50, 30),
         ].map { start, end, count in
             AgentSessionTimeline.Band(
                 start: time(9, 12).addingTimeInterval(start * 60),
