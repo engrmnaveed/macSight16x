@@ -42,6 +42,23 @@ enum DestinationDomainRefusalCases {
         ("254 bytes", String(repeating: "a.", count: 123) + "abcdefgh"),
     ]
 
+    /// One label more than a list can hold, and the most a host name can have.
+    static let tooManyLabels: [RefusalCase] = [17, 127].flatMap { (labels: Int) -> [RefusalCase] in
+        let text = String(repeating: "a.", count: labels - 2) + "x.y"
+        return [
+            RefusalCase(
+                "\(labels) labels, as a domain",
+                with(KnowledgeFile.service(domains: ["code.example", .string(text)])),
+                .domainHasTooManyLabels
+            ),
+            RefusalCase(
+                "\(labels) labels, as a shared domain",
+                with(KnowledgeFile.service(sharedDomains: [.string(text)])),
+                .domainHasTooManyLabels
+            ),
+        ]
+    }
+
     static let domain: [RefusalCase] = notDomains.flatMap { name, text in
         [
             RefusalCase("\(name), as a domain", with(KnowledgeFile.service(domains: [.string(text)])), .badDomain),
@@ -51,7 +68,7 @@ enum DestinationDomainRefusalCases {
                 .badDomain
             ),
         ]
-    } + [
+    } + tooManyLabels + [
         RefusalCase(
             "a label in Punycode",
             with(KnowledgeFile.service(domains: ["xn--pple-43d.example"])),
