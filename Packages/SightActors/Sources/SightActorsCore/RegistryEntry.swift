@@ -25,7 +25,8 @@ public struct RegistryEntry: Sendable, Hashable {
         case desktop
         /// Inside an editor.
         case ide
-        /// Inside a browser. An entry with this surface starts no sessions (`RegistryRefusal.browserStartsSessions`).
+        /// Inside a browser. An entry with this surface starts no sessions (`RegistryRefusal.browserStartsSessions`),
+        /// and each signature it has is a listed browser's (`../decisions.md` #98).
         case browser
         /// As a background service.
         case service

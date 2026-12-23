@@ -5,9 +5,9 @@ import SightCore
 /// Why an agent registry and a list of browsers are not used together. Each case is fixed text and carries nothing
 /// from either.
 public enum AgentsAndBrowsersRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLoggable {
-    /// The list holds more signatures than `AgentsAndBrowsers.browserLimit`.
+    /// The list from elsewhere than the registry holds more signatures than `AgentsAndBrowsers.browserLimit`.
     case tooManyBrowsers
-    /// A team, an identifier or a program's name on the list is longer than `AgentsAndBrowsers.textLimit`.
+    /// A team, an identifier or a program's name on that list is longer than `AgentsAndBrowsers.textLimit`.
     case browserTextTooLong
     /// A signature rule of an entry that starts sessions names a listed browser.
     case sharedSignature

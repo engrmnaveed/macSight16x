@@ -28,24 +28,6 @@ struct BundledListsTests {
         .deletingLastPathComponent() // Packages
         .deletingLastPathComponent()
 
-    /// The browsers a registry lists: each signature of an entry with the surface `browser`, with the file name of
-    /// each path the same entry gives.
-    static func browsers(listedIn registry: AgentRegistry) -> [BrowserSignature] {
-        registry.entries.filter { $0.surface == .browser }.flatMap { entry in
-            var names: [String?] = []
-            var signatures: [(team: String, identifier: String)] = []
-            for rule in entry.rules {
-                switch rule {
-                case let .codeSignature(team, identifier): signatures.append((team.untrusted, identifier.untrusted))
-                case let .executablePath(_, name): names.append(name.untrusted)
-                }
-            }
-            return signatures.flatMap { signature in
-                (names.isEmpty ? [nil] : names).map { listed(signature.team, signature.identifier, $0) }
-            }
-        }
-    }
-
     @Test func `no bundled agent is a bundled browser, which compares nothing until a bundled entry is a browser`()
         throws
     {
@@ -60,8 +42,7 @@ struct BundledListsTests {
         let registry = try #require(choice.inUse?.file)
         #expect(registry.entries.contains { $0.isSessionRoot })
 
-        let pair = AgentsAndBrowsers(bundledAgents: choice, bundledBrowsers: Self.browsers(listedIn: registry))
-        #expect(pair.refusal == nil)
+        #expect(AgentsAndBrowsers(bundledAgents: choice, bundledBrowsers: []).refusal == nil)
     }
 
     @Test func `a data file that is new in the folder has to be read here before this passes`() throws {
@@ -74,28 +55,17 @@ struct BundledListsTests {
         #expect(Set(found.map(\.lastPathComponent)) == Self.files)
     }
 
-    /// While the bundled file has no browser, this is what shows that the reading above would find one.
+    /// While the bundled file has no browser, this is what shows that the check above would find one.
     @Test func `an entry for a browser is found, and an agent with its program's name is refused`() throws {
         let web = MadeRegistry.Entry.browser(
             .signature(team: "EXAMPLEWEB", identifier: "com.example.web"),
-            .signature(team: "EXAMPLEWEB", identifier: "com.example.web.beta"),
             .path(folder: "/Applications/Example Web.app/Contents/MacOS", name: "example-web")
         )
-        let plain = MadeRegistry.Entry.browser(.signature(team: "EXAMPLEWEB", identifier: "com.example.plain"))
-        func check(_ agent: MadeRegistry.Entry) throws -> (browsers: [BrowserSignature], pair: AgentsAndBrowsers) {
-            let choice = try MadeRegistry([agent, web, plain]).bundled()
-            let browsers = try Self.browsers(listedIn: #require(choice.inUse?.file))
-            return (browsers, AgentsAndBrowsers(bundledAgents: choice, bundledBrowsers: browsers))
+        func refusal(of agent: MadeRegistry.Entry) throws -> AgentsAndBrowsersRefusal? {
+            try AgentsAndBrowsers(bundledAgents: MadeRegistry([agent, web]).bundled(), bundledBrowsers: []).refusal
         }
 
-        let sound = try check(.agent(.path(folder: "/opt/example/bin", name: "example-agent")))
-        #expect(sound.browsers == [
-            listed("EXAMPLEWEB", "com.example.web", "example-web"),
-            listed("EXAMPLEWEB", "com.example.web.beta", "example-web"),
-            listed("EXAMPLEWEB", "com.example.plain"),
-        ])
-        #expect(sound.pair.refusal == nil)
-        let named = try check(.agent(.path(folder: "/opt/example/bin", name: "example-web")))
-        #expect(named.pair.refusal == .sharedProgramName)
+        #expect(try refusal(of: .agent(.path(folder: "/opt/example/bin", name: "example-agent"))) == nil)
+        #expect(try refusal(of: .agent(.path(folder: "/opt/example/bin", name: "example-web"))) == .sharedProgramName)
     }
 }
