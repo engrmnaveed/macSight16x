@@ -128,6 +128,39 @@ struct AnsweredSessionsTests {
         await harness.sessions.service.stop()
     }
 
+    /// The program exited, and its child, the same program, holds the session open. What ends it is the answer taken
+    /// back, or a file that no longer lists the program. The child's next event, before the stream is quiet, is no
+    /// leaving, so the session's end is not exact (actors-and-agents §4, "End").
+    @Test(arguments: [true, false])
+    func `a session whose program is an agent no more has no exact end`(byTheAnswer: Bool) async throws {
+        var harness = await AnsweredHarness(
+            ScriptedAnswers(byTheAnswer ? [Self.helper: .agent] : [:]),
+            registry: Fixture.matcher(byTheAnswer ? .nothing : .agent)
+        )
+        let root = harness.world.start(700, .helper)
+        let child = harness.world.start(701, .helper, parent: root)
+        await harness.settle([.resynchronized])
+        harness.world.tick()
+        harness.world.exit(root)
+        await harness.settle()
+        #expect(await harness.session(root)?.life == .running(heldOpenBy: .otherProcessesOfTheAgent))
+
+        if byTheAnswer {
+            try await harness.sessions.takeBack(Self.helper)
+        } else {
+            await harness.sessions.replaceRegistry(Fixture.matcher(.nothing, sequence: 2))
+        }
+        harness.world.tick()
+        harness.world.chdir(child, "/Users/example/dev/elsewhere")
+        await harness.settle()
+        let time = harness.world.time
+        #expect(await harness.session(root)?.life == .ended(stillRunning: 1))
+        #expect(await harness.session(root)?.end == AgentSession.End(
+            lastSeen: time, foundGone: time, isExact: false
+        ))
+        await harness.sessions.service.stop()
+    }
+
     @Test(arguments: AnswerRefusal.allCases)
     func `a change that could not be kept leaves everything as it was`(refusal: AnswerRefusal) async throws {
         let kept = ScriptedAnswers([Self.helper: .agent])

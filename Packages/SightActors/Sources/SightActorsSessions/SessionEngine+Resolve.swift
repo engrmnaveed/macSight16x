@@ -106,10 +106,14 @@ extension SessionEngine {
             noteLeft((rootedAt[record.key] ?? []) + [held].compactMap(\.self), in: window)
         }
         guard let before = heldBefore, before.runsTheAgent, let left = before.member, left != held else { return }
+        // One that neither exited nor changed its program did not leave: what changed is what the engine makes of it,
+        // as when another file, or an answer taken back, no longer knows its agent. No moment is then the exact end.
+        let didLeave = item.replacedProgram || record.exit != nil
         var window = AgentSession.End.window(
             lastSeen: item.sightedBefore ?? (record.exit == nil ? item.moment : record.lastSeen),
             foundGone: record.exit?.time ?? item.moment,
-            isExact: startsAreExact && item.isLive && item.sightedBefore == nil && record.exit?.isExact ?? true,
+            isExact: didLeave && startsAreExact && item.isLive && item.sightedBefore == nil
+                && record.exit?.isExact ?? true,
             gap: latestGap
         )
         window.isInsideGap = window.isInsideGap || item.leftOutOfRun
