@@ -7,8 +7,7 @@ struct Finding: Hashable {
     let verdict: Verdict
     let reason: ReasonCode
 
-    /// Whether it rests only on what is known and tied to the address. False where it matched on something the program
-    /// claimed or on a fact nobody gave.
+    /// Whether what it matched on is a confirmed match (`MatchBasis`). `Decision.isConfirmed` gives the causes.
     var isConfirmed = true
 
     /// The rule that gave it.

@@ -27,8 +27,11 @@ public struct Decision: Sendable, Codable, Hashable {
     /// Why. It goes only with the verdicts `ReasonCode.possibleVerdicts` allows it.
     public let reason: ReasonCode
 
-    /// Whether it rests only on what is known and tied to the address. False where a name only the program gave, or a
-    /// fact nobody gave, is what matched: no sentence may then say the flow went to what the rule or the entry names.
+    /// Whether the rule or the entry that gave the verdict certainly covers the flow. Where it is false, no sentence
+    /// may say that the flow went to what the rule or the entry names. It does not say why, and there are three causes:
+    /// a name only the program gave is what matched; a fact is not known, of the destination or of the actor; or an
+    /// entry on a category or a service met what lies beneath another's domain or block, where the name or the address
+    /// itself may be certain (policy-engine §8.2).
     public let isConfirmed: Bool
 
     /// The rule that gave the verdict.

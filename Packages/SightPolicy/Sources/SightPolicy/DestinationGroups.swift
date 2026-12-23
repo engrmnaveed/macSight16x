@@ -25,6 +25,9 @@ struct DestinationGroups {
 
     /// Adds what the names belong to. `domains` holds the names and the domains above them, each once. Each class and
     /// its service is read once, however many of the names are under it.
+    ///
+    /// Every class domain among them counts unconfirmed, which is all that a claimed name is ever worth. Only a bound
+    /// name says more: whose it is.
     mutating func add(_ places: DestinationPlaces, domains: [DestinationKeys.Key]) {
         var owners: [UInt32: Owner] = [:]
         for domain in domains {
@@ -34,10 +37,10 @@ struct DestinationGroups {
             add(owner.service, exact: nil, under: .unconfirmed)
         }
         for name in places.bound {
-            add(name, .confirmed, among: owners)
-        }
-        for name in places.claimed {
-            add(name, .unconfirmed, among: owners)
+            // The longest class domain it is, or is under, says whose.
+            guard let longest = name.domains.last(where: { owners[$0] != nil }) else { continue }
+            let isWhole = longest == name.name
+            add(owners[longest]?.service, exact: isWhole ? .confirmed : nil, under: isWhole ? nil : .confirmed)
         }
     }
 
@@ -49,13 +52,6 @@ struct DestinationGroups {
             add(table.services[Int(service)], exact: basis, under: nil)
             basis = .unconfirmed
         }
-    }
-
-    /// Adds whose a name is: the owner of the longest class domain it is, or is under.
-    private mutating func add(_ name: NamePlaces, _ basis: MatchBasis, among owners: [UInt32: Owner]) {
-        guard let longest = name.domains.last(where: { owners[$0] != nil }) else { return }
-        let isWhole = longest == name.name
-        add(owners[longest]?.service, exact: isWhole ? basis : nil, under: isWhole ? nil : basis)
     }
 
     private mutating func add(_ service: TableService?, exact: MatchBasis?, under: MatchBasis?) {
