@@ -58,7 +58,8 @@ struct LayerFuzzTests {
                 ),
                 tags: [hex("8100 0001")]
             ), "ethernet, ipv4, tcp, data (noDecoder)"),
-        ] + (DHCPReaderTests.messages + HTTPReaderTests.messages).map { $0.framed(0x0800) }
+        ] + (DHCPReaderTests.messages + HTTPReaderTests.messages + HTTPFramingTests.segments)
+        .map { $0.framed(0x0800) }
 
     @Test(arguments: samples)
     func `a packet cut at any byte is the same packet as far as it goes, and not malformed`(_ sample: PacketCase) {
@@ -95,22 +96,23 @@ enum LayerCut {
     }
 
     private static func differences(_ cut: LayerTree, _ whole: LayerTree) -> [String] {
-        let layers = cut.everyLayer
         let wholeLayers = whole.everyLayer
+        let end = endOfComparison(cut, whole)
+        let layers = cut.everyLayer.filter { $0.range.lowerBound < end }
         guard layers.count <= wholeLayers.count else {
             return ["\(layers.count) layers, not \(wholeLayers.count) or fewer"]
         }
+        let hasMostMessages = wholeLayers.count { $0.kind == .http } == LayerLimits.messages
         var differences: [String] = []
         for (layer, wholeLayer) in zip(layers, wholeLayers) {
             let isSame = layer.kind == wholeLayer.kind
                 && (layer.condition == wholeLayer.condition || layer.condition == .cutShort)
             // Only the end of its first line says that a segment is HTTP. Before it, the start of a method does not say
-            // so, and a whole method does, though the line may turn out to be something else. Where content should be,
-            // nothing before that end says so.
-            let unsaid: [LayerCondition] = [
-                .notDecoded(.noDecoder), .notDecoded(.messageBody), .notDecoded(.messageRest),
-            ]
-            let isUnsaid = unsaid.contains(layer.condition) && wholeLayer.kind == .http
+            // so, and a whole method does, though the line may turn out to be something else. Nor do bytes that do not
+            // say so yet say that they are one message too many.
+            let isMessage = wholeLayer.kind == .http
+                || hasMostMessages && wholeLayer.condition == .notDecoded(.limit)
+            let isUnsaid = layer.condition == .notDecoded(.noDecoder) && isMessage
                 || layer.kind == .http && layer.condition == .cutShort && wholeLayer.kind == .data
             if !isSame, !isUnsaid {
                 differences.append("\(LayerTally.outcome(layer)) was \(LayerTally.outcome(wholeLayer))")
@@ -125,13 +127,27 @@ enum LayerCut {
         // Whether the value of the last header goes on, and has an at sign there, only the next line says.
         let last = layers.last { $0.kind == .http }?.fields.last { $0.name == .http(.header) }
         let values: Set<LayerFieldName> = [.http(.headerValue), .http(.userInformation)]
-        for leaf in cut.everyLeaf where !rests.contains(leaf.name) && !leaves.contains(leaf) {
+        for leaf in cut.everyLeaf
+            where leaf.range.lowerBound < end && !rests.contains(leaf.name) && !leaves.contains(leaf)
+        {
             let isInLast = values.contains(leaf.name) && last?.range.contains(leaf.range) == true
             if !isInLast, !isUnsettled(leaf, in: whole) {
                 differences.append("\(leaf.name) at \(leaf.range) is not in the whole")
             }
         }
         return differences
+    }
+
+    /// Where content starts in the cut packet that is a message in the whole one, or past every byte when there is
+    /// none. Before its first line's end, nothing says that it is one, and it ends where content would. What comes
+    /// after that is no part of the whole packet's tree.
+    private static func endOfComparison(_ cut: LayerTree, _ whole: LayerTree) -> Int {
+        let messages = Set(whole.everyLayer.filter { $0.kind == .http }.map(\.range.lowerBound))
+        let isContent: [LayerCondition] = [.notDecoded(.messageBody), .notDecoded(.messageRest)]
+        let first = cut.everyLayer.first {
+            isContent.contains($0.condition) && messages.contains($0.range.lowerBound)
+        }
+        return first?.range.lowerBound ?? .max
     }
 
     /// Whether a field of a cut message is one that only bytes after the cut settle.
