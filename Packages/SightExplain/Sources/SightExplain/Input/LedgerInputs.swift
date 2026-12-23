@@ -13,6 +13,11 @@ import SightCore
 /// - **Each change once.** A connection given twice after its end is counted twice. So a source goes on from exactly
 ///   the position it was asked about, or gives a book from its start.
 /// - **The order.** A connection's records come in the order of their moments, and none after the one that ends it.
+/// - **Until when a connection was known to be open**, where its end was not seen. Its `lastSeen` says so, and nothing
+///   else does: the end is only when it was found gone. A source that looks gives the last look that saw it. One that
+///   is told of each connection as it happens hears nothing of one that only stays open, so its last word on it can be
+///   hours old: of such a connection, ended inside a gap, `lastSeen` is the gap's start, since its end would have been
+///   told until then.
 /// - **The whole day.** Where nothing was watched, the inputs say so: every gap in the connection stream, and every
 ///   stretch in which connections were learned of only at looks (`LookedOnly`). The time before the first run still
 ///   known is such a gap, after an erase too (`ObservationGap.beforeFirstRun`).

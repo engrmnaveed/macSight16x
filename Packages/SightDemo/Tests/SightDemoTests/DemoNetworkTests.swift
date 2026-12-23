@@ -4,6 +4,7 @@ import Foundation
 import SightCore
 @testable import SightDemo
 import SightExplain
+import SightNet
 import Testing
 
 /// The sample day as a source of the destinations list tells it: each change once, going on from where it was told to,
@@ -83,6 +84,33 @@ struct DemoNetworkTests {
         #expect(!Activity.looks(whole.inputs).isEmpty)
     }
 
+    /// The connections told of as they happen whose end was not seen, and whose last sighting is not the start of the
+    /// gap they ended inside: until then their end would have been told.
+    static func endedWithNoWordOfWhen(_ inputs: [BurstGrouper.Input]) -> [ConnectionID] {
+        let gaps = Activity.gaps(inputs).filter { $0.stream == .connections }.map(\.gap)
+        return Activity.everyRecord(inputs).filter { record in
+            guard record.interval == nil, let end = record.end, !end.isExact else { return false }
+            return !gaps.contains { $0.to == end.time && $0.from == record.lastSeen }
+        }.map(\.id)
+    }
+
+    /// Every end of the sample day that was not seen is a looked-at connection's, OpenClaw's of the night, and its last
+    /// sighting is of the night too. The same check sees a connection that breaks the rule, where one is put in.
+    @Test func `where an end was not seen, the last sighting says until when the connection was open`() throws {
+        let inputs = network.inputs(after: nil, at: Day.now).inputs
+        #expect(Self.endedWithNoWordOfWhen(inputs).isEmpty)
+        let unseen = Activity.everyRecord(inputs).filter { $0.end?.isExact == false }
+        #expect(!unseen.isEmpty && unseen.allSatisfy { $0.interval != nil })
+        #expect(unseen.allSatisfy { (Day.at(3, 0) ... Day.at(3, 25)).contains($0.lastSeen) })
+
+        let night = try #require(Activity.gaps(inputs).first?.gap)
+        let quiet = try #require(Activity.everyRecord(inputs).first { $0.interval == nil })
+        let sinceMidnight = try quiet.lost(in: night, lastSeen: Day.at(0, 0))
+        #expect(Self.endedWithNoWordOfWhen(inputs + [.connection(sinceMidnight)]) == [quiet.id])
+        let untilTheGap = try quiet.lost(in: night, lastSeen: night.from)
+        #expect(Self.endedWithNoWordOfWhen(inputs + [.connection(untilTheGap)]).isEmpty)
+    }
+
     /// "New" is by the place the ledger lists: of an actor's connections to one place, only the first can be a first
     /// contact, whichever of the place's addresses it went to. A live source has to work its answers out for this.
     @Test func `only the first of an actor's connections to a place is a first contact`() {
@@ -110,5 +138,17 @@ struct DemoNetworkTests {
         let addresses = Dictionary(grouping: records) { LedgerPlace($0.destination, account: $0.subject.account) }
             .mapValues { Set($0.map(\.remote)).count }
         #expect(addresses.values.contains { $0 > 1 })
+    }
+}
+
+private extension ConnectionActivity {
+    /// The same connection made at midnight and ended inside a gap, last seen open at a moment of the caller's.
+    func lost(in gap: ObservationGap, lastSeen: Date) throws(InputRefusal) -> ConnectionActivity {
+        try ConnectionActivity(
+            id: id, subject: subject, tool: tool, destination: destination, remote: remote, direction: direction,
+            bytes: bytes, firstSeen: Day.at(0, 0), firstSeenIsStart: firstSeenIsStart, lastSeen: lastSeen,
+            end: ConnectionEnd(time: gap.to, isExact: false), firstContact: firstContact, verdict: verdict,
+            reason: reason, hold: hold, coverage: coverage, interval: interval
+        )
     }
 }
