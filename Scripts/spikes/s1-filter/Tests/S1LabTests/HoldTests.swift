@@ -141,7 +141,8 @@ struct HoldTests {
             #expect(one.clientSentBytes == bytes && one.clientReceivedBytes == bytes)
             #expect(one.serverReceivedBytes == bytes && one.serverSentBytes == bytes)
             #expect(one.openNs >= Self.plan.durationNs && one.longestExchangeNs > 0)
-            #expect(one.longestGapNs >= (one.idle ? 300 : 30) * Self.msec)
+            // How long a gap is depends on when this Mac runs the thread; the tally's own test holds the exact number.
+            #expect(one.longestGapNs > 0 && one.longestGapNs <= one.openNs)
         }
     }
 
@@ -188,13 +189,19 @@ struct HoldTests {
         // Longer than the test may take: only finding the close ends it.
         let plan = Hold.Plan(seconds: 0, durationNs: 300 * Nanoseconds.second, paceNs: 100 * Nanoseconds.second)
         let shape = Hold.Shape(family: .ipv4, idle: idle, firstToClose: .client)
-        async let kept = onThread { Hold.keep(ends, shape, plan, startNs: uptimeNanoseconds()) }
+        // The connection's one exchange is made here, before anything can close it, and `keep`'s first is due long
+        // after the test has ended. So the wait is quiet whenever the thread starts, and the close is found whether it
+        // comes during the wait or was there before it.
+        var earlier = HoldTally(shape, plan.schedule(idle: idle, startNs: uptimeNanoseconds()))
+        #expect(Hold.exchange(ends, timeoutNs: 30 * Nanoseconds.second, &earlier) == .finished)
+        let start = uptimeNanoseconds() + 100 * Nanoseconds.second
+        async let kept = onThread { Hold.keep(ends, shape, plan, startNs: start) }
         try await Task.sleep(for: .milliseconds(200))
         // Not a close: the descriptors are `keep`'s to close.
         shutdown(ends.server, SHUT_WR)
         let record = await kept
         #expect(record.outcome == .closedByPeer && record.errorCode == nil && record.otherEndSawClose == nil)
-        #expect(record.exchangesMade <= 1)
+        #expect(record.exchangesMade == 0)
     }
 
     @Test func `an exchange that does not finish in time is a stall, and its bytes are still counted`() throws {
