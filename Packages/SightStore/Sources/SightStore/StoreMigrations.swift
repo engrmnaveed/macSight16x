@@ -19,7 +19,9 @@ enum StoreMigrations {
         migrator.registerMigration("flows-1") { connection in
             try connection.execute(sql: StoreSQL.flows1)
         }
-        migrator.registerMigration("answers-1") { connection in
+        // It names no other table, so it has no reference of its own to check. By default the migrator would check
+        // every one in the file, and an old row that names nothing would keep the whole history shut.
+        migrator.registerMigration("answers-1", foreignKeyChecks: .immediate) { connection in
             try connection.execute(sql: StoreSQL.answers1)
         }
         return migrator
