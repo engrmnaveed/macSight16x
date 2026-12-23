@@ -56,10 +56,12 @@ struct SessionFoldTests {
         }
     }
 
-    /// The page names a category once, where it starts.
-    @Test func `rows of one group follow each other, a place of a listed browser's among those not kept`() throws {
+    /// Inside a session a connection given as a browser's is read as any other whose place is not kept
+    /// (`ConnectionActivity`), so the page has one row for them all.
+    @Test func `what is not kept is one row of a session, a listed browser's connection among it`() throws {
         let fold = try Self.fold([Sessions.record(.ofBrowser), Sessions.record(.notKept), Sessions.service("GitHub")])
-        #expect(fold.all.map(\.groupInSession) == [.codeHosting, .notKept, .notKept])
+        #expect(fold.all.map { LedgerGroup($0) } == [.codeHosting, .notKept])
+        #expect(fold.all.last?.connections == .exact(2))
     }
 
     // MARK: The fold

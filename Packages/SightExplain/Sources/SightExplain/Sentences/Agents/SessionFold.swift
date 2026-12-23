@@ -72,7 +72,7 @@ private struct Place {
         self.entry = entry
         status = VerdictWord(entry)
         staysInSight = status.isWorthALook || entry.place.isNotKept
-        groupOrder = LedgerGroup.allCases.firstIndex(of: entry.groupInSession) ?? 0
+        groupOrder = LedgerGroup.allCases.firstIndex(of: LedgerGroup(entry)) ?? 0
         amount = entry.shownAmount.number
         orderBytes = entry.place.orderBytes
     }
