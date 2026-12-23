@@ -1,10 +1,20 @@
 # Spike S1 — network filter
 
-Ticket M0-03. Question from [`roadmap.md`](../../planning/roadmap.md) §3: does a content filter work end to end in watch-only mode, what is it told about each connection, what does it cost, and what happens when it crashes, hangs, is replaced or is removed?
+Ticket M0-03. **M0-03 stays open: it asks for results on macOS 26 and 27, and macOS 26 was not run.** Every result here is from macOS 27.2.1. Question from [`roadmap.md`](../../planning/roadmap.md) §3: does a content filter work end to end in watch-only mode, what is it told about each connection, what does it cost, and what happens when it crashes, hangs, is replaced or is removed?
 
 Measured in four sessions between 11 and 23 December 2026, all on one dedicated Apple silicon test Mac with macOS 27.2.1 (26B131), with a filter that can only watch. The filter, its host app, the lab tool and the runbook are in [`Scripts/spikes/s1-filter`](../../../Scripts/spikes/s1-filter). Treat the figures as sizes, not constants. **Verify** marks what was not tested here.
 
-**The ticket is not done by this report.** M0-03 asks for results on macOS 26 and 27. Every result here is from macOS 27.2.1; macOS 26 was not run. Nor was another content filter beside this one, or a second account on the Mac. What is left is in §11.
+**Not established here, and not to be claimed.** §11 has the smaller questions.
+
+| Not established | What would settle it |
+|---|---|
+| Anything on macOS 26 | Session 1's steps 3 to 9 and session 3's 3.2, 3.3, 3.6, 3.7 and 3.9, on a Mac with macOS 26 |
+| Another content filter beside this one | One sitting with a second filter installed: both on, each turned on first, then this one crashed and replaced |
+| A second account on the Mac | One sitting with two accounts logged in, reading whose flows are seen and which user ID each token gives |
+| Whether the filter starts before the login | A restart with the login's time noted, and one with FileVault off |
+| What the filter costs against no filter | `nq` and `loopback` with the filter turned off, next to the same rows with it on, on a faster link too |
+| Whether the extension must be sandboxed | One sitting with a build of the filter without the sandbox: whether it activates and starts |
+| How to remove the extension for good | The try under way (§8.3); then the same from a fresh install, with the list read after every step |
 
 ## 1. The answer
 
@@ -22,8 +32,6 @@ Measured in four sessions between 11 and 23 December 2026, all on one dedicated 
 10. **Removal is open.** The app was moved to the Trash, macOS was given its authorization to remove the extension, the Mac was restarted, and the extension was still listed as enabled (§8.3).
 
 Recommendation, in full in §10: **keep the plan, with seven changes.** The product stays a content filter that watches, reads first bytes only, and never watches a whole flow all the time. What changes is how an update and a crash are handled, what the app says about being turned off and removed, and what a close without counts means.
-
-**Not established, and not to be claimed:** anything on macOS 26; behavior beside another content filter; more than one account; whether the filter starts before the login; the filter's cost against no filter at all; how to remove the extension for good.
 
 ## 2. How it was measured
 
@@ -121,7 +129,23 @@ Programs outside this list are left out: nearly all their flows were the lab too
 
 Chrome looks names up itself: 24, 31 and 34 lookups of its own in three runs, sent by a helper inside its app. macOS therefore has no name to give for the connection that follows. That helper also runs with Chrome closed: it made 15 flows in a session in which Chrome was never opened.
 
-The lab tool's `names` run (2a, once) made connections in three ways: by name with the system's resolver, with a plain socket to an address after a `getaddrinfo` lookup, and by name with an encrypted resolver required. All five of its outbound flows, four connections and one lookup, carried one of its three names. **So a name can come with a connection that was made to a bare address**, from a lookup made earlier. Whether a program can use that to make a flow carry a name that is not its address's (look up one host, connect to another) was not tested: **Verify**. Until it is, the product must not treat the flow's name as proof of where it goes.
+The lab tool's `names` run (2a, once) made connections in three ways: by name with the system's resolver, with a plain socket to an address after a `getaddrinfo` lookup, and by name with an encrypted resolver required. All five of its outbound flows, four connections and one lookup, carried one of its three names.
+
+**Is a flow's own name bound to its address? Open.** The policy engine takes it as bound (`../../decisions.md` #50 a) and left it to this spike to verify. The spike did not close it, and sharpened it:
+
+- **Seen:** a socket opened to a bare address after a `getaddrinfo` lookup carried the looked-up name. So the name a flow carries is not only what the program handed to the connection.
+- **Not known: Verify** whether a flow can carry a name for an address that the system's resolver never gave for that name. If it can, a program could look up a name its scope may reach and then connect elsewhere under it, and the name could not be bound.
+
+The test that settles it, for the next sitting:
+
+1. A lookup of name N, then a connection to a bare address that is among N's answers.
+2. The same, to an address that is **not** among them.
+3. Two names with one address, looked up in each order, then a connection to that bare address.
+4. A lookup by the program's own resolver, with none by the system's, then a connection to the bare address.
+5. A connection made by name through the system's own API.
+6. Each of these connections from a second process that did not make the lookup.
+
+If a flow carries a name only for an address the resolver gave for it, the name stays bound. If not, the flow's own name becomes claimed: it can make a verdict stricter, never looser, and scopes by name rest on the resolver's answers alone (`../../decisions.md` #61). **Until the test is made, nothing on a real Mac may let a connection through on the flow's own name.** That is a condition on M3-16, the first ticket whose builds let the filter act on the evaluator's verdict.
 
 ### 4.4 Lookups (question 10)
 
@@ -353,7 +377,7 @@ What the documents and the runbook left for this spike. "Held" and "refuted" are
 | actors-and-agents §2; S7 §4.9 | The filter reports the app behind web content (stated there as a fact; the web-view app itself was **Verify**) | **Refuted** for Safari's pages: both tokens name WebKit's process (§4.2). Another app's web view: open |
 | policy-engine §2 | User IDs in the audit token | **Open.** Not looked at |
 | policy-engine §3.1 | How often a flow has no remote address | **Never** in 34,335 flows |
-| policy-engine §3.1 | A program cannot give a flow a name apart from its address | **Open**, and there is reason for doubt (§4.3) |
+| policy-engine §3.1 | A program cannot give a flow a name apart from its address | **Open**, and sharper than before: the test that settles it is in §4.3 |
 | policy-engine §5 | What mid-flow observation costs | **Measured** (§6.2) |
 | policy-engine §6 | A flow held at its start has sent nothing | **Open.** This filter cannot hold a flow |
 | security-privacy §2 | Stopping the filter from outside the app needs administrator rights | **Refuted** for the Filters pane (§8.2) |
@@ -409,8 +433,7 @@ Also, by area:
 
 - **Filter design (M2-01).** Keep both loopback rules. Ask the kernel nothing in `handleNewFlow`. Wake the reader by work, not by a timer. Answer the data-complete callbacks even though no data was asked for. Expect calls one at a time and do not depend on it.
 - **Who is behind a connection (M2-02, M2-17).** A WebKit connection needs another source for its app. A tool that lives a few milliseconds needs its process known beforehand (S6).
-- **Names (M2-08).** Chrome's connections need their ClientHello or its lookups; its QUIC flows stay without a name for now. A flow's own name stays unproven as a fact about its address until the test in §4.3 is made.
-- **Policy and holds (M3-15 to M3-17).** The decision table can live in the extension's container or the app group and is there after a restart. Whether it applies before the login is open. A crash while holds are pending was not tested, because this filter cannot hold.
+- **Names (M2-08).** Chrome's connections need their ClientHello or its lookups; its QUIC flows stay without a name for now.- **Policy and holds (M3-15 to M3-17).** No enforcing build (M3-16) lets a connection through on the flow's own name before the test in §4.3 is made. The decision table can live in the extension's container or the app group and is there after a restart. Whether it applies before the login is open. A crash while holds are pending was not tested, because this filter cannot hold.
 - **What Sight can say it sees.** "Every connection the system shows its filter", on macOS 27.2.1, with loopback. Not "everything": nothing here tested other filters, VPNs, proxies or user-space networking.
 
 ### 10.1 Where this differs from the docs
@@ -432,15 +455,11 @@ These were corrected with this report.
 
 ## 11. What is left, and what would settle it
 
+First the seven at the top of this report, macOS 26 before the rest, since M0-03 waits for it. Then these:
+
 | Open | What would settle it |
 |---|---|
-| macOS 26 (M0-03 asks for it) | Session 1's steps 3 to 9 and session 3's 3.2, 3.3, 3.6, 3.7 and 3.9 on a Mac with macOS 26 |
-| Another content filter beside this one | One sitting with a second filter installed: both on, each turned on first, then this one crashed and replaced |
-| A second account | One sitting with two accounts logged in, reading whose flows are seen and which user ID each token gives |
-| Whether a removal can be complete | The try under way (§8.3); then the same from a fresh install, with the list read after every step |
-| Before the login | A restart with the login's time noted, and one with FileVault off |
-| The cost against no filter | `nq` and `loopback` with the filter turned off, next to the same rows with it on, on a faster link too |
-| A name that is not the address's | The lab tool looks up one of its hosts and connects to another; the filter counts which name came |
+| A flow's name for an address the resolver never gave for it | The six cases in §4.3. An enforcing build (M3-16) waits for them |
 | The complete callbacks nobody asked for | A count by flow age and port in the filter, and two restarts |
 | Why some closes carry no counts | A count by transport, port and bytes seen first; several runs of one known transfer |
 | Whether the second verdict alone brings reports | One more mode in the lab's `hold` row |
