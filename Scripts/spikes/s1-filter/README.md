@@ -6,7 +6,7 @@ This is throwaway spike code, not product code. The product's filter is `Extensi
 
 **Run it only on the test Mac.** A faulty content filter cuts off every app's network on the Mac it is loaded on, the coding agent's included. On a development Mac you build it and nothing more: never open the built host, never copy it to `/Applications`, never approve its extension (`CLAUDE.md`, hard rules 1 and 2).
 
-This file is the runbook as far as it goes: building, the escape ladder, sessions 1, 2a and 2b on the test Mac, the lab tool that sessions 2 and 3 use, the data modes, the first-bytes mode and the counts that session 2b uses, and the statistics modes that session 3 will use. The rest (the stress tests and session 3's steps) comes with later pull requests.
+This file is the runbook: building, the escape ladder, sessions 1, 2a, 2b and 3 on the test Mac, the lab tool that sessions 2 and 3 use, the data modes, the first-bytes mode and the counts that session 2b uses, and the statistics modes that session 3 uses.
 
 ## Read this first: removing the filter (the escape ladder)
 
@@ -20,7 +20,7 @@ Learn this before anything loads the extension, and keep a copy next to the test
 
 **Who does a step** depends on why it is done, not on its rung's number (`docs/decisions.md`, decision 88):
 
-- **In the ordinary way, the agent.** A step that a session's runbook lists, and that disables or removes the filter with the host's own buttons (**Disable filter**, **Remove configuration**, **Deactivate**), is carried out by the agent on the test Mac, under the owner's one yes at the session's start. So it is in sessions 2a and 2b, and for session 3's removal at its end.
+- **In the ordinary way, the agent.** A step that a session's runbook lists, and that disables or removes the filter with the host's own buttons (**Disable filter**, **Remove configuration**, **Deactivate**), is carried out by the agent on the test Mac, under the owner's one yes at the session's start. So it is in sessions 2a and 2b, and for session 3's removal at its end, where the agent also moves the app to the Trash (rung 5, in the ordinary way); the restart after it, the login and the look that the extension is gone are the owner's.
 - **As an escape, the owner.** When the filter is faulty, the network is cut or the Mac misbehaves, every rung is the owner's, the first included.
 - **In either case, the owner:** any step that needs a password, System Settings, the login after a restart, or `sudo`.
 
@@ -30,7 +30,7 @@ Learn this before anything loads the extension, and keep a copy next to the test
 | 2 | System Settings → Network → Filters: set the pop-up of "16x Sight (S1 spike)" to Disabled | The filter is off in under 2 seconds. No password is asked for |
 | 3 | System Settings → General → Login Items & Extensions → Extensions. On the "By App" tab, which opens first: the row "16x Sight" (subtitle "Network Extension"), its ⓘ button, then switch it off. Or on the "By Category" tab: Network Extensions, then switch "16x Sight" off | Asks for your administrator password. The switch stays off, and the filter configuration is removed too. System Settings adds a note that turning it off may not end the extension at once |
 | 4 | In the host's window: **Deactivate** | `deactivationCompleted` after about 50 seconds, with no `deactivationNeedsApproval` before it (or `deactivationCompletesAfterRestart`). The filter configuration is removed too. Until the Mac restarts, `systemextensionsctl list` still shows the old copy as "terminated waiting to uninstall on reboot" |
-| 5 | Quit the host. Move `/Applications/16x Sight.app` to the Trash. Restart the Mac. Then, in Terminal: `systemextensionsctl list` (it only reads; no `sudo`) | After the restart the line for `com.16xbrains.sight.filter` is simply gone. If it is still listed, write down what its state says, with the team replaced by `TEAM`, and stop there: the Mac works, so this is a finding to hand back, not a reason for rung 6, which is only for a Mac that cannot be used |
+| 5 | Quit the host. Move `/Applications/16x Sight.app` to the Trash. Restart the Mac. Then, in Terminal: `systemextensionsctl list` (it only reads; no `sudo`) | After the restart the line for `com.16xbrains.sight.filter` is simply gone. If it is still listed as "terminated waiting to uninstall on reboot", restart once more and look again, whatever the host reported before. If it is listed after that, or in any other state, write down what its state says, with the team replaced by `TEAM`; rung 3 and one more restart are left to try, and then stop there: the Mac works, so this is a finding to hand back, not a reason for rung 6, which is only for a Mac that cannot be used |
 | 6 | If the Mac is unusable, Safe Mode, from off. (a) **Force it off:** press and hold the power button (on a laptop with Touch ID, the Touch ID button) for up to 10 seconds, until the Mac turns off. Unsaved work may be lost. (b) With the Mac off, press and hold the power button until "Loading startup options" appears, then let go. (c) Select the startup disk, hold Shift and click **Continue in Safe Mode**. (d) Log in, then do rung 5. **No session drills this rung**: it could only be tried on a Mac that a filter had already made unusable, and no session makes one on purpose (there is no fault-injection code, ruling L5). Apple says that Safe Mode keeps login items, and extensions that macOS does not need, from loading; it does not say whether a system extension such as this one is among them (**Verify**), nor is it known whether rung 5 works there as it does otherwise (**Verify**). Treat this rung as a hope, and rungs 1 to 5 as what you can rely on | "Safe Boot" at the login window; the Mac works, and the filter is not in the way |
 | 7 | The last way, the owner's choice alone, on the dedicated test Mac only. **If the Mac still works:** System Settings → General → Transfer or Reset → Erase All Content and Settings; it asks for your password and your Apple Account's. **If it does not, and Safe Mode did not help**, macOS Recovery, which needs no System Settings: (a) force the Mac off and hold the power button again, as in rung 6 (a) and (b); (b) click **Options**, then **Continue**, choose an administrator and enter their password; (c) first try **Reinstall macOS** onto the same disk: it needs an internet connection and keeps your files and settings, and whether it takes the extension away is not known (**Verify**); (d) if the Mac still cannot be used, start Recovery again, open Disk Utility, select Macintosh HD, click **Erase**, and confirm with **Erase Mac**; (e) after the restart, connect to a network, let the Mac activate, then choose **Exit to Recovery Utilities** and **Reinstall macOS**. What erasing costs: everything on the disk is gone for good; it may ask for your Apple Account; the Mac cannot be used again until it has reached the internet to activate; and the macOS it installs may be older than the one it had | A Mac that works; after an erase, a clean one |
 
@@ -60,7 +60,7 @@ The development Mac is never part of this: nothing is loaded there, so it keeps 
 | `Shared/` | What both use, and the tests can reach: the report's schema, the counters, the flow table, the flow-time identifier with its cache and queue, the background reader and its timer's interval, the classifiers, the watch-only guard and the two verdicts, the data modes and their ten minutes, with how often each asks for reports of an open flow, the data callbacks' body, the first-bytes reading and its counts, the counting of the system's reports, the DNS counts, the lab port's rows, the names of the `chrome` bucket's programs, the XPC protocol, the peer requirement |
 | `Tests/S1SharedTests/` | Tests of `Shared/`, run by `swift test` (the package in `Package.swift`) with no extension built or loaded |
 | `Lab/` | The lab tool, `s1-lab`: a command-line program for the test Mac that makes known traffic and prints one report of numbers as JSON (below). The package builds it; the Xcode project does not |
-| `Tests/S1LabTests/` | Tests of the lab tool, on the loopback interface only, with no other program run |
+| `Tests/S1LabTests/` | Tests of the lab tool, on the loopback interface only, with no other program run; and `RunbookTests`, which reads session 3 below: who does each step, that each step of the owner's says what it is, why it is theirs and what waits on it, that the agent's parts hold no command but those on a fixed list, and that every command, name and report field in it is there |
 | `Tests/S1HostClientTests/` | Tests of the host's XPC client (`Host/FilterClient.swift`, built by the package as `S1HostClient`) on its error paths, against a service name that does not exist: no filter is needed |
 | `build` | The build script: `--compile-only`, or `--signed` with your local settings. With no argument it prints its usage and builds nothing |
 | `prove-guard` | Proves, by type-checking only, that the guard stops a build without the watch-only condition and lets one with it, that twenty-nine forbidden edits compile and are refused by the check, and that a `hashlib.py` planted beside the check or itself is not imported; and reads `Scripts/check`, which must run the spike's steps only where the check has passed, and never `build`. `build` and `Scripts/check` run it |
@@ -314,7 +314,7 @@ Do these in order. Nothing here loads the extension.
 Every answer the build prints must be yes; the script fails on any no and packs nothing. Among them:
 
 - **The signatures verify.** The extension's, the host's and the lab tool's, each checked with `codesign --verify --strict` on its own path, with codesign's exit status as the answer. The extension has an answer of its own because a verification of the host, even a deep one, passes when the extension inside it has no signature, or was changed after it was signed.
-- **The entitlements are the expected ones, and no other.** The whole set the extension holds, and the whole set the host holds, is compared with what each must have, so a key nobody expected is a no, whatever it is. Under a no, one line for each entitlement that is wrong says which it is, by a fixed word of the script's, and whether it is missing, must not be there or has another value than it must; never the value. One the script has no word for is said to be that, and its name is in the log alone. Signing with a profile may add two identifiers, the application's and the team's; each is accepted only with the program's own values (**Verify**, at the first signed build with this script, whether Xcode adds them to these two).
+- **The entitlements are the expected ones, and no other.** The whole set the extension holds, and the whole set the host holds, is compared with what each must have, so a key nobody expected is a no, whatever it is. Under a no, one line for each entitlement that is wrong says which it is, by a fixed word of the script's, and whether it is missing, must not be there or has another value than it must; never the value. One the script has no word for is said to be that, and its name is in the log alone. Signing with a profile may add two identifiers, the application's and the team's; each is accepted only with the program's own values (**Verify**, at the first signed build with this script, whether Xcode adds them to these two: step 3.0 of session 3 says how to look, and the accepted set is then made exact).
 - **No debugging entitlement.** Xcode adds `com.apple.security.get-task-allow`, which lets a debugger take hold of a program, to every app that is signed and not archived. The build turns that off, and one answer names it.
 
 Before a signed build the script empties the folder it builds into, `.build/s1/DerivedData-signed`, so that nothing an earlier build left there is linked or packed. In signed mode the script prints only its own fixed lines: the headings, the yes and no answers, the lines about a wrong entitlement, one fixed sentence naming the step if something fails, and the path of its log. It never prints a word that a tool said, so no team, certificate name or number, profile name or home folder can reach your screen. **Hand back those lines, never the log.** The log, in `.build/s1/logs/`, holds what the tools said. It is redacted as a second layer, which cannot know every name, so treat it as private: do not paste it, attach it or hand it back. Xcode's own logs, in `.build/s1/DerivedData-signed/Logs/`, say the same things; that folder and its logs are made readable by you alone after every build, whether it worked or not. Every tool the script runs has no input and no terminal to write to, so none can print to your screen. Ctrl-C (or closing the window) ends the script with one line, `FAILED: interrupted`, and ends the tools it started, with no traceback and no path.
@@ -485,9 +485,319 @@ A timeout in a lab report is the finding a row looks for, not a failure of the s
 - **The `chrome` bucket:** `chromePrograms` in 2b.9's and 2b.12's snapshots.
 - **Question 16:** the host's `activationReplacing` event, the status after it, and your note.
 
+## Session 3 (test Mac)
+
+Session 3 measures what reports of open flows give and cost ("Statistics modes" above), and what happens to connections when the filter is replaced, crashes, hangs and starts with the Mac. It ends by removing everything with rung 5. In this section "you" is the owner, and "the agent" is the coding agent on the test Mac. Keep the escape ladder beside you, printed or open on another device.
+
+### What is asked of you
+
+**About 30 minutes of your hands, in a session of about two hours.** Both are estimates: nobody has timed them. The rest of the time you stay within reach. Steps 3.6 to 3.9 follow one another, so you sit down once, for about 45 minutes.
+
+| Step | What you do | Minutes |
+|---|---|---|
+| 3.0 | The signed build, its answers, and the drive to the test Mac | 8 |
+| 3.1 | One yes, in chat on that Mac | 2 |
+| 3.2 | An approval or a password | only if macOS asks |
+| 3.6 | Crash the filter twice, each time with a line you type | 7 |
+| 3.7 | Stop the filter for 20 seconds, with a line you type | 3 |
+| 3.8 | Restart the Mac, wait two minutes, log in | 4 |
+| 3.9 | Restart it again, log in, and look twice (about 3 more for each further restart, if the list still shows the filter) | 6 |
+| 3.10 | Read each browser's signer from your old reports | optional, 5 |
+
+Each of them has a paragraph below, headed **Yours:**, that says what it is, why it is yours and what waits on it.
+
+### Who does what
+
+The rule at the top of this file, applied to this session:
+
+- **The agent**, under your one yes: every listed step that enables, replaces, disables or removes the filter in the ordinary way, every run, every mode, both browsers, and moving the app to the Trash at the end.
+- **You:** every password, every approval, everything in System Settings, every restart and its login, the lines that crash or stop the filter, and the last look that nothing is left.
+- **You, if the filter is faulty or the network is cut:** the escape ladder, the first rung included. The yes does not cover it. The agent stops, tells you the number it read, and touches nothing more in the host.
+
+**If the agent goes silent, look at the Mac.** The agent needs the network too, so in a cut it cannot tell you. When it has not written for 12 minutes, which is longer than any one run, or for five minutes after a line of yours in 3.6 or 3.7, open a web page. If the page does not load, start the ladder at rung 1.
+
+### The numbers that decide
+
+The agent decides by a number, never by how things look. It saves these lines as `~/S1-results/session-3/numbers.sh` and reads them in at the start of each command (`. ~/S1-results/session-3/numbers.sh`):
+
+```
+OUT=~/S1-results/session-3/out
+LAB=~/S1-lab/s1-lab
+newest()    { ls -t ~/Library/Application\ Support/com.16xbrains.sight/S1/s1-report-*.json | head -1; }
+snapshot()  { jq -c ".snapshots[-1] | $1" "$(newest)"; }
+net()       { curl -sS -o /dev/null -w '%{http_code}\n' --max-time 20 https://example.com/; }
+filterpid() { snapshot '.extensionPID'; }
+badaction() { snapshot '.reports | [.actionOther - .statistics, 0] | max'; }
+rows()      { snapshot '.labFlows | length'; }
+reported()  { snapshot '[.labFlows[] | select(.statistics > 0)] | length'; }
+notasked()  { snapshot '.reports.statisticsNotAsked'; }
+silent()    { snapshot '.reports | [.closedWithoutBytes, .closedWithoutBytesAfterStatistics, .closedWithoutBytesNoStatistics, .closedWithoutBytesNotAsked]'; }
+startedat() { snapshot '[.extensionStarted.continuousNs, (.firstFlow.continuousNs // 0)] | map(. / 1000000000 | floor)'; }
+lived()     { jq '[.hold.connections[] | select(.outcome == "lived")] | length' "$OUT/$1"; }
+outcomes()  { jq -c '[.hold.connections[].outcome] | group_by(.) | map({(.[0]): length}) | add' "$OUT/$1"; }
+waited()    { jq '[.hold.connections[].longestExchangeNs] | max / 1000000 | floor' "$OUT/$1"; }
+missed()    { jq '.burst | .failed + .timedOut + .notStarted + .unfinished' "$OUT/$1"; }
+timeouts()  { jq '[.roundTrips.series[].timedOut] | add' "$OUT/$1"; }
+notwhole()  { jq '[.loopback.transfers[] | select(.outcome != "completed")] | length' "$OUT/$1"; }
+runsdone()  { jq '[.networkQuality.runs[] | select(.outcome == "completed")] | length' "$OUT/$1"; }
+```
+
+The host writes its report after every snapshot. So the numbers of the filter (`filterpid` to `startedat`) are read once the event list shows `followUpSnapshotReceived`, about ten seconds after **Take snapshot**: they are then the second snapshot's. When no snapshot came, they are an older one's, and are not read.
+
+**The filter is faulty when one of these two numbers says so.** The agent then stops, and the ladder is yours:
+
+- `net` does not print `200`, twice, 30 seconds apart, while the filter is on. If a mode is set, **Mode off** comes first, and then the two tries. (It may be the network itself. Rung 1 tells: if pages still do not load after it, it was not the filter.)
+- `badaction` is not `0`: a report named an action the filter never gives. What the system writes as the action in a report of an open flow is not documented (**Verify**), so as many as there were of those are not held against the filter. `actionOther` in the host's report holds them all.
+
+Whichever rung helps, the session then ends with rung 5 and what step 3.9 says about the list and the restarts, all of it yours. That holds after any removal, by whichever rung, and whatever the host reported.
+
+Any other number that is not the expected one is a result: the agent writes it down and goes where the step says.
+
+### Every wait has an end
+
+| What is waited for | How long at most | When the time is up |
+|---|---|---|
+| `hold --seconds N` | N + 75 seconds | Write `ranPastItsBound`, close the Terminal window it runs in, go on. **Let it finish until then:** a `hold` that is interrupted leaves an empty file |
+| `burst --seconds N` | N + 10 seconds | The same |
+| `rr`; `nq --runs 5`; `loopback` | 7, 8 and 11 minutes | The same, after **Mode off** |
+| **Take snapshot** | 15 seconds, and 25 more for the second one | Press it once more. If that fails too, go where the step says |
+| **Set mode**, **Reset counters**, **Enable filter**, **Disable filter** | 30 seconds for the event | Press it once more, then `net`; then go to 3.9 |
+| **Activate** | 2 minutes, counted again from your answer if macOS asks you something | Step 3.2 says |
+| Three pages in a browser | 5 minutes | Quit the browser, write `ranPastItsBound`, **Mode off**, `net` |
+| You | No limit | **Mode off** before asking you anything. With no mode the filter only allows and counts, so nothing is lost by waiting |
+| A restart, up to the login window and after the login | 5 minutes each | The Mac does not respond: rung 6, yours |
+
+### 3.0 The signed build and the drive (yours)
+
+**Yours:** make this session's signed build on the development Mac, report its answers, and bring the drive to the test Mac. Why yours: the build signs with your key, and macOS asks you before it lets codesign use it. Waiting on it: the whole session. Session 2b's build has no statistics modes and its lab tool has no `hold`, and a host and a filter of different report formats cannot read each other, so all three are replaced together.
+
+1. From `main`, steps B3 and B4 of "Building" above. B1 and B2 stand while the profiles are unchanged.
+2. Report back the lines that end in `yes` or `no`, and nothing else it printed: not the name of its log, and never the log. If one says `no`, stop there: nothing was packed. Under a `no` about entitlements the script prints which one is wrong, in indented lines of its own fixed words; those may be reported too. Six answers are new since session 2b's build, and this is the first real signed product they look at (**Verify**):
+   - "The extension's signature verifies, by the extension's own path"
+   - "The host's signature verifies"
+   - "Neither the host nor the extension carries the debugging entitlement"
+   - "The host holds the entitlements it must have, and no other"
+   - "The extension holds the entitlements it must have, and no other"
+   - "The lab tool's ad hoc signature verifies"
+3. **Verify:** does Xcode add a profile's two identifiers to the two programs? `build` accepts them present or absent, and once this is known it is changed to accept only what is true. These lines only read. They print two lists, the host's and then the extension's, of the names found and never a value; report both lists, an empty one included:
+
+```
+APP=".build/s1/DerivedData-signed/Build/Products/Release/16x Sight.app"
+for P in "$APP" "$APP/Contents/Library/SystemExtensions/com.16xbrains.sight.filter.systemextension"; do
+  codesign -d --entitlements - --xml "$P" 2>/dev/null | plutil -convert json -o - - |
+    jq -c '[keys[] | select(. == "com.apple.application-identifier" or . == "com.apple.developer.team-identifier")]'
+done
+```
+
+### 3.1 The yes, the check and the baseline (yours, then the agent's)
+
+**Yours:** say yes once, in the agent's chat on the test Mac, to session 3's listed steps, and say whether this Mac's network may reach `example.com`, apple.com, wikipedia.org and Apple's measurement servers. Why yours: loading and replacing a filter is allowed by your yes alone, given once at a session's start (`docs/decisions.md`, decision 88). Waiting on it: everything the agent does, up to step 3.9. The yes does not cover the crashes and the hang (you type those yourself, at the time) or the escape ladder.
+
+**The agent:**
+
+1. Makes `~/S1-results/session-3/out`, then checks and extracts as in step 2b.1, with the same quarantine check: the app to `~/Downloads/S1`, the lab tool to `~/S1-lab`. Anything but `OK` for both archives and `No such xattr` for both programs: write `stopped`, and the session ends here, with the filter off as session 2b left it.
+2. Saves `numbers.sh`, and writes down the macOS version and build number (`sw_vers`).
+3. Runs `net`, with the filter off as session 2b left it. Not `200` twice, 30 seconds apart: this is the network and not the filter. Write `stopped`, and tell you.
+4. The baseline, with nothing done to any filter: `$LAB hold --remote --seconds 90 > $OUT/lab-base-hold-remote.json`. `lived lab-base-hold-remote.json` decides how the remote runs below are read. `1`: the server keeps a connection that long, so one that ends later in this session ended for another reason. `0`: the server closes it by itself, so a later one that ended says nothing about the filter. The runs are made either way.
+
+### 3.2 Replace the build while the filter is on (the agent's; yours if macOS asks)
+
+**The agent:**
+
+1. Opens the host that is in `/Applications` (session 2b's), clicks **Enable filter**, waits for `filterEnableSaved`, and runs `net`: `200`. Then quits the host.
+2. Starts both runs at once, 300 seconds each, and goes on while they run: `$LAB hold --seconds 300 > $OUT/lab-replace-hold.json` and `$LAB hold --remote --seconds 300 > $OUT/lab-replace-hold-remote.json`.
+3. In Finder, drags the new app from `~/Downloads/S1` into `/Applications` and chooses **Replace**. Opens it from there, chooses the scenario `replace`, **Start**, then **Activate**. Expected: `activationRequested`, `activationReplacing` with the two builds' numbers, `activationCompleted`. A `scenarioMarkFailed` or `connectionInterrupted` beside them is no fault: the filter in place was the old one, or was just leaving.
+4. **Take snapshot** decides:
+   - `snapshotReceived`: the new filter answers. Write `yes`, with `filterpid`.
+   - It fails twice: the old filter may still be in place. **Deactivate**, **Activate**, **Enable filter** (the way round of step 2b.2), write `wentRound`, and take the snapshot again. If that fails twice too, go to 3.9. The old copy may stay in the system's list until the Mac restarts, whatever the host reported; the restarts of 3.8 and 3.9 and the look after them are for that too.
+   - `activationFailed`, or no `activationCompleted` within its two minutes: write `no`, and run `net`. `200`: go to 3.9. Not `200`: the filter is faulty (above).
+5. Lets both runs finish, 375 seconds at most from their start, then **End**. `outcomes`, `lived` and `waited` of both files: 16 and 1 lived means that open connections go through a replacement.
+
+**Yours:** only if macOS asks for an approval or a password: give it, as in session 1, step 5, and tell the agent that it asked. Why yours: every approval in System Settings and every password is. Waiting on it: the replacement, and nothing else. The old filter should stay in place until you answer (**Verify**).
+
+### 3.3 Reports of open flows, on the lab's port (the agent's)
+
+**The agent:** one row at a time, in this order: **Reset counters**; the row's mode with scope `labPort`, **Set mode** (`modeSet`); its command; two seconds; **Take snapshot**; `followUpSnapshotReceived`. No scenario is started, since none fits: the order of the rows in the table of results says which ran.
+
+| Row | Mode | Command |
+|---|---|---|
+| 3.3a | `allowOutright` | `$LAB hold --seconds 20 > $OUT/lab-hold-allowOutright.json` |
+| 3.3b | `statisticsLow` | `$LAB hold --seconds 20 > $OUT/lab-hold-statisticsLow.json` |
+| 3.3c | `statisticsMedium` | `$LAB hold --seconds 20 > $OUT/lab-hold-statisticsMedium.json` |
+| 3.3d | `statisticsHigh` | `$LAB hold --seconds 20 > $OUT/lab-hold-statisticsHigh.json` |
+| 3.3e | `firstBytesStatistics` | `$LAB hold --seconds 20 > $OUT/lab-hold-firstBytesStatistics.json` |
+| 3.3f | `firstBytesStatisticsAtStart` | `$LAB hold --seconds 20 > $OUT/lab-hold-firstBytesStatisticsAtStart.json` |
+| 3.3g | `statisticsHigh` | `$LAB rr > $OUT/lab-rr-statisticsHigh.json` |
+
+What the numbers decide:
+
+- `rows` after a `hold` must be `16`. If not: the same row once more, then go on with what it gave.
+- `lived` below `16` in 3.3a to 3.3d: go on. These modes hold no data back, so this is a result about them.
+- `lived` below `16` in 3.3e: **Mode off**, and leave out 3.3f, 3.4e and 3.5. The mode held a connection's first bytes, and must not do that to every program on the Mac.
+- `reported` in 3.3b, 3.3c and 3.3d: if all three are `0`, leave out 3.4b and 3.4c. The other rows stay, since a flow that leaves the Mac may be treated differently from one that does not.
+- `timeouts` in 3.3g: expected `0`. Any other number is a result.
+
+### 3.4 The cost, on all flows (the agent's)
+
+**The agent:** one row at a time, in this order: the row's mode with scope `allFlows`, **Set mode**; `net`; the scenario, **Start**; **Reset counters**; its command; two seconds; **Take snapshot**; **End**; `followUpSnapshotReceived`. `nq` runs under the scenario `networkQuality`, `loopback` under `labLoopback`, and each goes through the whole order on its own, since a mode lasts ten minutes from **Set mode**. If `net` does not print `200` after **Set mode**: **Mode off**, `net` again. `200`: write `skipped` for the row, leave out every row after it in this step and 3.5, and go to 3.6. Not `200`: the filter is faulty (above).
+
+| Row | Mode | Commands |
+|---|---|---|
+| 3.4a | `allowOutright` | `$LAB nq --runs 5 > $OUT/lab-nq-allowOutright.json`, then `$LAB loopback > $OUT/lab-loopback-allowOutright.json` |
+| 3.4b | `statisticsLow` | `$LAB nq --runs 5 > $OUT/lab-nq-statisticsLow.json` |
+| 3.4c | `statisticsMedium` | `$LAB nq --runs 5 > $OUT/lab-nq-statisticsMedium.json` |
+| 3.4d | `statisticsHigh` | `$LAB nq --runs 5 > $OUT/lab-nq-statisticsHigh.json`, then `$LAB loopback > $OUT/lab-loopback-statisticsHigh.json` |
+| 3.4e | `firstBytesStatistics` | `$LAB nq --runs 5 > $OUT/lab-nq-firstBytesStatistics.json`, then `$LAB loopback > $OUT/lab-loopback-firstBytesStatistics.json` |
+
+What the numbers decide: `runsdone` of an `nq` is `5` and `notwhole` of a `loopback` is `0` where all went well. In 3.4e, any other number: **Mode off**, and leave out 3.5. In the rows before it, write it down and go on. After every row, `badaction` is `0` (if not, the filter is faulty) and `notasked` is written down.
+
+### 3.5 Safari and Chrome (the agent's)
+
+**The agent:** `firstBytesStatistics` with scope `allFlows` is what the product would run. For Safari, then for Chrome: **Set mode**; `net`, with the rule of 3.4; the scenario `safari` or `chrome`, **Start**; **Reset counters**; apple.com, wikipedia.org and example.com, then quit the browser; two seconds; **Take snapshot**; **End**; `followUpSnapshotReceived`. Nothing personal is opened. Then **Mode off**.
+
+`silent` says what this step is for: how many flows closed without counts, and of those how many had given counts before in a report (a lower bound is known), had been asked about and gave none, or had not been asked about.
+
+### 3.6 Crash the filter, twice (yours, with the agent)
+
+**The agent**, before each crash: **Mode off**; scenario `crash`, **Start**; **Reset counters**; **Take snapshot**; tells you `filterpid`. When you say you are ready, it starts the runs of that crash together, in the background, and says so at once:
+
+| Crash | Runs, all started together |
+|---|---|
+| First | `$LAB burst --seconds 90 > $OUT/lab-crash1-burst.json`, `$LAB burst --remote --seconds 90 > $OUT/lab-crash1-burst-remote.json`, `$LAB hold --remote --seconds 90 > $OUT/lab-crash1-hold-remote.json` |
+| Second | `$LAB hold --seconds 90 > $OUT/lab-crash2-hold.json`, `$LAB hold --remote --seconds 90 > $OUT/lab-crash2-hold-remote.json`, `$LAB burst --remote --seconds 90 > $OUT/lab-crash2-burst-remote.json` |
+
+The two sets differ because `burst` and `hold` without `--remote` take the same port, so they cannot run together.
+
+**Yours:** crash the filter with one line, and once more when the agent says so. Why yours: it needs your password, and it is meant to cut the network for a moment, which no yes given earlier covers; typing the line is your yes. Waiting on it: what a crash does to open and to new connections, and the agent's runs, which end by themselves within three minutes.
+
+1. Open a Terminal window of your own, not the agent's. `sudo -v`, and your password: the line that matters then runs without asking.
+2. Check the number the agent gave you: `ps -p <number> -o comm=` prints one path, which must end in `com.16xbrains.sight.filter`. If it prints anything else, or nothing, stop and tell the agent, which takes a new snapshot.
+3. Type `sudo kill -KILL <number>` and **do not press Return yet**. Tell the agent that you are ready.
+4. When the agent says that the runs have started, count slowly to 20, then press Return. If Terminal prints `Operation not permitted`, tell the agent: that is an answer too, and nothing else is tried.
+5. For the second crash the number is a new one: `sudo -v` again, then 2 to 4 with the new number.
+6. If the agent has not written five minutes after you pressed Return, open a web page. If it does not load, the ladder, from rung 1.
+
+**The agent**, after each crash: lets the three runs finish (165 seconds at most from their start), then **End**, `net`, and **Take snapshot**. The first press may give `snapshotFailed`, since the host's connection ended with the old filter; it presses up to three times, ten seconds apart. Then:
+
+| `net` | `filterpid` | What it says | Next |
+|---|---|---|---|
+| `200` | a new number | The system started the filter again | Go on |
+| `200` | the same number, in a snapshot that came after the runs | There was no crash. You saw `Operation not permitted`: write `refused`. Otherwise the line came too late | `refused`: go to 3.8. Otherwise the same crash once more, then go on |
+| `200` | three snapshots failed | The system did not start it again, and lets connections through without it | Write `notStarted`, go to 3.9 |
+| not `200`, twice | any | The filter is faulty | Stop: the ladder is yours |
+
+In the reports: `missed` of a `burst`, and its `bySecond`, which second had how many; `outcomes` and `waited` of a `hold`.
+
+### 3.7 Stop the filter for 20 seconds (yours, with the agent)
+
+**The agent**, before it: scenario `hang`, **Start**; **Reset counters**; **Take snapshot**; tells you `filterpid`, which has changed since the crashes. When you say you are ready it starts the second crash's three runs again, into `$OUT/lab-hang-hold.json`, `$OUT/lab-hang-hold-remote.json` and `$OUT/lab-hang-burst-remote.json`, and says so at once.
+
+**Yours:** stop the filter for 20 seconds with one line, which lets it go on again by itself. Why yours: it needs your password, and it holds up the whole Mac's network on purpose. Waiting on it: what a hung filter does to connections, the case the product must guard against. While it runs, new connections on that Mac should wait, the agent's own included, so expect the agent to be silent.
+
+1. In your Terminal window: `sudo -v` again, and step 2 of 3.6 again with the new number.
+2. Type `sudo sh -c 'kill -STOP <number>; sleep 20; kill -CONT <number>'` and do not press Return yet. Tell the agent that you are ready.
+3. When it says that the runs have started, count slowly to 20, then press Return. **Then leave that window alone:** no Ctrl-C, and do not close it. The line ends the stop itself, and the prompt comes back after 20 seconds.
+4. If the prompt is not back after 40 seconds, or the window was closed: open another Terminal window and type `sudo kill -CONT <number>`.
+5. A minute after the prompt is back, open a web page. If it does not load, the ladder, from rung 1.
+6. Last: `sudo -k`, so that this window asks for your password again.
+
+**The agent**, after it: as after a crash, with one difference in the table. The same number is the expected one here: the filter waited and went on. A new number says that the system ended the stopped filter and started another, which is a result.
+
+### 3.8 Restart with the filter on (yours, then the agent's)
+
+**The agent**, before it: **Mode off**, **Save report**, the status reads Enabled, `net` prints `200`. It writes down whether FileVault is on (`fdesetup status` only reads): with it on, the filter's disk is locked until someone logs in, so the answer to question 17 depends on it. Then it tells you that the Mac can restart.
+
+**Yours:** restart the Mac, wait, and log in. Why yours: the login is your password, and the restart ends the agent's own session. Waiting on it: whether the filter runs before anyone has logged in (question 17), and that a restart with it on leaves the network working.
+
+1. Apple menu → Restart. At the login window, wait two minutes by a clock, then log in. What the filter saw before those two minutes were up, it saw with nobody logged in.
+2. Open a web page. If it does not load within a minute, the ladder, from rung 1.
+3. Start the agent again, and tell it to go on at 3.8.
+
+**The agent**, after it: `net` prints `200`. Opens the host, chooses the scenario `beforeLogin`, **Start**, and **Take snapshot**, **without Reset counters** before it. `startedat` prints two numbers, the seconds from the Mac's start to the filter's and to its first flow. Below `120`: before the login. A second number of `0` says that no flow has come yet. Then **End**.
+
+### 3.9 Remove everything, and look (the agent's, then yours)
+
+**The agent:** the ordinary removal, by rung 5, which is drilled here.
+
+1. **Mode off**, **Save report**, **Disable filter** (`filterDisableSaved`), `net`: `200`. Not `200`, twice: it stops, and the ladder is yours, from rung 2. Quits the host.
+2. Fills `~/S1-results/session-3/out` as "What leaves that Mac" says, and copies it to the drive.
+3. In Finder, moves `/Applications/16x Sight.app` to the Trash, and writes whether macOS asked anything (`yes` or `no`). Then it tells you that the Mac can restart.
+
+**Yours:** a password, if macOS asks for one when the app is moved; then the restart, the login, and two looks. Why yours: passwords and logins are, System Settings is, and no agent of this project runs a `systemextensionsctl` command by itself (`CLAUDE.md`, hard rule 2). Waiting on it: the end of the session. **The list says whether the filter is gone, never the host:** in session 1 the host reported `deactivationCompleted` while the list still showed the filter, waiting for a restart. So until someone has looked after a restart, nobody knows.
+
+1. Apple menu → Restart, and log in.
+2. In Terminal: `systemextensionsctl list`. It only reads. Look for lines with `com.16xbrains.sight.filter`; there may be two, an old copy and the new one. What you write down is `gone`, or the words in square brackets at a line's end, never the line itself: it holds your team.
+
+| The list | What to do |
+|---|---|
+| No such line | `gone`. Go to 3 below |
+| Every such line reads "terminated waiting to uninstall on reboot" | Restart once more, log in, and look again. No line: `gone`, go to 3. Still a line: the next row |
+| A line that is still there after that second restart, or one in any other state | Stop: the ladder, from rung 3 (switch it off in System Settings, with your password). Then restart, log in and look one last time. Whatever the list shows then, write it down and go to 3: that is the end of the removal in this session. The filter was turned off before, so the Mac works, and rungs 6 and 7 are not for this |
+
+3. System Settings → Network → Filters: is "16x Sight (S1 spike)" there? The word is `gone` or `there`. `there` is a finding to write down, and nothing more to do: a configuration that is turned off filters nothing, and the agent's last `net` shows whether the network works.
+4. Start the agent again and give it your words, one for each look at the list and one for Filters.
+5. When the agent says that the drive is ready, take it back to the development Mac.
+
+**The agent**, last, whatever your words are: `net` prints `200`. Not `200`, twice, 30 seconds apart: it tells you. If the list said `gone`, this is the network and not the filter; if not, the ladder is yours, from rung 2. Either way it writes your words into the results, copies `out` to the drive once more, moves `~/Downloads/S1` and `~/S1-lab` to the Trash, and tells you that the session is over.
+
+### 3.10 Each browser's signer (yours, optional)
+
+**Yours:** if the probe's reports from session 0 are still on that Mac, read two lines from them for each web browser: `signing identifier` and `team identifier`, from the block of the browser itself. Hand back the browser's name with those two lines, and nothing else of the reports. Why yours: the reports also hold paths and other programs, which are not to leave that Mac, and only you can tell which lines those are. Waiting on it: how the product recognizes a browser, which it may take only from a real installation. Nothing in this session waits for it. The two values are the makers' own, and the same on every Mac.
+
+### What leaves that Mac
+
+Only the folder `~/S1-results/session-3/out`: counts, times and fixed words. It holds nothing that names the Mac, an account or a program of yours, and no log. `notes.txt`, screenshots and the host's own report files stay.
+
+- **The lab's reports**, `lab-*.json`: numbers and fixed names by construction.
+- **The host's reports**, one for each time the host was opened in this session, each as a copy without the one kind of text such a report can hold, the names of the programs in Chrome's folder: `jq '(.snapshots[].chromePrograms.named[].name) = "name"' <report> > $OUT/host-<n>.json`, with `<n>` counting from 1.
+- **The results**, `results.md`: the macOS version and build number, and this table, one line for each step and row that ran or was left out, in order. The agent writes each line as soon as its step is done, since a restart or a cut ends the agent too.
+
+| Step | Word | Numbers |
+|---|---|---|
+| 3.1 | `done` | `lived` of the baseline |
+| 3.2 | `yes`, `no` or `wentRound`; `asked` if macOS asked you anything | `lived`, `outcomes` and `waited` of both runs |
+| 3.3a to 3.3f | `done` or `skipped` | `rows`, `reported`, `lived`, `notasked` |
+| 3.3g | `done` | `timeouts` |
+| 3.4a to 3.4e | `done` or `skipped` | `runsdone`, `notwhole`, `badaction`, `notasked` |
+| 3.5, a line for each browser | `done` or `skipped` | the four numbers of `silent`, `notasked` |
+| 3.6, a line for each crash | `started`, `refused`, `notStarted` or `stopped` | `missed` of each `burst`; `outcomes` and `waited` of each `hold` |
+| 3.7 | `same`, `started`, `refused`, `notStarted` or `stopped` | the same |
+| 3.8 | FileVault: `yes` or `no` | the two numbers of `startedat` |
+| 3.9 | your words: one for each look at the list, in order, and one for Filters; whether macOS asked anything when the app was moved | `net` |
+
+Two more words can stand in any line: `ranPastItsBound`, and `other` for something that no word here covers. What the `other` was, you say yourself, in your own words.
+
+### What stays on that Mac, and what is deleted
+
+| What | Where it ends |
+|---|---|
+| The filter's extension and its configuration | Gone after 3.9's last restart, if your words say `gone`. If not, they stay, turned off: a finding to settle before anything else is loaded on that Mac |
+| The app, the extracted archives and the lab tool | In the Trash. Emptying it is up to you: nothing waits for it, and session 3's signed build stays on the development Mac |
+| `~/S1-results/`, with the notes and the full reports | Stays until the spike's report is written |
+| The host's own folder, `~/Library/Application Support/com.16xbrains.sight/S1` | Stays: numbers and fixed names, and the names of Chrome's programs |
+| The small files of the filter's write probe | Stay, and harm nothing. "Cleaning up what the write probe left" below says where they are, and which of them are yours to remove |
+
+### What only this session can show
+
+| Question | Where the answer is read |
+|---|---|
+| Is a flow reported at all while it is open, if it was allowed outright? | `reported` in 3.3b to 3.3d; `labFlows` (`statistics`, `firstStatisticsNs`, `lastStatisticsNs`) |
+| Which verdict must ask? | 3.3e against 3.3f |
+| Are a report's counts totals, or what came since the last one? Can one come after the close? | `labFlows` (`statisticsBytesIn`, `statisticsBytesOut`, `statisticsAfterClose`) against the bytes in the `hold` report of the same row |
+| What does asking cost? | `newFlowNs` in 3.4b to 3.4e against 3.4a: the rate is set inside the time it measures. On the verdict that allows the rest of a watched flow the rate is set after `dataCallbackNs` has ended, so only the extension's processor time shows that (`usage`, which counts from the extension's start: read the difference from the row before) |
+| What does being told cost? | `reportNs` with its `maxNs`, and `usage`, by rate; `nq`'s figures by row |
+| How many closes without counts could a report have covered? | `silent` in 3.5; `closedWithoutBytesAgeNs` |
+| Does a connection live across a replacement, a crash and a hang? | `outcomes` and `waited` in 3.2, 3.6 and 3.7, with `longestExchangeAtMs`; the remote ones against the baseline in 3.1 |
+| Do new connections fail or wait meanwhile, and for how long? | `missed` and `bySecond` (`failed`, `timedOut`, `largestNs`) in 3.6 and 3.7 |
+| Does the system start the filter again, and how soon? | `filterpid`; `extensionStarted` in the host's report against the first second with trouble in a `burst` (its report's `started`, then `bySecond`) |
+| Does `hold` work as a program, and its TLS connection? How long does `example.com` keep one? | 3.1's baseline, and `lab-replace-hold-remote.json`. No test of ours reaches either |
+| Do the filter's rows come in the order of `hold`'s connections? | 3.3a: `labFlows` (`family`, `bytesOut`) against `connections` |
+| Does the filter run before anyone logs in? | `startedat` in 3.8 |
+| Does rung 5 remove it all, and after how many restarts? | Your words in 3.9 |
+
 ## What to hand back
 
-A folder kept outside the repository, for example `~/S1-results/session-1/`:
+For session 3, "What leaves that Mac" above says it, and it is less than this. For sessions 1, 2a and 2b, a folder kept outside the repository, for example `~/S1-results/session-1/`:
 
 - the host's report files (`s1-report-*.json`). By construction they hold numbers and fixed names, and, from format 4, one kind of observed text: the file names of the `chrome` bucket's programs (`chromePrograms.named[].name` in each snapshot: at most 16 names, each at most 32 bytes from a fixed set of characters). Any program placed in Chrome's folder can carry any such name, so read `chromePrograms` in every file before you hand it back or it enters the repository;
 - `notes.txt`: the prompts' wording, the clicks, the places in System Settings, the times, the yes and no of each rung, anything odd;
@@ -518,7 +828,7 @@ Never in it: the Mac's serial number, its provisioning identifier or any device 
 | Q18 where it may write | `sandbox[]` |
 | Q20 peer checks | `peerCheck` (`required`), `connectionsAccepted`, and the host's events |
 
-`reports.actionOther` should stay at zero: the filter gives no other action. So should `dataCallbacks` in any session that sets no data mode, such as 2a: with none, the filter asks for no data. So should `reports.statistics` where no statistics mode was set.
+`reports.actionOther` should stay at zero: the filter gives no other action. (What the system writes there in a report of an open flow, which only a statistics mode asks for, is not documented: **Verify**, in session 3.) So should `dataCallbacks` in any session that sets no data mode, such as 2a: with none, the filter asks for no data. So should `reports.statistics` where no statistics mode was set.
 
 Three things to remember when reading a report:
 
@@ -583,10 +893,10 @@ At each start the filter writes 16 fixed bytes (`S1 probe 16 byte`) at the place
 2. The extension's own folders. Whether the system removes them with the extension is not documented (**Verify**). A sandboxed extension runs as root, so its container (named for its identifier, `com.16xbrains.sight.filter`) and its app group's folder (named for your team and the prefix) are under root's home, in `/private/var/root/Library/Containers` and `/private/var/root/Library/Group Containers`, which `ls` cannot read without `sudo`. **Looking is your own choice**, and needs `sudo`: `sudo ls /private/var/root/Library/Containers /private/var/root/Library/Group\ Containers` only reads. Write down "present" or "absent" for each folder named for the extension, with no path that holds your user name or your team. You may skip this step: nothing else depends on it.
 3. `/Library/Application Support/com.16xbrains.sight.filter/`, which only the extension, running as the system, can have made (`ls -ld` on it shows the owner `root`; plain `ls` reads it). It holds one 16-byte file, so leaving it harms nothing on a dedicated test Mac. **Removing it is your own choice**, and needs `sudo` like step 2: in Finder, use Go → Go to Folder, move the folder to the Trash and enter your password; or in Terminal, `sudo rm -r "/Library/Application Support/com.16xbrains.sight.filter"`.
 
-Steps 2 and 3 are the only places in this runbook that need `sudo`. Both are your own choice, and skipping both leaves a dedicated test Mac as it was.
+Beside session 3's crashes and its hang (steps 3.6 and 3.7), steps 2 and 3 here are the only places in this runbook that need `sudo`. Both are your own choice, and skipping both leaves a dedicated test Mac as it was.
 
 ## Left for part 2
 
-The `--developer-id` build, and the runbook's steps for session 3 (sessions 2a and 2b are above). The data modes, their expiry, `setMode` and the loopback rules' switch are above ("Data modes"), and the first-bytes mode, the DNS counts, the lab port's rows and the `chrome` bucket's programs after them (piece E2), and the statistics modes after those (piece E3); the check refuses every way of asking for a flow's data (`passBytes`, `peekBytes`, `filterDataVerdict` and the rest) in every file but the one data helper. The lab tool is above.
+The `--developer-id` build, after session 3; and three of the spike's questions that no session above asks: another content filter beside this one, a second account on the Mac, and macOS 26. The data modes, their expiry, `setMode` and the loopback rules' switch are above ("Data modes"), and the first-bytes mode, the DNS counts, the lab port's rows and the `chrome` bucket's programs after them (piece E2), and the statistics modes after those (piece E3); the check refuses every way of asking for a flow's data (`passBytes`, `peekBytes`, `filterDataVerdict` and the rest) in every file but the one data helper. The lab tool is above.
 
 No source from a GPL-licensed project was read or adapted. The code was written from the SDK's headers and Apple's documentation; Apple's sample code for content filters was neither copied nor adapted.

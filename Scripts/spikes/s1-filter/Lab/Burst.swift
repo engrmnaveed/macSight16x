@@ -7,8 +7,8 @@ import Synchronization
 
 /// `burst`: short connections at a fixed rate for a fixed number of seconds, each made and closed again, counted by the
 /// second of the plan it was started in. On the loopback interface to the lab's own server, or with `--remote` to
-/// `LabFixed.systemResolverName` on `LabFixed.remotePort`, at a rate kept low for a public server. Sessions 3.1 to 3.3
-/// run it while the filter is stopped or held, and read the seconds in which connections failed.
+/// `LabFixed.systemResolverName` on `LabFixed.remotePort`, at a rate kept low for a public server. Steps 3.6 and
+/// 3.7 of the runbook run it while the filter is ended or stopped, and read the seconds in which connections failed.
 enum Burst {
     static let loopbackPerSecond = 50
     static let remotePerSecond = 2
