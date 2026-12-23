@@ -205,6 +205,45 @@ struct ActorsTodayClaimsTests {
         #expect(Sentence.macOSTotals(part, context: Self.context)?.text == "4 connections · sent 400 bytes")
     }
 
+    /// The lead's ruling on the session's page: a session with a place not kept says how many services it reached at
+    /// least, as its page does. What it sent is all counted, so it is said as it is. With no place kept there is no
+    /// count of services to say, not even a least one, and its connections stand in their place.
+    @Test func `a session with a place not kept says its services with "at least"`() throws {
+        let agent = try Subjects.registered("Claude Code")
+        let life = LedgerScope.Life(start: .began(Clock.at(0)))
+        let kept = try [
+            Flow.ended(agent, Places.service("svc-a"), from: 0, to: 1),
+            Flow.ended(agent, Places.service("svc-b"), from: 0, to: 1),
+            Flow.ended(agent, Places.address(.ipv4(203, 0, 113, 1)), from: 0, to: 1),
+        ]
+        let lost = try [Flow.ended(agent, .notKept, from: 0, to: 1), Flow.ended(agent, .notKept, from: 2, to: 3)]
+        func line(_ inputs: [BurstGrouper.Input]) throws -> String? {
+            let today = ActorsToday(inputs)
+            let totals = try #require(today.totals(of: agent, during: life))
+            #expect(today.actor(agent)?.totals == totals)
+            return Sentence.serviceTotals(totals, context: Self.context)?.text
+        }
+        #expect(try line(kept) == "2 services and 1 address · sent 300 bytes")
+        #expect(try line(kept + lost) == "At least 2 services and at least 1 address · sent 500 bytes")
+        #expect(try line(lost) == "2 connections · sent 200 bytes")
+    }
+
+    /// The line about browsers says why a browser's places are not among the services. Nothing says it of another app
+    /// with a place that is not kept, so the count of services is then the least there may have been.
+    @Test func `the Apps row counts services at least where an app that is no browser has a place not kept`() throws {
+        let app = try Subjects.observed("app-a")
+        let other = try Subjects.observed("app-b")
+        func services(_ destination: Destination) throws -> Figure<Int>? {
+            try ActorsToday([
+                Flow.ended(app, Places.service("svc-a"), from: 0, to: 1),
+                Flow.ended(other, destination, from: 0, to: 1),
+            ]).appsSummary?.totals.services
+        }
+        #expect(try services(.ofBrowser)?.exact == 1)
+        let least = try #require(try services(.notKept))
+        #expect(least.exact == nil && least.value == .known(1))
+    }
+
     // MARK: Another account
 
     /// `../decisions.md` #62 a: another account's system program is another account's, and not the person's macOS.
