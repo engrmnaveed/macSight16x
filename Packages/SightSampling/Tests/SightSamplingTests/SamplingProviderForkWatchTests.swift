@@ -169,9 +169,12 @@ struct SamplingProviderForkWatchTests {
 
         /// Leaves a notice with the watch and runs to its end what the watch's wake starts in the provider, so the test
         /// can say at once what the notice did not do. The other tests post theirs, and the watch wakes the provider.
+        /// It runs in a task of its own: a round that should not have begun can meet a read the test holds, which does
+        /// not answer cancellation, and the test would never end, nor let the read go.
         func postAndServe(_ notice: ForkNotice) async {
             watch.leave(notice)
-            await provider.noticesArrived()
+            let served = Task { [provider] in await provider.noticesArrived() }
+            #expect(await value(of: served) != nil)
         }
     }
 
