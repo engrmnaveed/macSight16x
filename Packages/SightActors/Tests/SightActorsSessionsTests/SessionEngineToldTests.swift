@@ -218,6 +218,39 @@ struct SessionEngineToldTests {
         #expect(engine.answer(for: helper)?.attribution.session == engineRoot(helper, Fixture.told))
     }
 
+    @Test func `a session begun by an agent's path stays, whatever its signature says when it is read later`() {
+        /// Whether a program is in a session of the agent whose path it is at, once its signature is known.
+        func isInSession(
+            _ program: EngineProgram,
+            of agent: AgentKey,
+            readLate: Bool,
+            by recognizer: ToldRecognizer
+        ) -> Bool {
+            var world = EngineWorld()
+            let process = world.start(700, readLate ? program.unread : program)
+            if readLate {
+                world.tick()
+                world.exec(process, program)
+            }
+            var engine = ToldEngine.fixture(recognizer)
+            var applied = 0
+            engine.run(world, from: &applied)
+            engine.settle()
+            return engine.answer(for: process)?.attribution.session
+                == SessionRoot(process: process, agent: agent, rule: .executablePath)
+        }
+
+        // "Just an app" about a program at the place of an agent known by its path alone.
+        let told = EngineProgram(path: EngineProgram.pathAgent.path, signing: EngineProgram.helper.signing)
+        let app = Fixture.recognizer(said: .app)
+        #expect(!isInSession(told, of: EngineRegistry.pathAgent, readLate: false, by: app))
+        #expect(isInSession(told, of: EngineRegistry.pathAgent, readLate: true, by: app))
+        // The same with nothing said: another team's program where an agent of a known team belongs.
+        let file = ToldRecognizer(EngineRegistry.matcher(agentPath: true), answers: [:])
+        #expect(!isInSession(.atTheAgentsPath, of: EngineRegistry.agent, readLate: false, by: file))
+        #expect(isInSession(.atTheAgentsPath, of: EngineRegistry.agent, readLate: true, by: file))
+    }
+
     @Test func `a told agent gives no evidence of running unattended, and a listed one does`() throws {
         // Started by `launchd` and seen for two days: evidence for an agent used in a terminal.
         let later = EngineWorld.base.addingTimeInterval(2 * 24 * 60 * 60)
