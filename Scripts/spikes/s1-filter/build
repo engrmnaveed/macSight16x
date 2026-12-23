@@ -49,8 +49,10 @@ caller's environment reaches one: xcodebuild reads build settings from it (XCODE
 settings win over all others, the command line's included), and a variable left over from other work could change what is
 compiled or linked with no change to a source.
 
-What the script prints. In signed mode it prints only its own fixed lines: the headings, the yes and no lines, and, when
-something fails, one fixed sentence that names the step. It never prints a word that a tool said, so no Team ID, no
+What the script prints. In signed mode it prints only its own fixed lines: the headings, the yes and no lines, under a
+no about a program's entitlements which of them is wrong and how (each by this script's own word for it, KEY_WORDS, and
+never by a value; one it has no word for is said to be that, and its name is in the log alone), and, when something
+fails, one fixed sentence that names the step. It never prints a word that a tool said, so no Team ID, no
 certificate's name or number, no profile's name or identifier and no home folder can reach a terminal, a screenshot or a
 message that someone pastes. Everything the tools say goes to a log under .build/s1/logs/ (git ignores .build), made
 readable by its owner alone; the script prints that file's path, relative to the repository, and nothing from it. The log
@@ -115,6 +117,16 @@ DEBUG_KEY = "com.apple.security.get-task-allow"
 # The two identifiers that signing with a profile may add to the entitlements a target's file names.
 APP_IDENTIFIER_KEY = "com.apple.application-identifier"
 TEAM_IDENTIFIER_KEY = "com.apple.developer.team-identifier"
+# What the script calls each entitlement it knows, when a no says which one is wrong.
+KEY_WORDS = {
+    NE_KEY: "the Network Extension value",
+    INSTALL_KEY: "the right to install system extensions",
+    GROUP_KEY: "the app group",
+    SANDBOX_KEY: "the app sandbox",
+    DEBUG_KEY: "the debugging entitlement",
+    APP_IDENTIFIER_KEY: "the application identifier",
+    TEAM_IDENTIFIER_KEY: "the team identifier",
+}
 # The variables of the caller's environment that a tool is given, when they are set, and the ones it always gets.
 PASSED_ON = ("PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "DEVELOPER_DIR")
 ALWAYS_SET = {"LANG": "en_US.UTF-8", "NO_COLOR": "1"}
@@ -548,15 +560,47 @@ def signature(code, env):
     return (team, runtime, entitlements) if isinstance(entitlements, dict) else UNREAD
 
 
-def holds_exactly(entitlements, required, team, identifier):
-    """Whether a program's entitlements are the required ones, each with its one value, and no other: beside them only
-    the two identifiers that signing with a profile may add, each with this program's own value."""
+def wrong_entitlements(entitlements, required, may_be_added):
+    """(key, what is wrong with it) for each key of a program's entitlements that is not as it must be: one of
+    `required` that is missing, one of `required` or of `may_be_added` (each a key and its one value) with another
+    value, or one that is in neither. Empty when the entitlements are the required ones, each with its one value, and
+    no other but the ones that may be added. What is wrong is fixed text, and holds no value."""
+    wrong = []
+    for key in sorted(set(required) | set(entitlements)):
+        if key not in entitlements:
+            wrong.append((key, "is missing"))
+        elif key not in required and key not in may_be_added:
+            wrong.append((key, "must not be there"))
+        elif entitlements[key] != (required[key] if key in required else may_be_added[key]):
+            wrong.append((key, "does not have the value it must have"))
+    return wrong
+
+
+def say_what_is_wrong(what, wrong, log):
+    """One line for each wrong entitlement of the program `what`, under the no it explains: the key by this script's own
+    word for it (KEY_WORDS), never by a value. A key the script has no word for is printed as that, and its name goes to
+    the private log alone."""
+    for line in dict.fromkeys("  In {}, {} {}.".format(what, KEY_WORDS.get(key, "a key this script has no word for"),
+                                                       fault) for key, fault in wrong):
+        say(line)
+    unknown = [key for key, _ in wrong if key not in KEY_WORDS]
+    if unknown:
+        log.add(["the entitlements of {} that this script has no word for, by name".format(what)],
+                "\n".join(repr(key) for key in unknown) + "\n")
+
+
+def answer_entitlements(question, what, entitlements, required, team, identifier, answer, log):
+    """The answer about the whole of a program's entitlements: the required ones, each with its one value, and no other.
+    Beside them only the two identifiers that signing with a profile may add, each with this program's own value. With a
+    no, one line for each key that is wrong."""
     if entitlements is None or not team:
-        return False
-    may_be_added = {APP_IDENTIFIER_KEY: "{}.{}".format(team, identifier), TEAM_IDENTIFIER_KEY: team}
-    rest = {key: value for key, value in entitlements.items()
-            if key not in may_be_added or value != may_be_added[key]}
-    return rest == required
+        answer(question, False)
+        say("  The entitlements of {} could not be read.".format(what))
+        return
+    wrong = wrong_entitlements(entitlements, required,
+                               {APP_IDENTIFIER_KEY: "{}.{}".format(team, identifier), TEAM_IDENTIFIER_KEY: team})
+    answer(question, not wrong)
+    say_what_is_wrong(what, wrong, log)
 
 
 class Answers:
@@ -657,14 +701,10 @@ def check_product(app, product_name, prefix, stamp, mode, team, answer, log, env
     )
     # The whole of each, so that a key nobody thought of gives a no as well.
     shared = {NE_KEY: ["content-filter-provider"], GROUP_KEY: [group]}
-    answer(
-        "The host holds the entitlements it must have, and no other",
-        holds_exactly(host_all, dict(shared, **{INSTALL_KEY: True}), team, prefix),
-    )
-    answer(
-        "The extension holds the entitlements it must have, and no other",
-        holds_exactly(filter_all, dict(shared, **{SANDBOX_KEY: True}), team, extension_id),
-    )
+    answer_entitlements("The host holds the entitlements it must have, and no other", "the host", host_all,
+                        dict(shared, **{INSTALL_KEY: True}), team, prefix, answer, log)
+    answer_entitlements("The extension holds the entitlements it must have, and no other", "the extension", filter_all,
+                        dict(shared, **{SANDBOX_KEY: True}), team, extension_id, answer, log)
 
 
 def keep_private(derived):
@@ -693,6 +733,7 @@ def check_lab(lab, answer, log, env):
     answer("The lab tool's ad hoc signature verifies", verifies(lab, log, env))
     team, _, entitlements = signature(lab, env)
     answer("The lab tool carries no team and no entitlement", team == "not set" and entitlements == {})
+    say_what_is_wrong("the lab tool", wrong_entitlements(entitlements or {}, {}, {}), log)
 
 
 def pack(app, lab, out_folder, stamp, log, env):
@@ -782,8 +823,10 @@ def check_sources(mode, root, redactor, log, env):
 
 def check_sources_again(mode, root, redactor, log, env, when):
     """The check of the sources and of the local settings once more. The spike's tests, the lab tool and the host are
-    code that no pin holds, and the tests run as the person who builds, with the local settings in place: whatever they
-    change after the first check is found before it is built, and before it is packed."""
+    code that no pin holds, and the tests run as the person who builds, with the local settings in place. A pinned file
+    or the local settings that they changed after the first check, and left changed, is found before it is built, and
+    before it is packed; so is a line in Host/, Lab/ or Tests/ that a tripwire of the check names. Any other change to
+    those three folders is not found, nor one to the check itself: the review of Tests/ holds those."""
     say("==> Watch-only check again, {}".format(when))
     check_sources(mode, root, redactor, log, env)
     refuse_local_settings(root)

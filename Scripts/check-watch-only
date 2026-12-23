@@ -327,14 +327,15 @@ AUDITED = {
         "package, no script, signing from Config/Signing.xcconfig",
     ),
     BUILD: (
-        "86288e8b125535f89018797d5f2af7cc7b5d267c114b20e415b19ed3ffb783a2",
+        "7cec5a35767ccdf4818e0f481fe9ea42d883cc12b7e73afff2a28c87665f029c",
         "the build script: refuses to start outside Python's isolated mode, or when it, this check or prove-guard is "
         "reached through a link; signs only when asked with --signed; refuses local settings that set more than the "
         "signing keys; gives every tool a fixed set of variables; runs this check and prove-guard, the tests and the "
         "lab tool's build, and this check again before it generates the project and after it builds; removes a project "
         "left by an earlier run, and a signed build's folder; answers what the built app must be, its signatures "
-        "verified and its entitlements held to the whole expected set; packs a signed one; ends the tool that runs "
-        "when it is interrupted, and prints only its own lines",
+        "verified and its entitlements held to the whole expected set (a no names the wrong one by a fixed word, "
+        "never its value); packs a signed one; ends the tool that runs when it is interrupted, and prints only its "
+        "own lines",
     ),
     DATA_VERDICTS: (
         "265ebdad4f72a5eca220c87ef7e5f02af73c3b2c46aa4883ede16204e1db5c5c",

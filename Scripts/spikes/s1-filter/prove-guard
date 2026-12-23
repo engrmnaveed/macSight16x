@@ -431,7 +431,7 @@ def linked_copies_refuse(scratch):
 # name, which no line of code outside that branch may hold, and the end of a path to a script named build, which no line
 # may hold at all (Scripts/build-app and .build/... are other names, and stay).
 RUNNER = os.path.join(ROOT, "Scripts", "check")
-BRANCH_END = re.compile(r"^\s*(?:else|elif|fi)\b")
+BRANCH_END = re.compile(r"(?<![\w$./-])(?:else|elif|fi)(?![\w./=-])")
 SPIKE_NAME = "s1-filter"
 BUILD_SCRIPT = re.compile(r"(?i)/build(?![\w/.-])")
 
@@ -440,11 +440,13 @@ def runner_problems(runner):
     """Lines for every way Scripts/check, as `runner` (its lines), could run a step of the spike though the check has
     failed, or build the spike at all. The check must be run once, as `if python3 -I Scripts/check-watch-only; then`,
     and prove-guard once; every line of code that holds the spike's name, however it is spelt around it, must stand
-    inside that branch, which ends at the first line after the `if` that starts with `else`, `elif` or `fi`, whatever
-    its indent (a nested `if` ends it early, which only refuses more); and no line of code may name a script called
-    build, quotes and backslashes taken out: a signed build is the owner's, and a compile-only one is run by hand. The
-    script's shape is read; nothing in it is run. It cannot see a path held in a variable or built from parts, a glob,
-    a script that is sourced or an edit inside another script that Scripts/check runs: those rest on review."""
+    inside that branch, which ends before the first line of code after the `if` that holds the word `else`, `elif` or
+    `fi`, wherever it stands on the line: after a semicolon or a brace bash takes it as at a line's start (a nested
+    `if`, or the word in a message, ends the branch early, which only refuses more); and no line of code may name a
+    script called build, quotes and backslashes taken out: a signed build is the owner's, and a compile-only one is run
+    by hand. The script's shape is read; nothing in it is run. It cannot see a path held in a variable or built from
+    parts, a glob, a word split over two lines by a backslash, a script that is sourced or an edit inside another script
+    that Scripts/check runs: those rest on review."""
     code = [(number, line) for number, line in enumerate(runner, start=1) if not line.lstrip().startswith("#")]
     opening = [number for number, line in code
                if re.fullmatch(r"\s*if python3 -I Scripts/check-watch-only; then\s*", line)]
@@ -454,8 +456,7 @@ def runner_problems(runner):
         return ["NOT ordered: Scripts/check does not run the check once, as `if python3 -I Scripts/check-watch-only; "
                 "then`, and prove-guard once."]
     start = opening[0]
-    end = next((number for number, line in enumerate(runner, start=1) if number > start and BRANCH_END.match(line)),
-               len(runner) + 1)
+    end = next((number for number, line in code if number > start and BRANCH_END.search(line)), len(runner) + 1)
     lines = []
     outside = [str(number) for number, line in code if SPIKE_NAME in line.lower() and not start < number < end]
     if outside:
@@ -492,6 +493,19 @@ RUNNER_CASES = [
     ("the tests where the check has failed", GATE + PROOF_STEP + "else\n" + TEST_STEP + "fi\n", True),
     ("the tests on the else's own line",
      GATE + PROOF_STEP + "else swift test --package-path Scripts/spikes/s1-filter\nfi\n", True),
+    ("control: else and fi in a comment and inside other words, in the branch",
+     GATE + PROOF_STEP + "    # the first else or fi ends it\n    log_fi=\"$dir/else.log\" --fi-nal\n" + TEST_STEP
+     + OTHERWISE, False),
+    # A word that ends the branch anywhere but at the start of its line: bash takes it there all the same.
+    ("the tests after an else that follows a semicolon",
+     GATE + PROOF_STEP + "    true; else\n" + TEST_STEP + "fi\n", True),
+    ("the tests after a fi that follows a semicolon", GATE + PROOF_STEP + "    true; fi\n" + TEST_STEP, True),
+    ("the tests after an elif that follows a semicolon",
+     GATE + PROOF_STEP + "    true; elif true; then\n" + TEST_STEP + "fi\n", True),
+    ("the tests after an else that follows a brace",
+     GATE + PROOF_STEP + "    { true; } else\n" + TEST_STEP + "fi\n", True),
+    ("the tests on the line of a fi that follows a semicolon",
+     GATE + PROOF_STEP + "    true; fi; swift test --package-path Scripts/spikes/s1-filter\n", True),
     ("the proof before the check", PROOF_STEP + GATE + TEST_STEP + OTHERWISE, True),
     ("the check run with no branch", "python3 -I Scripts/check-watch-only\n" + PROOF_STEP + TEST_STEP, True),
     ("the check run a second time", WHOLE + GATE + "    true\nfi\n", True),
