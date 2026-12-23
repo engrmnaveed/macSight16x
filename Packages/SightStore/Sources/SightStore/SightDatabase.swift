@@ -38,8 +38,8 @@ public final class SightDatabase: Sendable {
     }
 
     /// Opens the database at a file URL, creating the file and its folder if needed, and brings its schema up to date.
-    /// If its files must still be rebuilt without something that was cleared, that is done here, before anything is
-    /// read or written (store.md §15.8).
+    /// If its files must still be rebuilt without something that was cleared, or cleaned of an answer that is gone,
+    /// that is done here, before anything is read or written (store.md §15.8, §16).
     ///
     /// It reads the whole file once to check it, so it always runs away from the caller's actor, never on the main
     /// one.
@@ -68,6 +68,7 @@ public final class SightDatabase: Sendable {
             throw .writeFailed
         }
         let compaction = await compactAtStart(pool, by: rebuild)
+        _ = await ProgramAnswerStore.payDebt(of: pool, by: truncateWAL)
         restrictPermissions(path: path)
         return SightDatabase(url: url, pool: pool, compactionAtStart: compaction)
     }

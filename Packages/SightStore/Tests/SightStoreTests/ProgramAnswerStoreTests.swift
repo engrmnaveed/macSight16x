@@ -65,9 +65,11 @@ struct ProgramAnswerStoreTests {
             }
         }
         fixture.clock.advance(by: 60)
-        try await fixture.store.keep(.agent, for: Self.program(1))
+        let database = fixture.flows.database
+        let later = try #require(ProgramAnswerStore(database: database, build: "2", clock: fixture.clock))
+        try await later.keep(.agent, for: Self.program(1))
         let said = Made.time(60).timeIntervalSince1970
-        #expect(try await fixture.rows() == [["EXAMPLETM1", "com.example.helper-1", "1", "\(said)", "1"]])
+        #expect(try await fixture.rows() == [["EXAMPLETM1", "com.example.helper-1", "1", "\(said)", "2"]])
     }
 
     @Test func `taking one back leaves no row of it, and the others as they were`() async throws {
@@ -112,6 +114,7 @@ struct ProgramAnswerStoreTests {
         try await fixture.store.keep(.agent, for: Self.program(256))
         let full = try await fixture.rows()
         #expect(full.count == 256)
+        #expect(try await fixture.store.answers().count == 256, "a full table is read whole")
         for answer in PersonsAnswer.allCases {
             #expect(await AnswerFixture.refusal { try await fixture.store.keep(answer, for: Self.program(257)) }
                 == .tooManyAnswers)

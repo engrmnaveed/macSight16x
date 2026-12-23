@@ -1,56 +1,74 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import GRDB
 import SightActorsCore
 import SightActorsSessions
 @testable import SightStore
 import Testing
 
-/// How often an answer that was taken back leaves a copy of itself in the unused part of a page, which only rebuilding
-/// the file clears. It runs only when asked for:
+/// How often deleting an answer leaves a copy of one that is gone in the unused part of a page, with the clean-up that
+/// a take-back owes and without it, and what the clean-up costs. It runs only when asked for:
 ///
 ///     SIGHT_MEASURE=answers swift test --package-path Packages/SightStore --filter ProgramAnswerMeasurementTests
 ///
 /// It prints the figures recorded in docs/engineering/store.md §16.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "answers"))
 struct ProgramAnswerMeasurementTests {
-    private static let part = "said-only-of-this-program"
-    private static let lengths = [0, 5, 60, 150, 190]
+    /// What the runs left, all together.
+    private struct Total {
+        var takenBack = 0
+        var own = 0
+        var gone = 0
+        var spare = 0
+        var milliseconds: [Double] = []
 
-    private static func program(_ number: Int, round: Int) throws -> ProgramSignature {
-        let end = String(repeating: "x", count: lengths[(number * 7 + round) % lengths.count])
-        return try #require(ProgramSignature(storedTeam: "ONLYANSWER", storedIdentifier: "com.\(number).\(part)\(end)"))
+        mutating func add(_ left: ManyAnswers.Left) {
+            takenBack += 1
+            own += left.own > 0 ? 1 : 0
+            gone += left.gone > 0 ? 1 : 0
+            spare += left.spare > 0 ? 1 : 0
+        }
+
+        var line: String {
+            let sorted = milliseconds.sorted()
+            let median = sorted.isEmpty ? 0 : sorted[sorted.count / 2]
+            return "\(takenBack) taken back; \(own) left a copy of that answer; after \(gone) there was a copy of an "
+                + "answer that is gone, after \(spare) a second one of an answer that is kept; median "
+                + "\(String(format: "%.1f", median)) ms each"
+        }
     }
 
-    /// Answers about 300 made-up programs with identifiers of many lengths, given and taken back in random order.
-    @Test(.timeLimit(.minutes(10))) func `what twelve hundred changes leave`() async throws {
-        var random = SeededGenerator(state: 28)
-        for round in 0 ..< 6 {
-            let fixture = try await AnswerFixture.make()
-            let url = fixture.flows.database.url
-            var kept: Set<Int> = []
-            var (takenBack, leftOne, most) = (0, 0, 0)
-            for _ in 0 ..< 1200 {
-                let number = Int.random(in: 0 ..< 300, using: &random)
-                let program = try Self.program(number, round: round)
-                if kept.contains(number), Int.random(in: 0 ..< 3, using: &random) > 0 {
-                    try await fixture.store.takeBack(program)
-                    kept.remove(number)
-                    takenBack += 1
-                    let own = try AnswerFixture.copies(of: "com.\(number).\(Self.part)", in: url)
-                    #expect(own.log == 0)
-                    leftOne += own.file > 0 ? 1 : 0
-                    most = try max(most, AnswerFixture.copies(of: Self.part, in: url).file - kept.count)
-                } else if kept.count < AnswerLimits.answers {
-                    try await fixture.store.keep(.app, for: program)
-                    kept.insert(number)
-                }
-            }
-            StoreMeasurementTests.report(
-                "\(takenBack) taken back, \(leftOne) of them left a copy; at most \(most) old copies in the file"
+    /// Deletes the row and empties the log, and no more.
+    private static func deleteAlone(_ program: ProgramSignature, in fixture: AnswerFixture) async throws {
+        try await fixture.flows.pool.write { connection in
+            try connection.execute(
+                sql: "DELETE FROM program_answer WHERE team_id = ? AND signing_id = ?",
+                arguments: [program.team.untrusted, program.signingIdentifier.untrusted]
             )
-            #expect(try await fixture.store.eraseAll() == .done)
-            #expect(try AnswerFixture.copies(of: Self.part, in: url) == (0, 0))
         }
+        #expect(try await fixture.flows.pool.barrierWriteWithoutTransaction(SightDatabase.truncateWAL))
+    }
+
+    @Test(.timeLimit(.minutes(20)), arguments: [false, true])
+    func `what twelve hundred changes leave, six times over`(isCleaned: Bool) async throws {
+        var total = Total()
+        for seed in 28 ..< UInt64(34) {
+            let fixture = try await AnswerFixture.make()
+            var times: [Double] = []
+            try await ManyAnswers(seed: seed, steps: 1200).play(on: fixture, takingBack: { program in
+                let began = ContinuousClock.now
+                if isCleaned {
+                    try await fixture.store.takeBack(program)
+                } else {
+                    try await Self.deleteAlone(program, in: fixture)
+                }
+                times.append((ContinuousClock.now - began) / .milliseconds(1))
+            }, then: { total.add($0) })
+            total.milliseconds += times
+            try await fixture.store.eraseAll()
+            #expect(try AnswerFixture.copies(of: ManyAnswers.part, in: fixture.flows.database.url) == (0, 0))
+        }
+        StoreMeasurementTests.report((isCleaned ? "With the clean-up: " : "Deleting alone: ") + total.line)
     }
 }

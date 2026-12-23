@@ -406,6 +406,10 @@ CREATE TABLE program_answer (
   CONSTRAINT answer_key PRIMARY KEY (team_id, signing_id)
 ) STRICT, WITHOUT ROWID;
 
+CREATE TABLE program_answer_debt (
+  id INTEGER PRIMARY KEY CONSTRAINT answer_debt_one CHECK (id = 1)
+) STRICT;
+
 CREATE TABLE session (
   id INTEGER PRIMARY KEY CONSTRAINT id_positive CHECK (id >= 1),
   uuid BLOB NOT NULL UNIQUE CONSTRAINT uuid_shape CHECK (length(uuid) = 16),

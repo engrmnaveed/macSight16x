@@ -9,7 +9,7 @@ import SightFlows
 
 /// Keeps what the person said programs are, until they take it back or delete everything (actors-and-agents.md §5).
 ///
-/// It is the only reader and writer of its table. A program is known by its checked signature and by nothing else:
+/// It is the only reader and writer of its tables. A program is known by its checked signature and by nothing else:
 /// every call takes a `ProgramSignature`, which nobody can make from a path or a name, and the table refuses one too.
 /// An answer is a setting and no activity, so nothing the store does with age or size deletes one. How it works is in
 /// docs/engineering/store.md §16.
@@ -24,21 +24,21 @@ public struct ProgramAnswerStore: Sendable {
 
     private let clock: any StoreClock
 
-    /// Rebuilds the files.
-    private let rebuild: SightDatabase.Rebuild
+    /// Empties the database's log into its file.
+    private let emptyLog: EmptyLog
 
     /// Makes a store over an open database, for a build of Sight by its number, or `nil` if that is not 1 to 32 digits
     /// and points, as the table takes it.
     public init?(database: SightDatabase, build: String, clock: any StoreClock = SystemStoreClock()) {
-        self.init(database: database, build: build, clock: clock, rebuild: SightDatabase.rebuild)
+        self.init(database: database, build: build, clock: clock, emptyLog: SightDatabase.truncateWAL)
     }
 
-    /// Makes a store that rebuilds its files as the caller says.
+    /// Makes a store that empties the log as the caller says.
     init?(
         database: SightDatabase,
         build: String,
         clock: any StoreClock,
-        rebuild: @escaping SightDatabase.Rebuild
+        emptyLog: @escaping EmptyLog
     ) {
         let digits = UInt8(ascii: "0") ... UInt8(ascii: "9")
         guard (1 ... 32).contains(build.utf8.count),
@@ -47,7 +47,7 @@ public struct ProgramAnswerStore: Sendable {
         self.database = database
         self.build = build
         self.clock = clock
-        self.rebuild = rebuild
+        self.emptyLog = emptyLog
     }
 
     // MARK: - Reading
@@ -103,43 +103,43 @@ public struct ProgramAnswerStore: Sendable {
     }
 
     /// Forgets what the person said a program is, if they said anything.
+    ///
+    /// It throws only when the answer stands as it was. A copy that could not be cleaned out of the files yet is no
+    /// error to the caller, and stays owed (`ProgramAnswerStore+Debt.swift`).
     public func takeBack(_ program: ProgramSignature) async throws(AnswerRefusal) {
         try await write("take back an answer") { connection in
             try connection.execute(sql: StoreSQL.answerTakeBack, arguments: Self.key(program).arguments)
+            try Self.oweForWhatIsGone(connection)
         }
-        await emptyLog()
     }
 
-    /// Forgets everything the person said, and rebuilds the files so that they keep none of it.
+    /// Forgets everything the person said.
     ///
-    /// It throws only when nothing was erased. The result says whether the files were rebuilt: where they could not
-    /// be, the table is empty all the same, and it stays owed until the database is next opened or this is called
-    /// again (store.md §15.8).
+    /// It throws only when nothing was erased. The result says whether the files may still hold a copy: after `failed`
+    /// they may, though the table is empty. The clean-up is then owed until the next write of an answer, this call
+    /// again included, or the next opening; no timer tries it. `notOwed` means there was nothing to erase.
     @discardableResult
     public func eraseAll() async throws(AnswerRefusal) -> FlowCompaction {
         try await write("erase the answers") { connection in
             try connection.execute(sql: StoreSQL.answersErase)
-            try SightDatabase.oweCompaction(connection)
-        }
-        do {
-            return try await database.pool.barrierWriteWithoutTransaction { [rebuild] connection in
-                try SightDatabase.compact(connection, by: rebuild)
-            }
-        } catch {
-            Self.log.error("Could not compact (code \(SightDatabase.resultCode(error), privacy: .public))")
-            return .failed(SightDatabase.compactionFailure(error))
+            try Self.oweForWhatIsGone(connection)
         }
     }
 
-    /// Runs one write transaction and says why it kept nothing, if it did not. The log has SQLite's number, never a
-    /// message, which can carry values.
+    /// Runs one write transaction, says why it kept nothing if it did not, and then pays what is owed, from this
+    /// write or from an earlier one. The log has SQLite's number, never a message, which can carry values.
+    @discardableResult
     private func write(
         _ job: StaticString,
         _ work: @escaping @Sendable (Database) throws -> Void
-    ) async throws(AnswerRefusal) {
+    ) async throws(AnswerRefusal) -> FlowCompaction {
         guard !database.isClosed else { throw .notOpen }
+        let owes: Bool
         do {
-            try await database.pool.write(work)
+            owes = try await database.pool.write { connection in
+                try work(connection)
+                return try Self.owes(connection)
+            }
         } catch let refusal as AnswerRefusal {
             throw refusal
         } catch {
@@ -147,15 +147,7 @@ public struct ProgramAnswerStore: Sendable {
             Self.log.error("Could not \(job, privacy: .public) (code \(code, privacy: .public))")
             throw .notWritten
         }
-    }
-
-    /// Empties the database's log into its file, so that no copy of what was taken back stays in it.
-    private func emptyLog() async {
-        do {
-            _ = try await database.pool.barrierWriteWithoutTransaction(SightDatabase.truncateWAL)
-        } catch {
-            Self.log.error("Could not empty the log (code \(SightDatabase.resultCode(error), privacy: .public))")
-        }
+        return owes ? await Self.payDebt(of: database.pool, by: emptyLog) : .notOwed
     }
 
     /// A program's key, as bound arguments. The rules of its type let no other text in.

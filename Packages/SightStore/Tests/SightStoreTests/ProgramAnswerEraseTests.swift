@@ -61,48 +61,38 @@ struct ProgramAnswerEraseTests {
         #expect(try await fixture.store.answers() == [Self.program(1): .agent], "the table takes answers as before")
     }
 
-    @Test func `where the files could not be rebuilt it says so, and the next open rebuilds them`() async throws {
+    @Test func `where the files could not be cleaned it says so, and the next open cleans them`() async throws {
         let failures: [(ResultCode, FlowCompactionFailure)] = [
             (.SQLITE_FULL, .noRoom), (.SQLITE_BUSY, .busy), (.SQLITE_IOERR, .other),
         ]
         for (code, failure) in failures {
-            let rebuilds = Rebuilds()
-            let fixture = try await AnswerFixture.make(rebuild: rebuilds.run)
+            let emptyings = Rebuilds(by: SightDatabase.truncateWAL)
+            let fixture = try await AnswerFixture.make(emptyLog: emptyings.run)
             try await Self.answered(fixture)
-            rebuilds.fail(code)
+            emptyings.fail(code)
             #expect(try await fixture.store.eraseAll() == .failed(failure))
             #expect(try await fixture.store.answers() == [:], "the table is empty all the same")
+            #expect(try await fixture.owes())
             fixture.flows.database.close()
             let database = try await SightDatabase.open(at: fixture.flows.database.url)
-            #expect(database.compactionAtStart == .done)
+            #expect(database.compactionAtStart == .notOwed, "the whole file is not rebuilt for it")
+            #expect(try await !database.pool.read(ProgramAnswerStore.owes))
             database.close()
             #expect(try Self.copies(fixture) == [0, 0, 0, 0])
         }
     }
 
-    @Test func `it can be asked for again after it could not rebuild the files`() async throws {
-        let rebuilds = Rebuilds()
-        let fixture = try await AnswerFixture.make(rebuild: rebuilds.run)
+    @Test func `it can be asked for again after it could not clean the files`() async throws {
+        let emptyings = Rebuilds(by: SightDatabase.truncateWAL)
+        let fixture = try await AnswerFixture.make(emptyLog: emptyings.run)
         try await Self.answered(fixture)
-        rebuilds.fail(.SQLITE_FULL)
+        emptyings.fail(.SQLITE_FULL)
         #expect(try await fixture.store.eraseAll() == .failed(.noRoom))
-        rebuilds.fail(nil)
+        emptyings.fail(nil)
         #expect(try await fixture.store.eraseAll() == .done)
         #expect(try Self.copies(fixture) == [0, 0, 0, 0])
-        let isOwed = try await fixture.flows.pool.read(SightDatabase.owesCompaction)
-        #expect(!isOwed)
-    }
-
-    /// What a take-back may leave until the files are next rebuilt is a copy in the unused part of a page, never one in
-    /// the log (store.md §16).
-    @Test func `a take-back leaves nothing in the log`() async throws {
-        let fixture = try await AnswerFixture.make()
-        try await Self.answered(fixture)
-        try await fixture.store.keep(.agent, for: Self.program(1))
-        #expect(try Self.copies(fixture)[1] > 0, "an answer goes to the log first")
-        try await fixture.store.takeBack(Self.program(1))
-        let after = try Self.copies(fixture)
-        #expect(after[1] == 0 && after[3] == 0, "\(after)")
+        #expect(try await !fixture.owes())
+        #expect(try await fixture.store.eraseAll() == .notOwed, "there was nothing to erase, and nothing to clean")
     }
 
     // MARK: - What stays
@@ -133,6 +123,36 @@ struct ProgramAnswerEraseTests {
         #expect(try await fixture.rows() == kept)
         let vitals = MetricsStore(database: fixture.flows.database, clock: fixture.clock)
         #expect(try await vitals.eraseAll() == .erased)
+        #expect(try await fixture.rows() == kept)
+    }
+
+    /// Answers of 1970 and of now, and vitals past every age the store keeps them to.
+    @Test func `deleting old vitals leaves every answer, however old`() async throws {
+        let fixture = try await AnswerFixture.make()
+        try await fixture.fill(1 ..< 40, .agent)
+        try await fixture.store.keep(.app, for: Self.program(1))
+        let kept = try await fixture.rows()
+        #expect(kept.count == 40 && kept.contains { $0[3] == "0.0" })
+
+        let now = Int64(Made.time(0).timeIntervalSince1970) / 86400 * 86400
+        try await fixture.flows.pool.write { connection in
+            try connection.execute(sql: JobTests.insertSeries)
+            for days in [Int64(1), 4000] {
+                try connection.execute(
+                    sql: "INSERT INTO metric_1h VALUES (1, ?, 1, 1, 1, 1, 1, 0, 0)",
+                    arguments: [now - days * 86400]
+                )
+            }
+            try connection.execute(
+                sql: "UPDATE metric_progress SET retention_reference = ?, downsampled_through = ?",
+                arguments: [now, now]
+            )
+        }
+        let vitals = MetricsStore(database: fixture.flows.database, clock: fixture.clock)
+        _ = try await vitals.loadedProgress()
+        try await vitals.retainIfDue(at: now)
+        let hours = try await fixture.flows.pool.read { try Int64.fetchAll($0, sql: "SELECT start FROM metric_1h") }
+        #expect(hours == [now - 86400], "the old hour went")
         #expect(try await fixture.rows() == kept)
     }
 }

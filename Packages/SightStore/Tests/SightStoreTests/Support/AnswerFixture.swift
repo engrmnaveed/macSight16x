@@ -17,7 +17,7 @@ struct AnswerFixture: Sendable {
     static func make(
         withGraph: Bool = false,
         build: String = "1",
-        rebuild: @escaping SightDatabase.Rebuild = SightDatabase.rebuild
+        emptyLog: @escaping ProgramAnswerStore.EmptyLog = SightDatabase.truncateWAL
     ) async throws -> AnswerFixture {
         let flows = try await FlowsDatabase.make(withGraph: withGraph)
         let clock = ManualStoreClock(wall: Made.time(0))
@@ -25,7 +25,7 @@ struct AnswerFixture: Sendable {
             database: flows.database,
             build: build,
             clock: clock,
-            rebuild: rebuild
+            emptyLog: emptyLog
         ))
         return AnswerFixture(flows: flows, clock: clock, store: store)
     }
@@ -58,6 +58,11 @@ struct AnswerFixture: Sendable {
                 row.databaseValues.map { value in String.fromDatabaseValue(value) ?? "\(value)" }
             }
         }
+    }
+
+    /// Whether a clean-up after an answer that is gone is marked as owed.
+    func owes() async throws -> Bool {
+        try await flows.pool.read(ProgramAnswerStore.owes)
     }
 
     /// What a call was refused with, or `nil` if it was not.
