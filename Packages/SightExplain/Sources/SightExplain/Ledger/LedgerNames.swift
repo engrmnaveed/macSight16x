@@ -80,6 +80,11 @@ struct LedgerOrder: Comparable, Sendable {
     }
 }
 
+extension LedgerOrder: PlaceholderPrinting {
+    /// A fixed placeholder: the bytes are a name's, a host's or an address's.
+    static let placeholder = "<ledger order>"
+}
+
 /// When a connection was first seen, and which it was: what decides which of two connections came first, the same way
 /// every time.
 struct LedgerSighting: Comparable, Sendable {

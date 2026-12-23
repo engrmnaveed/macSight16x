@@ -267,4 +267,18 @@ struct DestinationLedgerTests {
             }
         }
     }
+
+    /// A tally has no placeholder of its own: its counts print, and what it is ordered by does not.
+    @Test func `what is counted of a place prints the same whatever the place and its users are called`() throws {
+        let id = ConnectionID()
+        let dumps = try [("app-a", "a.example"), ("app-b", "b.example")].map { app, host in
+            var ledger = DestinationLedger(start: Clock.start)
+            try ledger.apply([Record(Actors.app(app), Places.host(host)).with { $0.id = id }.input])
+            var dumped = ""
+            try dump(#require(ledger.ended.listed.first), to: &dumped)
+            return dumped
+        }
+        #expect(dumps[0].contains("<ledger order>") && !dumps[0].contains("example"))
+        #expect(dumps[0] == dumps[1])
+    }
 }
