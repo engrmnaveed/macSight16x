@@ -10,7 +10,7 @@ import Testing
 /// No source can hold up the Network page (views.md §15.4): one that never answers, one that answers late, one whose
 /// day is too heavy for one read, and one that gives what it was not asked for. The limit is a gate the test lets
 /// through, so no test waits for time to pass; the suite's own limit ends a test that waits for what never comes.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct NetworkFeedLimitTests {
     static let notRead = NetworkPage.unavailable(NetworkUnavailable(

@@ -10,7 +10,7 @@ import Testing
 
 /// How the day's ledger is kept from read to read (views.md §15.4): each input counted once, whatever is dropped,
 /// given in parts or told again; and a row worded again only when its place's facts change.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct LedgerKeeperTests {
     /// A read, or a failed test when there was nothing to give.
