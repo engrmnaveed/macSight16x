@@ -35,21 +35,56 @@ struct ConnectionInspectionTests {
 
     // MARK: Whose it is
 
-    @Test func `a browser's own connection is refused`() throws {
+    @Test func `a browser's own connection given with where it went is refused`() throws {
         let connection = try Inspections.connection(Places.host("news.example"))
         #expect(throws: InspectionRefusal.browsersConnection) {
-            try Inspections.make(connection, isBrowsers: true)
+            try Inspections.make(connection, isBrowsers: .known(true))
         }
         #expect(throws: Never.self) { try Inspections.make(connection) }
     }
 
+    @Test(arguments: [UnknownReason.notCovered, .notReported])
+    func `a connection that may be a browser's own is refused`(_ reason: UnknownReason) throws {
+        let connection = try Inspections.connection(Places.host("news.example"))
+        #expect(throws: InspectionRefusal.browserNotKnown) {
+            try Inspections.make(connection, isBrowsers: .unknown(reason))
+        }
+    }
+
     /// `../decisions.md` #98, point 1: a browser inside an agent's or a bot's session is that agent's activity.
-    @Test func `a browser inside an agent's session is that agent's, and is inspected`() throws {
+    @Test(arguments: [Observed<Bool>.known(true), .known(false), .unknown(.notReported)])
+    func `a browser inside an agent's session is that agent's, and is inspected`(_ isBrowsers: Observed<Bool>) throws {
         let connection = try Inspections.connection(
             Places.host("news.example"),
             subject: Subjects.registered("Claude Code")
         )
-        #expect(throws: Never.self) { try Inspections.make(connection, isBrowsers: true) }
+        #expect(throws: Never.self) { try Inspections.make(connection, isBrowsers: isBrowsers) }
+    }
+
+    /// A browser's own as the store gives it holds nothing of where it went, so it may be shown, and nothing can be
+    /// added to it.
+    @Test(arguments: [Observed<Bool>.known(true), .known(false), .unknown(.notReported)])
+    func `a connection whose destination is not kept is inspected, with nothing of where it went`(
+        _ isBrowsers: Observed<Bool>
+    ) throws {
+        let connection = try Inspections.notKept()
+        #expect(throws: Never.self) { try Inspections.make(connection, isBrowsers: isBrowsers) }
+        #expect(throws: InspectionRefusal.detailOfDestinationNotKept) {
+            let local = Endpoint(address: .ipv4(192, 0, 2, 10), port: 50123)
+            return try Inspections.make(connection, isBrowsers: isBrowsers, local: .known(local))
+        }
+        for sightings in [
+            Sightings(forActor: .known(SampleTime.at(8, 0)), forMac: Self.notKnown),
+            Sightings(forActor: Self.notKnown, forMac: .known(SampleTime.at(8, 0))),
+        ] {
+            #expect(throws: InspectionRefusal.detailOfDestinationNotKept) {
+                try Inspections.make(connection, isBrowsers: isBrowsers, firstSightings: sightings)
+            }
+        }
+        let owner = try ServiceOwner(validated: ObservedString("Example Owner"), of: ServiceKey("github"))
+        #expect(throws: InspectionRefusal.ownerDisagrees) {
+            try Inspections.make(connection, isBrowsers: isBrowsers, owner: owner)
+        }
     }
 
     @Test func `another account's connection is refused with its program, its actor's process or a session`() throws {
@@ -92,7 +127,7 @@ struct ConnectionInspectionTests {
         let connection = try Inspections.connection(Places.host("api.code.example"), subject: subject)
         #expect(throws: InspectionRefusal.sessionDisagrees) {
             try ConnectionInspection(
-                connection: connection, isBrowsers: false, local: .unknown(.notReported),
+                connection: connection, isBrowsers: .known(false), local: .unknown(.notReported),
                 transport: .unknown(.notReported), processes: .unknown(.notReported), actorProcess: nil,
                 session: nil, owner: nil, firstSightings: Sightings(forActor: Self.notKnown, forMac: Self.notKnown),
                 hold: nil

@@ -51,12 +51,8 @@ public struct InspectorPath: Sendable, Hashable {
         process = wording.isAnotherAccounts ? nil : wording.processNode
         let host = wording.host
         self.host = Node(host.text, caption: InspectorKey.nameCaption.text(), isKnown: host.isKnown)
-        let farEnd = wording.farEnd
-        address = Node(
-            Sentence(body: farEnd ?? RowKey.notKnown.text()),
-            caption: InspectorKey.addressCaption.text(),
-            isKnown: farEnd != nil
-        )
+        let address = wording.addressAndPort
+        self.address = Node(address.text, caption: InspectorKey.addressCaption.text(), isKnown: address.isKnown)
     }
 }
 

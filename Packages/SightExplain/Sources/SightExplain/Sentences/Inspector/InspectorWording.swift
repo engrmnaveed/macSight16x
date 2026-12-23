@@ -47,6 +47,12 @@ struct InspectorWording {
         connection.subject.account == .another
     }
 
+    /// Whether where the connection went is not kept, as for a browser's own (`../decisions.md` #98). The words then
+    /// say "Not kept", as every other line does, and never "Not known".
+    var isNotKept: Bool {
+        connection.destination.naming == .notKept
+    }
+
     /// What kind of actor the words call it, for the chip beside its name: never more than the name's own words say
     /// (`Subject.actorPhrase`). A program left over from an agent's session, or one from a session that is not known to
     /// be running, is a program there, so it is one here.

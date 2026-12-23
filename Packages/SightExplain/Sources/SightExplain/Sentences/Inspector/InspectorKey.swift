@@ -58,11 +58,11 @@ enum InspectorKey: WordsKey {
     case newOnDay
     /// "New on Dec 9, 9:40:07 AM", on a day before yesterday. Proposal.
     case newOnDate
-    /// "for this agent" (B10).
+    /// "for this agent" (B10). With the agent's name, "for Claude Code", it is a proposal (views.md §15.7).
     case forActor
     /// "for this Mac" (B10).
     case forMac
-    /// "for this agent and for this Mac" (B10).
+    /// "for this agent and for this Mac" (B10). With the agent's name it is a proposal too.
     case forActorAndMac
 
     // How much. "0 bytes of 1.2 MB" is `AgentStatusKey.shownOf`'s: one English text has one key.
@@ -85,6 +85,9 @@ enum InspectorKey: WordsKey {
     /// "This connection belongs to another account on this Mac. Sight shows only its address and how much it carried."
     /// Proposal (`../decisions.md` #62 a).
     case anotherAccountSummary
+    /// "This connection belongs to another account on this Mac. Sight shows only how much it carried.", the same where
+    /// the address is not kept (`../decisions.md` #98). Proposal.
+    case anotherAccountNotKeptSummary
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     func resource(_ first: String, _ second: String, _: String, _: String) -> LocalizedStringResource {
@@ -181,14 +184,14 @@ enum InspectorKey: WordsKey {
         case .forActor:
             LocalizedStringResource(
                 "for \(first)",
-                comment: "Inspector (16×), under First seen: whose first time. The argument is 'this agent'."
+                comment: "Inspector (16×), under First seen: whose first time. 'this agent', or an agent's name."
             )
         case .forMac:
             LocalizedStringResource("for this Mac", comment: "Inspector (16×), under First seen: whose first time.")
         case .forActorAndMac:
             LocalizedStringResource(
                 "for \(first) and for this Mac",
-                comment: "Inspector (16×), under First seen: whose first time. The argument is 'this agent'."
+                comment: "Inspector (16×), under First seen: whose first time. 'this agent', or an agent's name."
             )
         case .neverLeft:
             LocalizedStringResource(
@@ -224,6 +227,11 @@ enum InspectorKey: WordsKey {
                 Sight shows only its address and how much it carried.
                 """,
                 comment: "Inspector (16×), the summary of another account's connection."
+            )
+        case .anotherAccountNotKeptSummary:
+            LocalizedStringResource(
+                "This connection belongs to another account on this Mac. Sight shows only how much it carried.",
+                comment: "Inspector (16×), the summary of another account's connection whose address is not kept."
             )
         }
     }

@@ -7,14 +7,15 @@ import SightCore
 import SightNet
 import Testing
 
-/// What the inspector calls the actor beside its name: the chip's kind, the noun of a first sighting, and which process
+/// What the inspector calls the actor beside its name: the chip's kind, whose a first sighting is, and which process
 /// may bear the actor's name. None of them says more than the name's own words do.
 struct InspectorActorTests {
     struct Named: Sendable, CustomTestStringConvertible {
         let subject: Subject
         let kind: Subject.Kind
         let actor: String
-        let noun: String
+        /// Whose the first sightings are said to be, after "for".
+        let whose: String
 
         var testDescription: String {
             "\(actor), \(kind)"
@@ -25,37 +26,61 @@ struct InspectorActorTests {
     static func subjects() throws -> [Named] {
         let agent = "Claude Code"
         return try [
-            Named(subject: Subjects.registered(agent), kind: .agent, actor: agent, noun: "agent"),
-            Named(subject: Subjects.bot("Example Bot"), kind: .bot, actor: "Example Bot", noun: "bot"),
-            Named(subject: Subjects.observed("Example App"), kind: .app, actor: "Example App", noun: "app"),
+            Named(subject: Subjects.registered(agent), kind: .agent, actor: agent, whose: "this agent"),
+            Named(subject: Subjects.bot("Example Bot"), kind: .bot, actor: "Example Bot", whose: "this bot"),
+            Named(subject: Subjects.observed("Example App"), kind: .app, actor: "Example App", whose: "this app"),
             Named(
                 subject: Subjects.observed("tool", kind: .possibleAgent), kind: .possibleAgent,
-                actor: "tool", noun: "program"
+                actor: "tool", whose: "this program"
             ),
-            Named(subject: Subjects.observed("tool", kind: .program), kind: .program, actor: "tool", noun: "program"),
+            Named(
+                subject: Subjects.observed("tool", kind: .program), kind: .program,
+                actor: "tool", whose: "this program"
+            ),
             Named(
                 subject: Subjects.notKnown(), kind: .notKnown,
-                actor: "A program Sight couldn't identify", noun: "program"
+                actor: "A program Sight couldn't identify", whose: "this program"
             ),
-            Named(subject: Subjects.system(), kind: .system, actor: "macOS", noun: "macOS"),
+            Named(subject: Subjects.system(), kind: .system, actor: "macOS", whose: "macOS"),
             // The words only say that it looks like part of macOS, so nothing beside them says that it is.
             Named(
                 subject: Subjects.system(strength: .remembered), kind: .program,
-                actor: "A program that looks like part of macOS", noun: "program"
+                actor: "A program that looks like part of macOS", whose: "this program"
             ),
-            // The words say a program did it, not the agent; what was seen before is still the agent's.
+            // The words say a program did it, not the agent; what was seen before is still the agent's, by its name.
             Named(
                 subject: Subjects.registered(agent, rootRunning: .known(false)), kind: .program,
-                actor: "A program left over from Claude Code's session", noun: "agent"
+                actor: "A program left over from Claude Code's session", whose: agent
             ),
             Named(
                 subject: Subjects.registered(agent, rootRunning: .unknown(.notReported)), kind: .program,
-                actor: "A program from Claude Code's session", noun: "agent"
+                actor: "A program from Claude Code's session", whose: agent
             ),
         ]
     }
 
-    @Test func `the kind beside an actor's name and the noun after it say no more than its words`() throws {
+    /// "This agent" beside a chip that says Program would point at nothing on the panel, so the agent is named, with a
+    /// span of its own as every name has. Both forms are proposals, listed in views.md §15.7.
+    @Test func `an agent whose program made the connection is named beside its first sightings`() throws {
+        let subject = try Subjects.registered("Claude Code", rootRunning: .known(false))
+        let connection = try Inspections.connection(
+            Places.host("files.drop.example"),
+            subject: subject,
+            firstContact: ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(false))
+        )
+        let content = try Inspections.content(connection)
+        #expect(content.actorKind == .program)
+        #expect(try content.lines(.firstSeen) == [
+            "New today, 09:40:07 / for Claude Code", "Seen before / for this Mac",
+        ])
+        let note = try #require(content.field(.firstSeen).lines.first?.note)
+        #expect(note.reading(.styled).names.map(\.slot) == [.agent])
+        for words in ["for Claude Code", "for Claude Code and for this Mac"] {
+            #expect(try InspectorWordsSourceTests.section().contains("\u{201C}\(words)\u{201D}"), "\(words)")
+        }
+    }
+
+    @Test func `the kind beside an actor's name and whose its first sightings are say no more than its words`() throws {
         let cases = try Self.subjects()
         #expect(Set(cases.map(\.subject.kind)).count == 7)
         for named in cases {
@@ -67,8 +92,7 @@ struct InspectorActorTests {
             let content = try Inspections.content(connection)
             #expect(try content.lines(.actor) == [named.actor])
             #expect(content.actorKind == named.kind, "\(named)")
-            let noun = named.noun == "macOS" ? named.noun : "this \(named.noun)"
-            #expect(try content.lines(.firstSeen) == ["Seen before / for \(noun) and for this Mac"], "\(named)")
+            #expect(try content.lines(.firstSeen) == ["Seen before / for \(named.whose) and for this Mac"], "\(named)")
         }
     }
 

@@ -17,19 +17,26 @@ import SightNet
 /// the connection says made it, a session or an owner of something else, a first sighting that cannot be right beside
 /// the connection's times, and a hold's times that are missing, are there without a hold, or fall outside the
 /// connection's own life. It checks nothing else: whether `local`, `transport` and `actorProcess` are the connection's
-/// is the caller's to know. A process whose program was replaced by another since (a shell that ran `curl` in its own
-/// place) has another name by then, and is given as not known. Two connections are refused or bounded for whose they
-/// are:
+/// is the caller's to know, and so is a process whose program was replaced by another since (a shell that ran `curl`
+/// in its own place): its name, path and signer are given as not known, for the process and for those above it. The
+/// refusal of a process is no safety net for that. It compares names only where the connection names its tool, so where
+/// the tool is the subject itself or not known, the wrong program would be shown with its signer.
 ///
-/// - **A browser's own connection is refused** (`../decisions.md` #98). Nothing in a connection says that a browser
-///   made it, so the caller, which holds the list of browsers, must say. One inside an agent's or a bot's session is
-///   that agent's activity and is inspected like any other.
+/// Two connections are bounded for whose they are:
+///
+/// - **A browser's own connection holds nothing of where it went** (`../decisions.md` #98). One that is recorded has a
+///   destination that is not kept (`Destination.Naming.notKept`), and is inspected with its process, its times and its
+///   amounts; the end on this Mac and the first sightings are refused beside it. One read live still has its
+///   destination, so the caller, which holds the list of browsers, says whether a browser made it, and one that is a
+///   browser's, or may be, is refused: how a recent destination is shown, marked as not kept, is a later piece's. A
+///   browser inside an agent's or a bot's session is that agent's activity and is inspected like any other.
 /// - **Another account's connection carries no process and no session** (#62 a): its program's name, path and signer,
 ///   and what started it, are refused here, so that no words can show them.
 ///
 /// It is not `Codable`: it is made again from each source's own records and is neither stored nor sent.
 public struct ConnectionInspection: Sendable, Equatable {
-    /// The connection.
+    /// The connection, as its last record has it. That record repeats its hold, its verdict and its first contact where
+    /// an earlier one gave them: a row keeps them from the earlier one, and the inspector has this one alone.
     public let connection: ConnectionActivity
 
     /// The end on this Mac.
@@ -57,11 +64,11 @@ public struct ConnectionInspection: Sendable, Equatable {
     /// When its hold started and ended, or `nil` when it was in none.
     public let hold: HoldSpan?
 
-    /// Makes an inspection, or refuses a browser's connection and parts that contradict each other. `isBrowsers` says
-    /// whether a browser made the connection.
+    /// Makes an inspection, or refuses parts that contradict each other or say more than may be shown. `isBrowsers`
+    /// says whether a browser made the connection, where that is known.
     public init(
         connection: ConnectionActivity,
-        isBrowsers: Bool,
+        isBrowsers: Observed<Bool>,
         local: Observed<Endpoint>,
         transport: Observed<Transport>,
         processes: Observed<ProcessChain>,
@@ -72,7 +79,7 @@ public struct ConnectionInspection: Sendable, Equatable {
         hold: HoldSpan?
     ) throws(InspectionRefusal) {
         let subject = connection.subject
-        guard !isBrowsers || subject.session != nil else { throw .browsersConnection }
+        try Self.checkKept(connection, isBrowsers: isBrowsers, local: local, firstSightings: firstSightings)
         if subject.account == .another {
             guard !processes.isKnown, actorProcess == nil, session?.isKnown != true else {
                 throw .detailOfAnotherAccount
@@ -95,6 +102,24 @@ public struct ConnectionInspection: Sendable, Equatable {
         self.owner = owner
         self.firstSightings = firstSightings
         self.hold = hold
+    }
+
+    /// Refuses a browser's own connection, or one that may be, given with where it went; and the end on this Mac or a
+    /// first sighting given beside a destination that is not kept.
+    private static func checkKept(
+        _ connection: ConnectionActivity,
+        isBrowsers: Observed<Bool>,
+        local: Observed<Endpoint>,
+        firstSightings: FirstSightings
+    ) throws(InspectionRefusal) {
+        if connection.destination.naming == .notKept {
+            guard !local.isKnown, !firstSightings.forActor.isKnown, !firstSightings.forMac.isKnown else {
+                throw .detailOfDestinationNotKept
+            }
+        } else if connection.subject.session == nil {
+            guard case let .known(isBrowsers) = isBrowsers else { throw .browserNotKnown }
+            guard !isBrowsers else { throw .browsersConnection }
+        }
     }
 
     /// Whether the process can be the program the connection names as the tool that made it, where both have a name:

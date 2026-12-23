@@ -14,8 +14,10 @@ import SightPolicy
 /// (the copy guide gives none, and none is invented: hard rule 8), a session that began before the day has no start
 /// here, and a destination seen before has no date, since the day does not go back that far.
 ///
-/// **A browser's connections are in neither** (`../decisions.md` #98): the list leaves them out and an inspection of
-/// one is refused. Which sample app is a browser is stated here as data; live, it comes from the list of browsers.
+/// **Where a browser's connections went is in neither** (`../decisions.md` #98). They are the one list of what is not
+/// kept (`Destination.notKept`), and an inspection of one has its process, its times and its amounts, and neither end's
+/// address. Which sample app is a browser is the actors' table's to say (`ActorRow.isBrowser`), and it is read here
+/// from what `DemoActivity` made of it: a destination that is not kept.
 ///
 /// The connections are read once, when it is made, into one list for each destination. A question then finds its moment
 /// in that list by halving and reads back from there to its limit, so it costs what it shows, never the day.
@@ -23,13 +25,9 @@ public struct DemoInspections: Sendable {
     /// The most connections one list gives, whatever limit is asked for.
     public static let mostConnections = 200
 
-    /// The sample apps that are browsers.
-    static let browsers: Set<String> = ["Safari"]
-
     /// A connection as it stood from each moment the stream reported a change of it, in time order.
     private struct Life {
         var versions: [(from: Date, record: ConnectionActivity)]
-        let isBrowsers: Bool
 
         /// The connection as the stream had reported it by a moment, or `nil` when it had not.
         func record(through moment: Date) -> ConnectionActivity? {
@@ -49,6 +47,7 @@ public struct DemoInspections: Sendable {
         case host(HostName)
         case address(InternetAddress)
         case thisMac(Observed<UInt16>)
+        case notKept
 
         init(_ destination: Destination) {
             self = switch destination.naming {
@@ -56,6 +55,7 @@ public struct DemoInspections: Sendable {
             case let .host(bound): .host(bound.host)
             case let .address(address, _): .address(address.ipv4MappedAsIPv4)
             case let .thisMac(_, port): .thisMac(port)
+            case .notKept: .notKept
             }
         }
     }
@@ -76,7 +76,7 @@ public struct DemoInspections: Sendable {
     private let activity: DemoActivity
     private let lives: [ConnectionID: Life]
     private let observed: [ConnectionID: ObservedConnection]
-    /// Each destination's connections, oldest first, with no browser's among them.
+    /// Each destination's connections, oldest first. A browser's are all in the one that is not kept.
     private let places: [Place: [Sighting]]
     private let table: SampleProcesses
 
@@ -92,11 +92,7 @@ public struct DemoInspections: Sendable {
             let version = (from: record.end?.time ?? record.lastSeen, record: record)
             if lives[record.id] == nil {
                 order.append(record.id)
-                let actor = observed[record.id].flatMap { Self.actor(of: $0, in: scenario) }
-                lives[record.id] = Life(
-                    versions: [version],
-                    isBrowsers: actor.map { Self.browsers.contains($0.name.untrusted) } ?? false
-                )
+                lives[record.id] = Life(versions: [version])
             } else {
                 lives[record.id]?.versions.append(version)
             }
@@ -104,7 +100,7 @@ public struct DemoInspections: Sendable {
         // The stream reports a connection when it is first seen, so `order` is oldest first.
         var places: [Place: [Sighting]] = [:]
         for id in order {
-            guard let life = lives[id], !life.isBrowsers, let record = life.versions.last?.record else { continue }
+            guard let record = lives[id]?.versions.last?.record else { continue }
             places[Place(record.destination, record.subject.account), default: []]
                 .append(Sighting(id: id, firstSeen: record.firstSeen))
         }
@@ -113,7 +109,7 @@ public struct DemoInspections: Sendable {
     }
 
     /// The connections to a destination that had been seen by `moment`, newest first, no more than `limit`: those of
-    /// the person's own account, or another account's alone. A browser's are left out.
+    /// the person's own account, or another account's alone. A browser's are listed for `Destination.notKept` alone.
     public func connections(
         to destination: Destination,
         of account: Subject.Account = .person,
@@ -148,15 +144,16 @@ public struct DemoInspections: Sendable {
     }
 
     /// One connection's inspection as it stood at `moment`, or `nil` for a connection that had not been seen by then.
-    /// A browser's is refused (`InspectionRefusal.browsersConnection`).
+    /// The scenario has the far end of a browser's and the end on this Mac, as a live provider does; neither is given.
     public func inspect(_ id: ConnectionID, through moment: Date) throws(InspectionRefusal) -> ConnectionInspection? {
-        guard let life = lives[id], let connection = life.record(through: moment) else { return nil }
+        guard let connection = lives[id]?.record(through: moment) else { return nil }
+        let isKept = connection.destination.naming != .notKept
         let record = observed[id]
         let notKnown = Observed<Date>.unknown(.notReported)
         return try ConnectionInspection(
             connection: connection,
-            isBrowsers: life.isBrowsers,
-            local: record?.local ?? .unknown(.notReported),
+            isBrowsers: .known(!isKept),
+            local: (isKept ? record?.local : nil) ?? .unknown(.notReported),
             transport: record.map { .known($0.transport) } ?? .unknown(.notReported),
             processes: processes(of: record),
             actorProcess: record.flatMap { Self.actor(of: $0, in: scenario) }?.processes.first,

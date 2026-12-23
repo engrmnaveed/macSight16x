@@ -32,8 +32,8 @@ public struct InspectorField: Sendable, Hashable, Identifiable {
         /// What stands under it, or `nil` when nothing does.
         public let note: Sentence?
 
-        /// Whether the line says a fact. False for the words that stand where one is missing ("Not known", "Not
-        /// shown"), so that a view can draw them quieter without reading them.
+        /// Whether the line says a fact. False for the words that stand where one is missing ("Not known", "Not kept",
+        /// "Name not shown"), so that a view can draw them quieter without reading them.
         public let isKnown: Bool
 
         init(_ text: String, note: String? = nil, isKnown: Bool = true) {
@@ -56,6 +56,11 @@ public struct InspectorField: Sendable, Hashable, Identifiable {
         /// "Not known": what stands where Sight does not have a fact, never an empty line and never a zero.
         static func notKnown(note: String? = nil) -> Line {
             Line(RowKey.notKnown.text(), note: note, isKnown: false)
+        }
+
+        /// "Not kept": what stands for where a connection went when that is not kept (`../decisions.md` #98).
+        static var notKept: Line {
+            Line(RowKey.notKept.text(), isKnown: false)
         }
     }
 

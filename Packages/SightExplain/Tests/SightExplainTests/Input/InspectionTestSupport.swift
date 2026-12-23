@@ -139,7 +139,8 @@ enum Inspections {
 
     static func make(
         _ connection: ConnectionActivity,
-        isBrowsers: Bool = false,
+        isBrowsers: Observed<Bool> = .known(false),
+        local: Observed<Endpoint> = .unknown(.notReported),
         processes: Observed<ProcessChain> = .unknown(.notReported),
         actorProcess: ProcessKey? = nil,
         session: Observed<SessionStart>? = nil,
@@ -153,7 +154,7 @@ enum Inspections {
         try ConnectionInspection(
             connection: connection,
             isBrowsers: isBrowsers,
-            local: .unknown(.notReported),
+            local: local,
             transport: .known(.tcp),
             processes: processes,
             actorProcess: actorProcess,
@@ -209,6 +210,21 @@ enum Inspections {
             verdict: hold.map { $0.outcome == .waiting ? .hold : $0.outcome.isStopped ? .stop : .pass },
             hold: hold,
             remote: remote
+        )
+    }
+
+    /// A connection whose destination is not kept, as a browser's own is recorded.
+    static func notKept(
+        subject: Subject? = nil,
+        bytes: Observed<ByteCounts> = .known(ByteCounts(sent: 1000, received: 2000)),
+        hold: HoldFacts? = nil
+    ) throws -> ConnectionActivity {
+        try connection(
+            .notKept,
+            subject: subject,
+            bytes: bytes,
+            firstContact: DestinationNotKeptTests.contact(.unknown(.notReported), .unknown(.notReported)),
+            hold: hold
         )
     }
 }
