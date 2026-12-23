@@ -2,6 +2,7 @@
 
 import SightCore
 @testable import SightVitals
+import Synchronization
 import Testing
 
 /// How long the fan source keeps its connection to the controller: for as long as a run lasts, watched or not, and no
@@ -59,21 +60,27 @@ struct FanConnectionTests {
     @Test func `a connection in use when the source let go is closed once the read has ended`() async throws {
         let controller = ScriptedController(FanFixtures.turning)
         let stuck = StuckRead()
+        let isStuck = Mutex(false)
+        let open: SMCConnection.Opener = { name throws(SMCFailure) in
+            let send = try controller.open(name)
+            return { block throws(SMCFailure) in
+                if isStuck.withLock({ $0 }) {
+                    stuck.block()
+                }
+                return try send(block)
+            }
+        }
         let reader = OffPoolReader(label: "test")
-        let source = FanSource(open: controller.open, reads: reader)
+        let source = FanSource(open: open, reads: reader)
         #expect(await source.capabilities() == FanSourceTests.covered)
         await controller.untilOpen(1)
 
-        // The read waits behind this one, with the connection in its hands.
-        let ahead = BackgroundCall { _ = try? await reader.run { () throws(SampleFailure) in stuck.block() } }
-        await stuck.untilStarted()
+        isStuck.withLock { $0 = true }
         let read = BackgroundCall { _ = try? await FanSourceTests.sample(source) }
-        for _ in 0 ..< 1000 {
-            await Task.yield()
-        }
+        await stuck.untilStarted()
+        isStuck.withLock { $0 = false }
         await source.letGo()
         stuck.release()
-        await ahead.wait()
         await read.wait()
         await reader.drained()
         await controller.untilOpen(0)
