@@ -6,8 +6,8 @@ import SightNet
 @testable import SightPolicy
 import Testing
 
-/// The backstop for a compile that refuses (M3-22, policy-engine §8.3): the last table the app sent, with the pauses
-/// given since.
+/// The backstop for a compile that refuses (M3-22, policy-engine §8.3): the last table compiled for a stored policy,
+/// with the current pauses. `DecisionTableBackstopTests` has what it leaves out and which table it starts from.
 @Suite("Decision table: today's pauses in the last table")
 struct DecisionTablePausingTests {
     /// The tables of random inputs: `SIGHT_FUZZ_SEED` sets the first seed and `SIGHT_FUZZ_COUNT` the number.

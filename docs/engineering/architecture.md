@@ -355,11 +355,11 @@ All XPC. Both ends verify the other's code signature (team ID and signing identi
 
 | Interface | Direction | Calls |
 |---|---|---|
-| `FilterControl` | App → filter | `setDecisionTable(version, data)`, `setMode`, `resolveHold(flowID, verdict, grant)`, `setPaused(actorKeys)`, `drainJournal`, `ping` |
+| `FilterControl` | App → filter | `setDecisionTable(version, data)`, `setMode`, `resolveHold(flowID, verdict, grant)`, `setPaused(generation, pauses)`, `drainJournal`, `ping` |
 | `FilterEvents` | Filter → app | `flowsStarted([FlowStart])`, `flowsClosed([FlowClose])`, `holdRequested(Hold)`, `health(Health)` |
 | `HelperControl` (M4) | App → helper | `startCapture(spec)`, `updateProcessSet`, `stopCapture`, `readSensors`, `freeze(pids)`, `unfreeze(pids)` |
 
-A pause reaches the filter in a decision table, which carries every pause. If a compile refuses, the app sends the last table with the current pauses instead, so that a refusal never costs one ([policy-engine.md](policy-engine.md) §8.3). `setPaused` could only bring a pause to the filter sooner; the same section says what it must hold if M3-14 builds it.
+A pause reaches the filter in a decision table, which carries every pause. If a compile refuses, the app instead sends the last table compiled for the stored policy, with the current pauses in it, so that a refusal never costs one ([policy-engine.md](policy-engine.md) §8.3). `setPaused` could only bring a pause to the filter sooner. If M3-14 builds it, it carries the whole current set of pauses and replaces what the filter held; it never adds to it. This takes the place of the earlier ruling that a pause travels both in the table and in this call and counts if either names it. The rest of its rule is in the same section.
 
 ## 10. Capture (M4)
 
