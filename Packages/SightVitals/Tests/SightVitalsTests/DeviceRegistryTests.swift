@@ -16,8 +16,14 @@ struct DeviceRegistryTests {
 
     /// A file's code, without the lines that are comments.
     static func code(of file: URL) throws -> String {
-        try String(contentsOf: file, encoding: .utf8)
-            .split(separator: "\n")
+        try code(in: String(contentsOf: file, encoding: .utf8))
+    }
+
+    /// The code in a file's text, without the lines that are comments. A line ends where it does for the compiler: at a
+    /// line feed, at a carriage return, or at both together, which Swift takes for one character. If a carriage return
+    /// ended none, what follows one in a comment would be compiled and not be seen here.
+    static func code(in text: String) -> String {
+        text.split { ["\n", "\r", "\r\n"].contains($0) }
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
     }
@@ -42,6 +48,13 @@ struct DeviceRegistryTests {
             }
         }
         return found
+    }
+
+    /// Every test that reads the code, the comparison with a copy included, sees it through this.
+    @Test(arguments: ["\n", "\r", "\r\n"])
+    func `code that follows a comment is seen, however the comment's line ends`(end: String) {
+        let text = "// A comment." + end + "first()" + end + "    // Another." + end + "    second()" + end
+        #expect(Self.code(in: text) == "first()\n    second()")
     }
 
     @Test func `a class no driver has gives no entry`() {
