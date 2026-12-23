@@ -19,8 +19,8 @@ public protocol MetricSource: Sendable {
 
     /// Whether the source is left alone while nobody looks at it. No call at all is then made on it before it is first
     /// watched, not even for what it can tell, and once the watching has stopped it is told to let go of what it holds
-    /// (`letGo()`). For a source whose first use a person may notice, such as by a request for a permission, or that
-    /// holds something open in the system. `false` is the default.
+    /// (`letGo()`). For a source whose first use a person may notice, such as by a request for a permission, or whose
+    /// reads cost the hardware something. `false` is the default.
     var isUsedOnlyWhileWatched: Bool { get }
 
     /// Gives the source a way to ask things of the sampler that reads it, such as to be asked for its capabilities
