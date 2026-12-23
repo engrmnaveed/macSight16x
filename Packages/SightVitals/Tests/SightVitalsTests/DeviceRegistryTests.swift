@@ -6,7 +6,8 @@ import Testing
 
 /// The tests that note every class and key a source asks the registry for stand in for `DeviceRegistry`. So they cannot
 /// see what that file asks for by itself, or a source that goes around the stand-in: by calling `DeviceRegistry`
-/// itself, or the registry. All but the first test here read the code for that.
+/// itself, or the registry. All but the first test here read the code for that, and `PinnedCodeTests` compares that
+/// file whole.
 struct DeviceRegistryTests {
     static let sources = URL(filePath: #filePath)
         .deletingLastPathComponent()

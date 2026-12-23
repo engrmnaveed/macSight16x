@@ -4,10 +4,13 @@
 /// and is not kept.
 struct TemperatureSensor: Sendable {
     /// What is asked of the HID event system, and nothing else is (docs/engineering/spikes/S2-sensors.md §4.2 and §10).
-    /// None of it is documented.
+    /// None of these values is documented.
     private enum Asked {
         /// The usage page and usage Apple's temperature sensors are listed under.
-        static let services = ["PrimaryUsagePage": 0xFF00, "PrimaryUsage": 5]
+        static let usagePage: UInt32 = 0xFF00
+        static let usage: UInt32 = 5
+        /// The services to list: those whose first usage is that one.
+        static let services = ["PrimaryUsagePage": Int(usagePage), "PrimaryUsage": Int(usage)]
         /// The property that holds a sensor's name.
         static let name = "Product"
         /// The kind of event that carries a temperature.
@@ -20,9 +23,14 @@ struct TemperatureSensor: Sendable {
     private let service: HIDService
 
     /// Lists this Mac's temperature sensors and keeps those whose names are in the table. Reads no temperature.
+    ///
+    /// Keyboards and pointers are services too. The list is asked for without them, but nothing says that this was
+    /// heeded, so each service must first be a temperature sensor by its usage. One that is not is asked for nothing,
+    /// not even its name.
     static func named(from find: HIDEventSystem.Finder) -> [TemperatureSensor] {
         (find(Asked.services) ?? []).compactMap { service in
-            guard let name = service.text(Asked.name), let part = TemperaturePart(sensorNamed: name) else { return nil }
+            guard service.conforms(Asked.usagePage, Asked.usage), let name = service.text(Asked.name),
+                  let part = TemperaturePart(sensorNamed: name) else { return nil }
             return TemperatureSensor(part: part, service: service)
         }
     }

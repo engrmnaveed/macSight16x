@@ -9,20 +9,20 @@ import Testing
 /// point of the source's life, fails it.
 @Suite(.timeLimit(.minutes(1)))
 struct TemperatureSourceTests {
-    static let die = MetricID(TemperatureMetric.die)
-    static let average = MetricID(TemperatureMetric.dieAverage)
+    static let hottest = MetricID(TemperatureMetric.sensorsHottest)
+    static let average = MetricID(TemperatureMetric.sensorsAverage)
     static let battery = MetricID(TemperatureMetric.battery)
     static let ssd = MetricID(TemperatureMetric.ssd)
     static let context = SampleContext(time: .now, sincePrevious: nil, isContinuous: false)
     static let every = SourceCapabilities(
         coverage: [
-            TemperatureMetric.die: .exact, TemperatureMetric.dieAverage: .exact,
+            TemperatureMetric.sensorsHottest: .exact, TemperatureMetric.sensorsAverage: .exact,
             TemperatureMetric.battery: .exact, TemperatureMetric.ssd: .exact,
         ],
         rule: TemperatureSource.rule
     )
     static let readings: MetricReadings = [
-        die: .known(53), average: .known(46.5), battery: .known(26), ssd: .known(31),
+        hottest: .known(53), average: .known(46.5), battery: .known(26), ssd: .known(31),
     ]
 
     /// Every name a value may be asked of on the made-up Mac, written out: not worked out from the source's own table.
@@ -31,6 +31,14 @@ struct TemperatureSourceTests {
         "PMU tdie9", "PMU tdie10", "PMU tdie11", "PMU tdie12", "PMU tdie13", "PMU tdie14",
         "gas gauge battery", "NAND CH0 temp",
     ]
+
+    /// A source in a new run, and the line it asks its sampler on.
+    static func connected(_ sensors: ScriptedSensors) async -> (source: TemperatureSource, line: SourceRequestLine) {
+        let source = TemperatureSource(find: sensors.find)
+        let line = SourceRequestLine()
+        await source.connect(SourceRequests(of: TemperatureMetric.source, on: line))
+        return (source, line)
+    }
 
     @Test func `over its whole life, whatever it finds, the source asks for names and the allowed temperatures only`(
     ) async throws {
@@ -49,11 +57,19 @@ struct TemperatureSourceTests {
                 _ = await source.capabilities()
                 _ = try? await source.sample(context: Self.context)
                 _ = try await source.readFacts()
+                guard !isNewRunForEach else { continue }
+                // Asked again while the same sensors are silent, and once more after it has let go.
+                _ = await source.capabilities()
+                await source.letGo()
+                _ = try? await source.sample(context: Self.context)
+                _ = await source.capabilities()
             }
         }
 
         let asked = sensors.asked
         #expect(Set(asked.matching) == [["PrimaryUsagePage": 0xFF00, "PrimaryUsage": 5]])
+        #expect(asked.kinds == [ServiceKind(usagePage: 0xFF00, usage: 5)])
+        #expect(asked.unchecked == 0)
         #expect(Set(asked.properties) == ["Product"])
         #expect(Set(asked.values.map(\.sensor)) == Self.allowedNames)
         #expect(Set(asked.values.map(\.eventType)) == [15])
@@ -62,10 +78,25 @@ struct TemperatureSourceTests {
         #expect(try await source.sample(context: Self.context) == Self.readings)
     }
 
-    @Test func `names start with the source's identifier`() {
+    /// The made-up system lists its keyboard and its pointers whatever it is asked to match, as the real one would if a
+    /// macOS release stopped heeding that. One pointer goes by a sensor's name.
+    @Test func `a keyboard and a pointer in the list are asked for nothing, not even their names`() async {
+        let sensors = ScriptedSensors(TemperatureFixtures.inputDevices + TemperatureFixtures.ssd)
+        let (source, _) = await Self.connected(sensors)
+        #expect(await source.capabilities().coverage == [TemperatureMetric.ssd: .exact])
+        #expect(sensors.asked.unchecked == 0)
+        #expect(sensors.asked.properties == ["Product"])
+        #expect(sensors.asked.values.map(\.sensor) == ["NAND CH0 temp"])
+
+        let alone = ScriptedSensors(TemperatureFixtures.inputDevices)
+        #expect(await TemperatureSource(find: alone.find).capabilities() == .unavailable(.interfaceMissing))
+        #expect(alone.asked.properties.isEmpty && alone.asked.values.isEmpty)
+    }
+
+    @Test func `names start with the source's identifier, and none claims a part of the Mac it cannot know`() {
         #expect(TemperatureMetric.source.text == "temperature")
         #expect(Self.every.coverage.keys.map(\.text).sorted() == [
-            "temperature.battery", "temperature.die", "temperature.die.average", "temperature.ssd",
+            "temperature.battery", "temperature.sensors.average", "temperature.sensors.hottest", "temperature.ssd",
         ])
     }
 
@@ -81,8 +112,8 @@ struct TemperatureSourceTests {
     }
 
     @Test func `a sensor whose name was recorded belongs to one part`() {
-        #expect(TemperaturePart(sensorNamed: "PMU tdie1") == .die)
-        #expect(TemperaturePart(sensorNamed: "PMU tdie14") == .die)
+        #expect(TemperaturePart(sensorNamed: "PMU tdie1") == .unplaced)
+        #expect(TemperaturePart(sensorNamed: "PMU tdie14") == .unplaced)
         #expect(TemperaturePart(sensorNamed: "gas gauge battery") == .battery)
         #expect(TemperaturePart(sensorNamed: "NAND CH0 temp") == .ssd)
     }
@@ -97,7 +128,7 @@ struct TemperatureSourceTests {
     }
 
     static let believed = [
-        Believed(sensor: "PMU tdie1", metric: die, range: -20 ... 130),
+        Believed(sensor: "PMU tdie1", metric: hottest, range: -20 ... 130),
         Believed(sensor: "gas gauge battery", metric: battery, range: -20 ... 80),
         Believed(sensor: "NAND CH0 temp", metric: ssd, range: -20 ... 100),
     ]
@@ -135,14 +166,10 @@ struct TemperatureSourceTests {
         let sensors = ScriptedSensors(TemperatureFixtures.all)
         let source = TemperatureSource(find: sensors.find)
         _ = await source.capabilities()
-        sensors.change { sensor in
-            if sensor.name == "PMU tdie3" {
-                sensor.celsius = nil
-            }
-        }
+        sensors.set("PMU tdie3", to: nil)
         let readings = try await source.sample(context: Self.context)
         #expect(readings == [
-            Self.die: .unknown(.notReported), Self.average: .unknown(.notReported),
+            Self.hottest: .unknown(.notReported), Self.average: .unknown(.notReported),
             Self.battery: .known(26), Self.ssd: .known(31),
         ])
         #expect(Self.every.contradictions(in: readings).isEmpty)
@@ -153,6 +180,7 @@ struct TemperatureSourceTests {
     @Test func `the parts are covered, every two seconds while watched and not read otherwise`() async throws {
         let sensors = ScriptedSensors(TemperatureFixtures.all)
         let source = TemperatureSource(find: sensors.find)
+        #expect(source.isUsedOnlyWhileWatched)
         let capabilities = await source.capabilities()
         #expect(capabilities == Self.every)
         #expect(capabilities.rule.whileWatched == .seconds(2))
@@ -165,8 +193,8 @@ struct TemperatureSourceTests {
     }
 
     @Test(arguments: [
-        nil, [], TemperatureFixtures.others, TemperatureFixtures.die.map { MadeUpSensor($0.name, -9000) },
-        TemperatureFixtures.all.map { MadeUpSensor($0.name, nil) },
+        nil, [], TemperatureFixtures.others, TemperatureFixtures.numbered.map { MadeUpSensor($0.name, -9000) },
+        TemperatureFixtures.all.map { MadeUpSensor($0.name, nil, kind: $0.kind) },
     ])
     func `with no list, no known name or no temperature, the interface is missing and a read fails`(
         listed: [MadeUpSensor]?
@@ -203,79 +231,14 @@ struct TemperatureSourceTests {
         #expect(sensors.asked.values.count == 7)
     }
 
-    // MARK: - Sensors that come and go
-
-    @Test func `a part that goes silent is asked about at once, then about once a minute, and stays covered`(
-    ) async throws {
-        let sensors = ScriptedSensors(TemperatureFixtures.all)
-        let source = TemperatureSource(find: sensors.find)
-        let line = SourceRequestLine()
-        await source.connect(SourceRequests(of: TemperatureMetric.source, on: line))
-        _ = await source.capabilities()
-        #expect(try await source.sample(context: Self.context) == Self.readings)
-        #expect(line.take().isEmpty)
-
-        // The battery's sensors stay listed under their names and give nothing.
-        sensors.change { $0.celsius = $0.name == "gas gauge battery" ? nil : $0.celsius }
-        var asks: [Int] = []
-        for read in 1 ... 61 {
-            #expect(try await source.sample(context: Self.context)[Self.battery] == .unknown(.notReported))
-            if line.take().capabilitiesChanged == [TemperatureMetric.source] {
-                asks.append(read)
-                #expect(await source.capabilities() == Self.every)
-            }
-        }
-        #expect(asks == [1, 31, 61])
-
-        sensors.change { $0.celsius = $0.name == "gas gauge battery" ? 27 : $0.celsius }
-        #expect(try await source.sample(context: Self.context)[Self.battery] == .known(27))
-        #expect(line.take().isEmpty)
-    }
-
-    @Test func `sensors listed anew are found by the next request, in the same run`() async throws {
-        let sensors = ScriptedSensors(TemperatureFixtures.all)
-        let source = TemperatureSource(find: sensors.find)
-        let line = SourceRequestLine()
-        await source.connect(SourceRequests(of: TemperatureMetric.source, on: line))
-        _ = await source.capabilities()
-
-        // Their driver goes, and a request at that moment finds nothing: the last answer stands.
-        sensors.replace(with: [])
-        await #expect(throws: SampleFailure.readFailed) { try await source.sample(context: Self.context) }
-        #expect(line.take().capabilitiesChanged == [TemperatureMetric.source])
-        #expect(await source.capabilities() == Self.every)
-        await #expect(throws: SampleFailure.readFailed) { try await source.sample(context: Self.context) }
-
-        sensors.replace(with: TemperatureFixtures.all)
-        #expect(await source.capabilities() == Self.every)
-        #expect(try await source.sample(context: Self.context) == Self.readings)
-    }
-
-    @Test func `a new run decides afresh`() async {
-        let sensors = ScriptedSensors(TemperatureFixtures.all)
-        let source = TemperatureSource(find: sensors.find)
-        await source.connect(SourceRequests(of: TemperatureMetric.source, on: SourceRequestLine()))
-        #expect(await source.capabilities() == Self.every)
-        sensors.replace(with: TemperatureFixtures.ssd)
-        #expect(await source.capabilities() == Self.every)
-
-        await source.connect(SourceRequests(of: TemperatureMetric.source, on: SourceRequestLine()))
-        #expect(await source.capabilities().coverage == [TemperatureMetric.ssd: .exact])
-        sensors.replace(with: [])
-        await source.connect(SourceRequests(of: TemperatureMetric.source, on: SourceRequestLine()))
-        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
-    }
-
     // MARK: - Requests that cannot look
 
     @Test func `a cancelled request concludes nothing, and the next read asks again`() async {
         let sensors = ScriptedSensors(TemperatureFixtures.all)
-        let source = TemperatureSource(find: sensors.find)
-        let line = SourceRequestLine()
-        await source.connect(SourceRequests(of: TemperatureMetric.source, on: line))
+        let (source, line) = await Self.connected(sensors)
         let first = await inCancelledTask { await source.capabilities() }
         #expect(first == SourceCapabilities(coverage: [:], rule: TemperatureSource.rule))
-        #expect(sensors.asked.matching.isEmpty)
+        #expect(sensors.asked.isNothing)
         await #expect(throws: SampleFailure.readFailed) { try await source.sample(context: Self.context) }
         #expect(line.take().capabilitiesChanged == [TemperatureMetric.source])
 

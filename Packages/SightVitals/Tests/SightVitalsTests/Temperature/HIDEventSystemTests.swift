@@ -7,7 +7,8 @@ import Synchronization
 import Testing
 
 /// The test that notes everything the temperature source asks for stands in for `HIDEventSystem`. So it cannot see what
-/// that file asks for by itself, or a source that goes around it. The tests here read the code for both.
+/// that file asks for by itself, or a source that goes around it. The tests here read the code for both, and
+/// `PinnedCodeTests` compares the file whole.
 ///
 /// No ordinary test opens the HID event system: whether macOS asks the person anything when a process does so without a
 /// terminal's permissions is not known (docs/engineering/vitals/temperature.md §7). The measurement test does, when
@@ -15,34 +16,36 @@ import Testing
 struct HIDEventSystemTests {
     static let file = DeviceRegistryTests.sources.appending(path: "Temperature/HIDEventSystem.swift")
 
-    static let functions = [
-        "IOHIDEventSystemClientCreate", "IOHIDEventSystemClientSetMatching", "IOHIDEventSystemClientCopyServices",
-        "IOHIDServiceClientCopyProperty", "IOHIDServiceClientCopyEvent", "IOHIDEventGetFloatValue",
+    /// The functions no header declares.
+    static let lookedUp = [
+        "IOHIDEventSystemClientCreate", "IOHIDEventSystemClientSetMatching", "IOHIDServiceClientCopyEvent",
+        "IOHIDEventGetFloatValue",
     ]
 
     /// Looks the names up in this Mac's IOKit, which calls none of them.
-    @Test func `six functions are looked up, and one that is missing leaves none`() throws {
+    @Test func `four functions are looked up, and one that is missing leaves none`() throws {
         let library = try #require(dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW))
         let asked = Mutex<[String]>([])
         let all = HIDFunctions { name in
             asked.withLock { $0.append(name) }
             return dlsym(library, name)
         }
-        // A macOS release may take one away. Until then all six are there.
+        // A macOS release may take one away. Until then all four are there.
         #expect(all != nil)
-        #expect(asked.withLock { $0 } == Self.functions)
-        for missing in Self.functions {
+        #expect(asked.withLock { $0 } == Self.lookedUp)
+        for missing in Self.lookedUp {
             let functions = HIDFunctions { $0 == missing ? nil : dlsym(library, $0) }
             #expect(functions == nil)
         }
     }
 
-    @Test func `the file that makes the calls names six functions, and no page, property or event`() throws {
+    @Test func `the file that makes the calls uses seven functions, and names no page, property or event`() throws {
         let code = try DeviceRegistryTests.code(of: Self.file)
         // Every text in it is the library or a function.
         #expect(code.matches(of: /"([^"]*)"/).map { String($0.output.1) }
-            == ["/System/Library/Frameworks/IOKit.framework/IOKit"] + Self.functions)
-        // The only number in it is the zero that stands for no options, and it names no constant of the system's.
+            == ["/System/Library/Frameworks/IOKit.framework/IOKit"] + Self.lookedUp)
+        // The only number in it is the zero that stands for no options and for no, and it names no constant of the
+        // system's but one.
         #expect(Set(DeviceRegistryTests.names(/\b(\d\w*)/, in: code)) == ["0"])
         #expect(Set(DeviceRegistryTests.names(/\b(k[A-Z]\w+)/, in: code)) == ["kCFAllocatorDefault"])
         // One library is opened, and nothing asks the system to be told of events.
@@ -52,10 +55,13 @@ struct HIDEventSystemTests {
         #expect(DeviceRegistryTests.names(/\bfunctions\??\.(\w+(?:\([^)]*\))?)/, in: code) == [
             "create(kCFAllocatorDefault)",
             "setMatching(client, matching as CFDictionary)",
-            "copyServices(client)",
-            "copyProperty(service, property as CFString)",
             "copyEvent(service, eventType, nil, 0)",
             "floatValue(event, field)",
+        ])
+        #expect(DeviceRegistryTests.names(/\b(IOHID\w+\([^)]*\))/, in: code) == [
+            "IOHIDEventSystemClientCopyServices(client)",
+            "IOHIDServiceClientConformsTo(service, usagePage, usage)",
+            "IOHIDServiceClientCopyProperty(service, property as CFString)",
         ])
     }
 

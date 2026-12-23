@@ -21,28 +21,81 @@ struct TemperatureSamplerTests {
         }
     }
 
-    @Test func `while watched it is read every two seconds, and an hour with nobody looking reads nothing`() async {
+    /// Returns once no request to the source is under way. A look waits its turn on the source's own queue, and one
+    /// that is cancelled there asks for nothing. So a test that expects no look waits for this first: otherwise
+    /// stopping the run could hide one that was on its way.
+    static func settled(_ run: SamplerRun) async {
+        while !Task.isCancelled, await run.sampler.capabilityAsks.isUnderWay(id) {
+            await Task.yield()
+        }
+    }
+
+    @Test func `from launch to quit with nobody looking, nothing at all is asked of the HID event system`() async {
         let sensors = ScriptedSensors(TemperatureFixtures.all)
-        var run = await SamplerRun.start([TemperatureSource(find: sensors.find)])
-        #expect(await run.next(1) == [.capabilitiesChanged(Self.id, Self.every)])
-        // Asked once at the start what it can tell, which reads each named sensor once. Nothing after that.
+        var run = await SamplerRun.start([CountingSource("cpu"), TemperatureSource(find: sensors.find)])
+        #expect(await run.next(2).last == run.sampled("cpu", at: 0, value: 1))
+        await Self.settled(run)
+        #expect(sensors.asked.isNothing)
+        for second in stride(from: 5.0, through: 120, by: 5) {
+            await run.clock.waitForSleepers(until: [second])
+            run.clock.advance(to: second)
+            _ = await run.next(1)
+        }
+        // The Mac slept for an hour, and every source that may be asked is asked again.
+        await run.clock.waitForSleepers(until: [125])
+        run.clock.advance(to: 3720)
+        await run.clock.waitForSleepers(until: [3725])
+        await Self.settled(run)
+        await run.stop()
+        #expect(sensors.asked.isNothing)
+        #expect(await run.sampler.capabilities(of: Self.id) == nil)
+    }
+
+    @Test func `it looks when first watched, reads every two seconds, and lets go ten seconds after`() async {
+        let sensors = ScriptedSensors(TemperatureFixtures.all)
+        let reader = OffPoolReader(label: "test")
+        var run = await SamplerRun.start([TemperatureSource(find: sensors.find, reads: reader)])
         await run.clock.waitForSleepers(until: [3600])
-        #expect(sensors.asked.values.count == 49)
+        await Self.settled(run)
+        run.clock.advance(to: 100.5)
+        #expect(sensors.asked.isNothing)
 
         await run.sampler.setAttention(VitalsAttention(watched: [Self.id]))
-        #expect(await run.next(1) == [Self.sampled(run, at: 0)])
-        for second in [2.0, 4.0] {
+        #expect(await run.next(1) == [.capabilitiesChanged(Self.id, Self.every)])
+        for second in [101.0, 102, 104] {
             await run.clock.waitForSleepers(until: [second])
             run.clock.advance(to: second)
             #expect(await run.next(1) == [Self.sampled(run, at: second)])
         }
-
-        await run.clock.waitForSleepers(until: [6])
-        await run.sampler.setAttention(.background)
-        run.clock.advance(to: 6)
-        await run.clock.waitForSleepers(until: [3606])
+        // One look, then three reads.
+        #expect(sensors.asked.matching.count == 1)
         #expect(sensors.asked.values.count == 49 * 4)
+
+        await run.clock.waitForSleepers(until: [106])
+        await run.sampler.setAttention(.background)
+        run.clock.advance(to: 106)
+        await run.clock.waitForSleepers(until: [114])
+        await reader.drained()
+        #expect(sensors.held == 49)
+        run.clock.advance(to: 114)
+        // The system's client goes with the last service.
+        while !Task.isCancelled, sensors.held > 0 {
+            await Task.yield()
+        }
+        await run.clock.waitForSleepers(until: [3714])
+        await Self.settled(run)
+        #expect(sensors.asked.matching.count == 1)
+        #expect(sensors.asked.values.count == 49 * 4)
+
+        run.clock.advance(to: 200.5)
+        await run.sampler.setAttention(VitalsAttention(watched: [Self.id]))
+        await run.clock.waitForSleepers(until: [201])
+        run.clock.advance(to: 201)
+        #expect(await run.next(1) == [Self.sampled(run, at: 201)])
+        #expect(sensors.asked.matching.count == 2)
         await run.stop()
+        await reader.drained()
+        #expect(sensors.held == 0)
     }
 
     @Test func `sensors that go are a gap, and are found again without a restart`() async {
@@ -81,15 +134,28 @@ struct TemperatureSamplerTests {
         await run.stop()
     }
 
-    @Test func `sensors missing at launch are found at the minute`() async {
+    @Test func `sensors missing when first watched are found at the minute, and not looked for with nobody watching`(
+    ) async {
         let sensors = ScriptedSensors([])
         var run = await SamplerRun.start([TemperatureSource(find: sensors.find)], watched: [Self.id])
         #expect(await run.next(1) == [.capabilitiesChanged(Self.id, .unavailable(.interfaceMissing))])
 
         await run.clock.waitForSleepers(until: [60])
-        sensors.replace(with: TemperatureFixtures.all)
+        run.clock.advance(to: 50)
+        await run.sampler.setAttention(.background)
+        await run.clock.waitForSleepers(until: [60])
         run.clock.advance(to: 60)
-        #expect(await run.next(2) == [.capabilitiesChanged(Self.id, Self.every), Self.sampled(run, at: 60)])
+        await run.clock.waitForSleepers(until: [3660])
+        await Self.settled(run)
+        #expect(sensors.asked.matching.count == TemperatureSource.attempts)
+
+        await run.sampler.setAttention(VitalsAttention(watched: [Self.id]))
+        await Self.answered(3, by: run)
+        #expect(sensors.asked.matching.count == 2 * TemperatureSource.attempts)
+        await run.clock.waitForSleepers(until: [120])
+        sensors.replace(with: TemperatureFixtures.all)
+        run.clock.advance(to: 120)
+        #expect(await run.next(2) == [.capabilitiesChanged(Self.id, Self.every), Self.sampled(run, at: 120)])
         await run.stop()
     }
 

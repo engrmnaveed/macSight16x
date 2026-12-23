@@ -9,11 +9,12 @@ import SightCore
 /// before, during or after a run; the refresh calls ask only while a run is in progress. How it schedules is in
 /// docs/engineering/architecture.md §6.3.
 ///
-/// The type is spread over five files. This one holds its state, the run loop and what a read's result does.
+/// The type is spread over six files. This one holds its state, the run loop and what a read's result does.
 /// `VitalsSampler+Asking.swift` asks the sources what they can tell, `VitalsSampler+Facts.swift` reads and keeps
-/// their facts, `VitalsSampler+Running.swift` keeps runs one at a time and tells the time, and
-/// `VitalsSampler+Reading.swift` is the read side of `VitalsProvider`. Swift has no access level for "this type's
-/// own files", so what those files share is internal rather than private. Nothing outside the five files touches it.
+/// their facts, `VitalsSampler+Resting.swift` leaves alone those used only while watched,
+/// `VitalsSampler+Running.swift` keeps runs one at a time and tells the time, and `VitalsSampler+Reading.swift` is the
+/// read side of `VitalsProvider`. Swift has no access level for "this type's own files", so what those files share is
+/// internal rather than private. Nothing outside the six files touches it.
 public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// How many updates a subscriber can fall behind before it loses the oldest of them.
     public static var updateBufferLimit: Int {
@@ -55,6 +56,10 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
 
     let sources: [MetricSourceID: any MetricSource]
     let order: [MetricSourceID]
+    /// The sources left alone unless they are watched, in order, and for each that is no longer watched, the whole
+    /// second at which it is told to let go of what it holds.
+    let usedOnlyWhileWatched: [MetricSourceID]
+    var letGoAt: [MetricSourceID: Int64] = [:]
 
     /// Each request for capabilities is numbered, so an older answer never replaces a newer one.
     var askCount = 0
@@ -114,13 +119,14 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         }
         self.sources = byID
         self.order = order
+        usedOnlyWhileWatched = order.filter { byID[$0]?.isUsedOnlyWhileWatched == true }
         self.clock = clock
     }
 
     // MARK: - Running
 
     /// Asks every source for its capabilities, and reads each on schedule from the moment it has answered, until the
-    /// task is cancelled.
+    /// task is cancelled. A source that is used only while watched is first asked when it is first watched.
     ///
     /// A run does not wait for every source's answer before it reads the first: a source that never answers holds
     /// only itself. One run at a time: a run started while another is still running waits for it to end, so stopping
@@ -141,6 +147,7 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
             while !Task.isCancelled {
                 let now = start.duration(to: clock.now)
                 takeRequestsIfDue(at: now)
+                startLettingGo(at: now, in: &group)
                 startAsks(at: now, in: &group)
                 startFactReads(at: now, in: &group)
                 for step in schedule.steps(at: now) {
@@ -169,21 +176,24 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
             // requests in progress are let to return.
             stopAsking()
         }
+        await letGoOfAll()
     }
 
-    /// Says which sources someone is looking at. A watched source is read more often from now on.
+    /// Says which sources someone is looking at. A watched source is read more often from now on, and one that is used
+    /// only while watched is used from now on, or let go of soon.
     public func setAttention(_ attention: VitalsAttention) {
         self.attention = attention
         guard let now = elapsed() else { return }
         for source in schedule.setWatched(attention.watched, at: now) {
             history.closeGap(of: source)
         }
+        followAttention(at: now)
         wakeIfSooner()
     }
 
     /// The next time anything is due, in whole seconds since the run started: a read, a request waiting for its
     /// second, a slow request to a source that is unavailable or failing, a facts read waiting for its second or
-    /// owed at the minute, or notes to take. `nil` when nothing is.
+    /// owed at the minute, notes to take, or a source to tell to let go. `nil` when nothing is.
     func nextWake() -> Int64? {
         [
             schedule.nextWake(),
@@ -192,6 +202,7 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
             factAsks.nextStart(),
             factAsks.nextRecheck(),
             requestCheck,
+            letGoAt.values.min(),
         ]
         .compactMap(\.self).min()
     }

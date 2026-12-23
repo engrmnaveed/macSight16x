@@ -4,7 +4,8 @@ import SightCore
 
 /// Turns what the sensors gave into coverage and readings. Pure: no system call, no clock.
 enum TemperatureReadings {
-    /// What one read gave: for each part, every sensor the source counts on, with `nil` for one that gave nothing.
+    /// What one read gave: for each part, every sensor the source counts on, with `nil` for one that gave nothing or is
+    /// missing.
     typealias Values = [TemperaturePart: [Double?]]
 
     /// The coverage of each metric on a Mac with sensors for these parts.
@@ -39,7 +40,7 @@ enum TemperatureReadings {
         of part: TemperaturePart
     ) -> [(name: MetricName, figure: ([Double]) -> Double)] {
         switch part {
-        case .die: [(TemperatureMetric.die, hottest), (TemperatureMetric.dieAverage, average)]
+        case .unplaced: [(TemperatureMetric.sensorsHottest, hottest), (TemperatureMetric.sensorsAverage, average)]
         case .battery: [(TemperatureMetric.battery, hottest)]
         case .ssd: [(TemperatureMetric.ssd, hottest)]
         }

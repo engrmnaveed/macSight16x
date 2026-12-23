@@ -7,7 +7,7 @@ import Synchronization
 import Testing
 
 /// Measures what one read of the temperature source costs, and keeps the processor busy for a while to see that the
-/// die's temperature follows. It opens the HID event system of this Mac, which no ordinary test does, so it runs only
+/// numbered sensors warm. It opens the HID event system of this Mac, which no ordinary test does, so it runs only
 /// when asked for:
 ///
 ///     SIGHT_MEASURE=temperature swift test -c release -Xswiftc -enable-testing \
@@ -55,8 +55,11 @@ struct TemperatureMeasurementTests {
     }
 
     /// Nothing macOS ships shows these temperatures, so there is nothing to compare them with. Their behavior is the
-    /// proof (docs/engineering/spikes/S2-sensors.md §4.6): the die warms while the processor works.
-    @Test func `the die warms while this test keeps the processor busy`() async throws {
+    /// proof (docs/engineering/spikes/S2-sensors.md §4.6): the numbered sensors warm while the processor works.
+    ///
+    /// It says something only on a Mac that is otherwise quiet. On one that is busy already, the load adds nothing, the
+    /// temperatures drift by a degree or so either way, and the test can fail with the source right.
+    @Test func `the numbered sensors warm while this test keeps the processor busy`() async throws {
         let source = TemperatureSource()
         let capabilities = await source.capabilities()
         try #require(capabilities.isAvailable, "This Mac has no temperature sensor with a name the project knows.")
@@ -77,13 +80,13 @@ struct TemperatureMeasurementTests {
             let rested = try #require(after[id])
             print(String(format: "| %@ | %+.1f degrees | %+.1f degrees |", id.name.text, busy - idle, rested - idle))
         }
-        let die = MetricID(TemperatureMetric.die)
-        let average = MetricID(TemperatureMetric.dieAverage)
-        #expect(try #require(during[die]) > #require(before[die]))
+        let hottest = MetricID(TemperatureMetric.sensorsHottest)
+        let average = MetricID(TemperatureMetric.sensorsAverage)
+        #expect(try #require(during[hottest]) > #require(before[hottest]))
         #expect(try #require(during[average]) > #require(before[average]))
         for figures in [before, during, after] {
             // The hottest is never below the average, and all of them are the same sensors.
-            #expect(try #require(figures[die]) >= #require(figures[average]))
+            #expect(try #require(figures[hottest]) >= #require(figures[average]))
         }
     }
 
