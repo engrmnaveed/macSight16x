@@ -22,11 +22,12 @@ struct LivedDay {
 
 extension FlowStoreFixture {
     /// Lives through some runs. Each of their days has one short connection of its own, unless none is to be stored,
-    /// and its work twenty hours after that.
+    /// and its work twenty hours after that. Each run ends when the next begins, as far as it was read.
     @discardableResult
     func live(_ runs: [LivedRun], storing: Bool = true) async throws -> [LivedDay] {
         var left: [LivedDay] = []
         for lived in runs {
+            try await endRuns()
             let run = try FlowRun(
                 capabilities: .contentFilter(watchOnly: true),
                 started: Made.time(Double(lived.days.lowerBound + lived.ahead) * Self.day),
@@ -52,7 +53,17 @@ extension FlowStoreFixture {
         return left
     }
 
-    private func store(connectionAt second: Double, of run: FlowRunID) async throws {
+    /// Ends the run that was going on, as the pipeline does at the next start.
+    func endRuns() async throws {
+        let open = try await store.unfinishedRuns().filter { ![looks, exact].contains($0.id) }
+        try await store.write(FlowBatch(runs: open.map { record in
+            let end = record.progress.readThrough
+            return try FlowRunProgress(run: record.id, of: record.run, readThrough: end, latestLook: nil, ended: end)
+        }))
+    }
+
+    /// Stores a connection that came and went at a time, in seconds after the hour.
+    func store(connectionAt second: Double, of run: FlowRunID) async throws {
         var flow = try MadeFlow.exact().ended(at: second)
         flow.firstSeen = second
         flow.lastSeen = second
@@ -61,7 +72,7 @@ extension FlowStoreFixture {
     }
 
     /// The days whose connection was stored under the right clock and still is.
-    private func daysStored() async throws -> [Int] {
+    func daysStored() async throws -> [Int] {
         try await flows.pool.read { connection in
             let since = try Int.fetchAll(connection, sql: """
             SELECT CAST(first_seen - \(FlowRows.start) AS INTEGER) FROM flow

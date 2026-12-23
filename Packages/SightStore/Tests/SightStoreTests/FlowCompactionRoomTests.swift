@@ -140,8 +140,11 @@ struct FlowCompactionRoomTests {
         // What is cleared meanwhile does not wait for that.
         try await Self.clear(in: fixture)
         #expect(await eventually { clock.waiting == [Self.interval] })
+        clock.advance(by: .seconds(300))
+        try await fixture.runDay(at: 41 * FlowStoreFixture.day)
+        #expect(clock.waiting == [.seconds(300)], "nor does a write begin this one again")
         disk.free(nil)
-        clock.advance(by: Self.interval)
+        clock.advance(by: .seconds(300))
         #expect(await eventually { await fixture.store.compaction == .notOwed })
         #expect(rebuilds.runs == 1)
         #expect(clock.waiting.isEmpty)
