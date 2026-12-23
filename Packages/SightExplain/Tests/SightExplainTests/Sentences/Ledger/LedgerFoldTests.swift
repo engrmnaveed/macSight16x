@@ -10,8 +10,8 @@ import Testing
 struct LedgerFoldTests {
     static let context = LedgerWords.context
 
-    static func fold(_ records: [Record], limits: DestinationLedger.Limits = .standard) throws -> LedgerFold {
-        try LedgerFold(Ledgers.day(of: records, limits: limits), context: context)
+    static func fold(_ records: [Record], isOpen: Bool = false) throws -> LedgerFold {
+        try LedgerFold(Ledgers.day(of: records), isOpen: isOpen, context: context)
     }
 
     /// The titles of some places' rows.
