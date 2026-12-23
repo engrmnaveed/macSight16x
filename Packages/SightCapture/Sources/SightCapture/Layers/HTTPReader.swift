@@ -160,7 +160,7 @@ private extension FieldReader {
     /// off at any place. When nothing here says that the last of them is the last, more of it may follow.
     private func hiddenRest(ofValueFrom line: HTTPSyntax.Line, named name: ArraySlice<UInt8>) -> HiddenRest? {
         let text = HTTPSyntax.trimmed(ahead(until: line.textEnd))
-        if SecretNames.isSecret(name) {
+        if SecretNames.isSecret(name) || startsWithScheme(line) {
             return HiddenRest(start: offset, name: .http(.headerValue))
         }
         // A structured field says no and yes with a question mark (RFC 8941 §3.3.6).
@@ -170,6 +170,18 @@ private extension FieldReader {
         // `Host`, and the likes of `X-Forwarded-Host`, have an address without its `//`.
         let isHost = HTTPSyntax.isName(name.suffix(4), "host")
         return secret(inLinesFrom: line, startsWithUserName: isHost).map(HiddenRest.init(http:))
+    }
+
+    /// Whether the value that starts here starts with a scheme that a credential follows. Lines with nothing in them
+    /// may come first.
+    private func startsWithScheme(_ line: HTTPSyntax.Line) -> Bool {
+        var line = line
+        var text = HTTPSyntax.trimmed(ahead(until: line.textEnd))
+        while text.isEmpty, goesOn(after: line), let next = HTTPSyntax.Line(ahead[line.end...]) {
+            text = HTTPSyntax.trimmed(ahead[line.end ..< next.textEnd].drop(while: HTTPSyntax.isWhiteSpace))
+            line = next
+        }
+        return SecretNames.startsWithScheme(text, goesOn: goesOn(after: line))
     }
 
     private func secret(inLinesFrom line: HTTPSyntax.Line, startsWithUserName: Bool) -> SecretSearch.Secret? {
