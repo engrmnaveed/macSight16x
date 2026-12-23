@@ -30,6 +30,8 @@ struct CoveredTimeTests {
         case looks(Double, Double?)
         /// When another app's connection that was told of at looks was seen, with no stretch given.
         case sighted(Double, Double)
+        /// The same of one that was worked out from other facts.
+        case workedOut(Double, Double)
     }
 
     static func began(_ start: Double, foundGone: Double? = nil) -> LedgerScope.Life {
@@ -135,9 +137,14 @@ struct CoveredTimeTests {
             life: began(30, foundGone: 45), unseen: [.sighted(10, 60)], mayHaveMissed: true
         ),
         Case(
+            what: "one first seen at the look that found a session gone",
+            life: began(30, foundGone: 45), unseen: [.sighted(45, 60)], mayHaveMissed: true
+        ),
+        Case(
             what: "one seen after a session was found gone",
             life: began(30, foundGone: 45), unseen: [.sighted(50, 60)], mayHaveMissed: false
         ),
+        Case(what: "a connection only worked out", unseen: [.workedOut(50, 60)], mayHaveMissed: true),
     ]
 
     static let cases = days + sessions + alreadyRunning + looks + sightings
@@ -202,6 +209,22 @@ struct CoveredTimeTests {
         }
     }
 
+    /// Sight first saw the session already running at 30, and what it did before is not known, unless the activity was
+    /// erased at that moment and there is no before. So a session's ledger is given the day's start, never its own.
+    @Test func `a session's ledger begins with the day, never with the session`() throws {
+        let agent = try Actors.agent(ActorID(), session: SessionID())
+        let scope = LedgerScope(agent, life: Self.seen(since: 30))
+        let inputs = try Case(what: "", mayHaveMissed: true).inputs(of: agent)
+        for (erased, connections) in [(nil as Double?, LedgerCounted(1, isExact: false)), (30, .exact(1))] {
+            let start = CoveredTime.dayStart(midnight: Clock.start, erased: erased.map(Clock.at))
+            var ledger = DestinationLedger(start: start, scope: scope)
+            ledger.apply(inputs)
+            #expect(try Ledgers.only(ledger.day).connections == connections)
+            let totals = ActorsToday(inputs, dayStart: start).totals(of: agent, during: Self.seen(since: 30))
+            #expect((totals?.sent.exact == 100) == connections.isExact)
+        }
+    }
+
     /// Erasing is the person's own act: the day then speaks of the time since, and says nothing of what was before it,
     /// not even that something may have been missed.
     @Test func `a day after an erase says nothing of the time before it`() throws {
@@ -245,6 +268,11 @@ private extension CoveredTimeTests.Case {
                 try Record(Actors.app("app-b"), Places.service("svc-b")).with {
                     ($0.firstSeen, $0.end) = (from, to)
                     ($0.coverage, $0.interval) = (Record.coverage(existence: .sampled), .seconds(5))
+                }.input
+            case let .workedOut(from, to):
+                try Record(Actors.app("app-b"), Places.service("svc-b")).with {
+                    ($0.firstSeen, $0.end) = (from, to)
+                    $0.coverage = Record.coverage(existence: .inferred)
                 }.input
             }
         }

@@ -34,6 +34,7 @@ public struct CoveredTime: Sendable, Equatable {
         from = max(dayStart, life?.start.firstSeen ?? dayStart)
         to = life?.foundGone
         startWasSeen = switch life?.start {
+        // As the day began, too: one that was running at an erase is given as seen since then.
         case let .seenSince(date): date <= dayStart
         case .began, nil: true
         }
