@@ -18,7 +18,7 @@ struct AgentsAndBrowsersOwnListTests {
 
     /// A pair whose bundled registry is this one, with nothing listed elsewhere unless it is said.
     static func pair(_ entries: MadeRegistry.Entry..., elsewhere: [BrowserSignature] = []) throws -> AgentsAndBrowsers {
-        try AgentsAndBrowsers(bundledAgents: MadeRegistry(entries).bundled(), bundledBrowsers: elsewhere)
+        try AgentsAndBrowsers(bundledAgents: MadeRegistry(entries), bundledBrowsers: elsewhere)
     }
 
     static func next(_ sequence: Int, _ entries: MadeRegistry.Entry...) throws -> DataFileChoice<AgentRegistry> {

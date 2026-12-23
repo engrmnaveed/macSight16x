@@ -191,6 +191,8 @@ Each refusal is one value of a fixed list (`RegistryRefusal`) that carries nothi
 - `sharedProgramName`: a path rule of such an entry has the file name of a listed browser's program, byte for byte. The list does not say where a browser's program is, so an agent whose program only has the same name is refused as well: it needs another rule. A listed browser whose program's name was not read is compared by its signature alone.
 - `tooManyBrowsers`, `browserTextTooLong`: the list from elsewhere holds more signatures than a registry could hold rules (2,048), or a text longer than a registry's strings may be (256 bytes). What a registry lists itself is bounded by its reader.
 
+A fifth reason, `notRefreshed`, is not about what the two name: a refreshed registry is in use, and what is offered is not one (architecture §11.1).
+
 **What it cannot see:** a path rule does not say who signed the program at the path. So a listed browser's program under another file name can still be found as an agent by its path, and this check lets such a pair through. What is stored of that agent's connections is for the rule on far ends to decide (`BrowserRule`, store.md §15.9), as for every connection.
 
 An entry that starts no session may share anything with the list, since the registry is one place where a browser is listed. What happens to a new file that is refused here is in architecture §11.1. The apps macOS lists as able to open web links are no part of this check: they are read on each Mac, come from no file, and any app can be among them by its own doing. No bundled file lists a browser yet, since none has been read with the probe. `BundledListsTests` reads the bundled files at each run, so it compares them from the first entry on.

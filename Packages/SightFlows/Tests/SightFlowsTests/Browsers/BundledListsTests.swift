@@ -2,8 +2,8 @@
 
 import Foundation
 import SightActorsCore
-@testable import SightActorsSessions
-@testable import SightFlows
+import SightActorsSessions
+import SightFlows
 import Testing
 
 /// The agents and the browsers that the files bundled with the app name.
@@ -32,17 +32,16 @@ struct BundledListsTests {
         throws
     {
         let bytes = try Array(Data(contentsOf: Self.root.appending(path: CompiledDigests.agents.file)))
-        let choice = DataFileChooser.choose(
-            AgentRegistry.self,
+        let pair = AgentsAndBrowsers(
             bundledBytes: bytes,
             compiledDigest: CompiledDigests.agents,
-            refreshed: nil,
-            accepted: AcceptedDataFiles()
+            accepted: AcceptedDataFiles(),
+            bundledBrowsers: []
         )
-        let registry = try #require(choice.inUse?.file)
+        let registry = try #require(pair.agents.inUse?.file)
         #expect(registry.entries.contains { $0.isSessionRoot })
 
-        #expect(AgentsAndBrowsers(bundledAgents: choice, bundledBrowsers: []).refusal == nil)
+        #expect(pair.refusal == nil)
     }
 
     @Test func `a data file that is new in the folder has to be read here before this passes`() throws {
@@ -62,7 +61,7 @@ struct BundledListsTests {
             .path(folder: "/Applications/Example Web.app/Contents/MacOS", name: "example-web")
         )
         func refusal(of agent: MadeRegistry.Entry) throws -> AgentsAndBrowsersRefusal? {
-            try AgentsAndBrowsers(bundledAgents: MadeRegistry([agent, web]).bundled(), bundledBrowsers: []).refusal
+            try AgentsAndBrowsers(bundledAgents: MadeRegistry([agent, web]), bundledBrowsers: []).refusal
         }
 
         #expect(try refusal(of: .agent(.path(folder: "/opt/example/bin", name: "example-agent"))) == nil)

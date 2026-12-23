@@ -41,8 +41,23 @@ public struct AgentsAndBrowsers: Sendable {
     /// Starts from what is bundled with the app, whatever it holds: the registry, and the browsers listed anywhere but
     /// in it. A test keeps the bundled files from naming one program; if they do all the same, both are used, since to
     /// know no agent or no browser would be worse.
-    public init(bundledAgents: DataFileChoice<AgentRegistry>, bundledBrowsers: [BrowserSignature]) {
-        self.init(agents: bundledAgents, elsewhere: bundledBrowsers)
+    ///
+    /// The registry's bytes, the build's entry for them and the newest files used go to the chooser from here, with no
+    /// refreshed copy. A refreshed one comes in only by `use`, so none is ever in use that was not asked about.
+    public init(
+        bundledBytes: [UInt8],
+        compiledDigest: CompiledDigest,
+        accepted: AcceptedDataFiles,
+        bundledBrowsers: [BrowserSignature]
+    ) {
+        agents = DataFileChooser.choose(
+            AgentRegistry.self,
+            bundledBytes: bundledBytes,
+            compiledDigest: compiledDigest,
+            refreshed: nil,
+            accepted: accepted
+        )
+        elsewhere = bundledBrowsers
     }
 
     private init(agents: DataFileChoice<AgentRegistry>, elsewhere: [BrowserSignature]) {
@@ -75,10 +90,16 @@ public struct AgentsAndBrowsers: Sendable {
     ///
     /// The choice that stays is the whole earlier one, a refreshed copy included, with its record of files used, so a
     /// file refused here is never recorded as used.
+    ///
+    /// Once a refreshed registry is in use, only another refreshed one takes its place. The chooser answers a file it
+    /// refuses with the bundled copy, and with that the browsers only the refreshed one lists would be gone.
     public mutating func use(
         agents: DataFileChoice<AgentRegistry>? = nil,
         browsers: [BrowserSignature]? = nil
     ) throws(AgentsAndBrowsersRefusal) {
+        if let agents, self.agents.outcome.copyInUse == .refreshed, agents.outcome.copyInUse != .refreshed {
+            throw .notRefreshed
+        }
         let offered = AgentsAndBrowsers(agents: agents ?? self.agents, elsewhere: browsers ?? elsewhere)
         if let refusal = offered.refusal {
             throw refusal

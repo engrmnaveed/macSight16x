@@ -65,7 +65,7 @@ struct AgentsAndBrowsersTests {
     @Test(arguments: signatures + names)
     func `an agent's rule and a listed browser name one program only byte for byte`(_ test: Case) throws {
         let registry = MadeRegistry([.agent(test.rule)])
-        let pair = try AgentsAndBrowsers(bundledAgents: registry.bundled(), bundledBrowsers: [test.browser])
+        let pair = try AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: [test.browser])
 
         #expect(pair.refusal == test.refusal)
     }
@@ -79,7 +79,7 @@ struct AgentsAndBrowsersTests {
     ])
     func `an entry that starts no session may be a listed browser`(_ entry: MadeRegistry.Entry) throws {
         let browsers = [listed("EXAMPLETM1", "com.example.Kite", "example-kite")]
-        let pair = try AgentsAndBrowsers(bundledAgents: MadeRegistry([entry]).bundled(), bundledBrowsers: browsers)
+        let pair = try AgentsAndBrowsers(bundledAgents: MadeRegistry([entry]), bundledBrowsers: browsers)
 
         #expect(pair.refusal == nil)
     }
@@ -93,7 +93,7 @@ struct AgentsAndBrowsersTests {
         ]
         for list in entries {
             for order in [browsers, browsers.reversed()] {
-                let pair = try AgentsAndBrowsers(bundledAgents: MadeRegistry(list).bundled(), bundledBrowsers: order)
+                let pair = try AgentsAndBrowsers(bundledAgents: MadeRegistry(list), bundledBrowsers: order)
                 #expect(pair.refusal == .sharedSignature)
             }
         }
@@ -101,33 +101,33 @@ struct AgentsAndBrowsersTests {
 
     @Test func `with no registry in use, or no browser listed, nothing is shared`() throws {
         let browser = listed("EXAMPLETM1", "com.example.Kite", "example-kite")
-        #expect(AgentsAndBrowsers(bundledAgents: MadeRegistry.none(), bundledBrowsers: [browser]).refusal == nil)
+        #expect(AgentsAndBrowsers(withNoRegistryBeside: [browser]).refusal == nil)
 
-        let registry = try MadeRegistry([.agent(Self.agent, Self.agentPath)]).bundled()
-        #expect(AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: []).refusal == nil)
+        let registry = MadeRegistry([.agent(Self.agent, Self.agentPath)])
+        #expect(try AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: []).refusal == nil)
     }
 
     // The limits.
 
     @Test func `a list may hold as many signatures as a registry could hold rules, and no more`() throws {
         #expect(AgentsAndBrowsers.browserLimit == RegistryLimits.entries * RegistryLimits.rules)
-        let registry = try MadeRegistry([.agent(Self.agent)]).bundled()
+        let registry = MadeRegistry([.agent(Self.agent)])
         let many = (1 ... AgentsAndBrowsers.browserLimit).map { listed("EXAMPLETM2", "com.example.web-\($0)") }
 
-        #expect(AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: many).refusal == nil)
+        #expect(try AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: many).refusal == nil)
         let more = many + [listed("EXAMPLETM2", "com.example.web")]
-        #expect(AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: more).refusal == .tooManyBrowsers)
+        #expect(try AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: more).refusal == .tooManyBrowsers)
         // One signature written many times is as long a list.
         let same = many + [many[0]]
-        #expect(AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: same).refusal == .tooManyBrowsers)
+        #expect(try AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: same).refusal == .tooManyBrowsers)
     }
 
     @Test func `a text on the list may be as long as a registry's, counted in bytes, and no longer`() throws {
         #expect(AgentsAndBrowsers.textLimit == RegistryLimits.stringBytes)
-        let registry = try MadeRegistry([.agent(Self.agent)]).bundled()
+        let registry = MadeRegistry([.agent(Self.agent)])
         let long = String(repeating: "a", count: AgentsAndBrowsers.textLimit)
         let fits = [listed(long, long, long)]
-        #expect(AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: fits).refusal == nil)
+        #expect(try AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: fits).refusal == nil)
 
         // As many characters, and one byte more.
         let longer = String(repeating: "a", count: AgentsAndBrowsers.textLimit - 1) + "\u{E9}"
@@ -135,14 +135,15 @@ struct AgentsAndBrowsersTests {
             listed(longer, "a", "a"), listed("a", longer, "a"), listed("a", "a", longer), listed(nil, longer),
         ]
         for browser in tooLong {
-            let list = fits + [browser]
-            #expect(AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: list).refusal == .browserTextTooLong)
+            let pair = try AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: fits + [browser])
+            #expect(pair.refusal == .browserTextTooLong)
         }
     }
 
     @Test func `a pair prints none of what it holds`() throws {
-        let registry = try MadeRegistry([.agent(Self.agent, Self.agentPath)]).bundled()
-        let pair = AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: [listed("EXAMPLETM2", "example-web")])
+        let registry = MadeRegistry([.agent(Self.agent, Self.agentPath)])
+        let web = listed("EXAMPLETM2", "example-web")
+        let pair = try AgentsAndBrowsers(bundledAgents: registry, bundledBrowsers: [web])
         for form in RedactionTests.printed(pair) {
             #expect(form.contains(AgentsAndBrowsers.placeholder))
             #expect(!form.localizedCaseInsensitiveContains("example"))

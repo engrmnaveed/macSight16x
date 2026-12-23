@@ -85,18 +85,37 @@ struct MadeRegistry {
         over bundled: MadeRegistry,
         _ accepted: AcceptedDataFiles = AcceptedDataFiles()
     ) throws -> DataFileChoice<AgentRegistry> {
+        let choice = try offered(over: bundled, accepted, asSigned: bytes)
+        #expect(choice.outcome == .refreshed)
+        return choice
+    }
+
+    /// The choice when this file comes refreshed and spoiled on the way: the bundled copy.
+    func spoiled(
+        over bundled: MadeRegistry,
+        _ accepted: AcceptedDataFiles
+    ) throws -> DataFileChoice<AgentRegistry> {
+        let choice = try offered(over: bundled, accepted, asSigned: bytes + [0x20])
+        #expect(choice.outcome == .refreshedNotVerified)
+        #expect(choice.inUse?.file.sequence == bundled.sequence)
+        return choice
+    }
+
+    /// The choice of this file as a refreshed copy, with a signature over these bytes.
+    private func offered(
+        over bundled: MadeRegistry,
+        _ accepted: AcceptedDataFiles,
+        asSigned signed: [UInt8]
+    ) throws -> DataFileChoice<AgentRegistry> {
         let key = Curve25519.Signing.PrivateKey()
-        let bytes = try bytes
-        let signature = try key.signature(for: DataFileSignature.message(for: bytes, as: .agents))
-        let choice = try DataFileChooser.choose(
+        let signature = try key.signature(for: DataFileSignature.message(for: signed, as: .agents))
+        return try DataFileChooser.choose(
             AgentRegistry.self,
             bundled: Self.vouchedFor(bundled.bytes),
             refreshed: RefreshedDataFile(bytes: bytes, signature: Array(signature)),
             accepted: accepted,
             keys: DataFileKeys(Array(key.publicKey.rawRepresentation), nil)
         )
-        #expect(choice.outcome == .refreshed)
-        return choice
     }
 
     /// A choice that found no copy fit to use.
@@ -106,6 +125,36 @@ struct MadeRegistry {
 
     private static func vouchedFor(_ bytes: [UInt8]) throws -> BundledDataFile {
         try BundledDataFile(bytes: bytes, digest: #require(RegistryDigest.sha256(of: bytes)))
+    }
+}
+
+extension AgentsAndBrowsers {
+    /// A pair started with this registry as the copy the app was built with.
+    init(
+        bundledAgents registry: MadeRegistry,
+        _ accepted: AcceptedDataFiles = AcceptedDataFiles(),
+        bundledBrowsers: [BrowserSignature]
+    ) throws {
+        let bytes = try registry.bytes
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        self.init(
+            bundledBytes: bytes,
+            compiledDigest: CompiledDigest(file: "made", sha256Text: digest),
+            accepted: accepted,
+            bundledBrowsers: bundledBrowsers
+        )
+        #expect(agents.outcome == .bundled)
+    }
+
+    /// A pair started with no registry: the bytes are not those the app was built with.
+    init(withNoRegistryBeside bundledBrowsers: [BrowserSignature]) {
+        self.init(
+            bundledBytes: [],
+            compiledDigest: CompiledDigests.agents,
+            accepted: AcceptedDataFiles(),
+            bundledBrowsers: bundledBrowsers
+        )
+        #expect(agents.outcome == .bundledDigestMismatch)
     }
 }
 
