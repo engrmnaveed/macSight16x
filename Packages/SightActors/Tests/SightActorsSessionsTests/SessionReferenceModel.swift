@@ -66,7 +66,6 @@ struct SessionReferenceModel {
     /// What each process the current moment reported did.
     struct Report {
         var started = false
-        var replaced = false
         /// It ran another program: something known of the one before no longer holds.
         var ranAnother = false
         var exited = false
@@ -288,7 +287,7 @@ struct SessionReferenceModel {
                 expected.chain.isComplete = false
                 expected.chain.leftOut = max(expected.chain.leftOut, answer.enclosing?.leftOut ?? 0)
             }
-            if report.live, report.started || report.replaced || report.exited {
+            if report.live, report.started || report.ranAnother || report.exited {
                 expected.latestActivity = report.time
             }
             if named.process != key, before != named {

@@ -94,7 +94,6 @@ extension SessionReferenceModel {
 extension SessionReferenceModel.Report {
     /// The process was reported again. A fact of its program that was not known before says nothing of a new one.
     mutating func noteChange(to after: ObservedProcess, from before: ObservedProcess?) {
-        replaced = replaced || before?.executablePath != after.executablePath || before?.signing != after.signing
         guard let before else { return }
         if case .known = before.executablePath, before.executablePath != after.executablePath {
             ranAnother = true

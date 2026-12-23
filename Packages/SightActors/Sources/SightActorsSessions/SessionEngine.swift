@@ -175,8 +175,6 @@ extension SessionEngine {
     struct News: Sendable {
         /// The stream reported it for the first time.
         var started = false
-        /// Its program changed.
-        var replacedProgram = false
         /// It was seen to run another program than before, not only more of the one it ran, as a signature read late.
         var leftItsProgram = false
         /// It exited.
@@ -194,9 +192,10 @@ extension SessionEngine {
         /// Running before a resync that left it out: it exited at some time inside the gap before the resync.
         var leftOutOfRun = false
 
-        /// Whether it is activity of the process kind: a start, a change of program or an exit, seen live.
+        /// Whether it is activity of the process kind: a start, another program in its place or an exit, seen live. A
+        /// fact that was only read is none: the process did nothing then.
         var isActivity: Bool {
-            isLive && (started || replacedProgram || exited)
+            isLive && (started || leftItsProgram || exited)
         }
     }
 
