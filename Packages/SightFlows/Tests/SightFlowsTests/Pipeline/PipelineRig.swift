@@ -147,10 +147,30 @@ final class RigSessions: SessionSource, FlowProcessSource {
     private let processes = Mutex<[ProcessKey: MadeProcess]>([:])
     /// What takes a process's place as soon as its records have been read once.
     private let successors = Mutex<[ProcessKey: MadeProcess]>([:])
+    /// The process no answer comes for while it is held, and who waits for one.
+    private let held = Mutex<(process: ProcessKey?, waiting: [CheckedContinuation<Void, Never>])>((nil, []))
     private let clock: RigClock
 
     init(_ clock: RigClock) {
         self.clock = clock
+    }
+
+    /// Whether someone waits for the answer that is held.
+    var isAsked: Bool {
+        held.withLock { !$0.waiting.isEmpty }
+    }
+
+    /// Being asked about a process does not come back until `release()`.
+    func hold(_ process: ProcessKey) {
+        held.withLock { $0.process = process }
+    }
+
+    func release() {
+        let waiting = held.withLock { held in
+            defer { held = (nil, []) }
+            return held.waiting
+        }
+        waiting.forEach { $0.resume() }
     }
 
     /// A process runs another program right after its records are read for the first time.
@@ -177,7 +197,17 @@ final class RigSessions: SessionSource, FlowProcessSource {
     }
 
     func attribution(of process: ProcessKey) async -> SessionAttribution {
-        answer(for: process).answer.map { .answered($0) } ?? .notYetSeen
+        await withCheckedContinuation { continuation in
+            let isHeld = held.withLock { held in
+                guard held.process == process else { return false }
+                held.waiting.append(continuation)
+                return true
+            }
+            if !isHeld {
+                continuation.resume()
+            }
+        }
+        return answer(for: process).answer.map { .answered($0) } ?? .notYetSeen
     }
 
     func records(along process: ProcessKey) async -> [ObservedProcess] {

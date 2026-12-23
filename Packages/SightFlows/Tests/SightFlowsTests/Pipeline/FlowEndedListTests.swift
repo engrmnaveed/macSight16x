@@ -12,15 +12,15 @@ import Testing
 struct FlowEndedListTests {
     // MARK: - What can remain
 
-    /// Ten minutes after its end, to the moment.
+    /// For ten minutes after its end, and then until the next regular commit, which is at 720.
     @Test func `a signature is waited for ten minutes after the end`() {
-        for (signedAt, isKept) in [(700.0, false), (720.0, true)] {
+        for (signedAt, isKept) in [(700.0, false), (730.0, true)] {
             var (bench, flows) = CoreBench.handedOver(.renamed(10, signedAt: signedAt), isStored: true)
             bench.end(flows[0])
             #expect(bench.now == 107)
             bench.pass(599.999)
             #expect(bench.core.ended.isEmpty == !isKept)
-            bench.pass(0.001)
+            bench.pass(720 - bench.now)
             #expect(bench.core.ended.isEmpty)
             #expect(bench.core.counts.farEndsUnsettled.timeLimit == (isKept ? 1 : 0))
             bench.pass(60)
@@ -29,20 +29,70 @@ struct FlowEndedListTests {
         }
     }
 
+    /// The bounds of the list itself, in the order in which they apply.
+    @Test func `the list lets go of the old ones, and then of the first over its limit, but of none that waits`() {
+        var list = FlowEndedList(limit: 2)
+        let process = MadeProcess(pid: 10)
+        let ids = (0 ..< 7).map { MadeFlow($0, process).id }
+        for (second, id) in ids.enumerated() {
+            #expect(list.mayLetGo(through: .seconds(-1)) == (second > 2))
+            list.add(EndedFlow(
+                connection: id, process: process.key, actor: ActorKey(of: process.actor),
+                joinFlags: .provisional, ended: .seconds(second)
+            ))
+        }
+        // Those of the seconds 0 and 1 are old. Of the others over the limit, 3 goes first, since 2 waits.
+        let waiting = Set([ids[0], ids[2]])
+        #expect(list.letGo(through: .seconds(1)) { waiting.contains($0) } == (1, 2))
+        #expect(list.flows.map(\.connection) == [ids[0], ids[2], ids[5], ids[6]])
+        #expect(list.mayLetGo(through: .seconds(1)))
+        #expect(list.letGo(through: .seconds(1)) { waiting.contains($0) } == (0, 0))
+        #expect(list.letGo(through: .seconds(2)) { _ in false } == (2, 0))
+        #expect(!list.mayLetGo(through: .seconds(2)))
+        #expect(list.flows(of: process.key).count == 2)
+        #expect(list.letGo(through: .seconds(6)) { _ in false } == (2, 0))
+        #expect(!list.holds(process.key))
+    }
+
     @Test func `over the most that are remembered, the one that ended first is given up`() {
         var (bench, flows) = CoreBench.handedOver(
-            .renamed(10, signedAt: 110), .renamed(11, signedAt: 110), .renamed(12, signedAt: 110),
+            .renamed(10, signedAt: 200), .renamed(11, signedAt: 200), .renamed(12, signedAt: 200),
             limits: FlowLimits(ended: 2),
             isStored: true
         )
         for flow in flows {
             bench.end(flow)
         }
+        #expect(bench.core.ended.count == 3, "their ends are not written yet")
+        bench.commit()
         #expect(bench.core.ended.count == 2)
         #expect(bench.core.counts.farEndsUnsettled.roomLimit == 1)
+        for pid in Int32(10) ... 12 {
+            bench.add(.renamed(pid))
+        }
         bench.pass(10)
         #expect(flows.map { bench.isFarEndKept($0) } == [true, false, false])
         #expect(bench.core.asks.isEmpty)
+    }
+
+    /// One whose far end is not kept has nothing to take back, though its answer is provisional: it is neither
+    /// remembered nor counted.
+    @Test func `one without a far end is not remembered`() {
+        var (bench, flows) = CoreBench.handedOver(.browser(10), .renamed(11, signedAt: 200), isStored: true)
+        var process = MadeProcess.browser(10)
+        process.signedAt = nil
+        bench.add(process)
+        let later = MadeFlow(3, process, at: bench.now)
+        bench.look(.appeared(later.record()))
+        bench.pass(1)
+        bench.commit()
+        #expect(bench.row(later)?.attribution.joinFlags == .provisional)
+        for flow in flows + [later] {
+            bench.end(flow)
+        }
+        #expect(bench.core.ended.flows.map(\.connection) == [flows[1].id])
+        bench.quit()
+        #expect(bench.core.counts.farEndsUnsettled.quitting == 1)
     }
 
     /// Nothing is asked any longer, so what is stored on a provisional answer stays and is counted.
@@ -72,6 +122,26 @@ struct FlowEndedListTests {
         #expect(bench.core.counts.farEndsUnsettled.unsigned == 3)
         #expect(flows.map { bench.isFarEndKept($0) } == [true, true, true])
         #expect(bench.core.ended.isEmpty)
+    }
+
+    /// Its first record is being written when the final answer comes, and the write may fail. So it is remembered until
+    /// that is over, asked about meanwhile, and counted once.
+    @Test func `one that is settled while it is being written is counted once`() {
+        var process = MadeProcess.renamed(10, signedAt: nil)
+        process.exitAt = 109
+        var (bench, flows) = CoreBench.handedOver(process)
+        bench.storeAnswers = false
+        bench.commit()
+        bench.end(flows[0])
+        bench.pass(20)
+        #expect(bench.core.ended.count == 1)
+        #expect(bench.core.counts.farEndsUnsettled == FlowCounts.FarEndsUnsettled())
+        bench.answerStore()
+        bench.pass(6)
+        #expect(bench.core.ended.isEmpty)
+        #expect(bench.core.asks.isEmpty)
+        #expect(bench.core.counts.farEndsUnsettled.unsigned == 1)
+        #expect(bench.isFarEndKept(flows[0]) == true)
     }
 
     /// It proves nothing of who made the program, but it was read, and no other will come.

@@ -4,6 +4,7 @@ import Foundation
 import SightCore
 @testable import SightFlows
 import SightNet
+import Testing
 
 /// What the tests of far ends taken back share.
 extension CoreBench {
@@ -42,6 +43,36 @@ extension CoreBench {
     /// Ends a connection at the clock's time.
     mutating func end(_ flow: MadeFlow) {
         look(.ended(flow.record(lastSeen: flow.firstSeen, end: now)))
+    }
+
+    /// Notes the connections of a process of which something waits to be written, at the moment before the core is told
+    /// that the process is a browser's: whatever comes, their far ends may not be stored in the end. Left out are those
+    /// whose first record is written, or is being written, with a final answer, which the store does not revise; and
+    /// those a crash left, of which the next start knows no more than what to end.
+    mutating func noteWaiting(of process: ProcessKey) {
+        var openings: [ConnectionID: Bool] = [:]
+        var waiting: Set<ConnectionID> = []
+        for (place, item) in core.queue.items.enumerated() {
+            guard case .change(_, .some) = item, let connection = item.connection else { continue }
+            waiting.insert(connection)
+            guard let opening = item.opening else { continue }
+            openings[connection] = opening.facts.process.value == process
+                && (place >= core.queue.inFlight || opening.attribution.joinFlags.contains(.provisional))
+        }
+        for connection in waiting {
+            let row = sink.rows[connection]
+            let isStored = row?.facts.process.value == process
+                && row?.attribution.joinFlags.contains(.provisional) == true
+            if openings[connection] ?? isStored {
+                mustBeTakenBack.insert(connection)
+            }
+        }
+    }
+
+    /// Nothing says where any of those connections goes, once all that waits is written.
+    func checkTakenBack(_ seed: UInt64) {
+        let left = mustBeTakenBack.filter { sink.rows[$0]?.facts.isFarEndNotKept == false }
+        #expect(left.isEmpty, "seed \(seed): known to be a browser's while they waited, and stored")
     }
 
     /// Whether any batch the store took says where a connection goes.

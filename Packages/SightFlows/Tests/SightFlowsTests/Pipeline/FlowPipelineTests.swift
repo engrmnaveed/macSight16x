@@ -55,6 +55,35 @@ struct FlowPipelineTests {
         await rig.pipeline.stop()
     }
 
+    /// Two processes are due at once. The first turns out a browser's, and the answer about the second does not come:
+    /// where the first went is cleared all the same, with no time passing.
+    @Test func `what an answer takes back is written before the next process is asked about`() async throws {
+        let rig = try await Self.started()
+        let programs = [MadeProcess.renamed(20, signedAt: 40), .renamed(21, signedAt: 40)]
+        programs.forEach { rig.sessions.add($0) }
+        let flows = programs.enumerated().map { MadeFlow($0.offset + 1, $0.element) }
+        rig.provider.send(.appeared(flows[0].record()), .lookedAt(CoreBench.streamTime(0)))
+        try await rig.pass(1, until: "The first is handed over") {
+            await rig.pipeline.core.open.count(of: .sampling) == 1
+        }
+        rig.provider.send(.appeared(flows[1].record()), .lookedAt(CoreBench.streamTime(rig.clock.seconds)))
+        try await rig.pass(16, until: "Both are stored") { await rig.rows().count == 2 }
+        #expect(await rig.rows().values.map(\.facts.isFarEndNotKept) == [false, false])
+
+        rig.sessions.hold(programs[1].key)
+        rig.clock.advance(by: .seconds(40))
+        try await rig.eventually("The second is asked about") { rig.sessions.isAsked }
+        try await rig.eventually("The first is cleared") {
+            await rig.rows()[flows[0].id]?.facts.isFarEndNotKept == true
+        }
+        #expect(await rig.rows()[flows[1].id]?.facts.isFarEndNotKept == false)
+        rig.sessions.release()
+        try await rig.eventually("The second is cleared") {
+            await rig.rows()[flows[1].id]?.facts.isFarEndNotKept == true
+        }
+        await rig.pipeline.stop()
+    }
+
     @Test func `a pipeline that is not started reads and writes nothing`() async {
         let rig = PipelineRig(Self.app)
         #expect(rig.provider.subscriptions == 0)

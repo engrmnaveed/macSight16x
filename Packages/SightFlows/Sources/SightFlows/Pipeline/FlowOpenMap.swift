@@ -66,16 +66,24 @@ struct FlowOpenMap: Sendable {
         return flow
     }
 
-    /// Takes in a revision: the final answer.
+    /// Takes in what a later answer made of its row. It is still provisional when the row was not written yet and that
+    /// answer is not the final one.
     mutating func revise(_ id: ConnectionID, actor: ActorKey, joinFlags: JoinFlags, keepsFarEnd: Bool) {
         guard var flow = flows[id] else { return }
-        settle(id, flow)
+        if !joinFlags.contains(.provisional) {
+            settle(id, flow)
+        }
         flow.actor = actor
         flow.joinFlags = joinFlags
         if !keepsFarEnd {
             flow.farEnd = nil
         }
         flows[id] = flow
+    }
+
+    /// Forgets where one connection goes.
+    mutating func forgetFarEnd(of id: ConnectionID) {
+        flows[id]?.farEnd = nil
     }
 
     /// Forgets where some connections go.
