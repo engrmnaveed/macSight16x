@@ -69,8 +69,8 @@ enum AgentsLayout {
     /// network" with its triangle 168. A figure is never cut (views.md §2), so it keeps this much at every window.
     static let middleMinimum: CGFloat = 180
 
-    /// The scope cell at its widest (`200px`) and the least it narrows to (a proposal: "Messaging bot scope" measures
-    /// 129.5 at `body`).
+    /// The scope cell at its widest (`200px`) and the least it narrows to (a proposal: "Coding agent scope" measures
+    /// 122 at `body`).
     static let scopeWidth: CGFloat = 200
     static let scopeMinimum: CGFloat = 136
 

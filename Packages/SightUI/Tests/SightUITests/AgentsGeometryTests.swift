@@ -223,7 +223,7 @@ struct AgentsGeometryTests {
         #expect(line.width >= exposure + 10 + 4 - 0.5, "the exposure line is drawn whole")
         // The scope's lines, where the scope is drawn.
         if size == Self.windows[0] {
-            let scope = Self.ideal([("Messaging bot scope", .body), ("11 services allowed", .caption)])
+            let scope = Self.ideal([("Assistant bot scope", .body), ("11 services allowed", .caption)])
             #expect(try part(rects, "row.4.scope.name").width >= scope[0] - 0.5)
             #expect(try part(rects, "row.0.scope.line").width >= scope[1] - 0.5)
         }
@@ -234,7 +234,7 @@ struct AgentsGeometryTests {
         let widths = Self.ideal([
             ("Idle 22 min · active 1 h 35 min today", .caption),
             ("14 services, 2 new · sent 3.4 MB", .caption),
-            ("Messaging bot scope", .body),
+            ("Coding agent scope", .body),
             ("Tell Sight what this is", .control),
             ("Pause", .control),
         ])

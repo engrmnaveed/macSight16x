@@ -88,7 +88,7 @@ import SwiftUI
         static let openClawWithScope = row(
             5, .bot, "OpenClaw", state: "Always on · 19 days", totals: "9 services · sent 640 KB",
             sent: "sent 640 KB", exposure: "Reachable from your network",
-            scope: scope("Messaging bot scope", "9 services allowed"),
+            scope: scope("Assistant bot scope", "9 services allowed"),
             trend: AgentTrend(heights: [0.19, 0.19, 0.5, 0.19, 0.19])
         )
 
