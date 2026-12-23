@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightExplain
 import SightPolicy
 
 /// What the policy did with a run of sample connections, stated as data: demo mode runs no policy engine, and the copy
@@ -9,21 +10,66 @@ enum SamplePolicy: Sendable, Equatable {
     /// scope", and B8 says Claude Code's other services are in scope), and with no scope for an app or macOS.
     case passed
 
-    /// Noted as new: the destination is in scope only as "anywhere", and new for the actor (the guide's 09:26 row,
-    /// "New: noted, waiting in review" in B4).
+    /// Noted as new: outside its agent's scope, and new for the agent and for this Mac, which its score makes a note
+    /// (the guide's 09:26 row, "New: noted, waiting in review" in B4).
     case notedAsNew
 
     /// Held while it waited for the person, and kept stopped by them when it ended (the guide's 09:40 row and "The
     /// hold, in full"). `attempted` is what it tried to send, in bytes.
     case heldThenKeptStopped(attempted: UInt64)
 
-    /// The verdict and its reason for a connection of this run, made by an actor that has a scope or not, while its
-    /// hold waits or once the connection ended.
-    func verdict(hasScope: Bool, ended: Bool) -> (verdict: Verdict, reason: ReasonCode) {
+    /// Whether the connection reached its destination.
+    var letsThrough: Bool {
+        switch self {
+        case .passed, .notedAsNew: true
+        case .heldThenKeptStopped: false
+        }
+    }
+
+    /// What the policy decided about a connection of this run as it started, and why, made by an actor that has a scope
+    /// or not.
+    func decision(hasScope: Bool) -> (verdict: Verdict, reason: ReasonCode) {
         switch self {
         case .passed: (.pass, hasScope ? .inScope : .noScope)
-        case .notedAsNew: (.note, .inScopeNew)
-        case .heldThenKeptStopped: (ended ? .stop : .hold, .scored)
+        case .notedAsNew: (.note, .scored)
+        case .heldThenKeptStopped: (.hold, .scored)
+        }
+    }
+
+    /// The verdict and its reason as the connection's record has them, while its hold waits or once the connection
+    /// ended: the decision, or a stop where the person kept a held connection stopped.
+    func verdict(hasScope: Bool, ended: Bool) -> (verdict: Verdict, reason: ReasonCode) {
+        let decided = decision(hasScope: hasScope)
+        return (ended && !letsThrough ? .stop : decided.verdict, decided.reason)
+    }
+
+    /// What was noticed about a connection of this run where the score decided it, with policy-engine §4's points, and
+    /// nothing otherwise. Each of the two is an agent's, and new for this Mac.
+    ///
+    /// The hold's are the copy guide's three (§8) and no more. `lastRead` is the last thing a person keeps secret that
+    /// the session read before the connection, and how long before.
+    func signals(lastRead: (thing: SensitiveThing, before: Duration)?) throws(DecisionRefusal) -> [DecisionSignal] {
+        switch self {
+        case .passed:
+            return []
+        case .notedAsNew:
+            return try [
+                DecisionSignal(.autonomousActor(.agent), points: 2),
+                DecisionSignal(.newForActor(historyComplete: true), points: 2),
+                DecisionSignal(.newForMac(historyComplete: true), points: 1),
+            ]
+        case let .heldThenKeptStopped(attempted):
+            var signals = try [
+                DecisionSignal(.upload(attempted, .moreThanKnownUsual, .new), points: 3),
+                DecisionSignal(.newForMac(historyComplete: true), points: 1),
+            ]
+            if let lastRead {
+                try signals.append(DecisionSignal(
+                    .sensitiveRead(lastRead.thing, before: lastRead.before),
+                    points: 4
+                ))
+            }
+            return signals
         }
     }
 }

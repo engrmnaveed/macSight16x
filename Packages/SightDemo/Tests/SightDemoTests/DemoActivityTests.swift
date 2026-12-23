@@ -178,7 +178,7 @@ struct DemoActivityTests {
         #expect(!noted.isEmpty)
         for (change, record) in noted {
             #expect(try Activity.process(of: change).name == .known(ObservedString("npx")))
-            #expect(record.reason == .inScopeNew)
+            #expect(record.reason == .scored)
             #expect(record.firstContact.forActor == .known(true))
             #expect(record.firstContact.forMac == .known(true))
             #expect(record.hold == nil)
