@@ -75,6 +75,15 @@ struct SessionPageWordsTests {
         ])
     }
 
+    /// It may be another program's, so what it is part of is no least amount either. The Agents list leaves the same
+    /// figures out.
+    @Test func `with a connection only worked out to be the session's no figure is said`() throws {
+        let guessed = try Sessions.service("npm").with { $0.coverage = Record.coverage(processes: .inferred) }
+        let summary = try Sessions.summary([Sessions.service("GitHub"), guessed])
+        #expect(summary.sent.value == .known(200) && summary.sent.coverage == .inferred)
+        #expect(Self.words(summary) == ["-", "-", "-"])
+    }
+
     /// Places past the most a ledger lists are not told apart as services and addresses.
     @Test func `a ledger that lists only some of the places counts the least there were`() throws {
         let records = try (1 ... 4).map { try Sessions.service("S\($0)") }
