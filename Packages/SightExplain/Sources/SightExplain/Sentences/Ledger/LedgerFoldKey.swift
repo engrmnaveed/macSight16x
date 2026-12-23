@@ -35,7 +35,10 @@ enum LedgerFoldKey: WordsKey {
 
     /// "Show all 41" (B9).
     case showAll
+    /// "Show the first 200": where the list has more rows than it may show. Proposal.
+    case showFirst
 
+    // swiftlint:disable:next cyclomatic_complexity
     func resource(_ first: String, _ second: String, _ third: String, _: String) -> LocalizedStringResource {
         switch self {
         case .moreServices:
@@ -78,6 +81,11 @@ enum LedgerFoldKey: WordsKey {
             LocalizedStringResource(
                 "Show all \(first)",
                 comment: "Button under the destinations list. The argument is how many rows there are in all."
+            )
+        case .showFirst:
+            LocalizedStringResource(
+                "Show the first \(first)",
+                comment: "Button under a destinations list too long to show whole. The argument is how many it shows."
             )
         }
     }

@@ -21,6 +21,10 @@ import SightCore
 ///
 /// **Another account's places take no row from the person's own.** They show beside them, the newest
 /// `rowsOfAnotherAccount`, or as many as there is room for within `rows`.
+///
+/// **After it, the list is open:** it shows every place, or, of more than `rowsOpened`, that many, chosen as above. So
+/// no row leaves the list when it opens. The control then does not say "all", and the footer still says how many are
+/// left out.
 public struct LedgerFold: Sendable, Equatable {
     /// How many rows show before "Show all", unless more are worth a look: B9's twelve.
     public static let rows = 12
@@ -31,22 +35,26 @@ public struct LedgerFold: Sendable, Equatable {
     /// The most of another account's places that show before "Show all" where the person's own fill `rows`.
     public static let rowsOfAnotherAccount = 3
 
+    /// The most rows that show after "Show all": a list has a limit until it can be read in groups (X5).
+    public static let rowsOpened = 200
+
     /// Every place, in the order of the list.
     public let all: [LedgerEntry]
 
-    /// Those that show before "Show all", in the same order.
+    /// Those that show, in the same order.
     public let shown: [LedgerEntry]
 
     /// "16 more services, all in scope or allowed.", or `nil` when every place shows.
     public let footer: Sentence?
 
-    /// "Show all 28", or `nil` when every place shows.
+    /// "Show all 28", or "Show the first 200" where there are more, and `nil` when every place shows or the list is
+    /// open.
     public let showAll: Sentence?
 
-    /// Orders and folds the places of a day.
-    public init(_ day: LedgerDay, context: SentenceContext) {
+    /// Orders and folds the places of a day. `isOpen` says that "Show all" was chosen.
+    public init(_ day: LedgerDay, isOpen: Bool = false, context: SentenceContext) {
         let ordered = day.entries.map(Place.init).sorted(by: Place.comesFirst)
-        let chosen = Self.chosen(of: ordered)
+        let chosen = Self.chosen(of: ordered, isOpen: isOpen)
         all = ordered.map(\.entry)
         shown = ordered.indices.filter(chosen.contains).map { ordered[$0].entry }
         let hidden = ordered.indices.filter { !chosen.contains($0) }.map { ordered[$0] }
@@ -56,16 +64,25 @@ public struct LedgerFold: Sendable, Equatable {
             return
         }
         footer = Sentence(body: Self.footer(hidden, context.formatter))
-        showAll = Sentence(body: LedgerFoldKey.showAll.text(context.formatter.count(ordered.count)))
+        let key: LedgerFoldKey = ordered.count > Self.rowsOpened ? .showFirst : .showAll
+        let count = context.formatter.count(min(ordered.count, Self.rowsOpened))
+        showAll = isOpen ? nil : Sentence(body: key.text(count))
     }
 
-    /// The places that show before "Show all", by where they stand in the order.
-    private static func chosen(of ordered: [Place]) -> Set<Int> {
+    /// The places that show, by where they stand in the order.
+    private static func chosen(of ordered: [Place], isOpen: Bool) -> Set<Int> {
+        guard !isOpen || ordered.count > rowsOpened else { return Set(ordered.indices) }
         let own = ordered.indices.filter { !ordered[$0].isAnotherAccounts }
-        let always = own.filter { ordered[$0].isWorthALook }
+        let another = ordered.indices.filter { ordered[$0].isAnotherAccounts }
+        // Before "Show all" another account's rows stand beside the person's own; after it they are among the rows
+        // there may be, so the person's own leave them their room.
+        let limit = isOpen ? rowsOpened : Self.rows
+        let rows = isOpen ? limit - min(rowsOfAnotherAccount, another.count) : limit
+        let notKept = own.filter { ordered[$0].entry.place.isNotKept }
+        let worthALook = own.filter { ordered[$0].isWorthALook && !ordered[$0].entry.place.isNotKept }
             .sorted { Place.isMorePressing(ordered[$0], ordered[$1]) }
-            .prefix(rowsWorthALook)
-        var chosen = Set(always).union(own.filter { ordered[$0].entry.place.isNotKept })
+            .prefix(isOpen ? rows - notKept.count : rowsWorthALook)
+        var chosen = Set(worthALook).union(notKept)
         let calm = own.filter { !ordered[$0].isWorthALook && !chosen.contains($0) }
         // Where a calm place stands in its group. All of Unrecognized comes after every rank of the others.
         var ranks: [LedgerGroup: Int] = [:]
@@ -76,9 +93,8 @@ public struct LedgerFold: Sendable, Equatable {
         }
         let turns = ranked.sorted { ($0.rank, $0.index) < ($1.rank, $1.index) }
         chosen.formUnion(turns.prefix(max(0, rows - chosen.count)).map(\.index))
-        // Another account's, which are in the order newest first.
-        let another = ordered.indices.filter { ordered[$0].isAnotherAccounts }
-        return chosen.union(another.prefix(max(rowsOfAnotherAccount, rows - chosen.count)))
+        // Another account's are in the order newest first.
+        return chosen.union(another.prefix(max(rowsOfAnotherAccount, limit - chosen.count)))
     }
 
     /// The line that counts what "Show all" adds. It calls them "addresses" when none has a name and "in scope or

@@ -45,7 +45,7 @@ struct LedgerWordsSourceTests {
             "moreServices": ["29"], "moreService": ["1"], "moreAddresses": ["202"], "moreAddress": ["1"],
             "moreCalm": ["29 more services"], "oneMoreCalm": ["1 more service"],
             "moreHeld": ["10 more services", "1"], "moreStopped": ["10 more services", "2"],
-            "moreHeldAndStopped": ["10 more services", "1", "2"], "showAll": ["41"],
+            "moreHeldAndStopped": ["10 more services", "1", "2"], "showAll": ["41"], "showFirst": ["200"],
             // LedgerRestKey
             "morePlaces": ["1,204"], "morePlace": ["1"], "anotherAccountsPlaces": ["40"],
             "anotherAccountsPlace": ["1"], "someStopped": ["3"], "oneStopped": ["1"], "someHeld": ["3"],
