@@ -219,6 +219,51 @@ struct SessionEngineResponsibleDoubtTests {
         #expect(gone.run.doubt(later) == false)
     }
 
+    @Test(arguments: [false, true])
+    func `one that reads as no older leaves the doubt, though the table holds it`(exits: Bool) {
+        // The tool starts 5,000 microseconds after boot. A walk follows only a process that started before it.
+        for (start, isAsked) in [(Int64(4999), true), (5000, false), (5001, false)] {
+            var run = FirstFile()
+            let responsible = ProcessKey(pid: 500, startMicroseconds: EngineWorld.boot + start)
+            let tool = run.world.start(501, .curl, startedAt: 5000, responsible: responsible)
+            run.world.start(500, .shell, startedAt: start)
+            run.run()
+            if exits {
+                run.world.exit(tool)
+                run.run()
+            }
+            #expect(run.doubt(tool) == false)
+            run.change()
+            #expect(run.engine.table.process(responsible) != nil)
+            #expect(run.doubt(tool) == !isAsked)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func `one the walk left no link for leaves the doubt, though the table holds it`(exits: Bool) {
+        // The hop to it is a link of the same budget as the walk to launchd, which the longer line uses up.
+        let limit = LineageResolver<AgentMatcher>.depthLimit
+        for (shells, isAsked) in [(limit - 1, true), (limit, false)] {
+            var run = FirstFile()
+            let responsible = run.world.start(500, .shell)
+            var parent: ProcessKey?
+            for step in 0 ..< shells {
+                parent = run.world.start(Int32(1000 + step), .shell, parent: parent)
+            }
+            let tool = run.world.start(501, .curl, parent: parent, responsible: responsible)
+            run.run()
+            if exits {
+                run.world.exit(tool)
+                run.run()
+            }
+            #expect(run.engine.answer(for: tool)?.attribution.walkEnd == .launchd)
+            #expect(run.doubt(tool) == false)
+            run.change()
+            #expect(run.engine.table.process(responsible) != nil)
+            #expect(run.doubt(tool) == !isAsked)
+        }
+    }
+
     @Test func `a process responsible for itself, or launchd, leaves no doubt`() {
         var run = FirstFile()
         let own = ProcessKey(pid: 500, startMicroseconds: EngineWorld.boot + 5000)
