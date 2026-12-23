@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import SightCore
-import SightFlows
 import SightNet
 
-/// What a run's own coverage table lets the store write for it, as `ProviderCapabilities.contradictions(in:)` holds a
-/// provider's records to the provider's table.
-extension FlowRun {
+/// What a run's own coverage table lets be stored for it, as `ProviderCapabilities.contradictions(in:)` holds a
+/// provider's records to the provider's table. The pipeline leaves out what the store would refuse by the same rule.
+public extension FlowRun {
     /// Whether the run's provider looks at intervals. One that is told of every connection has exact times and no
     /// looks.
     var hasLooks: Bool {

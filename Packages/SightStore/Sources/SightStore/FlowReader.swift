@@ -158,6 +158,24 @@ struct FlowReader {
         )
     }
 
+    // MARK: - What a start ends
+
+    /// The runs, connections and sessions with no end. One that cannot be read is left out, and stays as it is.
+    func leftovers() throws -> FlowLeftovers {
+        let open = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.flowsLeftOpen), [:])
+        let sessions = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.sessionsLeftOpen), [:])
+        return try FlowLeftovers(
+            runs: unfinishedRuns(),
+            connections: open.map { row in
+                try FlowLeftovers.Connection(
+                    id: ConnectionID(rawValue: row.value("connection")),
+                    run: FlowRunID(rawValue: row.value("run"))
+                )
+            },
+            sessions: readable(sessions) { try $0.sessionRecord() }.values.map(\.session)
+        )
+    }
+
     // MARK: - Reading what may not be readable
 
     /// What could be read of some rows, how many could not, and how many were read though they hold a code this version

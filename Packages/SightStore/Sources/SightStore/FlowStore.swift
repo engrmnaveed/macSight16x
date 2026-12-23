@@ -64,6 +64,7 @@ public actor FlowStore: FlowSink {
     /// Records a run the pipeline has begun reading, and returns the identifier the store minted for it.
     public func openRun(_ run: FlowRun) async throws(FlowSinkError) -> FlowRunID {
         try await transaction("open a run") { [self] connection in
+            try memory.withLock { $0 }.checkBrowsersNamed()
             let opened = try FlowWriter.open(run, in: connection)
             memory.withLock { $0.history.beginsEarlier() }
             return opened
@@ -75,9 +76,11 @@ public actor FlowStore: FlowSink {
     public func write(_ batch: FlowBatch) async throws(FlowSinkError) {
         guard !batch.isEmpty else { return }
         let hasCleared = try await transaction("write a batch") { [self] connection in
-            var writer = try FlowWriter(connection, memory: memory.withLock { $0 })
+            let memory = memory.withLock { $0 }
+            try memory.checkBrowsersNamed()
+            var writer = try FlowWriter(connection, memory: memory)
             try writer.write(batch)
-            memory.withLock { $0.take(writer) }
+            self.memory.withLock { $0.take(writer) }
             return writer.hasCleared
         }
         if hasCleared {
@@ -94,8 +97,9 @@ public actor FlowStore: FlowSink {
     /// either; the result says whether they were.
     ///
     /// From then on a far end of theirs is refused, until the next call, which gives the whole list again: the store
-    /// does not remember it when the app quits. Safe to run again. An agent's session is that agent's activity, a
-    /// browser it runs included, and is not touched: a key that is neither an app's nor a program's is refused.
+    /// does not remember it when the app quits, and takes no run and no batch after a start until it is given. Safe to
+    /// run again. An agent's session is that agent's activity, a browser it runs included, and is not touched: a key
+    /// that is neither an app's nor a program's is refused.
     @discardableResult
     public func scrubFarEnds(of browsers: Set<ActorKey>) async throws(FlowSinkError) -> FlowScrubResult {
         let (connections, hasCleared) = try await transaction("scrub the browsers") { [self] connection in
@@ -138,7 +142,7 @@ public actor FlowStore: FlowSink {
     static func sinkError(_ error: any Error, _ job: StaticString) -> FlowSinkError {
         if let refusal = error as? FlowRefusal {
             log.error("Refused to \(job, privacy: .public): \(refusal, privacy: .public)")
-            return .refused
+            return refusal == .browsersNotNamed ? .browsersNotNamed : .refused
         }
         let code = (error as? DatabaseError)?.extendedResultCode.rawValue ?? -1
         if error is FlowValueRefusal || SightDatabase.resultCode(error) == ResultCode.SQLITE_CONSTRAINT.rawValue {

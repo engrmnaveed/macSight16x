@@ -54,9 +54,65 @@ struct FlowStoreErrorTests {
             #expect(FlowStore.sinkError(error, "test") == expected, "\(error)")
         }
         for refusal in FlowRefusal.allCases {
-            #expect(FlowStore.sinkError(refusal, "test") == .refused)
+            let expected: FlowSinkError = refusal == .browsersNotNamed ? .browsersNotNamed : .refused
+            #expect(FlowStore.sinkError(refusal, "test") == expected)
         }
     }
+
+    // MARK: - Before the browsers are named
+
+    /// The store forgets the list at every quit and could not tell a browser's far end from another's, so it takes
+    /// nothing until it has it: not even a run, or a connection with no far end.
+    @Test func `a store that was just opened takes nothing until it is told the browsers`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let browser = Made.appKey("/Applications/Browser.app")
+        let flow = try MadeFlow(1, Made.app("/Applications/Browser.app", process: Made.process(4242)))
+        let before = try await fixture.contents()
+        let reopened = FlowStore(database: fixture.flows.database)
+        let gap = try #require(ObservationGap(from: Made.time(0), to: Made.time(5), reason: .sourceFailed))
+        let batches = try [
+            FlowBatch(changes: [flow.opened(fixture.looks)]),
+            FlowBatch(changes: [flow.opened(fixture.looks, farEndNotKept: true)]),
+            FlowBatch(gaps: [FlowGap(source: .sampling, stream: .connections, gap: gap)]),
+        ]
+        for batch in batches {
+            await #expect(throws: FlowSinkError.browsersNotNamed) { try await reopened.write(batch) }
+        }
+        await #expect(throws: FlowSinkError.browsersNotNamed) { try await reopened.openRun(FlowStoreFixture.looksRun) }
+        #expect(try await fixture.contents() == before)
+
+        try await reopened.scrubFarEnds(of: [browser])
+        _ = try await reopened.openRun(FlowStoreFixture.looksRun)
+        await #expect(throws: FlowSinkError.refused) { try await reopened.write(batches[0]) }
+        try await reopened.write(batches[1])
+        try await reopened.write(batches[2])
+    }
+
+    /// The clearing may fail, as on a full disk, and is then asked for again. Meanwhile the list stands: nothing more
+    /// of where a listed browser goes is written.
+    @Test func `the list stands though the scrub that brought it failed`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let browser = Made.appKey("/Applications/Browser.app")
+        let flows = try (1 ... 2).map {
+            try MadeFlow(UInt8($0), Made.app("/Applications/Browser.app", process: Made.process(4242)))
+        }
+        try await fixture.write(flows[0].opened(fixture.looks))
+        try await fixture.flows.pool.write { connection in
+            try connection.execute(sql: """
+            CREATE TRIGGER made_up BEFORE UPDATE ON flow BEGIN SELECT RAISE(ABORT, 'made up'); END
+            """)
+        }
+        await #expect(throws: FlowSinkError.self) { try await fixture.store.scrubFarEnds(of: [browser]) }
+        #expect(try await fixture.record(flows[0]).facts == flows[0].facts(), "nothing was cleared")
+        await #expect(throws: FlowSinkError.refused) { try await fixture.write(flows[1].opened(fixture.looks)) }
+        try await fixture.write(flows[1].opened(fixture.looks, farEndNotKept: true))
+
+        try await fixture.flows.pool.write { try $0.execute(sql: "DROP TRIGGER made_up") }
+        #expect(try await fixture.store.scrubFarEnds(of: [browser]).connections == 1)
+        #expect(try await fixture.record(flows[0]).facts == flows[0].facts().farEndNotKept())
+    }
+
+    // MARK: - Not open, not readable
 
     @Test func `a closed store is not open, for every write and every read`() async throws {
         let fixture = try await FlowStoreFixture.make()

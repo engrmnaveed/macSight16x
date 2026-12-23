@@ -58,7 +58,7 @@ struct FlowStoreContactTests {
         }
         func historyIsOldEnough() async throws -> Bool {
             try await fixture.flows.pool.write { connection in
-                var writer = try FlowWriter(connection, memory: FlowMemory())
+                var writer = try FlowWriter(connection, memory: FlowMemory(browsers: []))
                 return try writer.contactHistoryIsOldEnough()
             }
         }

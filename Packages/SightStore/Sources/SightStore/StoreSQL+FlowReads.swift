@@ -38,6 +38,11 @@ extension StoreSQL {
     SELECT id, rev FROM flow INDEXED BY flow_open_connection WHERE end_time IS NULL ORDER BY rev
     """
 
+    /// Which connections are open and of which run, and nothing of where they go.
+    static let flowsLeftOpen = """
+    SELECT connection, run FROM flow INDEXED BY flow_open_connection WHERE end_time IS NULL ORDER BY rev
+    """
+
     static let flowsFirstSeen = """
     SELECT id, rev FROM flow WHERE first_seen >= :from AND first_seen < :to
     ORDER BY first_seen DESC, id DESC LIMIT :limit
@@ -102,5 +107,15 @@ extension StoreSQL {
     FROM session JOIN actor ON actor.id = session.actor LEFT JOIN session AS around ON around.id = session.outer
     WHERE session.first_seen < :to AND (session.end_found_gone IS NULL OR session.end_found_gone >= :from)
     ORDER BY session.first_seen DESC, session.id DESC LIMIT :limit
+    """
+
+    static let sessionsLeftOpen = """
+    SELECT session.*, actor.uuid AS actor_uuid, actor.kind AS actor_kind, actor.key_kind AS actor_key_kind,
+      actor.key AS actor_key, actor.key_truncated AS actor_key_truncated, actor.name AS actor_name,
+      actor.name_truncated AS actor_name_truncated,
+      around.uuid AS outer_uuid, around.root_pid AS outer_pid, around.root_start AS outer_start,
+      around.agent_key AS outer_agent_key, around.rule AS outer_rule
+    FROM session JOIN actor ON actor.id = session.actor LEFT JOIN session AS around ON around.id = session.outer
+    WHERE session.end_found_gone IS NULL ORDER BY session.id
     """
 }
