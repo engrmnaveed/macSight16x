@@ -46,8 +46,9 @@ enum SamplePolicy: Sendable, Equatable {
     /// What was noticed about a connection of this run where the score decided it, with policy-engine §4's points, and
     /// nothing otherwise. Each of the two is an agent's, and new for this Mac.
     ///
-    /// The hold's are the copy guide's three (§8) and no more. `lastRead` is the last thing a person keeps secret that
-    /// the session read before the connection, and how long before.
+    /// The hold's are the copy guide's three (§8) and no more, where the evaluator would give six
+    /// (`docs/engineering/architecture.md` §15.1 (c)). `lastRead` is the last thing a person keeps secret that the
+    /// session read before the connection, and how long before.
     func signals(lastRead: (thing: SensitiveThing, before: Duration)?) throws(DecisionRefusal) -> [DecisionSignal] {
         switch self {
         case .passed:
