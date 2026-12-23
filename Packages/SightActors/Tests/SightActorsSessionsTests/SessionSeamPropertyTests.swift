@@ -47,6 +47,32 @@ struct SessionSeamPropertyTests {
     }
 }
 
+/// What one step of the seam opened: each session comes before every one inside it. The stream does not show where a
+/// step ends, since two can carry one time, so whoever drives the seam checks this, one call at a time. A gap or a
+/// marker parts what one call gives into two steps.
+private struct OpenedInStep {
+    private var opened: Set<SessionRoot> = []
+    private var namedAsBound: Set<SessionRoot> = []
+    /// Whether the step opened a session and one inside it.
+    private(set) var isNested = false
+
+    /// Takes the step's next event, and tells whether it opens a session after one inside it.
+    mutating func opensOuterLate(_ event: SessionEvent) -> Bool {
+        switch event {
+        case .gap, .resynchronized:
+            self = OpenedInStep()
+        case let .opened(session, _):
+            isNested = isNested || !opened.isDisjoint(with: session.bounds)
+            opened.insert(session.root)
+            defer { namedAsBound.formUnion(session.bounds) }
+            return namedAsBound.contains(session.root)
+        case .changed, .ended, .notObserving:
+            break
+        }
+        return false
+    }
+}
+
 /// One process stream through the seam, with a reader that keeps up and a slow one, and what each must keep to.
 struct SeamRun {
     static let fast: UInt64 = 0
@@ -58,7 +84,7 @@ struct SeamRun {
         "the engine let go of a session before its end was reported", "the focus held agent processes",
         "observing stopped", "observing stopped inside a resync", "a second opening was read",
         "a provider gap ended a second opening", "a resync ended a second opening",
-        "a slow reader agreed after a second opening",
+        "a slow reader agreed after a second opening", "a session and one inside it opened in one step",
     ]
 
     var seam: SessionSeam<AgentMatcher>
@@ -91,6 +117,7 @@ struct SeamRun {
         noteReopening(event)
         seam.apply(event)
         owed.take(event)
+        drainFast()
         for step in steps {
             switch step {
             case .settle: seam.settle()
@@ -102,8 +129,8 @@ struct SeamRun {
                 seam.beginOpening(after: SessionStreamHistory.endReason)
                 owed.subscribeAgain()
             }
+            drainFast()
         }
-        drainFast()
         readSlowly()
         if case .settle = steps.last {
             checkFocus()
@@ -126,10 +153,17 @@ struct SeamRun {
         }
     }
 
-    /// The fast reader takes everything, and is held to the engine.
+    /// The fast reader takes everything one call to the seam gave it, and is held to the engine.
     mutating func drainFast() {
         var last: [SessionRoot: AgentSession] = [:]
+        var step = OpenedInStep()
         while let event = seam.next(for: Self.fast) {
+            if step.opensOuterLate(event) {
+                problems.append("a session opened after one inside it, in one step")
+            }
+            if step.isNested {
+                cases.insert("a session and one inside it opened in one step")
+            }
             if let session = event.session {
                 last[session.root] = session
             }
