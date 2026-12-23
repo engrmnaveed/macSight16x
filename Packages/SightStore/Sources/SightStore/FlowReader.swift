@@ -127,6 +127,12 @@ struct FlowReader {
         )
     }
 
+    /// When the connection history was last erased, or `nil` when it never was.
+    func lastErased() throws -> Date? {
+        let statement = try connection.cachedStatement(sql: StoreSQL.lastErased)
+        return try FlowRow.fetchOne(statement, [:])?.optionalTime("erased_at")
+    }
+
     private func runs(_ rows: [FlowRow]) throws -> Readable<FlowRunRecord> {
         try safelyReadable(rows, "runs") { try $0.runRecord() }
     }

@@ -73,6 +73,12 @@ public extension FlowStore {
         try await read { try $0.missingConnections(in: span) }
     }
 
+    /// When the connection history was last erased, or `nil` when it never was. Nothing before it is known, not even
+    /// whether Sight was running, so a reader begins what it covers there.
+    nonisolated func lastErased() async throws(FlowReadError) -> Date? {
+        try await read { try $0.lastErased() }
+    }
+
     /// What has no end, for a start to end. A read that failed is a failed step of the pipeline's: it asks again.
     nonisolated func leftOpen() async throws(FlowSinkError) -> FlowLeftovers {
         do {

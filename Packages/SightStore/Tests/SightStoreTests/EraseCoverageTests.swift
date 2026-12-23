@@ -14,15 +14,15 @@ struct EraseCoverageTests {
         "metric_series", "metric_1m_recent", "metric_1m", "metric_15m", "metric_1h", "metric_gap", "metric_progress",
     ]
 
-    /// The connections, whose erase is a later piece of M2-07: until it is here, the test shows that no other erase
-    /// takes them for its own.
+    /// The connections and what they name, which `FlowStore.eraseActivity(at:)` empties. The destination not kept and
+    /// the one row of their progress stay.
     private static let connections = Set(FlowRows.tables)
 
     /// The person's answers, which `ProgramAnswerStore.eraseAll()` empties, and the mark it takes away once no copy of
     /// one is left.
     private static let answers: Set = ["program_answer", "program_answer_debt"]
 
-    @Test func `every table is emptied by one erase, or is waiting for its own`() async throws {
+    @Test func `every table is emptied by one erase`() async throws {
         let fixture = try await AnswerFixture.make()
         let pool = fixture.flows.pool
         try await pool.write { connection in
@@ -43,10 +43,13 @@ struct EraseCoverageTests {
         try await MetricsStore(database: fixture.flows.database, clock: fixture.clock).eraseAll()
         let withoutVitals = try await pool.read(MigrationTests.contents)
         #expect(Self.changed(withoutAnswers, withoutVitals) == Self.vitals)
+        try await FlowStore(database: fixture.flows.database).eraseActivity(at: Made.time(500))
+        let withoutConnections = try await pool.read(MigrationTests.contents)
+        #expect(Self.changed(withoutVitals, withoutConnections) == Self.connections)
 
-        let emptied = Self.vitals.union(Self.answers).subtracting(["metric_progress"])
-        #expect(Set(withoutVitals.filter(\.value.isEmpty).keys) == emptied)
-        #expect(withoutVitals["metric_progress"]?.count == 1)
+        let rowStays: Set = ["metric_progress", "flow_progress", "destination"]
+        #expect(Set(withoutConnections.filter(\.value.isEmpty).keys) == known.subtracting(rowStays))
+        #expect(rowStays.allSatisfy { withoutConnections[$0]?.count == 1 })
     }
 
     private typealias Contents = [String: [[DatabaseValue]]]

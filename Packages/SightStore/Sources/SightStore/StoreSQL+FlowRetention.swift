@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// What deletes the flow tables' rows once they are past the time they are kept for (store.md §15.11).
+/// What deletes the flow tables' rows once they are past the time they are kept for, and what erases them all
+/// (store.md §15.11).
 ///
 /// An age's cut is a time: what is older goes. A row that another still names is never deleted, and each statement that
 /// deletes one asks for itself, whoever found the row.
@@ -148,5 +149,25 @@ extension StoreSQL {
       + (SELECT count(*) FROM pragma_foreign_key_check('flow_coverage'))
       + (SELECT count(*) FROM pragma_foreign_key_check('flow_minute'))
       + (SELECT count(*) FROM pragma_foreign_key_check('flow_hour'))
+    """
+
+    // MARK: - Erasing
+
+    /// Every row but destination 1 and the progress. A table that is added must be added here: a test reads the
+    /// tables from the schema. The pages the rows were on are left as they are, not written over: that would take as
+    /// much room again as the history has, and the compaction that follows leaves none of them.
+    static let eraseFlows = """
+    PRAGMA secure_delete = FAST;
+    DELETE FROM flow_minute; DELETE FROM flow_hour; DELETE FROM flow_coverage; DELETE FROM flow_gap;
+    DELETE FROM flow; DELETE FROM contact; DELETE FROM destination WHERE id <> 1; DELETE FROM process;
+    DELETE FROM session; DELETE FROM actor; DELETE FROM flow_run
+    """
+
+    /// Where the jobs begin again, and when that was: the one fact an erase leaves (`FlowStore.lastErased()`). The next
+    /// revision goes on from where it was: a reader's cursor, and a call of the roll-ups that is at work, must never
+    /// meet one twice.
+    static let eraseMarks = """
+    UPDATE flow_progress SET rolled_through_rev = next_rev - 1, retained_on = NULL, retention_reference = NULL,
+      contacts_since = NULL, erased_at = :time
     """
 }
