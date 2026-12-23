@@ -128,6 +128,23 @@ struct FlowRollUps {
         }
     }
 
+    /// The same for connections that turned out to be another actor's and keep their far ends, in the minutes and the
+    /// hours that cannot be made again. A row of theirs goes on counting such a connection under the actor it had, and
+    /// were the other one named as a browser later, nothing would tell which. The rest the job makes again.
+    ///
+    /// Nothing is deleted that was first seen after the time ages are measured from: one that begins later lost none.
+    mutating func forgetPlacesWhereShort(firstSeen: Set<Double>) throws {
+        guard let reference else { return }
+        for tier in RollUpTier.allCases {
+            for start in Set(firstSeen.compactMap(tier.start)).sorted() where Double(start) < reference {
+                let stored = try stored(tier, at: start)
+                if try !stored.isEmpty && remade(tier, at: start, from: stored) == nil {
+                    try replace(stored, with: Self.withPlacesNotKept(stored), tier, at: start)
+                }
+            }
+        }
+    }
+
     private static func withPlacesNotKept(_ rows: Rows) -> Rows {
         var folded: Rows = [:]
         for (key, counts) in rows {
