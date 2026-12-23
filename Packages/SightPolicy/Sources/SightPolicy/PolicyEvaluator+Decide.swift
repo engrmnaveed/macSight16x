@@ -48,8 +48,10 @@ extension PolicyEvaluator {
             members: members,
             forEveryone: matchesForEveryone(keys)
         )
-        let decision = strictest(question, in: mode)
-        return mode == .watch ? decision.watched(inGuard: strictest(question, in: .guard)) : decision
+        // They say the same in every mode, so Watch and what Guard would have done read them once.
+        let rules = rules(for: question)
+        let decision = strictest(question, rules, in: mode)
+        return mode == .watch ? decision.watched(inGuard: strictest(question, rules, in: .guard)) : decision
     }
 
     /// Everything one evaluation reads besides the table.
@@ -69,7 +71,7 @@ extension PolicyEvaluator {
         let members: [FlowMember]
 
         /// What the rules for every flow say of this one.
-        let forEveryone: [RuleMatch]
+        let forEveryone: RuleMatches
     }
 
     /// What the steps give one member.
@@ -106,22 +108,22 @@ extension PolicyEvaluator {
     /// widen its reach by starting another agent (decision #50 e). Of equals the first session around it is named.
     ///
     /// Only a rule or a grant that names the inner session itself stands against the sessions around it, and even that
-    /// not against their pause or a Stop rule that names them.
-    private func strictest(_ question: Question, in mode: Mode) -> Decision {
-        guard let own = question.members.first else {
+    /// not against their pause or a Stop rule that names them. `rules` are those of each member, in the same order.
+    private func strictest(_ question: Question, _ rules: [MemberRules], in mode: Mode) -> Decision {
+        guard let own = question.members.first, let first = rules.first else {
             return Decision(Finding(verdict: .pass, reason: .noScope))
         }
-        let answer = outcome(for: own, question, in: mode)
+        let answer = outcome(for: own, first, question, in: mode)
         var strictest = answer.finding
         var outer: Decision.Outer?
-        for member in question.members.dropFirst() {
+        for (member, rules) in zip(question.members, rules).dropFirst() {
             // Nothing is stricter than a Stop, and of equals the first session is named.
             if outer != nil, strictest.verdict == .stop {
                 break
             }
             let found = answer.isSessionsOwn
-                ? stop(namedFor: member, question).map { Outcome(finding: $0) }
-                : outcome(for: member, question, in: mode)
+                ? stop(named: rules).map { Outcome(finding: $0) }
+                : outcome(for: member, rules, question, in: mode)
             guard let found, let session = member.session else { continue }
             let isSameActor = member.actor == own.actor
             let holdsToo = outer == nil && found.stillHolds(besides: answer.finding, isSameActor: isSameActor)
@@ -135,12 +137,17 @@ extension PolicyEvaluator {
 
     /// Steps 1 to 7 for one member. A rule means the same in every mode; Watch then keeps only what stops (decision
     /// #51), so it is never stricter than Guard.
-    private func outcome(for member: FlowMember, _ question: Question, in mode: Mode) -> Outcome {
-        if let paused = pause(of: member) {
+    private func outcome(
+        for member: FlowMember,
+        _ rules: MemberRules,
+        _ question: Question,
+        in mode: Mode
+    ) -> Outcome {
+        if let paused = rules.pause {
             return Outcome(finding: paused)
         }
         var floors = FloorRule()
-        let ruled = ruleOrGrant(for: member, question, floors: &floors)
+        let ruled = ruleOrGrant(rules, question.forEveryone, floors: &floors)
         if mode == .watch {
             guard let ruled, ruled.finding.verdict == .stop else {
                 let watched = Finding(verdict: .pass, reason: .watch)

@@ -12,8 +12,8 @@ struct RuleIndex {
     /// The rules for every flow whose one entry is on a host or a domain, by the place of its name in the pool.
     private let everyoneByName: [UInt32: [UInt32]]
 
-    /// The other rules for every flow.
-    private let everyoneElse: [UInt32]
+    /// The other rules for every flow, any of which may match it.
+    let everyoneElse: [UInt32]
 
     init(_ table: TableReader, _ lists: EntryListIndex) {
         var named: [TableSubject: [UInt32]] = [:]
@@ -53,10 +53,8 @@ struct RuleIndex {
         inProjects[agent] ?? []
     }
 
-    /// The rules for every flow that may match one known by these names. A rule on one host or domain matches only a
-    /// flow known by its name, so most are never looked at.
-    func everyone(knownBy names: [DestinationKeys.Key]) -> [UInt32] {
-        let byName = names.flatMap { everyoneByName[$0.place] ?? [] }
-        return byName.isEmpty ? everyoneElse : (everyoneElse + byName).sorted()
+    /// The rules for every flow whose one entry is on the host or the domain at this place of the pool.
+    func everyone(on name: UInt32) -> [UInt32] {
+        everyoneByName[name] ?? []
     }
 }

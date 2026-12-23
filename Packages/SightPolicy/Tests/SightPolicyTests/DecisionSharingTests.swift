@@ -216,4 +216,43 @@ struct DecisionSharingTests {
             group.check(for: subject, grants: grants)
         }
     }
+
+    /// Random rules on the flow's own names, most for one kind of subject, so that floors of both kinds and a rule that
+    /// decides meet in one group in every order.
+    @Test func `rules on the names a flow has answer as a plain reading of them does`() {
+        let targets = [Self.hostA, Self.hostB, Self.host, Self.domainA, Self.domainB, .anywhere]
+        let session = Case.session(Self.one, inside: [Self.other])
+        let flow = SignalCase.flow(Self.claiming, from: .session(session))
+        var both = 0
+        for seed in FuzzRun(defaultCount: 2000).seeds {
+            var random = TableRandom(seed: seed)
+            let subject = random.pick(Self.subjects)
+            let rules = (0 ..< 3 + random.below(5)).map { id in
+                Case.rule(
+                    random.pick(targets),
+                    random.pick(Verdict.allCases),
+                    id: id,
+                    for: random.chance(4) ? random.pick(Self.subjects) : subject
+                )
+            }
+            let granted: Grant.Subject = random.chance(2)
+                ? .actor(Fixture.agentActor) : try! .session(root: random.pick([Self.one, Self.other]))
+            let policy = Case.policy(
+                random.chance(3) ? .watch : .guard,
+                scopes: random.chance(2) ? [Self.holding] : [],
+                rules: rules,
+                grants: random.chance(3) ? [Case.grant("paste.example", for: granted)] : []
+            )
+            let table = Case.table(policy, sessions: [session, Case.session(Self.other)])
+            let evaluator = PolicyEvaluator(table)
+            let signals = evaluator.signals(for: flow, facts: SignalCase.quiet)
+            let moment = EvaluationMoment(time: Case.now)
+            let decision = evaluator.decide(flow, signals, at: moment)
+            let plain = TableReference(table).decide(flow, signals, at: moment)
+            #expect(decision == plain, "seed \(seed): \(decision.summary), and by the reference \(plain.summary)")
+            let matches = evaluator.matchesForEveryone(evaluator.keys(of: Self.claiming))
+            both += matches.noteFloor != nil && matches.holdFloor != nil ? 1 : 0
+        }
+        #expect(both > 0)
+    }
 }

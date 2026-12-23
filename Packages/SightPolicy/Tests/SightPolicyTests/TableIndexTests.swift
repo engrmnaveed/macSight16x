@@ -72,9 +72,12 @@ struct TableIndexTests {
             }
             let names = Set(named.values).sorted()
             for known in [[], names, names.filter { $0.isMultiple(of: 2) }] {
-                let keys = known.map { DestinationKeys.Key(place: $0, exact: .confirmed) }
                 let expected = forEveryone.filter { rule in named[rule].map(known.contains) ?? true }
-                #expect(index.rules.everyone(knownBy: keys) == expected.map { UInt32($0) }, "seed \(seed)")
+                let found = index.rules.everyoneElse + known.flatMap(index.rules.everyone(on:))
+                #expect(found.sorted() == expected.map { UInt32($0) }, "seed \(seed)")
+                // Each is in the table's order, so that no rule after one that decides is matched.
+                #expect(index.rules.everyoneElse == index.rules.everyoneElse.sorted(), "seed \(seed)")
+                #expect(known.map(index.rules.everyone(on:)).allSatisfy { $0 == $0.sorted() }, "seed \(seed)")
                 leftOut += forEveryone.count - expected.count
                 met += expected.count { named[$0] != nil }
             }
