@@ -168,8 +168,15 @@ struct FilterCopyTests {
         if !raw, !isRefused("", scalar) {
             Issue.record("U+\(hex(scalar)) alone is read raw")
         }
-        if !mayBeRaw(scalar, first: false), !isRefused("x", scalar) {
-            Issue.record("U+\(hex(scalar)) after a letter is read raw")
+        guard mayBeRaw(scalar, first: false) else {
+            if !isRefused("x", scalar) {
+                Issue.record("U+\(hex(scalar)) after a letter is read raw")
+            }
+            return
+        }
+        // A combining mark alone is an escape, so raw before the closing quote it has to be tried after a letter.
+        if !raw, !copiesAfterLetters([scalar]) {
+            Issue.record("U+\(hex(scalar)) after a letter and last does not copy")
         }
     }
 
