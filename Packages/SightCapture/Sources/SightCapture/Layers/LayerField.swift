@@ -74,3 +74,29 @@ public enum LayerFieldValue: Sendable, Hashable {
         }
     }
 }
+
+extension LayerFieldValue: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// What kind of value it is, and never the value. It is what a tree, a layer or a field prints of the packet, so
+    /// one that is logged or dumped by accident shows no address and no port.
+    public var description: String {
+        switch self {
+        case .number: "<number>"
+        case .size: "<size>"
+        case .flag: "<flag>"
+        case .address: "<address>"
+        case .hardwareAddress: "<hardware address>"
+        case .bytes: "<bytes>"
+        case .group: "<group>"
+        }
+    }
+
+    /// What kind of value it is, and never the value.
+    public var debugDescription: String {
+        description
+    }
+
+    /// An empty mirror, so that dumping a tree does not print its values.
+    public var customMirror: Mirror {
+        Mirror(self, children: EmptyCollection<Mirror.Child>())
+    }
+}

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Ethernet, from RFC 894 (IPv4 over Ethernet), RFC 2464 §3 (IPv6 over Ethernet) and RFC 9542 §3 (types and lengths):
-/// two addresses of six bytes, then two bytes that are a length up to 1,500 or a type from 0x0600. VLAN tags are not
-/// laid out in an RFC: a type of 0x8100 or 0x88A8, then three bits of priority, one that says the frame may be dropped
-/// first and twelve that name the VLAN, from IEEE 802.1Q.
+/// two addresses of six bytes, then two bytes that are a length up to 1,500 or a type from 0x0600. A VLAN tag is IEEE
+/// 802.1Q's, laid out in RFC 7178 §2.1: a type, then three bits of priority, one that says the frame may be dropped
+/// first and twelve that name the VLAN. That RFC keeps to one tag, of the type 0x8100, and calls other types and
+/// stacked tags an extension of it; the type 0x88A8, a provider's, is from the registry below.
 extension LayerDecoder {
     /// The types that say what a frame carries (the IANA registry "IEEE 802 Numbers").
     private enum FrameType {

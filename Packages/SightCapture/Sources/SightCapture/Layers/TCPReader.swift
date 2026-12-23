@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// TCP, from RFC 9293 §3.1 and §3.2, with the options for window scale and timestamps from RFC 7323 §2.2 and §3.2 and
-/// for selective acknowledgment from RFC 2018 §2 and §3.
+/// for selective acknowledgment from RFC 2018 §2 and §3, and the flag RFC 9768 §3.1.1 made of the last reserved bit.
 ///
 /// The fixed fields are read before the header's length is judged. What the segment carries is left as bytes: the
 /// protocols inside TCP are later work.
@@ -17,9 +17,10 @@ extension LayerDecoder {
         static let timestamps: UInt64 = 8
     }
 
+    /// The flags in the order of their bits, the last nine of the two bytes they share with the header's length.
     private static let flagNames: [LayerFieldName] = [
-        .tcp(.congestionWindowReduced), .tcp(.congestionEcho), .tcp(.urgent), .tcp(.acknowledge),
-        .tcp(.push), .tcp(.reset), .tcp(.synchronize), .tcp(.finish),
+        .tcp(.accurateCongestion), .tcp(.congestionWindowReduced), .tcp(.congestionEcho), .tcp(.urgent),
+        .tcp(.acknowledge), .tcp(.push), .tcp(.reset), .tcp(.synchronize), .tcp(.finish),
     ]
 
     mutating func readTCP(_ reader: inout FieldReader) throws(LayerStop) -> CarriedBytes? {
@@ -30,8 +31,8 @@ extension LayerDecoder {
         try reader.number(4, .tcp(.acknowledgment))
         let word = try reader.word(2)
         let headerLength = reader.size(word, 0 ..< 4, .tcp(.headerLength), unit: 4)
-        reader.number(word, 4 ..< 8, .tcp(.reserved))
-        reader.flags(word, from: 8, .tcp(.flags), Self.flagNames)
+        reader.number(word, 4 ..< 7, .tcp(.reserved))
+        reader.flags(word, from: 7, .tcp(.flags), Self.flagNames)
         try reader.number(2, .tcp(.window))
         try reader.number(2, .tcp(.checksum))
         try reader.number(2, .tcp(.urgentPointer))

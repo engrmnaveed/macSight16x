@@ -13,7 +13,8 @@ public enum LayerLimits {
     /// should appear once, Destination Options twice, but that a reader must take them in any number.
     public static let extensionHeaders = 16
 
-    /// The most VLAN tags of one Ethernet frame: two, a provider's and a customer's (IEEE 802.1Q).
+    /// The most VLAN tags of one Ethernet frame: a provider's and a customer's, the two types of tag there are (IANA's
+    /// registry "IEEE 802 Numbers").
     public static let vlanTags = 2
 
     /// The most options read from one packet, those of all its layers together. A TCP or IPv4 header has room for 40,

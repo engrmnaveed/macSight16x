@@ -243,6 +243,12 @@ public enum LayerFieldName: Sendable, Hashable {
         case managedAddresses
         /// Whether other settings come from DHCPv6.
         case otherSettings
+        /// Whether the router is a home agent for devices that move between networks (RFC 6275).
+        case isHomeAgent
+        /// How the router ranks among others: 1 above them, 0 like them, 3 below them (RFC 4191).
+        case routerPreference
+        /// Whether a proxy passed the message on from a router on another link (RFC 4389).
+        case isProxy
         /// How long the router may be used, in seconds.
         case routerLifetime
         /// How long a neighbor counts as reachable, in milliseconds.
@@ -299,8 +305,10 @@ public enum LayerFieldName: Sendable, Hashable {
         case headerLength
         /// Bits kept for later use.
         case reserved
-        /// The eight flags: a group.
+        /// The nine flags: a group.
         case flags
+        /// Congestion is told more exactly, or can be; with the two after it, a count once both sides agree (RFC 9768).
+        case accurateCongestion
         /// The sender slowed down (RFC 3168).
         case congestionWindowReduced
         /// Congestion was seen, or can be told (RFC 3168).

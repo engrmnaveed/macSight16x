@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// ICMP for IPv6: errors and echo from RFC 4443 §2.1, §3 and §4, with the length of the quoted packet from RFC 4884
-/// §4.4 and §4.5; and Neighbor Discovery, which does for IPv6 what ARP does for IPv4, from RFC 4861 §4.
+/// §4.4 and §4.5; and Neighbor Discovery, which does for IPv6 what ARP does for IPv4, from RFC 4861 §4, with the flags
+/// of a router advertisement as RFC 5175 §3 lists them.
 ///
 /// Errors are read as those for IPv4 are. A message of any other type is left as bytes after its first four.
 extension LayerDecoder {
@@ -40,7 +41,10 @@ extension LayerDecoder {
             let flags = try reader.word(1)
             reader.flag(flags, 0, .icmpv6(.managedAddresses))
             reader.flag(flags, 1, .icmpv6(.otherSettings))
-            reader.number(flags, 2 ..< 8, .icmpv6(.reserved))
+            reader.flag(flags, 2, .icmpv6(.isHomeAgent))
+            reader.number(flags, 3 ..< 5, .icmpv6(.routerPreference))
+            reader.flag(flags, 5, .icmpv6(.isProxy))
+            reader.number(flags, 6 ..< 8, .icmpv6(.reserved))
             try reader.number(2, .icmpv6(.routerLifetime))
             try reader.number(4, .icmpv6(.reachableTime))
             try reader.number(4, .icmpv6(.retransmitTime))

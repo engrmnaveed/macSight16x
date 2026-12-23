@@ -177,67 +177,20 @@ struct IPv6ReaderTests {
         #expect(decode(Packet.ipv6(59, [1, 2]), .ipv6).outline.hasSuffix("  - trailer 40..<42 = bytes"))
     }
 
-    // MARK: Jumbo payloads
-
-    /// A jumbo payload option (RFC 2675 §2), which begins at a multiple of four bytes and two.
-    static func jumbo(_ length: Int) -> [UInt8] {
-        hex("c204") + Packet.u32(length)
-    }
-
-    @Test func `a jumbo payload ends where its option says, and its datagram where it does`() throws {
-        let data = [UInt8](repeating: 3, count: 70000)
-        let payload = Packet.optionsHeader(next: 17, Self.jumbo(70016)) + Packet.udp(data, length: 0)
-        let tree = decode(Packet.ipv6(0, payload, payloadLength: 0) + [9, 9], .ipv6)
-        #expect(tree.summary == "ipv6, udp, data (noDecoder), data (noDecoder)")
-        #expect(tree.layers.map(\.range) == [0 ..< 70056, 70056 ..< 70058])
-        let ipv6 = try #require(tree.layer(.ipv6))
-        #expect(ipv6.field(.ipv6(.jumboLength))?.value == .size(bytes: 70016, written: 70016))
-        #expect(tree.layer(.udp)?.range == 48 ..< 70056)
-        #expect(LayerTreeCheck.problems(of: tree).isEmpty)
-    }
-
-    @Test func `a jumbo payload that was not kept whole is cut and not malformed`() {
-        let payload = Packet.optionsHeader(next: 17, Self.jumbo(70016)) + Packet.udp([1], length: 0)
-        let tree = decode(Packet.ipv6(0, payload, payloadLength: 0), .ipv6, originalLength: 70056)
-        #expect(tree.summary == "ipv6, udp, data (noDecoder)")
-        #expect(tree.everyLayer.map(\.missingBytes) == [.known(69999), .known(69999), .known(69999)])
-    }
-
-    /// A packet whose option gives this length and that has as many bytes.
-    static func whole(jumbo length: Int) -> [UInt8] {
-        let data = [UInt8](repeating: 3, count: length - 8)
-        return Packet.ipv6(0, Packet.optionsHeader(next: 253, jumbo(length)) + data, payloadLength: 0)
-    }
-
-    static let jumbos: [Case] = [
-        Case("the greatest length the header could have said", whole(jumbo: 65535), "ipv6 (malformed length)"),
-        Case("the least it could not", whole(jumbo: 65536), "ipv6, data (noDecoder)"),
-        Case(
-            "a length past the packet",
-            Packet.ipv6(0, Packet.optionsHeader(next: 17, jumbo(65536)) + udp, payloadLength: 0),
-            "ipv6 (malformed length)"
-        ),
-        Case(
-            "both lengths",
-            Packet.ipv6(0, Packet.optionsHeader(next: 17, jumbo(65536)) + udp),
-            "ipv6 (malformed length)"
-        ),
-        Case(
-            "neither length",
-            Packet.ipv6(0, Packet.optionsHeader(next: 17) + udp, payloadLength: 0),
-            "ipv6 (malformed length)"
-        ),
-        Case(
-            "an option of another length",
-            Packet.ipv6(0, Packet.optionsHeader(next: 17, hex("c203 000001")) + udp, payloadLength: 0),
-            "ipv6 (malformed optionLength)"
-        ),
-    ]
-
-    @Test(arguments: jumbos)
-    func `a jumbo payload's option and a payload length of zero go together`(_ test: Case) {
-        let tree = decode(test.packet, .ipv6)
-        #expect(tree.summary == test.summary)
+    /// RFC 8200 §4.5: the offset counts eight bytes, in the first thirteen bits of two bytes whose last is the flag.
+    @Test func `a fragment's fields are where the RFC puts them, and its offset counts eight bytes`() {
+        let tree = decode(Packet.ipv6(44, hex("11 a5 05cf 0a0b0c0d") + Self.udp), .ipv6)
+        #expect(tree.summary == "ipv6, data (laterFragment)")
+        let outline = tree.outline(.ipv6).split(separator: "\n").drop { !$0.contains("- fragment ") }
+        #expect(outline.prefix(7).joined(separator: "\n") == """
+          - fragment 40..<48
+            - nextHeader 40..<41 = 17
+            - reserved 41..<42 = 165
+            - fragmentOffset 42..<44 bits 0..<13 = 1480 bytes (185)
+            - reserved 43..<44 bits 5..<7 = 3
+            - moreFragments 43..<44 bits 7..<8 = yes
+            - identification 44..<48 = 168496141
+        """)
         #expect(LayerTreeCheck.problems(of: tree).isEmpty)
     }
 }

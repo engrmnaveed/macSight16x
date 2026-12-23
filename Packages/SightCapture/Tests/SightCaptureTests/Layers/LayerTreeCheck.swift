@@ -21,8 +21,15 @@ struct LayerTreeCheck {
     private mutating func run() {
         let whole = 0 ..< tree.bytes.count * 8
         requireTiles(tree.layers.map { Self.bits($0.range) }, whole, "the packet")
+        let missing = tree.missingBytes
         for layer in tree.layers {
             check(layer, depth: 1)
+            // What an outermost layer misses, the capture did not keep.
+            guard case let .known(count) = layer.missingBytes else {
+                problems.append("\(layer.kind.rawValue), with nothing around it, does not know what it misses")
+                continue
+            }
+            require(count <= missing, "\(layer.kind.rawValue) misses \(count) bytes, and the packet \(missing)")
         }
         let count = options
         require(count <= LayerLimits.options, "\(count) options")

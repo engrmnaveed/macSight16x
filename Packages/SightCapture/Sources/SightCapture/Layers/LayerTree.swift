@@ -12,6 +12,12 @@ public struct LayerTree: Sendable, Hashable {
     /// The bytes the layers were read from. Untrusted.
     public let bytes: PcapngBytes
 
+    /// How many of the packet's bytes the capture did not keep, 0 when it kept them all.
+    ///
+    /// A layer's `missingBytes` counts its own. When bytes came after an IP packet with nothing around it, and none of
+    /// them was kept, there is no layer to count them, and only this does.
+    public let missingBytes: Int
+
     /// The outermost layers, in the order their bytes come. A packet has one, and a second for any bytes after it.
     public let layers: [Layer]
 
@@ -47,8 +53,10 @@ public extension LayerTree {
     /// Decodes a packet's bytes. `originalLength` is its length on the wire, more than there are bytes when the
     /// capture kept only the packet's start; a length smaller than that is taken as the number of bytes.
     internal init(decoding bytes: PcapngBytes, originalLength: Int, linkType: PcapngLinkType) {
-        let stretch = Stretch(start: 0, end: bytes.count, wireEnd: max(bytes.count, originalLength))
+        let length = max(bytes.count, originalLength)
+        let stretch = Stretch(start: 0, end: bytes.count, wireEnd: length)
         var decoder = LayerDecoder(bytes: bytes.untrusted)
-        self.init(bytes: bytes, layers: decoder.packet(NextLayer(linkType: linkType), in: stretch))
+        let layers = decoder.packet(NextLayer(linkType: linkType), in: stretch)
+        self.init(bytes: bytes, missingBytes: length - bytes.count, layers: layers)
     }
 }
