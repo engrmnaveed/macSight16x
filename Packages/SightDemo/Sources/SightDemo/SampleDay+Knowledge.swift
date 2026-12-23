@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 extension SampleDay {
+    /// The first eight bytes of the SHA-256 digest of `knowledgeBaseFile`, which a decision table names its knowledge
+    /// base by. It is stated, since the demo's sources use no cryptography; a test works it out.
+    static let knowledgeBaseDigest: [UInt8] = [0xCC, 0x7B, 0x86, 0x75, 0xB6, 0xCC, 0x2C, 0x79]
+
     /// The demo's destination knowledge base: a schema 1 file (destinations.md §6.1), which `DemoActivity` reads
     /// through the real reader, so every rule of a shipped file holds for it. It lists the seven services the copy
     /// guide names (§8), on the hosts the sample connections reach. The sixteen the guide counts but does not name are
