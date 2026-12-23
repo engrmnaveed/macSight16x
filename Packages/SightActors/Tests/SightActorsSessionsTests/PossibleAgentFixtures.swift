@@ -144,6 +144,7 @@ enum PossibleAgentFixture {
             isAnotherPersons: .known(false),
             browser: .known(.notABrowser),
             isInRegistry: .known(false),
+            personsAnswer: .known(nil),
             contacts: .known(contacts)
         )
     }

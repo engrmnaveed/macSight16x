@@ -45,6 +45,7 @@ enum PossibleAgentReference {
             (activity.browser == .known(.inTheRegistry) || activity.browser == .known(.opensWebLinks), .browser),
             (signing?.isPlatformBinary == true && signing?.validity == .anchoredToApple, .partOfMacOS),
             (answer?.attribution.session != nil, .inASession),
+            (PersonsAnswer.allCases.contains { activity.personsAnswer == .known($0) }, .answered),
             (activity.isInRegistry == .known(true), .inTheRegistry),
         ]
         return reasons.first(where: \.0)?.1
@@ -65,6 +66,7 @@ enum PossibleAgentReference {
             (signerIsKnown, .signer),
             (inNoSession && activity.inAgentsSessions.isKnown, .session),
             (activity.isInRegistry.isKnown, .registry),
+            (activity.personsAnswer.isKnown, .answers),
             (path(activity.candidate) != nil, .program),
             (activity.contacts.isKnown, .modelProviders),
         ]
@@ -224,7 +226,15 @@ struct PossibleAgentWorld {
         if rarely(10) {
             activity.attribution = Self.answers[random.below(Self.answers.count)]
         }
+        // Drawn last, so that a seed gives the rest as it did before anybody could answer.
+        if rarely(20) {
+            activity.personsAnswer = Self.said[random.below(Self.said.count)]
+        }
     }
+
+    static let said: [Observed<PersonsAnswer?>] = [
+        .known(.agent), .known(.bot), .known(.app), .unknown(.notReported),
+    ]
 
     static let browsers: [Observed<BrowserStanding>] = [
         .known(.opensWebLinks), .known(.inTheRegistry), .unknown(.notReported),

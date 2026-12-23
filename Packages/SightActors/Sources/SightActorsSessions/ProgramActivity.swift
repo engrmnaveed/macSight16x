@@ -44,6 +44,11 @@ public struct ProgramActivity: Sendable, Equatable {
     /// Whether the registry has an entry for it, of any kind; unknown while no registry file is in use.
     public var isInRegistry: Observed<Bool>
 
+    /// What the person said the candidate is (`ToldRecognizer.answer(about:)`), `.known(nil)` if nothing; unknown until
+    /// what they said was read, and while it cannot be. For a program with nothing to keep an answer by, what they
+    /// said of this very process.
+    public var personsAnswer: Observed<PersonsAnswer?>
+
     /// The connections the candidate and the processes below it made to model providers, a browser's left out; unknown
     /// while names are not covered, or the knowledge base or its check against the public suffix list cannot be used.
     public var contacts: Observed<[ModelProviderContact]>
@@ -58,6 +63,7 @@ public struct ProgramActivity: Sendable, Equatable {
         isAnotherPersons: Observed<Bool>,
         browser: Observed<BrowserStanding>,
         isInRegistry: Observed<Bool>,
+        personsAnswer: Observed<PersonsAnswer?>,
         contacts: Observed<[ModelProviderContact]>
     ) {
         self.candidate = candidate
@@ -68,6 +74,7 @@ public struct ProgramActivity: Sendable, Equatable {
         self.isAnotherPersons = isAnotherPersons
         self.browser = browser
         self.isInRegistry = isInRegistry
+        self.personsAnswer = personsAnswer
         self.contacts = contacts
     }
 }

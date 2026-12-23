@@ -36,6 +36,7 @@ struct PossibleAgentCandidateTests {
             isAnotherPersons: .known(isAnotherPersons),
             browser: .known(.notABrowser),
             isInRegistry: .known(EngineRegistry.matcher().recognize(candidate) != nil),
+            personsAnswer: .known(nil),
             contacts: .known(contacts.map { process in
                 ModelProviderContact(
                     process: process,

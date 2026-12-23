@@ -22,8 +22,11 @@ public enum PossibleAgentFinding: Sendable, Hashable {
         case browser
         /// It is part of macOS, by a signature that verifies.
         case partOfMacOS
-        /// It is in a session of an agent the registry knows: what it does is that agent's.
+        /// It is in a session of an agent the registry knows or the person told Sight about: what it does is that
+        /// agent's.
         case inASession
+        /// The person said what it is.
+        case answered
         /// The registry knows it, as an agent, a bot or an app.
         case inTheRegistry
         /// It was not seen to reach a model provider itself.
@@ -45,6 +48,8 @@ public enum PossibleAgentFinding: Sendable, Hashable {
         case session
         /// Whether the registry knows it: no registry file is in use.
         case registry
+        /// Whether the person said what it is: what they said is not read yet, or cannot be.
+        case answers
         /// Which program it runs, or its whole path.
         case program
         /// Which model providers it reached: names are not covered, or the knowledge base cannot be used.
