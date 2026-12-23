@@ -71,7 +71,7 @@ struct FlowStoreCompactionTests {
         #expect(await eventually { clock.waiting.isEmpty }, "it no longer waits for one")
     }
 
-    @Test func `one that could not run is said, stays owed, and is tried again after the interval`() async throws {
+    @Test func `one that could not run is said, stays owed, and is tried again after longer and longer`() async throws {
         let failures: [(ResultCode, FlowCompactionFailure)] = [
             (.SQLITE_FULL, .noRoom), (.SQLITE_BUSY, .busy), (.SQLITE_IOERR, .other),
         ]
@@ -89,8 +89,8 @@ struct FlowStoreCompactionTests {
             }
             #expect(await fixture.store.compactIfOwed() == .failed(failure), "at a quit too")
             rebuilds.fail(nil)
-            #expect(await eventually { clock.waiting == [Self.interval] })
-            clock.advance(by: Self.interval)
+            #expect(await eventually { clock.waiting == [Self.interval * 4] })
+            clock.advance(by: Self.interval * 4)
             #expect(await eventually { await fixture.store.compaction == .notOwed })
             #expect(rebuilds.runs == 4)
         }

@@ -11,15 +11,15 @@ import SightFlows
 /// when Sight stops in any other way is done when the database is next opened. What goes by its age owes it once in
 /// thirty days (`FlowRetention.compactionDays`), and neither a quit nor a start waits for that.
 extension FlowStore {
-    /// How long after something asked for a compaction the files are rebuilt, and how long after one that could not run
-    /// it is tried again. So a copy that a revision left stays no longer while Sight runs, and no two compactions that
-    /// revisions asked for come closer together.
+    /// How long after something asked for a compaction the files are rebuilt. So a copy that a revision left stays no
+    /// longer while Sight runs, and no two compactions that revisions asked for come closer together. After one that
+    /// could not run the wait grows (`CompactionWait`).
     static let compactionInterval = Duration.seconds(600)
 
     /// Whether the files may still hold a copy of something that was deleted, or why they could not be rebuilt.
     public var compaction: FlowCompaction {
         guard database.debt.withLock(\.reason) != nil else { return .notOwed }
-        return compactionFailure.map(FlowCompaction.failed) ?? .owed
+        return compactionWait.failure.map(FlowCompaction.failed) ?? .owed
     }
 
     /// Rebuilds the files now if that is owed for something that was cleared, as at an orderly quit. One that is owed
@@ -44,42 +44,45 @@ extension FlowStore {
     ///
     /// It runs to its end though the caller is cancelled: the tables are clear, and only this clears the files.
     func compact() async -> FlowCompaction {
-        let work = Task { [database, rebuild] in await database.compact(by: rebuild) }
+        let work = Task { [database, rebuild, room] in await database.compact(by: rebuild, room: room) }
         compactionUnderWay = work
         let outcome = await work.value
         if case let .failed(failure) = outcome {
-            compactionFailure = failure
+            compactionWait.failed(failure, owedFor: database.debt.withLock(\.reason))
         } else {
-            compactionFailure = nil
+            compactionWait = CompactionWait()
         }
-        // What it waited for is done, or is tried again a whole interval from now.
+        // What it waited for is done, or is tried again a whole wait from now.
         compactionTimer?.cancel()
         compactionTimer = nil
         startTimerIfOwed()
         return outcome
     }
 
-    /// Starts waiting for the time an owed compaction is due, unless it is being waited for.
+    /// Starts waiting for the time an owed compaction is due, unless it is being waited for and is due no later.
     func startTimerIfOwed() {
-        guard compactionTimer == nil, !database.isClosed, isCompactionToRun else { return }
+        guard !database.isClosed, let reason = compactionToRun else { return }
+        let wait = compactionWait.next(for: reason)
+        // Something was cleared while one owed for age waits for a day.
+        guard compactionTimer == nil || wait < compactionTimerWait else { return }
+        compactionTimer?.cancel()
+        compactionTimerWait = wait
         compactionTimer = Task { [weak self, clock] in
-            guard await (try? clock.sleep(for: Self.compactionInterval)) != nil else { return }
+            guard await (try? clock.sleep(for: wait)) != nil else { return }
             await self?.compactWhenDue()
         }
     }
 
     private func compactWhenDue() async {
+        guard !Task.isCancelled else { return }
         compactionTimer = nil
-        guard isCompactionToRun else { return }
+        guard compactionToRun != nil else { return }
         _ = await compact()
     }
 
-    /// Whether one is owed that is not left to the next time Sight runs.
-    private var isCompactionToRun: Bool {
-        switch database.debt.withLock(\.reason) {
-        case .cleared: true
-        case .aged: !isQuitting
-        case nil: false
-        }
+    /// Why one is owed that is not left to the next time Sight runs, or `nil`.
+    private var compactionToRun: CompactionReason? {
+        let reason = database.debt.withLock(\.reason)
+        return reason == .aged && isQuitting ? nil : reason
     }
 }

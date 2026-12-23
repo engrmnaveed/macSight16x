@@ -30,6 +30,9 @@ public actor FlowStore: FlowSink {
     /// Rebuilds the files.
     let rebuild: SightDatabase.Rebuild
 
+    /// How much room the disk has.
+    let room: DiskRoom
+
     /// When the jobs are next due.
     var jobs = FlowJobSchedule()
 
@@ -37,11 +40,12 @@ public actor FlowStore: FlowSink {
     /// it was.
     var danglingReferences = 0
 
-    /// Why the last compaction could not run, until one does.
-    var compactionFailure: FlowCompactionFailure?
+    /// Why the last compaction could not run, until one does, and how long the next waits.
+    var compactionWait = CompactionWait()
 
-    /// Waits for the time an owed compaction is due.
+    /// Waits for the time an owed compaction is due, and how long it does.
     var compactionTimer: Task<Void, Never>?
+    var compactionTimerWait = FlowStore.compactionInterval
 
     /// The compaction last begun.
     var compactionUnderWay: Task<FlowCompaction, Never>?
@@ -54,21 +58,24 @@ public actor FlowStore: FlowSink {
         self.init(database: database, classifier: classifier, clock: ContinuousClock())
     }
 
-    /// Makes a store that waits by a clock of the caller's, and rebuilds its files as the caller says.
+    /// Makes a store that waits by a clock of the caller's, and rebuilds its files as the caller says, on a disk that
+    /// has as much room as the caller says.
     init(
         database: SightDatabase,
         classifier: DestinationClassifier,
         clock: any Clock<Duration>,
-        rebuild: @escaping SightDatabase.Rebuild = SightDatabase.rebuild
+        rebuild: @escaping SightDatabase.Rebuild = SightDatabase.rebuild,
+        room: DiskRoom? = nil
     ) {
         self.database = database
         self.classifier = classifier
         self.clock = clock
         self.rebuild = rebuild
+        self.room = room ?? DiskRoom(at: database.url)
         memory = Mutex(FlowMemory())
         // One that was owed and did not run when the database was opened runs an interval after the first write.
         if case let .failed(failure) = database.compactionAtStart {
-            compactionFailure = failure
+            compactionWait.failed(failure, owedFor: .cleared)
         }
     }
 

@@ -39,15 +39,19 @@ extension SightDatabase {
     /// wait. Then the WAL is emptied into the file, for which reads wait too. Whatever asked for a compaction between
     /// the two is still owed one. A crash before the end leaves the mark, and one compaction too many.
     ///
+    /// One for which the disk has too little room is not begun.
+    ///
     /// When its task is cancelled the rebuild stops within moments and stays owed. The writer's connection then keeps
     /// the rebuild's settings, so only a quit does that.
-    func compact(by rebuild: @escaping Rebuild) async -> FlowCompaction {
+    func compact(by rebuild: @escaping Rebuild, room: DiskRoom? = nil) async -> FlowCompaction {
         guard !isClosed else { return .failed(.notOpen) }
+        let room = room ?? DiskRoom(at: url)
         do {
             let isOwed = try await pool.writeWithoutTransaction { [self] connection in
                 guard debt.withLock({ $0.reason != nil }) else { return false }
                 // Another call may be between its two steps, or have failed at the second.
                 if debt.withLock({ !$0.isRebuilt }) {
+                    try room.checkForRebuild(connection)
                     try rebuild(connection)
                     debt.withLock { $0.wasRebuilt() }
                 }
@@ -63,7 +67,7 @@ extension SightDatabase {
             }
         } catch {
             guard !Task.isCancelled else { return .owed }
-            // What was written of it before it failed may be as large as the database.
+            // The log may hold what was cleared, and as much of the rebuild as was written before it failed.
             await emptyLog()
             Self.log.error("Could not compact (code \(Self.resultCode(error), privacy: .public))")
             return .failed(Self.compactionFailure(error))
@@ -83,7 +87,11 @@ extension SightDatabase {
     /// Runs a compaction that was still owed for what was cleared when Sight last stopped, before anything else has the
     /// database. One that cannot run leaves the mark, and does not keep the database from being used. One that is owed
     /// for age alone waits.
-    static func compactAtStart(_ pool: DatabasePool, by rebuild: @escaping Rebuild) async -> FlowCompaction {
+    static func compactAtStart(
+        _ pool: DatabasePool,
+        by rebuild: @escaping Rebuild,
+        room: DiskRoom
+    ) async -> FlowCompaction {
         do {
             return try await pool.barrierWriteWithoutTransaction { connection in
                 switch try owedCompaction(connection) {
@@ -92,6 +100,7 @@ extension SightDatabase {
                 case .cleared: break
                 }
                 do {
+                    try room.checkForRebuild(connection)
                     try rebuild(connection)
                 } catch {
                     _ = try? truncateWAL(connection)
@@ -137,7 +146,8 @@ extension SightDatabase {
 
     /// What a failed compaction means to the caller.
     static func compactionFailure(_ error: any Error) -> FlowCompactionFailure {
-        switch ResultCode(rawValue: resultCode(error)) {
+        guard !(error is NoRoom) else { return .noRoom }
+        return switch ResultCode(rawValue: resultCode(error)) {
         case .SQLITE_FULL: .noRoom
         case .SQLITE_BUSY, .SQLITE_LOCKED: .busy
         default: .other
