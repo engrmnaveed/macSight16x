@@ -90,12 +90,15 @@ extension PolicyEvaluator {
         /// the same actor or a rule for everyone.
         func stillHolds(besides own: Finding, isSameActor: Bool) -> Bool {
             guard finding.verdict == own.verdict, own.verdict != .pass else { return false }
-            return switch own.reason {
-            case .pausedActor, .pausedAllAgents: false
-            case .rule where own.verdict == .stop: false
-            // A rule that gives two actors the same finding is one for everyone.
-            default: finding != own || isOneOfSeveral || (!isSameActor && own.rule == nil)
+            switch own.reason {
+            case .pausedActor, .pausedAllAgents: return false
+            case .rule where own.verdict == .stop: return false
+            default: break
             }
+            // One rule is one limit, though it may be certain that it covers the one session and not the other. Where
+            // it covers two actors, it is a rule for everyone.
+            let isOneLimit = own.rule.map { $0 == finding.rule } ?? (isSameActor && finding == own)
+            return !isOneLimit || isOneOfSeveral
         }
     }
 

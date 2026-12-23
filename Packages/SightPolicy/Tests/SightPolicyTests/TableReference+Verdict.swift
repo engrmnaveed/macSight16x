@@ -71,8 +71,13 @@ extension TableReference {
         for member in members.dropFirst() {
             let turn = own.isSessionsOwn ? namedStop(member, asked) : answer(member, asked)
             guard let turn, let root = member.root else { continue }
-            // One limit of both is the session's own: a scope or a rule of the same agent, or a rule for everyone.
-            let isShared = turn.finding == own.finding
+            // One limit of both is the session's own: a scope or a rule of the same agent, or a rule for everyone. A
+            // rule is the same one whether or not it is certain that it covers each of them.
+            var limit = turn.finding
+            if limit.rule != nil {
+                limit.isConfirmed = own.finding.isConfirmed
+            }
+            let isShared = limit == own.finding
                 && (member.actor == members[0].actor || isForEveryone(turn.finding.rule))
             guard !isShared || turn.hasTwin else { continue }
             let outer = Decision.Outer(root: root, reason: turn.finding.reason)
