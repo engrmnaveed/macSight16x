@@ -57,7 +57,8 @@ struct DemoSessionWordsTests {
             "In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, and received 61 MB.",
             "In this session Cursor talked to 6 services, sent 1.1 MB, and received 18 MB.",
             "In this session Codex talked to 4 services, sent 210 KB, and received 2.3 MB.",
-            "Today OpenClaw talked to at least 9 services, sent at least 640 KB, and received at least 4.8 MB.",
+            "Today in this session OpenClaw talked to at least 9 services, sent at least 640 KB, and "
+                + "received at least 4.8 MB.",
         ])
     }
 

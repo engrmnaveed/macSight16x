@@ -92,8 +92,9 @@ struct SessionPageWordsTests {
             let record = try Sessions.service("GitHub")
             return try Self.words(Sessions.summary([record], start: start))[0]
         }
-        #expect(try first(.began(Clock.at(-1))).hasPrefix("Today Claude Code talked to 1 service,"))
-        #expect(try first(.seenSince(Clock.at(0))).hasPrefix("Today Claude Code talked to 1 service,"))
+        for start in [AgentRun.Start.began(Clock.at(-1)), .seenSince(Clock.at(0))] {
+            #expect(try first(start).hasPrefix("Today in this session Claude Code talked to 1 service,"))
+        }
         #expect(try first(.began(Clock.at(0))).hasPrefix("In this session Claude Code talked to 1 service,"))
         #expect(try first(.seenSince(Clock.at(1)))
             .hasPrefix("In this session Claude Code talked to at least 1 service,"))

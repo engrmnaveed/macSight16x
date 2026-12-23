@@ -2616,7 +2616,8 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 - **A lower bound is said with "at least", each figure for itself**, in every line that carries it: "talked to at least 13 services (2 new)", "At least 13 services, grouped by what they are", "received at least 8.0 KB". The sentence left such figures out before; a session with one gap in it would then have said almost nothing. A figure worked out from other facts is still left out, and so is a lower bound of zero.
 - **An amount for which nothing was counted, and which may be short of the whole, is "not known"**, never "at least 0 bytes" and never nothing. "nothing was sent" is said only where every connection's count is known to be zero and none can have been missed.
 - **The page agrees with the session's row in the Agents list** (§14.5): the same services, new ones, addresses and connections, in the same words.
-- **The time is the ledger's.** It counts from the start of the day, so the sentence of a session that began before it says "Today OpenClaw talked to …", since "In this session" would claim more than was counted. That is the bot that is always on, and an agent left running overnight. A bot started today reads "In this session": its ledger holds that session alone, and an earlier one of the same day is not in it.
+- **The time is the ledger's.** It counts from the start of the day, so the sentence of a session that began before it says "Today in this session OpenClaw talked to …", since "In this session" would claim more than was counted. That is the bot that is always on, and an agent left running overnight. A bot started today reads "In this session", as an agent does.
+- **The sentence always says that it is of one session.** Its ledger holds no other, and the sentence is also read alone, by VoiceOver or in a copy of the line. "Today OpenClaw talked to …" would then read as all that OpenClaw did, and with a second session that day it would say less than that.
 - **Addresses with no name are no services**, and are counted beside them, as in the list: "talked to 3 services (1 new) and 2 addresses".
 
 **A place not kept has a row of its own.** A connection inside a session is the agent's, and where it went is kept even if a browser made it (decision #98). But a connection can be written before Sight knows whose it is, its place not kept, and be given to the session by a later answer. Then:
@@ -2637,7 +2638,7 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 
 **Words proposed,** each on its key in `SessionKey` or `SummaryKey`, for the owner's batch:
 
-- The sentence: “Today Claude Code talked to 14 services.”, “talked to 2 addresses”, and "at least" before any of its figures.
+- The sentence: “Today in this session Claude Code talked to 14 services.” (of a session that began before today), “talked to 2 addresses”, and "at least" before any of its figures.
 - A row: “Sight couldn't keep where 3 connections went.”, “Sight couldn't keep where 1 connection went.”, “nothing was sent yet” (a connection is open), “nothing was sent or received”, “not known”.
 - The rows out of sight: “1 more, in scope.”, “6 more.”.
 - The lanes: “1 command”, “3 sensitive reads”, “Commands aren't being watched.”, “Connections aren't being watched.”.
@@ -2648,7 +2649,6 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 - A ledger with no connection gives no figure and so no words, since it says nothing of what its source would have seen. Whether "nothing yet" may be said is the source's to answer, as on the Network section's empty day.
 - **The list and the page always count the same places, but can say different amounts**, which never deny each other. A connection open since before the day counts whole in the list, where the ledger says only what it can of the day. And where the last record of a connection gives no count, or a less sure one, the ledger keeps the least it had carried while the list has the last record alone: the list then says nothing, or less, and the page "at least".
 - Places past the most a ledger lists are not told apart as services and addresses: the counts are the least there were, and `LedgerDay.placesNotListed(context:)` says how many more there are.
-- "Today Claude Code talked to …" counts one session, not every session the agent had today. The page's header says which.
 
 **For the piece that makes the page:**
 
