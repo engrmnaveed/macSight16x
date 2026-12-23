@@ -80,6 +80,14 @@ enum Made {
         ActorKey(of: .app(bundlePath: ObservedString(path)))
     }
 
+    /// The list of browsers that holds the apps and programs with some keys, and what lies inside them.
+    static func list(_ browsers: Set<ActorKey>) -> BrowserList {
+        BrowserList(
+            bundlePaths: browsers.compactMap { String(bytes: $0.payload, encoding: .utf8).map { ObservedString($0) } },
+            signatures: []
+        )
+    }
+
     /// The attribution of any actor that is not a session.
     static func attribution(
         of actor: AttributedActor,

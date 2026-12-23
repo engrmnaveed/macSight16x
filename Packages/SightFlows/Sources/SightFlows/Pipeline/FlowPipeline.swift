@@ -325,7 +325,7 @@ private extension FlowPipeline {
         do throws(FlowSinkError) {
             switch step {
             case let .scrub(browsers):
-                try await sink.scrubFarEnds(of: browsers.actorKeys)
+                try await sink.scrubFarEnds(of: browsers)
             case .readLeftovers:
                 return try await .leftovers(sink.leftOpen())
             case let .openRun(_, run):

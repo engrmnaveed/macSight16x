@@ -69,7 +69,7 @@ extension FlowWriter {
     /// one: its key is the agent's.
     private func refuseFarEnd(of actor: FlowActor, isKept: Bool) throws {
         try memory.checkBrowsersNamed()
-        guard !isKept || memory.browsers?.contains(actor.key) != true else { throw FlowRefusal.browserFarEnd }
+        guard !isKept || memory.browsers?.holds(actor.key) != true else { throw FlowRefusal.browserFarEnd }
     }
 
     /// Refuses a record outside its run's coverage, or one that places its own end inside a gap.
@@ -129,7 +129,8 @@ extension FlowWriter {
     // MARK: - Later records
 
     /// Writes a later record of an open connection: its counts, its last sighting, whether it is still sighted and its
-    /// end. What its first record fixed stays, and a record that would change either end or the host is refused.
+    /// end. What its first record fixed stays, and a record that would change either end or the host is refused. Of one
+    /// whose far end is not kept, whatever the record says of either end or the host is left out.
     mutating func update(_ facts: FlowFacts) throws {
         let row = try openRow(of: facts.connection)
         try check(facts, run: row.run)

@@ -76,19 +76,26 @@ struct FlowStoreScrubTests {
         #expect(try await browsed.fixture.contents() == once)
     }
 
-    @Test func `an agent's session, macOS and an actor not known are not browsers`() async throws {
-        let browsed = try await Browsed.make()
-        let store = browsed.fixture.store
-        let before = try await browsed.fixture.contents()
-        let actors: [AttributedActor] = [.session(Made.root()), .system, .notKnown(.notReported)]
-        for actor in actors {
-            await #expect(throws: FlowSinkError.refused, "with a browser beside it too") {
-                try await store.scrubFarEnds(of: [browsed.browser, ActorKey(of: actor)])
-            }
-        }
-        #expect(try await browsed.fixture.contents() == before)
-        let program = ActorKey(of: .program(path: ObservedString("/opt/example/bin/browser")))
-        #expect(try await store.scrubFarEnds(of: [program]).connections == 0)
+    /// An app or a program is a browser when it is a listed bundle or lies inside one. No other actor ever is.
+    @Test func `every actor inside a listed bundle is scrubbed, and an agent's session and macOS are not`(
+    ) async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let bundle = "/Applications/Browser.app"
+        let inside = ObservedString(bundle + "/Contents/Helpers/Browser Helper.app")
+        let root = SessionRoot(process: Made.processKey(4000), agent: AgentKey(rawValue: bundle), rule: .codeSignature)
+        let who = try [
+            Made.app(bundle, process: Made.process(5001)),
+            Made.attribution(of: .app(bundlePath: inside), process: Made.process(5002)),
+            Made.attribution(of: .program(path: inside), process: Made.process(5003)),
+            Made.app(bundle + "2", process: Made.process(5004)),
+            Made.agent(root, process: Made.process(5005)),
+            Made.attribution(of: .system, process: Made.process(5006)),
+        ]
+        let flows = try who.enumerated().map { try MadeFlow.seen(UInt8($0 + 1), at: 5, to: 7, $1) }
+        try await fixture.store.write(FlowBatch(changes: flows.map { try $0.opened(fixture.looks) }))
+        #expect(try await fixture.store.scrubFarEnds(of: [Made.appKey(bundle)]).connections == 3)
+        let kept = try await fixture.records().filter { !$0.facts.isFarEndNotKept }.map(\.facts.connection)
+        #expect(Set(kept) == Set(flows[3...].map(\.id)))
     }
 
     /// The host name and this Mac's own end tell as much as the far end does.
@@ -124,15 +131,16 @@ struct FlowStoreScrubTests {
 
     // MARK: - After it
 
-    @Test func `an open connection that was scrubbed goes on only with its far end not kept`() async throws {
+    /// Whether its writer knows of the scrub or not, as one that wrote the record before it.
+    @Test(arguments: [false, true])
+    func `an open connection that was scrubbed goes on with its far end not kept`(isKnown: Bool) async throws {
         let browsed = try await Browsed.make()
         let fixture = browsed.fixture
         try await fixture.store.scrubFarEnds(of: [browsed.browser])
         let browser = try Made.app("/Applications/Browser.app", process: Made.process(4242))
         var open = try MadeFlow.seen(4, at: 90, to: 8, browser)
         open.lastSeen = 100
-        #expect(try await fixture.refusal(of: open.updated()) == "farEndWouldChange")
-        try await fixture.write(open.updated(farEndNotKept: true))
+        try await fixture.write(open.updated(farEndNotKept: isKnown))
         #expect(try await fixture.record(open).facts == open.facts().farEndNotKept())
         #expect(try await fixture.rows("SELECT count(*) FROM contact") == [["1"]])
     }

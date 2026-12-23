@@ -44,7 +44,7 @@ struct FlowCoreChangesTests {
         bench.core.use(Self.list(Self.bundle))
         bench.commit()
         #expect(bench.sink.steps.suffix(2) == ["scrub", "write"])
-        #expect(bench.sink.browsers == Self.list(Self.bundle).actorKeys)
+        #expect(bench.sink.browsers == Self.list(Self.bundle))
         bench.pass(1)
         bench.look(.updated(flows[0].record(lastSeen: 17)), .appeared(flows[3].record(lastSeen: 17)))
         bench.pass(1)
@@ -68,21 +68,22 @@ struct FlowCoreChangesTests {
         #expect(bench.sink.refusals.isEmpty)
     }
 
-    /// A program known only by its signature is stored under its own actor, which the store's keys do not name. What
-    /// waits is put right here; what is stored stays, until the clearing by program (P5).
-    @Test func `a program that joins by its signature is put right while it waits`() {
+    /// A program known only by its signature is stored under its own actor. What waits is put right here, and what is
+    /// stored in the store, which leaves the far end out of what still comes of it.
+    @Test func `a program that joins by its signature is cleared where it is stored and where it waits`() {
         var bench = Self.bench(Self.list())
         let helper = MadeProcess.helper(12)
         let flows = (1 ... 2).map { MadeFlow($0, helper) }
         bench.look(.appeared(flows[0].record()))
         bench.pass(1)
         bench.commit()
+        #expect(bench.isFarEndKept(flows[0]) == true)
         bench.look(.updated(flows[0].record(sighted: false)), .appeared(flows[1].record()))
         bench.pass(1)
         bench.core.use(MadeProcess.browsers)
         bench.commit()
-        #expect(bench.isFarEndKept(flows[0]) == true)
-        #expect(bench.isFarEndKept(flows[1]) == false)
+        #expect(flows.map { bench.isFarEndKept($0) } == [false, false])
+        #expect(bench.row(flows[0])?.facts.sighted == false)
         #expect(bench.sink.refusals.isEmpty)
     }
 

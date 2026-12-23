@@ -44,12 +44,23 @@ public struct BrowserList: Sendable, Hashable {
         self.signatures = Set(signatures)
     }
 
-    /// The actors its bundles are stored under: what the store is told, and clears when an app joins the list.
-    var actorKeys: Set<ActorKey> {
-        // They were text when the list was made, so none fails to be text again.
-        Set(bundles.compactMap { String(bytes: $0, encoding: .utf8) }.map { path in
-            ActorKey(of: .app(bundlePath: ObservedString(path)))
-        })
+    /// Whether an actor is a listed browser: an app or a program that is one of the bundles or lies inside one. An
+    /// agent, macOS and an actor that is not known never are, whatever program connects for them.
+    public func holds(_ actor: ActorKey) -> Bool {
+        switch actor.kind {
+        case .appBundle, .programPath: holds(actor.payload)
+        case .registryAgent, .system, .notKnown: false
+        }
+    }
+
+    /// Whether the far ends of a program's connections may be stored, by where the program is and who signed it. It
+    /// speaks of connections outside any session, whose actor is known and is no listed browser. When in doubt they may
+    /// not (`BrowserRule`).
+    public func keepsFarEnds(
+        ofProgramAt path: FlowFact<ObservedString>,
+        signing: FlowFact<SigningIdentity>
+    ) -> Bool {
+        BrowserRule.decision(forProgramAt: path, signing: signing, in: self).isKept
     }
 
     /// Whether a path is one of the bundles or lies inside one, cut only at a slash.

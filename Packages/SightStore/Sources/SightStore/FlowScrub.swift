@@ -24,21 +24,11 @@ struct FlowScrub {
         rollUps = try FlowRollUps(connection, classifier: classifier)
     }
 
-    /// Refuses a list that names an actor that cannot be a browser: an agent, macOS, or one that is not known.
-    static func check(_ browsers: Set<ActorKey>) throws {
-        guard browsers.allSatisfy({ $0.kind == .appBundle || $0.kind == .programPath }) else {
-            throw FlowRefusal.notABrowserKey
-        }
-    }
-
-    /// Scrubs the actors with some keys and returns how many connections it cleared. An actor the store never met has
-    /// none.
-    mutating func run(_ browsers: Set<ActorKey>) throws -> Int {
-        let find = try connection.cachedStatement(sql: StoreSQL.actorFind)
-        let actors = try browsers.compactMap { try Int64.fetchOne(find, arguments: $0.columns.arguments) }
+    /// Scrubs every actor that is a listed browser and returns how many connections it cleared.
+    mutating func run(_ browsers: BrowserList) throws -> Int {
         var cleared = 0
         let changes = connection.totalChangesCount
-        for actor in actors.sorted() {
+        for actor in try actors(in: browsers) {
             cleared += try scrub(actor)
         }
         hasCleared = connection.totalChangesCount > changes
@@ -47,6 +37,15 @@ struct FlowScrub {
             try SightDatabase.oweCompaction(connection, for: .cleared)
         }
         return cleared
+    }
+
+    /// The rows of the apps and programs that a list holds. One whose key cannot be read is no path it could hold.
+    private func actors(in browsers: BrowserList) throws -> [Int64] {
+        let rows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.scrubActors), [:])
+        return try rows.compactMap { row in
+            guard let key = try? row.actorKey(), browsers.holds(key) else { return nil }
+            return try row.value("id")
+        }
     }
 
     private mutating func scrub(_ actor: Int64) throws -> Int {

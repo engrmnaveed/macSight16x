@@ -30,11 +30,15 @@ public protocol FlowSink: Sendable {
     /// Writes one batch in one transaction, all or nothing.
     func write(_ batch: FlowBatch) async throws(FlowSinkError)
 
-    /// Names every browser whose far ends are not kept, and clears what was stored of where each connected. From then
-    /// on a far end of theirs is refused, even if the clearing failed. Each call gives the whole list, and may be made
-    /// again. Before the first one a store takes no run and no batch (`FlowSinkError.browsersNotNamed`).
+    /// Names every browser whose far ends are not kept, and clears what was stored of where each connected, under its
+    /// own actor or, by its program, under another's. From then on a new far end of a listed actor is refused, even if
+    /// the clearing failed. Each call gives the whole list, and may be made again. Before the first one a store takes
+    /// no run and no batch (`FlowSinkError.browsersNotNamed`).
+    ///
+    /// The store may clear more of them later, as signatures become known. A later record of a connection it cleared
+    /// may still carry the far end: the store takes the rest of it and leaves the far end out.
     @discardableResult
-    func scrubFarEnds(of browsers: Set<ActorKey>) async throws(FlowSinkError) -> FlowScrubResult
+    func scrubFarEnds(of browsers: BrowserList) async throws(FlowSinkError) -> FlowScrubResult
 
     /// Whether the store's files may still hold a copy of something it deleted, or why they could not be rebuilt
     /// without it.

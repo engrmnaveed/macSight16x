@@ -94,7 +94,7 @@ struct FlowStoreRestartTests {
         let fixture = try await FlowStoreFixture.make()
         for batch in try LongDay(fixture, .revised).batches(500) {
             try await fixture.flows.pool.write { connection in
-                var writer = try FlowWriter(connection, memory: FlowMemory(browsers: []))
+                var writer = try FlowWriter(connection, memory: FlowMemory(browsers: Made.list([])))
                 try writer.write(batch)
             }
         }

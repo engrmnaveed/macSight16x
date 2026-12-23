@@ -251,4 +251,24 @@ struct FlowCoreTakeBackTests {
         #expect((flows + [waits]).map { bench.isFarEndKept($0) } == [false, false])
         #expect(bench.sink.refusals.isEmpty)
     }
+
+    // MARK: - The store clears by itself
+
+    /// The store looks for itself once a day, and the pipeline is not told: it goes on writing what it knows.
+    @Test func `what the store cleared by itself goes on with its far end not kept, and is not refused`() {
+        var (bench, flows) = CoreBench.handedOver(.app(13), isStored: true)
+        let flow = flows[0]
+        #expect(bench.isFarEndKept(flow) == true)
+        bench.sink.clear(flow.id)
+        bench.look(.updated(flow.record(lastSeen: 107, sighted: false)))
+        bench.commit()
+        #expect(bench.row(flow)?.facts.sighted == false)
+        bench.pass(1)
+        bench.end(flow)
+        bench.commit()
+        #expect(bench.row(flow)?.isOpen == false)
+        #expect(bench.isFarEndKept(flow) == false)
+        #expect(bench.sink.refusals.isEmpty)
+        #expect(bench.core.counts.changesRefused == 0)
+    }
 }

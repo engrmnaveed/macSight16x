@@ -48,7 +48,7 @@ struct SinkModel {
     private(set) var gaps: [GapKey: Date] = [:]
     private(set) var coverage: [Minute: CoverageReading] = [:]
     /// The browsers it was last told; `nil` until it is, and until then it takes nothing.
-    private(set) var browsers: Set<ActorKey>?
+    private(set) var browsers: BrowserList?
 
     /// Every batch it took, in order.
     private(set) var batches: [FlowBatch] = []
@@ -63,7 +63,7 @@ struct SinkModel {
     /// Takes one step.
     mutating func take(_ step: FlowStep) -> FlowStepResult {
         if case let .scrub(list) = step {
-            return scrub(list.actorKeys)
+            return scrub(list)
         }
         if let failure = begin(step) {
             return .failed(failure)
@@ -94,17 +94,24 @@ struct SinkModel {
         }
     }
 
-    /// Clears what it has of some browsers. The list stands though the clearing fails.
-    mutating func scrub(_ keys: Set<ActorKey>) -> FlowStepResult {
+    /// Clears what it has of some browsers, by the actor or by the program of each connection. The list stands though
+    /// the clearing fails.
+    mutating func scrub(_ list: BrowserList) -> FlowStepResult {
         steps.append("scrub")
-        browsers = keys
+        browsers = list
         if let failure = nextFailure() {
             return .failed(failure)
         }
-        for (id, row) in rows where keys.contains(row.attribution.actor.key) {
-            rows[id]?.facts = row.facts.farEndNotKept()
+        for (id, row) in rows where !BrowserRule.decision(for: BrowserEvidence(row.attribution), in: list).isKept {
+            clear(id)
         }
         return .done
+    }
+
+    /// Clears one connection, as the store may do by itself, without the pipeline's asking.
+    mutating func clear(_ id: ConnectionID) {
+        guard let row = rows[id] else { return }
+        rows[id]?.facts = row.facts.farEndNotKept()
     }
 
     /// Notes a step other than a scrub, and says why it is not taken, if it is not.
@@ -207,7 +214,7 @@ struct SinkModel {
     }
 
     private func isBrowser(_ attribution: FlowAttribution) -> Bool {
-        browsers?.contains(attribution.actor.key) ?? true
+        browsers?.holds(attribution.actor.key) ?? true
     }
 
     private mutating func open(_ opening: FlowOpening) throws(Refusal) {
@@ -221,6 +228,11 @@ struct SinkModel {
     private mutating func update(_ facts: FlowFacts) throws(Refusal) {
         guard let row = rows[facts.connection], row.isOpen else { throw .noOpenRow }
         try check(facts, row.run)
+        // One it cleared since stays cleared, whatever the record says.
+        guard !row.facts.isFarEndNotKept else {
+            rows[facts.connection]?.facts = facts.farEndNotKept()
+            return
+        }
         guard facts.farEnd == row.facts.farEnd else { throw .farEndWouldChange }
         rows[facts.connection]?.facts = facts
     }

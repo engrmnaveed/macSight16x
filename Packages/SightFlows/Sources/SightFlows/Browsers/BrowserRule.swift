@@ -78,15 +78,21 @@ enum BrowserRule {
     static func decision(for evidence: BrowserEvidence, in list: BrowserList) -> BrowserDecision {
         guard evidence.actor.kind != .registryAgent else { return .kept(.session) }
         guard evidence.actor.kind != .notKnown else { return .actorNotKnown }
-        let isPlace = evidence.actor.kind == .appBundle || evidence.actor.kind == .programPath
-        if isPlace, list.holds(evidence.actor.payload) {
-            return .browser
-        }
-        guard case let .known(path) = evidence.path else { return .mayBeBrowser }
+        guard !list.holds(evidence.actor) else { return .browser }
+        return decision(forProgramAt: evidence.path, signing: evidence.signing, in: list)
+    }
+
+    /// Decides by the program alone, for a connection outside any session whose actor is known and no listed browser.
+    static func decision(
+        forProgramAt path: FlowFact<ObservedString>,
+        signing: FlowFact<SigningIdentity>,
+        in list: BrowserList
+    ) -> BrowserDecision {
+        guard case let .known(path) = path else { return .mayBeBrowser }
         if list.holds(path.untrusted.utf8) {
             return .browser
         }
-        switch evidence.signing {
+        switch signing {
         case let .known(signing):
             guard !list.signatures.contains(where: { names($0, signing) }) else { return .browser }
             return .kept(signing.validity == .anchoredToApple ? .signature : .path)

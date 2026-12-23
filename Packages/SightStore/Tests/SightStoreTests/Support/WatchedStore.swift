@@ -71,7 +71,7 @@ final class WatchedStore: FlowSink {
         try await note("write a batch") { () async throws(FlowSinkError) in try await store.write(batch) }
     }
 
-    func scrubFarEnds(of browsers: Set<ActorKey>) async throws(FlowSinkError) -> FlowScrubResult {
+    func scrubFarEnds(of browsers: BrowserList) async throws(FlowSinkError) -> FlowScrubResult {
         try await note("scrub") { () async throws(FlowSinkError) in try await store.scrubFarEnds(of: browsers) }
     }
 
