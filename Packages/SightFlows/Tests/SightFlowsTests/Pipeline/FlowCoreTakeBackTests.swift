@@ -42,12 +42,16 @@ struct FlowCoreTakeBackTests {
             bench.look(.updated(flow.record(lastSeen: 107, sighted: false)))
         }
         bench.pass(CoreBench.settled - bench.now)
-        // What the store has is cleared at once, not at the next commit.
-        #expect(bench.core.queue.items.isEmpty)
+        // What the store has is cleared at once, not at the next commit. What waits is put right where it waits, and
+        // needs no revision.
+        #expect(bench.core.queue.items.isEmpty == place.isStored)
+        #expect(bench.isFarEndKept(flow) == (place.isStored ? false : nil))
+        #expect(!bench.core.queue.items.contains { $0.opensWithFarEnd || $0.takesBackFarEnd })
+        bench.commit()
         let row = try #require(bench.row(flow))
         #expect(row.facts.isFarEndNotKept)
         #expect(row.isOpen == !place.isOver)
-        #expect(row.attribution.joinFlags == .revised)
+        #expect(row.attribution.joinFlags == (place.isStored ? .revised : []))
         #expect(row.attribution.process?.signing.value == MadeProcess.renamed(10).signing)
         #expect(bench.wasFarEndStored(flow) == place.isStored)
         #expect(bench.core.counts.farEndsTakenBack == (place.isStored ? .of(after: 1) : .of(before: 1)))
@@ -78,6 +82,9 @@ struct FlowCoreTakeBackTests {
         #expect(bench.core.queue.items.first?.opensWithFarEnd == true, "it is being written")
         bench.sink.failures = [failure]
         bench.answerStore()
+        if failure == nil {
+            #expect(bench.isFarEndKept(flows[0]) == false, "at once, and not at the next commit")
+        }
         bench.pass(20)
         bench.commit()
         #expect(flows.map { bench.isFarEndKept($0) } == [false, true])
@@ -88,8 +95,52 @@ struct FlowCoreTakeBackTests {
         #expect(bench.core.counts.changesRefused == 0)
     }
 
+    /// Once a minute the store is told only how far each run was read. The answer comes while it is, and whether the
+    /// store takes that or refuses it, the clearing is the next thing it is asked for.
+    @Test(arguments: [nil, .refused] as [FlowSinkError?])
+    func `what is stored is cleared right after a write that holds no change`(failure: FlowSinkError?) {
+        var (bench, flows) = CoreBench.handedOver(.renamed(10, signedAt: 181), isStored: true)
+        bench.pass(179 - bench.now)
+        bench.storeAnswers = false
+        bench.pass(1)
+        guard case let .write(batch) = bench.stepUnderWay else {
+            Issue.record("no write is under way")
+            return
+        }
+        #expect(batch.changes.isEmpty)
+        bench.pass(6)
+        #expect(bench.core.counts.farEndsTakenBack == .of(after: 1))
+        #expect(bench.isFarEndKept(flows[0]) == true)
+        bench.sink.failures = [failure]
+        bench.answerStore()
+        #expect(bench.isFarEndKept(flows[0]) == false)
+        #expect(bench.core.counts.changesRefused == (failure == nil ? 0 : 1))
+    }
+
+    /// The final answer says no more than that it may be a browser's: a program of a listed one's name, gone before its
+    /// signature was read. In doubt less is kept, open or over.
+    @Test(arguments: Place.allCases)
+    func `a final answer that leaves it open takes the far end back`(place: Place) {
+        var process = MadeProcess(pid: 10, signedAt: nil)
+        var (bench, flows) = CoreBench.handedOver(process, isStored: place.isStored)
+        #expect(bench.core.counts.farEndsKept.byPath == 1)
+        if place.isOver {
+            bench.end(flows[0])
+        }
+        process.path = "/opt/copy/web-helper"
+        process.exitAt = 109
+        bench.add(process)
+        bench.pass(CoreBench.settled - bench.now)
+        bench.commit()
+        #expect(bench.isFarEndKept(flows[0]) == false)
+        #expect(bench.wasFarEndStored(flows[0]) == place.isStored)
+        #expect(bench.core.counts.farEndsTakenBack == (place.isStored ? .of(after: 1) : .of(before: 1)))
+        #expect(bench.core.counts.farEndsUnsettled == FlowCounts.FarEndsUnsettled())
+    }
+
     /// The process is an agent's by the first answer and a browser's by the next, whose signature is still to come. It
-    /// is not waited for.
+    /// is not waited for. The store takes one revision of a row, so one that is stored has had it; one that waited is
+    /// written with an answer that is still provisional, and has its final one later.
     @Test(arguments: [false, true], [false, true])
     func `an answer that names a browser counts though it is not final`(isStored: Bool, isOver: Bool) {
         var process = MadeProcess.browser(10)
@@ -103,11 +154,20 @@ struct FlowCoreTakeBackTests {
         process.session = nil
         bench.add(process)
         bench.pass(CoreBench.settled - bench.now)
+        bench.commit()
         #expect(bench.isFarEndKept(flows[0]) == false)
-        #expect(bench.row(flows[0])?.attribution.joinFlags == .revised)
+        #expect(bench.row(flows[0])?.attribution.joinFlags == (isStored ? .revised : .provisional))
         #expect(bench.row(flows[0])?.attribution.actor.key == ActorKey(of: process.actor))
         #expect(bench.wasFarEndStored(flows[0]) == isStored)
-        #expect(bench.core.asks.isEmpty || isOver, "nothing is left to learn")
+        #expect(bench.core.asks.isEmpty == (isStored || isOver), "whether something is left to learn")
+        process.signedAt = 0
+        bench.add(process)
+        bench.pass(6)
+        bench.commit()
+        #expect(bench.row(flows[0])?.attribution.joinFlags == (isStored || !isOver ? .revised : .provisional))
+        #expect(bench.isFarEndKept(flows[0]) == false)
+        #expect(bench.core.asks.isEmpty)
+        #expect(bench.core.counts.farEndsTakenBack == (isStored ? .of(after: 1) : .of(before: 1)))
         #expect(bench.sink.refusals.isEmpty)
     }
 
@@ -129,7 +189,7 @@ struct FlowCoreTakeBackTests {
     }
 
     /// The store takes nothing and the queue is full. What a browser's connection says of where it went goes from the
-    /// queue all the same, and the revisions that clear what is stored do not wait for room.
+    /// queue all the same and takes no more room, and the revision that clears what is stored does not wait for any.
     @Test func `a far end is taken back though the queue has no room`() {
         var (bench, stored) = CoreBench.handedOver(
             .renamed(10, signedAt: 110), limits: FlowLimits(queue: 6), isStored: true
@@ -145,7 +205,7 @@ struct FlowCoreTakeBackTests {
             second += 0.1
         }
         bench.pass(CoreBench.settled - bench.now)
-        #expect(bench.core.room == -2)
+        #expect(bench.core.room == -1)
         #expect(!bench.core.canRead(.sampling))
         bench.answerStore()
         #expect((stored + [waits]).map { bench.isFarEndKept($0) } == [false, false])
@@ -154,9 +214,9 @@ struct FlowCoreTakeBackTests {
         #expect(bench.sink.refusals.isEmpty)
     }
 
-    /// A program joins the list by its signature. Its connection waits to be written with an answer from before the
-    /// signature, and the final one behind it.
-    @Test func `a first record goes out as its revision says when the list changes`() {
+    /// A program joins the list by its signature. One connection is stored, and its final answer waits as a revision;
+    /// the other waits to be written, and has its final answer in its first record.
+    @Test func `what waits goes out as the list says when it changes`() {
         var (bench, flows) = CoreBench.handedOver(.renamed(10, signedAt: 110))
         bench.core.use(BrowserList(bundlePaths: [], signatures: []))
         bench.commit()
@@ -165,7 +225,8 @@ struct FlowCoreTakeBackTests {
         bench.look(.appeared(waits.record()))
         bench.pass(1)
         bench.pass(CoreBench.settled - bench.now)
-        #expect(bench.core.queue.items.count == 3)
+        #expect(bench.core.queue.items.count == 2)
+        #expect(bench.core.queue.items.compactMap(\.opening?.attribution.joinFlags) == [[]])
         bench.core.use(MadeProcess.browsers)
         bench.commit()
         #expect(!bench.wasFarEndStored(waits))

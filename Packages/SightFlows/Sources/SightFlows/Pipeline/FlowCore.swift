@@ -147,13 +147,13 @@ struct FlowCore: Sendable {
         }
         applyEffects(at: moment)
         settleTail(at: moment)
-        settleEnded(at: moment)
         if let retryAt, retryAt <= moment.elapsed {
             self.retryAt = nil
         }
         if nextCommit <= moment.elapsed {
             nextCommit = moment.elapsed + limits.commitEvery
             isPollDue = true
+            letGoOfEnded(at: moment)
             isCommitDue = isCommitDue || hasNews(at: moment)
         }
     }

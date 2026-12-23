@@ -25,10 +25,23 @@ enum FlowItem: Sendable, Hashable {
         }
     }
 
+    /// What a connection's first record says, or `nil` for anything else.
+    var opening: FlowOpening? {
+        guard case let .change(.opened(opening), _) = self else { return nil }
+        return opening
+    }
+
     /// Whether it is a connection's first record and says where it goes.
     var opensWithFarEnd: Bool {
-        guard case let .change(.opened(opening), _) = self else { return false }
-        return !opening.facts.isFarEndNotKept
+        opening.map { !$0.facts.isFarEndNotKept } ?? false
+    }
+
+    /// The process of a first record whose far end goes once that process is found to be a browser's, though the record
+    /// has its final answer. What an agent's or a bot's session did has none: it stays theirs, whatever program the
+    /// process runs later (`BrowserRule`).
+    var processToClear: ProcessKey? {
+        guard opensWithFarEnd, let opening, opening.attribution.actor.key.kind != .registryAgent else { return nil }
+        return opening.facts.process.value
     }
 
     /// Whether it is a revision that does not keep the far end.
@@ -58,6 +71,17 @@ enum FlowItem: Sendable, Hashable {
             return self
         }
     }
+
+    /// The same item once its connection is attributed otherwise: a first record says so itself, and a later one is of
+    /// the row that actor then has.
+    func attributed(to attribution: FlowAttribution) -> FlowItem {
+        guard case let .change(change, _) = self else { return self }
+        guard let opening else { return .change(change, actor: attribution.actor.key) }
+        let given = try? FlowOpening(
+            run: opening.run, facts: opening.facts, attribution: attribution, destination: opening.destination
+        )
+        return given.map { .change(.opened($0), actor: attribution.actor.key) } ?? self
+    }
 }
 
 extension FlowItem: RedactedPrinting {
@@ -81,6 +105,10 @@ struct FlowQueue: Sendable {
 
     /// How many the next batch takes. Less than `batch` while the one item the store refuses is looked for.
     private var next: Int
+
+    /// The processes found to be a browser's while a first record of theirs that says where it goes is being written.
+    /// Should the store not take it, it waits again and is put right then.
+    private var browsers: Set<ProcessKey> = []
 
     init(limit: Int, batch: Int) {
         self.limit = limit
@@ -108,6 +136,7 @@ struct FlowQueue: Sendable {
         items.removeFirst(inFlight)
         inFlight = 0
         next = min(batch, next * 2)
+        browsers = []
     }
 
     /// The write failed, and nothing was kept: all is written again later.
@@ -131,24 +160,76 @@ struct FlowQueue: Sendable {
         items.removeAll { $0.connection == connection }
     }
 
+    // MARK: - Putting right what waits
+
+    /// Whether a revision that does not keep a far end waits.
+    var takesBackFarEnd: Bool {
+        items.contains(where: \.takesBackFarEnd)
+    }
+
+    /// The connections of which something waits to be written.
+    var connections: Set<ConnectionID> {
+        Set(items.lazy.compactMap(\.connection))
+    }
+
+    /// The connections whose first record is being written.
+    var beingOpened: Set<ConnectionID> {
+        Set(items[..<inFlight].lazy.compactMap { $0.opening?.facts.connection })
+    }
+
+    /// Puts right the first records of a process that wait here, and with each the later ones of its connection, which
+    /// must say what its row will say. They are found by what they say themselves, so one is found whatever else is
+    /// remembered of it. What is being written stays as it is, and so do the later records of its connections.
+    mutating func putRight(_ correction: FlowCorrection) -> FlowCorrected {
+        var corrected = FlowCorrected()
+        var attributions: [ConnectionID: FlowAttribution] = [:]
+        var takenBack: Set<ConnectionID> = []
+        if !correction.keepsFarEnds, items[..<inFlight].contains(where: { $0.processToClear == correction.process }) {
+            browsers.insert(correction.process)
+        }
+        for index in inFlight ..< items.count {
+            guard let connection = items[index].connection else { continue }
+            if let opening = items[index].opening, opening.facts.process.value == correction.process {
+                let isTakenBack = correction.takesBack(items[index])
+                let attribution = isTakenBack || correction.isFinal ? correction.answer(for: opening) : nil
+                attributions[connection] = attribution
+                corrected.note(connection, isAttributed: attribution != nil, isTakenBack: isTakenBack)
+                if isTakenBack {
+                    takenBack.insert(connection)
+                }
+            }
+            if takenBack.contains(connection) {
+                items[index] = items[index].farEndNotKept()
+            }
+            if let attribution = attributions[connection] {
+                items[index] = items[index].attributed(to: attribution)
+            }
+        }
+        return corrected
+    }
+
     /// Takes where a connection goes out of its first record, and of its later ones, when a revision that also waits
-    /// here does not keep it: what is known to be a browser's is never handed to the store. What is being written stays
-    /// as it is, and with it the later records of its connections, which must say what their row says; if the store
-    /// does not take it, this is called again. Gives how many connections it was done for.
-    mutating func takeBackFarEnds() -> Int {
+    /// here does not keep it, or its process was found to be a browser's while the record was being written: what is
+    /// known to be a browser's is never handed to the store. For when a write did not succeed. Gives how many it was
+    /// done for that have a revision, and which have none.
+    mutating func takeBackFarEnds() -> (revised: Int, settled: [ConnectionID]) {
         let revised = Set(items[inFlight...].lazy.filter(\.takesBackFarEnd).compactMap(\.connection))
-        guard !revised.isEmpty else { return 0 }
+        guard !revised.isEmpty || !browsers.isEmpty else { return (0, []) }
         var takenBack: Set<ConnectionID> = []
         for index in inFlight ..< items.count {
-            guard let connection = items[index].connection, revised.contains(connection) else { continue }
-            if items[index].opensWithFarEnd {
+            guard let connection = items[index].connection else { continue }
+            let isBrowsers = items[index].processToClear.map(browsers.contains) ?? false
+            if isBrowsers || (items[index].opensWithFarEnd && revised.contains(connection)) {
                 takenBack.insert(connection)
             }
             if takenBack.contains(connection) {
                 items[index] = items[index].farEndNotKept()
             }
         }
-        return takenBack.count
+        if inFlight == 0 {
+            browsers = []
+        }
+        return (takenBack.intersection(revised).count, Array(takenBack.subtracting(revised)))
     }
 
     /// Changes items in place, in order. Only while nothing is being written.

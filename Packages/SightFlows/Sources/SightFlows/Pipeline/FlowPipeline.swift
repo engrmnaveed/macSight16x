@@ -271,6 +271,8 @@ private extension FlowPipeline {
         while let process = next {
             let answer = await answer(for: process)
             core.take(answer, of: process, at: clock.moment)
+            // What it takes back is written now, however long the others take.
+            pump()
             next = isRunning ? core.takeAsk(at: clock.moment) : nil
         }
         asker = nil

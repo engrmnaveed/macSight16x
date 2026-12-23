@@ -514,31 +514,33 @@ The pipeline is what calls `FlowStore` (M2-07's fourth piece). It reads the conn
 
 **Where a browser went is in memory only** (`recentFarEnd(of:)`): while its connection is open and for ten minutes after it ended, 1,024 ended ones at the most. It is dropped at a quit and at an erase, and is never logged. The same holds for any other connection that was written with its far end not kept.
 
-**One provisional answer, one final one.** An answer is final when no signature it rests on is still to be read, or when none will come because the process is gone. A row written on a provisional answer is asked about every five seconds while it is open and revised once (§15.7).
+**One provisional answer, one final one.** An answer is final when no signature it rests on is still to be read, or when none will come because the process is gone. A row written on a provisional answer is asked about every five seconds while it is open and revised once (§15.7). A first record that still waits to be written when the answer comes needs no revision: it is made what it would have been.
 
 **What turns out a browser's is taken back.** A program can be ruled out by its place and its signature then name a listed browser; or a browser is first believed to be in a session. From the moment an answer names a browser, though it is not the final one:
-- What still waits in the queue goes out without the far end, so the store never has it. If a write is under way it is left alone; should it fail, what it held is put right before it is tried again.
-- What the store has is cleared by a revision, whether the connection is open or has ended, and that makes a compaction owed (§15.8). It is written at once and not at the next batch. It does not wait for room in the queue either, so the queue can go over its limit, by one such revision at most for each connection handed over.
+- *What waits in the queue* goes out without the far end, so the store never has it. It is looked for there by its process, so it is found whatever else is remembered of its connection, and also when its own answer was final, since the process may run another program by now. What an agent's or a bot's session did by a final answer stays: it is theirs, whatever program the process runs later.
+- *What is being written* is left alone. Should the write fail, what it held is put right before it is tried again. If it succeeds, the store has it.
+- *What the store has* is cleared by a revision, whether the connection is open or has ended, and that makes a compaction owed (§15.8). It does not wait for the next regular batch: it is written with what waits before it, at once, or as soon as a write under way is over. A store that fails is asked again after 15 seconds, as always. Nor does it wait for room in the queue, so the queue can go over its limit, by one such revision at most for each connection that is open, remembered or being written.
 
-For this the pipeline remembers the connections that have ended and were stored on a provisional answer: which connection, its process and its actor, and nothing of where it went. It remembers each for ten minutes, and 4,096 of them.
+For this the pipeline remembers the connections that have ended and were handed over on a provisional answer: which connection, its process and its actor, and nothing of where it went. While anything of one waits to be written, it is never let go of. Once all of it is written it is remembered until ten minutes after its end, and 4,096 of them are; both are looked at whenever a write is over and every 15 seconds.
 - *Why ten minutes.* A signature is expected one to three looks after its program starts, which is within 15 seconds. Ten minutes leaves 40 times that for a Mac that is busy or was asleep. After it an answer is no longer likely, and each process still waited for costs a question every five seconds.
-- *Why 4,096.* It is as many as are held before they are written, and takes some 400 KB at the most. Only a connection whose program's signature was not read yet is remembered.
+- *Why 4,096.* It is as many as are held before they are written, and takes some 400 KB at the most. Those of which something waits come on top; the queue bounds them, and all together take less than 2 MB. Only a connection whose program's signature was not read yet is remembered.
 
-A revision is made once. So when an answer that was not final took a far end back, what the final one adds is not stored.
+A row is revised once. So when an answer that was not final took a far end back from the store, what the final one adds is not stored.
 
 **What can remain, and until when.** A renamed copy of a listed browser can still keep a far end in the store:
 
-| Why no signature settled it | Counted as |
+| Why it was not taken back | Counted as |
 |---|---|
-| The process was gone before its signature was read, or the provider cannot read it | `unsigned` |
-| None had come ten minutes after the connection's end | `timeLimit` |
-| More than 4,096 were remembered; the one that ended first was let go | `roomLimit` |
-| Sight quit | `quitting` |
-| Sight crashed | Not counted: nothing is left to count it |
+| No signature: the process was gone before its signature was read, or the provider cannot read it | `unsigned` |
+| No signature had come ten minutes after the connection's end, and all of it was written | `timeLimit` |
+| No signature yet, and more than 4,096 that are written were remembered: the one that ended first was let go | `roomLimit` |
+| No signature yet when Sight quit | `quitting` |
+| Sight crashed before the signature came, or before the clearing was written | Not counted: nothing is left to count it |
+| The signature came, and the clearing did not reach the store: Sight quit while the store failed, or the store refused it, which is a fault in Sight | Not here. It is in `farEndsTakenBack.afterStored` like one that did, and a refused one also in `changesRefused` |
 
-The counts (`FlowCounts.farEndsUnsettled`) are of the connections of every program so left, not of browsers: which of them are a browser's is just what is not known. Such a far end stays until the store is cleared by program and not only by actor. A later piece of M2-07 does that at each start, whenever the list changes and once a day, and nothing in the app starts the pipeline before that piece is there. It can only go by what is stored of a program: where it is, and its signature if one was read for any connection. A renamed copy whose signature was never read is not recognized by it either, and its far ends go with the connection's record, 30 days after the connection's end.
+The counts (`FlowCounts.farEndsUnsettled`) are of the connections of every program so left, not of browsers: which of them are a browser's is just what is not known. Such a far end stays until the store is cleared by program and not only by actor. A later piece of M2-07 does that at each start, whenever the list changes and once a day. The app must not start the pipeline before that piece is there. Nothing in the code holds it to that; it is the order of the work, and today nothing in the app starts the pipeline. It can only go by what is stored of a program: where it is, and its signature if one was read for any connection. A renamed copy whose signature was never read is not recognized by it either, and its far ends go with the connection's record, 30 days after the connection's end.
 
-One more can remain and is not counted. When a program is replaced by a browser under the same process ID, and the session seam still gave the old, final answer when it was asked, the first connection keeps its far end.
+One more can remain and is not counted. When a program is replaced by a browser under the same process ID, and the session seam still gave the old, final answer when it was asked, the first connection keeps its far end once it is stored, or is being written: a row with a final answer is not revised. While it waits it is put right like any other.
 
 **The store is asked for one thing at a time, in this order:** the list of browsers, what the last run of Sight left, each provider's run, and then batches, every 15 seconds or as soon as 2,000 changes wait. A step that failed is taken again after 15 seconds with all it had. When a batch is refused, what is refused is found by halves and left out alone, and counted; it is a fault in Sight. A run that is refused is given up, and the other providers go on.
 

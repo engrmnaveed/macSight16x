@@ -79,9 +79,10 @@ struct FlowQueueTests {
     @Test func `an item is small enough for a full queue to stay within its bound`() {
         let limits = FlowLimits()
         #expect(MemoryLayout<FlowItem>.stride * limits.queue <= 16 * 1024 * 1024)
-        // Also with a revision over the limit for every connection a provider may have open and every one remembered,
-        // were they all to turn out a browser's while the queue is full.
-        let most = limits.queue + ProviderStream.openRecordLimit + limits.ended
+        // Also with a revision over the limit for every connection a provider may have open, every one remembered and
+        // every one being written, were they all to turn out a browser's while the queue is full. One whose first
+        // record waits is put right there and takes no more room.
+        let most = limits.queue + ProviderStream.openRecordLimit + limits.ended + limits.batch
         #expect(MemoryLayout<FlowItem>.stride * most <= 16 * 1024 * 1024)
     }
 
@@ -133,9 +134,95 @@ struct FlowQueueTests {
         }
         queue.append(flows[0].takenBack)
         queue.append(flows[1].takenBack)
-        #expect(queue.takeBackFarEnds() == 1)
+        #expect(queue.takeBackFarEnds() == (1, []))
         #expect(Self.farEnds(queue) == [false, true, true, false, true, true])
-        #expect(queue.takeBackFarEnds() == 0, "it was done")
+        #expect(queue.takeBackFarEnds() == (0, []), "it was done")
+    }
+
+    /// What an answer about the process of the made connection of that number says, which is remembered or not.
+    private static func correction(
+        _ number: Int,
+        isAwaited: Bool,
+        keepsFarEnds: Bool = false,
+        isFinal: Bool = true
+    ) throws -> FlowCorrection {
+        let process = MadeProcess(pid: Int32(number))
+        let joiner = FlowJoiner(personUserID: 501, agents: .none)
+        func given(_ joinFlags: JoinFlags) throws -> [JoinFlags: FlowAttribution] {
+            let answer = process.answer(at: 0)
+            return try [.provisional: joiner.attribution(of: .known(process.key), answer, .init(joinFlags: joinFlags))]
+        }
+        return try FlowCorrection(
+            process: process.key,
+            isFinal: isFinal,
+            keepsFarEnds: keepsFarEnds,
+            awaited: isAwaited ? [MadeFlow(number, process).id] : [],
+            openings: given([]),
+            revisions: given(.revised)
+        )
+    }
+
+    /// Whether each first record that waits still has its provisional answer.
+    private static func provisional(_ queue: FlowQueue) -> [Bool] {
+        queue.items.compactMap { $0.opening?.attribution.joinFlags.contains(.provisional) }
+    }
+
+    /// Of three programs' connections the first's is put right: by its process alone, or by the new answer too where it
+    /// is remembered.
+    @Test func `a process's first records are put right where they wait, and no other's`() throws {
+        let flows = try (1 ... 3).map { try Waiting($0) }
+        for isAwaited in [false, true] {
+            var queue = FlowQueue(limit: 100, batch: 3)
+            for item in flows.map(\.opened) + flows.map(\.updated) {
+                queue.append(item)
+            }
+            var corrected = try queue.putRight(Self.correction(1, isAwaited: isAwaited))
+            #expect(Self.farEnds(queue) == [false, true, true, false, true, true])
+            #expect(Self.provisional(queue) == [!isAwaited, true, true])
+            #expect(corrected.takenBack == 1)
+            let id = MadeFlow(1, nil).id
+            #expect(corrected.settled == (isAwaited ? [] : [id]))
+            let taken = [corrected.take(id), corrected.take(id)]
+            #expect(taken == [isAwaited, false], "there was one")
+
+            corrected = try queue.putRight(Self.correction(2, isAwaited: isAwaited, keepsFarEnds: true))
+            #expect(Self.farEnds(queue) == [false, true, true, false, true, true])
+            #expect(Self.provisional(queue) == [!isAwaited, !isAwaited, true])
+            #expect(corrected.takenBack == 0)
+            #expect(corrected.settled == [])
+        }
+    }
+
+    /// Its process is remembered for as long as the write is under way: a write that fails gives the record back.
+    @Test func `what is being written is put right once the write has failed`() throws {
+        let (flow, other) = try (Waiting(1), Waiting(2))
+        for isWritten in [false, true] {
+            var queue = FlowQueue(limit: 100, batch: 2)
+            for item in [other.opened, flow.opened, flow.updated] {
+                queue.append(item)
+            }
+            #expect(queue.take().count == 2)
+            #expect(queue.beingOpened == [MadeFlow(1, nil).id, MadeFlow(2, nil).id])
+            let corrected = try queue.putRight(Self.correction(1, isAwaited: false))
+            #expect(corrected.takenBack == 0)
+            #expect(queue.takeBackFarEnds() == (0, []))
+            #expect(Self.farEnds(queue) == [true, true, true])
+            if isWritten {
+                queue.finishWritten()
+                #expect(Self.farEnds(queue) == [true], "it says what its row says")
+                // Nor is the process remembered for longer: what it does next has an answer of its own.
+                queue.append(flow.opened)
+                #expect(queue.take().count == 2)
+                queue.finishFailed()
+                #expect(queue.takeBackFarEnds() == (0, []))
+                #expect(Self.farEnds(queue) == [true, true])
+            } else {
+                queue.finishFailed()
+                #expect(queue.takeBackFarEnds() == (0, [MadeFlow(1, nil).id]))
+                #expect(Self.farEnds(queue) == [true, false, false])
+            }
+            #expect(queue.beingOpened.isEmpty)
+        }
     }
 
     /// The later records of a connection say what its row says, or the store would refuse them.
@@ -146,16 +233,16 @@ struct FlowQueueTests {
         queue.append(flow.updated)
         #expect(queue.take().count == 1)
         queue.append(flow.takenBack)
-        #expect(queue.takeBackFarEnds() == 0)
+        #expect(queue.takeBackFarEnds() == (0, []))
         #expect(Self.farEnds(queue) == [true, true])
         queue.finishFailed()
-        #expect(queue.takeBackFarEnds() == 1)
+        #expect(queue.takeBackFarEnds() == (1, []))
         #expect(Self.farEnds(queue) == [false, false])
         // Were it written instead, its later record would wait as it is.
         queue = FlowQueue(limit: 100, batch: 1)
         queue.append(flow.updated)
         queue.append(flow.takenBack)
-        #expect(queue.takeBackFarEnds() == 0)
+        #expect(queue.takeBackFarEnds() == (0, []))
         #expect(Self.farEnds(queue) == [true])
     }
 

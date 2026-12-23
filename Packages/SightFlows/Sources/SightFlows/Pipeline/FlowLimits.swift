@@ -20,7 +20,8 @@ struct FlowLimits: Sendable, Hashable {
 
     /// The most changes that wait to be written, those being written included. When there is no room for more, the
     /// pipeline stops reading, and the provider's own way of falling behind takes over: a gap, then a resync. Only a
-    /// revision that takes a far end back goes in over it: one at most for each connection handed over.
+    /// revision that takes a far end back goes in over it: one at most for each connection that is open, remembered or
+    /// being written.
     var queue = 16384
 
     /// The most changes written in one transaction. As many waiting are written at once.
@@ -47,14 +48,16 @@ struct FlowLimits: Sendable, Hashable {
     var recentFarEnds = 1024
 
     /// How long after a connection ended an answer that names a browser still takes back where it went, when it was
-    /// handed over on a provisional one.
+    /// handed over on a provisional one. While something of it waits to be written it is remembered for longer: this
+    /// is looked at when a write is over and at each regular commit.
     ///
     /// A signature comes one to three looks after its program starts, so nearly every one is settled within fifteen
     /// seconds. Ten minutes leaves forty times that for a Mac that is busy or was asleep. After that an answer is no
     /// longer likely: the process is gone, and each one waited for is asked about every five seconds.
     var endedWait = Duration.seconds(600)
 
-    /// The most ended connections remembered for that: as many as are held at a time, some 100 bytes each.
+    /// The most ended connections remembered for that once they are written: as many as are held at a time, some 100
+    /// bytes each. Those of which something waits come on top, and the write queue is their bound.
     var ended = 4096
 
     /// The most minutes of coverage that wait to be written, for each provider: a day of them. The oldest go first,

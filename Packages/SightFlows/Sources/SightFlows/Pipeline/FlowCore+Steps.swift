@@ -87,6 +87,7 @@ extension FlowCore {
         default:
             break
         }
+        letGoOfEnded(at: moment)
         applyEffects(at: moment)
         if isQuitting, !queue.items.isEmpty || !effects.isEmpty {
             isCommitDue = true
@@ -158,8 +159,8 @@ extension FlowCore {
             forget(reading)
         }
         guard isBatchWhole else { return }
-        // What came while it was written waits for the next commit.
-        isCommitDue = false
+        // What came while it was written waits for the next commit, but for what takes a far end back.
+        isCommitDue = queue.takesBackFarEnd
         isSeekingRefused = false
         committedMinute = Self.minute(of: moment.store)
     }
@@ -172,7 +173,7 @@ extension FlowCore {
             counts.changesRefused += 1
             batch.coverage.forEach { forget($0) }
             isSeekingRefused = false
-            isCommitDue = false
+            isCommitDue = queue.takesBackFarEnd
         } else if isBatchWhole, !batch.coverage.isEmpty || !batch.runs.isEmpty {
             isSeekingRefused = true
             queue.finishFailed()

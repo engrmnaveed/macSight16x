@@ -101,6 +101,7 @@ extension FlowWorld {
             remaining <= unsettled.roomLimit + (isSettled ? 0 : unsettled.unsigned + unsettled.quitting),
             "seed \(seed): a browser's far end remains and is not counted"
         )
+        bench.checkTakenBack(seed)
         checkGaps()
         checkExits()
         if isSettled {

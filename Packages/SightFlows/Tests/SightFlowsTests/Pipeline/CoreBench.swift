@@ -32,6 +32,8 @@ struct CoreBench {
     private(set) var stepUnderWay: FlowStep?
     /// The processes the core was told the signature of, when it names a browser.
     private var shown: Set<ProcessKey> = []
+    /// The connections whose far ends may not be stored in the end (`noteWaiting`).
+    var mustBeTakenBack: Set<ConnectionID> = []
 
     init(
         _ sources: [ProviderCapabilities] = [.sampling],
@@ -143,6 +145,9 @@ struct CoreBench {
             let answer = processes[process]?.answer(at: now) ?? .notYet
             if processes[process]?.isRenamed == true, answer.records.first?.signing.isKnown == true {
                 shown.insert(process)
+                if core.browsers.signatures == MadeProcess.browsers.signatures {
+                    noteWaiting(of: process)
+                }
             }
             core.take(answer, of: process, at: moment)
             checkCaps()
@@ -220,7 +225,12 @@ struct CoreBench {
         let over = core.room >= 0 ? 0 : core.queue.items.filter(\.takesBackFarEnd).count
         #expect(core.queue.items.count <= limits.queue + over, sourceLocation: location)
         #expect(core.room + over >= 0, sourceLocation: location)
-        #expect(core.ended.count <= limits.ended, sourceLocation: location)
+        if core.ended.count > limits.ended {
+            // The bound is for those that are written whole: none is let go of while something of it waits.
+            let waiting = core.queue.connections
+            let written = core.ended.flows.count { !waiting.contains($0.connection) }
+            #expect(written <= limits.ended, sourceLocation: location)
+        }
         #expect(core.waiting.count <= limits.held, sourceLocation: location)
         #expect(core.exitChecks.count <= limits.held, sourceLocation: location)
         #expect(core.tail.endedCount <= limits.recentFarEnds, sourceLocation: location)
@@ -232,11 +242,14 @@ struct CoreBench {
     }
 
     /// No first record handed to the store says where a renamed copy of a browser went, from the moment the core was
-    /// told whose it is.
+    /// told whose it is. What the final answer gave to an agent's session is the agent's.
     private func checkOpenings(_ step: FlowStep) {
         guard case let .write(batch) = step, core.browsers.signatures == MadeProcess.browsers.signatures else { return }
         let late = batch.changes.filter { change in
-            guard case let .opened(opening) = change, !opening.facts.isFarEndNotKept else { return false }
+            guard case let .opened(opening) = change, !opening.facts.isFarEndNotKept,
+                  opening.attribution.actor.key.kind != .registryAgent
+                  || opening.attribution.joinFlags.contains(.provisional)
+            else { return false }
             return opening.facts.process.value.map(shown.contains) == true
         }
         #expect(late.isEmpty, "a browser's far end was handed to the store")

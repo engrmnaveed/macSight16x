@@ -24,11 +24,13 @@ struct EndedFlow: Sendable {
 
 /// The connections of that kind, the one that ended first in front. A later answer that names a browser still takes
 /// their far ends back (store.md §15.9).
+///
+/// It never lets go of one of which something waits to be written: its bounds are for those that are written whole.
 struct FlowEndedList: Sendable {
-    /// The most it holds. The one that ended first goes first.
+    /// The most it holds of those that are written whole. The one that ended first goes first.
     let limit: Int
 
-    private var flows: [EndedFlow] = []
+    private(set) var flows: [EndedFlow] = []
     /// How many each process has.
     private var counts: [ProcessKey: Int] = [:]
 
@@ -56,40 +58,39 @@ struct FlowEndedList: Sendable {
         holds(process) ? flows.filter { $0.process == process } : []
     }
 
-    /// Takes one in, and gives how many went for want of room.
-    mutating func add(_ flow: EndedFlow) -> Int {
+    /// Takes one in.
+    mutating func add(_ flow: EndedFlow) {
         flows.append(flow)
         counts[flow.process, default: 0] += 1
-        let excess = max(0, flows.count - limit)
-        removeFirst(excess)
-        return excess
     }
 
-    /// Lets go of those that ended at a moment or before it, and gives how many.
-    mutating func expire(through moment: Duration) -> Int {
-        let old = flows.prefix { $0.ended <= moment }.count
-        removeFirst(old)
-        return old
+    /// Whether there may be one to let go of, for having ended at a moment or before it, or for want of room.
+    func mayLetGo(through moment: Duration) -> Bool {
+        flows.count > limit || flows.first.map { $0.ended <= moment } == true
     }
 
-    /// Lets go of those of a process.
-    mutating func remove(of process: ProcessKey) {
-        guard holds(process) else { return }
-        flows.removeAll { $0.process == process }
-        counts[process] = nil
-    }
-
-    /// Lets go of some of them, whosever they are.
-    mutating func remove(where isGone: (EndedFlow) -> Bool) {
-        flows.removeAll(where: isGone)
-        counts = flows.reduce(into: [:]) { $0[$1.process, default: 0] += 1 }
-    }
-
-    private mutating func removeFirst(_ number: Int) {
-        guard number > 0 else { return }
-        for flow in flows.prefix(number) {
-            counts[flow.process] = counts[flow.process].flatMap { $0 > 1 ? $0 - 1 : nil }
+    /// Lets go of those that ended at a moment or before it, and of the first of the rest over the limit: only of those
+    /// of which nothing waits. Gives how many went for each reason.
+    mutating func letGo(
+        through moment: Duration,
+        unless waits: (ConnectionID) -> Bool
+    ) -> (timeLimit: Int, roomLimit: Int) {
+        let written = flows.filter { !waits($0.connection) }
+        let timeLimit = written.count { $0.ended <= moment }
+        let roomLimit = max(0, written.count - timeLimit - limit)
+        var isLeft = roomLimit
+        remove { flow in
+            guard !waits(flow.connection) else { return false }
+            guard flow.ended > moment else { return true }
+            isLeft -= 1
+            return isLeft >= 0
         }
-        flows.removeFirst(number)
+        return (timeLimit, roomLimit)
+    }
+
+    /// Lets go of some of them. They are gone through in their order.
+    mutating func remove(where isGone: (EndedFlow) -> Bool) {
+        flows = flows.filter { !isGone($0) }
+        counts = flows.reduce(into: [:]) { $0[$1.process, default: 0] += 1 }
     }
 }

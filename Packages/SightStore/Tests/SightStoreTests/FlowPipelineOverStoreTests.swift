@@ -59,4 +59,53 @@ struct FlowPipelineOverStoreTests {
         #expect(counts.changesRefused == 0)
         #expect(counts.writesFailed == 0)
     }
+
+    /// A write hangs. Meanwhile the browser's copy makes more short connections than are remembered once they are
+    /// written, and its signature is read. What the write held is cleared as soon as it is over, with no time passing,
+    /// and the others reach the store without where they went.
+    @Test func `a write that hangs leaves nothing of where any of them went`() async throws {
+        let flows = try await FlowsDatabase.make(withGraph: false)
+        let store = FlowStore(database: flows.database, clock: HandClock())
+        let held = HeldStore(store)
+        let stage = PipelineStage(over: held, limits: FlowLimits(ended: 3))
+        stage.set(.renamed(20))
+        try await stage.start()
+        await held.hold()
+        let first = PipelineFlow(1, .renamed(20), at: stage.now, host: PipelineFlow.browsersHost)
+        stage.send(.appeared(first.record()))
+        try await stage.pass(40, until: "Its first record is being written") {
+            let isOpen = await stage.pipeline.core.open[first.id] != nil
+            let isWriting = await held.isWriting
+            let isTaken = await stage.pipeline.core.queue.beingOpened.contains(first.id)
+            return isOpen && isWriting && isTaken
+        }
+        let number = 20
+        for index in 2 ... number {
+            let flow = PipelineFlow(index, .renamed(20), at: stage.now, host: PipelineFlow.browsersHost)
+            stage.send(.appeared(flow.record()))
+            stage.send(.ended(flow.record(end: stage.now)))
+        }
+        try await stage.pass(5, until: "All are handed over") {
+            await stage.pipeline.counts.farEndsKept.byPath == number
+        }
+        stage.set(.renamed(20, signedAt: 0))
+        try await stage.pass(6, until: "The signature was read") {
+            await stage.pipeline.counts.revisions == number
+        }
+        #expect(await held.isWriting)
+        #expect(try await store.changes(after: 0, limit: 100).records.isEmpty)
+
+        await held.release()
+        try await stage.reach("What the write held is cleared, and the others are written") {
+            try await store.changes(after: 0, limit: 100).records.map(\.facts.isFarEndNotKept)
+                == Array(repeating: true, count: number)
+        }
+        #expect(await stage.pipeline.stop() == .done)
+        #expect(try flows.copiesOfBrowsersHost() == 0)
+        let counts = await stage.pipeline.counts
+        #expect(counts.farEndsTakenBack.beforeStored == number - 1)
+        #expect(counts.farEndsTakenBack.afterStored == 1)
+        #expect(counts.farEndsUnsettled == FlowCounts.FarEndsUnsettled())
+        #expect(counts.changesRefused == 0)
+    }
 }

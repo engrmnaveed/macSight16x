@@ -67,10 +67,15 @@ struct PipelineStage {
     private let sessions = Sessions()
     private let clock = HandClock()
 
-    init(over store: FlowStore) {
+    init(over store: any FlowSink, limits: FlowLimits = FlowLimits()) {
         let clock = clock
         let seconds = { @Sendable in clock.now.offset / .seconds(1) }
         let streamTime = { @Sendable in StoreBench.streamTime(seconds()) }
+        let flowClock = FlowClock(
+            elapsed: { clock.now.offset },
+            storeTime: { Made.time(seconds()) },
+            sleep: { try await clock.sleep(until: HandClock.Instant(offset: $0), tolerance: nil) }
+        )
         pipeline = FlowPipeline(
             sources: [FlowSource(id: .contentFilter, provider: provider, streamTime: streamTime) {
                 FlowSourceStatus(state: .looking, processesOverLimit: .known(0))
@@ -79,14 +84,16 @@ struct PipelineStage {
                 id: .sampling, sessions: sessions, processes: sessions, streamTime: streamTime
             ),
             sink: store,
-            clock: FlowClock(
-                elapsed: { clock.now.offset },
-                storeTime: { Made.time(seconds()) },
-                sleep: { try await clock.sleep(until: HandClock.Instant(offset: $0), tolerance: nil) }
-            ),
-            personUserID: 501,
-            browsers: PipelineProgram.browsers,
-            agents: .none
+            clock: flowClock,
+            core: FlowCore(
+                sources: [.contentFilter],
+                sessions: .sampling,
+                personUserID: 501,
+                browsers: PipelineProgram.browsers,
+                agents: .none,
+                limits: limits,
+                at: flowClock.moment
+            )
         )
     }
 
