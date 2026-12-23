@@ -107,8 +107,10 @@ An image without the modifier cannot say whether a **window** draws what stands 
 | macOS | A window draws the tiles and the headers |
 |---|---|
 | 27.2.1 | yes (this test, on the development Mac) |
-| 27.0 | not known until CI's runner on 27.0 has run this test |
+| 27.0 | yes: seen in one run, on GitHub's machine (CI run 51364943597, 23 December 2026). An image leaves out the same parts there (run 51284367394), so on 27.0 the fault is `ImageRenderer`'s and not the window's |
 | 26 | not known: no runner has it; on the list for a person (§6.11) |
+
+CI's log names no test that passes. That this one ran in the 27.0 run follows from the count: the run reports 1,288 tests, which is every test the package had at that commit, this one among them, and nothing in it can skip it.
 
 **Glass draws nothing into an image until its process has made a hosting controller**, and is drawn into every later one, whatever the controller hosts (seen on macOS 27.2.1). So a window made beside the other tests would let their order decide what they see: the check that nothing is drawn outside Glance's rim (`GlanceChromeTests`) failed when it ran after the window test. Each window is therefore made in a process of its own, an exit test. No reference picture has glass in it: `GlanceChrome` is the only view that uses it, the pictures of Glance are of its content alone, and all 196 matched with a hosting controller made first. The glass itself is for a person to look at (§6.4).
 
