@@ -6,6 +6,10 @@ public struct HoldPromptState: Sendable, Hashable {
     /// "Stops by itself in 0:24", made in `caption`. It is drawn once, on the strip.
     public var countdown: ActivityCellText
 
+    /// That an answer does not count now, and why, made in `caption`: one line, or `nil` while every answer counts. Its
+    /// place above the answers is always there, so that nothing moves when it comes or goes.
+    public var heldBack: ActivityCellText?
+
     /// Whether the step for the scope stands in place of the answers.
     public var isAddingToScope: Bool
 
@@ -14,8 +18,14 @@ public struct HoldPromptState: Sendable, Hashable {
     public var lines: [ActivityCellText]
 
     /// Makes a state.
-    public init(countdown: ActivityCellText, isAddingToScope: Bool = false, lines: [ActivityCellText] = []) {
+    public init(
+        countdown: ActivityCellText,
+        heldBack: ActivityCellText? = nil,
+        isAddingToScope: Bool = false,
+        lines: [ActivityCellText] = []
+    ) {
         self.countdown = countdown
+        self.heldBack = heldBack
         self.isAddingToScope = isAddingToScope
         self.lines = lines
     }

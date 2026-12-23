@@ -86,6 +86,18 @@ import SwiftUI
         }
     }
 
+    #Preview("An answer is held back") {
+        WindowPreviewFrame(scheme: .light) { HoldPreviewContent.prompt(state: HoldSamples.heldBack) }
+    }
+
+    #Preview("A place that cannot be seen") {
+        WindowPreviewFrame(scheme: .light) { HoldPreviewContent.prompt(HoldSamples.nowhere) }
+    }
+
+    #Preview("Names that are cut") {
+        WindowPreviewFrame(scheme: .light) { HoldPreviewContent.prompt(HoldSamples.wide) }
+    }
+
     #Preview("Add to scope, with every line") {
         WindowPreviewFrame(scheme: .light) { HoldPreviewContent.prompt(state: HoldSamples.addingWithEveryLine) }
     }

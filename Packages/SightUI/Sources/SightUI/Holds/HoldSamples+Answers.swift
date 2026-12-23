@@ -10,12 +10,11 @@
         /// Who keeps working once the agent of a session has exited.
         static let leftRunning = Part.words("What its session left running")
 
-        static func keepStopped(_ actor: Part = agent, hadSent: Bool = false) -> HoldPromptContent.Choice {
-            HoldPromptContent.Choice(
+        static func keepStopped(_ actor: [Part] = [agent], hadSent: Bool = false) -> HoldPromptContent.Choice {
+            let stopped = Part.words(hadSent ? "Nothing more leaves. " : "Nothing leaves. ")
+            return HoldPromptContent.Choice(
                 .keepStopped, label: body(.words("Keep stopped")),
-                consequence: caption(
-                    .words(hadSent ? "Nothing more leaves. " : "Nothing leaves. "), actor, .words(" keeps working.")
-                )
+                consequence: ConnectionSamples.text([stopped] + actor + [.words(" keeps working.")], .caption)
             )
         }
 
@@ -26,7 +25,7 @@
             )
         }
 
-        static func forSession(_ parts: Part..., detail: Bool = true) -> HoldPromptContent.Choice {
+        static func forSession(_ parts: [Part], detail: Bool = true) -> HoldPromptContent.Choice {
             HoldPromptContent.Choice(
                 .allowForSession, label: body(.words("Allow for this session")),
                 consequence: ConnectionSamples.text(parts, .caption),
@@ -35,13 +34,21 @@
         }
 
         static let allowForSession = forSession(
-            .words("Allowed until "), agent, .words(" stops working in "), project, .words(".")
+            [.words("Allowed until "), agent, .words(" stops working in "), project, .words(".")]
         )
 
         /// The same answer once the agent has exited.
         static let allowForRest = forSession(
-            .words("Allowed for what its session left running, for at most 24 hours."), detail: false
+            [.words("Allowed for what its session left running, for at most 24 hours.")], detail: false
         )
+
+        /// And where it names the host.
+        static func allowForRest(_ host: Part) -> HoldPromptContent.Choice {
+            forSession(
+                [.words("Allows "), host, .words(" for what its session left running, for at most 24 hours.")],
+                detail: false
+            )
+        }
 
         // MARK: What they can come to say
 
@@ -49,7 +56,7 @@
         /// who keeps working before and after the session's agent exits, and what it says of the session.
         static func forms(
             _ sentences: [ActivityCellText],
-            working: [Part],
+            working: [[Part]],
             forSession: [HoldPromptContent.Choice] = []
         ) -> HoldPromptForms {
             let stopped = working.flatMap { [keepStopped($0), keepStopped($0, hadSent: true)] }

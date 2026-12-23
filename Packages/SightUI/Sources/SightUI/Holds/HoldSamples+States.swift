@@ -17,7 +17,7 @@
             HoldPromptContent(
                 id: upload.id, held: held, who: claudeCode, sentence: sentence, place: notRecognizedPlace, why: why,
                 choices: choices, forms: upload.forms, scopeStep: addsDrop, limit: nil, waiting: waiting,
-                pause: pause(agent), details: details
+                pause: pause([agent]), details: details
             )
         }
 
@@ -41,7 +41,7 @@
         ])
 
         /// Once the agent has exited and left a program running.
-        static let exited = changed([keepStopped(leftRunning), allowOnce("This upload goes through."), allowForRest])
+        static let exited = changed([keepStopped([leftRunning]), allowOnce("This upload goes through."), allowForRest])
 
         // MARK: Other holds
 
@@ -57,15 +57,42 @@
                 sentence: sentence,
                 place: host(.words("198.51.100.24"), "It has no name, only an address."),
                 why: [],
-                choices: [keepStopped(app), allowOnce("This connection goes through.")],
-                forms: forms([sentence], working: [app]),
+                choices: [keepStopped([app]), allowOnce("This connection goes through.")],
+                forms: forms([sentence], working: [[app]]),
                 scopeStep: nil,
                 limit: caption(.words(
                     "A lasting answer would cover everything at this address, so Sight can only allow it once."
                 )),
                 waiting: [],
-                pause: pause(app),
+                pause: pause([app]),
                 details: details(address: "198.51.100.24:443", reason: "A rule you set decided this.")
+            )
+        }()
+
+        /// Connections of a bot whose destination cannot be seen: why an answer is missing, and what waits besides.
+        static let nowhere: HoldPromptContent = {
+            let bot = Part.name("OpenClaw")
+            let sentence = title(bot, .words(" tried to reach an address Sight can't see."))
+            return HoldPromptContent(
+                id: identity(5),
+                held: held,
+                who: HoldPromptContent.Who(.bot, name: body(bot)),
+                sentence: sentence,
+                place: HoldPromptContent.Place(InspectedFact.Line(
+                    body(.words("Not known")), style: .body,
+                    note: caption(.words("Sight can't see where this goes.")), isKnown: false
+                )),
+                why: [],
+                choices: [keepStopped([bot]), allowOnce("These 2 connections go through.")],
+                forms: forms([sentence], working: [[bot]]),
+                scopeStep: nil,
+                limit: caption(.words("Sight can't see where this goes, so it can only allow it once.")),
+                waiting: [
+                    caption(.words("2 connections are waiting.")),
+                    caption(.words("Sight doesn't know how much all of them would send.")),
+                ],
+                pause: pause([bot]),
+                details: details(address: "Not known")
             )
         }()
 
@@ -74,11 +101,7 @@
             let bot = Part.name("OpenClaw"), service = Part.name("GitHub"), host = Part.name("api.github.com")
             let sentence = title(bot, .words(" tried to reach "), service, .words("."))
             let session = forSession(
-                .words("Allows "), host, .words(" until this session of "), bot, .words(" ends.")
-            )
-            let rest = forSession(
-                .words("Allows "), host, .words(" for what its session left running, for at most 24 hours."),
-                detail: false
+                [.words("Allows "), host, .words(" until this session of "), bot, .words(" ends.")]
             )
             return HoldPromptContent(
                 id: identity(4),
@@ -90,15 +113,15 @@
                     service: caption(service)
                 ),
                 why: [caption(.words("New for this bot"))],
-                choices: [keepStopped(bot), allowOnce("This connection goes through."), session],
-                forms: forms([sentence], working: [bot, leftRunning], forSession: [session, rest]),
-                scopeStep: step(
+                choices: [keepStopped([bot]), allowOnce("This connection goes through."), session],
+                forms: forms([sentence], working: [[bot], [leftRunning]], forSession: [session, allowForRest(host)]),
+                scopeStep: step([
                     .words("Adds "), service, .words(", with every address of its own, to "), bot,
-                    .words("'s scope, for every project without a scope of its own.")
-                ),
+                    .words("'s scope, for every project without a scope of its own."),
+                ]),
                 limit: nil,
                 waiting: [],
-                pause: pause(bot),
+                pause: pause([bot]),
                 details: details(address: "192.0.2.41:443")
             )
         }()
@@ -119,6 +142,13 @@
         static let changing = HoldPromptState(countdown: countdown, lines: [body(.words(
             "This keeps changing. You can keep it stopped now, or allow it after a second with no change."
         ))])
+
+        /// While an answer is held back, with the line above the answers that says so. Its words are a stand-in: those
+        /// of the product come with the panel (views.md §12.13).
+        static let heldBack = HoldPromptState(
+            countdown: countdown,
+            heldBack: caption(.words("Allowing counts again in a moment. Keep stopped works now."))
+        )
 
         /// The step for the scope with every line it can have: an earlier Add to scope that may still apply, what the
         /// step adds has changed, and the prompt keeps changing.

@@ -684,7 +684,8 @@ enum DependencyCheck {
     /// is refused, so the first import of another system module adds it here.
     static let systemModules: Set<String> = [
         "Accessibility", "AppKit", "Charts", "Cocoa", "Combine", "CoreAudio", "CoreFoundation", "CoreGraphics",
-        "CoreServices", "CryptoKit", "Darwin", "DiskArbitration", "Dispatch", "EndpointSecurity", "Foundation", "IOKit",
+        "CoreServices", "CoreText", "CryptoKit", "Darwin", "DiskArbitration", "Dispatch", "EndpointSecurity",
+        "Foundation", "IOKit",
         "ImageIO", "Metal", "Network", "NetworkExtension", "OSLog", "Observation", "SQLite3", "Security",
         "ServiceManagement", "Swift", "SwiftUI", "Synchronization", "SystemConfiguration", "SystemExtensions",
         "Testing",

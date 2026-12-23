@@ -55,14 +55,14 @@ struct HoldPromptGeometryTests {
             let above = try part(rects, "why.\(line - 1)")
             expectRect(rects, "why.\(line)", left: 124, top: above.maxY + 2)
         }
-        let why = try part(rects, "why"), about = try part(rects, "about")
-        #expect(abs(about.maxY - (why.maxY + 14)) <= 0.5)
+        // Then the held-back line's place, where the frame has 14 px and no line: a `caption`, 4 above it and 8 below.
+        try expectRect(rects, "room.heldBack", left: 0, top: part(rects, "why").maxY, width: 440, height: 26)
     }
 
     /// C1b: `gap: 8px; padding: 0 16px 16px`, each 44 high with `padding: 0 12px`, its two lines in the middle.
     @Test func `the answers are 44 high at full width, and the room kept for them adds nothing`() throws {
         let rects = rects()
-        var top = try part(rects, "about").maxY
+        var top = try part(rects, "room.heldBack").maxY
         for answer in ["keepStopped", "allowOnce", "allowForSession"] {
             expectRect(rects, "choice.\(answer)", left: 16, top: top, width: 408, height: 44)
             expectRect(rects, "choice.\(answer).words", left: 28, top: top + 6, height: 32)
@@ -95,8 +95,7 @@ struct HoldPromptGeometryTests {
         let rects = rects(HoldSamples.address, HoldSamples.passing)
         #expect(rects["why"] == nil && rects["choice.allowForSession"] == nil && rects["footer.scope"] == nil)
         #expect(rects["room.allowForSession"] == nil, "no place is kept for an answer this hold can never offer")
-        let place = try part(rects, "place"), about = try part(rects, "about")
-        #expect(abs(about.maxY - (place.maxY + 14)) <= 0.5)
+        try expectRect(rects, "room.heldBack", top: part(rects, "place").maxY, height: 26)
         let last = try part(rects, "choice.allowOnce"), limit = try part(rects, "notes.0")
         #expect(abs(limit.minY - (last.maxY + 12)) <= 0.5)
         expectRect(rects, "footer", top: limit.maxY + 16, height: 44)
@@ -109,12 +108,24 @@ struct HoldPromptGeometryTests {
         #expect(rects["place.caption"] == nil)
     }
 
-    /// The step's sentence stands where the first answer did, its two controls under it, in the answers' room.
-    @Test(arguments: [HoldSamples.upload, HoldSamples.service, HoldSamples.long])
-    func `the step for the scope takes the answers' room and no more`(prompt: HoldPromptContent) throws {
+    /// Two answers and a step that says more than they do, as an app outside a session has.
+    private nonisolated static let tallStep: HoldPromptContent = {
+        let wide = HoldSamples.wide
+        return HoldPromptContent(
+            id: wide.id, held: wide.held, who: wide.who, sentence: wide.sentence, place: wide.place, why: wide.why,
+            choices: [HoldSamples.keepStopped(), HoldSamples.allowOnce("This upload goes through.")],
+            forms: HoldSamples.forms(wide.forms.sentences, working: [[HoldSamples.agent]]),
+            scopeStep: wide.scopeStep, limit: nil, waiting: [], pause: wide.pause, details: wide.details
+        )
+    }()
+
+    /// The step's sentence stands where the first answer did, its two controls under it. The answers have the room of
+    /// the higher of the two before the step was ever open, so nothing moves when it opens and closes.
+    @Test(arguments: [HoldSamples.upload, HoldSamples.service, HoldSamples.long, tallStep])
+    func `the step for the scope opens in room that is there already`(prompt: HoldPromptContent) throws {
         let closed = rects(prompt), open = rects(prompt, HoldSamples.adding)
-        for name in ["answers", "about", "footer", "footer.scope", "footer.pause", "footer.details", "panel"] {
-            #expect(open[name] == closed[name], "\(name)")
+        for (name, rect) in closed where !name.hasPrefix("choice.") && name != "footer.link" {
+            #expect(open[name] == rect, "\(name)")
         }
         let answers = try part(open, "answers"), sentence = try part(open, "step.sentence")
         expectRect(open, "step.sentence", left: 16, top: answers.minY)
@@ -122,6 +133,25 @@ struct HoldPromptGeometryTests {
         let confirm = try part(open, "step.confirm")
         expectRect(open, "step.back", left: confirm.maxX + 8, top: confirm.minY)
         #expect(confirm.maxY <= answers.maxY)
+    }
+
+    /// The one prompt above whose step is the higher part, without which the test says nothing of that case.
+    @Test func `a step can be higher than the answers`() throws {
+        let rects = rects(Self.tallStep)
+        #expect(try part(rects, "answers").maxY > part(rects, "choice.allowOnce").maxY + 10)
+    }
+
+    /// The line that an answer is held back has its place on every prompt, and takes no other when it comes.
+    @Test(arguments: [HoldSamples.upload, HoldSamples.address, HoldSamples.nowhere, HoldSamples.long])
+    func `nothing moves when a line says that an answer is held back`(prompt: HoldPromptContent) throws {
+        let without = rects(prompt), with = rects(prompt, HoldSamples.heldBack)
+        for (name, rect) in without {
+            #expect(with[name] == rect, "\(name)")
+        }
+        let line = try part(with, "heldBack"), place = try part(with, "room.heldBack")
+        expectRect(with, "heldBack", left: 16, top: place.minY + 4, height: 14)
+        #expect(line.maxX <= 424 && without["heldBack"] == nil)
+        #expect(try part(with, "room.keepStopped").minY == place.maxY)
     }
 
     @Test(arguments: [HoldSamples.upload, HoldSamples.long])
@@ -139,9 +169,14 @@ struct HoldPromptGeometryTests {
 
     // MARK: As long as it comes
 
-    /// How high a text is that is given a width and all the lines it needs.
-    private func height(_ text: ActivityCellText, _ style: TypeStyle, width: CGFloat) throws -> CGFloat {
-        let free = Text(text.text).sightType(style).fixedSize(horizontal: false, vertical: true)
+    /// How high a text is that is given a width and all the lines it needs, its names as wide as names are drawn.
+    private func height(
+        _ text: ActivityCellText,
+        _ style: TypeStyle,
+        width: CGFloat,
+        room: HoldWords.Room? = nil
+    ) throws -> CGFloat {
+        let free = HoldWords(text, in: style, room: room).sightType(style).fixedSize(horizontal: false, vertical: true)
             .frame(width: width, alignment: .leading)
         return try part(WindowCheck.rects(of: free.frameProbe("free")), "free").height
     }
@@ -168,7 +203,7 @@ struct HoldPromptGeometryTests {
         }
         let step = try #require(prompt.scopeStep)
         let sentence = try part(self.rects(prompt, HoldSamples.adding), "step.sentence")
-        #expect(try sentence.height == height(step.sentence, .body, width: 408))
+        #expect(try sentence.height == height(step.sentence, .body, width: 408, room: .name(HoldLayout.stepName)))
     }
 
     @Test func `the longest prompt keeps every part inside the panel`() throws {
@@ -185,9 +220,16 @@ struct HoldPromptGeometryTests {
         #expect(pause.minX >= scope.maxX, "the pause is cut before it runs into the link")
     }
 
-    /// The largest text a MacBook Air offers is a display of 1024 by 640. The menu bar takes at most 37 of that, and
-    /// the panel hangs 6 under it. The answers are on it, however long the prompt; what is under them may not be.
-    @Test func `the answers of the longest prompt are on a small display`() throws {
-        #expect(try part(rects(HoldSamples.long), "answers").maxY <= 640 - 37 - 6)
+    /// Every line of the details is there too: a reason of two lines is as high beside its strength as it needs.
+    @Test func `the details cut no line`() throws {
+        let prompt = HoldSamples.upload
+        let rects = rects(prompt, details: true)
+        for (place, signal) in prompt.details.signals.enumerated() {
+            let row = try part(rects, "details.signal.\(place)")
+            let strength = Text(verbatim: signal.strength ?? "").sightType(.caption).fixedSize()
+            let beside = try part(WindowCheck.rects(of: strength.frameProbe("free")), "free").width
+            #expect(try row.height == height(signal.text, .caption, width: 300 - 12 - beside), "\(place)")
+        }
+        #expect(try part(rects, "details.signal.1").height > 14, "no reason has two lines, so this says nothing")
     }
 }

@@ -37,7 +37,9 @@ struct HoldStrip: View {
 }
 
 /// Who opened the connections (C1b): the tile, the name, the chip of an agent or a bot, then the project and the
-/// program. A part that does not fit beside the others goes on a further line. No name is cut.
+/// program. The chip is always beside the name; the project and the program go on a further line where they do not fit.
+/// Only the name has a name's weight: the words "A program named" before one that reads as another's are the product's
+/// own.
 struct HoldWho: View {
     let who: HoldPromptContent.Who
 
@@ -46,8 +48,8 @@ struct HoldWho: View {
             AgentTile(kind: Self.tile(who.actor))
                 .frameProbe("who.tile")
             ConnectionFlowLayout(gap: HoldLayout.whoGap) {
-                Text(who.name.text)
-                    .networkType(.body, weight: .semibold)
+                HoldWords(who.name, in: .body, room: .line(HoldLayout.whoName))
+                    .sightType(.body)
                     .foregroundStyle(SightColor.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .frameProbe("who.name")
@@ -56,7 +58,7 @@ struct HoldWho: View {
                         .frameProbe("who.chip")
                 }
                 if let rest = Self.rest(who) {
-                    Text(rest)
+                    HoldWords(rest, in: .caption)
                         .sightType(.caption)
                         .foregroundStyle(SightColor.ink2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -130,7 +132,7 @@ struct HoldSentence: View {
     let text: ActivityCellText
 
     var body: some View {
-        Text(text.text)
+        HoldWords(text, in: .title)
             .sightType(.title)
             .foregroundStyle(SightColor.ink)
             .fixedSize(horizontal: false, vertical: true)
@@ -143,7 +145,7 @@ struct HoldLine: View {
     var ink = SightColor.ink2
 
     var body: some View {
-        Text(text.text)
+        HoldWords(text, in: .caption)
             .sightType(.caption)
             .foregroundStyle(ink)
             .fixedSize(horizontal: false, vertical: true)
@@ -163,16 +165,20 @@ struct HoldKeptHeight: ViewModifier {
     }
 }
 
-/// Leaves a part undrawn and keeps its room, so that nothing takes its place under the pointer. While it is away it can
-/// be neither pressed nor reached, and VoiceOver does not read it.
-struct HoldAway: ViewModifier {
-    let isAway: Bool
+/// Holds a part to a most height, past which it scrolls inside itself with a line at its foot, so that it never pushes
+/// what is under it off a display.
+struct HoldMostHeight<Content: View>: View {
+    let maximum: CGFloat
+    @ViewBuilder let content: Content
 
-    func body(content: Content) -> some View {
-        content
-            .opacity(isAway ? 0 : 1)
-            .disabled(isAway)
-            .accessibilityHidden(isAway)
+    var body: some View {
+        ActivityHeightCap(maximum: maximum) {
+            ViewThatFits(in: .vertical) {
+                content
+                ScrollView(.vertical) { content }
+                    .overlay(alignment: .bottom) { HairlineDivider() }
+            }
+        }
     }
 }
 

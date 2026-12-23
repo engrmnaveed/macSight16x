@@ -13,7 +13,7 @@ public struct HoldNoticeView: View {
     }
 
     public var body: some View {
-        Text(words.text)
+        HoldWords(words, in: .body)
             .sightType(.body)
             .foregroundStyle(SightColor.ink)
             .fixedSize(horizontal: false, vertical: true)

@@ -185,29 +185,6 @@ struct HoldPromptAccessibilityTests {
         #expect(!tree.tookFocus)
     }
 
-    /// The answers under the step for the scope, and the link to it, are not drawn then. Tab must pass them by, and it
-    /// passes a control that is disabled.
-    @Test(arguments: [true, false])
-    func `what is not drawn for now is disabled`(isAway: Bool) {
-        var seen: [Bool] = []
-        _ = AccessibilityTree(EnabledProbe { seen.append($0) }.modifier(HoldAway(isAway: isAway)))
-        #expect(!seen.isEmpty && seen.allSatisfy { $0 == !isAway })
-    }
-
-    private struct EnabledProbe: View {
-        @Environment(\.isEnabled) private var isEnabled
-        let seen: (Bool) -> Void
-
-        init(seen: @escaping (Bool) -> Void) {
-            self.seen = seen
-        }
-
-        var body: some View {
-            seen(isEnabled)
-            return Color.clear
-        }
-    }
-
     /// What `no key answers the prompt, and it takes no focus` would see if the prompt did either: a default button, a
     /// cancel button, and a view that asks for the keyboard.
     @Test func `a view that answers a key or asks for focus is seen`() {

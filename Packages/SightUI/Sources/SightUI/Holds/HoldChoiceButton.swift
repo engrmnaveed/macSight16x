@@ -4,23 +4,30 @@ import SwiftUI
 
 /// The place of one answer: as high as the most the answer can come to say needs, whatever it says now, and left empty
 /// while the answer is not offered. So no answer under it moves, and none comes to stand where another was.
+///
+/// In an empty place there is no button, not one that is hidden, so nothing there can be pressed or reached.
 struct HoldChoicePlace: View {
     let forms: HoldPromptForms.Answer
     /// The answer as it is now, or `nil` while it is not offered.
     let choice: HoldPromptContent.Choice?
+    /// Whether the step for the scope stands in the answers' place, so that this one is left empty.
+    let isUnderStep: Bool
     let press: (HoldPromptContent.Answer) -> Void
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(Array(everyConsequence.enumerated()), id: \.offset) { _, consequence in
-                HoldChoiceWords(label: choice?.label ?? forms.label, consequence: consequence)
+                HoldChoiceWords(
+                    label: choice?.label ?? forms.label, consequence: consequence,
+                    lines: HoldLayout.lines(forms.answer)
+                )
             }
         }
         .modifier(HoldChoiceBox())
         .hidden()
         .modifier(HoldKeptHeight())
         .overlay {
-            if let choice {
+            if let choice, !isUnderStep {
                 HoldChoiceButton(choice: choice) { press(choice.answer) }
             }
         }
@@ -45,7 +52,7 @@ private struct HoldChoiceButton: View {
     var body: some View {
         Button(action: press) {
             HoldChoiceWords(
-                label: choice.label, consequence: choice.consequence,
+                label: choice.label, consequence: choice.consequence, lines: HoldLayout.lines(choice.answer),
                 ink: isFilled ? SightColor.surface1 : SightColor.ink2
             )
             .frameProbe("choice.\(choice.answer).words")
@@ -60,19 +67,22 @@ private struct HoldChoiceButton: View {
     }
 }
 
-/// An answer's label over what it does.
+/// An answer's label on one line, over what it does on `lines` at most.
 private struct HoldChoiceWords: View {
     let label: ActivityCellText
     let consequence: ActivityCellText
+    let lines: Int
     var ink = SightColor.ink2
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(label.text)
                 .networkType(.body, weight: .semibold)
-            Text(consequence.text)
+                .lineLimit(1)
+            HoldWords(consequence, in: .caption)
                 .sightType(.caption)
                 .foregroundStyle(ink)
+                .lineLimit(lines)
         }
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -132,15 +142,49 @@ private struct HoldChoiceBody: View {
     }
 }
 
-/// "Add to scope…" (C1b: an underlined link in `t-body` and `ink-2`), at least `size-hit` high.
-struct HoldLinkStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+/// The place of "Add to scope…", left empty while the step it opens is there. As in an answer's place there is no
+/// button then, and the place stays as wide as the link, so that the pause does not grow into it.
+struct HoldLinkPlace: View {
+    let label: ActivityCellText
+    let isUnderStep: Bool
+    let press: () -> Void
+
+    var body: some View {
+        Text(label.text)
+            .modifier(HoldLinkWords())
+            .hidden()
+            .overlay {
+                if !isUnderStep {
+                    Button(action: press) {
+                        Text(label.text)
+                    }
+                    .buttonStyle(HoldLinkStyle())
+                    .accessibilityLabel(label.spoken)
+                    .frameProbe("footer.link")
+                }
+            }
+            .fixedSize()
+            .frameProbe("footer.scope")
+    }
+}
+
+/// The link's words (C1b: underlined, in `t-body`), at least `size-hit` high.
+private struct HoldLinkWords: ViewModifier {
+    func body(content: Content) -> some View {
+        content
             .sightType(.body)
             .underline()
             .lineLimit(1)
-            .foregroundStyle(configuration.isPressed ? SightColor.ink : SightColor.ink2)
             .frame(minHeight: SightSize.sizeHit)
+    }
+}
+
+/// How the link is drawn (C1b: in `ink-2`), and in `ink` while it is pressed.
+private struct HoldLinkStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .modifier(HoldLinkWords())
+            .foregroundStyle(configuration.isPressed ? SightColor.ink : SightColor.ink2)
             .contentShape(Rectangle())
     }
 }
