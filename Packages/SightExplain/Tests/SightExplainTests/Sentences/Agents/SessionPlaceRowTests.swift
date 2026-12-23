@@ -125,6 +125,17 @@ struct SessionPlaceRowTests {
         #expect(try Sessions.row([huge]).amount.text == "not known")
     }
 
+    /// A connection open since before the day whose count was next read at its end: how much of what it sent was sent
+    /// today is not known, and it is known to have received nothing. "Received 0 bytes" would hide the first.
+    @Test func `one way known to be nothing is not said for the other, which is not known`() throws {
+        let service = try LedgerWords.service("svc", "Svc", owner: nil, category: .codeHosting)
+        let ended = try Sessions.record(service, sent: 400, received: 300).with { $0.firstSeen = -50 }
+        let before = ended.open(at: -10).with { $0.bytes = Record.carrying(100, 300) }
+        let entry = try Ledgers.only(Sessions.day([before, ended]))
+        #expect(entry.bytes == LedgerBytes(sent: .notKnown(.notReported), received: .exact(0)))
+        #expect(SessionPlaceRow(entry, context: Sessions.context).amount.text == "not known")
+    }
+
     // MARK: Privacy
 
     @Test func `nothing of a row is printed`() throws {
