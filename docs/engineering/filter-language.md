@@ -414,27 +414,29 @@ X4's own example, written `actor:"Claude Code" sent:>100KB` in this grammar, is 
 
 ### 12.5 Proposed words
 
-**Proposals**, for the copy guide when M4-05 shows them. "Scope" already means what an agent may reach, so no sentence here uses it.
+**Proposals**, for the copy guide when M4-05 shows them. "Scope" already means what an agent may reach, so no sentence here uses it. Each says why, as something about recording or about what Sight does and never as a mistake of the person's: every one of these filters is a good filter for the list. Where there is something to write instead, the sentence says it.
 
 | Reason | Marked | Proposed words |
 |---|---|---|
 | `notConnections` | the whole filter | "This filter picks packets. A recording starts from connections." |
-| `nobodyNamed` | the whole filter | "Say whose connections to record, like actor:claude-code." |
-| `everyoneExcept` | the actor or session after `not` | "Name who to record. Sight can't record everyone except one." |
-| `whoOrWhere` | all the terms of the `or` | "Who to record and where they connect can't be joined by or. Make two recordings." |
+| `nobodyNamed` | the whole filter | "Sight records agents and bots, not the apps you use. Add who to record, like actor:claude-code." |
+| `everyoneExcept` | the actor or session after `not` | "Sight records only who is named, so not doesn't work here. Name who to record, like actor:claude-code." |
+| `whoOrWhere` | all the terms of the `or` | "One recording can't mix who and where with or. Record each agent on its own, like actor:claude-code host:github.com." |
 | `knownLater(key)` | the term | "sent: is known only after a connection starts, so it can't choose what to record." · `has`: "has: asks what Sight has learned, so it can't choose what to record." · `protocol`: "Only tcp, udp, ipv4 and ipv6 can choose what to record." · with an offer, a button: "Record actor:claude-code instead", and beside it: "This records more than the filter shows." |
-| `plainText` | the text | "Plain words can't choose what to record. Use a key, like actor:claude-code." |
+| `plainText` | the text | "Plain words can match anything, so they can't choose what to record. Use a key, like actor:claude-code." |
 | `programsOwnName` | the term | "A program picks its own name, so process: can't choose what to record." |
 | `reusedNumber` | the term | "macOS gives a program's number to another one later, so pid: can't choose what to record." |
-| `wildcard(key)` | the term | `actor`: "Name each agent in full, like actor:claude-code." · `session`: "Write the session's project in full." |
+| `wildcard(key)` | the term | `actor`: "With *, a recording could take in more than you expect. Name each agent in full, like actor:claude-code." · `session`: "With *, a recording could take in more than you expect. Write the project's name in full." |
 | `unknownActor(suggestion)` | the term | "Sight knows no agent by that identifier. Did you mean actor:claude-code?" (the question only with a suggestion) |
-| `unknownSession` | the term | "Sight sees no session of that project running." |
-| `notVerified` | the term, or every term about who for a session | "Sight knows this agent only by where its file is. That isn't sure enough to record it." |
-| `browser` | the term | "Sight doesn't record browsers you use." |
-| `notAnAgent` | the term | "Sight records agents and bots only." |
-| `anotherAccount` | every term about who | "This belongs to another account on this Mac. Sight records only yours." |
-| `notKnown` | the term, or every term about who for a session | "Sight doesn't know enough about who this is to record it." |
-| `nobodyInCommon` | from the first term about who to the last | "Nobody matches all of this." |
+| `unknownSession` | the term | "Sight sees no session of that project running. A recording starts from a running session." |
+| `notVerified` | the term, or every term about who for a session | "Sight knows this agent only by where its file is, and another program could be put there. So Sight can't record it by name." |
+| `browser` | the term | "Sight doesn't record browsers you use, because that would show where you browse." |
+| `notAnAgent` | the term | "Sight records agents and bots, not the apps you use." |
+| `anotherAccount` | every term about who | "This runs under another person's login on this Mac. Sight doesn't record other people's programs." |
+| `notKnown` | the term, or every term about who for a session | "Sight can't tell whether this is an agent, so it doesn't record it." |
+| `nobodyInCommon` | from the first term about who to the last | "No agent or session matches all of this at once. To record either, use or." |
+
+`nobodyNamed`, `notAnAgent` and `browser` say what Sight does today. Whether a recording may ever be for an app the person uses is the owner's to decide (§12.3), and the first two change with that.
 
 An actor is suggested only when one entry alone has the name that was written, whatever its capitals, and only when it can be recorded, so the hint does not lead to a second refusal of the actor.
 
