@@ -31,6 +31,9 @@ public struct ProgramSignature: Sendable, Hashable {
     }
 
     /// A signature read back from where it was stored, or `nil` if either text is not one this type could have held.
+    ///
+    /// For the store of the person's answers and nobody else: it checks how the two texts are written, and cannot
+    /// know whether a program ever ran with them. Everyone else has a process, and `init(of:)`.
     public init?(storedTeam team: String, storedIdentifier signingIdentifier: String) {
         self.init(team: ObservedString(team), signingIdentifier: ObservedString(signingIdentifier))
     }
