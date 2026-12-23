@@ -17,4 +17,8 @@ public struct PromptAnswer: Sendable, Equatable {
 
     /// What the person chose. The prompt offers it.
     public let choice: HoldChoice
+
+    /// What the step for the scope named, for an Add to scope alone. It adds this or nothing (`HoldAnswering`): the
+    /// prompt does not carry it, since it depends on what the policy is compiled with, which can change meanwhile.
+    public let adding: AnswerTarget?
 }

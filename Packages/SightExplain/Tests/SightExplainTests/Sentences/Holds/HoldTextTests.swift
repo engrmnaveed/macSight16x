@@ -245,12 +245,14 @@ struct HoldTextTests {
             "It had already gone through by itself.",
             "It had already gone through by itself. Nothing was added.",
             "It had already gone through by itself. Nothing new is allowed for this session.",
-            "Your last answer didn't count, but what it added to the scope may still apply. "
-                + "Sight keeps trying to undo it. Scopes shows what applies now.",
-            "Your last answer didn't count, but what it allowed for the session may still apply. "
-                + "Sight keeps trying to undo it. Scopes shows what applies now.",
+            "Your Add to scope didn't count, but what it added may still apply. Sight keeps trying to undo it.",
+            "Your Allow for this session didn't count, but what it allowed may still apply. "
+                + "Sight keeps trying to undo it.",
             "Sight couldn't make that change, so it's still held. You can allow it once or keep it stopped.",
             "Sight couldn't make that change, so it's still held. You can keep it stopped.",
+            "What this adds has changed, so nothing was added. Read it again.",
+            "This keeps changing. You can keep it stopped now, or allow it after a second with no change.",
+            "This keeps changing. You can go back and keep it stopped, or add it after a second with no change.",
         ])
         #expect(HoldText.detailsLabel(open: true).text == "Hide details")
     }
@@ -260,6 +262,17 @@ struct HoldTextTests {
     @Test func `nothing is said to have been allowed by no answer but an Allow once`() {
         let saying = HoldNotice.allCases.filter { $0.sentence.text.contains("Nothing was allowed") }
         #expect(saying == [.alreadyStopped])
+    }
+
+    /// A notice about a change that could not be undone can stand after a later answer that was taken, or on a hold
+    /// that has had none. So it names its answer, by the words on the control, and none speaks of the last one.
+    @Test func `a notice about a change names the answer that made it`() throws {
+        let words = try HoldWords.text(.agent())
+        let session = try #require(words.choices.first { $0.choice == .allowForSession })
+        let step = try #require(words.scopeStep)
+        #expect(HoldNotice.sessionNotUndone.sentence.text.hasPrefix("Your \(session.label.text) didn't count"))
+        #expect(HoldNotice.scopeNotUndone.sentence.text.hasPrefix("Your \(step.confirm.text) didn't count"))
+        #expect(!HoldNotice.allCases.contains { $0.sentence.text.contains("last answer") })
     }
 
     @Test func `printing gives placeholders and no name`() throws {

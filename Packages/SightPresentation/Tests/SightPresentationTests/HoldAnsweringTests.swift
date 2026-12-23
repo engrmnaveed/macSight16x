@@ -164,6 +164,26 @@ struct HoldAnsweringTests {
         try await Self.checkAsBefore(desk, result)
     }
 
+    /// The Mac's clock was set back between the click and the answer, so the permission begins after the moment it is
+    /// given at. The hold waits on, and nothing of the permission is left.
+    @Test func `a grant that does not fit the hold is taken back, and the hold waits on`() async throws {
+        let desk = try AnswerDesk()
+        let result = try await desk.carryOut(.allowForSession, chosenLaterBy: 60)
+        guard case let .replied(reply) = result.outcome else {
+            Issue.record("no reply to an Allow for this session")
+            return
+        }
+        #expect(reply.result == .grantDoesNotFit)
+        #expect(reply.ends.isEmpty)
+        #expect(await desk.steps == [.compiled, .stored, .sent, .resolved, .compiled, .stored, .sent])
+        #expect(result.policy.policy.generation == desk.before.policy.generation + 2)
+        #expect(!result.mustSendAgain)
+        try await Self.checkAsBefore(desk, result)
+        #expect(await desk.queue.prompt?.hold == desk.prompt.hold)
+    }
+
+    // MARK: Not taken back whole
+
     /// The change stands somewhere, so the caller is told to send what is in force again. The table is sent even if the
     /// policy could not be stored: the filter then decides as it did before the answer.
     @Test(arguments: [AnswerDesk.Step.compiled, .stored, .sent])
@@ -245,11 +265,12 @@ actor AnswerDesk {
 
     init(
         who: FlowActor? = nil,
+        compiler: PolicyCompiler? = nil,
         failing: [Step: Set<Int>] = [:],
         isFullOfGrants: Bool = false,
         withMoreUnseen: Bool = false
     ) throws {
-        compiler = try Held.compiler()
+        self.compiler = try compiler ?? Held.compiler()
         self.failing = failing
         var bench = PanelBench()
         try bench.hold(who)
@@ -287,7 +308,13 @@ actor AnswerDesk {
         now = HoldMoment(steady: now.steady + passed, wall: now.wall.adding(microseconds: passed))
     }
 
-    nonisolated func carryOut(_ choice: HoldChoice) async throws -> HoldAnswering.Result {
+    /// Carries out an answer. An Add to scope is for what its step named: what this desk's compiler gives, unless
+    /// another was drawn. The person chose `seconds` later by the Mac's clock than the hold is answered at.
+    nonisolated func carryOut(
+        _ choice: HoldChoice,
+        adding named: AnswerTarget? = nil,
+        chosenLaterBy seconds: Int64 = 0
+    ) async throws -> HoldAnswering.Result {
         let answering = HoldAnswering(
             compiler: compiler,
             compile: { try await self.compile($0) },
@@ -295,9 +322,11 @@ actor AnswerDesk {
             send: { try await self.send($0) },
             resolve: { try await self.resolve($0) }
         )
-        let moment = await now.wall
+        let moment = await now.wall.adding(microseconds: seconds * PolicyTime.microsecondsPerSecond)
+        let target = choice == .addToScope ? named ?? prompt.reach(of: .addToScope, with: compiler) : nil
         return await answering.carryOut(
-            PromptAnswer(prompt: prompt, choice: choice), inForce: before, at: moment, newID: { UUID() }
+            PromptAnswer(prompt: prompt, choice: choice, adding: target), inForce: before, at: moment,
+            newID: { UUID() }
         )
     }
 

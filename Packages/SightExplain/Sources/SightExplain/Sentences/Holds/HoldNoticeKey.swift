@@ -17,16 +17,20 @@ enum HoldNoticeKey: WordsKey {
     case alreadyWentThroughNotAdded
     /// "It had already gone through by itself. Nothing new is allowed for this session."
     case alreadyWentThroughNotForSession
-    /// "Your last answer didn't count, but what it added to the scope may still apply. Sight keeps trying to undo it.
-    /// Scopes shows what applies now."
+    /// "Your Add to scope didn't count, but what it added may still apply. Sight keeps trying to undo it."
     case scopeNotUndone
-    /// "Your last answer didn't count, but what it allowed for the session may still apply. Sight keeps trying to undo
-    /// it. Scopes shows what applies now."
+    /// "Your Allow for this session didn't count, but what it allowed may still apply. Sight keeps trying to undo it."
     case sessionNotUndone
     /// "Sight couldn't make that change, so it's still held. You can allow it once or keep it stopped."
     case changeRefused
     /// "Sight couldn't make that change, so it's still held. You can keep it stopped."
     case changeRefusedNothingWaits
+    /// "What this adds has changed, so nothing was added. Read it again."
+    case stepChanged
+    /// "This keeps changing. You can keep it stopped now, or allow it after a second with no change."
+    case keepsChanging
+    /// "This keeps changing. You can go back and keep it stopped, or add it after a second with no change."
+    case keepsChangingInStep
 
     func resource(_: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
@@ -34,6 +38,7 @@ enum HoldNoticeKey: WordsKey {
         case .alreadyWentThrough, .alreadyWentThroughNotAdded, .alreadyWentThroughNotForSession: wentThrough
         case .scopeNotUndone, .sessionNotUndone: notUndone
         case .changeRefused, .changeRefusedNothingWaits: refused
+        case .stepChanged, .keepsChanging, .keepsChangingInStep: changing
         }
     }
 
@@ -82,18 +87,37 @@ enum HoldNoticeKey: WordsKey {
         case .sessionNotUndone:
             LocalizedStringResource(
                 """
-                Your last answer didn't count, but what it allowed for the session may still apply. Sight keeps \
-                trying to undo it. Scopes shows what applies now.
+                Your Allow for this session didn't count, but what it allowed may still apply. Sight keeps trying to \
+                undo it.
                 """,
-                comment: "On the hold prompt, when a permission given too late could not be removed. Scopes is a page."
+                comment: "When a permission given too late could not be removed. 'Allow for this session' is a button."
             )
         default:
             LocalizedStringResource(
                 """
-                Your last answer didn't count, but what it added to the scope may still apply. Sight keeps trying to \
-                undo it. Scopes shows what applies now.
+                Your Add to scope didn't count, but what it added may still apply. Sight keeps trying to undo it.
                 """,
-                comment: "On the hold prompt, when an entry added too late could not be removed. Scopes is a page."
+                comment: "When an entry added too late could not be removed. 'Add to scope' is a button."
+            )
+        }
+    }
+
+    private var changing: LocalizedStringResource {
+        switch self {
+        case .keepsChanging:
+            LocalizedStringResource(
+                "This keeps changing. You can keep it stopped now, or allow it after a second with no change.",
+                comment: "On the hold prompt, when connections come and close so often that no answer can allow them."
+            )
+        case .keepsChangingInStep:
+            LocalizedStringResource(
+                "This keeps changing. You can go back and keep it stopped, or add it after a second with no change.",
+                comment: "The same, beside the buttons 'Add to scope' and 'Back'."
+            )
+        default:
+            LocalizedStringResource(
+                "What this adds has changed, so nothing was added. Read it again.",
+                comment: "On the hold prompt, beside the button 'Add to scope': the sentence above it is a new one."
             )
         }
     }

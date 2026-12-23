@@ -62,6 +62,10 @@ public struct HoldText: Sendable, Hashable {
 
     /// The step that "Add to scope…" opens in place of the answers: exactly what would be added, before it is.
     public struct ScopeStep: Sendable, Hashable {
+        /// What `sentence` names. The answer carries it, and adds this or nothing: what the policy is compiled with can
+        /// change between the drawing and the click, and with it what an entry would be for.
+        public let target: AnswerTarget
+
         /// "Add to scope…", which opens it.
         public let opens: Sentence
 

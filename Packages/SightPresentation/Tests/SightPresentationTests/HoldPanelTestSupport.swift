@@ -63,6 +63,24 @@ enum Held {
     static func compiler() throws -> PolicyCompiler {
         try #require(review, "the sample day's review was refused").compiler
     }
+
+    /// A compiler that knows a service, "example-drop", at `host`, where the sample day's knows none: an entry added
+    /// for that host is for the whole service with this one, and for one host with that.
+    static func compilerWithService() throws -> PolicyCompiler {
+        let file = """
+        {"schema":1,"kind":"destinations","sequence":2,"updated":"2026-12-03","services":[\
+        {"key":"example-drop","name":"Example Drop","owner":"Example Drop","category":"content-delivery",\
+        "description":"Keeps files for others to fetch.","domains":["drop.example"],"sharedDomains":[],\
+        "sources":["https://sources.example/demo"]}]}
+        """
+        let sample = try compiler()
+        return try PolicyCompiler(
+            registry: sample.registry,
+            registryIdentity: sample.registryIdentity,
+            knowledgeBase: DestinationKnowledgeBase(decoding: Array(file.utf8), suffixes: sample.suffixes),
+            knowledgeBaseDigest: [UInt8](repeating: 2, count: 32)
+        )
+    }
 }
 
 /// A queue, the panel that shows it, and a clock moved by hand. Every call that changes the queue tells the panel, as
@@ -159,7 +177,28 @@ struct PanelBench {
 
     /// A click on the control of the hold on the panel.
     mutating func press(_ choice: HoldChoice) throws -> PromptAnswer? {
-        try panel.press(choice, on: prompt.hold, at: now.steady)
+        try panel.press(choice, adding: Self.target(of: choice, on: prompt), on: prompt.hold, at: now.steady)
+    }
+
+    /// What the step for the scope names on a prompt, for an Add to scope alone.
+    static func target(of choice: HoldChoice, on prompt: HoldPrompt?) throws -> AnswerTarget? {
+        try choice == .addToScope ? prompt?.reach(of: .addToScope, with: Held.compiler()) : nil
+    }
+
+    /// The program opens another connection to the same place and closes it, turn by turn, with the same time before
+    /// each. The panel is told of each change and of the time, as the window's own timer tells it.
+    mutating func keepChanging(_ times: Int, every microseconds: Int64) throws {
+        var open: ConnectionID?
+        for _ in 0 ..< times {
+            wait(microseconds: microseconds)
+            _ = panel.advance(to: now.steady)
+            if let flow = open {
+                close(flow)
+                open = nil
+            } else {
+                open = try hold().flow
+            }
+        }
     }
 
     mutating func setAddingToScope(_ isAdding: Bool) throws -> HoldPanel.Change? {

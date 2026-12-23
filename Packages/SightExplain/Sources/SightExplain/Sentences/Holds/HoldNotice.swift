@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// What the hold prompt says when an answer did not do what its control said.
+/// What the hold prompt says when an answer did not do what its control said, or cannot count for now.
 ///
 /// A notice speaks of the connection the person was asked about and of what the policy says now, never of what passed.
 /// An answer that lasts changes the policy before the hold is answered, so where the answer came too late its change
@@ -20,15 +20,22 @@ public enum HoldNotice: Sendable, Hashable, CaseIterable {
     case alreadyWentThroughNotAdded
     /// The same, for the session, whose permission was not made or was taken back.
     case alreadyWentThroughNotForSession
-    /// The answer did not count, and the entry it added to the scope could not be taken back whole, so it may still
-    /// apply. Whoever carried the answer out goes on trying, and the scopes' page lists the entry until it is gone.
+    /// An Add to scope did not count, and the entry it added could not be taken back whole, so it may still apply.
+    /// Whoever carried the answer out goes on trying. It names the answer, since a later one may have counted.
     case scopeNotUndone
-    /// The same, for what the session was allowed.
+    /// The same, for an Allow for this session and what it allowed.
     case sessionNotUndone
     /// The change to the policy that the answer needs was refused, so nothing changed and the hold still waits.
     case changeRefused
     /// The same, for a hold whose flows have all closed: there is nothing left to allow once.
     case changeRefusedNothingWaits
+    /// What the step for the scope named is not what an entry would be for now, so nothing was added. The step stands
+    /// with its new words, to be read again.
+    case stepChanged
+    /// Flows keep joining and closing, so for a while no answer that allows has counted for long. Keep stopped does.
+    case keepsChanging
+    /// The same, while the step for the scope stands in place of the answers.
+    case keepsChangingInStep
 
     /// Its words.
     public var sentence: Sentence {
@@ -43,6 +50,9 @@ public enum HoldNotice: Sendable, Hashable, CaseIterable {
         case .sessionNotUndone: .sessionNotUndone
         case .changeRefused: .changeRefused
         case .changeRefusedNothingWaits: .changeRefusedNothingWaits
+        case .stepChanged: .stepChanged
+        case .keepsChanging: .keepsChanging
+        case .keepsChangingInStep: .keepsChangingInStep
         }
         return Sentence(body: key.text())
     }

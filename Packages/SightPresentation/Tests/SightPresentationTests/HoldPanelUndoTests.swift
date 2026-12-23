@@ -94,8 +94,8 @@ struct HoldPanelUndoTests {
         Self.checkStandsAlone(row.notice, &bench)
     }
 
-    /// The next hold does not wait behind it, and has the line instead. The line speaks of "your last answer", which
-    /// that hold has not had.
+    /// The next hold does not wait behind it, and has the line instead. The line names the answer, which was not given
+    /// to that hold.
     @Test(arguments: lasting)
     func `the next hold has the line, and it stands by itself once nothing waits`(_ row: Lasting) throws {
         var (bench, answer) = try Self.answered(row.choice)
@@ -121,8 +121,15 @@ struct HoldPanelUndoTests {
         bench.wait(seconds: 30)
         #expect(bench.endDue() == .redraw)
         #expect(bench.panel.refusal == nil)
+        bench.wait()
         #expect(try bench.tell(answer, .replied(bench.resolve(answer)), mustSendAgain: true) == .redraw)
         #expect(bench.panel.refusal == row.notice)
+        // The person has not read the line yet, so what allows waits; what stops does not.
+        #expect(try bench.press(.allowOnce) == nil)
+        var other = bench
+        #expect(try other.press(.keepStopped) != nil)
+        bench.wait()
+        #expect(try bench.press(.allowOnce) != nil)
     }
 
     @Test func `a hold that comes while the notice stands has the line, and the notice stands again after it`() throws {
@@ -143,12 +150,16 @@ struct HoldPanelUndoTests {
 
     @Test func `the line goes from a hold once the change has been taken back`() throws {
         var (bench, answer) = try Self.answered(.addToScope)
-        #expect(bench.panel.undone() == nil)
+        #expect(bench.panel.undone(at: bench.now.steady) == nil)
         #expect(bench.tell(answer, .refused, mustSendAgain: true) == .redraw)
-        #expect(bench.panel.undone() == .redraw)
-        // What is left to say is that the change was not made.
+        bench.wait()
+        #expect(bench.panel.undone(at: bench.now.steady) == .redraw)
+        // What is left to say is that the change was not made. What allows waits until that is read.
         #expect(bench.panel.refusal == .changeRefused)
-        #expect(bench.panel.undone() == nil)
+        #expect(try bench.press(.allowOnce) == nil)
+        var other = bench
+        #expect(try other.press(.keepStopped) != nil)
+        #expect(bench.panel.undone(at: bench.now.steady) == nil)
         bench.wait(seconds: 30)
         #expect(bench.endDue() == .close)
     }
@@ -158,7 +169,7 @@ struct HoldPanelUndoTests {
         var (bench, answer) = try Self.answered(.allowForSession)
         bench.wait(seconds: 30)
         _ = try bench.tell(answer, .replied(bench.resolve(answer)), mustSendAgain: true)
-        #expect(bench.panel.undone() == nil)
+        #expect(bench.panel.undone(at: bench.now.steady) == nil)
         #expect(bench.panel.follow(bench.queue, at: bench.now.steady) == nil)
         #expect(bench.panel.content == .notice(.sessionNotUndone))
         // A hold that takes its place says nothing of it any more.
