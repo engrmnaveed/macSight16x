@@ -79,7 +79,7 @@ The maintainer sets the direction and makes the product decisions. AI coding age
 Where things stand:
 
 - **Design:** closed on 3 December 2026. The handoff in [design/handoff/](design/handoff/) is the final design ([decisions](decisions.md) #5).
-- **Build:** no milestone is complete. M1 (vitals) and M2 (see) are well under way, and M3 and M4 have started with work that needs nothing from Apple. The M0 spikes that need the test Mac wait on it ([HANDOFF.md](../HANDOFF.md) §3).
+- **Build:** no milestone is complete. M1 (vitals) and M2 (see) are well under way, and M3 and M4 have started with work that needs nothing from Apple. Of the M0 spikes that need the test Mac, S1 (the network filter) has [its report](engineering/spikes/S1-network-filter.md) for macOS 27.2.1, with macOS 26 still to run; where the others stand is in [HANDOFF.md](../HANDOFF.md) §3.
 - **Repository:** public from the start, as a pre-alpha ([decisions](decisions.md) #1). The rest of the going-public checklist in [open-source.md](product/open-source.md) §14 is due by the end of M1.
 
 ## Things to know before you rely on this
