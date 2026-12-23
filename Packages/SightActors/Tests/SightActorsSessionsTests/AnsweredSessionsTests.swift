@@ -182,6 +182,42 @@ struct AnsweredSessionsTests {
         await sessions.service.stop()
     }
 
+    @Test func `whoever gives an answer is told only once the service has it`() async {
+        let harness = await AnsweredHarness()
+        let (kept, sessions) = (harness.kept, harness.sessions)
+        let busy = BusyService()
+        await busy.begin(on: sessions.service)
+        defer { busy.end() }
+        let isTold = WatchedState(false)
+        Task {
+            // One that was refused is not in use at the end.
+            try? await sessions.keep(.agent, for: Self.helper)
+            isTold.update { $0 = true }
+        }
+        await kept.waitFor(.keep(.agent, Self.helper))
+        // Room for the caller to be told too early.
+        for _ in 0 ..< 200 {
+            await Task.yield()
+        }
+        #expect(!isTold.now)
+        busy.end()
+        await isTold.wait(until: \.self)
+        #expect(await harness.used == [Self.helper: .agent])
+        await sessions.service.stop()
+    }
+
+    // MARK: - Reading them again
+
+    /// What "Delete everything" rests on (store.md §16): the store's erase goes past this type.
+    @Test func `an answer that is no longer kept is let go of when they are read again`() async throws {
+        let harness = await AnsweredHarness(ScriptedAnswers([Self.helper: .agent, Self.search: .bot]))
+        try await harness.kept.memory.takeBack(Self.helper)
+        try await harness.sessions.readAgain()
+        #expect(await harness.used == [Self.search: .bot])
+        #expect(await harness.sessions.current == .known([Self.search: .bot]))
+        await harness.sessions.service.stop()
+    }
+
     // MARK: - Answers that were not read
 
     @Test func `an answer given while the others are not read is used, and they are still unknown`() async throws {
@@ -201,6 +237,17 @@ struct AnsweredSessionsTests {
     }
 
     // MARK: - Another registry file
+
+    @Test func `another registry file keeps the answer given while the others are not read`() async throws {
+        let kept = ScriptedAnswers([Self.search: .bot])
+        kept.refuse(.read, with: .notRead)
+        let harness = await AnsweredHarness(kept)
+        try await harness.sessions.keep(.agent, for: Self.helper)
+        await harness.sessions.replaceRegistry(Fixture.matcher(.nothing, sequence: 2))
+        #expect(await harness.used == [Self.helper: .agent])
+        #expect(await harness.sessions.current == .unknown(.notReported))
+        await harness.sessions.service.stop()
+    }
 
     @Test func `another registry file keeps the answers, and an answer keeps the file`() async throws {
         var harness = await AnsweredHarness(ScriptedAnswers([Self.helper: .bot]))

@@ -94,6 +94,43 @@ final class ScriptedAnswers: PersonsAnswers, Sendable {
     }
 }
 
+/// Keeps the session service at one piece of work, so that nothing else reaches it, until the test lets it go.
+///
+/// The work runs on a thread of its own: an actor runs a task's work where the task prefers it to. So no thread that
+/// other tests need is held.
+final class BusyService: TaskExecutor, Sendable {
+    private let queue = DispatchQueue(label: "BusyService")
+    private let isBusy = WatchedState(false)
+    private let mayEnd = DispatchSemaphore(value: 0)
+
+    func enqueue(_ job: consuming ExecutorJob) {
+        let job = UnownedJob(job)
+        queue.async { job.runSynchronously(on: self.asUnownedTaskExecutor()) }
+    }
+
+    /// Returns once the service is busy. Whoever calls it calls `end()` too, whatever happens in between.
+    func begin(on service: SessionService<ToldRecognizer>) async {
+        Task(executorPreference: self) {
+            await service.stay {
+                self.isBusy.update { $0 = true }
+                self.mayEnd.wait()
+            }
+        }
+        await isBusy.wait(until: \.self)
+    }
+
+    func end() {
+        mayEnd.signal()
+    }
+}
+
+private extension SessionService {
+    /// Does something on the service that takes as long as it takes.
+    func stay(_ work: () -> Void) {
+        work()
+    }
+}
+
 /// The session service with the person's answers beside it, over a provider and a clock the test drives.
 struct AnsweredHarness {
     let provider = ScriptedProcessProvider()
