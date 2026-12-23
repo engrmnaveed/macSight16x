@@ -247,15 +247,17 @@ On this system, `inet_pton` is laxer than this reader in three ways, each refuse
 | `FilterRoundTripTests` | Seeds 0 to 4,999, each for both subjects: a generated filter of every key, nested `and`, `or` and `not`, and text from the hostile alphabet prints as text that parses to the same filter and prints the same again; every value of each closed kind prints and reads back |
 | `FilterRandomInputTests` | Seeds 0 to 9,999, each for both subjects: random bytes, random pieces of syntax and hidden characters, and valid filters cut, with pieces inserted or removed, or spliced; every valid filter cut at every scalar; a reserved or hidden character put at every place. Each parses and round-trips, or is refused with a position within the input. Text that parses holds no hidden character raw (other than tab, line feed and carriage return between tokens), no printed filter holds one, and a hidden character put anywhere is refused |
 | `FilterCopyTests` | Seeds 0 to 4,999 of hostile names, each hostile piece alone, and every Unicode scalar alone and after a letter, copied and parsed back to exactly that name, with which scalars are refused raw; names of 4,096 bytes; cut names of many-byte characters with every key; canonically equivalent names and names that differ in case copy to different terms; the refusals. Put to records, each copied name matches that name and none of five or six names one step from it, and is not known against a longer name cut to it |
-| `FilterEvaluatorTests` | Every key against a fact that fits, one that does not and one that is not known; facts there are none of; `has:` for every key; every pair of verdict words; `not`, `and` and `or` over the three answers; the deepest filter and 64 terms; a packet's facts, either end, a packet not decoded to its end; a filter put to the wrong kind of record; the count |
-| `FilterTextMatcherTests` | Exact, folded and pattern values, canonically equivalent text, the Kelvin sign, pieces that overlap; every kind of value against a cut name; seeds 0 to 39,999 of short names and patterns over few letters against a slow matcher, whole and cut; every text of up to nine letters `a` and `b` where it overlaps a part of itself; names and values of thousands of bytes made to be slow |
-| `FilterConnectionTests` | What a filter reads of a provider's record: each protocol over each transport, IPv4-mapped addresses, durations and byte counts for connections open, lost, ended and first seen part-way, times that cannot be, a sum too large to hold; every relation against amounts with one bound, two and none |
+| `FilterEvaluatorTests` | Every key against a fact that fits, one that does not and one that is not known; facts there are none of; every pair of verdict words; `not`, `and` and `or` over the three answers; the deepest filter and 64 terms; a packet's facts, either end, a packet not decoded to its end; a filter put to the wrong kind of record; the count |
+| `FilterHasTests` | `has:` for every key of a connection: the thing there, known not to be there, and not known; that `has:tls` and `protocol:tls` answer alike; that the records with no known host are in the count's third part, whichever way a filter asks |
+| `FilterTextMatcherTests` | Exact, folded and pattern values, canonically equivalent text, the Kelvin sign, pieces that overlap; every kind of value against a cut name; seeds 0 to 39,999 of short names and patterns over few letters against a slow matcher, whole and cut; every text of up to nine letters `a` and `b` where it overlaps a part of itself; names and values of thousands of bytes made to be slow; the reads of a search, counted: each byte of a name once and never back, on those and on seeds 0 to 4,999 of short ones |
+| `FilterConnectionTests` | What a filter reads of a provider's record: a far end the row shows in part or not at all, a name from each source, a direction by each coverage, port 0 over each transport, each protocol over each transport, IPv4-mapped addresses, durations and byte counts for connections open, lost, ended and first seen part-way, times that cannot be, a sum too large to hold; every relation against amounts with one bound, two and none |
 | `FilterSoundnessTests` | Seeds 0 to 59,999: a filter over a record known in full answers as a plain reading of it does; with facts then hidden, names cut, amounts bounded and ends left either way round, it gives the same answer or "not known", never the other one |
+| `FilterAdapterTests` | The same through the adapter, seeds 0 to 59,999: a true connection, what a provider that is told or one that looks saw of it (the start or the end missed, a wrong direction inferred, bytes counted in part), and what the row shows. Seeds 0 to 29,999: two records of a browser that differ only in where it went give every filter the same count |
 | `AddressPrefixTests`, `AddressPrefixRandomTests` | 34 accepted and 71 refused texts; seeds 0 to 19,999 of random and mutated address text, each read back from its printed form, held to no bit set past its length, and compared with `inet_pton` where that reader is not laxer; 20,000 random IPv6 addresses printed and read back |
 
 Suites that loop over seeds or scalars have a time limit; no test bounds wall-clock time.
 
-Each rule was also broken on purpose, one at a time, to see a test fail: each limit off by one (text, terms, depth, value, stars), a hidden character accepted raw, a format character no longer hidden, an unknown escape accepted, a quoted value folded, `not` taking the whole `and` after it, the printer dropping needed parentheses or writing a hidden character raw, the subject check dropped, a cut name copied (also one that kept fewer than 4,096 scalars), and in the address reader a leading zero accepted and bits past the prefix kept. So were the rules for parts written apart, for a dash before them and for the key suggested (M4-12), and, for the record of what is accepted, a space let through after the colon of each key, a size's unit let through apart from its number for each key that takes one, and quotes let through for each key that takes none. So were the rules of §11: the three answers and how they join, what is said of a name that was cut, the search and its table, each key's fact, the bounds of an amount, and the count. Every one was caught, some only after a test was added for it.
+Each rule was also broken on purpose, one at a time, to see a test fail: each limit off by one (text, terms, depth, value, stars), a hidden character accepted raw, a format character no longer hidden, an unknown escape accepted, a quoted value folded, `not` taking the whole `and` after it, the printer dropping needed parentheses or writing a hidden character raw, the subject check dropped, a cut name copied (also one that kept fewer than 4,096 scalars), and in the address reader a leading zero accepted and bits past the prefix kept. So were the rules for parts written apart, for a dash before them and for the key suggested (M4-12), and, for the record of what is accepted, a space let through after the colon of each key, a size's unit let through apart from its number for each key that takes one, and quotes let through for each key that takes none. So were the rules of §11: the three answers and how they join, what is said of a name that was cut, the search, its table and its reads, each key's fact, each answer of `has:`, what the adapter takes from the row and from the provider's coverage, the bounds of an amount, and the count. Every one was caught, some only after a test was added for it.
 
 ## 11. Putting a filter to a record
 
@@ -271,22 +273,23 @@ So `not host:github.com` does not match a connection whose host is not known. No
 
 ### 11.2 What each key reads
 
-`FilterFacts` is the protocol a record meets, one fact for each key. `FilterConnection` meets it for a connection: it is made from a provider's `ObservedConnection`, and from the words other packages work out and the caller gives (the actor's names, the process's name, the session, the TLS version, the verdict, the rule). A packet will meet it when packets are decoded (§12). Which kind a record is, and the facts only that kind has, are in `FilterRecordKind`.
+`FilterFacts` is the protocol a record meets, one fact for each key. `FilterConnection` meets it for a connection: it is made from a provider's `ObservedConnection` and coverage, from the destination as the row shows it (`FilterDestination`), and from the words other packages work out and the caller gives (the actor's names, the process's name, the session, the TLS version, the verdict, the rule). A packet will meet it when packets are decoded (§12). Which kind a record is, and the facts only that kind has, are in `FilterRecordKind`.
 
 | Key | Answers |
 |---|---|
 | `actor` | yes if the shown name or the registry identifier fits |
 | `process`, `session`, `rule` | whether the whole name fits, by §4's rules for text |
-| `host` | by the host rule for a bare name, and for a quoted one that is a host name; other quoted text exactly. An observed name that is no host name is no bare host |
+| `host` | by the host rule for a bare name, and for a quoted one that is a host name; other quoted text exactly. An observed name that is no host name is no bare host. The name is the one the row shows, whoever gave it (below) |
 | `address` | the other end's address. Both sides are read with an IPv4-mapped IPv6 address as the IPv4 address it carries, and a prefix on one with its length less 96. So `address:::ffff:203.0.113.0/120` and `address:203.0.113.0/24` match the same records, and `address:::/0` matches no IPv4 address |
-| `port` | the other end's port |
-| `pid`, `dir` | the same number, the same direction |
+| `port` | the other end's port. The record of a connection that is neither TCP nor UDP has 0 where it has no port, so there it is none, and every comparison is no |
+| `pid` | the same number |
+| `dir` | the same direction. One the provider only infers is not known (`Coverage.inferred`, `../decisions.md` #72 c): the sampling provider cannot tell a connection accepted through another process's listener, or a UDP server, from one that went out |
 | `protocol` | see below |
 | `tls` | versions in the order of the wire, also one the language has no name for. With no TLS there is no version, so every version comparison is no |
 | `verdict` | the row's word; `stopped` also matches `stopped-by-you` |
 | `sent`, `received`, `bytes`, `duration` | §11.4 |
 | `length` | the packet's length on the wire |
-| `has` | whether the record has something for the key to read. Never "not known". No for a session or a rule there is none of; yes for `has:tls` on a connection known to use no TLS, since `tls:none` reads that; yes for a name that was cut |
+| `has` | whether the thing is there: yes when it is known to be, no when it is known not to be, and not known otherwise. A session, a rule, TLS, an address and a port can be known to be none; `has:tls` asks what `protocol:tls` asks, and `tls:none` finds the connections with none. So can every protocol of a packet read to its end. The rest is yes or not known, since Sight can lack a name but cannot learn that there is none. Yes for a name that was cut |
 | plain text | yes if found anywhere in the actor's names, the process's name, the session or the host. Not known if it is found in none of them and one is not known |
 
 **Protocols of a connection.** A connection's record settles its transport, whether it is IPv4 or IPv6 (from the other end's address, an IPv4-mapped one being IPv4), and TLS when that is known. It also rules some out: ARP always, ICMP over TCP or UDP, and mDNS, DHCP and QUIC over anything but UDP. The rest is not known and never no: the record of a connection to port 53 does not say whether it carried DNS.
@@ -295,7 +298,11 @@ So `not host:github.com` does not match a connection whose host is not known. No
 
 **A key the record's kind does not have** (`verdict:` put to a packet) is not known. The parser refuses such a filter for that subject, so this is reached only by putting a filter to the wrong kind of record.
 
-**Give it only what the row may show.** A filter answers about whatever it is given, so a name the row leaves out, such as the site of another account's connection (`../decisions.md` #62), could otherwise be found by asking for it.
+**No filter lists the records it could not check.** `not has:host` matches nothing, ever, because nothing is known to have no name. Those records are the count's third part (§11.5), and the view shows them from there.
+
+**Give it only what the row may show.** A filter answers about whatever it is given, so what the row leaves out could otherwise be found by asking for it, one filter and one count at a time. Two decisions leave something out: another account's connection names no site (`../decisions.md` #62), and Activity never names where a browser went (#98), though its record holds the host, the address and the port while they are recent. So the adapter never reads those three from the record. It takes a `FilterDestination` from the caller: `shown`, with the name, the address and the port the row shows, each perhaps not known; or `notKept`, of which nothing is known to any key, `protocol:ipv4` and `has:` included. A test holds that no filter's count over a browser's record differs with where it went.
+
+**A name only the program gave** is matched like any other. A program can open a connection to one address and name another host in its first bytes. The row shows that name, marked as the program's own, and a filter over a list matches what the row shows. So `host:github.com` finds a connection that only claims that name, and `not host:github.com` leaves it out. A filter is not proof of where a connection went.
 
 ### 11.3 Names that were cut
 
@@ -309,14 +316,16 @@ Sight keeps 4,096 bytes of a name and marks a longer one as cut. The whole name 
 | bare, with stars | no when the text before the first star does not fit the kept part. Yes when the value ends with a star and every piece is found in the kept part, in order. Else not known |
 | plain text | yes when found in the kept part; else not known |
 
-A quoted value is never judged against a cut name, even one whose kept part already differs, as decision #94 (i) has it.
+A key's quoted value is never judged against a cut name, even one whose kept part already differs, as decision #94 (i) has it.
+
+The system cuts names too, and does not say so: a process's short name holds 15 bytes ([architecture.md](architecture.md) §16). Given that as the whole name, `process:com.example.longname` would say no of that very program. The caller gives the name of the program's file, or marks the short one as cut.
 
 ### 11.4 Amounts between bounds
 
 An amount is exact, or known only to lie between bounds (`FilterMeasure`). A comparison is answered when every amount within the bounds gives that answer. With at least 1 MB sent, `sent:>500KB` is yes, `sent:<500KB` is no, and `sent:>2MB` is not known.
 
-- **Byte counts** are exact when Sight saw the connection from its start and followed it to its end, or to now while it is open. Otherwise they are the least it carried.
-- **A duration** runs from the start to the end, or to the reader's moment (`asOf`) while the connection is open. When the start was not seen, it is at least what was seen. When the end was not seen, it is at least until the last sighting, and at most until the connection was found gone, or until the reader's moment while the provider's looks cannot tell whether it is still open.
+- **Byte counts** are exact when Sight saw the connection from its start to its end. Otherwise they are the least it carried. While it is open the count is that of the last report, and more may have moved since.
+- **A duration** runs from the start to the end, or to the reader's moment (`asOf`) while the connection is open. For a provider that looks at intervals that moment is its latest look (`ConnectionEvent.lookedAt`), never the time now: nobody saw the connection after it. When the start was not seen, it is at least what was seen. When the end was not seen, it is at least until the last sighting, and at most until the connection was found gone, or until the reader's moment while the provider's looks cannot tell whether it is still open.
 - Durations are counted in whole milliseconds, to the nearest. Times that contradict each other, such as an end before the first sighting, make the duration not known.
 - `bytes` is the sum. One too large to hold is at least the largest number there is.
 
@@ -326,13 +335,17 @@ An amount is exact, or known only to lie between bounds (`FilterMeasure`). A com
 
 The three are never joined: "13 of 2,318 connections today" alone would say that the rest do not match. **Proposed words**, for the copy guide when M4-05 shows them: "13 of 2,318 connections today · 40 could not be checked", the second part only when it is not zero, with the help text "Sight doesn't know enough about these to tell."
 
-The sampling provider knows no host names and no byte counts. With it alone, `host:` and `sent:` leave every connection not checked, and plain text every one it does not match.
+The sampling provider knows no host names and no byte counts, and only infers which side opened a connection. With it alone, `host:`, `sent:` and `dir:` leave every connection not checked, and plain text every one it does not match.
 
 ### 11.6 Matching without patterns, and what it costs
 
 Text is compared as UTF-8 bytes, which is the same as scalar by scalar: no scalar's bytes start inside another's, and folding the ASCII capitals touches no other scalar. A piece of text is found by the Knuth, Morris and Pratt search, whose table is made once, with the evaluator. The first piece of a pattern must start the name, the last must end it without overlapping the first, and each piece between is found at the first place after the one before. For patterns made only of stars, taking the first place is exact, so nothing is tried twice.
 
-So a term costs a number of steps linear in the length of its value and of the names it reads (one, or five for plain text), whatever they hold, and a record costs at most that for each of up to 64 terms. The evaluator goes as deep as the filter's tree, at most 35 nodes: 16 levels (§6) of an `or` that holds an `and`, the same outside them, and a term.
+So a term costs a number of steps linear in the length of its value and of the names it reads (one, two for `actor:`, five for plain text), whatever they hold: at most 2 for each byte of a name, once the value's table is made. **One record** costs at most 64 terms × 5 names × 4,096 bytes × 2, or 2.6 million steps; 64 plain words made for it take 2.5 million. A test counts the reads of a search: each byte once, and never back.
+
+**`count` over many records has no bound of its own** and does not stop: 10,412 records made to be slow could take 26 billion steps. So the view reads them a page at a time, adds each answer itself (§11.5), and stops when the filter changes.
+
+The evaluator goes as deep as the filter's tree, at most 35 nodes: 16 levels (§6) of an `or` that holds an `and`, the same outside them, and a term.
 
 Measured on 23 December 2026 with `FilterCostTests`, a release build on an Apple M5 Pro with macOS 27.2.1, processor time, the middle of eleven runs, with other work running on the Mac:
 
@@ -350,7 +363,8 @@ Measured on 23 December 2026 with `FilterCostTests`, a release build on an Apple
 
 - **P3, the capture scope** ("Record these connections"), its refusals, and the examples that change: PRD INS-6's `bytes>1MB` becomes `bytes:>1MB`; B5's completion list drops `version:` for `tls:`; X4's `actor:"Claude Code" and sent > 100KB` becomes `actor:"Claude Code" sent:>100KB`, and Record on it is refused with its reason. The proposed words of §7 go into the copy guide as proposals there.
 - **P4, packets.** The packet adapter, after M4-02 (a): a type that meets `FilterFacts` from a decoded packet. Its host is the name of the connection the recording joined it to, else one the packet itself carries, else not known. A protocol is known not to be there only when the packet was decoded to its end.
-- **M4-05.** The caller of `FilterConnection`: it gives the words other packages work out, and only what the row may show (§11.2). The count's words (§11.5). Completion from `FilterKey` (its subjects and relations), the bar's marks from `FilterError.range(in:)`, the chips as filters (`verdict:new`; `verdict:held or verdict:stopped`), and "Copy as filter" for addresses, ports and rows. **Done when** the bar draws each term in its own left-to-right isolate, by text attributes and never by characters put into the string, checked on `actor:"\u{5D0}" "\u{5D1}"` and `not \u{5D0} \u{5D1}` (§13). A term's position in the text is not kept in the value; P3 or M4-05 can have the printer report where each term lands if a refusal needs to point at one.
+- **M4-05.** The caller of `FilterConnection`: it gives the words other packages work out, and only what the row may show: `notKept` for a browser's destination outside an agent's session, and no name for another account's (§11.2). It gives the provider's coverage, the name of a program's file and not the system's short name (§11.3), and the latest look as `asOf` (§11.4). The count's words, and a way to show the records this filter could not check, from the count's third part (§11.5). The count is made a page at a time (§11.6). Completion from `FilterKey` (its subjects and relations), the bar's marks from `FilterError.range(in:)`, the chips as filters (`verdict:new`; `verdict:held or verdict:stopped`), and "Copy as filter" for addresses, ports and rows. **Done when** the bar draws each term in its own left-to-right isolate, by text attributes and never by characters put into the string, checked on `actor:"\u{5D0}" "\u{5D1}"` and `not \u{5D0} \u{5D1}` (§13). A term's position in the text is not kept in the value; P3 or M4-05 can have the printer report where each term lands if a refusal needs to point at one.
+- **Perhaps later: a key for how a name is known**, so that a filter can ask for names tied to the address and leave out those only the program gave (§11.2). Nothing is built for it.
 
 ## 13. Verify
 
@@ -381,6 +395,8 @@ Recorded for the review; the lead's rulings win where they and the plan differ.
 - `FilterFacts` is a protocol and not one struct for both kinds of record, so the packet side can meet it without a change here. A key the record's kind does not have is not known.
 - A protocol the record of a connection does not settle is not known (§11.2). The plan read a connection's protocols as complete, which would have said that a connection to port 53 carries no DNS.
 - An amount has bounds (`FilterMeasure`), where the plan had one flag for lower bounds. The end of a connection can be uncertain as well as its start.
-- `has:` is no for a session or a rule known to be none. The plan spoke only of whether the fact is known, and then `has:session` would find every connection with no session.
+- `has:` has three answers: whether the thing is there, or not known. The plan had two, whether the fact is known, so that `not has:host` would list the records that could not be checked. That is the count's third part now (§11.5), and `not has:session` finds only connections known to be in no session.
+- The adapter takes the destination from the caller, in the row's form, and never from the record (§11.2). The plan read the record's.
+- The bytes of an open connection are "at least" (§11.4), where the plan took them as exact.
 - A name that was cut is judged by §11.3, where the plan compared the kept part as if it were the name.
 - The count has no variant that checks for cancellation. The caller counts a page at a time.

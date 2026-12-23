@@ -40,7 +40,7 @@ struct FilterEvaluatorTests {
         ("tls:1.3", .yes), ("tls:1.2", .no), ("tls:none", .no), ("tls:>1.2", .yes), ("tls:>=1.3", .yes),
         ("tls:<1.3", .no), ("tls:<=1.3", .yes),
         ("verdict:in-scope", .yes), ("verdict:held", .no),
-        // Amounts: 1,500 bytes sent, 2,000,000 received, 90 seconds so far.
+        // Amounts: 1,500 bytes sent, 2,000,000 received, 90 seconds.
         ("sent:1500", .yes), ("sent:1.5KB", .yes), ("sent:>1500", .no), ("sent:>=1500", .yes), ("sent:<1501", .yes),
         ("received:2MB", .yes), ("received:<2MB", .no), ("bytes:2001500", .yes), ("bytes:>2MB", .yes),
         ("bytes:>2.1MB", .no),
@@ -52,12 +52,12 @@ struct FilterEvaluatorTests {
 
     @Test(arguments: known)
     func `a term against a known record`(text: String, expected: FilterAnswer) throws {
-        #expect(try answer(text, SampleConnection.facts()) == expected, "\(text)")
+        #expect(try answer(text, SampleConnection.ended) == expected, "\(text)")
     }
 
     @Test(arguments: known)
     func `not turns a known answer round`(text: String, expected: FilterAnswer) throws {
-        #expect(try answer("not (\(text))", SampleConnection.facts()) == (expected == .yes ? .no : .yes), "\(text)")
+        #expect(try answer("not (\(text))", SampleConnection.ended) == (expected == .yes ? .no : .yes), "\(text)")
     }
 
     /// Every key, against a record of which nothing is known but that it runs over TCP: never yes and never no, and
@@ -122,31 +122,6 @@ struct FilterEvaluatorTests {
         }
     }
 
-    /// `has:` asks whether the record has something for the key, so it is never "not known".
-    @Test func `has says whether the record has a value for a key`() throws {
-        let keys = FilterKey.allCases.filter { $0 != .has && $0.subjects.contains(.connections) }
-        for key in keys {
-            #expect(try answer("has:\(key.rawValue)", SampleConnection.facts()) == .yes, "\(key)")
-        }
-        // The transport is always known, and so is that some time has passed.
-        for key in keys where key != .protocol && key != .duration {
-            #expect(try answer("has:\(key.rawValue)", SampleConnection.unknown) == .no, "\(key)")
-            #expect(try answer("not has:\(key.rawValue)", SampleConnection.unknown) == .yes, "\(key)")
-        }
-        #expect(try answer("has:protocol has:duration", SampleConnection.unknown) == .yes)
-        // Known to have none: nothing for `session:x` to read. `tls:none` is a value of `tls:`.
-        let plain = SampleConnection.with {
-            $0.session = .known(nil)
-            $0.rule = .known(nil)
-            $0.tls = .known(nil)
-        }
-        #expect(try answer("has:session", plain) == .no)
-        #expect(try answer("has:rule", plain) == .no)
-        #expect(try answer("has:tls", plain) == .yes)
-        // A name that was cut is still a name.
-        #expect(try answer("has:host", SampleConnection.with { $0.hostName = .known(cut("a")) }) == .yes)
-    }
-
     @Test func `plain text is not known when a name it was not found in is not known`() throws {
         let hidden = SampleConnection.with { $0.hostName = .unknown(.notCovered) }
         #expect(try answer("claude", hidden) == .yes)
@@ -203,7 +178,7 @@ struct FilterEvaluatorTests {
         ("host:registry.example.org", FilterAnswer.yes), ("address:203.0.113.7 port:443", .yes), ("dir:in", .yes),
         ("dir:out", .no), ("protocol:tls", .yes), ("protocol:dns", .no), ("protocol:ethernet", .yes),
         ("length:1514", .yes), ("length:>1.5KB", .yes), ("length:<1514", .no), ("actor:x", .notKnown),
-        ("registry", .yes), ("nothing", .notKnown), ("has:length", .yes), ("has:actor", .no), ("has:port", .yes),
+        ("registry", .yes), ("nothing", .notKnown), ("has:length", .yes), ("has:actor", .notKnown), ("has:port", .yes),
         ("has:protocol", .yes),
     ])
     func `a packet's facts are read by the same rules`(text: String, expected: FilterAnswer) throws {
@@ -249,11 +224,12 @@ struct FilterEvaluatorTests {
             $0.isReadToTheEnd = false
             $0.length = .unknown(.notReported)
         }
-        #expect(try answer("has:protocol", nothing) == .no)
+        #expect(try answer("has:protocol", nothing) == .notKnown)
+        #expect(try answer("has:protocol", broken) == .yes)
         // Read to its end and holding none of these protocols: each is known, and none is there.
         #expect(try answer("has:protocol", SamplePacket.with { $0.layers = [] }) == .no)
         #expect(try answer("length:5", nothing) == .notKnown)
-        #expect(try answer("has:length", nothing) == .no)
+        #expect(try answer("has:length", nothing) == .notKnown)
     }
 
     /// A filter made for one kind of record and asked about the other: a key the record does not have is not known.
@@ -262,7 +238,9 @@ struct FilterEvaluatorTests {
         #expect(FilterEvaluator(connections).answer(for: SamplePacket()) == .notKnown)
         let all = "tls:1.3 or tls:none or rule:x or sent:1 or received:1 or bytes:1 or duration:1s"
         #expect(try FilterEvaluator(parsed(all)).answer(for: SamplePacket()) == .notKnown)
-        #expect(try FilterEvaluator(parsed("has:verdict")).answer(for: SamplePacket()) == .no)
+        #expect(try FilterEvaluator(parsed("has:verdict or has:tls")).answer(for: SamplePacket()) == .notKnown)
+        let ofPackets = try parsed("has:length", for: .packets)
+        #expect(FilterEvaluator(ofPackets).answer(for: SampleConnection.facts()) == .notKnown)
         let packets = try parsed("length:1514", for: .packets)
         #expect(FilterEvaluator(packets).answer(for: SampleConnection.facts()) == .notKnown)
     }
@@ -293,7 +271,8 @@ struct FilterEvaluatorTests {
     /// What is prepared from a filter holds names a person copied, and what it reads holds observed ones.
     @Test func `nothing made for matching prints a name or an address`() throws {
         let evaluator = try FilterEvaluator(parsed("actor:\"Secret Name\" or host:secret.example"))
-        for value in [evaluator, SampleConnection.facts()] as [Any] {
+        let destination = SampleConnection.destination(SampleConnection.observed)
+        for value in [evaluator, SampleConnection.facts(), destination] as [Any] {
             var dumped = ""
             dump(value, to: &dumped)
             let printed = "\(value) \(String(reflecting: value)) \(dumped)".lowercased()

@@ -80,7 +80,7 @@ private extension FilterTest {
                 return length.answer { FilterAnswer(asked.relation.holds($0, asked.value)) }
             }
         case let .has(key):
-            return { FilterAnswer($0.has(key)) }
+            return { $0.has(key) }
         case .tls, .verdict, .rule, .sent, .received, .bytes, .duration:
             let question = connectionQuestion(term)
             return { record in

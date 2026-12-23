@@ -40,6 +40,6 @@ public enum FilterTerm: Sendable, Hashable {
     case length(FilterComparison<UInt64>)
     /// `duration:`, in whole milliseconds.
     case duration(FilterComparison<UInt64>)
-    /// `has:`: whether the record has something for the key to read.
+    /// `has:`: whether the thing the key reads is there.
     case has(FilterKey)
 }

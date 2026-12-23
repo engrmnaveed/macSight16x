@@ -6,10 +6,10 @@ import SightCore
 import SightNet
 import Testing
 
-/// What a filter reads of a provider's record: the other end, the protocols the record settles, and amounts that are
-/// exact only when the whole of the connection was seen.
+/// What a filter reads of a provider's record: the other end as the row shows it, a direction the provider knows, the
+/// protocols the record settles, and amounts that are exact only when the whole of the connection was seen.
 struct FilterConnectionTests {
-    @Test func `the facts are the record's own`() {
+    @Test func `the facts are the record's own, and its far end the row's`() {
         let facts = SampleConnection.facts()
         #expect(facts.pid == .known(47102))
         #expect(facts.hostName == .known(ObservedString("API.example.com.")))
@@ -22,6 +22,87 @@ struct FilterConnectionTests {
         #expect(SampleConnection.unknown.farPort == .unknown(.notReported))
         #expect(SampleConnection.unknown.sent == .unknown(.notCovered))
     }
+
+    // MARK: The far end and the direction
+
+    /// Another account's connection is shown with its address and no name (docs/decisions.md #62), whatever name the
+    /// record holds.
+    @Test func `a name the row leaves out is not known, though the record has it`() throws {
+        let row = SampleConnection.facts(destination: .shown(
+            hostName: .unknown(.notReported), address: .known(.ipv4(203, 0, 113, 7)), port: .known(443)
+        ))
+        for text in ["host:api.example.com", "host:*.com", "has:host", "example", "host:elsewhere.example"] {
+            #expect(try answer(text, row) == .notKnown, "\(text)")
+            #expect(try answer("not \(text)", row) == .notKnown, "\(text)")
+        }
+        #expect(try answer("address:203.0.113.7 port:443 protocol:ipv4", row) == .yes)
+    }
+
+    /// Nothing of where a browser went is known to any key; the rest of its record is read as any other's.
+    @Test func `a destination that is not kept is not known to any key`() throws {
+        let browser = SampleConnection.facts(destination: .notKept) {
+            $0.end = ConnectionEnd(time: SampleConnection.asOf, isExact: true)
+        }
+        for text in [
+            "host:api.example.com", "host:other.example", "address:203.0.113.7", "address:0.0.0.0/0", "address:::/0",
+            "port:443", "port:>=0", "protocol:ipv4", "protocol:ipv6", "has:host", "has:address", "has:port",
+            "api.example", "nothing",
+        ] {
+            #expect(try answer(text, browser) == .notKnown, "\(text)")
+            #expect(try answer("not \(text)", browser) == .notKnown, "\(text)")
+        }
+        #expect(try answer("actor:claude-code dir:out protocol:tcp sent:1500 duration:90s", browser) == .yes)
+        // One that is neither TCP nor UDP says no more of its port.
+        let other = SampleConnection.facts(destination: .notKept) { $0.transport = .other }
+        #expect(try answer("has:port", other) == .notKnown)
+    }
+
+    /// The row shows a name with whoever gave it, and `host:` reads the name.
+    @Test func `a name is matched whoever gave it, the program too`() throws {
+        for source in NameSource.allCases {
+            let record = SampleConnection.facts {
+                $0.hostName = .known(ObservedHostName(name: ObservedString("claimed.example"), source: source))
+            }
+            #expect(try answer("host:claimed.example", record) == .yes, "\(source)")
+            #expect(try answer("not host:claimed.example", record) == .no, "\(source)")
+        }
+    }
+
+    @Test func `a direction the provider only infers is not known`() throws {
+        for (coverage, isKnown) in [(Coverage.exact, true), (.sampled, true), (.inferred, false)] {
+            var table = SampleConnection.coverage
+            table.direction = coverage
+            for seen in Direction.allCases {
+                let record = SampleConnection.facts(coverage: table) { $0.direction = .known(seen) }
+                #expect(record.direction == (isKnown ? .known(seen) : .unknown(.notReported)))
+                #expect(try answer("dir:out", record) == (isKnown ? FilterAnswer(seen == .outbound) : .notKnown))
+                #expect(try answer("not dir:in", record) == (isKnown ? FilterAnswer(seen == .outbound) : .notKnown))
+                #expect(try answer("has:dir", record) == (isKnown ? .yes : .notKnown))
+            }
+        }
+        #expect(ProviderCapabilities.sampling.coverage.direction == .inferred)
+    }
+
+    /// The record of a connection that is neither TCP nor UDP says 0 where it has no port.
+    @Test func `a connection with no port says no, and a real port 0 is a port`() throws {
+        func record(_ transport: Transport, port: UInt16) -> FilterConnection {
+            SampleConnection.facts {
+                $0.transport = transport
+                $0.remote = .known(Endpoint(address: .ipv4(203, 0, 113, 7), port: port))
+            }
+        }
+        let none = record(.other, port: 0)
+        #expect(none.farPort == .known(nil))
+        for text in ["port:0", "port:>=0", "has:port"] {
+            #expect(try answer(text, none) == .no, "\(text)")
+        }
+        #expect(try answer("has:address", none) == .yes)
+        #expect(record(.other, port: 5).farPort == .known(.one(5)))
+        #expect(record(.tcp, port: 0).farPort == .known(.one(0)))
+        #expect(record(.udp, port: 0).farPort == .known(.one(0)))
+    }
+
+    // MARK: Protocols
 
     /// Each protocol against each transport: what the record cannot tell is not known, never no.
     @Test func `a protocol is answered only as far as the record settles it`() {
@@ -122,27 +203,42 @@ struct FilterConnectionTests {
         #expect(short.duration == .known(FilterMeasure(exactly: 5000)))
     }
 
-    @Test func `byte counts are exact only when the whole of the connection was seen`() {
+    @Test func `byte counts are exact only when the whole of the connection was seen`() throws {
         func sent(_ change: (inout ObservedConnection) -> Void) -> Observed<FilterMeasure> {
             SampleConnection.facts(change).sent
         }
         let end = SampleConnection.start.addingTimeInterval(42)
-        #expect(sent { _ in } == .known(FilterMeasure(exactly: 1500)))
         #expect(sent { $0.end = ConnectionEnd(time: end, isExact: true) } == .known(FilterMeasure(exactly: 1500)))
         #expect(sent { $0.end = ConnectionEnd(time: end, isExact: false) } == .known(FilterMeasure(atLeast: 1500)))
+        // Open: the count of the last report, and more may have moved since.
+        #expect(sent { _ in } == .known(FilterMeasure(atLeast: 1500)))
+        #expect(sent { $0.sighted = true } == .known(FilterMeasure(atLeast: 1500)))
         #expect(sent { $0.sighted = false } == .known(FilterMeasure(atLeast: 1500)))
         #expect(sent { $0.firstSeenIsStart = false } == .known(FilterMeasure(atLeast: 1500)))
+        #expect(sent {
+            $0.firstSeenIsStart = false
+            $0.end = ConnectionEnd(time: end, isExact: true)
+        } == .known(FilterMeasure(atLeast: 1500)))
+        #expect(try answer("sent:>1KB", SampleConnection.facts()) == .yes)
+        #expect(try answer("sent:1500", SampleConnection.facts()) == .notKnown)
+        #expect(try answer("sent:<1KB", SampleConnection.facts()) == .no)
         let part = SampleConnection.facts { $0.firstSeenIsStart = false }
         #expect(part.received == .known(FilterMeasure(atLeast: 2_000_000)))
         #expect(part.bytes == .known(FilterMeasure(atLeast: 2_001_500)))
     }
 
     @Test func `a sum past what a count holds is at least the most it holds`() throws {
-        let huge = SampleConnection.facts { $0.bytes = .known(ByteCounts(sent: .max, received: 1)) }
+        func ended(sent: UInt64, received: UInt64) -> FilterConnection {
+            SampleConnection.facts {
+                $0.bytes = .known(ByteCounts(sent: sent, received: received))
+                $0.end = ConnectionEnd(time: SampleConnection.asOf, isExact: true)
+            }
+        }
+        let huge = ended(sent: .max, received: 1)
         #expect(huge.bytes == .known(FilterMeasure(atLeast: .max)))
         #expect(try answer("bytes:>1TB", huge) == .yes)
         #expect(try answer("bytes:<1TB", huge) == .no)
-        let edge = SampleConnection.facts { $0.bytes = .known(ByteCounts(sent: .max, received: 0)) }
+        let edge = ended(sent: .max, received: 0)
         #expect(edge.bytes == .known(FilterMeasure(exactly: .max)))
     }
 

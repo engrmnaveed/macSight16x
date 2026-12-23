@@ -4,11 +4,13 @@ import Foundation
 import SightCore
 import SightNet
 
-/// What a filter reads of a connection: a provider's record, and the words the row shows beside it, which other
-/// packages work out and the caller gives.
+/// What a filter reads of a connection: a provider's record, and what the row shows beside it, which other packages
+/// work out and the caller gives.
 ///
-/// Give it only what the row may show. A filter answers about whatever is here, so a name the row leaves out (another
-/// account's connection names no site, docs/decisions.md #62) could otherwise be found by asking for it.
+/// Give it only what the row may show. A filter answers about whatever is here, so what the row leaves out could
+/// otherwise be found by asking for it: another account's connection names no site, and a browser's names nothing of
+/// where it went (docs/decisions.md #62 and #98). So the destination comes from the caller too (`FilterDestination`),
+/// and the record's own host, address and port are never read.
 public struct FilterConnection: FilterFacts {
     public internal(set) var actor: Observed<FilterActorNames>
     public internal(set) var processName: Observed<ObservedString>
@@ -40,10 +42,15 @@ public struct FilterConnection: FilterFacts {
     private let transport: Transport
     private let family: Observed<InternetAddress.Family>
 
-    /// Reads a provider's record, with the words the caller adds. `moment` is the time up to which the caller has
-    /// read the provider's events, on the record's own clock: an open connection has lasted until then.
+    /// Reads a provider's record, with what the caller adds. `coverage` is that provider's: a direction it only infers
+    /// is not known (docs/decisions.md #72 c). `moment` is the time up to which the caller has read the provider's
+    /// events, on the record's own clock: an open connection has lasted until then. For a provider that looks at
+    /// intervals it is the latest look the caller was told of, never the time now, since nobody saw the connection
+    /// after that look.
     public init(
         _ connection: ObservedConnection,
+        coverage: ConnectionCoverage,
+        destination: FilterDestination,
         actor: Observed<FilterActorNames>,
         processName: Observed<ObservedString>,
         session: Observed<ObservedString?>,
@@ -59,12 +66,12 @@ public struct FilterConnection: FilterFacts {
         self.verdict = verdict
         self.rule = rule
         pid = connection.process.map(\.pid)
-        hostName = connection.hostName.map(\.name)
-        farAddress = connection.remote.map { .one($0.address) }
-        farPort = connection.remote.map { .one($0.port) }
-        direction = connection.direction
+        hostName = destination.hostName
+        farAddress = destination.address.map { .one($0) }
+        farPort = destination.port.map { connection.transport == .other && $0 == 0 ? nil : .one($0) }
+        direction = coverage.direction == .inferred ? .unknown(.notReported) : connection.direction
         transport = connection.transport
-        family = connection.remote.map(\.address.ipv4MappedAsIPv4.family)
+        family = destination.address.map(\.ipv4MappedAsIPv4.family)
         sent = connection.bytes.map { connection.measure($0.sent) }
         received = connection.bytes.map { connection.measure($0.received) }
         duration = connection.duration(asOf: moment)
@@ -114,9 +121,10 @@ private extension ObservedConnection {
         end?.isExact ?? (sighted != false)
     }
 
-    /// A count of this connection's bytes: exact only when the whole of it was seen.
+    /// A count of this connection's bytes: exact only when the whole of it was seen, from its start to its end. While
+    /// it is open the count is of the last report, and more may have moved since.
     func measure(_ count: UInt64) -> FilterMeasure {
-        firstSeenIsStart && isFollowed ? FilterMeasure(exactly: count) : FilterMeasure(atLeast: count)
+        firstSeenIsStart && end?.isExact == true ? FilterMeasure(exactly: count) : FilterMeasure(atLeast: count)
     }
 
     /// How long it lasted, in milliseconds. It was open from `firstSeen` until `lastSeen`; it may have been open before

@@ -36,7 +36,7 @@ public enum FilterKey: String, Sendable, Hashable, CaseIterable {
     case duration
     /// A packet's length on the wire.
     case length
-    /// Whether the record has something for another key to read, named by that key.
+    /// Whether the thing another key reads is there, named by that key: `has:session` for a connection in a session.
     case has
 
     /// The subjects the key belongs to.

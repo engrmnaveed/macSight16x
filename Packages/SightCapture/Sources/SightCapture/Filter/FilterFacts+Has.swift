@@ -3,51 +3,57 @@
 import SightCore
 
 extension FilterFacts {
-    /// Whether the record has something for a key to read. A session, a rule, an address or a port there is none of
-    /// is nothing to read; that a connection uses no TLS is, since `tls:none` asks for it.
-    func has(_ key: FilterKey) -> Bool { // swiftlint:disable:this cyclomatic_complexity
+    /// Whether the thing a key reads is there: yes when it is known to be, no when it is known not to be, and not known
+    /// otherwise. A connection known to use no TLS has none, and `tls:none` finds it.
+    func has(_ key: FilterKey) -> FilterAnswer { // swiftlint:disable:this cyclomatic_complexity
         switch key {
-        case .actor: return actor.isKnown
-        case .process: return processName.isKnown
-        case .pid: return pid.isKnown
-        case .session: return session.hasValue()
-        case .host: return hostName.isKnown
-        case .address: return farAddress.hasValue()
-        case .port: return farPort.hasValue()
-        case .dir: return direction.isKnown
-        case .protocol: return FilterProtocol.allCases.contains { uses($0) == .known(true) }
+        case .actor: return actor.isThere
+        case .process: return processName.isThere
+        case .pid: return pid.isThere
+        case .session: return session.isSomeThere()
+        case .host: return hostName.isThere
+        case .address: return farAddress.isSomeThere()
+        case .port: return farPort.isSomeThere()
+        case .dir: return direction.isThere
+        case .protocol:
+            // Yes if any is there, and no only when none can be.
+            return FilterProtocol.allCases.reduce(.no) { $0.or(uses($1).answer { FilterAnswer($0) }) }
         case .length:
-            guard case let .packet(length) = kind else { return false }
-            return length.isKnown
+            guard case let .packet(length) = kind else { return .notKnown }
+            return length.isThere
         case .tls, .verdict, .rule, .sent, .received, .bytes, .duration:
-            guard case let .connection(connection) = kind else { return false }
+            guard case let .connection(connection) = kind else { return .notKnown }
             return connection.hasOwn(key)
         // The parser takes no `has:has`.
-        case .has: return false
+        case .has: return .notKnown
         }
     }
 }
 
 private extension FilterConnection {
     /// `has(_:)` for the keys only a connection has.
-    func hasOwn(_ key: FilterKey) -> Bool {
+    func hasOwn(_ key: FilterKey) -> FilterAnswer {
         switch key {
-        case .tls: tls.isKnown
-        case .verdict: verdict.isKnown
-        case .rule: rule.hasValue()
-        case .sent: sent.isKnown
-        case .received: received.isKnown
-        case .bytes: bytes.isKnown
-        case .duration: duration.isKnown
-        default: false
+        case .tls: tls.isSomeThere()
+        case .verdict: verdict.isThere
+        case .rule: rule.isSomeThere()
+        case .sent: sent.isThere
+        case .received: received.isThere
+        case .bytes: bytes.isThere
+        case .duration: duration.isThere
+        default: .notKnown
         }
     }
 }
 
 private extension Observed {
-    /// Whether the fact is known and there is one.
-    func hasValue<Wrapped>() -> Bool where Value == Wrapped? {
-        guard case .known(.some) = self else { return false }
-        return true
+    /// Whether there is one, for a fact every record has: never no, since one that is not known is still there.
+    var isThere: FilterAnswer {
+        answer { _ in .yes }
+    }
+
+    /// Whether there is one, for a fact that can be known to be none.
+    func isSomeThere<Wrapped>() -> FilterAnswer where Value == Wrapped? {
+        answer { FilterAnswer($0 != nil) }
     }
 }
