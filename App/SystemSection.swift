@@ -92,7 +92,7 @@ final class SystemSectionController {
         feed = nil
     }
 
-    /// Tells the feed the range and the page that can be seen now, and Activity what can be seen.
+    /// Tells the feed the range and the page that can be seen now, and the other sections what can be seen.
     private func update() {
         presence.section = state.section
         presence.route = state.systemRoute

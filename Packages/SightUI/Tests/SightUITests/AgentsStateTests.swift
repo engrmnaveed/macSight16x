@@ -28,6 +28,15 @@ struct AgentsStateTests {
         try #require(rects[name], "\(name) was not drawn")
     }
 
+    // MARK: Staying current
+
+    /// The lengths of time are whole minutes, so the list asks for a newer page at least once a minute while it is
+    /// given a way to (`SystemRefresh`, which its own test holds to its interval and its end).
+    @Test func `the list asks for a newer page at least once a minute`() {
+        #expect(AgentsSectionView.refreshInterval <= .seconds(60))
+        #expect(AgentsSectionView.refreshInterval > .zero)
+    }
+
     // MARK: Loading
 
     @Test func `loading draws four skeleton rows at the final row height, with no spinner`() throws {

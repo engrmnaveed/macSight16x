@@ -11,7 +11,9 @@ import SwiftUI
 /// depth (ruling Q18), so the view reads none. Nothing animates.
 ///
 /// What the window can do is `AgentsActions`: a control whose callback is left out is not drawn, and no gap is left
-/// in its place. Given none, the list is a page to read. Nothing wires it into the window yet.
+/// in its place. Given none, the list is a page to read. While it is given `onRefresh`, which the app passes only while
+/// Agents can be seen, it asks the feed for a newer page once a minute, as Activity does, so that the lengths of time
+/// move on.
 public struct AgentsSectionView: View {
     /// What a preview or a test starts the view from: which disclosure rows are open, which groups of the crowded form
     /// are closed and whether it draws every row. The person changes each from there.
@@ -21,19 +23,25 @@ public struct AgentsSectionView: View {
         var showsAll = false
     }
 
+    /// How often the section asks for a newer page while it is shown: once a minute, as Activity and System do.
+    static let refreshInterval = Duration.seconds(60)
+
     private let page: AgentsPage?
     private let actions: AgentsActions
     private let start: Start
+    private let onRefresh: (@MainActor () -> Void)?
 
-    /// Makes the section's content from the feed's page, or `nil` before its first, and what the window can do.
-    public init(page: AgentsPage?, actions: AgentsActions = .none) {
-        self.init(page: page, actions: actions, start: Start())
+    /// Makes the section's content from the feed's page, or `nil` before its first, what the window can do, and what
+    /// to call once a minute while it is shown.
+    public init(page: AgentsPage?, actions: AgentsActions = .none, onRefresh: (@MainActor () -> Void)? = nil) {
+        self.init(page: page, actions: actions, start: Start(), onRefresh: onRefresh)
     }
 
-    init(page: AgentsPage?, actions: AgentsActions, start: Start) {
+    init(page: AgentsPage?, actions: AgentsActions, start: Start, onRefresh: (@MainActor () -> Void)? = nil) {
         self.page = page
         self.actions = actions
         self.start = start
+        self.onRefresh = onRefresh
     }
 
     public var body: some View {
@@ -57,5 +65,9 @@ public struct AgentsSectionView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .task(id: onRefresh != nil) {
+            guard let onRefresh else { return }
+            await SystemRefresh.every(Self.refreshInterval, perform: onRefresh)
+        }
     }
 }

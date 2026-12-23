@@ -11,6 +11,8 @@ import SwiftUI
 struct SectionFeedMakers {
     /// Makes Activity's feed.
     var activity: @MainActor () -> ActivityFeed
+    /// Makes Agents' feed.
+    var agents: @MainActor () -> AgentsFeed
     /// Makes System's feed at a range.
     var system: @MainActor (SystemRange) -> SystemFeed
 }
@@ -27,8 +29,8 @@ struct SectionFeedMakers {
 /// The window's frame is kept by AppKit under `frameName`; the first open is 1180 × 760, centered. The section shown is
 /// kept in the user's defaults in live mode, never in demo mode, which always opens on System; depth and range last
 /// only while the app runs (`MainWindowState`), and System always opens on its overview. System's content is fed by a
-/// `SystemFeed` made with the window and let go with it (`SystemSectionController`), and Activity's by an
-/// `ActivityFeed` (`ActivitySectionController`).
+/// `SystemFeed` made with the window and let go with it (`SystemSectionController`), Activity's by an `ActivityFeed`
+/// (`ActivitySectionController`) and Agents' by an `AgentsFeed` (`AgentsSectionController`).
 @MainActor
 final class MainWindowController: NSObject, NSWindowDelegate {
     /// The name AppKit keeps the window's frame under in the user's defaults.
@@ -42,6 +44,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let defaults: UserDefaults
     private let system: SystemSectionController
     private let activity: ActivitySectionController
+    private let agents: AgentsSectionController
     private let handle: MainWindowHandle
     private let isDemo: Bool
     private var presence = WindowPresence()
@@ -68,11 +71,14 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         self.system = system
         let activity = ActivitySectionController(state: state, makeFeed: feeds.activity)
         self.activity = activity
+        let agents = AgentsSectionController(makeFeed: feeds.agents)
+        self.agents = agents
         // The other sections follow what System's controller hears of the window, the app and the displays: each
         // observer is told, in the order listed, each time System's controller works the presence out. A section
         // that joins the window adds one line here.
         let presenceObservers: [@MainActor (SystemPresence) -> Void] = [
             { [weak activity] in activity?.presenceChanged($0) },
+            { [weak agents] in agents?.presenceChanged($0) },
         ]
         system.onPresenceChange = { presence in
             for observer in presenceObservers {
@@ -116,6 +122,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
         system.windowClosing()
         activity.windowClosing()
+        agents.windowClosing()
         let closing = window
         closing?.saveFrame(usingName: Self.frameName)
         window = nil
@@ -130,7 +137,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// Minimized to the Dock: System's page cannot be seen, so its claim is released, and Activity does not tick.
+    /// Minimized to the Dock: System's page cannot be seen, so its claim is released, and Activity and Agents do not
+    /// tick.
     func windowDidMiniaturize(_: Notification) {
         system.windowMinimized(true)
     }
@@ -140,8 +148,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         system.windowMinimized(false)
     }
 
-    /// The displays went to sleep or woke, or the session was switched out or back: System's page and Activity follow,
-    /// so nothing is built or worded while nothing can be seen.
+    /// The displays went to sleep or woke, or the session was switched out or back: System's page, Activity and Agents
+    /// follow, so nothing is built or worded while nothing can be seen.
     func visibilityChanged(_ visibility: MeterVisibility) {
         system.visibilityChanged(visibility)
     }
@@ -151,12 +159,15 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private func makeWindow() -> MainWindow {
         let feed = system.feedForNewWindow()
         let activityFeed = activity.feedForNewWindow()
+        let agentsFeed = agents.feedForNewWindow()
         // System shows its overview (B16), or the CPU detail (B17) opened from its CPU panel; Activity its timeline
-        // (B3), or the Unavailable state with no source of connections (F2).
+        // (B3), or the Unavailable state with no source of connections (F2); Agents its list (B6), or the Unavailable
+        // state with no source of sessions (F3).
         let root = MainWindowView(state: state, subtitle: subtitle) { [state] section in
             switch section {
             case .system: SystemSection(feed: feed, state: state)
             case .activity: ActivitySection(feed: activityFeed, state: state)
+            case .agents: AgentsSection(feed: agentsFeed)
             default: SectionPlaceholder()
             }
         }

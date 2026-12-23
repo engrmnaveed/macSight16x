@@ -247,9 +247,11 @@ struct AgentsFeedTests {
         await feed.settle()
         #expect(wasStopped.withLock { $0 })
     }
+}
 
-    // MARK: - No source, and the session behind a row
+// MARK: - No source, the minute tick, and the session behind a row
 
+extension AgentsFeedTests {
     /// The lead's ruling Q7: before the app reads sessions the section says so, at once, and reads nothing.
     @Test func `with no source it is Unavailable at once and reads nothing`() async {
         let context = ActivityDemoTests.context
@@ -260,7 +262,26 @@ struct AgentsFeedTests {
             await feed.settle()
             #expect(feed.page == .unavailable(AgentsUnavailable(title: "Agents aren't visible yet.")))
             #expect(feed.started == 0)
+            #expect(!feed.isRefreshing, "nothing ticks for a page that no read can change")
         }
+    }
+
+    /// The view ticks once a minute while the feed says so: while Agents can be seen, whatever the page, since a page
+    /// that is Unavailable now may be read a minute later.
+    @Test func `the view is asked to tick only while Agents can be seen and there is something to read`() async {
+        let reading = AgentsDay.reading(notices: [.registryRefused])
+        let feed = AgentsDay.feed { _ in reading }
+        #expect(!feed.isRefreshing)
+        feed.setShown(true)
+        #expect(feed.isRefreshing)
+        await feed.settle()
+        #expect(feed.page == .unavailable(AgentsUnavailable(.registryRefused)))
+        #expect(feed.isRefreshing)
+        feed.setShown(false)
+        #expect(!feed.isRefreshing)
+        feed.setShown(true)
+        feed.close()
+        #expect(!feed.isRefreshing)
     }
 
     @Test func `a row gives the session behind it, and a possible agent's row none`() async throws {

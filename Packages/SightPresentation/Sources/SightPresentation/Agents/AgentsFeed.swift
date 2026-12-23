@@ -35,8 +35,14 @@ public final class AgentsFeed {
     /// did not answer.
     public private(set) var page: AgentsPage?
 
-    /// Whether Agents can be seen, as the window last said: the view ticks only while it can.
+    /// Whether Agents can be seen, as the window last said.
     public private(set) var isShown = false
+
+    /// Whether the view asks for a newer page once a minute (`refresh()`): while Agents can be seen, and never with no
+    /// source, whose one page no read can change.
+    public var isRefreshing: Bool {
+        isShown && wording != nil
+    }
 
     @ObservationIgnored private let wording: AgentsWording?
     @ObservationIgnored private let connectivity: ActivityConnectivity?
