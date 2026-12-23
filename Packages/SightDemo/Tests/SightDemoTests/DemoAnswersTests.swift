@@ -21,7 +21,7 @@ struct DemoAnswersTests {
         init(_ answers: [ActorID: PersonsAnswer]) throws {
             activity = try Activity.make(answers: answers)
             reading = try DemoAgents(scenario: Day.scenario, activity: activity).reading(at: Day.now)
-            today = ActorsToday(reading.inputs)
+            today = ActorsToday(reading.inputs, dayStart: reading.dayStart)
             let listed = ListedRun.listed(
                 reading.sessions,
                 today: today,
