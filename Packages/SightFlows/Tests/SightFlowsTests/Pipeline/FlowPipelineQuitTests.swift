@@ -22,7 +22,7 @@ struct FlowPipelineQuitTests {
         // Told any later, the quit would wait for the write and the write for the quit. This fails instead.
         try? await rig.eventually("The store is told of the quit") { await rig.sink.isToldOfQuit }
         await rig.sink.release()
-        _ = await quit.value
+        #expect(await result(of: quit) != nil)
         #expect(await rig.rows().count == 1)
     }
 
@@ -33,6 +33,6 @@ struct FlowPipelineQuitTests {
         try await rig.eventually("The provider is read") { await rig.isLive() }
         try await rig.pipeline.erase { await rig.sink.erase() }
         #expect(await !rig.sink.isToldOfQuit)
-        await rig.pipeline.stop()
+        await rig.stop()
     }
 }
