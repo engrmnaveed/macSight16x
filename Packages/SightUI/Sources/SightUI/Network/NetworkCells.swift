@@ -186,6 +186,9 @@ struct NetworkFirstSeenCell: View {
 /// The Status column (B9: `.st`): the glyph and the word, 6 apart, in `caption`; In scope, Allowed and Seen only in
 /// `ink-3`, New, Held and Stopped in their color at weight 600. The glyph is hidden from VoiceOver: the word says the
 /// status, so it is never told by color or shape alone.
+///
+/// A status is never cut: "Held, answer not known" cut at its end would read as an answer. It is wider than the column
+/// and wraps onto two lines, which a row of either height holds.
 struct NetworkStatusCell: View {
     let status: NetworkStatus
     let text: String
@@ -201,8 +204,8 @@ struct NetworkStatusCell: View {
             }
             Text(verbatim: text)
                 .networkType(.caption, weight: status.weight)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
                 .frameProbe("row.\(place).word")
         }
         .foregroundStyle(status.ink)
