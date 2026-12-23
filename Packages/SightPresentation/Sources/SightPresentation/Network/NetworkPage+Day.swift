@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightExplain
+import SightUI
+
+extension NetworkPage {
+    /// The page of a day that was read: which of F4's states it is in, by one rule (views.md §15.5).
+    ///
+    /// 1. A day with a place in it is a list, whether it has a sentence or not, and whether its places are listed or
+    ///    only counted.
+    /// 2. A day with none is empty, in the words of its first sentence, which says "Nothing yet." only where every
+    ///    connection would have been told of (`LedgerSummary`).
+    /// 3. A day with none and no sentence is one that nothing was watching: "Connections aren't visible yet."
+    init(day: LedgerSummary?, rows: [NetworkRow], fold: NetworkFold?, notListed: [String], isOffline: Bool) {
+        let notes = day?.notes.map(\.text) ?? []
+        if !rows.isEmpty || !notListed.isEmpty {
+            self = .list(NetworkList(
+                headline: day?.headline?.text,
+                stopped: day?.stopped?.text,
+                notes: notes,
+                ledger: NetworkLedger(rows: rows),
+                fold: fold,
+                notListed: notListed,
+                closing: day?.closing?.text,
+                isOffline: isOffline
+            ))
+        } else if let headline = day?.headline {
+            self = .empty(NetworkEmpty(
+                title: headline.text, detail: day?.closing?.text, notes: notes, isOffline: isOffline
+            ))
+        } else {
+            self = .unavailable(NetworkUnavailable(.notVisibleYet))
+        }
+    }
+}
+
+extension NetworkFold {
+    /// The card's last line, or `nil` when every place the day lists shows.
+    init?(_ fold: LedgerFold) {
+        guard let footer = fold.footer else { return nil }
+        self.init(words: footer.text, showAll: fold.showAll?.text)
+    }
+}
+
+extension NetworkUnavailable {
+    /// A notice that stands in place of the whole page.
+    init(_ notice: LedgerNotice) {
+        self.init(title: notice.title.text, detail: notice.detail?.text)
+    }
+}

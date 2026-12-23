@@ -31,7 +31,7 @@ struct NetworkWrapTests {
     static let bracketed = "[2001:0db8:85a3:0000:0000:8a2e:0370:7334]:65535"
 
     private func draw(_ ledger: NetworkLedger, size: CGSize) throws -> (rects: [String: CGRect], pixels: Pixels) {
-        let view = NetworkPreviewContent.content(.ledger(ledger), size: size)
+        let view = NetworkPreviewContent.content(NetworkSamples.card(ledger), size: size)
         return try (WindowCheck.rects(of: view), WindowCheck.pixels(of: view, scheme: .light))
     }
 

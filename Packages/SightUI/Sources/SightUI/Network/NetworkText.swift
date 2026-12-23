@@ -13,6 +13,13 @@ enum NetworkText {
         comment: "VoiceOver name of the card that lists the destinations of the day (B9)."
     )
 
+    /// What VoiceOver says of the page before the day is read: F4's `aria-label`.
+    static let loading = String(
+        localized: "Loading destinations",
+        bundle: .module,
+        comment: "VoiceOver reading of the destinations list while it loads (F4, Loading)."
+    )
+
     // MARK: The header (B9: `.nr.h`)
 
     /// The Category column's title.

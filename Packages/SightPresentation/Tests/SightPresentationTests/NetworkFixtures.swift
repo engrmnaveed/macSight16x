@@ -5,6 +5,7 @@ import SightCore
 import SightDemo
 @testable import SightExplain
 import SightNet
+import SightPolicy
 @testable import SightPresentation
 import SightUI
 import Synchronization
@@ -28,12 +29,14 @@ enum NetworkDay {
     /// test gives `limit` and lets it through, so that no test depends on how long a read takes.
     static func feed(
         clock: ActivityFeedTests.Clock = .init(now),
+        connectivity: ActivityConnectivity? = nil,
         limit: Gate? = nil,
         _ inputs: @escaping @Sendable (LedgerPosition?, Date) async -> LedgerInputs
     ) -> NetworkFeed {
         NetworkFeed(
             source: LedgerSource(inputs: inputs),
             context: ActivityDemoTests.context,
+            connectivity: connectivity,
             now: { clock.now },
             waitForLimit: {
                 if let limit {
@@ -51,17 +54,31 @@ enum NetworkDay {
         LedgerKeeper(source: LedgerSource(inputs: inputs), context: ActivityDemoTests.context)
     }
 
-    /// The page the feed makes of the sample day at a moment, read once.
-    static func page(at moment: Date = now) async throws -> NetworkPage? {
+    /// The page the feed makes of the sample day at a moment, read once, and after "Show all" where that `isOpen`.
+    static func page(at moment: Date = now, isOpen: Bool = false) async throws -> NetworkPage? {
         let network = try network()
         let feed = feed(clock: .init(moment)) { network.inputs(after: $0, at: $1) }
         feed.setShown(true)
         await feed.settle()
+        if isOpen {
+            feed.showAll()
+            await feed.settleRemake()
+        }
         return feed.page
     }
 
+    static func list(_ page: NetworkPage?) throws -> NetworkList {
+        guard case let .list(list) = page else { throw NetworkFixtureFailure.otherPage }
+        return list
+    }
+
+    static func empty(_ page: NetworkPage?) throws -> NetworkEmpty {
+        guard case let .empty(empty) = page else { throw NetworkFixtureFailure.otherPage }
+        return empty
+    }
+
     static func rows(_ page: NetworkPage?) throws -> [NetworkRow] {
-        guard case let .ledger(ledger) = page else { throw NetworkFixtureFailure.otherPage }
+        let ledger = try list(page).ledger
         #expect(ledger.omitted == 0)
         return ledger.rows
     }
@@ -89,10 +106,29 @@ enum NetworkDay {
     /// 100 bytes out and 900 in.
     static func connection(after seconds: Double, to site: Site = .gitHub) throws -> BurstGrouper.Input {
         let record = try #require(site.records().first)
+        return try connection(like: record, to: record.destination, after: seconds)
+    }
+
+    /// A connection to each of so many services, a second apart from midnight.
+    static func crowd(_ count: Int) throws -> [BurstGrouper.Input] {
+        let record = try #require(Site.gitHub.records().first)
+        return try (0 ..< count).map { number in
+            let name = ServiceName(validated: ObservedString("Service \(number)"))
+            let destination = try Destination(
+                naming: .service(ServiceKey("service-\(number)"), name: name, host: .unknown(.notReported)),
+                claim: nil, category: record.destination.category, ownerKnown: false
+            )
+            return try connection(like: record, to: destination, after: Double(number))
+        }
+    }
+
+    private static func connection(
+        like record: ConnectionActivity, to destination: Destination, after seconds: Double
+    ) throws -> BurstGrouper.Input {
         let time = midnight.addingTimeInterval(seconds)
         return try .connection(ConnectionActivity(
             id: ConnectionID(rawValue: UUID()), subject: record.subject, tool: record.tool,
-            destination: record.destination, remote: record.remote, direction: record.direction,
+            destination: destination, remote: record.remote, direction: record.direction,
             bytes: .known(ByteCounts(sent: 100, received: 900)), firstSeen: time,
             firstSeenIsStart: record.firstSeenIsStart, lastSeen: time.addingTimeInterval(1),
             end: ConnectionEnd(time: time.addingTimeInterval(1), isExact: true), firstContact: record.firstContact,
@@ -176,6 +212,11 @@ extension NetworkFeed {
     /// Returns once the limit of the last read asked for has passed and been acted on, or was called off.
     func settleLimit() async {
         await Self.end(of: limit)
+    }
+
+    /// Returns once the last page asked for from the ledger held was made and come to, or called off.
+    func settleRemake() async {
+        await Self.end(of: remaking)
     }
 
     /// Waits for a task, or until the test that waits is cancelled, as its suite's limit does. Waiting for the task's

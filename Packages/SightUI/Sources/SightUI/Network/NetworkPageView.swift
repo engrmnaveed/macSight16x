@@ -8,41 +8,115 @@ extension EnvironmentValues {
     @Entry var networkPageScrolls = true
 }
 
-/// The Network section's content at 1× (B9; views.md §15): the destinations card in the content's insets, scrolling
-/// with the window, or F4's Unavailable state. Until the pieces that follow add the summary sentence, the fold and the
-/// other states of F4, it is no more than these; before the feed's first page it is the empty content area, as System's
-/// and Activity's are, which says nothing that could be taken for data.
+/// The Network section's content at 1× (B9, F4; views.md §15.5): the day's sentences over the destinations card, in the
+/// content's insets and scrolling with the window, or the state F4 draws in their place. Before the feed's first page
+/// it is the skeleton.
+///
+/// It words nothing and reads no clock. What choosing "Show all" does is the caller's; with nothing to do the button is
+/// not drawn. Nothing animates.
 public struct NetworkPageView: View {
     private let page: NetworkPage?
+    private let showAll: (() -> Void)?
 
     @Environment(\.networkPageScrolls) private var scrolls
 
-    /// Makes the content from the feed's page, or `nil` before its first.
-    public init(page: NetworkPage?) {
+    /// Makes the content from the feed's page, or `nil` before its first, and what choosing "Show all" does.
+    public init(page: NetworkPage?, showAll: (() -> Void)? = nil) {
         self.page = page
+        self.showAll = showAll
     }
 
     public var body: some View {
         switch page {
         case .none:
-            SectionPlaceholder()
+            NetworkSkeletonView()
         case let .unavailable(words):
             NetworkUnavailableView(words: words)
-        case let .ledger(ledger):
+        case let .empty(words):
+            NetworkEmptyView(words: words)
+        case let .list(list):
             if scrolls {
                 ScrollView(.vertical) {
-                    card(ledger)
+                    content(list)
                 }
                 .scrollBounceBehavior(.basedOnSize)
             } else {
-                card(ledger)
+                content(list)
             }
         }
     }
 
-    private func card(_ ledger: NetworkLedger) -> some View {
-        NetworkLedgerView(ledger)
-            .padding(NetworkLayout.pageInsets)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+    private func content(_ list: NetworkList) -> some View {
+        VStack(alignment: .leading, spacing: NetworkLayout.pageGap) {
+            if list.isOffline {
+                NetworkOfflineBanner()
+            }
+            if list.sentence != nil || !list.notes.isEmpty {
+                NetworkSummaryView(list: list)
+            }
+            NetworkLedgerView(list.ledger, fold: list.fold, notListed: list.notListed, showAll: showAll)
+            if let closing = list.closing {
+                Text(verbatim: closing)
+                    .sightType(.caption)
+                    .foregroundStyle(SightColor.ink3)
+                    .frameProbe("closing")
+            }
+        }
+        .padding(NetworkLayout.pageInsets)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// The day in words over the card: B9's sentence in `heading` and `ink`, a heading for VoiceOver too, with what was
+/// stopped after it on the same line; then a line for each thing it leaves out or may have missed, in `caption` and
+/// `ink-2`. Everything wraps and nothing is cut.
+struct NetworkSummaryView: View {
+    let list: NetworkList
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NetworkLayout.summaryGap) {
+            if let sentence = list.sentence {
+                Text(verbatim: sentence)
+                    .sightType(.heading)
+                    .foregroundStyle(SightColor.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .frameProbe("summary.sentence")
+            }
+            NetworkNotes(notes: list.notes)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frameProbe("summary")
+    }
+}
+
+/// The lines that say what the day's sentence leaves out or may have missed, one under another.
+struct NetworkNotes: View {
+    let notes: [String]
+    /// Whether the lines are centred, as under F4's centred words, or at the leading edge, as over the card.
+    var isCentered = false
+
+    var body: some View {
+        if !notes.isEmpty {
+            VStack(alignment: isCentered ? .center : .leading, spacing: NetworkLayout.noteGap) {
+                ForEach(notes.indices, id: \.self) { place in
+                    Text(verbatim: notes[place])
+                        .sightType(.caption)
+                        .foregroundStyle(SightColor.ink2)
+                        .multilineTextAlignment(isCentered ? .center : .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frameProbe("note.\(place)")
+                }
+            }
+        }
+    }
+}
+
+/// F4's Offline: one banner over the rest of the page, which stays as it is, in the words and the shape the other
+/// sections have for it.
+struct NetworkOfflineBanner: View {
+    var body: some View {
+        AgentsBanner(text: SystemText.offline)
+            .frameProbe("offline")
     }
 }

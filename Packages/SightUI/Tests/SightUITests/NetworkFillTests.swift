@@ -19,7 +19,7 @@ struct NetworkFillTests {
         scheme: ColorScheme,
         contrast: Bool = false
     ) throws -> (pixels: Pixels, rects: [String: CGRect]) {
-        let view = NetworkPreviewContent.content(.ledger(ledger))
+        let view = NetworkPreviewContent.content(NetworkSamples.card(ledger))
         return try (
             WindowCheck.pixels(of: view, scheme: scheme, increasedContrast: contrast),
             WindowCheck.rects(of: view, scheme: scheme, increasedContrast: contrast)

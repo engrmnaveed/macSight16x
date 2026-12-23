@@ -3,9 +3,9 @@
 import SwiftUI
 
 /// B9's card at 1× (views.md §15): a header on `surface-2`, then a row for each destination in groups, under a
-/// hairline where a group starts, in one System card (`surface-1`, a `line` outline, `radius-lg`), which clips what is
-/// inside it. Nothing opens and nothing folds: no chevron at 1× (the lead's ruling Q8), no "N more services" line, and
-/// no summary sentence, which later pieces add.
+/// hairline where a group starts, and under the last a line that says how many places do not show, in one System card
+/// (`surface-1`, a `line` outline, `radius-lg`), which clips what is inside it. No row opens: there is no chevron at 1×
+/// (the lead's ruling Q8).
 ///
 /// It takes a prebuilt ledger, words nothing and reads no clock. Where the width it is given has room for every column
 /// the card draws them all; in a narrower window First seen leaves (`NetworkLayout.showsFirstSeen`), in the header and
@@ -15,13 +15,56 @@ import SwiftUI
 /// header; each row is one element that reads its cells in column order (`NetworkSpoken`). Nothing animates.
 public struct NetworkLedgerView: View {
     private let ledger: NetworkLedger
+    private let fold: NetworkFold?
+    private let notListed: [String]
+    private let showAll: (() -> Void)?
 
-    /// Makes the card for a ledger.
-    public init(_ ledger: NetworkLedger) {
+    @Environment(\.networkPageScrolls) private var scrolls
+
+    /// Makes the card for a ledger, with what is said under its rows of the places that do not show, and what choosing
+    /// "Show all" does: with nothing to do there is no button.
+    public init(
+        _ ledger: NetworkLedger,
+        fold: NetworkFold? = nil,
+        notListed: [String] = [],
+        showAll: (() -> Void)? = nil
+    ) {
         self.ledger = ledger
+        self.fold = fold
+        self.notListed = notListed
+        self.showAll = showAll
     }
 
     public var body: some View {
+        NetworkCard { showsFirstSeen in
+            NetworkHeaderView(showsFirstSeen: showsFirstSeen)
+            if scrolls {
+                LazyVStack(alignment: .leading, spacing: 0) { rows(showsFirstSeen: showsFirstSeen) }
+            } else {
+                VStack(alignment: .leading, spacing: 0) { rows(showsFirstSeen: showsFirstSeen) }
+            }
+            if fold != nil || !notListed.isEmpty {
+                NetworkFoldRow(fold: fold, notListed: notListed, showAll: showAll)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(NetworkText.ledger)
+    }
+
+    private func rows(showsFirstSeen: Bool) -> some View {
+        ForEach(ledger.entries) { entry in
+            NetworkRowView(entry: entry, showsFirstSeen: showsFirstSeen)
+        }
+    }
+}
+
+/// The card's shape at the width it is given: with every column where there is room for each, and without First seen in
+/// a narrower window (`NetworkLayout.showsFirstSeen`). The skeleton is drawn in it too, so its blocks stand where the
+/// cells will.
+struct NetworkCard<Content: View>: View {
+    @ViewBuilder let content: (_ showsFirstSeen: Bool) -> Content
+
+    var body: some View {
         let widest = NetworkLayout.firstSeenRowWidth
         ViewThatFits(in: .horizontal) {
             card(showsFirstSeen: true)
@@ -31,19 +74,72 @@ public struct NetworkLedgerView: View {
     }
 
     private func card(showsFirstSeen: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: SightRadius.radiusLg, style: .continuous)
-        return VStack(alignment: .leading, spacing: 0) {
-            NetworkHeaderView(showsFirstSeen: showsFirstSeen)
-            ForEach(ledger.entries) { entry in
-                NetworkRowView(entry: entry, showsFirstSeen: showsFirstSeen)
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            content(showsFirstSeen)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .systemCard()
-        .clipShape(shape)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(NetworkText.ledger)
+        .clipShape(RoundedRectangle(cornerRadius: SightRadius.radiusLg, style: .continuous))
         .frameProbe("card")
+    }
+}
+
+/// The card's last line (B9: at least 28 high, `padding: 0 16px`, `gap: 8px`, a hairline above): how many places are
+/// listed and do not show, in `caption` and `ink-3`, with "Show all" at the trailing edge, and under it what is said of
+/// the places the day does not list. So "all" always stands beside what it leaves out. The words wrap where they do
+/// not fit and are never cut: they are counts.
+///
+/// The button is a word and not a box, as B9 draws it, as high as the least click target. It is drawn only where
+/// choosing it does something.
+struct NetworkFoldRow: View {
+    let fold: NetworkFold?
+    let notListed: [String]
+    let showAll: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: SightSpacing.space2) {
+            VStack(alignment: .leading, spacing: NetworkLayout.foldLineGap) {
+                if let fold {
+                    line(fold.words)
+                        .frameProbe("fold.words")
+                }
+                ForEach(notListed.indices, id: \.self) { place in
+                    line(notListed[place])
+                        .frameProbe("fold.notListed.\(place)")
+                }
+            }
+            .padding(.vertical, NetworkLayout.rowPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let words = fold?.showAll, let showAll {
+                Button(action: showAll) {
+                    Text(verbatim: words)
+                        .sightType(.caption)
+                        .underline()
+                        .foregroundStyle(SightColor.ink2)
+                        .fixedSize()
+                        .frameProbe("fold.showAll.word")
+                        .frame(minHeight: SightSize.sizeHit)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .frameProbe("fold.showAll")
+            }
+        }
+        .padding(.horizontal, NetworkLayout.rowLeading)
+        .frame(minHeight: SightSize.sizeRowCompact)
+        .overlay(alignment: .top) {
+            HairlineDivider()
+                .frameProbe("fold.line")
+        }
+        .frameProbe("fold")
+    }
+
+    private func line(_ words: String) -> some View {
+        Text(verbatim: words)
+            .sightType(.caption)
+            .foregroundStyle(SightColor.ink3)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
