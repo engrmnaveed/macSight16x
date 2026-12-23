@@ -50,7 +50,7 @@ extension FlowStore {
             guard let day = jobs.retention?.day else { return false }
             try await retention("save that the day's work is done") { [self] retention in
                 if try retention.save(day: day) {
-                    memory.withLock { $0.owesCompaction = true }
+                    database.debt.withLock { $0.owe(.aged) }
                 }
             }
             jobs.retained(day)

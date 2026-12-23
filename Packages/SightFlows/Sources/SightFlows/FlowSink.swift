@@ -36,12 +36,17 @@ public protocol FlowSink: Sendable {
     @discardableResult
     func scrubFarEnds(of browsers: Set<ActorKey>) async throws(FlowSinkError) -> FlowScrubResult
 
-    /// Whether the store's files may still hold a copy of a far end it cleared, or why they could not be rebuilt
+    /// Whether the store's files may still hold a copy of something it deleted, or why they could not be rebuilt
     /// without it.
     var compaction: FlowCompaction { get async }
 
-    /// Rebuilds the store's files now if that is owed, as at an orderly quit. Otherwise the store does it by itself,
-    /// some minutes after the revision that made it owed.
+    /// Says that Sight is about to quit, before its last writes. What the store does for its files that may wait for
+    /// another day is given up, so that neither they nor the quit wait for it.
+    func prepareToQuit() async
+
+    /// Rebuilds the store's files now if that is owed for something it cleared, as at an orderly quit. Otherwise the
+    /// store does it by itself, some minutes after the revision that made it owed. One that is owed only because old
+    /// rows were deleted waits for the next time Sight runs, and the answer is then `.owed`.
     @discardableResult
     func compactIfOwed() async -> FlowCompaction
 }

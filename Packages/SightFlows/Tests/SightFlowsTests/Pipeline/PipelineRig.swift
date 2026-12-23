@@ -230,12 +230,16 @@ actor RigSink: FlowSink {
     /// How many calls are inside it now, and the most there ever were.
     private(set) var inside = 0
     private(set) var mostInside = 0
+    /// Whether it was told that Sight is about to quit.
+    private(set) var isToldOfQuit = false
     private var isHeld = false
+    private var isHeldUntilQuit = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
-    /// While held, a call does not come back.
-    func hold() {
+    /// While held, a call does not come back, or not before a quit is announced.
+    func hold(untilQuit: Bool = false) {
         isHeld = true
+        isHeldUntilQuit = untilQuit
     }
 
     func release() {
@@ -296,6 +300,14 @@ actor RigSink: FlowSink {
 
     var compaction: FlowCompaction {
         .notOwed
+    }
+
+    /// What a write under way waits for ends, as a store gives up what may wait for another day.
+    func prepareToQuit() {
+        isToldOfQuit = true
+        if isHeldUntilQuit {
+            release()
+        }
     }
 
     func compactIfOwed() async -> FlowCompaction {

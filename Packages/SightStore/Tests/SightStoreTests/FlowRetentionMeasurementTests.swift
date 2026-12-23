@@ -22,13 +22,39 @@ struct FlowRetentionMeasurementTests {
         try FullHistory(times: times).write(into: flows)
         let size = try StoreMeasurementTests.size(flows.database.url)
         StoreMeasurementTests.report("== \(times * 100_000) connections a day, a file of \(size) bytes")
+        try await Self.catchUp(flows)
         for step in FlowRetentionDay.steps {
             try await Self.take(step, in: flows)
         }
         try await Self.compact(flows)
+        for seconds in [0.5, 3] {
+            try await Self.giveUp(flows, after: seconds)
+        }
     }
 
     // MARK: - The day's work
+
+    /// Saves the time ages are measured from on a day that is far behind, which looks at the oldest of everything, and
+    /// then has it as it was.
+    private static func catchUp(_ flows: FlowsDatabase) async throws {
+        let before = try await flows.pool.write { connection in
+            let row = try Row.fetchOne(connection, sql: "SELECT retained_on, retention_reference FROM flow_progress")
+            try connection.execute(
+                sql: "UPDATE flow_progress SET retained_on = ?, retention_reference = ?",
+                arguments: [Int64(FullHistory.end), FullHistory.end - 4000 * 86400]
+            )
+            return try Array(#require(row).databaseValues)
+        }
+        var spent = Spending()
+        try await spent.measure { try await retention(flows) { try $0.save(reference: FullHistory.end) } }
+        StoreMeasurementTests.report("the reference, far behind: \(spent)")
+        try await flows.pool.write { connection in
+            try connection.execute(
+                sql: "UPDATE flow_progress SET retained_on = ?, retention_reference = ?",
+                arguments: StatementArguments(before)
+            )
+        }
+    }
 
     /// Takes one step to its end, as the store does, and reports how many transactions it made and the one that cost
     /// the most.
@@ -106,15 +132,30 @@ struct FlowRetentionMeasurementTests {
                 return longest
             }
             defer { isOver.store(true, ordering: .relaxed) }
-            let isEmptied = try await spent.measure {
-                try await flows.pool.barrierWriteWithoutTransaction(SightDatabase.rebuild)
-            }
-            #expect(isEmptied)
+            flows.database.debt.withLock { $0.owe(.aged) }
+            let outcome = try await spent.measure { await flows.database.compact(by: SightDatabase.rebuild) }
+            #expect(outcome == .done)
             isOver.store(true, ordering: .relaxed)
             return try await group.next() ?? .zero
         }
         let after = try StoreMeasurementTests.size(flows.database.url)
         StoreMeasurementTests.report("a compaction of \(before) bytes to \(after): \(spent); a read waited \(longest)")
+    }
+
+    /// Gives one up some seconds after it began, as a quit does, and reports how long the next write then waited.
+    private static func giveUp(_ flows: FlowsDatabase, after seconds: Double) async throws {
+        flows.database.debt.withLock { $0.owe(.aged) }
+        let compaction = Task { await flows.database.compact(by: SightDatabase.rebuild) }
+        try await Task.sleep(for: .seconds(seconds))
+        let waited = try await ContinuousClock().measure {
+            compaction.cancel()
+            try await flows.pool.write { try $0.execute(sql: "UPDATE flow_progress SET next_rev = next_rev") }
+        }
+        let outcome = await compaction.value
+        let log = try CrashTests.walSize(flows.database.url)
+        StoreMeasurementTests.report(
+            "given up after \(seconds) s: \(outcome), a write waited \(waited), the log is of \(log) bytes"
+        )
     }
 }
 

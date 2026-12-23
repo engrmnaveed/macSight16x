@@ -66,7 +66,8 @@ struct FlowRetention {
     }
 
     /// Saves that a day's work is done. In the first of every thirty days it makes a compaction owed, if anything is
-    /// old enough for some of it to have been deleted, and returns whether it did.
+    /// old enough for some of it to have been deleted, and returns whether it did. Nothing waits for that one: what
+    /// went by its age is no longer in the tables, and its copies are few.
     func save(day: Int64) throws -> Bool {
         let last = try Self.lastDay(connection)
         try connection.cachedStatement(sql: StoreSQL.retentionEnd).execute(arguments: ["day": day])
@@ -74,7 +75,7 @@ struct FlowRetention {
         let anyOld = try connection.cachedStatement(sql: StoreSQL.expiredAny)
         let cut = reference - Expiring.connections.kept
         guard try Bool.fetchOne(anyOld, arguments: ["cut": cut]) == true else { return false }
-        try SightDatabase.oweCompaction(connection)
+        try SightDatabase.oweCompaction(connection, for: .aged)
         return true
     }
 

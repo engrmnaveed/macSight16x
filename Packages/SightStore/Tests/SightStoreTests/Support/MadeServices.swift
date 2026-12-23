@@ -48,7 +48,7 @@ extension FlowStore {
     init(
         database: SightDatabase,
         clock: any Clock<Duration> = ContinuousClock(),
-        rebuild: @escaping @Sendable (Database) throws -> Bool = SightDatabase.rebuild
+        rebuild: @escaping SightDatabase.Rebuild = SightDatabase.rebuild
     ) {
         self.init(database: database, classifier: MadeServices.classifier, clock: clock, rebuild: rebuild)
     }

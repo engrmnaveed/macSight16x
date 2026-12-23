@@ -67,7 +67,7 @@ struct FlowWriter {
         }
         try connection.cachedStatement(sql: StoreSQL.nextRevisionRaise).execute(arguments: ["next": next])
         if hasCleared {
-            try SightDatabase.oweCompaction(connection)
+            try SightDatabase.oweCompaction(connection, for: .cleared)
         }
     }
 

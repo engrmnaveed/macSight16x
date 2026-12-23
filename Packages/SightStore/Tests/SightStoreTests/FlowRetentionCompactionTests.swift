@@ -29,7 +29,8 @@ struct FlowRetentionCompactionTests {
         for (day, runs) in [(59.0, 1), (89, 2)] {
             try await fixture.runDay(at: day * FlowStoreFixture.day)
             #expect(await fixture.store.compaction == .owed)
-            #expect(try await fixture.flows.pool.read(SightDatabase.owesCompaction), "a crash does not lose it")
+            let mark = try await fixture.flows.pool.read(SightDatabase.owedCompaction)
+            #expect(mark == .aged, "a crash does not lose it")
             #expect(await eventually { clock.waiting == [Self.interval] })
             #expect(rebuilds.runs == runs - 1, "not at once")
             clock.advance(by: Self.interval)
@@ -53,7 +54,7 @@ struct FlowRetentionCompactionTests {
         try await fixture.runDay(at: 35 * FlowStoreFixture.day)
         #expect(try await fixture.number("SELECT count(*) FROM flow") == 1200, "those of one app in two went")
         #expect(try await fixture.number("SELECT count(*) FROM destination") == 1201)
-        await fixture.store.emptyLog()
+        await fixture.flows.database.emptyLog()
         #expect(try LongDay.copies(in: fixture).file.addresses > 0)
         #expect(await eventually { clock.waiting == [Self.interval] })
         clock.advance(by: Self.interval)
@@ -74,7 +75,7 @@ struct FlowRetentionCompactionTests {
         let time = 35 * FlowStoreFixture.day
         await #expect(throws: FlowSinkError.self) { try await fixture.store.runJobs(at: Made.time(time)) }
         #expect(await fixture.store.compaction == .notOwed)
-        #expect(try await !fixture.flows.pool.read(SightDatabase.owesCompaction))
+        #expect(try await fixture.flows.pool.read(SightDatabase.owedCompaction) == nil)
         try await fixture.flows.pool.write { try $0.execute(sql: "DROP TRIGGER fails") }
         try await fixture.runDay(at: time + 1200)
         #expect(await fixture.store.compaction == .owed)

@@ -195,17 +195,18 @@ struct ProgramAnswerDebtTests {
     @Test func `neither mark pays the other's debt`() async throws {
         let emptyings = Rebuilds(by: SightDatabase.truncateWAL)
         let fixture = try await Self.answered(emptyings.run)
-        try await fixture.flows.pool.write(SightDatabase.oweCompaction)
+        let database = fixture.flows.database
+        try await database.pool.write { connection in
+            try SightDatabase.oweCompaction(connection, for: .cleared)
+            database.debt.withLock { $0.owe(.cleared) }
+        }
         try await fixture.store.takeBack(AnswerFixture.program(7))
         #expect(try await !fixture.owes())
-        #expect(try await fixture.flows.pool.read(SightDatabase.owesCompaction))
+        #expect(try await database.pool.read(SightDatabase.owedCompaction) == .cleared)
 
         emptyings.fail(.SQLITE_IOERR)
         try await fixture.store.takeBack(AnswerFixture.program(8))
-        let compaction = try await fixture.flows.pool.barrierWriteWithoutTransaction { connection in
-            try SightDatabase.compact(connection, by: SightDatabase.rebuild)
-        }
-        #expect(compaction == .done)
+        #expect(await database.compact(by: SightDatabase.rebuild) == .done)
         #expect(try await fixture.owes())
     }
 

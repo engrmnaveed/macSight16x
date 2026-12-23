@@ -99,12 +99,12 @@ struct FlowStoreEraseTests {
                 let bytes = try [path, path + "-wal"].map { try Data(contentsOf: URL(filePath: $0)).count }
                 sizes.withLock { $0 = (bytes[0], bytes[1]) }
             }
-            return try SightDatabase.rebuild(connection)
+            try SightDatabase.rebuild(connection)
         }
         for batch in try LongDay(fixture).batches(6000) {
             try await fixture.store.write(batch)
         }
-        await fixture.store.emptyLog()
+        await fixture.flows.database.emptyLog()
         #expect(try LongDay.copies(in: fixture).file.addresses > 0)
         url.withLock { $0 = fixture.flows.database.url }
         #expect(try await fixture.store.eraseActivity(at: Made.time(7000)) == .done)
@@ -190,7 +190,7 @@ struct FlowStoreEraseTests {
         #expect(try await fixture.store.eraseActivity(at: Made.time(500)) == .failed(.noRoom))
         #expect(try await fixture.number("SELECT count(*) FROM flow") == 0)
         #expect(await fixture.store.compaction == .failed(.noRoom))
-        #expect(try await fixture.flows.pool.read(SightDatabase.owesCompaction))
+        #expect(try await fixture.flows.pool.read(SightDatabase.owedCompaction) == .cleared)
         rebuilds.fail(nil)
         #expect(await fixture.store.compactIfOwed() == .done)
     }

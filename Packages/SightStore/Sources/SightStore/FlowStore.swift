@@ -43,6 +43,12 @@ public actor FlowStore: FlowSink {
     /// Waits for the time an owed compaction is due.
     var compactionTimer: Task<Void, Never>?
 
+    /// The compaction last begun.
+    var compactionUnderWay: Task<FlowCompaction, Never>?
+
+    /// Whether Sight is about to quit.
+    var isQuitting = false
+
     /// Makes a store over an open database, which names the services of the hours it keeps by a classifier.
     public init(database: SightDatabase, classifier: DestinationClassifier) {
         self.init(database: database, classifier: classifier, clock: ContinuousClock())
@@ -59,13 +65,10 @@ public actor FlowStore: FlowSink {
         self.classifier = classifier
         self.clock = clock
         self.rebuild = rebuild
-        // One that was owed and could not run when the database was opened is tried again an interval after the first
-        // write.
+        memory = Mutex(FlowMemory())
+        // One that was owed and did not run when the database was opened runs an interval after the first write.
         if case let .failed(failure) = database.compactionAtStart {
-            memory = Mutex(FlowMemory(owesCompaction: true))
             compactionFailure = failure
-        } else {
-            memory = Mutex(FlowMemory())
         }
     }
 
@@ -93,11 +96,14 @@ public actor FlowStore: FlowSink {
             var writer = try FlowWriter(connection, memory: memory, classifier: classifier)
             try writer.write(batch)
             self.memory.withLock { $0.take(writer) }
+            if writer.hasCleared {
+                database.debt.withLock { $0.owe(.cleared) }
+            }
             return writer.hasCleared
         }
         if hasCleared {
             startTimerIfOwed()
-            await emptyLog()
+            await database.emptyLog()
         }
     }
 
@@ -121,7 +127,7 @@ public actor FlowStore: FlowSink {
             var scrub = try FlowScrub(connection, classifier: classifier)
             let connections = try scrub.run(browsers)
             if scrub.hasCleared {
-                memory.withLock { $0.owesCompaction = true }
+                database.debt.withLock { $0.owe(.cleared) }
             }
             return (connections, scrub.hasCleared)
         }
@@ -130,7 +136,7 @@ public actor FlowStore: FlowSink {
             // One that a revision had asked for may have come first, and cleared what this scrub left too.
             return FlowScrubResult(connections: connections, compaction: outcome == .notOwed ? .done : outcome)
         }
-        await emptyLog()
+        await database.emptyLog()
         return FlowScrubResult(connections: connections, compaction: compaction)
     }
 

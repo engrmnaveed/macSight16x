@@ -47,9 +47,11 @@ enum StoreSQL {
     /// Puts both back to what every other statement runs with.
     static let usualPragmas = "PRAGMA temp_store = MEMORY; PRAGMA cache_spill = 20000"
 
-    /// The mark that such a rebuild is owed, 1 or 0: the header's number for the application, which nothing else uses.
+    /// The mark that such a rebuild is owed: the header's number for the application, which nothing else uses. 0 none,
+    /// 1 for what was cleared, 2 for what went by its age (`CompactionReason`).
     static let compactionMark = "PRAGMA user_version"
     static let compactionOwed = "PRAGMA user_version = 1"
+    static let compactionOwedByAge = "PRAGMA user_version = 2"
     static let compactionDone = "PRAGMA user_version = 0"
 
     // MARK: - Series
