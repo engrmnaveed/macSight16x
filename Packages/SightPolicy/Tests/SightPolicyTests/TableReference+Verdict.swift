@@ -96,7 +96,7 @@ extension TableReference {
         let isCommand = own.finding.verdict == .stop && commands.contains(own.finding.reason)
         guard let outer, outer.verdict.rank >= own.finding.verdict.rank, outer.verdict != .pass,
               outer.verdict != own.finding.verdict || !isCommand
-        else { return Decision(own.finding, isPersonsWord: isPersonsWord(members[0], asked)) }
+        else { return Decision(own.finding, isPersonsWord: isPersonsWord(members, given: own, asked)) }
         return outer
     }
 
@@ -180,7 +180,7 @@ extension TableReference {
     // MARK: Turns
 
     /// What a member's limits give: the strictest over every scope it may be under.
-    private func answer(_ member: Member, _ asked: Asked) -> Turn {
+    func answer(_ member: Member, _ asked: Asked) -> Turn {
         let answers = scopes(member).map { scope in
             Self.answer(ruleTurns(member, asked) + laterTurns(member, scope, asked))
         }

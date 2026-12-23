@@ -19,13 +19,15 @@ struct DecisionPersonsWordTests {
         var actor = KeptStopClaimTests.session
         var moment = EvaluationMoment(time: Case.now)
         var isOtherAccount = false
+        /// The sessions the table knows.
+        var sessions = [Case.session()]
         let answer: Case.Answer
         let isWord: Bool
 
         var decision: Decision {
             var flow = SignalCase.flow(destination, from: actor)
             flow.isOtherAccount = isOtherAccount
-            return Case.evaluator(policy).decide(flow, Case.signals(score: 0), at: moment)
+            return Case.evaluator(policy, sessions: sessions).decide(flow, Case.signals(score: 0), at: moment)
         }
     }
 
@@ -34,6 +36,11 @@ struct DecisionPersonsWordTests {
     static let system = Case.scope(owner: .system, mayReach: [host])
     /// A scope that a flow in it is noted in by its setting for something new.
     static let floor = Case.scope(onNew: .note)
+    static let noteAll = Case.rule(.anywhere, .note)
+    /// A session inside one of another agent.
+    static let insideOther = FlowActor.session(
+        Case.session(inside: [TableFixture.root(pid: 9, agent: Fixture.otherAgent)])
+    )
 
     static let word: [One] = [
         One(
@@ -52,6 +59,11 @@ struct DecisionPersonsWordTests {
             testDescription: "an entry, with a floor above it",
             policy: Case.policy(scopes: [Case.scope(mayReach: [KeptStopClaimTests.block])], rules: [noted]),
             destination: KeptStopClaimTests.claiming(),
+            answer: Case.Answer(verdict: .note, reason: .rule), isWord: true
+        ),
+        One(
+            testDescription: "a rule for everyone, that notes the session around it as well",
+            policy: Case.policy(rules: [noteAll]), actor: insideOther,
             answer: Case.Answer(verdict: .note, reason: .rule), isWord: true
         ),
         One(
@@ -111,8 +123,21 @@ struct DecisionPersonsWordTests {
             policy: Case.policy(scopes: [
                 Case.scope(1, mayReach: [host]), Case.scope(2, owner: Fixture.otherAgentActor, onNew: .scored),
             ], rules: [Case.rule(.anywhere, .note, for: .actor(Fixture.otherAgentActor))]),
-            actor: .session(Case.session(inside: [TableFixture.root(pid: 9, agent: Fixture.otherAgent)])),
-            answer: Case.Answer(verdict: .note, reason: .outerSession), isWord: false
+            actor: insideOther, answer: Case.Answer(verdict: .note, reason: .outerSession), isWord: false
+        ),
+        One(
+            testDescription: "an entry, for a flow that one rule may fit and the session around it surely",
+            policy: Case.policy(scopes: [KeptStopOuterTests.reaching], rules: [KeptStopOuterTests.elsewhere]),
+            actor: .session(Case.session(inside: [KeptStopOuterTests.around], project: nil)),
+            sessions: [Case.session(KeptStopOuterTests.around, project: TableFixture.otherProject)],
+            answer: Case.Answer(verdict: .note, reason: .rule), isWord: false
+        ),
+        One(
+            testDescription: "a rule that notes, and another that notes the session around it",
+            policy: Case.policy(rules: [
+                noteAll, Case.rule(.anywhere, .note, id: 2, for: .actor(Fixture.otherAgentActor)),
+            ]),
+            actor: insideOther, answer: Case.Answer(verdict: .note, reason: .outerSession), isWord: false
         ),
         One(
             testDescription: "a rule that stops", policy: Case.policy(rules: [Case.rule(host, .stop)]),

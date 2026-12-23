@@ -29,30 +29,48 @@ struct KeptStopPropertyTests {
         return silent
     }
 
-    static func actor(_ session: FlowSession, project: Observed<ProjectID>) -> FlowActor {
-        .session(try! FlowSession(root: session.root, kind: session.kind, chain: session.chain, project: project))
+    static func actor(
+        _ session: FlowSession,
+        project: Observed<ProjectID>,
+        chainIsCut: Bool = false
+    ) -> FlowActor {
+        let known = session.chain
+        let chain = SessionChain(
+            sessions: known.sessions, leftOut: known.leftOut, isComplete: known.isComplete && !chainIsCut
+        )
+        return .session(try! FlowSession(root: session.root, kind: session.kind, chain: chain, project: project))
     }
 
     /// Names that a program may claim to have a Note rule of the person's fit it.
     static let noted = (0 ..< 4).map { "noted\($0).example" }
 
-    /// Calls `check` for each flow of some random tables, whose policy has a Note rule on each of `noted` as well, for
-    /// everyone or for one of the agents in a project.
+    /// The evaluator of a random table whose policy has a Note rule on each of `noted` as well, for everyone or for one
+    /// of the agents in a project; and with another change, if one is given.
+    static func evaluator(
+        _ drawn: RandomDecision,
+        changing change: (inout Policy) -> Void = { _ in }
+    ) throws -> PolicyEvaluator {
+        let roots = drawn.inputs.sessionRoots
+        let agent = roots[Int(drawn.seed % UInt64(roots.count))].agent
+        return try drawn.evaluator { policy in
+            policy.rules += try! noted.enumerated().map { index, name in
+                try DecisionCase.rule(
+                    DecisionCase.host(name), .note, id: 0x900 + index,
+                    for: index < 3 ? .everyone : .agentInProject(agent: agent, project: Fixture.project)
+                )
+            }
+            change(&policy)
+        }
+    }
+
+    /// Calls `check` for each flow of some random tables.
     static func eachFlow(
         _ count: Int,
         _ check: (inout RandomDecision, PolicyEvaluator, Asked) throws -> Void
     ) throws {
         for seed in FuzzRun(defaultCount: count).seeds {
             var drawn = try RandomDecision(seed: seed)
-            let root = drawn.random.pick(drawn.inputs.sessionRoots)
-            let evaluator = try drawn.evaluator { policy in
-                policy.rules += try! noted.enumerated().map { index, name in
-                    try DecisionCase.rule(
-                        DecisionCase.host(name), .note, id: 0x900 + index,
-                        for: index < 3 ? .everyone : .agentInProject(agent: root.agent, project: Fixture.project)
-                    )
-                }
-            }
+            let evaluator = try Self.evaluator(drawn)
             for _ in 0 ..< DecisionPropertyTests.flowsPerTable {
                 let asked = drawn.asked()
                 try check(&drawn, evaluator, asked)
@@ -61,7 +79,7 @@ struct KeptStopPropertyTests {
     }
 
     /// The same flow with more said: names that only the program or an answer to a lookup gives, as often as not ones
-    /// that a rule names, and now and then another project.
+    /// that a rule names, and now and then another project, or that not all the sessions around its own are known.
     static func claiming(_ silent: Asked, _ drawn: inout RandomDecision) -> Asked {
         var claiming = silent
         let known = silent.flow.destination
@@ -77,9 +95,32 @@ struct KeptStopPropertyTests {
         if case let .session(session) = silent.flow.actor {
             let others = [Fixture.project, TableFixture.otherProject].map(Observed.known)
             let projects = [session.project, .unknown(.notReported)] + others
-            claiming.flow.actor = Self.actor(session, project: drawn.random.pick(projects))
+            claiming.flow.actor = Self.actor(
+                session, project: drawn.random.pick(projects), chainIsCut: drawn.random.chance(4)
+            )
         }
         return claiming
+    }
+
+    /// Whether the person's own words surely let a flow through as it is, though the decision on it rests on something
+    /// else. Two things hide it. A live grant gives the reason before a scope is asked, and is their word on its own
+    /// destination only. And where one rule notes the flow and another a session around it, the outer one is named.
+    /// Each is asked of the evaluator again, without what hides it: the grants, or all but the rule that let the flow
+    /// through once it claimed something.
+    static func isCovered(_ silent: Asked, by after: Decision, _ drawn: RandomDecision) throws -> Bool {
+        var asked = silent
+        asked.moment = EvaluationMoment(time: silent.moment.time)
+        let withoutGrants = try evaluator(drawn) { $0.grants = [] }
+        if DecisionLooseningTests.decide(withoutGrants, asked).outweighsKeepStopped {
+            return true
+        }
+        guard after.reason == .rule, after.isConfirmed else { return false }
+        let ofTheRule = try evaluator(drawn) { policy in
+            policy.grants = []
+            policy.scopes = []
+            policy.rules.removeAll { $0.id != after.rule }
+        }
+        return DecisionLooseningTests.decide(ofTheRule, asked).outweighsKeepStopped
     }
 
     /// What becomes of a flow on a bench, by the evaluator of the bench.
@@ -96,7 +137,7 @@ struct KeptStopPropertyTests {
     }
 
     @Test func `a flow the person kept stopped is stopped whatever the program says of it`() throws {
-        var met = (stopped: 0, notItsReason: 0)
+        var met: [String: Int] = [:]
         try Self.eachFlow(150) { drawn, evaluator, asked in
             let silent = Self.silent(asked, drawn)
             var bench = try Self.kept(silent, evaluator)
@@ -104,18 +145,25 @@ struct KeptStopPropertyTests {
             for _ in 0 ..< 3 {
                 let claiming = Self.claiming(silent, &drawn)
                 let after = Self.fate(claiming, &bench)
-                #expect(
-                    after.fate >= before.fate,
-                    "seed \(drawn.seed): \(before.decision.summary) became \(after.decision.summary): \(claiming.flow)"
-                )
-                guard before.fate == .isStopped, !after.decision.verdict.isStricter(than: .note) else { continue }
-                met.stopped += 1
-                met.notItsReason += after.decision.reason.isPersonsWord ? 1 : 0
+                if after.fate < before.fate {
+                    met["covered", default: 0] += 1
+                    #expect(
+                        try Self.isCovered(silent, by: after.decision, drawn), """
+                        seed \(drawn.seed): \(before.decision.summary) became \(after.decision.summary): \
+                        \(claiming.flow)
+                        """
+                    )
+                }
+                guard after.fate == .isStopped, !after.decision.verdict.isStricter(than: .note) else { continue }
+                met["stopped", default: 0] += 1
+                met["not by its reason", default: 0] += after.decision.reason.isPersonsWord ? 1 : 0
             }
         }
         // A run chosen by hand may be too short to meet both.
         guard FuzzRun(defaultCount: 150).count >= 150 else { return }
-        #expect(met.stopped > 300 && met.notItsReason > 30, "\(met)")
+        let stopped = met["stopped", default: 0]
+        #expect(stopped > 300 && met["not by its reason", default: 0] > 30, "\(met)")
+        #expect(met["covered", default: 0] * 100 < stopped, "\(met)")
     }
 
     @Test func `what a program said when it was held never makes less of what was kept stopped`() throws {

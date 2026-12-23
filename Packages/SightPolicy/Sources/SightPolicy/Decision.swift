@@ -52,7 +52,8 @@ public struct Decision: Sendable, Codable, Hashable {
     public let outer: Outer?
 
     /// Whether the flow goes through whatever the person kept stopped before (policy-engine §6): their own rule or
-    /// scope entry certainly covers it, whichever scope it may be held to, or Watch lets everything through.
+    /// scope entry certainly covers it, whichever scope it may be held to, and no session around its own is held to
+    /// more; or Watch lets everything through.
     ///
     /// `reason` and `isConfirmed` do not tell this, since a rule that only may fit can give the reason of a flow that
     /// something else lets through. False for every flow that does not go through.

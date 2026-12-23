@@ -177,7 +177,7 @@ extension PolicyEvaluator {
         return Outcome(
             finding: floors.settle(answer),
             isSessionsOwn: namesSession || grant?.isSessionsOwn == true,
-            isPersonsWord: answer.reason.isPersonsWord
+            personsWord: answer.personsWord
         )
     }
 
