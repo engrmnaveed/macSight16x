@@ -7,7 +7,7 @@ import SightNet
 import Testing
 
 /// The tasks around the core: they read, ask, write and wait, and never do two of the store's steps at once. Time is
-/// moved by hand; every wait is bounded.
+/// moved by hand; every wait is for something that happens, and ends when the test is cancelled.
 /// The limit is a ceiling for a test that hangs, not a time the tests are held to: on a three-core machine a test
 /// here can wait longer than a minute for a thread while the package's long tests run.
 @Suite(.timeLimit(.minutes(10)))
@@ -39,7 +39,7 @@ struct FlowPipelineTests {
         #expect(model.rows[flow.id]?.attribution.actor.key == ActorKey(of: Self.app.actor))
         #expect(model.refusals.isEmpty)
         #expect(await rig.sink.mostInside == 1)
-        await rig.pipeline.stop()
+        await rig.stop()
     }
 
     /// The process runs a browser's program between the seam's answer and the end of the reading: what was read belongs
@@ -54,7 +54,7 @@ struct FlowPipelineTests {
         let row = await rig.rows()[flow.id]
         #expect(row?.attribution.actor.key == ActorKey(of: browser.actor))
         #expect(row?.facts.isFarEndNotKept == true)
-        await rig.pipeline.stop()
+        await rig.stop()
     }
 
     /// Two processes are due at once. The first turns out a browser's, and the answer about the second does not come:
@@ -83,7 +83,7 @@ struct FlowPipelineTests {
         try await rig.eventually("The second is cleared") {
             await rig.rows()[flows[1].id]?.facts.isFarEndNotKept == true
         }
-        await rig.pipeline.stop()
+        await rig.stop()
     }
 
     @Test func `a pipeline that is not started reads and writes nothing`() async {
@@ -109,7 +109,7 @@ struct FlowPipelineTests {
         #expect(model.rows[flows[0].id]?.end?.end.time != nil)
         #expect(model.runs.count == 1)
         #expect(model.gaps.keys.map(\.reason) == [.notRunning])
-        await rig.pipeline.stop()
+        await rig.stop()
     }
 
     // MARK: - A store that is slow
@@ -137,7 +137,7 @@ struct FlowPipelineTests {
         #expect(await rig.sink.model.refusals.isEmpty)
         #expect(await rig.sink.mostInside == 1)
         #expect(await rig.pipeline.counts.farEndsNotKept.lost == 0)
-        await rig.pipeline.stop()
+        await rig.stop()
     }
 
     @Test func `a step that fails is taken again by the timer`() async throws {
@@ -147,7 +147,7 @@ struct FlowPipelineTests {
         try await rig.pass(40, until: "The provider is read") { await rig.isLive() }
         #expect(await rig.sink.model.steps.prefix(5) == ["scrub", "scrub", "readLeftovers", "readLeftovers", "openRun"])
         #expect(await rig.pipeline.counts.writesFailed == 2)
-        await rig.pipeline.stop()
+        await rig.stop()
     }
 
     // MARK: - Browsers
@@ -166,7 +166,7 @@ struct FlowPipelineTests {
         #expect(await rig.pipeline.recentFarEnd(of: flow.id) != nil)
         rig.clock.advance(by: .seconds(601))
         #expect(await rig.pipeline.recentFarEnd(of: flow.id) == nil)
-        await rig.pipeline.stop()
+        await rig.stop()
     }
 
     /// What no signature settled is counted once the last write is done.
@@ -176,7 +176,7 @@ struct FlowPipelineTests {
         let flow = MadeFlow(1, .renamed(20))
         rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
         try await rig.pass(16, until: "It is stored") { await rig.rows().count == 1 }
-        await rig.pipeline.stop()
+        await rig.stop()
         #expect(await rig.rows()[flow.id]?.facts.isFarEndNotKept == false)
         #expect(await rig.pipeline.counts.farEndsUnsettled.quitting == 1)
     }
@@ -193,7 +193,7 @@ struct FlowPipelineTests {
         try await rig.eventually("It is cleared, with no time passing") {
             await rig.rows()[flow.id]?.facts.isFarEndNotKept == true
         }
-        await rig.pipeline.stop()
+        await rig.stop()
     }
 
     // MARK: - Erasing
@@ -217,7 +217,7 @@ struct FlowPipelineTests {
         try await Task.sleep(for: .milliseconds(50))
         #expect(await rig.sink.inside == 1)
         await rig.sink.release()
-        try await erasing.value
+        try await result(of: erasing)?.get()
         try await rig.eventually("The provider is read again") {
             await rig.isLive() && rig.provider.subscriptions == 2
         }
@@ -225,7 +225,7 @@ struct FlowPipelineTests {
         rig.provider.send(.appeared(MadeFlow(2, Self.app, at: later).record()), .lookedAt(CoreBench.streamTime(later)))
         try await rig.pass(31, until: "The new one is stored") { await !rig.rows().isEmpty }
         #expect(await rig.rows().keys.map(\.self) == [flows[1].id])
-        await rig.pipeline.stop()
+        await rig.stop()
     }
 
     /// The store could not be erased. What is held is still held, and the reading goes on under the same run.
@@ -235,13 +235,13 @@ struct FlowPipelineTests {
         rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
         try await rig.eventually("It is held") { await rig.pipeline.core.waiting.count == 1 }
         rig.provider.setOpen([flow.record()])
-        await #expect(throws: EraseFailed.self) {
-            try await rig.pipeline.erase { throw EraseFailed() }
-        }
+        let erasing = Task { try await rig.pipeline.erase { throw EraseFailed() } }
+        let erased = await result(of: erasing)
+        #expect(throws: EraseFailed.self) { try erased?.get() }
         try await rig.pass(31, until: "It is stored") { await rig.rows().count == 1 }
         #expect(await rig.sink.model.runs.count == 1)
         #expect(await rig.rows()[flow.id]?.isOpen == true)
-        await rig.pipeline.stop()
+        await rig.stop()
     }
 
     // MARK: - Quitting
@@ -253,7 +253,7 @@ struct FlowPipelineTests {
             .appeared(flows[0].record()), .appeared(flows[1].record()), .lookedAt(CoreBench.streamTime(0))
         )
         try await rig.eventually("They are held") { await rig.pipeline.core.waiting.count == 2 }
-        #expect(await rig.pipeline.stop() == .notOwed)
+        #expect(await rig.stop() == .notOwed)
         // Nothing was asked yet, so neither is known not to be a browser's.
         #expect(await rig.rows().values.map(\.facts.isFarEndNotKept) == [true, true])
         #expect(await rig.pipeline.counts.farEndsNotKept.quitting == 2)
@@ -261,7 +261,7 @@ struct FlowPipelineTests {
         #expect(await rig.sink.compactions == 1)
 
         let steps = await rig.sink.model.steps.count
-        await rig.pipeline.stop()
+        await rig.stop()
         await rig.pipeline.start()
         rig.clock.advance(by: .seconds(60))
         #expect(await rig.sink.compactions == 1)
@@ -280,7 +280,7 @@ struct FlowPipelineTests {
         try await rig.eventually("The last write is under way") { await rig.sink.inside == 1 }
         stopping.cancel()
         await rig.sink.release()
-        #expect(await stopping.value == .notOwed)
+        #expect(await result(of: stopping)?.get() == .notOwed)
         #expect(await rig.rows().count == 1)
         #expect(await rig.pipeline.counts.writesFailed == 0)
         #expect(await rig.sink.compactions == 1)
@@ -293,11 +293,11 @@ struct FlowPipelineTests {
         rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
         try await rig.eventually("It is held") { await rig.pipeline.core.waiting.count == 1 }
         rig.provider.setOpen([flow.record()])
-        async let erased: Void = rig.pipeline.erase { await rig.sink.erase() }
-        async let stopped = rig.pipeline.stop()
-        try await erased
-        _ = await stopped
-        await rig.pipeline.stop()
+        let erasing = Task { try await rig.pipeline.erase { await rig.sink.erase() } }
+        let stopping = Task { await rig.pipeline.stop() }
+        try await result(of: erasing)?.get()
+        #expect(await result(of: stopping) != nil)
+        await rig.stop()
         rig.clock.advance(by: .seconds(60))
         #expect(await rig.sink.mostInside == 1)
         #expect(await rig.sink.inside == 0)

@@ -31,6 +31,11 @@ final class RigClock: Sendable {
         elapsed / .seconds(1)
     }
 
+    /// How many tasks wait for a later time.
+    var sleepers: Int {
+        state.withLock(\.sleepers.count)
+    }
+
     var flowClock: FlowClock {
         FlowClock(
             elapsed: { self.elapsed },
@@ -83,8 +88,10 @@ final class RigClock: Sendable {
 final class RigProvider: ConnectionProvider {
     private struct State {
         var capabilities: ProviderCapabilities
-        var streams: [AsyncStream<ConnectionEvent>.Continuation] = []
+        var streams: [ReadStream<ConnectionEvent>] = []
         var open: [ObservedConnection] = []
+        /// Whether the latest stream was ended.
+        var isEnded = false
     }
 
     private let state: Mutex<State>
@@ -100,6 +107,16 @@ final class RigProvider: ConnectionProvider {
         state.withLock(\.streams.count)
     }
 
+    /// Whether the latest stream was ended, and not subscribed to again.
+    var isEnded: Bool {
+        state.withLock(\.isEnded)
+    }
+
+    /// Whether every event sent on the latest subscription was taken.
+    var isRead: Bool {
+        state.withLock { $0.streams.last?.isRead ?? false }
+    }
+
     func capabilities() async -> ProviderCapabilities {
         state.withLock(\.capabilities)
     }
@@ -107,19 +124,20 @@ final class RigProvider: ConnectionProvider {
     func setConnectionAttention(_: Attention) async {}
 
     func events() -> AsyncStream<ConnectionEvent> {
-        let (stream, continuation) = AsyncStream.makeStream(of: ConnectionEvent.self)
+        let stream = ReadStream<ConnectionEvent>()
         let look = CoreBench.streamTime(clock.seconds)
         state.withLock { state in
             for record in state.open {
-                continuation.yield(.appeared(record))
+                stream.send(.appeared(record))
             }
             if state.capabilities.interval != nil {
-                continuation.yield(.lookedAt(look))
+                stream.send(.lookedAt(look))
             }
-            continuation.yield(.resynchronized)
-            state.streams.append(continuation)
+            stream.send(.resynchronized)
+            state.streams.append(stream)
+            state.isEnded = false
         }
-        return stream
+        return stream.reading()
     }
 
     /// What the next subscription's opening restates.
@@ -131,14 +149,17 @@ final class RigProvider: ConnectionProvider {
     func send(_ events: ConnectionEvent...) {
         state.withLock { state in
             for event in events {
-                state.streams.last?.yield(event)
+                state.streams.last?.send(event)
             }
         }
     }
 
     /// Ends the latest subscription's stream.
     func endStream() {
-        state.withLock { $0.streams.last?.finish() }
+        state.withLock { state in
+            state.streams.last?.finish()
+            state.isEnded = true
+        }
     }
 }
 
@@ -149,10 +170,17 @@ final class RigSessions: SessionSource, FlowProcessSource {
     private let successors = Mutex<[ProcessKey: MadeProcess]>([:])
     /// The process no answer comes for while it is held, and who waits for one.
     private let held = Mutex<(process: ProcessKey?, waiting: [CheckedContinuation<Void, Never>])>((nil, []))
+    /// The latest subscription to the feed.
+    private let feed = Mutex<ReadStream<SessionEvent>?>(nil)
     private let clock: RigClock
 
     init(_ clock: RigClock) {
         self.clock = clock
+    }
+
+    /// Whether every event of the feed was taken.
+    var isRead: Bool {
+        feed.withLock { $0?.isRead ?? false }
     }
 
     /// Whether someone waits for the answer that is held.
@@ -187,9 +215,10 @@ final class RigSessions: SessionSource, FlowProcessSource {
     }
 
     func events() -> AsyncStream<SessionEvent> {
-        let (stream, continuation) = AsyncStream.makeStream(of: SessionEvent.self)
-        continuation.yield(.resynchronized)
-        return stream
+        let stream = ReadStream<SessionEvent>()
+        stream.send(.resynchronized)
+        feed.withLock { $0 = stream }
+        return stream.reading()
     }
 
     func snapshot() async -> SessionSnapshot {
@@ -235,6 +264,11 @@ actor RigSink: FlowSink {
     private var isHeld = false
     private var isHeldUntilQuit = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    /// Whether a call is held now.
+    var isHolding: Bool {
+        !waiting.isEmpty
+    }
 
     /// While held, a call does not come back, or not before a quit is announced.
     func hold(untilQuit: Bool = false) {
@@ -351,39 +385,6 @@ struct PipelineRig {
                 at: clock.flowClock.moment
             )
         )
-    }
-
-    /// Waits until something is so, for ten seconds at the most.
-    func eventually(
-        _ what: Comment,
-        sourceLocation: SourceLocation = #_sourceLocation,
-        _ isSo: () async -> Bool
-    ) async throws {
-        for _ in 0 ..< 10000 {
-            if await isSo() {
-                return
-            }
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        Issue.record(what, sourceLocation: sourceLocation)
-        throw CancellationError()
-    }
-
-    /// Moves the clock on in steps of a tenth of a second until something is so, for some seconds of it at the most.
-    func pass(
-        _ seconds: Double,
-        until what: Comment,
-        sourceLocation: SourceLocation = #_sourceLocation,
-        _ isSo: () async -> Bool
-    ) async throws {
-        for _ in 0 ..< Int(seconds * 10) {
-            if await isSo() {
-                return
-            }
-            clock.advance(by: .milliseconds(100))
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        try await eventually(what, sourceLocation: sourceLocation, isSo)
     }
 
     /// The store's rows now.
