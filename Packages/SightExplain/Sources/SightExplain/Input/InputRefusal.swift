@@ -27,6 +27,8 @@ public enum InputRefusal: Error, Sendable, Hashable, CaseIterable {
     case keyNotAllowed
     /// A session's start or summary was given for a subject that has no session.
     case subjectHasNoSession
+    /// A session's summary was given a ledger that counts something other than that session (`LedgerScope`).
+    case ledgerOfAnotherSubject
     /// Access inherited "through" something that is not an app.
     case permissionNotThroughAnApp
     /// A connection was last seen before it was first seen.

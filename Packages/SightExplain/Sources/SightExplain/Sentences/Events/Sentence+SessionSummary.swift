@@ -5,43 +5,61 @@ import SightCore
 public extension Sentence {
     /// What an agent did in one session, counted (copy guide §3, Session summary): "In this session Claude Code talked
     /// to 14 services (2 new), sent 3.4 MB, received 61 MB, and ran 212 commands.", the same at every depth (a
-    /// proposal: no frame draws it as a row), or `nil` when no figure is known.
+    /// proposal: no frame draws it as a row), or `nil` when no figure is known. Of a session older than the day it
+    /// says "Today Claude Code …", since its figures count from the day's start (`SessionSummary.Period`).
     ///
-    /// A figure is said only when it is known and its coverage is exact: one that is not known, a lower bound from
-    /// sampling, or one worked out from other facts is left out, never shown as zero or as a guess, and the rest are
-    /// still listed ("… talked to 14 services (2 new) and sent 3.4 MB."). "(0 new)" is left out; more new services
-    /// than services, both exact, is refused as input (`InputRefusal.moreNewServicesThanServices`). A size above
-    /// `Int64.max` bytes, which the formatter cannot take, is too large to word and is left out as one not known.
-    /// Counts and sizes come only from the formatter, and each part's plural from `Plural`. The agent is named as the
-    /// session's (`Subject.agentPhrase`), whether or not its root still runs.
+    /// A figure is said as it is only when it is known and exact. The least there may have been is said with "at
+    /// least", each figure for itself, as the Agents list says it (`Figure.said`): "talked to at least 13 services (2
+    /// new)". One that is not known or was worked out from other facts, and a lower bound of zero, is left out, never
+    /// shown as zero or as a guess, and the rest are still listed ("… talked to 14 services (2 new) and sent 3.4 MB.").
+    /// "(0 new)" is left out, and so are more new services than services: both exact, they are refused as input
+    /// (`InputRefusal.moreNewServicesThanServices`). Addresses with no name are counted beside the services: "talked
+    /// to 3 services (1 new) and 2 addresses". A size above `Int64.max` bytes, which the formatter cannot take, is too
+    /// large to word and is left out as one not known. Counts and sizes come only from the formatter, and each part's
+    /// plural from `Plural`. The agent is named as the session's (`Subject.agentPhrase`), whether or not its root still
+    /// runs.
     static func sessionSummary(_ summary: SessionSummary, depth _: Depth, context: SentenceContext) -> Sentence? {
         let formatter = context.formatter
-        var parts: [String] = []
-        if let services = summary.services.exact {
-            let new = summary.newServices.exact.flatMap { $0 > 0 ? $0 : nil }
-            if let new {
-                let key = Plural.key(for: services, one: SummaryKey.serviceWithNew, other: .servicesWithNew)
-                parts.append(key.text(formatter.count(services), formatter.count(new)))
-            } else {
-                parts.append(Plural.key(for: services, one: SummaryKey.service, other: .services)
-                    .text(formatter.count(services)))
-            }
+        let sizes: [(SummaryKey, Figure<UInt64>)] = [(.sent, summary.sent), (.received, summary.received)]
+        var parts = [talkedTo(summary, formatter)].compactMap(\.self)
+        parts += sizes.compactMap { key, size in
+            guard let size = size.said, let bytes = Int64(exactly: size.number) else { return nil }
+            return key.text(part(formatter.byteSize(bytes), isWhole: size.isWhole, leading: false))
         }
-        if let sent = summary.sent.exact.flatMap(Int64.init(exactly:)) {
-            parts.append(SummaryKey.sent.text(formatter.byteSize(sent)))
-        }
-        if let received = summary.received.exact.flatMap(Int64.init(exactly:)) {
-            parts.append(SummaryKey.received.text(formatter.byteSize(received)))
-        }
-        if let commands = summary.commands.exact {
-            parts.append(Plural.key(for: commands, one: SummaryKey.command, other: .commands)
-                .text(formatter.count(commands)))
+        if let commands = summary.commands.said {
+            parts.append(Plural.key(for: commands.number, one: SummaryKey.command, other: .commands)
+                .text(part(formatter.count(commands.number), isWhole: commands.isWhole, leading: false)))
         }
         guard let list = JoinPhrase.list(parts) else { return nil }
-        return Sentence(body: SummaryKey.inThisSession.text(
-            summary.subject.agentPhrase(atStart: false, context: context),
-            list
-        ))
+        let agent = summary.subject.agentPhrase(atStart: false, context: context)
+        let key: SummaryKey = switch summary.period {
+        case .session: .inThisSession
+        case .today: .today
+        }
+        return Sentence(body: key.text(agent, list))
+    }
+
+    /// "talked to 14 services (2 new)", "talked to at least 3 services and 2 addresses", "talked to 2 addresses", or
+    /// `nil` when no count is known.
+    private static func talkedTo(_ summary: SessionSummary, _ formatter: SightFormatter) -> String? {
+        func number(_ count: (number: Int, isWhole: Bool)) -> String {
+            part(formatter.count(count.number), isWhole: count.isWhole, leading: false)
+        }
+        let addresses = summary.addresses.said.flatMap { $0.number > 0 ? $0 : nil }.map { addresses in
+            Plural.key(for: addresses.number, one: AgentRowKey.address, other: .addresses).text(number(addresses))
+        }
+        // With addresses, "0 services" would claim that none of them is one.
+        guard let services = summary.services.said, services.number > 0 || addresses == nil else {
+            return addresses.map { SummaryKey.talkedTo.text($0) }
+        }
+        let new = summary.newServices.said.flatMap { $0.number > 0 && $0.number <= services.number ? $0 : nil }
+        let named = if let new {
+            Plural.key(for: services.number, one: SummaryKey.serviceWithNew, other: .servicesWithNew)
+                .text(number(services), number(new))
+        } else {
+            Plural.key(for: services.number, one: SummaryKey.service, other: .services).text(number(services))
+        }
+        return addresses.map { JoinPhrase.twoNames.text(named, $0) } ?? named
     }
 }
 

@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightExplain
+import SightNet
+import SightPolicy
+import Testing
+
+/// One place of a session's ledger in words (B7): what it is called, what the policy did and the one amount beside it.
+struct SessionPlaceRowTests {
+    // MARK: Where it is
+
+    @Test func `a recognized service is its name alone, in its category`() throws {
+        let row = try Sessions.row([Sessions.service("GitHub", received: 14_000_000)])
+        #expect(row.words == ["Code hosting", "GitHub", "", "In scope", "received 14 MB"])
+        #expect(row.title.content == .words)
+    }
+
+    /// The group already says "Unrecognized", so only what it does not say goes with the name.
+    @Test func `a host and an address are themselves, and "Not named yet" is said`() throws {
+        let host = try Sessions.row([Sessions.record(Places.host("api.b.example"))])
+        #expect(host.words.prefix(3) == ["Unrecognized", "api.b.example", ""] && host.title.content == .host)
+        let address = try Sessions.row([Sessions.record(LedgerWords.address(9))])
+        #expect(address.words.prefix(3) == ["Unrecognized", "203.0.113.9", ""] && address.title.content == .address)
+        let unnamed = try Sessions.row([Sessions.record(LedgerWords.address(9, .notCovered))])
+        #expect(unnamed.words.prefix(3) == ["Unrecognized", "203.0.113.9", "Not named yet"])
+    }
+
+    @Test func `a port of this Mac is this Mac, in the words of the destinations card`() throws {
+        let row = try Sessions.row([Sessions.record(Places.thisMac(5432), received: 96000)])
+        #expect(row.words == ["This Mac", "This Mac", "this Mac only", "In scope", "received 96 KB"])
+    }
+
+    /// The name of a place is the destinations card's own line, with its span, so that the two cards say one place
+    /// alike.
+    @Test func `every place is named as on the destinations card`() throws {
+        for place in try GeneratedStream.Maker.destinations() {
+            let entry = try Ledgers.only(Sessions.day([Sessions.record(place)]))
+            let row = SessionPlaceRow(entry, context: Sessions.context)
+            let card = DestinationRow(entry, context: Sessions.context)
+            #expect(row.title == card.title && row.status == card.status && row.place == card.place)
+        }
+    }
+
+    // MARK: A place not kept
+
+    /// The lead's ruling: the row says how many connections there were and that where they went was not kept, in words
+    /// that name no browser. A listed browser's connection can be given to a session by a later answer, and inside it
+    /// the connection is the session's.
+    @Test(arguments: [Destination.notKept, .ofBrowser])
+    func `a place not kept says how many connections, and names no browser`(_ destination: Destination) throws {
+        let one = try Sessions.record(destination, received: 5000)
+        #expect(try Sessions.row([one]).words
+            == ["Not kept", "Not kept", "Sight couldn't keep where 1 connection went.", "In scope", "received 5.0 KB"])
+        let three = try (0 ..< 3).map { _ in try Sessions.record(destination) }
+        #expect(try Sessions.row(three).words[2] == "Sight couldn't keep where 3 connections went.")
+        let gap = try LedgerWords.gap(30, 40)
+        #expect(try Sessions.row(three, and: [gap]).words[2]
+            == "Sight couldn't keep where at least 3 connections went.")
+        #expect(try Sessions.row([one], and: [gap]).words[2]
+            == "Sight couldn't keep where at least 1 connection went.")
+        #expect(try Sessions.row(three).words.allSatisfy { !$0.lowercased().contains("browser") })
+    }
+
+    // MARK: The amount
+
+    @Test func `the amount is the larger direction, and says which`() throws {
+        let place = try LedgerWords.service("svc", "Svc", owner: nil, category: .codeHosting)
+        func amount(_ sent: UInt64, _ received: UInt64) throws -> String {
+            try Sessions.row([Sessions.record(place, sent: sent, received: received)]).amount.text
+        }
+        #expect(try amount(8000, 200) == "sent 8.0 KB")
+        #expect(try amount(200, 8000) == "received 8.0 KB")
+        #expect(try amount(8000, 8000) == "received 8.0 KB")
+        #expect(try amount(0, 1) == "received 1 byte")
+        #expect(try amount(0, 0) == "nothing was sent or received")
+    }
+
+    /// What left this Mac is the question at a place Sight does not recognize, as on the destinations card.
+    @Test func `an unrecognized place says what was sent, however much came back`() throws {
+        func amount(_ sent: UInt64, _ received: UInt64) throws -> String {
+            try Sessions.row([Sessions.record(Places.host("api.b.example"), sent: sent, received: received)])
+                .amount.text
+        }
+        #expect(try amount(8000, 9_000_000) == "sent 8.0 KB")
+        #expect(try amount(0, 9_000_000) == "nothing was sent")
+        let open = try Sessions.record(Places.host("api.b.example"), sent: 0).open(at: 30)
+        #expect(try Sessions.row([open]).amount.text == "nothing was sent yet")
+    }
+
+    /// "Held" and "Stopped" say what left, never what would have been sent.
+    @Test(arguments: [
+        (Verdict.stop, ReasonCode.never, "Stopped"), (.hold, .scored, "Held"),
+    ])
+    func `a held or stopped place says what left`(verdict: Verdict, reason: ReasonCode, word: String) throws {
+        let place = try LedgerWords.service("svc", "Svc", owner: nil, category: .codeHosting)
+        func row(_ sent: UInt64) throws -> SessionPlaceRow {
+            try Sessions.row([Sessions.record(place, sent: sent, received: 9_000_000).with {
+                $0.verdict = verdict
+                $0.reason = reason
+            }])
+        }
+        #expect(try row(0).words.suffix(2) == [word, "nothing was sent"])
+        #expect(try row(8000).words.suffix(2) == [word, "sent 8.0 KB"])
+    }
+
+    /// The lead's rule for every cell: with nothing counted and something perhaps missing it is not known, never "at
+    /// least 0 bytes", and never nothing.
+    @Test func `an amount that may be short says "at least", and one with nothing counted is not known`() throws {
+        let gap = try LedgerWords.gap(30, 40)
+        let service = try LedgerWords.service("svc", "Svc", owner: nil, category: .codeHosting)
+        let host = try Places.host("api.b.example")
+        func amount(_ place: Destination, _ sent: UInt64, _ received: UInt64) throws -> SessionAmount {
+            try Sessions.row([Sessions.record(place, sent: sent, received: received)], and: [gap]).amount
+        }
+        #expect(try amount(service, 10, 8000).text == "received at least 8.0 KB")
+        #expect(try amount(host, 8000, 10).text == "sent at least 8.0 KB")
+        #expect(try amount(host, 0, 10).text == "not known")
+        #expect(try amount(service, 0, 0).text == "not known")
+        #expect(try amount(host, 0, 10).kind == .notKnown && amount(host, 8000, 10).kind == .atLeast)
+        let blind = try Sessions.record(service).with { $0.bytes = .unknown(.notReported) }
+        #expect(try Sessions.row([blind]).amount.text == "not known")
+        let huge = try Sessions.record(service, sent: 0, received: .max)
+        #expect(try Sessions.row([huge]).amount.text == "not known")
+    }
+
+    // MARK: Privacy
+
+    @Test func `nothing of a row is printed`() throws {
+        let row = try Sessions.row([Sessions.record(Places.host("api.b.example"))])
+        #expect(String(describing: row) == SessionPlaceRow.placeholder)
+        #expect(String(reflecting: row) == SessionPlaceRow.placeholder)
+        #expect(Mirror(reflecting: row).children.isEmpty)
+    }
+}

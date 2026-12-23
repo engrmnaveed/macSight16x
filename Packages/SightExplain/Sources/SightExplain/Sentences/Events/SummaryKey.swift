@@ -9,6 +9,9 @@ import Foundation
 enum SummaryKey: WordsKey {
     /// "In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, …" (§3).
     case inThisSession
+    /// "Today Claude Code talked to 14 services (2 new), sent 3.4 MB, …": of a session older than the day, whose
+    /// figures count from the day's start. Proposal, listed in `docs/engineering/views.md` §14.9.
+    case today
     /// "talked to 14 services (2 new)" (§3).
     case servicesWithNew
     /// "talked to 1 service (1 new)". Proposal.
@@ -18,6 +21,8 @@ enum SummaryKey: WordsKey {
     case services
     /// "talked to 1 service". Proposal.
     case service
+    /// "talked to 2 addresses": of a session that reached no service. Proposal, listed in §14.9.
+    case talkedTo
     /// "sent 3.4 MB" (§3).
     case sent
     /// "received 61 MB" (§3).
@@ -27,12 +32,18 @@ enum SummaryKey: WordsKey {
     /// "ran 1 command". Proposal.
     case command
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func resource(_ first: String, _ second: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
         case .inThisSession:
             LocalizedStringResource(
                 "In this session \(first) \(second).",
                 comment: "What an agent did in one session. Args: the agent, then the list of what it did."
+            )
+        case .today:
+            LocalizedStringResource(
+                "Today \(first) \(second).",
+                comment: "What an agent did today, in a session that began before. Args: the agent, then the list."
             )
         case .servicesWithNew:
             LocalizedStringResource(
@@ -53,6 +64,11 @@ enum SummaryKey: WordsKey {
             LocalizedStringResource(
                 "talked to \(first) service",
                 comment: "Part of a session's summary: one service. The argument is 1."
+            )
+        case .talkedTo:
+            LocalizedStringResource(
+                "talked to \(first)",
+                comment: "Part of a session's summary. The argument is such as '2 addresses'."
             )
         case .sent:
             LocalizedStringResource("sent \(first)", comment: "Part of a session's summary. The argument is a size.")
