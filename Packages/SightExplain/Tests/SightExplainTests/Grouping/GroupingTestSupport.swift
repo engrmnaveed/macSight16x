@@ -156,6 +156,11 @@ enum Marks {
         ))
     }
 
+    /// A stretch seen only at looks, `nil` for the end of one still going on.
+    static func looks(_ from: Double, _ to: Double?, every interval: Duration? = .seconds(5)) throws -> LookedOnly {
+        try #require(LookedOnly(from: Clock.at(from), to: to.map(Clock.at), interval: interval))
+    }
+
     static func watermark(_ seconds: Double) -> BurstGrouper.Input {
         .watermark(watermark(at: seconds))
     }

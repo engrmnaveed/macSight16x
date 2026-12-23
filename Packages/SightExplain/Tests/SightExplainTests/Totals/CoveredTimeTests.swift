@@ -24,7 +24,12 @@ struct CoveredTimeTests {
     }
 
     enum Unseen {
+        /// A gap in the connection stream.
         case gap(Double, Double)
+        /// A stretch seen only at looks, with no end while it goes on.
+        case looks(Double, Double?)
+        /// When another app's connection that was told of at looks was seen, with no stretch given.
+        case sighted(Double, Double)
     }
 
     static func began(_ start: Double, foundGone: Double? = nil) -> LedgerScope.Life {
@@ -93,14 +98,58 @@ struct CoveredTimeTests {
         ),
     ]
 
-    static let cases = days + sessions + alreadyRunning
+    /// Sight told of no connection between two looks.
+    static let looks = [
+        Case(what: "a day with looks in it", unseen: [.looks(50, 60)], mayHaveMissed: true),
+        Case(what: "a day whose looks go on", unseen: [.looks(50, nil)], mayHaveMissed: true),
+        Case(what: "a day whose looks go on from before it", unseen: [.looks(-20, nil)], mayHaveMissed: true),
+        Case(what: "a day whose looks began before it", unseen: [.looks(-20, 1)], mayHaveMissed: true),
+        Case(what: "a day whose looks were over before it", unseen: [.looks(-20, -10)], mayHaveMissed: false),
+        Case(what: "a day whose looks were over as it began", unseen: [.looks(-20, 0)], mayHaveMissed: false),
+        Case(what: "looks before a session", life: began(30), unseen: [.looks(0, 30)], mayHaveMissed: false),
+        Case(what: "looks over a session's start", life: began(30), unseen: [.looks(0, 31)], mayHaveMissed: true),
+        Case(what: "looks that go on into a session", life: began(30), unseen: [.looks(0, nil)], mayHaveMissed: true),
+        Case(
+            what: "looks from when a session was found gone",
+            life: began(30, foundGone: 45), unseen: [.looks(45, nil)], mayHaveMissed: false
+        ),
+        Case(
+            what: "looks in which a session was found gone",
+            life: began(30, foundGone: 45), unseen: [.looks(44, nil)], mayHaveMissed: true
+        ),
+    ]
+
+    /// A connection told of at looks proves that Sight was looking for as long as it was seen, whoever made it.
+    static let sightings = [
+        Case(what: "a connection seen at looks in the day", unseen: [.sighted(50, 60)], mayHaveMissed: true),
+        Case(what: "one seen at a single look", unseen: [.sighted(50, 50)], mayHaveMissed: true),
+        Case(what: "one seen at looks before the day", unseen: [.sighted(-20, -10)], mayHaveMissed: false),
+        Case(what: "one seen at looks into the day", unseen: [.sighted(-20, 10)], mayHaveMissed: true),
+        Case(what: "one seen before a session", life: began(30), unseen: [.sighted(10, 20)], mayHaveMissed: false),
+        Case(
+            what: "one seen at the look that found a session",
+            life: began(30), unseen: [.sighted(30, 30)], mayHaveMissed: true
+        ),
+        Case(
+            what: "one seen before a session and after it",
+            life: began(30, foundGone: 45), unseen: [.sighted(10, 60)], mayHaveMissed: true
+        ),
+        Case(
+            what: "one seen after a session was found gone",
+            life: began(30, foundGone: 45), unseen: [.sighted(50, 60)], mayHaveMissed: false
+        ),
+    ]
+
+    static let cases = days + sessions + alreadyRunning + looks + sightings
 
     // MARK: The rule, and the two models that ask it
 
     @Test(arguments: cases)
     func `the rule`(_ row: Case) throws {
         let time = CoveredTime(dayStart: Clock.start, life: row.life)
-        #expect(try time.mayHaveMissed(gaps: row.gaps) == row.mayHaveMissed)
+        let inputs = try row.inputs(of: Actors.agent(ActorID(), session: SessionID()))
+        #expect(time.mayHaveMissed(UnseenTime(inputs)) == row.mayHaveMissed)
+        #expect(time.mayHaveMissed(UnseenTime(inputs.reversed())) == row.mayHaveMissed)
     }
 
     @Test(arguments: cases)
@@ -109,7 +158,8 @@ struct CoveredTimeTests {
         let scope = row.life.map { LedgerScope(agent, life: $0) } ?? .wholeDay
         let day = try Ledgers.day(row.inputs(of: agent), scope: scope)
         #expect(day.coverage.mayHaveMissed == row.mayHaveMissed)
-        let entry = try Ledgers.only(day)
+        // The plain connection's place, which another's may be listed beside.
+        let entry = try #require(day.entries.first { $0.firstSeen == Clock.at(40) })
         #expect(entry.connections == LedgerCounted(1, isExact: !row.mayHaveMissed))
         #expect(entry.bytes.sent == (row.mayHaveMissed ? .atLeast(100) : .exact(100)))
     }
@@ -182,22 +232,22 @@ struct CoveredTimeTests {
 }
 
 private extension CoveredTimeTests.Case {
-    /// The gaps in the connection stream.
-    var gaps: [ObservationGap] {
-        get throws {
-            try unseen.map { unseen in
-                switch unseen {
-                case let .gap(from, to):
-                    try #require(ObservationGap(from: Clock.at(from), to: Clock.at(to), reason: .fellBehind))
-                }
+    /// What went unseen, with one plain connection of this subject's, first seen at 40.
+    func inputs(of subject: Subject) throws -> [BurstGrouper.Input] {
+        let plain = try Record(subject, Places.service("svc-a")).with { ($0.firstSeen, $0.end) = (40, 41) }.input
+        return try [plain] + unseen.map { unseen in
+            switch unseen {
+            case let .gap(from, to):
+                try Marks.gap(from, to)
+            case let .looks(from, to):
+                try .lookedOnly(Marks.looks(from, to))
+            case let .sighted(from, to):
+                try Record(Actors.app("app-b"), Places.service("svc-b")).with {
+                    ($0.firstSeen, $0.end) = (from, to)
+                    ($0.coverage, $0.interval) = (Record.coverage(existence: .sampled), .seconds(5))
+                }.input
             }
         }
-    }
-
-    /// What went unseen, with one plain connection of this subject's.
-    func inputs(of subject: Subject) throws -> [BurstGrouper.Input] {
-        try [Record(subject, Places.service("svc-a")).with { ($0.firstSeen, $0.end) = (40, 41) }.input]
-            + gaps.map { .gap(StreamGap(stream: .connections, gap: $0)) }
     }
 }
 

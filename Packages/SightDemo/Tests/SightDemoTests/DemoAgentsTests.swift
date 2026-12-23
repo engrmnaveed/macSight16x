@@ -159,24 +159,38 @@ struct DemoAgentsTests {
         ])
     }
 
-    /// Without that one gap the same day reads as the guide has it, exact.
-    @Test func `the day's gap alone is what makes the guide's figures lower bounds`() throws {
-        let gap = try #require(DemoActivity.absence(from: Day.scenario.dayStart))
-        #expect(gap.reason == .notRunning)
-        let inputs = try Self.reading().inputs.filter { input in
-            if case .gap = input {
-                false
-            } else {
-                true
+    /// What of the night can hide a connection: the time Sight was not running, the stretch in which it only looked,
+    /// and OpenClaw's connections it saw then, which prove that stretch.
+    enum Night: CaseIterable {
+        case gap
+        case looks
+        case sightings
+
+        init?(_ input: BurstGrouper.Input) {
+            switch input {
+            case .gap: self = .gap
+            case .lookedOnly: self = .looks
+            case let .connection(record) where record.coverage.existence != .exact: self = .sightings
+            case .connection, .watermark: return nil
             }
         }
-        let today = ActorsToday(inputs, dayStart: Day.scenario.dayStart)
+    }
+
+    /// Without the three the same day reads as the guide has it, exact, and with any one of them it does not.
+    @Test func `the night alone is what makes the guide's figures lower bounds`() throws {
+        let inputs = try Self.reading().inputs
+        #expect(Set(inputs.compactMap(Night.init)) == Set(Night.allCases))
         let context = Activity.context
-        let apps = try #require(today.appsSummary)
+        let day = ActorsToday(inputs.filter { Night($0) == nil }, dayStart: Day.scenario.dayStart)
+        let apps = try #require(day.appsSummary)
         #expect(Sentence.appsTitle(apps, context: context).text == "Apps (5)")
         #expect(Sentence.appsTotals(apps, context: context)?.text == "0 online now · 9 services · sent 5.2 MB")
-        #expect(try Sentence.macOSTotals(#require(today.macOS), context: context)?.text
-            == "12 services · sent 1.4 MB")
+        #expect(try Sentence.macOSTotals(#require(day.macOS), context: context)?.text == "12 services · sent 1.4 MB")
+        for night in Night.allCases {
+            let some = inputs.filter { Night($0) == nil || Night($0) == night }
+            let apps = try #require(ActorsToday(some, dayStart: Day.scenario.dayStart).appsSummary)
+            #expect(Sentence.appsTitle(apps, context: context).text == "Apps (at least 5)", "\(night)")
+        }
     }
 
     /// Two rows of the night, OpenClaw's at 03:10, are as the sampling provider sees them, which counts no byte.
@@ -190,6 +204,9 @@ struct DemoAgentsTests {
         let blind = try Activity.records(Self.reading().inputs)
             .filter { !$0.bytes.isKnown || $0.coverage.bytes != .exact }
         #expect(!blind.isEmpty && blind.allSatisfy { $0.firstSeen < gap.from })
+        // The two facts agree: the last account of a stretch in which Sight only looked ends it before then.
+        let last = try #require(Activity.looks(Self.reading().inputs).last?.to)
+        #expect(last <= gap.to)
     }
 
     /// `../decisions.md` #62 a.

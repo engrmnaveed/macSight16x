@@ -34,7 +34,7 @@ extension BurstGrouper {
                 ends = false
                 gapEnd = gap.gap.to
                 gapReason = gap.gap.reason.rawValue
-            case .watermark:
+            case .watermark, .lookedOnly:
                 connection = nil
                 ends = false
                 gapEnd = nil

@@ -5,19 +5,44 @@ import SightCore
 @testable import SightExplain
 import SightNet
 
-/// What went unseen in the time the totals speak of, and what that makes of them.
+/// What went unseen in the time the totals speak of, and what that makes of them. It is the rule of `CoveredTime`
+/// stated again, with nothing of its own.
 extension ReferenceLedger {
     /// Whether some connections are all there were, in the product's one rule for a total: nothing in the time it
-    /// speaks of went unseen, and the system told of each of them and of whose it was. Every gap counts, as every
-    /// reason for one may have hidden something.
+    /// speaks of went unseen or was seen only at looks, and the system told of each of them and of whose it was. Every
+    /// gap counts, as every reason for one may have hidden something.
     func areAll(_ members: [History]) -> Bool {
-        gapsOfTheDay.isEmpty && !beganUnseen && members.allSatisfy { history in
-            history.last.coverage.existence == .exact && history.last.coverage.process == .exact
-        }
+        gapsOfTheDay.isEmpty && !beganUnseen && looksOfTheDay.isEmpty && looksLeftOut == 0 && !hasSightings
+            && members.allSatisfy { history in
+                history.last.coverage.existence == .exact && history.last.coverage.process == .exact
+            }
     }
 
     func coverage(of counted: [History]) -> LedgerCoverage {
         let latest = counted.map(\.last)
+        let gaps = gapsOfTheDay
+        let listed = Array(Set(gaps).sorted {
+            ($0.from, $0.to, $0.reason.rawValue) < ($1.from, $1.to, $1.reason.rawValue)
+        }.prefix(limits.gaps))
+        return LedgerCoverage(
+            // The product's own: `CoveredTimeTests` holds it. What lies in that time is worked out here.
+            time: CoveredTime(dayStart: start, life: scope.life),
+            existence: Set(latest.map(\.coverage.existence)),
+            processes: Set(latest.map(\.coverage.process)),
+            names: Set(latest.map(\.coverage.hostName)),
+            bytes: Set(latest.map(\.coverage.bytes)),
+            longestInterval: latest.compactMap(\.interval).max(),
+            gaps: listed,
+            gapsLeftOut: gaps.count { !listed.contains($0) },
+            looks: looksOfTheDay,
+            looksLeftOut: looksLeftOut,
+            hasSightings: hasSightings,
+            readThrough: readThrough,
+            notFollowed: 0
+        )
+    }
+
+    private var readThrough: Observed<Date> {
         var readings: [Observed<Date>] = []
         for case let .watermark(mark) in inputs {
             readings.append(mark.connections)
@@ -30,38 +55,23 @@ extension ReferenceLedger {
             }
         }
         let unknown: UnknownReason = readings.contains(.unknown(.notCovered)) ? .notCovered : .notReported
-        let gaps = gapsOfTheDay
-        let listed = Array(Set(gaps).sorted {
-            ($0.from, $0.to, $0.reason.rawValue) < ($1.from, $1.to, $1.reason.rawValue)
-        }.prefix(limits.gaps))
-        return LedgerCoverage(
-            // The product's own: `CoveredTimeTests` holds it. Which gaps and which sessions count is worked out here.
-            time: CoveredTime(dayStart: start, life: scope.life),
-            existence: Set(latest.map(\.coverage.existence)),
-            processes: Set(latest.map(\.coverage.process)),
-            names: Set(latest.map(\.coverage.hostName)),
-            bytes: Set(latest.map(\.coverage.bytes)),
-            longestInterval: latest.compactMap(\.interval).max(),
-            gaps: listed,
-            gapsLeftOut: gaps.count { !listed.contains($0) },
-            readThrough: known.max().map { .known($0) } ?? .unknown(unknown),
-            notFollowed: 0
-        )
+        return known.max().map { .known($0) } ?? .unknown(unknown)
     }
 
-    /// The gaps in the connection stream during the time the totals speak of: from the day's start on, and for a
-    /// session no longer than it ran.
-    private var gapsOfTheDay: [ObservationGap] {
-        var from = start
-        var to = Date.distantFuture
-        if case let .session(_, _, _, life) = scope {
-            switch life.start {
-            case let .began(time), let .seenSince(time): from = max(from, time)
-            }
-            to = life.foundGone ?? to
+    /// The time the totals speak of: from the day's start on, and for a session no longer than it ran.
+    private var span: (from: Date, to: Date) {
+        guard case let .session(_, _, _, life) = scope else { return (start, .distantFuture) }
+        let began = switch life.start {
+        case let .began(time), let .seenSince(time): time
         }
-        return inputs.compactMap { input in
-            guard case let .gap(gap) = input, gap.stream == .connections, gap.gap.from < to, from < gap.gap.to
+        return (max(start, began), life.foundGone ?? .distantFuture)
+    }
+
+    /// The gaps in the connection stream during that time.
+    private var gapsOfTheDay: [ObservationGap] {
+        inputs.compactMap { input in
+            guard case let .gap(gap) = input, gap.stream == .connections, gap.gap.from < span.to,
+                  span.from < gap.gap.to
             else { return nil }
             return gap.gap
         }
@@ -73,6 +83,45 @@ extension ReferenceLedger {
             time > start
         } else {
             false
+        }
+    }
+
+    /// Every account of a stretch seen only at looks.
+    private var looksGiven: [LookedOnly] {
+        inputs.compactMap { input in
+            if case let .lookedOnly(stretch) = input {
+                stretch
+            } else {
+                nil
+            }
+        }
+    }
+
+    /// When the stretches began that the day lists: the earliest ones, in the time covered or not.
+    private var looksListed: [Date] {
+        Array(Set(looksGiven.map(\.from)).sorted().prefix(limits.gaps))
+    }
+
+    private var looksLeftOut: Int {
+        looksGiven.count { !looksListed.contains($0.from) }
+    }
+
+    /// The listed stretches during that time: each was over when the latest account of it says, and goes on when none
+    /// says it was over.
+    private var looksOfTheDay: [LookedOnly] {
+        looksListed.compactMap { from in
+            let accounts = looksGiven.filter { $0.from == from }
+            let to = accounts.compactMap(\.to).max()
+            guard from < span.to, to ?? .distantFuture > span.from else { return nil }
+            return LookedOnly(from: from, to: to, interval: accounts.compactMap(\.interval).max())
+        }
+    }
+
+    /// Whether a connection the system did not tell of was seen during that time, at its first or last moment even.
+    private var hasSightings: Bool {
+        inputs.contains { input in
+            guard case let .connection(record) = input, record.coverage.existence != .exact else { return false }
+            return record.firstSeen <= span.to && span.from <= record.lastSeen
         }
     }
 }

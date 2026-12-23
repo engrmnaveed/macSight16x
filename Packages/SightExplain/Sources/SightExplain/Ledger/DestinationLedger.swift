@@ -45,6 +45,14 @@ public struct DestinationLedger: Sendable {
     private(set) var ended: LedgerPlaces
 
     private var gaps: LedgerNames<LedgerGap>
+
+    /// The stretches seen only at looks, in the time covered or not: one still going on when it was given may have
+    /// been over before that time, as a later account of it says.
+    private var looks: LedgerNames<LedgerLooks>
+
+    /// Whether a connection told of at looks was seen in the time covered (`LedgerCoverage.hasSightings`).
+    private var hasSightings = false
+
     private var coverage = LedgerCoverageTally()
     private var reading = LedgerReading()
     private var notFollowed = 0
@@ -57,6 +65,7 @@ public struct DestinationLedger: Sendable {
         time = CoveredTime(dayStart: start, life: scope.life)
         ended = LedgerPlaces(limits: limits)
         gaps = LedgerNames(limit: limits.gaps)
+        looks = LedgerNames(limit: limits.gaps)
     }
 
     /// Applies inputs, in any order that keeps to the contract above. A gap of the process stream changes nothing.
@@ -66,6 +75,8 @@ public struct DestinationLedger: Sendable {
         for (offset, input) in inputs.enumerated() {
             if case let .watermark(watermark) = input {
                 reading.note(watermark)
+            } else if case let .lookedOnly(stretch) = input {
+                looks.add(LedgerLooks(stretch))
             } else if let arrival = BurstGrouper.Arrival(input, at: offset) {
                 arrivals.append(arrival)
             }
@@ -75,7 +86,7 @@ public struct DestinationLedger: Sendable {
             switch inputs[arrival.offset] {
             case let .connection(record): receive(record)
             case let .gap(gap) where time.holds(gap.gap): gaps.add(LedgerGap(gap.gap))
-            case .gap, .watermark: break
+            case .gap, .watermark, .lookedOnly: break
             }
         }
     }
@@ -115,6 +126,9 @@ public struct DestinationLedger: Sendable {
             longestInterval: tally.longestInterval,
             gaps: gaps.items.map(\.key.gap),
             gapsLeftOut: gaps.leftOut,
+            looks: looks.items.map(\.stretch).filter { time.holds($0) },
+            looksLeftOut: looks.leftOut,
+            hasSightings: hasSightings,
             readThrough: reading.value,
             notFollowed: notFollowed
         )
@@ -124,6 +138,9 @@ public struct DestinationLedger: Sendable {
 
     /// Follows a connection while it is open, and counts it for good once it has ended.
     private mutating func receive(_ record: ConnectionActivity) {
+        if let sightings = CoveredTime.sightings(of: record), time.holds(sightings) {
+            hasSightings = true
+        }
         let before = followed.removeValue(forKey: record.id)
         var connection = before ?? LedgerConnection(record, start: start)
         if before != nil {

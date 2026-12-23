@@ -41,8 +41,8 @@ public struct ActorsToday: Sendable {
     /// When the day began.
     private let dayStart: Date
 
-    /// The gaps in the connection stream.
-    private let gaps: [ObservationGap]
+    /// When a connection could have been missed, in the day or not.
+    private let unseen: UnseenTime
 
     /// Where each actor is among `actors`.
     private let places: [BurstKey.Subject: Int]
@@ -81,15 +81,16 @@ public struct ActorsToday: Sendable {
                 if latestGap.map({ $0.from <= gap.gap.from }) ?? true {
                     latestGap = gap.gap
                 }
-            case .watermark:
+            case .watermark, .lookedOnly:
                 break
             }
         }
         let watermark = inputs.reversed().lazy.compactMap(\.watermark).first
-        let mayHaveMissed = CoveredTime(dayStart: dayStart).mayHaveMissed(gaps: gaps)
+        let unseen = UnseenTime(inputs)
+        let mayHaveMissed = CoveredTime(dayStart: dayStart).mayHaveMissed(unseen)
         self.watermark = watermark
         self.dayStart = dayStart
-        self.gaps = gaps
+        self.unseen = unseen
         self.mayHaveMissed = mayHaveMissed
         processGapEnds = Set(streamGaps.filter { $0.stream == .processes }.map(\.gap.to))
         latestGapEnd = streamGaps.map(\.gap.to).max()
@@ -118,7 +119,7 @@ public struct ActorsToday: Sendable {
 
     /// Whether connections may have been made in the part of the day a session has run for that Sight did not see.
     func mayHaveMissed(during life: LedgerScope.Life) -> Bool {
-        CoveredTime(dayStart: dayStart, life: life).mayHaveMissed(gaps: gaps)
+        CoveredTime(dayStart: dayStart, life: life).mayHaveMissed(unseen)
     }
 
     /// One actor's connections, as they are added up.

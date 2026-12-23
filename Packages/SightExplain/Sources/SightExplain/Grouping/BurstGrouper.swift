@@ -151,6 +151,9 @@ public struct BurstGrouper: Sendable {
                 startGap(gap.gap)
             case .watermark:
                 sweep(until: arrival.moment, readThrough: true)
+            case .lookedOnly:
+                // It has no moment, so none comes here.
+                break
             }
         }
         let result = closed.sorted { $0.id < $1.id }

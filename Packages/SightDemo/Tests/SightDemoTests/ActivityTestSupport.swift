@@ -85,6 +85,16 @@ enum Activity {
         }
     }
 
+    /// The stretches seen only at looks among inputs, in their order.
+    static func looks(_ inputs: [BurstGrouper.Input]) -> [LookedOnly] {
+        inputs.compactMap { input in
+            if case let .lookedOnly(stretch) = input {
+                return stretch
+            }
+            return nil
+        }
+    }
+
     /// The watermarks among inputs, in their order.
     static func watermarks(_ inputs: [BurstGrouper.Input]) -> [Watermark] {
         inputs.compactMap { input in

@@ -24,7 +24,7 @@ struct BurstGrouperPropertyTests {
     static let firstSeed = environment["SIGHT_FUZZ_SEED"].flatMap(UInt64.init) ?? 0
     static let count = environment["SIGHT_FUZZ_COUNT"].flatMap(Int.init) ?? 100
 
-    @Test func `the grouper gives what the plain reference gives, in each of five ways a stream comes in`() throws {
+    @Test func `the grouper gives what the plain reference gives, in each of six ways a stream comes in`() throws {
         var reached = Reached()
         for offset in 0 ..< Self.count {
             let seed = Self.firstSeed &+ UInt64(offset)

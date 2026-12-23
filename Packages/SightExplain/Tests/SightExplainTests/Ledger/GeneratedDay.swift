@@ -14,8 +14,9 @@ import Testing
 /// that begins in the middle of connections, ends that are not exact, counts read at looks or worked out, another
 /// account's programs, a program found to be a browser while its connection is open, several addresses and ports for
 /// one host, and a relaunch after which the clock reads earlier. Its limits are small, so that every one is reached
-/// but the one on open connections. Half the days have no gap, and half have only providers that miss no connection, so
-/// that some totals are exact. A session's life begins and ends at any moment of the day, whatever its connections do.
+/// but the one on open connections. Half the days have no gap, half have no stretch seen only at looks, and half have
+/// only providers that miss no connection, so that some totals are exact. A session's life begins and ends at any
+/// moment of the day, whatever its connections do.
 struct GeneratedDay {
     let start: Double
     let limits: DestinationLedger.Limits
@@ -54,6 +55,10 @@ extension GeneratedDay {
         /// How often of a hundred a moment has a gap, and a connection comes from a provider that can miss some.
         let gaps: Int
         let missed: Int
+        /// How often of a hundred a moment gives a stretch seen only at looks, whatever its connections say.
+        let looks: Int
+        /// When the stretches given so far began.
+        var stretches: [Double] = []
         var live: [Record] = []
         var time = 0.0
         /// The latest moment reached: after the clock went back, no gap starts before it.
@@ -81,6 +86,7 @@ extension GeneratedDay {
             }
             gaps = Bool.random(using: &random) ? 10 : 0
             missed = Bool.random(using: &random) ? 30 : 0
+            looks = Bool.random(using: &random) ? 15 : 0
             self.random = random
         }
 
@@ -117,6 +123,7 @@ extension GeneratedDay {
                 if chance(40) {
                     call.append(watermark())
                 }
+                call += looksGiven()
                 calls.append(call)
                 latest = max(latest, time + 0.25)
                 time += [0.5, 1, 3, 8, 20].randomElement(using: &random) ?? 1
@@ -128,6 +135,22 @@ extension GeneratedDay {
                 }
             }
             return calls
+        }
+
+        /// Now and then a stretch seen only at looks: one that goes on, or an earlier one again, over by now or not.
+        mutating func looksGiven() -> [BurstGrouper.Input] {
+            guard chance(looks) else { return [] }
+            let again = chance(60) ? stretches.randomElement(using: &random) : nil
+            let from = again ?? time - Double(Int.random(in: 0 ... 10, using: &random))
+            if again == nil {
+                stretches.append(from)
+            }
+            let stretch = LookedOnly(
+                from: Clock.at(from),
+                to: chance(70) ? Clock.at(max(from, time)) : nil,
+                interval: chance(80) ? .seconds(Int.random(in: 1 ... 5, using: &random)) : nil
+            )
+            return stretch.map { [.lookedOnly($0)] } ?? []
         }
 
         mutating func watermark() -> BurstGrouper.Input {

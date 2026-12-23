@@ -38,6 +38,17 @@ public struct LedgerCoverage: Sendable, Equatable {
     /// How many more gaps there were; one given twice counts twice.
     public let gapsLeftOut: Int
 
+    /// The stretches seen only at looks that lie in the time covered or in part of it, whole, in time order, at most as
+    /// many as gaps.
+    public let looks: [LookedOnly]
+
+    /// How many times a stretch was given past the most the ledger lists, in the time covered or not.
+    public let looksLeftOut: Int
+
+    /// Whether a connection told of at looks was seen in the time covered, whoever made it. It proves a stretch seen
+    /// only at looks, listed or not.
+    public let hasSightings: Bool
+
     /// How far the connection stream has been read, or why that is not known.
     public let readThrough: Observed<Date>
 
@@ -56,6 +67,9 @@ public struct LedgerCoverage: Sendable, Equatable {
         longestInterval: Duration?,
         gaps: [ObservationGap],
         gapsLeftOut: Int,
+        looks: [LookedOnly],
+        looksLeftOut: Int,
+        hasSightings: Bool,
         readThrough: Observed<Date>,
         notFollowed: Int
     ) {
@@ -67,6 +81,9 @@ public struct LedgerCoverage: Sendable, Equatable {
         self.longestInterval = longestInterval
         self.gaps = gaps
         self.gapsLeftOut = gapsLeftOut
+        self.looks = looks
+        self.looksLeftOut = looksLeftOut
+        self.hasSightings = hasSightings
         self.readThrough = readThrough
         self.notFollowed = notFollowed
     }
@@ -74,10 +91,12 @@ public struct LedgerCoverage: Sendable, Equatable {
     /// Whether connections may have been made in the time covered that the ledger does not count, whatever told of
     /// those it does: every count and every amount is then the least there may have been.
     ///
-    /// The time covered says so (`CoveredTime`), as it does for the Agents list's totals. A gap that is not listed is
-    /// taken to hide some, and so is a record the ledger could not follow.
+    /// The time covered says so (`CoveredTime`), as it does for the Agents list's totals. A gap or a stretch of looks
+    /// that is not listed is taken to hide some, and so is a record the ledger could not follow.
     public var mayHaveMissed: Bool {
-        gapsLeftOut > 0 || notFollowed > 0 || time.mayHaveMissed(gaps: gaps)
+        // The ledger asked the time of each sighting as it came, and keeps only the answer.
+        gapsLeftOut > 0 || looksLeftOut > 0 || notFollowed > 0 || hasSightings
+            || time.mayHaveMissed(gaps: gaps, looks: looks, sightings: [])
     }
 
     /// Whether a count of the connections, or of the places they went, may be said without "at least" or a line that

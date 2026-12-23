@@ -42,6 +42,25 @@ struct LedgerReading: Sendable {
     }
 }
 
+/// A stretch seen only at looks, as every account of it together says it was, and how many times it was given.
+struct LedgerLooks: LedgerListed {
+    private(set) var stretch: LookedOnly
+    private(set) var count = 1
+
+    var key: Date {
+        stretch.from
+    }
+
+    init(_ stretch: LookedOnly) {
+        self.stretch = stretch
+    }
+
+    mutating func merge(_ other: LedgerLooks) {
+        stretch = stretch.joined(with: other.stretch)
+        count += other.count
+    }
+}
+
 /// A gap of the day, and how many times it was given.
 struct LedgerGap: LedgerListed {
     /// The order gaps are listed in: by when they started, then by when they ended and why.
