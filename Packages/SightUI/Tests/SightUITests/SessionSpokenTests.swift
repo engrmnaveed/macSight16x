@@ -79,7 +79,8 @@ struct SessionSpokenTests {
         #expect(SessionSpoken.commands(bot.commands)
             == SpokenElement(label: "Commands", value: "Commands aren't being watched."))
         #expect(network(bot).value == "3 services. Most at once: at least 2.6 MB, at 6:00\(space)AM. "
-            + "10:01\(space)AM. Held: OpenClaw tried to send 4.0 KB to 198.51.100.77. Waiting for you.")
+            + "10:01\(space)AM. Held: OpenClaw tried to send 4.0 KB to an address Sight doesn't recognize "
+            + "(198.51.100.77). Waiting for you.")
         #expect(SessionSpoken.files(bot, formatter: formatter)
             == SpokenElement(label: "Files", value: "Sight isn't watching files."))
         let off = Samples.timeline(network: .notWatched("Connections aren't being watched."))

@@ -224,7 +224,8 @@ import SwiftUI
                         AgentSessionTimeline.Mark(
                             notice: .held,
                             time: time(10, 1, 50),
-                            spoken: "Held: OpenClaw tried to send 4.0 KB to 198.51.100.77. Waiting for you."
+                            spoken: "Held: OpenClaw tried to send 4.0 KB to an address Sight doesn't recognize "
+                                + "(198.51.100.77). Waiting for you."
                         ),
                     ],
                     total: "3 services"
