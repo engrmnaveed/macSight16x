@@ -59,7 +59,7 @@ struct EdgeWorld: CustomStringConvertible {
         case .closed:
             return .unavailable
         case .opening:
-            return .notRead
+            return .notAnswered
         case .open, .failing:
             return await HistorySeries.read(request, of: [History.metric], from: store)[History.metric] ?? .readFailed
         }

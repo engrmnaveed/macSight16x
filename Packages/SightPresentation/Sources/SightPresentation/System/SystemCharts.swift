@@ -5,80 +5,88 @@ import SightCore
 import SightUI
 import SightVitals
 
-/// The chart of each line of the shown page over System's range, the store's last answer for each, and which state of
-/// the history handle that answer came from (docs/engineering/views.md §11).
+/// The chart of each line of the shown page over System's range, what of the store each was worked out from, and when
+/// the store was last asked (docs/engineering/views.md §11). `SystemChartKeeper` decides when each changes.
 struct SystemCharts: Sendable {
-    /// How old the charts may grow before a wakeup works them out again: under a minute, so a note is never older
-    /// than a minute while the sampler wakes every second.
+    /// How long ago the store may have been asked before a wakeup works the charts out again: under a minute, so a note
+    /// is never older than a minute while the sampler wakes every second.
     static let age: TimeInterval = 59
 
     /// Each line's chart.
     private(set) var charts: [SystemLine: SystemChart] = [:]
 
-    /// The store's last answer for each line.
+    /// What of the store each line's chart was worked out from.
     private(set) var stored: [SystemLine: StoredHistory] = [:]
 
-    /// The history handle's generation the answer came from, or `nil` before the first.
-    private(set) var generation: Int?
+    /// The question `stored` answers, or `nil` before the first working-out.
+    private(set) var question: SystemHistoryReader.Question?
 
-    /// Whether the charts must be worked out again now: never yet, for another range, for another state of the
-    /// history handle, `age` or more since the last time, or "now" earlier than the last time, as when the Mac's
-    /// clock is set back. (A page's first round always works its charts out, so another page's are never drawn on.)
-    func areDue(range: ChartRange, now: Date, generation: Int) -> Bool {
-        charts.isEmpty || generation != self.generation || charts.values.contains { chart in
-            let age = now.timeIntervalSince(chart.workedOutAt)
-            return chart.range != range || age < 0 || age >= Self.age
+    /// What was last asked, and when: the last time the charts were due.
+    private(set) var asked: (question: SystemHistoryReader.Question, at: Date)?
+
+    /// Whether the charts are due at a time: never asked for yet, for another range or another state of the history
+    /// handle, `age` or more since the last time, or "now" earlier than the last time, as when the Mac's clock is set
+    /// back.
+    func areDue(_ question: SystemHistoryReader.Question, now: Date) -> Bool {
+        guard let asked, asked.question == question else { return true }
+        let age = now.timeIntervalSince(asked.at)
+        return age < 0 || age >= Self.age
+    }
+
+    /// Marks the charts as asked for at a time.
+    mutating func markAsked(_ question: SystemHistoryReader.Question, at time: Date) {
+        asked = (question, time)
+    }
+
+    /// Whether there are charts that can be drawn on at a time: worked out, for its range, and not after it.
+    func fit(_ readings: SystemReadings) -> Bool {
+        !charts.isEmpty && charts.values.allSatisfy { chart in
+            chart.range == readings.range && chart.workedOutAt <= readings.now
         }
     }
 
-    /// The chart of each line the tails keep (the shown page's), worked out from the sampler's tails and, unless the
-    /// tails cover the range, the store: not asked while it opens (nothing can be said to be missing yet), unavailable
-    /// when closed. Returns them and whether the store was read.
-    static func workedOut(
-        _ readings: SystemReadings,
-        tails: SystemTails,
-        history: VitalsHistoryHandle
-    ) async -> (charts: SystemCharts, readStore: Bool) {
-        let (state, generation) = history.current
+    /// What the store last gave a line for a question: what its chart was worked out from, or not answered when that
+    /// was for another question or nothing was asked for it then.
+    func lastAnswer(to question: SystemHistoryReader.Question, of line: SystemLine) -> StoredHistory {
+        guard question == self.question, let last = stored[line], last != .notRead else { return .notAnswered }
+        return last
+    }
+
+    /// The sampler's tail of each line whose source can read, as its chart takes it. Off the main actor: an hour is
+    /// 3,600 points a line.
+    @concurrent
+    static func lineTails(_ readings: SystemReadings, tails: SystemTails) async -> [SystemLine: HistoryTail] {
         var lineTails: [SystemLine: HistoryTail] = [:]
         for line in tails.lines where readings.capabilities[line.source]?.isAvailable == true {
             lineTails[line] = readings.line(line, tails: tails, from: nil).tail
         }
-        var next = SystemCharts()
-        next.generation = generation
-        next.stored = Dictionary(uniqueKeysWithValues: tails.lines.map { ($0, StoredHistory.notRead) })
-        var readStore = false
-        if let request = HistorySeries.request(
-            for: readings.range,
-            now: readings.now,
-            tails: Array(lineTails.values)
-        ) {
-            switch state {
-            case .opening:
-                break
-            case .closed:
-                for line in lineTails.keys {
-                    next.stored[line] = .unavailable
-                }
-            case let .open(store):
-                readStore = true
-                let lines = Array(lineTails.keys)
-                let answer = await HistorySeries.read(request, of: lines.map(\.metric), from: store)
-                for line in lines {
-                    next.stored[line] = answer[line.metric] ?? .readFailed
-                }
-            }
-        }
-        for line in tails.lines {
+        return lineTails
+    }
+
+    /// These charts worked out again for each of the page's lines, from its tail (none for a line whose source cannot
+    /// read) and what the store gave for a question. Off the main actor: about half a millisecond a line.
+    @concurrent
+    func workedOut(
+        _ readings: SystemReadings,
+        lines: [SystemLine],
+        tails: [SystemLine: HistoryTail],
+        stored: [SystemLine: StoredHistory],
+        for question: SystemHistoryReader.Question
+    ) async -> SystemCharts {
+        var next = self
+        next.question = question
+        next.stored = stored
+        next.charts = [:]
+        for line in lines {
             next.charts[line] = SystemChart(
                 range: readings.range,
                 now: readings.now,
                 unit: line.unit,
-                stored: next.stored[line] ?? .notRead,
-                tail: lineTails[line] ?? .empty
+                stored: stored[line] ?? .notRead,
+                tail: tails[line] ?? .empty
             )
         }
-        return (next, readStore)
+        return next
     }
 
     /// Whether every chart can be drawn now as worked out with the readings since added, as working it out again

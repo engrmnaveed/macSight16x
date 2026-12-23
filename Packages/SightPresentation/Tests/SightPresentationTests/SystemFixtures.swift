@@ -246,22 +246,23 @@ struct SystemWorld {
         return samples.filter { stopped[$0.source].map { second <= $0 } ?? true }
     }
 
-    /// Shows a page and waits for its first overview.
-    func show(_ page: SystemRoute = .overview) async {
+    /// Shows a page and waits for its first overview, or, with a store whose reads a test holds, until the feed has
+    /// done all it can without the store's answer.
+    func show(_ page: SystemRoute = .overview, awaitingHistory: Bool = true) async {
         feed.setPage(page)
-        await feed.settle()
+        await feed.settle(awaitingHistory: awaitingHistory)
         await board.settle()
     }
 
     /// One wakeup `seconds` after the start: the four sources read every second (and the battery and disk space on
     /// their own seconds) are recorded, the clock moves just past them, and the feed takes the updates.
-    func wakeup(at seconds: TimeInterval) async {
+    func wakeup(at seconds: TimeInterval, awaitingHistory: Bool = true) async {
         let updates = await provider.record(samples(at: seconds))
         clock.set(Self.start.addingTimeInterval(seconds))
         for update in updates {
             feed.take(update)
         }
-        await feed.settle()
+        await feed.settle(awaitingHistory: awaitingHistory)
     }
 
     /// Does something, then waits until the feed has published an overview other than the one it showed, and is idle

@@ -103,8 +103,11 @@ public struct HistorySeries: Sendable, Hashable {
             let shown: MissingHistory.Shown = holdsHour ? .lastHour : begins.map { .since($0) } ?? .nothing
             missing = MissingHistory(reason: reason, shown: shown)
         }
+        // While the store has not answered, nobody knows whether the record begins before the sampler's readings.
+        let isKnown = stored != .notAnswered
+        let beginsInside = begins.flatMap { $0 > window.start.addingTimeInterval(tail.startTolerance) ? $0 : nil }
         return ChartNote(
-            recordedSince: begins.flatMap { $0 > window.start.addingTimeInterval(tail.startTolerance) ? $0 : nil },
+            recordedSince: isKnown ? beginsInside : nil,
             missingHistory: missing,
             breaks: breaks,
             endsInBreak: goesOn
@@ -116,7 +119,7 @@ public struct HistorySeries: Sendable, Hashable {
         switch stored {
         case .unavailable: .notOpen
         case .readFailed: .notRead
-        case .notRead, .recorded: nil
+        case .notRead, .notAnswered, .recorded: nil
         }
     }
 }

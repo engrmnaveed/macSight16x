@@ -110,8 +110,9 @@ struct SystemReadings {
 
     /// Whether Sight has read for less than an hour and holds nothing older (F7, empty): some line has a record, and
     /// every record begins within the last hour, as each chart's note says. A note that says the chart shows the last
-    /// hour, or that says nothing (its record reaches the window's start), holds an hour or more; one that says the
-    /// record begins at a time, or that history is missing and Sight has read since a time, begins then.
+    /// hour, or that says nothing (its record reaches the window's start, or the store has not answered yet), holds an
+    /// hour or more; one that says the record begins at a time, or that history is missing and Sight has read since a
+    /// time, begins then.
     func isCollecting(_ lines: [SystemLine: SystemMetricLine]) -> Bool {
         let hourAgo = now.addingTimeInterval(-SystemTails.hour)
         let window = range.window(endingAt: now)
