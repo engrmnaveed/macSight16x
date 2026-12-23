@@ -541,11 +541,14 @@ So beside a very large policy, a pause can take the app a noticeable part of a s
 - **What it answers** (`Decision`): the verdict and its reason; whether it rests only on what is confirmed (§2); the rule, the grant or the scope that gave it, and that scope's setting for something new; the session around the flow's own that made it stricter, with that session's own reason; and, in Watch, what Guard would have done.
 - **How it is tested.** `TableReference`, in the package's tests, reads the same table from its records alone and applies §2 to §4 plainly, with no index and no early end. The two agree on every part of the decision over random tables, flows and moments, and §10 lists the properties that hold besides.
 
-**What bounds its work.** Nothing it reads grows with time. A flow has at most 18 names (§3.1), each of at most 253 bytes, and at most 8 sessions around its own: 4 that its key names and 4 that the table's record of the session does. The table's own caps (§8.5) bound the rest: most lookups are binary searches in the table's order. What a flow goes through one by one makes it long: the rules that name its actor and those for everyone on addresses or categories, the grants for its session and its actor, a list's entries on anywhere, and every scope of an agent whose session's bounds are not fully known (§2). All of it but the rules for everyone is gone through again for each session around the flow's own, and in Watch the rules and the grants twice, since a decision there carries what Guard would have done. **Near the caps that passes the 1 ms `handleNewFlow` may take**, as measured below.
+**What bounds its work.** Nothing it reads grows with time. A flow has at most 18 names (§3.1), each of at most 253 bytes, and at most 8 sessions around its own: 4 that its key names and 4 that the table's record of the session does. The table's own caps (§8.5) bound the rest: most lookups are binary searches in the table's order. What a flow goes through one by one makes it long: the rules that name its actor and those for everyone on addresses or categories, the grants for its session and its actor, a list's entries on anywhere, and every scope of an agent whose session's bounds are not fully known (§2).
+
+- **The rules and the grants are gone through once for each agent,** however many of its sessions are around the flow (`rules(for:)`). A session adds only the rules and grants that name it, and those for its agent in its project where no session before it is in the same one. What a rule or a grant says of a flow is the same for every session of its agent, so nothing is lost: each session's answer is then put together from what was read, with floors of its own. Watch, whose decision carries what Guard would have done, reads them once too.
+- **The scopes are gone through again for each session,** so that a reason never depends on which session was asked first. The cap on what one agent may have (§8.5) is what bounds them. Before there was one, an agent could have 3,840 scopes, and a flow in nine of its sessions took 12.6 ms in the median.
 
 **Every test run counts what a decision reads, and times nothing.** A change that goes through a list twice, or leaves the index unused, alters no answer, and a time says as much about what else a Mac is doing as about the code. So the evaluator reads its table only through `TableReader`, which in a debug build tells a probe of each record it hands over, whichever part of the evaluator asks for it. The probe is given with the table, as one more input. It gives nothing back, so the evaluator stays a pure function, and a release build, which the filter is, has none and does not ask. `EvaluatorReadTests` states what 1,000 drawn flows read of each section of the stated large policy of §8.5, in Guard and in Watch, and fails when any count is more than 2 in 100 away from it, in either direction: in Guard a flow reads about 93 entries on addresses, 44 on groups and 22 on names, 57 grants, 21 scopes and 30 classes. A change that reads less states its own figures. Two things are not counted: work on what was read already, such as putting a flow's names in order or a lookup in the index's own lists, and the steps of a search for a string, which counts as one read. Times are measured in a run that is asked for, below.
 
-**Why a flow keeps one name of its own, one from the handshake and 16 from DNS answers** (§3.1). Each name is looked for in the policy, in the knowledge base and in the history, so a decision takes longer with every name. The first version kept 16 from each source, which is room nothing fills, and with names of 241 bytes that took the longest decision past 1 ms. Measured with all that makes a decision long at once (below), in milliseconds of processor time, over four runs in Guard and four in Watch of a release build, 23 December 2026, on a Mac with much other work running (a load average of 200 to 240). A Mac with nothing else to do was not measured:
+**Why a flow keeps one name of its own, one from the handshake and 16 from DNS answers** (§3.1). Each name is looked for in the policy, in the knowledge base and in the history, so a decision takes longer with every name. The first version kept 16 from each source, which is room nothing fills, and with names of 241 bytes that took the longest decision then known past 1 ms at the 99th percentile. A longer one was found since (below), so these figures compare the numbers of names and are not the most a decision takes. In milliseconds of processor time, over four runs in Guard and four in Watch of a release build, 23 December 2026, on a Mac with much other work running (a load average of 200 to 240). A Mac with nothing else to do was not measured:
 
 | Names from the flow, DNS answers and the handshake | Median of single decisions | 99th percentile of single decisions |
 |---|---|---|
@@ -559,7 +562,7 @@ So beside a very large policy, a pause can take the app a noticeable part of a s
 - **`FlowDestination.secondNamesLeftOut` says that it happened,** for whoever shows the flow. No screen shows it yet. The names are counted once, when the flow's key is made, so a decision takes no longer for it.
 - **What 16 DNS answers leave out is not stopped either,** as before: many hosts may share an address, and a Never on the seventeenth is not met (`namesLeftOut`). **Verify** how many names an address usually has once the name sources (M2-08) record them.
 
-**Why a listed name has at most 16 labels** (§3.1). Every domain above each of a flow's names is looked for in the policy, in the knowledge base and in the history, so a decision takes longer with every label a name has, and whoever runs a domain chooses how many that is. Measured before there was a limit, with all that makes a decision long at once: a session inside eight others, each of another agent and each agent at the most one may have (§8.5), 4,096 rules, 4,096 grants, and a flow with 48 names whose domains are all in the policy or in the knowledge base, and all in each agent's history. Milliseconds of processor time, one run of a release build on a Mac with much other work running, in the slower of Guard and Watch:
+**Why a listed name has at most 16 labels** (§3.1). Every domain above each of a flow's names is looked for in the policy, in the knowledge base and in the history, so a decision takes longer with every label a name has, and whoever runs a domain chooses how many that is. Measured before there was a limit, while a flow could have 48 names, with the longest decision known then, which is shorter than the longest below, and every label one letter. Milliseconds of processor time, one run of a release build on a Mac with much other work running, in the slower of Guard and Watch:
 
 | Labels of each name | Median | 99th percentile of single decisions |
 |---|---|---|
@@ -574,36 +577,49 @@ So beside a very large policy, a pause can take the app a noticeable part of a s
 
 **The index** (`TableIndex`) is worked out from a table once, with the evaluator: where each list's and each rule's entries start, which lengths of address blocks the table holds, which rules name each subject, and which rules for everyone are on one host or domain, by its name, so that a flow meets only those on a name it is known by. It takes 0.3 ms in the median and 46 KB for the stated large policy of §8.5, and in the median less than 1 ms for the other tables measured; the slowest single one of several runs took 8 ms on a busy Mac.
 
-**Measured,** in a run that is asked for (`EvaluatorCostTests`, `SIGHT_MEASURE=policy`, release build with `-enable-testing`, 23 December 2026, on one Mac with much other work running), signals and decision together, in microseconds of processor time:
+**Measured,** in a run that is asked for (`EvaluatorCostTests`, `SIGHT_MEASURE=policy`, release build with `-enable-testing`, 23 December 2026, on one Mac with much other work running: a load average of 288 as its build began and 105 as it ended), signals and decision together, in microseconds of processor time:
 
 | Flows and table | Median | 99th percentile | 99th percentile of single decisions |
 |---|---|---|---|
-| 100,000 flows on the stated large policy | 6.5 | 18.7 | 21.0 |
-| Those of them inside four other sessions (3,833) | 16.2 | 21.5 | 26.8 |
-| A flow with 48 names of 127 parts, the most and longest it can have, on that policy | 57.2 | 57.4 | 69.1 |
-| 4,096 rules for everyone, each on an address, and a flow whose address is known | 35.3 | 35.8 | 44.5 |
-| 131,000 addresses, and anywhere on 30,000 ports, in one scope | 4.1 | 4.1 | 4.3 |
-| 131,072 services in 437 scopes of one agent whose session's bounds are not known | 68.8 | 74.4 | 131.4 |
+| 100,000 flows on the stated large policy | 8.0 | 22.7 | 27.1 |
+| Those of them inside up to four other sessions (3,906) | 20.2 | 26.1 | 36.5 |
+| 4,096 rules for everyone, each on an address, and a flow whose address is known | 44.7 | 44.9 | 65.4 |
+| 131,000 addresses, and anywhere on 30,000 ports, in one scope | 4.8 | 4.9 | 6.1 |
+| 131,072 services in 437 scopes of one agent whose session's bounds are not known: more than an agent may have (§8.5) | 72.7 | 76.9 | 201.8 |
 
-Each flow is decided in five passes. The first two columns take the least time of each flow, which is nearest to what deciding it costs; the last takes every single decision, to which a busy Mac adds. The table is one run. Over the runs of that day the 99th percentile on the stated large policy was 18.5 to 21.6 µs by the least times and, in the runs where it was noted, 20.0 to 23.3 µs by every single decision. **Verify** both on a quiet Mac, and the table below with them. The run prints these figures and compares them with nothing. The flows are drawn at random: four in five from an agent's session, one in five of those inside up to four others, with up to three names of which some are listed, some known and some neither. A million decisions leave no memory behind.
+Each flow is decided in five passes. The first two columns take the least time of each flow, which is nearest to what deciding it costs; the last takes every single decision, to which a busy Mac adds. The table is one run, and the run compares these figures with nothing. The flows are drawn at random: four in five from an agent's session, one in five of those inside up to four others, with at most one name from each source, some of them listed, some known and some neither. A million decisions leave no memory behind.
 
-**Near the caps** a decision takes more than the filter has. The same test measures policies near the caps, each of which admission takes, for a session whose bounds are not fully known, alone and with eight other sessions of the same agent around it. In milliseconds of processor time, by the least times, and in the last column the 99th percentile of the single decisions in nine sessions, in the slower mode:
+**At the caps the longest decision found takes 0.72 to 0.78 ms in the median and 0.93 to 1.05 ms at the 99th percentile of single decisions, on a Mac with much other work running.** `handleNewFlow` may take 1 ms, so on such a Mac the longest decision is under it in the median and not always. A Mac with nothing else to do has not been measured (**Verify**). Those are six runs, at load averages between 80 and 288: four of the review of this code, which found this decision, and two since. The slowest single decision of them all took 1.47 ms.
 
-| Policy and flow | One session: Guard | Watch | In eight others: Guard | Watch | Single decisions |
-|---|---|---|---|---|---|
-| 3,840 scopes of one agent, each on 33 names; a flow with 48 names | 1.5 | 1.3 | 12.6 | 12.6 | 14.9 |
-| 4,096 Hold rules and 4,096 grants of one agent, and its 3,840 scopes; address not known | 0.7 | 0.9 | 6.1 | 8.0 | 9.0 |
-| The 3,840 scopes alone, three entries each | 0.5 | 0.5 | 4.4 | 4.4 | 6.0 |
-| The 4,096 Hold rules for the agent alone | 0.2 | 0.4 | 1.9 | 3.7 | 4.3 |
-| 4,096 Hold rules for everyone instead | 0.2 | 0.3 | 0.9 | 1.7 | 1.9 |
-| One scope that reaches anywhere on 100,000 ranges of ports, none of them the flow's | 0.1 | 0.1 | 0.9 | 0.9 | 1.1 |
+It has all that makes a decision long at once:
 
-**The table does not hold the worst there is.** Two cases found since take longer, and nothing shows that there is none longer still:
+- a session whose project is not known, inside eight others of which the same is true, each of another agent;
+- each agent with 128 scopes and 4,096 entries, the most one may have, and the policy with 4,096 Hold rules and 4,096 live grants, shared out among them;
+- a flow with 18 names of 241 bytes and 16 labels, whose every domain is in the policy, and in the knowledge base as a service of its own or, for the flow's own name, looked for in each agent's history;
+- entries that bear on the flow and none that lets it through or stops it, since that would end the walk early;
+- a knowledge base filled to its share of the table's strings (§8.5), and grants on 1,550 hosts, all with names that differ from the flow's only at the end of the first label, so that every search compares long names that are nearly alike;
+- a live grant on the flow's address for each of the nine sessions, all of which have ended since the table was made and stand last of the 1,024 that are read, and 64 more grants that wait to reach the table.
 
-- **4,096 live grants of one agent on hosts,** and a flow with 48 names of 127 parts: measured at 5 ms for one session in Guard. Every session of the agent goes through the grants again, and Watch does so twice. So nine sessions of one agent would take about 45 ms, and 90 in Watch: those two figures are multiplied, not measured.
-- **The 3,840 scopes of the first row with 4,096 rules and 4,096 grants of the same agent,** which admission takes together: about 6% more than the scopes alone, 15.4 ms against 14.5 in one run.
+The other cases in the table are as long but for the last two points: their knowledge base and their grants have the flow's own domains and no others, no session has a grant or has ended, and no grant waits. The names are as above unless another length is stated. The app would save each of these policies. In milliseconds of processor time over every single decision, in the slower of Guard and Watch, from the run above:
 
-The filter may take 1 ms (`handleNewFlow`). A person is unlikely to write such a policy, but the caps allow it. The filter does not ask the evaluator yet, and before it does (M3-15) the worst case has to come under 1 ms for everything the caps allow. That is the next piece of M3-02: one walk over the rules and grants for all of an agent's sessions, and a cap on what one agent may have. A cap has to be there from the first release, since later it can only be raised (§8.5).
+| What the scopes' entries and the rules are on | Median | 99th percentile |
+|---|---|---|
+| **The longest:** the names that DNS answers and the handshake gave, on every port, so that each is met and is only a floor | 0.76 | 1.01 |
+| The same without the last two points | 0.54 | 0.74 |
+| Services the flow belongs to, on other ports | 0.55 | 0.69 |
+| Its names and the domains above them, on other ports | 0.53 | 0.65 |
+| The same with names of 127 labels in 253 bytes | 0.49 | 0.65 |
+| The same with names of 4 labels in 37 bytes | 0.44 | 0.55 |
+| Names, services, addresses and ports in turn | 0.51 | 0.67 |
+| Addresses beside the flow's | 0.46 | 0.64 |
+| Anywhere, on ranges of other ports | 0.39 | 0.52 |
+| Its names, in 3 scopes for each agent instead of 128 | 0.35 | 0.45 |
+| Its names, with nine sessions of one agent instead of nine agents | 0.50 | 0.63 |
+| An app, whose lists only the policy's shares bound: 120,000 entries on the flow's names in one list | 0.34 | 0.44 |
+| No scopes, and 4,096 rules on addresses for a flow whose address is not known | 0.06 | 0.09 |
+
+- **It is the longest found, not proven to be the longest there is.** The cases were found by making each part of the walk as long as its cap allows, alone and then together, and the review found a longer one by filling what the others had left empty. A case found later that takes longer belongs in `EvaluatorCostTests`.
+- **This run is the only place where a time is compared with 1 ms.** It fails when the 99th percentile of any of its cases is over it, as the longest one's was in both runs here (1.01 and 1.04 ms), so only a Mac with nothing else to do can say whether the longest decision keeps to it. No ordinary test run compares a time with anything; what they hold a decision to is the count above.
 
 ### 8.7 What the next pull requests must take from the table
 
