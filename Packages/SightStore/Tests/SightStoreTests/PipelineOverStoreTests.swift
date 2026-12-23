@@ -202,13 +202,8 @@ struct PipelineOverStoreTests {
         let old = PipelineFlow(1, Self.app)
         await bench.appear(old)
         await bench.pass(20)
-        try await flows.pool.write { connection in
-            try connection.execute(sql: "PRAGMA defer_foreign_keys = ON")
-            // The one row of `flow_progress` and the place that stands for "not kept" are the tables' own.
-            for table in FlowRows.tables.reversed() where table != "flow_progress" {
-                try connection.execute(sql: "DELETE FROM \(table) \(table == "destination" ? "WHERE id <> 1" : "")")
-            }
-        }
+        try await store.eraseActivity(at: bench.moment.store)
+        #expect(try await flows.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM flow_run") } == 0)
         bench.core.erase(at: bench.moment)
         let new = PipelineFlow(2, Self.tool, at: 20)
         await bench.subscribe([old, new])

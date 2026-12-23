@@ -51,6 +51,11 @@ struct FlowJobSchedule {
         retention = nil
     }
 
+    /// Notes that everything was erased: the next run begins as after a start.
+    mutating func erased() {
+        self = FlowJobSchedule(isRunning: isRunning)
+    }
+
     /// Whether an interval has passed. Store time may be set back, and then nothing says how much did: the work, which
     /// is safe to do again, is due.
     private static func hasPassed(_ interval: TimeInterval, since start: Date?, at time: Date) -> Bool {

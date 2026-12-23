@@ -110,4 +110,48 @@ struct FlowPipelineOverStoreTests {
         #expect(counts.farEndsUnsettled == FlowCounts.FarEndsUnsettled())
         #expect(counts.changesRefused == 0)
     }
+
+    /// The person erases the history while connections are open and others wait to be written.
+    @Test func `an erase leaves nothing from before it, and what comes after it is stored`() async throws {
+        let flows = try await FlowsDatabase.make(withGraph: false)
+        let store = FlowStore(database: flows.database, clock: HandClock())
+        let stage = PipelineStage(over: store)
+        stage.set(.app(20))
+        try await stage.start()
+        let old = PipelineFlow(1, .app(20), at: stage.now, host: "www.example.org")
+        stage.send(.appeared(old.record()))
+        try await stage.pass(40, until: "It is stored") {
+            try await store.changes(after: 0, limit: 10).records.count == 1
+        }
+        let waiting = PipelineFlow(2, .app(20), at: stage.now, host: "www.example.org")
+        stage.send(.appeared(waiting.record()))
+        try await stage.pass(5, until: "It waits to be written") {
+            await stage.pipeline.core.open.flows.count == 2
+        }
+
+        let erased = stage.now
+        try await stage.pipeline.erase {
+            let outcome = try await store.eraseActivity(at: Made.time(erased))
+            #expect(outcome == .done)
+        }
+        #expect(try await store.changes(after: 0, limit: 10).records.isEmpty)
+
+        try await stage.reach("The provider is read again") {
+            await stage.pipeline.core.lanes[.contentFilter]?.phase == .live
+        }
+        try await stage.pass(2, until: "A second passes") { stage.now > erased + 1 }
+        // The provider goes on telling of the two that were there before.
+        stage.send(.ended(old.record(end: stage.now)))
+        stage.send(.appeared(waiting.record()))
+        let new = PipelineFlow(3, .app(20), at: stage.now, host: "www.example.org")
+        stage.send(.appeared(new.record()))
+        try await stage.pass(40, until: "The new one is stored") {
+            try await !store.changes(after: 0, limit: 10).records.isEmpty
+        }
+        #expect(await stage.pipeline.stop() == .notOwed)
+        let records = try await store.changes(after: 0, limit: 10).records
+        #expect(records.map(\.facts.connection) == [new.id])
+        #expect(await stage.pipeline.counts.changesRefused == 0)
+        #expect(await stage.pipeline.counts.writesFailed == 0)
+    }
 }

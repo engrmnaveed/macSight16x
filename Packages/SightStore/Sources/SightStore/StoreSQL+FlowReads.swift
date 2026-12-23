@@ -86,6 +86,8 @@ extension StoreSQL {
     SELECT * FROM flow_coverage WHERE run = :run AND minute < :to AND minute + 60 > :from ORDER BY minute
     """
 
+    static let lastErased = "SELECT erased_at FROM flow_progress WHERE id = 1"
+
     // MARK: - Reading sessions
 
     static let sessionByID = """
