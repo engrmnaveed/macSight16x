@@ -75,8 +75,10 @@
 // (`IORegistryEntrySetCFProperty`) or connects to its driver (`IOServiceOpen`). The rule lists what each file may call,
 // so an IOKit function nobody thought of is refused too. It is proved on three fixtures, read as the first file, as the
 // second and as any other (Scripts/fixtures/vitals-registry-*-violations.swift), line for line, and fails if the folder
-// or a file it names does not exist. Which class and which keys the two files ask for is for the package's tests: the
-// text of a string is not read here. What spelling cannot catch is as above.
+// or a file it names does not exist. Which class and which keys are asked for, and that no source calls
+// `DeviceRegistry` itself, is for the package's tests (`DeviceRegistryTests`): the text of a string is not read here.
+// The rule covers the sources of the SightVitals target and nothing else: not another target or package, nor what a
+// system tool would read for a source that ran one. What spelling cannot catch is as above.
 //
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.

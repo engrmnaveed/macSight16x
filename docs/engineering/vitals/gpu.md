@@ -16,7 +16,7 @@ Measured on 23 December 2026 on one Mac with Apple silicon, macOS 27.2.1, releas
 Neither has an instance: a Mac with Apple silicon has one GPU.
 
 - **Zero is a reading** for both: an idle GPU is 0% busy. S2 once saw 0% three times in a row.
-- **A percentage outside 0 to 100 is unknown**, not cut to fit, and so is memory below zero or above the memory the Mac has, which the GPU shares. An undocumented key that gives an impossible figure now means something else.
+- **A percentage outside 0 to 100 is unknown**, not cut to fit, and so is memory below zero or above the memory the Mac has, which the GPU shares. An undocumented key that gives an impossible figure now means something else. A change of unit that still lands in range passes unseen: memory in kilobytes would read as a small figure that anyone could believe. The load of §4 is what would show it.
 - **Rule:** standard, every second while watched and every five seconds otherwise, so that the history (VIT-8) has no hole when nobody looks.
 
 ## 2. What is read, and what makes sure of it
@@ -31,10 +31,13 @@ One entry of the I/O registry: the GPU driver's. The call that reads it is publi
 
 **Nothing else is asked for, and tests hold the source to it:**
 
-- `GPUSourceTests` runs the source through its whole life (found, lost, found again) on a registry that notes every class and every key, at both levels. It meets each key present, zero, of the wrong type and missing, in every combination, so a key asked for only when another is missing is seen too. Any other class or key fails it, and so does listing an entry's keys.
-- That registry stands in for `DeviceRegistry.swift`, the file that makes the calls, so the test cannot see what that file might ask for by itself. The file holds no class and no key: `DeviceRegistryTests` reads its code and fails if it holds any text, any system constant but the port and the allocator, or any registry call that reads more than one key.
-- The same tests fail if another file of the package calls the registry, apart from the reader of drives, which uses documented keys only ([disk.md](disk.md)).
+- `GPUSourceTests` runs the source through its whole life (found, lost, found again) on a registry that notes every class and every key, at both levels. It meets each key present, zero, far above any real figure, of the wrong type and missing, in every combination, so a key asked for only when another is missing is seen too. Any other class or key fails it, and so does listing an entry's keys.
+- That registry stands in for `DeviceRegistry.swift`, the file that makes the calls, so the test cannot see what that file might ask for by itself. The file holds no class and no key: `DeviceRegistryTests` reads its code and fails if it holds any text, any system constant but the port and the allocator, or any use of IOKit but one search for the class it was given and one read of the key it was given.
+- A source could still ask `DeviceRegistry` itself, past the stand-in. So the same tests fail if any code of the package names it, but for the two lines that hand it to the battery's reader and to this source as it is.
+- They fail too if another file of the package calls the registry, apart from the reader of drives. Nothing stands in for the registry there, so its code is held to the one class and the eight documented keys it reads ([disk.md](disk.md)).
 - `Scripts/check-imports.swift` lists the IOKit functions each of those two files may use and refuses all others there, among them a copy of a whole entry and a write. Every other file of the package may use only the documented power sources interface.
+
+These tests and that script read the sources of the `SightVitals` target and nothing else. They would not see another package that called the registry, or a source that ran a system tool to read it. Neither exists today.
 
 The registry hands over the dictionary under `PerformanceStatistics` whole. It holds the GPU's own counters. Only the two keys are taken from it, and the rest is dropped at the end of the read.
 
@@ -55,13 +58,14 @@ Continuous integration runs on a virtual Mac, whose GPU may publish no statistic
 
 Spike S2 left this open: it never put a load on the GPU. The measurement test (§5) does, for about three seconds, with 512 MiB of memory and arithmetic over it, and compares medians of nine reads:
 
-| Run | Usage before | during | after | Change in memory during the load, over the memory it took | after |
+| Run | Usage before | during | after | Rise in memory when the load began, over what the load took | Fall when it ended |
 |---|---|---|---|---|---|
-| Light load | 20% | 36% | 22% | +0.93 | −0.13 |
-| Heavier load | 42% | 87% | 32% | +1.17 | −0.14 |
+| Light load | 20% | 36% | 22% | 0.93 | 1.06 |
+| Heavier load | 42% | 87% | 32% | 1.17 | 1.31 |
+| Heavier load, a later run | 33% | 89% | 33% | 0.89 | 1.10 |
 
 - **Usage follows the GPU's work.**
-- **The memory figure is in bytes and counts memory in use**: it rises by about what the test takes, and falls when the test lets go. The rest of the change is other apps, whose use of the GPU is in both figures.
+- **The memory figure is in bytes and counts memory in use**: it rises by about what the test takes, and falls by about as much when the test lets go. The rest of the change is other apps, whose use of the GPU is in both figures. So the test's limits are wide, half to one and a half times: it shows that the unit and the meaning are right, not how exact the figure is.
 - **Over what time the driver averages the usage is not known.** Two reads close together can differ a great deal.
 
 ## 5. Cost
