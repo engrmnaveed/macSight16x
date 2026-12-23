@@ -251,8 +251,10 @@ struct HoldTextTests {
             "Sight couldn't make that change, so it's still held. You can allow it once or keep it stopped.",
             "Sight couldn't make that change, so it's still held. You can keep it stopped.",
             "What this adds has changed, so nothing was added. Read it again.",
-            "This keeps changing. You can keep it stopped now, or allow it after a second with no change.",
-            "This keeps changing. You can go back and keep it stopped, or add it after a second with no change.",
+            "This keeps changing. You can keep it stopped, or allow it once it's still.",
+            "This keeps changing. You can add it once it's still, or go back.",
+            "This moved or was hidden. You can keep it stopped, or allow it in a second.",
+            "This moved or was hidden. You can add it in a second, or go back.",
         ])
         #expect(HoldText.detailsLabel(open: true).text == "Hide details")
     }

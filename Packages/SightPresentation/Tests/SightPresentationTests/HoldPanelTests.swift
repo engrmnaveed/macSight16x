@@ -75,14 +75,15 @@ struct HoldPanelTests {
         #expect(try unsigned.press(.keepStopped) != nil)
     }
 
-    /// What moves everything under the pointer: every control waits again.
+    /// What moves everything under the pointer. The step is the person's own doing. The other two can be a program's,
+    /// and only an answer that allows waits for them (`HoldPanelGuardTests`).
     enum Disturbance: CaseIterable, Sendable {
         case panelMoved, sightLostAndBack, stepOpenedAndClosed
 
         func happen(to bench: inout PanelBench) throws {
             switch self {
             case .panelMoved:
-                bench.panel.moved(at: bench.now.steady)
+                _ = bench.panel.moved(at: bench.now.steady)
             case .sightLostAndBack:
                 #expect(bench.setSight(.outOfSight) == .redraw)
                 #expect(bench.setSight(.inSight) == .redraw)
@@ -93,13 +94,10 @@ struct HoldPanelTests {
         }
     }
 
-    @Test(arguments: Disturbance.allCases, drawn)
-    func `every click waits again once what is under the pointer moved`(
-        _ disturbance: Disturbance,
-        _ choice: HoldChoice
-    ) throws {
+    @Test(arguments: drawn)
+    func `every click waits again once the step for the scope opened or closed`(_ choice: HoldChoice) throws {
         var bench = try Self.ready()
-        try disturbance.happen(to: &bench)
+        try Disturbance.stepOpenedAndClosed.happen(to: &bench)
         let hold = try bench.prompt.hold
         #expect(try bench.press(choice) == nil)
         #expect(bench.panel.pressPause(on: hold, at: bench.now.steady) == nil)
@@ -278,7 +276,7 @@ struct HoldPanelTests {
         bench.wait(seconds: 30)
         #expect(bench.endDue() == .close)
         #expect(bench.panel.press(.allowOnce, on: hold, at: bench.now.steady) == nil)
-        bench.panel.moved(at: bench.now.steady)
+        #expect(bench.panel.moved(at: bench.now.steady) == nil)
         #expect(bench.panel.content == nil)
     }
 

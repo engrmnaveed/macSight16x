@@ -27,10 +27,14 @@ enum HoldNoticeKey: WordsKey {
     case changeRefusedNothingWaits
     /// "What this adds has changed, so nothing was added. Read it again."
     case stepChanged
-    /// "This keeps changing. You can keep it stopped now, or allow it after a second with no change."
+    /// "This keeps changing. You can keep it stopped, or allow it once it's still."
     case keepsChanging
-    /// "This keeps changing. You can go back and keep it stopped, or add it after a second with no change."
+    /// "This keeps changing. You can add it once it's still, or go back."
     case keepsChangingInStep
+    /// "This moved or was hidden. You can keep it stopped, or allow it in a second."
+    case moved
+    /// "This moved or was hidden. You can add it in a second, or go back."
+    case movedInStep
 
     func resource(_: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
@@ -38,7 +42,8 @@ enum HoldNoticeKey: WordsKey {
         case .alreadyWentThrough, .alreadyWentThroughNotAdded, .alreadyWentThroughNotForSession: wentThrough
         case .scopeNotUndone, .sessionNotUndone: notUndone
         case .changeRefused, .changeRefusedNothingWaits: refused
-        case .stepChanged, .keepsChanging, .keepsChangingInStep: changing
+        case .stepChanged: Self.stepChangedWords
+        case .keepsChanging, .keepsChangingInStep, .moved, .movedInStep: heldBack
         }
     }
 
@@ -102,22 +107,36 @@ enum HoldNoticeKey: WordsKey {
         }
     }
 
-    private var changing: LocalizedStringResource {
+    private static let stepChangedWords = LocalizedStringResource(
+        "What this adds has changed, so nothing was added. Read it again.",
+        comment: "On the hold prompt, beside the button 'Add to scope': the sentence above it is a new one."
+    )
+
+    /// Why an answer that allows does not count now: one line of the prompt's width, above the answers.
+    private var heldBack: LocalizedStringResource {
         switch self {
-        case .keepsChanging:
-            LocalizedStringResource(
-                "This keeps changing. You can keep it stopped now, or allow it after a second with no change.",
-                comment: "On the hold prompt, when connections come and close so often that no answer can allow them."
-            )
         case .keepsChangingInStep:
             LocalizedStringResource(
-                "This keeps changing. You can go back and keep it stopped, or add it after a second with no change.",
-                comment: "The same, beside the buttons 'Add to scope' and 'Back'."
+                "This keeps changing. You can add it once it's still, or go back.",
+                comment: "On the hold prompt, above 'Add to scope' and 'Back'. One line, at most 408 points."
+            )
+        case .moved:
+            LocalizedStringResource(
+                "This moved or was hidden. You can keep it stopped, or allow it in a second.",
+                comment: "On the hold prompt, after it moved or could not be seen. One line, at most 408 points."
+            )
+        case .movedInStep:
+            LocalizedStringResource(
+                "This moved or was hidden. You can add it in a second, or go back.",
+                comment: "The same, above the buttons 'Add to scope' and 'Back'. One line, at most 408 points."
             )
         default:
             LocalizedStringResource(
-                "What this adds has changed, so nothing was added. Read it again.",
-                comment: "On the hold prompt, beside the button 'Add to scope': the sentence above it is a new one."
+                "This keeps changing. You can keep it stopped, or allow it once it's still.",
+                comment: """
+                On the hold prompt, when connections come and close so often that no answer can allow them. One line, \
+                at most 408 points.
+                """
             )
         }
     }

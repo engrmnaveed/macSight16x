@@ -10,15 +10,17 @@ import SightPolicy
 /// window. It has no clock: every call takes the steady reading it is made at (`HoldMoment.steady`), in microseconds.
 ///
 /// Its rules are there so that nobody's click answers something they had not read:
-/// - A click counts once what is under the pointer has stood still for a second (`settlesAfter`): since the hold was
-///   first drawn, since the panel moved, since the prompt came back in sight, and since the step for the scope opened
-///   or closed. Before that, the controls look the same and do nothing.
-/// - An answer that allows waits its second again with every change of the prompt, whatever it is, and none is taken
-///   while the prompt cannot be seen. **Keep stopped and the pause do not wait again**: the program that is held can
-///   cause those changes by opening and closing connections, and could else keep the person from ever stopping it. A
+/// - A click counts once what Sight put under the pointer has stood there for a second (`settlesAfter`): since the hold
+///   was first drawn where it can be seen, and since the step for the scope opened or closed. Before that, the controls
+///   look the same and do nothing.
+/// - An answer that allows waits its second again with every change of the prompt, whatever it is, once the panel has
+///   moved, and once it is back in sight. None is taken while the prompt cannot be seen. **Keep stopped and the pause
+///   do not wait again**: the program that is held can cause the changes by opening and closing connections, any
+///   program may be able to move or cover the panel, and either could else keep the person from ever stopping it. A
 ///   click that lands on either by mistake only stops something.
-/// - So the same program can keep the answers that allow from counting. Once that has gone on for three seconds a line
-///   says so (`lines`), and that it can be kept stopped at once.
+/// - So a program can keep the answers that allow from counting. A line above them says so and why, and that it can be
+///   kept stopped (`heldBack`): at once where the panel moved or was out of sight, and after three seconds where the
+///   prompt keeps changing.
 /// - An answer is for the hold and the flows that were drawn, and an Add to scope for what its step named. A click on
 ///   a hold that has gone answers nothing.
 /// - One answer is out at a time, whichever hold it was for. At the deadline the answers stop taking clicks, and
@@ -84,10 +86,28 @@ public struct HoldPanel: Sendable, Equatable {
         drawn?.isAddingToScope ?? false
     }
 
-    /// The lines on a hold, which still waits, in the order they are read: what came of an earlier answer, that the
-    /// step for the scope says something new, and that the prompt keeps changing. Most often there is none.
+    /// The lines on a hold, which still waits, in the order they are read: what came of an earlier answer, and that the
+    /// step for the scope says something new. Most often there is none.
     public var lines: [HoldNotice] {
-        [refusal, drawn?.setback == .stepChanged ? .stepChanged : nil, busy].compactMap(\.self)
+        [refusal, drawn?.setback == .stepChanged ? .stepChanged : nil].compactMap(\.self)
+    }
+
+    /// The one line above the answers: why those that allow do not count, where the prompt keeps changing, or the panel
+    /// moved or was out of sight. Its own coming and going makes no answer wait.
+    ///
+    /// It stands two seconds from the last of what it speaks of, the one in which the answers wait and one more to
+    /// click in, so that it does not blink where that goes on. There is none for a hold's own first second, which every
+    /// hold has.
+    public var heldBack: HoldNotice? {
+        guard let drawn, drawn.answered == nil, drawn.offersToAllow else { return nil }
+        // Changes last, and a move is over at once: where there are both, the line is about the changes.
+        return switch (drawn.isBusy, drawn.isDisturbed, drawn.isAddingToScope) {
+        case (true, _, false): .keepsChanging
+        case (true, _, true): .keepsChangingInStep
+        case (false, true, false): .moved
+        case (false, true, true): .movedInStep
+        case (false, false, _): nil
+        }
     }
 
     /// The line on a hold about the last answer that lasts: that it could not be carried out, or, whichever hold it was
@@ -98,19 +118,12 @@ public struct HoldPanel: Sendable, Equatable {
         return drawn.prompt.choices.contains(.allowOnce) ? .changeRefused : .changeRefusedNothingWaits
     }
 
-    /// Why the answers that allow do not count, where the prompt keeps changing. Its own coming and going makes no
-    /// answer wait.
-    private var busy: HoldNotice? {
-        guard let drawn, drawn.isBusy, drawn.answered == nil, drawn.offersToAllow else { return nil }
-        return drawn.isAddingToScope ? .keepsChangingInStep : .keepsChanging
-    }
-
     /// The steady reading at which `advance` has something to do with nothing else happening, or `nil`. The countdown
     /// is not among them: it is drawn from the prompt's own deadline.
     public var nextMoment: Int64? {
         switch state {
         case .closed: nil
-        case let .hold(drawn): drawn.busyUntil
+        case let .hold(drawn): drawn.nextMoment
         case let .notice(_, until): until
         }
     }
@@ -154,17 +167,17 @@ public extension HoldPanel {
         state = .hold(drawn)
     }
 
-    /// Takes in the time alone: a notice that has stood long enough goes, and so does the line on a hold that kept
-    /// changing, once it does not.
+    /// Takes in the time alone: a notice that has stood long enough goes, and so does the line that an answer is held
+    /// back.
     mutating func advance(to now: Int64) -> Change? {
         switch state {
         case .closed:
             return nil
         case var .hold(drawn):
-            let line = busy
-            guard drawn.advance(to: now) else { return nil }
+            let line = heldBack
+            drawn.advance(to: now)
             state = .hold(drawn)
-            return line == nil ? nil : .redraw
+            return heldBack == line ? nil : .redraw
         case let .notice(notice, until):
             guard now >= until else { return nil }
             if notice == owed {
@@ -175,11 +188,14 @@ public extension HoldPanel {
         }
     }
 
-    /// Takes in that the panel moved: the item did, or a display came or went.
-    mutating func moved(at now: Int64) {
-        guard var drawn else { return }
-        drawn.move(at: now)
+    /// Takes in that the panel moved, or that the displays changed under it (`HoldSight`). The answers that allow wait
+    /// again, and a line says so.
+    mutating func moved(at now: Int64) -> Change? {
+        guard var drawn else { return nil }
+        let line = heldBack
+        drawn.disturb(at: now)
         state = .hold(drawn)
+        return heldBack == line ? nil : .redraw
     }
 
     /// Nothing waits any more. The panel closes, or says for a moment that an answer came too late, or that what it
