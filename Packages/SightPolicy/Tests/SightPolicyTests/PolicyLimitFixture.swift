@@ -13,7 +13,7 @@ enum PolicyLimit {
     enum Shape: CaseIterable {
         /// A Never list of the fewest names: domains and hosts of up to 253 bytes.
         case longestNames
-        /// A Never list of many names of about 12 bytes.
+        /// A Never list of many names of about 12 bytes. It is macOS's, since it has more than one agent may.
         case shortNames
         /// Grants, each on a host of its own of up to 253 bytes.
         case grants
@@ -77,12 +77,13 @@ enum PolicyLimit {
         // The key of the agent that owns the scope or the grants, `example-agent`.
         let owner = Fixture.agent.rawValue.utf8.count + 2
         switch shape {
-        case .longestNames, .shortNames:
-            let names = names(costing: cost - owner, length: shape == .longestNames ? HostName.maximumBytes : 12)
-            let never = names.enumerated().map { place, name in
-                ScopeEntry(place.isMultiple(of: 2) ? .domain(name) : .host(name))
-            }
+        case .longestNames:
+            let never = never(names(costing: cost - owner, length: HostName.maximumBytes))
             return CompileCase.policy(scopes: [CompileCase.scope(1, never: never)], paused: paused)
+        case .shortNames:
+            // macOS costs the pool nothing.
+            let never = never(names(costing: cost, length: 12))
+            return CompileCase.policy(scopes: [CompileCase.scope(1, owner: .system, never: never)], paused: paused)
         case .grants:
             let names = names(costing: cost - owner, length: HostName.maximumBytes)
             return CompileCase.policy(grants: names.enumerated().map(grant), paused: paused)
@@ -92,6 +93,13 @@ enum PolicyLimit {
             scopes[0].never = names(costing: cost - owners * mostPerApp, length: HostName.maximumBytes)
                 .map { ScopeEntry(.host($0)) }
             return CompileCase.policy(scopes: scopes, paused: paused)
+        }
+    }
+
+    /// A domain and a host by turns.
+    private static func never(_ names: [DomainName]) -> [ScopeEntry] {
+        names.enumerated().map { place, name in
+            ScopeEntry(place.isMultiple(of: 2) ? .domain(name) : .host(name))
         }
     }
 

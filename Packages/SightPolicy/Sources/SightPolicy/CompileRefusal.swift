@@ -26,6 +26,12 @@ public enum CompileRefusal: Error, Sendable, Hashable, PubliclyLoggable {
     case twoScopesForOneActorAndProject
     /// A scope names a project but its owner is not an agent: only an agent's sessions have a project.
     case projectScopeWithoutAgent
+    /// One agent has `count` scopes, its default one included, more than `limit` (`TableBudget.scopesOfOneAgent`). With
+    /// several such agents it is the largest count.
+    case tooManyScopesForOneAgent(count: Int, limit: Int)
+    /// The lists of one agent's scopes have `count` entries together, more than `limit`
+    /// (`TableBudget.entriesOfOneAgent`). With several such agents it is the largest count.
+    case tooManyEntriesForOneAgent(count: Int, limit: Int)
     /// The names and keys in the policy's scopes, rules and grants would cost the table's string pool `bytes` bytes,
     /// more than `TablePoolBudget.policyBytes`.
     case policyTooCostlyForTable(bytes: Int)

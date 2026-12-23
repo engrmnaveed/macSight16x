@@ -175,10 +175,11 @@ struct PolicyCompilerRefusalTests {
         let long = (0 ..< 20000).map { index in
             ScopeEntry(.host(Fixture.domain(String(repeating: "n", count: 40) + "\(100_000 + index).x.example")))
         }
-        let tooLong = CompileCase.policy(scopes: [CompileCase.scope(1, mayReach: long)])
+        // They are macOS's, since they are more than one agent may have.
+        let tooLong = CompileCase.policy(scopes: [CompileCase.scope(1, owner: .system, mayReach: long)])
         #expect(CompileCase.refusal(tooLong) == .tooManyRecords(.strings))
         // The app never has such a policy to compile: it is refused where it is saved.
-        #expect(AdmittedPolicyTests.refusal(tooLong) == .policyTooCostlyForTable(bytes: 1_160_015))
+        #expect(AdmittedPolicyTests.refusal(tooLong) == .policyTooCostlyForTable(bytes: 1_160_000))
     }
 
     @Test func `a table larger than 4 MiB is refused even with every section under its cap`() {

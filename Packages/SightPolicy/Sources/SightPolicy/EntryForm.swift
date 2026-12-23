@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// What an entry's target compiles to, before the suffix list and the registry are read. The compiler makes a table's
-/// entries from it, and `Policy.mostTableRecords` counts the most they can be, so the two never disagree on a target.
+/// entries from it, and `Policy.tableRecords` counts the most they can be, so the two never disagree on a target.
 enum EntryForm {
     /// A domain, whose form depends on the suffix list.
     case domain(DomainName)

@@ -15,7 +15,7 @@ import SightNet
 ///
 /// From the first release the policy's figures and the pauses' may be raised and never lowered, so that a policy an
 /// older version admitted is always admitted. They are therefore written out, not worked out from the readers' limits.
-/// For the same reason what a policy counts as (`Policy.mostTableRecords`, `tablePoolBytes`) must never grow. An entry
+/// For the same reason what a policy counts as (`Policy.tableRecords`, `tablePoolBytes`) must never grow. An entry
 /// for the connected services counts as nothing because it compiles to nothing: whoever makes it name something gives
 /// those records and strings a share of their own.
 public enum TableBudget {
@@ -25,6 +25,15 @@ public enum TableBudget {
     /// The most actors that may be paused one by one: every agent and bot a registry can list, and 64 more. Pausing
     /// every agent at once is not one of them, and is never refused.
     public static let pausedActors = 320
+
+    /// The most scopes one agent may have in a policy, its default one included. It bounds what a decision looks
+    /// through, not what the table holds: a flow whose project is not known is held to every scope of its agent, and
+    /// so is each session around it. The registry's default scope for an agent that has none in the policy is one more.
+    public static let scopesOfOneAgent = 128
+
+    /// The most entries all the lists of one agent's scopes may have together, as `Policy.tableRecords` counts them.
+    /// An app and macOS have one scope each, which no project multiplies, and only the shares below bound its lists.
+    public static let entriesOfOneAgent = 4096
 
     /// The most records a policy's scopes, rules and grants may put in a section; for the string pool, bytes.
     public static func mostInPolicy(_ section: TableSection) -> Int {

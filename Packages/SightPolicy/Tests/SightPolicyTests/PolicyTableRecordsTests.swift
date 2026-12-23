@@ -40,6 +40,19 @@ struct PolicyTableRecordsTests {
         return policy
     }
 
+    /// The scopes a table holds for each agent from the policy, and the entries of their lists.
+    static func agents(in table: DecisionTable) -> [AgentKey: Policy.OfOneAgent] {
+        var agents: [AgentKey: Policy.OfOneAgent] = [:]
+        for scope in table.scopes where !scope.fromRegistry && table.actors[Int(scope.owner)].kind == .agent {
+            let key = AgentKey(rawValue: CompileCase.text(table, table.actors[Int(scope.owner)].first))
+            agents[key, default: Policy.OfOneAgent()].scopes += 1
+            agents[key, default: Policy.OfOneAgent()].entries += scope.lists.reduce(0) { sum, list in
+                sum + Int(list.names) + Int(list.addresses) + Int(list.groups)
+            }
+        }
+        return agents
+    }
+
     /// `SIGHT_FUZZ_SEED` sets the first seed and `SIGHT_FUZZ_COUNT` the number.
     @Test func `for random policies the count is never less than what compiling adds to a section`() throws {
         let run = FuzzRun(defaultCount: 300)
@@ -50,7 +63,7 @@ struct PolicyTableRecordsTests {
             policy.paused = .none
 
             // With a registry that lists the most hosts, the compile adds no more than the count.
-            let most = policy.mostTableRecords
+            let most = policy.tableRecords.sections
             #expect(Set(most.keys) == Set(Self.sections), "seed \(seed)")
             let table = try Self.compiler(Self.registry).compile(policy)
             for section in Self.sections {
@@ -65,10 +78,17 @@ struct PolicyTableRecordsTests {
             let plain = Self.withoutModelProvider(policy)
             let alone = try Self.compiler(TableFixture.emptyRegistry).compile(plain)
             for section in Self.sections {
-                #expect(alone.count(section) == plain.mostTableRecords[section], "seed \(seed), \(section)")
+                #expect(alone.count(section) == plain.tableRecords.sections[section], "seed \(seed), \(section)")
             }
-            let bytes = plain.tablePoolBytes + TableBudget.bytes { plain.mostTableRecords[$0, default: 0] }
+            let bytes = plain.tablePoolBytes + TableBudget.bytes { plain.tableRecords.sections[$0, default: 0] }
             #expect(alone.encodedByteCount == TableLimits.firstSectionOffset + bytes, "seed \(seed)")
+
+            // The same for what each agent's own scopes come to.
+            #expect(plain.tableRecords.agents == Self.agents(in: alone), "seed \(seed)")
+            for (agent, own) in Self.agents(in: table) {
+                let count = policy.tableRecords.agents[agent] ?? Policy.OfOneAgent()
+                #expect(own.scopes <= count.scopes && own.entries <= count.entries, "seed \(seed), \(agent)")
+            }
         }
         // Enough was drawn for every section to be tested.
         #expect(reached == Set(Self.sections))
@@ -79,34 +99,34 @@ struct PolicyTableRecordsTests {
         let secure = ScopeEntry(.ownModelProvider, ports: PortRange(443))
         let scope = CompileCase.scope(1, owner: Fixture.agentActor, mayReach: [anywhere, secure, anywhere])
         let policy = CompileCase.policy(scopes: [scope])
-        #expect(policy.mostTableRecords[.nameEntries] == 2 * 16)
+        #expect(policy.tableRecords.sections[.nameEntries] == 2 * 16)
         // It is what the compile adds if the registry lists that many.
         #expect(try Self.compiler(Self.registry).compile(policy).nameEntries.count
             == 2 * 16 + 3 * 16)
         // An owner or a subject that is no agent has none, and connected services are nothing yet.
         let app = CompileCase.scope(1, owner: TableFixture.appActor, mayReach: [anywhere])
-        #expect(CompileCase.policy(scopes: [app]).mostTableRecords[.nameEntries] == 0)
+        #expect(CompileCase.policy(scopes: [app]).tableRecords.sections[.nameEntries] == 0)
         let rule = Rule(id: TableFixture.ruleID(1), subject: .everyone, destination: anywhere, verdict: .pass)
-        #expect(CompileCase.policy(rules: [rule]).mostTableRecords[.nameEntries] == 0)
+        #expect(CompileCase.policy(rules: [rule]).tableRecords.sections[.nameEntries] == 0)
         var own = rule
         own.subject = Fixture.projectSubject
-        #expect(CompileCase.policy(rules: [own]).mostTableRecords[.nameEntries] == 16)
+        #expect(CompileCase.policy(rules: [own]).tableRecords.sections[.nameEntries] == 16)
         let connected = CompileCase.scope(1, mayReach: [ScopeEntry(.connectedServices)])
-        let none = CompileCase.policy(scopes: [connected]).mostTableRecords
+        let none = CompileCase.policy(scopes: [connected]).tableRecords.sections
         #expect(none[.nameEntries] == 0 && none[.addressEntries] == 0 && none[.groupEntries] == 0)
     }
 
     @Test func `an entry on a public suffix is counted, though it is left out of the table`() throws {
         let suffix = ScopeEntry(.domain(Fixture.domain("github.io")))
         let policy = CompileCase.policy(scopes: [CompileCase.scope(1, mayReach: [suffix])])
-        #expect(policy.mostTableRecords[.nameEntries] == 1)
+        #expect(policy.tableRecords.sections[.nameEntries] == 1)
         #expect(try Self.compiler(TableFixture.emptyRegistry).compile(policy).nameEntries.isEmpty)
     }
 
     /// The stated large policy (`TableCostTests.Large`): 67 per cent of its share of the bytes.
     @Test func `the stated large policy takes 1,919,653 bytes of its 2,883,584`() {
         let policy = TableCostTests.Large().policy
-        let records = policy.mostTableRecords
+        let records = policy.tableRecords.sections
         #expect(records == [
             .actors: 64, .scopes: 320, .nameEntries: 70920, .addressEntries: 24215, .groupEntries: 5678,
             .rules: 1000, .grants: 1000,

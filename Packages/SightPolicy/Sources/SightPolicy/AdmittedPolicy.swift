@@ -13,7 +13,8 @@
 /// of its 4 MiB (`TableBudget`, `TablePoolBudget`). The table then has room for the policy and every pause beside any
 /// knowledge base and any registry their readers accept, now and after an update of either. The pauses have shares of
 /// their own: pausing one more actor is never refused because the scopes, rules or grants are large, and pausing every
-/// agent at once is never refused.
+/// agent at once is never refused. No agent has more scopes or entries than the longest decision was measured with:
+/// where a flow's project is not known, a decision goes through every scope of its agent (policy-engine §8.6).
 ///
 /// It does not mean that every entry is in force: one that lets flows through on a domain a newer suffix list calls a
 /// public suffix is left out of the table (`PolicyCompiler.entriesOnPublicSuffixes(in:)`). `PolicyCompiler`, which has
@@ -27,6 +28,8 @@ public struct AdmittedPolicy: Sendable, Hashable {
     ///   default scopes; or a scope names a project and its owner is not an agent;
     /// - more than `TableBudget.pausedActors` actors are paused one by one (`tooManyPausedActors`), or they cost the
     ///   string pool more than `TablePoolBudget.pausesBytes` (`pausesTooCostlyForTable`);
+    /// - one agent has more than `TableBudget.scopesOfOneAgent` scopes (`tooManyScopesForOneAgent`), or more than
+    ///   `TableBudget.entriesOfOneAgent` entries over all their lists (`tooManyEntriesForOneAgent`);
     /// - its scopes, rules and grants need more of a section than `TableBudget.mostInPolicy(_:)` (`tooManyInPolicy`),
     ///   cost the string pool more than `TablePoolBudget.policyBytes` (`policyTooCostlyForTable`), or take more of the
     ///   table in all than `TableBudget.policyBytes` (`policyTooLargeForTable`).
