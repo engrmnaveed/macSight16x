@@ -12,6 +12,9 @@ import SwiftUI
 /// Nothing the program that is held can do moves an answer. The sentence and each answer have the room of all they can
 /// come to say (`HoldPromptForms`), an answer that is not offered now leaves its place empty, whatever else comes and
 /// goes stands under the answers, and the details open under the footer. Nothing animates.
+///
+/// Nor can a program, a host or a reason, whatever it is called, push an answer off a display: a name has no more than
+/// its room (`HoldWords`), and what stands above the answers a most height, past which it scrolls.
 public struct HoldPromptView: View {
     private let prompt: HoldPromptContent
     private let state: HoldPromptState
@@ -52,7 +55,10 @@ private struct HoldPromptBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HoldStrip(prompt: prompt, countdown: state.countdown)
-            about
+            HoldMostHeight(maximum: HoldLayout.aboutMaximum) { about }
+                .modifier(HoldKeptHeight())
+                .frameProbe("above")
+            HoldBackLine(line: state.heldBack)
             answers
             HoldNotes(said: state.lines, facts: [prompt.limit].compactMap(\.self) + prompt.waiting)
                 .modifier(HoldKeptHeight())
@@ -78,7 +84,6 @@ private struct HoldPromptBody: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(HoldKeptHeight())
         .padding(HoldLayout.aboutInsets)
         .frameProbe("about")
     }
@@ -100,8 +105,9 @@ private struct HoldPromptBody: View {
 
     private var place: some View {
         HoldFact(label: HoldPromptText.place, probe: "place") {
-            Text(prompt.place.name.text.text)
-                .sightType(ActivityStyle.cell(prompt.place.name.style))
+            let style = ActivityStyle.cell(prompt.place.name.style)
+            HoldWords(prompt.place.name.text, in: style)
+                .sightType(style)
                 .foregroundStyle(prompt.place.name.isKnown ? SightColor.ink : SightColor.ink2)
                 .fixedSize(horizontal: false, vertical: true)
                 .frameProbe("place.name")
@@ -127,76 +133,48 @@ private struct HoldPromptBody: View {
         .spoken(HoldPromptSpoken.why(prompt.why))
     }
 
-    /// The answers, or the step for the scope in their place. The step keeps the answers' room, so that the footer
-    /// stays where it is.
+    /// The answers, or the step for the scope in their place. The room is that of the higher of the two from the first
+    /// drawing on, so that the footer stays where it is when the step opens and when it closes.
     private var answers: some View {
         ZStack(alignment: .topLeading) {
             VStack(spacing: HoldLayout.choiceGap) {
                 ForEach(prompt.forms.places(for: prompt.choices), id: \.answer) { forms in
-                    HoldChoicePlace(forms: forms, choice: prompt.choices.first { $0.answer == forms.answer }) {
+                    let choice = prompt.choices.first { $0.answer == forms.answer }
+                    HoldChoicePlace(forms: forms, choice: choice, isUnderStep: step != nil) {
                         actions.answer($0, prompt.id)
                     }
                 }
             }
-            .modifier(HoldAway(isAway: step != nil))
+            if let everyStep = prompt.scopeStep {
+                HoldScope(step: everyStep, probe: "room.step") {} back: {}
+                    .hidden()
+            }
             if let step {
-                scope(step)
+                HoldScope(step: step, probe: "step") {
+                    actions.answer(.addToScope, prompt.id)
+                } back: {
+                    actions.setAddingToScope(false, prompt.id)
+                }
             }
         }
         .padding(.horizontal, HoldLayout.side)
         .frameProbe("answers")
     }
 
-    private func scope(_ step: HoldPromptContent.ScopeStep) -> some View {
-        VStack(alignment: .leading, spacing: HoldLayout.aboutGap) {
-            Text(step.sentence.text)
-                .sightType(.body)
-                .foregroundStyle(SightColor.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(step.sentence.spoken)
-                .frameProbe("step.sentence")
-            HStack(spacing: HoldLayout.choiceGap) {
-                Button {
-                    actions.answer(.addToScope, prompt.id)
-                } label: {
-                    Text(step.confirm.text)
-                }
-                .buttonStyle(.sightPlain)
-                .spoken(HoldPromptSpoken.confirm(step))
-                .frameProbe("step.confirm")
-                Button {
-                    actions.setAddingToScope(false, prompt.id)
-                } label: {
-                    Text(step.back.text)
-                }
-                .buttonStyle(.sightQuiet)
-                .accessibilityLabel(step.back.spoken)
-                .frameProbe("step.back")
-            }
-        }
-    }
-
     private var footer: some View {
         HStack(spacing: HoldLayout.footerGap) {
             if let opens = prompt.scopeStep?.opens {
-                Button {
+                HoldLinkPlace(label: opens, isUnderStep: step != nil) {
                     actions.setAddingToScope(true, prompt.id)
-                } label: {
-                    Text(opens.text)
                 }
-                .buttonStyle(HoldLinkStyle())
-                .accessibilityLabel(opens.spoken)
-                .fixedSize()
-                .modifier(HoldAway(isAway: step != nil))
-                .frameProbe("footer.scope")
             }
             Spacer(minLength: 0)
             if let pause = prompt.pause {
-                // The one name on the prompt that is cut, at its end: it is whole above.
+                // The label is cut at its end where it runs into the link: the name is in the first line above.
                 Button {
                     actions.pause(prompt.id)
                 } label: {
-                    Text(pause.text)
+                    HoldWords(pause, in: .control)
                 }
                 .buttonStyle(.sightQuiet)
                 .accessibilityLabel(pause.spoken)
@@ -222,6 +200,63 @@ private struct HoldPromptBody: View {
     }
 }
 
+/// The step for the scope: exactly what would be added, the answer that adds it, and the way back.
+private struct HoldScope: View {
+    let step: HoldPromptContent.ScopeStep
+    let probe: String
+    let add: () -> Void
+    let back: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: HoldLayout.aboutGap) {
+            HoldWords(step.sentence, in: .body, room: .name(HoldLayout.stepName))
+                .sightType(.body)
+                .foregroundStyle(SightColor.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(step.sentence.spoken)
+                .frameProbe("\(probe).sentence")
+            HStack(spacing: HoldLayout.choiceGap) {
+                Button(action: add) {
+                    Text(step.confirm.text)
+                }
+                .buttonStyle(.sightPlain)
+                .spoken(HoldPromptSpoken.confirm(step))
+                .frameProbe("\(probe).confirm")
+                Button(action: back) {
+                    Text(step.back.text)
+                }
+                .buttonStyle(.sightQuiet)
+                .accessibilityLabel(step.back.spoken)
+                .frameProbe("\(probe).back")
+            }
+        }
+    }
+}
+
+/// The line above the answers that says one of them does not count now, and why. Its place is there from the first
+/// drawing on, on every display, so that nothing moves when it comes or goes, and a person who pressed an answer that
+/// did nothing reads why beside it.
+private struct HoldBackLine: View {
+    let line: ActivityCellText?
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Color.clear
+            if let line {
+                HoldWords(line, in: .caption)
+                    .sightType(.caption)
+                    .foregroundStyle(SightColor.ink)
+                    .lineLimit(1)
+                    .accessibilityLabel(line.spoken)
+                    .frameProbe("heldBack")
+            }
+        }
+        .padding(HoldLayout.heldBackInsets)
+        .frame(height: HoldLayout.heldBackHeight)
+        .frameProbe("room.heldBack")
+    }
+}
+
 /// What stands under the answers: what the panel says of an earlier answer or of a prompt that keeps changing, then why
 /// an answer is missing, and what waits besides the sentence's connection. No frame draws them; they are here so that
 /// one that comes or goes moves no answer.
@@ -232,7 +267,7 @@ private struct HoldNotes: View {
     var body: some View {
         VStack(alignment: .leading, spacing: HoldLayout.factGap) {
             ForEach(Array(said.enumerated()), id: \.offset) { place, line in
-                Text(line.text)
+                HoldWords(line, in: .body)
                     .sightType(.body)
                     .foregroundStyle(SightColor.ink)
                     .fixedSize(horizontal: false, vertical: true)

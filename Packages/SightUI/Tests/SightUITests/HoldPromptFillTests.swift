@@ -102,6 +102,16 @@ struct HoldPromptFillTests {
             try drawn.expectInk(name, .ink3, on: .surface1)
         }
         try draw(HoldSamples.service, scheme: scheme).expectInk("place.service", .ink, on: .surface1)
+        // The words where a place is not known are no fact, so they are quieter than a name.
+        try draw(HoldSamples.nowhere, scheme: scheme).expectInk("place.name", .ink2, on: .surface1)
+    }
+
+    /// Its place is empty until an answer is held back.
+    @Test(arguments: schemes)
+    func `the line that an answer is held back is in ink, and nothing is there without it`(scheme: ColorScheme) throws {
+        try draw(state: HoldSamples.heldBack, scheme: scheme).expectInk("heldBack", .ink, on: .surface1)
+        let without = try draw(scheme: scheme)
+        try without.expectEmpty(without.part("room.heldBack").insetBy(dx: 16, dy: 1))
     }
 
     /// C1b: `.btn.pri` for the answer that allows nothing, `.btn` for the others.

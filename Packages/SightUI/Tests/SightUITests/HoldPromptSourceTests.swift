@@ -5,8 +5,8 @@ import Testing
 
 /// What the hold prompt's sources must never do, read from them (views.md §12.13). The rules of the other folders
 /// (`NetworkSourceTests`): search a name's text, read it as a localized key or as Markdown, or set a color or a size
-/// that is not a token's or `HoldLayout`'s. And its own: answer a key, take the keyboard, look like an alert of the
-/// system's, or move by an animation.
+/// that is not a token's or `HoldLayout`'s. And its own: answer a key, take the keyboard, take a press anywhere but on
+/// a button, look like an alert of the system's, move by an animation, or draw a name that is not cut to its room.
 ///
 /// `HoldPromptAccessibilityTests` presses keys on the view as drawn. This one also holds the states it does not draw.
 struct HoldPromptSourceTests {
@@ -16,7 +16,7 @@ struct HoldPromptSourceTests {
     /// The sources that draw or set a size, where a literal size or color would be a defect.
     static let drawing = [
         "HoldChoiceButton.swift", "HoldDetails.swift", "HoldLayout.swift", "HoldNoticeView.swift",
-        "HoldPromptParts.swift", "HoldPromptView.swift",
+        "HoldPromptParts.swift", "HoldPromptView.swift", "HoldWords.swift",
     ]
 
     /// The one source that makes fixed words.
@@ -24,9 +24,9 @@ struct HoldPromptSourceTests {
 
     /// Every other source, which draws nothing.
     static let values = [
-        "HoldPreviews.swift", "HoldPromptActions.swift", "HoldPromptContent.swift", "HoldPromptDetails.swift",
-        "HoldPromptForms.swift", "HoldPromptSpoken.swift", "HoldPromptState.swift", "HoldSamples+Answers.swift",
-        "HoldSamples+Long.swift", "HoldSamples+States.swift", "HoldSamples.swift",
+        "HoldNameFit.swift", "HoldPreviews.swift", "HoldPromptActions.swift", "HoldPromptContent.swift",
+        "HoldPromptDetails.swift", "HoldPromptForms.swift", "HoldPromptSpoken.swift", "HoldPromptState.swift",
+        "HoldSamples+Answers.swift", "HoldSamples+Long.swift", "HoldSamples+States.swift", "HoldSamples.swift",
     ]
 
     /// What would let a key answer: a shortcut, a default or a cancel button, or a key read by hand.
@@ -39,6 +39,24 @@ struct HoldPromptSourceTests {
     static let focus = [
         "@FocusState", ".focused(", "defaultFocus", "prefersDefaultFocus", "focusedValue", "makeFirstResponder",
         "becomeFirstResponder", "AccessibilityFocusState", "accessibilityFocused(",
+    ]
+
+    /// What would answer a press without being a button, which every test of what can be pressed would miss.
+    static let presses = [
+        "Gesture", ".gesture(", ".onTapGesture", ".onLongPressGesture", ".onDrag", ".draggable", ".dropDestination",
+        "mouseDown", "mouseUp", ".accessibilityAction", "Link(", "Toggle(", "Menu(", ".contextMenu",
+    ]
+
+    /// Every button there is, by its source. `HoldPromptPressTests` finds each at its own place: a further one is added
+    /// to its table and here.
+    static let buttons = ["HoldChoiceButton.swift": 2, "HoldPromptView.swift": 4]
+
+    /// What is drawn without being cut to a name's room: texts that are the product's own words, and in the details,
+    /// under everything else, a host and an address whole.
+    static let uncut: Set = [
+        "Text(prompt.held.text)", "Text(countdown.text)", "Text(label.text)", "Text(step.confirm.text)",
+        "Text(step.back.text)", "Text(details.text)", "Text(verbatim: label)", "Text(verbatim: strength)",
+        "Text(line.text.text)",
     ]
 
     /// What would look like the system asking, or give an answer a look of its own in place of the tokens'.
@@ -60,7 +78,13 @@ struct HoldPromptSourceTests {
 
     /// Every rule that fires on a line of a source.
     static func violations(_ line: String, file: String) -> [String] {
-        var found = (NetworkSourceTests.searching + keys + focus + system + motion).filter { line.contains($0) }
+        var found = (NetworkSourceTests.searching + keys + focus + presses + system + motion)
+            .filter { line.contains($0) }
+        if drawing.contains(file), file != "HoldWords.swift", line.firstMatch(of: /\bText\(/) != nil,
+           !uncut.contains(line.trimmingCharacters(in: .whitespaces))
+        {
+            found.append("a Text that may hold a name")
+        }
         if line.contains("Text(\"") {
             found.append("a Text from a literal")
         }
@@ -84,6 +108,24 @@ struct HoldPromptSourceTests {
         }
     }
 
+    /// A button that is hidden from assistive programs, or stands in a place that looks empty, is in no other test.
+    @Test func `every button is one that the tests press`() throws {
+        var found: [String: Int] = [:]
+        for (name, text) in try Self.sources() where Self.drawing.contains(name) {
+            let count = NetworkSourceTests.code(text).count { $0.firstMatch(of: /\bButton( \{|\()/) != nil }
+            found[name] = count == 0 ? nil : count
+        }
+        #expect(found == Self.buttons)
+    }
+
+    /// The tree a test reads does not say which element changes often, so the source is asked: without it VoiceOver
+    /// reads the countdown again each second.
+    @Test func `the strip is marked as one that changes often`() throws {
+        let parts = try #require(Self.sources().first { $0.name == "HoldPromptParts.swift" }).text
+        let strip = try #require(parts.components(separatedBy: "struct HoldWho").first)
+        #expect(strip.contains(".accessibilityAddTraits(.updatesFrequently)"))
+    }
+
     /// One line for each kind of rule, so that a rule that stops reaching this folder fails here.
     @Test func `the rules fire on lines that break them and leave the others alone`() {
         let breaking: [(file: String, line: String)] = [
@@ -98,6 +140,8 @@ struct HoldPromptSourceTests {
             ("HoldPromptView.swift", "@FocusState private var answer: Bool"),
             ("HoldChoiceButton.swift", ".buttonStyle(.borderedProminent)"),
             ("HoldPromptView.swift", ".animation(.default, value: state)"),
+            ("HoldChoiceButton.swift", ".onTapGesture { press(.allowForSession) }"),
+            ("HoldPromptView.swift", "Text(prompt.sentence.text)"),
         ]
         for item in breaking {
             #expect(!Self.violations(item.line, file: item.file).isEmpty, "\(item.file): \(item.line)")
@@ -108,6 +152,7 @@ struct HoldPromptSourceTests {
             ("HoldChoiceButton.swift", ".contentShape([.interaction, .focusEffect], shape)"),
             ("HoldPromptParts.swift", "Text(verbatim: label)"),
             ("HoldPromptView.swift", ".buttonStyle(.sightQuiet)"),
+            ("HoldPromptView.swift", "HoldWords(prompt.place.name.text, in: style)"),
             (Self.words, "localized: \"Where\","),
         ]
         for item in fine {

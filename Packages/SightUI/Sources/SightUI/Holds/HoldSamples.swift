@@ -72,7 +72,7 @@ import SightCore
 
         static let notRecognized = Part.words("an address Sight doesn't recognize")
 
-        static func step(_ sentence: Part...) -> HoldPromptContent.ScopeStep {
+        static func step(_ sentence: [Part]) -> HoldPromptContent.ScopeStep {
             HoldPromptContent.ScopeStep(
                 opens: body(.words("Add to scope\u{2026}")),
                 sentence: ConnectionSamples.text(sentence),
@@ -81,8 +81,8 @@ import SightCore
             )
         }
 
-        static func pause(_ actor: Part) -> ActivityCellText {
-            body(.words("Pause "), actor)
+        static func pause(_ actor: [Part]) -> ActivityCellText {
+            ConnectionSamples.text([.words("Pause ")] + actor)
         }
 
         static func details(
@@ -130,7 +130,7 @@ import SightCore
         )
 
         static let addsDrop = step(
-            .words("Adds "), drop, .words(" to "), agent, .words("'s scope for "), project, .words(".")
+            [.words("Adds "), drop, .words(" to "), agent, .words("'s scope for "), project, .words(".")]
         )
 
         /// C1's hold: curl's upload of 1.2 MB in Claude Code's session in acme-api.
@@ -144,12 +144,12 @@ import SightCore
             choices: [keepStopped(), allowOnce("This upload goes through."), allowForSession],
             forms: forms(
                 [tried("data"), tried("999 bytes")],
-                working: [agent, leftRunning], forSession: [allowForSession, allowForRest]
+                working: [[agent], [leftRunning]], forSession: [allowForSession, allowForRest]
             ),
             scopeStep: addsDrop,
             limit: nil,
             waiting: [],
-            pause: pause(agent),
+            pause: pause([agent]),
             details: details(address: "203.0.113.9:443", signals: signals)
         )
     }

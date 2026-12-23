@@ -17,12 +17,7 @@ struct HoldDetails: View {
     var body: some View {
         VStack(spacing: 0) {
             HairlineDivider()
-            ActivityHeightCap(maximum: HoldLayout.detailsMaximum) {
-                ViewThatFits(in: .vertical) {
-                    facts
-                    ScrollView(.vertical) { facts }
-                }
-            }
+            HoldMostHeight(maximum: HoldLayout.detailsMaximum) { facts }
         }
         .frameProbe("details")
     }
