@@ -29,4 +29,10 @@ struct Finding: Hashable {
         guard verdict == other.verdict else { return verdict.isStricter(than: other.verdict) }
         return verdict == .hold && HoldKind(reason).isAskedFor && !HoldKind(other.reason).isAskedFor
     }
+
+    /// The verdict, if this is the person's own word and lets the flow through (`ReasonCode.isPersonsWord`). It is
+    /// asked of what a step answers, before a floor can take the answer's place.
+    var personsWord: Verdict? {
+        reason.isPersonsWord && !verdict.isStricter(than: .note) ? verdict : nil
+    }
 }

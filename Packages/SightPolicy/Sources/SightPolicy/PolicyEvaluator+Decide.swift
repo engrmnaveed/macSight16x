@@ -97,10 +97,10 @@ extension PolicyEvaluator {
         /// Whether another scope the member may be under gives the same verdict for a reason of its own.
         var isOneOfSeveral = false
 
-        /// Whether what lets the flow through is the person's own word, surely given for it: a rule that decides, an
-        /// entry in May reach under every scope the member may be held to, or Watch. A floor above it, which may give
-        /// the finding, neither makes it so nor takes it away (`Decision.outweighsKeepStopped`).
-        var isPersonsWord = false
+        /// The verdict that lets the flow through by the person's own word, surely given for it: a rule that decides,
+        /// an entry in May reach under every scope the member may be held to, or Watch. A floor above it, which may
+        /// give the finding, neither makes it so nor takes it away. `nil` where nothing of theirs surely does.
+        var personsWord: Verdict?
 
         /// Whether this, an outer session's outcome, gives a flow's own verdict once more and would go on giving it
         /// after the person changed the one limit the flow's own rests on. The outer session is then the one to name.
@@ -128,6 +128,11 @@ extension PolicyEvaluator {
     ///
     /// Only a rule or a grant that names the inner session itself stands against the sessions around it, and even that
     /// not against their pause or a Stop rule that names them. `rules` are those of each member, in the same order.
+    ///
+    /// The person's word lets the flow through only where no session around it is held to more than that word gives.
+    /// Both are weighed before a rule that only may fit has raised the flow's own verdict: a claimed name could else
+    /// bring a flow the verdict that a session around it has, and hide that session's limits
+    /// (`Decision.outweighsKeepStopped`).
     private func strictest(_ question: Question, _ rules: [MemberRules], in mode: Mode) -> Decision {
         guard let own = question.members.first, let first = rules.first else {
             return Decision(Finding(verdict: .pass, reason: .noScope))
@@ -135,6 +140,7 @@ extension PolicyEvaluator {
         let answer = outcome(for: own, first, question, in: mode)
         var strictest = answer.finding
         var outer: Decision.Outer?
+        var personsWord = answer.personsWord
         for (member, rules) in zip(question.members, rules).dropFirst() {
             // Nothing is stricter than a Stop, and of equals the first session is named.
             if outer != nil, strictest.verdict == .stop {
@@ -144,6 +150,9 @@ extension PolicyEvaluator {
                 ? stop(named: rules).map { Outcome(finding: $0) }
                 : outcome(for: member, rules, question, in: mode)
             guard let found, let session = member.session else { continue }
+            if let word = personsWord, found.finding.verdict.isStricter(than: word) {
+                personsWord = nil
+            }
             let holdsToo = outer == nil && found.stillHolds(
                 besides: answer.finding,
                 sharesScope: sharesScope(member, question, answer.finding)
@@ -153,7 +162,7 @@ extension PolicyEvaluator {
                 outer = Decision.Outer(root: session.root, reason: found.finding.reason)
             }
         }
-        return Decision(strictest, outer: outer, isPersonsWord: outer == nil && answer.isPersonsWord)
+        return Decision(strictest, outer: outer, isPersonsWord: outer == nil && personsWord != nil)
     }
 
     /// Steps 1 to 7 for one member. A rule means the same in every mode; Watch then keeps only what stops (decision
@@ -172,7 +181,7 @@ extension PolicyEvaluator {
         if mode == .watch {
             guard let ruled, ruled.finding.verdict == .stop else {
                 let watched = Finding(verdict: .pass, reason: .watch)
-                return Outcome(finding: watched, isSessionsOwn: ruled?.isSessionsOwn ?? false, isPersonsWord: true)
+                return Outcome(finding: watched, isSessionsOwn: ruled?.isSessionsOwn ?? false, personsWord: .pass)
             }
             return ruled
         }

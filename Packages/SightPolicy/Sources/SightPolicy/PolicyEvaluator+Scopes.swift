@@ -10,12 +10,12 @@ extension PolicyEvaluator {
     ///
     /// An entry in one of several scopes is the person's word only for a session under that one, so what lets the flow
     /// through is surely their word only where it is under each. Nor is it where the scope is macOS's and the flow may
-    /// not be (`Outcome.isPersonsWord`).
+    /// not be (`Outcome.personsWord`).
     func scoped(_ member: FlowMember, _ question: Question, floors: FloorRule, in mode: Mode) -> Outcome {
         let signals = signals(for: member, question)
         var strictest: Finding?
         var isOneOfSeveral = false
-        var isPersonsWord = !member.isDoubtful
+        var personsWord: Verdict? = member.isDoubtful ? nil : .pass
         for scope in scopes(for: member) {
             let given = if let scope {
                 outcome(scope, question, signals, floors: floors, in: mode)
@@ -24,7 +24,9 @@ extension PolicyEvaluator {
             } else {
                 Self.outcome(Finding(verdict: .pass, reason: .noScope), floors)
             }
-            isPersonsWord = isPersonsWord && given.isPersonsWord
+            if given.personsWord == nil {
+                personsWord = nil
+            }
             let found = given.finding
             guard let first = strictest, !found.outweighs(first) else {
                 isOneOfSeveral = strictest?.verdict == found.verdict
@@ -42,13 +44,13 @@ extension PolicyEvaluator {
         return Outcome(
             finding: strictest ?? Finding(verdict: .pass, reason: .noScope),
             isOneOfSeveral: isOneOfSeveral,
-            isPersonsWord: isPersonsWord
+            personsWord: personsWord
         )
     }
 
     /// What a scope's answer becomes under the floors met before it. Whose word it is depends on the answer alone.
     private static func outcome(_ answer: Finding, _ floors: FloorRule) -> Outcome {
-        Outcome(finding: floors.settle(answer), isPersonsWord: answer.reason.isPersonsWord)
+        Outcome(finding: floors.settle(answer), personsWord: answer.personsWord)
     }
 
     /// The scopes a member is held to, as places among the table's; `nil` stands for having none. There is always one:
