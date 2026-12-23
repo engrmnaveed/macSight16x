@@ -15,6 +15,13 @@ public enum VitalUnit: String, Sendable, Codable, Hashable, CaseIterable {
     case memoryBytes
     /// A load average: threads running or waiting to run, with two decimals ("2.41").
     case load
+    /// A temperature in degrees Celsius, written in whole degrees of the system's unit ("58 °C"). The only unit whose
+    /// values can be below zero.
+    case celsius
+    /// A fan's speed in revolutions per minute ("2,350 rpm"). A fan that stands still is "Off".
+    case revolutions
+    /// A power in watts, with one decimal ("14.2 W").
+    case watts
 }
 
 public extension VitalUnit {
@@ -22,12 +29,24 @@ public extension VitalUnit {
     /// is computed, never a real reading.
     static let fractionRoundingError = 1e-9
 
-    /// The value a reading stands for in this unit, or `nil` when it cannot be right: not finite, below zero, or,
-    /// for a share, above 1 by more than `fractionRoundingError`. A share within rounding error above 1 is 1.
+    /// The value a reading stands for in this unit, or `nil` when it cannot be right: not finite; below zero, except
+    /// for a temperature; for a share, above 1 by more than `fractionRoundingError`; and for a temperature, a fan's
+    /// speed or a power, outside what the formatter writes. A share within rounding error above 1 is 1.
     func value(of reading: Double) -> Double? {
-        guard reading.isFinite, reading >= 0 else { return nil }
-        guard self == .fraction, reading > 1 else { return reading }
-        return reading <= 1 + Self.fractionRoundingError ? 1 : nil
+        switch self {
+        case .fraction:
+            guard reading.isFinite, reading >= 0 else { return nil }
+            guard reading > 1 else { return reading }
+            return reading <= 1 + Self.fractionRoundingError ? 1 : nil
+        case .bytesPerSecond, .bytes, .memoryBytes, .load:
+            return reading.isFinite && reading >= 0 ? reading : nil
+        case .celsius:
+            return SightFormatter.isPlausibleTemperature(reading) ? reading : nil
+        case .revolutions:
+            return SightFormatter.isPlausibleFanSpeed(reading) ? reading : nil
+        case .watts:
+            return SightFormatter.isPlausiblePower(reading) ? reading : nil
+        }
     }
 }
 

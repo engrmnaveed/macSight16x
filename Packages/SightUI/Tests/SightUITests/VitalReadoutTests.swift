@@ -98,12 +98,41 @@ struct VitalReadoutTests {
     @Test(arguments: [
         (VitalUnit.fraction, -0.1), (.fraction, .nan), (.fraction, 1.5), (.fraction, 10), (.fraction, 1.000001),
         (.bytesPerSecond, -1), (.bytesPerSecond, .infinity), (.bytes, -5), (.bytes, 1e30),
+        (.celsius, -9200), (.celsius, 151), (.revolutions, -1), (.revolutions, 65535), (.watts, 1000), (.watts, .nan),
     ] as [(VitalUnit, Double)])
     func `a value that cannot be right shows the dash and is read as no valid reading`(unit: VitalUnit, value: Double) {
         let result = readout(Fix.metric(unit, VitalSeries(readInterval: nil, points: [Fix.point(59, value)])))
         #expect(result.shown == .invalid)
         #expect(result.spoken == "no valid reading")
         #expect(result.trend == nil)
+    }
+
+    /// A reading and its words: the fixture's US English uses Fahrenheit.
+    struct Worded: Sendable, CustomTestStringConvertible {
+        let unit: VitalUnit
+        let value: Double
+        let shown: String
+        let spoken: String
+
+        var testDescription: String {
+            "\(value) \(unit.rawValue)"
+        }
+    }
+
+    @Test(arguments: [
+        Worded(unit: .celsius, value: 58, shown: "136 °F", spoken: "136 degrees Fahrenheit"),
+        Worded(unit: .celsius, value: -20, shown: "-4 °F", spoken: "minus 4 degrees Fahrenheit"),
+        Worded(unit: .revolutions, value: 2350, shown: "2,350 rpm", spoken: "2,350 revolutions per minute"),
+        Worded(unit: .revolutions, value: 0, shown: "Off", spoken: "off"),
+        Worded(unit: .revolutions, value: -0.0, shown: "Off", spoken: "off"),
+        Worded(unit: .watts, value: 6.1, shown: "6.1 W", spoken: "6.1 watts"),
+        Worded(unit: .watts, value: 0, shown: "0 W", spoken: "0 watts"),
+    ])
+    func `a temperature, a fan's speed and a power are written whole, in the formatter's words`(reading: Worded) {
+        let point = Fix.point(59, reading.value)
+        let result = readout(Fix.metric(reading.unit, VitalSeries(readInterval: nil, points: [point])))
+        #expect(result.shown == .text(reading.shown))
+        #expect(result.spoken == reading.spoken)
     }
 
     /// A share above 1 by no more than what arithmetic adds is 100 percent, not a value that cannot be right.

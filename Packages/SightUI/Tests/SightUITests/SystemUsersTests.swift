@@ -135,20 +135,20 @@ struct SystemUsersTests {
             (999.9, "999.9 W"),
         ]
         for (watts, text) in shown {
-            #expect(SystemWatts.written(watts, formatter: formatter)?.0 == .text(text), "\(watts)")
+            #expect(SystemFigure.power.written(watts, formatter: formatter)?.0 == .text(text), "\(watts)")
         }
         let spoken: [(Double, String)] = [
             (14.2, "14.2 watts"), (1.4, "1.4 watts"), (0, "0 watts"), (0.04, "less than 0.1 watts"),
             (999.9, "999.9 watts"),
         ]
         for (watts, words) in spoken {
-            #expect(SystemWatts.written(watts, formatter: formatter)?.1 == words, "\(watts)")
+            #expect(SystemFigure.power.written(watts, formatter: formatter)?.1 == words, "\(watts)")
         }
     }
 
     @Test(arguments: [-0.1, .nan, .infinity, 999.95, 1000, 1e9])
     func `a power that cannot be right is a dash, never a number`(watts: Double) {
-        #expect(SystemWatts.written(watts, formatter: formatter) == nil)
+        #expect(SystemFigure.power.written(watts, formatter: formatter) == nil)
         let readout = SystemFigure.power.readout(.known(watts), formatter: formatter)
         #expect(readout.shown == .invalid)
         #expect(readout.spoken == "no valid reading")
