@@ -39,7 +39,7 @@ public struct ReviewItem: Sendable, Equatable, Codable {
     /// How the hold ended.
     public let ending: HoldEnding
 
-    /// Whether the person was ever shown it. If not, the item says so: nobody was asked.
+    /// Whether the person was asked (`HoldEnd.wasShown`). If not, the item says so.
     public let wasShown: Bool
 
     /// How many flows it stands for: those that joined the hold, and the retries stopped since by the same answer.
@@ -49,7 +49,8 @@ public struct ReviewItem: Sendable, Equatable, Codable {
     public let firstSeen: PolicyTime
 
     /// When the hold ended, or the last retry was stopped. Never before `firstSeen`, even if the Mac's clock was set
-    /// back while the hold waited.
+    /// back while the hold waited. For a browser, when its flow was paused: when its hold ended is not kept
+    /// (`HoldEnd.endedToStore`).
     public private(set) var lastSeen: PolicyTime
 
     /// Makes the item a hold leaves.
@@ -61,7 +62,7 @@ public struct ReviewItem: Sendable, Equatable, Codable {
         wasShown = end.wasShown
         flows = end.joined
         firstSeen = end.record.paused.wall
-        lastSeen = max(end.record.paused.wall, end.ended.wall)
+        lastSeen = max(end.record.paused.wall, end.endedToStore ?? end.record.paused.wall)
     }
 
     /// Counts a retry that the same answer stopped. One that another answer stopped is not counted.

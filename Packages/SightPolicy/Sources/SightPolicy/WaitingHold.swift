@@ -14,10 +14,13 @@ struct WaitingHold: Sendable, Equatable {
         let id: ConnectionID
         /// The port it reaches, or `nil` if that is not known.
         let port: UInt16?
+        /// What is known of its bytes.
+        let amount: HoldAmount
 
         init(_ held: HeldFlow) {
             id = held.flow
             port = held.port
+            amount = held.amount
         }
     }
 
@@ -39,6 +42,9 @@ struct WaitingHold: Sendable, Equatable {
     /// How many flows joined it in all.
     private(set) var joined = 1
 
+    /// Whether every flow that joined it was held before any of its data left, those that closed since included.
+    private(set) var isBeforeAnyData: Bool
+
     /// The steady reading at which the prompt first named it, or `nil` while it is queued.
     var shown: Int64?
 
@@ -48,6 +54,7 @@ struct WaitingHold: Sendable, Equatable {
         self.first = first
         self.terms = terms
         flows = [Flow(first)]
+        isBeforeAnyData = first.amount.isBeforeAnyData
     }
 
     /// Whether another flow can wait on it.
@@ -60,9 +67,15 @@ struct WaitingHold: Sendable, Equatable {
         terms.deadline(shownAt: shown)
     }
 
-    /// What its flows become if nobody answers.
-    var unanswered: PolicySettings.TimeoutVerdict {
-        terms.unanswered(wasShown: shown != nil)
+    /// Whether the person had been asked about it by a steady reading: the prompt had named it for its whole countdown.
+    /// A moment on the prompt at the end of its cap, or until the app went away, is not asking.
+    func wasAsked(by steady: Int64) -> Bool {
+        terms.isCountdownOver(shownAt: shown, by: steady)
+    }
+
+    /// What its flows become if it ends at a steady reading with no answer.
+    func unanswered(at steady: Int64) -> PolicySettings.TimeoutVerdict {
+        terms.unanswered(wasAsked: wasAsked(by: steady))
     }
 
     /// The choices the person has.
@@ -80,6 +93,7 @@ struct WaitingHold: Sendable, Equatable {
         guard !holds(held.flow), hasRoom else { return }
         flows.append(Flow(held))
         joined += 1
+        isBeforeAnyData = isBeforeAnyData && held.amount.isBeforeAnyData
     }
 
     /// Takes a flow off that the program closed. The hold still waits, so that a retry can join it.

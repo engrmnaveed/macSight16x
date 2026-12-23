@@ -9,11 +9,12 @@ public struct HoldTerms: Sendable, Hashable, Codable {
     /// The steady reading it ends at whether it was shown or not: the cap, counted from the pause.
     public let latest: Int64
 
-    /// What its flows become when it was shown and nobody answered.
+    /// What its flows become when the prompt named it for its whole countdown and nobody answered.
     public let onTimeout: PolicySettings.TimeoutVerdict
 
-    /// What its flows become when it ends without ever having been shown: Stop where the person asked to be asked, by a
-    /// rule or an Always ask entry, since that is never passed over unasked; else as `onTimeout`.
+    /// What its flows become when it ends with nobody asked: the prompt never named it, or for less than its whole
+    /// countdown. That is Stop where the person asked to be asked, by a rule or an Always ask entry, since that is
+    /// never passed over unasked; else as `onTimeout`.
     public let onTimeoutUnshown: PolicySettings.TimeoutVerdict
 
     /// The terms for a flow held now: an agent's or a bot's session takes the default for agents, anything else the
@@ -29,9 +30,14 @@ public struct HoldTerms: Sendable, Hashable, Codable {
         onTimeoutUnshown = HoldKind(held.reason).isAskedFor ? .stop : onTimeout
     }
 
-    /// What its flows become when nobody answered.
-    func unanswered(wasShown: Bool) -> PolicySettings.TimeoutVerdict {
-        wasShown ? onTimeout : onTimeoutUnshown
+    /// Whether a hold the prompt named from `shown` on had its whole countdown there by a steady reading.
+    func isCountdownOver(shownAt shown: Int64?, by steady: Int64) -> Bool {
+        shown.map { HoldMoment.steady($0, plusSeconds: countdownSeconds) <= steady } ?? false
+    }
+
+    /// What its flows become when nobody answered: whether anybody was asked depends on the whole countdown.
+    func unanswered(wasAsked: Bool) -> PolicySettings.TimeoutVerdict {
+        wasAsked ? onTimeout : onTimeoutUnshown
     }
 
     /// The steady reading the hold ends at: its countdown from when it was shown, or the cap if that comes first or it

@@ -116,6 +116,18 @@ struct KeptStopsTests {
         #expect(bench.queue.keptStop(letThrough: other) == nil)
     }
 
+    /// A browser's memory names no place, so it is one and the same for everybody who uses that browser on this Mac.
+    /// Only the check for another person's flow keeps the one from stopping the other.
+    @Test func `another person's browser is not stopped by what the person kept stopped in theirs`() throws {
+        var bench = HoldBench()
+        let hold = try bench.wait(bench.flow(Holder.signedApp, isBrowser: true, reason: .rule))
+        bench.answer(hold, .keepStopped)
+        let theirs = bench.flow(Holder.signedApp, isOtherAccount: true, isBrowser: true, reason: .noScope)
+        #expect(bench.queue.keptStop(letThrough: theirs) == nil)
+        let own = bench.flow(Holder.signedApp, isBrowser: true, reason: .noScope)
+        #expect(bench.queue.keptStop(letThrough: own)?.hold == hold)
+    }
+
     // MARK: How long it lasts
 
     static let withoutSession: [FlowActor] = [
