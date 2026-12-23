@@ -6,7 +6,7 @@ import SightCore
 import SwiftUI
 import Testing
 
-/// What VoiceOver reads for a session's page and the words under its timeline, word for word (views.md §14.6). Whether
+/// What VoiceOver reads for a session's page and the words under its timeline, word for word (views.md §14.8). Whether
 /// a view attaches each of these needs an accessibility harness, which is M1-17's (views.md §3).
 struct SessionSpokenTests {
     typealias Samples = SessionSamples

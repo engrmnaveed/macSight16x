@@ -2,7 +2,7 @@
 
 import SwiftUI
 
-/// The session page's sizes that are not tokens, each with the frame it comes from (B7, X3; views.md §14.6). The rest
+/// The session page's sizes that are not tokens, each with the frame it comes from (B7, X3; views.md §14.8). The rest
 /// are tokens, and the tile and the chip take the Agents list's sizes (`AgentsLayout`).
 enum SessionLayout {
     // MARK: The page and its header (B7: `.view` with `gap: 16px`)

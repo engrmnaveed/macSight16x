@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// Who a session talked to, as B7's "Talked to" card draws it (views.md §14.6): one row a destination in the order
+/// Who a session talked to, as B7's "Talked to" card draws it (views.md §14.8): one row a destination in the order
 /// given, grouped by category, with the calm rows folded into one line until the person asks for them.
 ///
 /// The order, the grouping and which rows fold are the maker's. This type keeps two things true whatever it is given:

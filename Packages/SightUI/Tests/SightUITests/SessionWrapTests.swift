@@ -6,7 +6,7 @@ import SightCore
 import SwiftUI
 import Testing
 
-/// Nothing on a session's page is cut (views.md §14.6): a name, a host, an address, a figure or a sentence that does
+/// Nothing on a session's page is cut (views.md §14.8): a name, a host, an address, a figure or a sentence that does
 /// not fit wraps, as tall as the same words with no limit at their width, and what holds it grows.
 @MainActor
 struct SessionWrapTests {

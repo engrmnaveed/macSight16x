@@ -3,7 +3,7 @@
 import Foundation
 import SightCore
 
-/// What a session did over time, as B7's timeline draws it (views.md §14.6): three lanes over one span.
+/// What a session did over time, as B7's timeline draws it (views.md §14.8): three lanes over one span.
 ///
 /// Times and amounts are values, since where they fall depends on the width of the view (`SessionTimelineLayout`). The
 /// words beside a lane arrive made. A lane that could not be watched says so in words and draws nothing, so an empty

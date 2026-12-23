@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// Where everything on a session's timeline goes, for a lane of a width (B7; views.md §14.6). Pure: the same timeline,
+/// Where everything on a session's timeline goes, for a lane of a width (B7; views.md §14.8). Pure: the same timeline,
 /// width and calendar give the same layout, and nothing here draws.
 ///
 /// The scales are honest, and what each one is can be said in a sentence:

@@ -2,7 +2,7 @@
 
 import SwiftUI
 
-/// One agent's session, or one bot's day, as its page draws it at 1× (B7; docs/engineering/views.md §14.6): who it is,
+/// One agent's session, or one bot's day, as its page draws it at 1× (B7; docs/engineering/views.md §14.8): who it is,
 /// one sentence that sums it up, what it did over time, and who it talked to.
 ///
 /// `SightUI` words nothing that is about the session and works nothing out from connections: every sentence, name and
@@ -97,7 +97,7 @@ public struct AgentSessionSummary: Sendable, Hashable {
     }
 
     /// A name in the sentence: `heading` at weight 700. `heading` is at 600 already, the weight that sets a name apart
-    /// everywhere else, so the name takes the next one. No token pairs the two (views.md §14.6).
+    /// everywhere else, so the name takes the next one. No token pairs the two (views.md §14.8).
     static let nameFont = TypeStyle.heading.font.weight(TypeStyle.Weight.bold.fontWeight)
 }
 

@@ -6,7 +6,7 @@ import SightCore
 import SwiftUI
 import Testing
 
-/// B7's geometry against its frame (views.md §5.1, §14.6), at the first window and at the smallest, drawn whole since a
+/// B7's geometry against its frame (views.md §5.1, §14.8), at the first window and at the smallest, drawn whole since a
 /// region that scrolls draws nothing into an image. The numbers are B7's: `.view`'s insets and `gap: 16px`; the 48 pt
 /// tile; the timeline's `padding: 12px 16px`, its columns of 76 and 112 with 12 between, its lanes 18, 40, 18 and 12
 /// high, 6 apart; the ledger's `124px minmax(0, 1fr) 84px 112px`.
@@ -271,7 +271,7 @@ struct SessionGeometryTests {
     }
 }
 
-/// The widths kept for words of the session's page against the widest words they must hold (views.md §14.6).
+/// The widths kept for words of the session's page against the widest words they must hold (views.md §14.8).
 @MainActor
 struct SessionRoomTests {
     /// The width of a text on one line, at a weight.
@@ -295,7 +295,7 @@ struct SessionRoomTests {
     }
 
     /// Other formats write a time wider: "10:50 a. m." in US Spanish. A few are wider than any room that leaves B7's
-    /// four times at the smallest window, as Amharic's 61 (§14.6).
+    /// four times at the smallest window, as Amharic's 61 (§14.8).
     @Test(arguments: ["en_US", "en_GB", "en_IN", "es_US", "es_MX", "de_DE", "fr_FR", "ja_JP", "ko_KR", "zh_TW"])
     func `a time keeps clear of its neighbors and of the end's label in other formats`(locale: String) throws {
         let formatter = try SightFormatter(

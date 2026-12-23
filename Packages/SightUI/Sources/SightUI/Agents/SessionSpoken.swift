@@ -3,7 +3,7 @@
 import Foundation
 import SightCore
 
-/// What VoiceOver reads for a session's page (views.md §14.6), and the words under its timeline, which are put together
+/// What VoiceOver reads for a session's page (views.md §14.8), and the words under its timeline, which are put together
 /// here too. The views attach these and compose nothing themselves, so each is pinned word for word by
 /// `SessionSpokenTests`.
 ///

@@ -7,7 +7,7 @@ import Testing
 
 /// A session's page against reference images, in light and dark: B7 at 10:02 with its Files lane, with Increase
 /// Contrast (X3), at the smallest window, with files not watched, with every row of the ledger, and a bot's day with
-/// what is not known (views.md §5.2, §14.6). This guards against change only: the lead compares each reference with its
+/// what is not known (views.md §5.2, §14.8). This guards against change only: the lead compares each reference with its
 /// frame (B7, X3) when it is recorded. See `ReferenceImages`.
 @MainActor
 struct SessionReferenceTests {

@@ -5,7 +5,7 @@ import Foundation
 /// The fixed words of a session's page, in US English, the base localization. What is said of the session itself (the
 /// sentence, the state, the totals, a row's words) arrives made; these are the view's own, and those that depend on
 /// how the timeline came out (its scales). Each one the frame or the copy guide does not fix is a proposal, listed in
-/// views.md §14.6. Each is a whole string with its own comment. An argument is always a figure or a time as the
+/// views.md §14.8. Each is a whole string with its own comment. An argument is always a figure or a time as the
 /// formatter wrote it, never a name (CLAUDE.md, hard rule 4).
 enum SessionText {
     // MARK: The header (B7)

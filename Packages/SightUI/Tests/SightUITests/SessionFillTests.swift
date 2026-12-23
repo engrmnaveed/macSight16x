@@ -5,7 +5,7 @@ import CoreGraphics
 import SwiftUI
 import Testing
 
-/// The session page's fills sampled against the color tokens, in light and dark (views.md §5.1, §14.6): what is calm is
+/// The session page's fills sampled against the color tokens, in light and dark (views.md §5.1, §14.8): what is calm is
 /// `ink-3`, only a mark or a notable row takes a status color and only an agent's tile and chip the accent; and what
 /// Increase Contrast changes that is not a token's own (X3): the lines' height, the dashed rule, the outlines and the
 /// weights.

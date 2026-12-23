@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// A span of time laid over the width of a lane (B7; views.md §14.6).
+/// A span of time laid over the width of a lane (B7; views.md §14.8).
 struct SessionTimeScale: Equatable {
     /// A part of the lane, from its leading edge.
     struct Part: Equatable {
