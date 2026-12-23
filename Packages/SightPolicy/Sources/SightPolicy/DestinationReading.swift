@@ -12,11 +12,19 @@ import SightNet
 /// the flow's server name contradicts is no evidence for that, and still speaks against it: such a flow is let off
 /// nothing that its own name alone would not have been let off.
 struct DestinationReading {
-    /// The names tied to the address, as places in the table.
-    let boundNames: [NamePlaces]
+    /// One name, as the table knows it.
+    struct Name {
+        let places: NamePlaces
+
+        /// The class of the longest domain it is, or is under.
+        let found: DecisionTable.NameClass?
+    }
+
+    /// The names tied to the address.
+    let boundNames: [Name]
 
     /// The names that would be tied to the address if the flow's server name were not another one.
-    let contradictedNames: [NamePlaces]
+    let contradictedNames: [Name]
 
     /// The address, if it is known.
     let address: PolicyAddress?
@@ -50,28 +58,30 @@ struct DestinationReading {
         isKnown && services.allSatisfy { $0 != nil }
     }
 
-    init(_ destination: FlowDestination, table: DecisionTable, index: TableIndex) {
+    init(_ destination: FlowDestination, _ places: DestinationPlaces, table: DecisionTable, index: TableIndex) {
         func blockService(_ address: PolicyAddress) -> UInt32? {
             table.blockService(address, lengths: index.classes.lengths(address.family))
+        }
+        func read(_ name: NamePlaces) -> Name {
+            Name(places: name, found: table.longestClass(name))
         }
         let isReadByAddress = destination.boundNames.isEmpty && destination.address != nil
         let atAddress = destination.address.flatMap(blockService)
         // While the suffix list is not known any domain may be a public suffix, so no class may lower anything.
         let isAnyoneKnown = !table.header.suffixListNotKnown
 
-        boundNames = destination.boundNames.map(table.pool.places(of:))
-        contradictedNames = destination.contradictedNames.map(table.pool.places(of:))
+        boundNames = places.bound.map(read)
+        contradictedNames = places.contradicted.map(read)
         address = destination.address
         isThisMac = Self.isThisMac(destination)
         addressService = isAnyoneKnown ? atAddress : nil
 
-        let classes = (boundNames + contradictedNames).map(table.longestClass)
+        let classes = (boundNames + contradictedNames).map(\.found)
         let owners = classes.map { found in found.flatMap { $0.isShared || !isAnyoneKnown ? nil : $0.service } }
         services = (isReadByAddress ? [addressService] : []) + owners
         isNamed = isReadByAddress && atAddress != nil || classes.contains { $0 != nil }
 
-        let claimed = destination.claimedNames.map(table.pool.places(of:))
-        let given = (classes + claimed.map(table.longestClass)).compactMap { $0?.service }
+        let given = (classes + places.claimed.map(table.longestClass)).compactMap { $0?.service }
             + [atAddress, destination.nat64Address.flatMap(blockService)].compactMap(\.self)
         movesDataOut = given.contains { table.services[Int($0)].counts(.movesDataOut) }
     }

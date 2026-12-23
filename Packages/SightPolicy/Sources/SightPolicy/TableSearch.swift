@@ -17,6 +17,18 @@ enum TableSearch {
         }
         return low
     }
+
+    /// The same for the places from `start` to `end`, where the one looked for is likely to be close to `start`: it
+    /// looks one place on, then two, then four, and searches only the last stretch.
+    static func near(_ start: Int, below end: Int, notBefore isBefore: (Int) -> Bool) -> Int {
+        var low = start
+        var stretch = 1
+        while low + stretch - 1 < end, isBefore(low + stretch - 1) {
+            low += stretch
+            stretch *= 2
+        }
+        return first(in: low ..< min(low + stretch - 1, end), notBefore: isBefore)
+    }
 }
 
 extension Array {
