@@ -57,6 +57,44 @@ struct FlowRunTimesTests {
         #expect(vouched.map { ($0 / 86400 * 1000).rounded() / 1000 } == made.vouched)
     }
 
+    /// There a run is read until the next start, up to a day after the last work, and the first wrong day goes two days
+    /// on from that.
+    @Test(arguments: [1, 2, 9, 20])
+    func `on a Mac that is always on a clock far ahead takes a day more than it is wrong for`(wrong: Int) {
+        let right = FlowRunTimes(0 ... 41, source: 1)
+        var reference = 40.0 * 86400
+        for day in 41 ... 40 + wrong {
+            let shown = Double(day + 365)
+            reference = FlowRetention.reference(after: reference, at: shown * 86400, isBegunAgain: false) {
+                [right, FlowRunTimes(406 ... shown, source: 1)]
+            }
+        }
+        #expect(reference / 86400 - Double(40 + wrong) == Double(wrong + 1))
+    }
+
+    /// The runs of the one before it end, and for four weeks its own say nothing. After forty days of every day, Sight
+    /// then runs after pauses of so many days.
+    @Test(arguments: [
+        (Array(repeating: 1, count: 40), 30), (Array(repeating: 2, count: 20), 30),
+        (Array(repeating: 3, count: 14), 38), (Array(repeating: 6, count: 10), 46),
+        (Array(repeating: 8, count: 10), 48), ([6, 6, 8, 7, 6, 8, 6, 7], 49),
+    ] as [([Int], Double)])
+    func `how old anything gets after another provider took over`(pauses: [Int], oldest: Double) {
+        var runs = (0 ... 39).map { FlowRunTimes(Double($0) ... Double($0) + LivedRun.work, source: 0) }
+        var (reference, day, ages) = ((39 + LivedRun.work) * 86400, 39, [Double]())
+        var stored = Array(10 ... 39)
+        for pause in pauses {
+            day += pause
+            let work = Double(day) + LivedRun.work
+            runs.append(FlowRunTimes(Double(day) ... work, source: 1))
+            stored.append(day)
+            reference = FlowRetention.reference(after: reference, at: work * 86400, isBegunAgain: false) { runs }
+            stored.removeAll { Double($0) + LivedRun.connection < reference / 86400 - 30 }
+            ages.append(work - Double(stored[0]) - LivedRun.connection)
+        }
+        #expect(ages.max()?.rounded() == oldest)
+    }
+
     // MARK: - By chance
 
     /// With a right clock a connection is gone after the first day's work past its thirty days, where Sight was never
@@ -118,7 +156,7 @@ struct FlowRunTimesTests {
                 runs[runs.count - 1] = FlowRunTimes(Double(run.days.lowerBound + run.ahead) ... work, source: 1)
             }
             let last = reference == -.infinity ? nil : reference
-            reference = FlowRetention.reference(after: last, at: work * 86400) { runs }
+            reference = FlowRetention.reference(after: last, at: work * 86400, isBegunAgain: false) { runs }
         }
 
         /// How many days later than the right time of the day's work ages are measured from.
