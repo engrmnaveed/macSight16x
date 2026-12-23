@@ -38,10 +38,11 @@ jobs:
     # The Xcode 27 image: macOS 27 on Apple silicon. The macOS 26 image carries
     # Xcode 26 only. Contents: https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md
     runs-on: xcode-27
-    # A run took 21 to 29 minutes on this image, and one more than 30, while the packages were tested one after
-    # another; with them side by side (M0-23) a run takes about 11 minutes, and took 19 on a slower runner. The limit
-    # is there to stop a run that hangs, not to time one.
-    timeout-minutes: 45
+    # The limit is there to stop a run that hangs, not to time one. With the packages tested side by side (M0-23) a
+    # run took about 11 minutes; by December 2026, with more packages and their tests, a green run takes 38 to 41
+    # minutes on this image, and a limit of 45 stopped runs that were only on a slower runner. Ninety leaves room
+    # for that and still ends a run that hangs: each test suite has its own ceiling of ten or fifteen minutes.
+    timeout-minutes: 90
     env:
       # Choose Xcode for every step without changing the system setting.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
