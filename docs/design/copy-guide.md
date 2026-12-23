@@ -287,7 +287,7 @@ VoiceOver reads each of these as one element, its label and then its value, in t
 | The fans in that line | "fans 2,350 rpm", or "fan 2,350 rpm" on a Mac with one; "fans off" or "fan off" when none turns; nothing on a Mac without a fan |
 | The rows | "SSD", "Battery", "Other sensors"; from 4× also "Fan 1" and "Fan 2" ("Fan" when there is one), "Processor", "Memory" and "Neural Engine" |
 | Beside each power | How long it is an average over so far: "over 5 seconds", then up to "over 30 seconds". Never more time than was read |
-| A figure on its way | The block and the words of "Not read yet" above, for 31 seconds from when the panel is seen, or from the last figure. Only then "No reading", and after a minute the row is gone |
+| A figure on its way | The block and the words of "Not read yet" above, until 31 seconds after the panel is seen or after the last figure, whichever is later. Only then "No reading", and after a minute the row is gone. When a figure stops coming, the last one stands for a few seconds first: 4 for a temperature, 12 for a power |
 | Under the chart | "Read only while on screen." |
 | Under the grid | "Temperatures, fan speeds, power and GPU use come from parts of macOS that Apple doesn't document. They may stop working after an update." |
 

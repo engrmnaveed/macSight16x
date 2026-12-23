@@ -35,11 +35,11 @@ struct SystemSensorsLookTests {
             rawValue * (1 + Double(second) / 1000)
         }
 
-        /// What it reads at a time, for the world's sources, or `nil` after its last second.
-        func reading(until last: Int) -> @Sendable (Date) -> Double? {
+        /// What it reads at a time, for the world's sources, or `nil` in the seconds in which it gives nothing.
+        func reading(missing: ClosedRange<Int>?) -> @Sendable (Date) -> Double? {
             { time in
                 let second = Int(time.timeIntervalSince(History.base).rounded())
-                return second <= last ? value(at: second) : nil
+                return missing?.contains(second) == true ? nil : value(at: second)
             }
         }
 
@@ -66,19 +66,19 @@ struct SystemSensorsLookTests {
         }
     }
 
-    /// Sources whose every figure says when it was read, and which give nothing after a second.
-    static func values(until last: Int = .max) -> SystemValues {
+    /// Sources whose every figure says when it was read, and which give nothing in some seconds.
+    static func values(missing: ClosedRange<Int>? = nil) -> SystemValues {
         var values = SystemValues()
-        values.hottest = Row.hottest.reading(until: last)
-        values.ssdHeat = Row.ssd.reading(until: last)
-        values.batteryHeat = Row.battery.reading(until: last)
-        values.otherHeat = Row.otherSensors.reading(until: last)
-        let fans = [Row.firstFan.reading(until: last), Row.secondFan.reading(until: last)]
+        values.hottest = Row.hottest.reading(missing: missing)
+        values.ssdHeat = Row.ssd.reading(missing: missing)
+        values.batteryHeat = Row.battery.reading(missing: missing)
+        values.otherHeat = Row.otherSensors.reading(missing: missing)
+        let fans = [Row.firstFan.reading(missing: missing), Row.secondFan.reading(missing: missing)]
         values.fanSpeeds = { time in fans.map { $0(time) } }
-        values.gpu = Row.gpu.reading(until: last)
-        values.processorPower = Row.processor.reading(until: last)
-        values.memoryPower = Row.memory.reading(until: last)
-        values.neuralPower = Row.neuralEngine.reading(until: last)
+        values.gpu = Row.gpu.reading(missing: missing)
+        values.processorPower = Row.processor.reading(missing: missing)
+        values.memoryPower = Row.memory.reading(missing: missing)
+        values.neuralPower = Row.neuralEngine.reading(missing: missing)
         return values
     }
 
@@ -189,7 +189,7 @@ struct SystemSensorsLookTests {
         isStopped: Bool
     ) async throws {
         let stopped = Dictionary(uniqueKeysWithValues: SensorReads.sources.map { ($0, TimeInterval(-60)) })
-        let world = await Self.shown(Self.values(until: -60), stopped: isStopped ? stopped : [:])
+        let world = await Self.shown(Self.values(missing: -59 ... 60), stopped: isStopped ? stopped : [:])
         for second in 0 ... 60 {
             if second > 0 {
                 await world.wakeup(at: TimeInterval(second))
@@ -208,15 +208,15 @@ struct SystemSensorsLookTests {
         }
     }
 
-    /// The last figure of each is of second 40. The means of the power stand while it is counted; any other figure
-    /// stands for one interval of its source and two seconds.
+    /// The last figure of each is of second 40. The means of the power stand for two intervals of its source and two
+    /// seconds, through 51 (`PartPowerStopsTests`); any other figure for one interval and two seconds.
     @Test(arguments: silent)
     func `a figure that stops coming is on its way, then has no reading, then is gone`(
         name: String,
         isStopped: Bool
     ) async throws {
         let stopped = Dictionary(uniqueKeysWithValues: SensorReads.sources.map { ($0, TimeInterval(40)) })
-        let world = await Self.shown(Self.values(until: 40), stopped: isStopped ? stopped : [:])
+        let world = await Self.shown(Self.values(missing: 41 ... 100), stopped: isStopped ? stopped : [:])
         await Self.run(world, from: 1, through: 43)
         for second in 44 ... 100 {
             await world.wakeup(at: TimeInterval(second))
@@ -225,7 +225,7 @@ struct SystemSensorsLookTests {
                 let state = row.metric(in: overview)?.state(at: overview.now)
                 let message = "\(row) at \(second) s, \(name)"
                 switch second {
-                case ..<71 where Row.powers.contains(row):
+                case ...51 where Row.powers.contains(row):
                     guard case .value = state else {
                         Issue.record("no mean, \(message)")
                         continue
