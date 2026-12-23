@@ -104,7 +104,8 @@ extension FlowRow {
         )
     }
 
-    private func signingIdentity() throws -> SigningIdentity? {
+    /// A process's signature, or `nil` where it is not known.
+    func signingIdentity() throws -> SigningIdentity? {
         guard let identifier = try text("signing_id", truncated: "signing_id_truncated") else { return nil }
         return try SigningIdentity(
             signingIdentifier: identifier,

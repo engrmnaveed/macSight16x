@@ -55,6 +55,28 @@ struct FlowStoreScrubFileTests {
         #expect(try await fixture.rows("PRAGMA integrity_check") == [["ok"]])
     }
 
+    /// The day's work finds the copy by one that was read, and nobody waits for it. The compaction comes by itself.
+    @Test func `what the day's work clears leaves the files once its compaction ran`() async throws {
+        let clock = HandClock()
+        let fixture = try await FlowStoreFixture.make(clock: clock)
+        try await fixture.store.scrubFarEnds(of: MadeProgram.browsers)
+        try await Self.played(.unread, 6000, in: fixture)
+        #expect(try LongDay.copies(in: fixture).file != .none)
+        let read = try MadeFlow.seen(2, at: 7000, to: 2, MadeProgram.copy.forSystem(4300))
+        try await fixture.write(read.opened(fixture.looks, farEndNotKept: true))
+        try await fixture.runDay(at: 7200)
+        #expect(try LongDay.copies(in: fixture).log == .none)
+        #expect(await fixture.store.compaction == .owed)
+        #expect(await eventually { clock.waiting == [FlowStore.compactionInterval] })
+        clock.advance(by: FlowStore.compactionInterval)
+        #expect(await eventually { await fixture.store.compaction == .notOwed })
+        let after = try LongDay.copies(in: fixture)
+        #expect(after.file == .none)
+        #expect(after.log == .none)
+        #expect(try await fixture.rows("SELECT count(*) FROM flow WHERE remote_unknown = 3") == [["4801"]])
+        #expect(try await fixture.rows("SELECT count(*) FROM destination") == [["1201"]], "macOS's own stay")
+    }
+
     /// Another process that reads the database keeps the old pages where they are. The store says so, and tries again.
     @Test func `a scrub while another process reads says that the files could not be rebuilt`() async throws {
         let fixture = try await FlowStoreFixture.make()

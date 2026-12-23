@@ -61,6 +61,9 @@ struct FlowRetentionMeasurementTests {
     private static func take(_ step: FlowRetentionDay.Step, in flows: FlowsDatabase) async throws {
         var spent = Spending()
         switch step {
+        case .browsers:
+            // `FlowClearingMeasurementTests` has its figures.
+            return
         case .reference:
             // Two days later, so that two days of connections and one of minutes are past their time.
             let time = FullHistory.end + 2 * 86400
