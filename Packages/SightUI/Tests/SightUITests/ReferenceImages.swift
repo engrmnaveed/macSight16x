@@ -186,12 +186,20 @@ enum ReferenceImages {
         try #require(CGImageDestinationFinalize(destination))
     }
 
+    /// A reference that is not there, or that holds no picture. A check that meets one fails with it.
+    struct NoReference: Error, Equatable, CustomStringConvertible {
+        let file: String
+
+        var description: String {
+            "No reference picture can be read at \(file)."
+        }
+    }
+
     static func readPNG(_ url: URL) throws -> CGImage {
-        let source = try #require(
-            CGImageSourceCreateWithURL(url as CFURL, nil),
-            "No reference at \(url.lastPathComponent)"
-        )
-        return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { throw NoReference(file: url.lastPathComponent) }
+        return image
     }
 
     private static func writeFailure(file: String, image: CGImage, comparison: Comparison) throws {
@@ -245,6 +253,20 @@ struct Pixels {
         bytes[(row * width + columns.lowerBound) * 4 ..< (row * width + columns.upperBound) * 4]
     }
 
+    /// Whether a row holds the same bytes, every channel of every pixel, as the same row of an image of the same size.
+    func hasSameBytes(as other: Pixels, inRow row: Int) -> Bool {
+        let row = row * width * 4 ..< (row + 1) * width * 4
+        return bytes.withUnsafeBytes { bytes in
+            other.bytes.withUnsafeBytes { others in
+                memcmp(
+                    UnsafeRawBufferPointer(rebasing: bytes[row]).baseAddress,
+                    UnsafeRawBufferPointer(rebasing: others[row]).baseAddress,
+                    row.count
+                ) == 0
+            }
+        }
+    }
+
     /// Whether every pixel has one color, as when nothing was drawn.
     var isUniform: Bool {
         stride(from: 4, to: bytes.count, by: 4).allSatisfy { bytes[$0 ..< $0 + 4].elementsEqual(bytes[0 ..< 4]) }
@@ -270,6 +292,11 @@ struct Pixels {
 }
 
 /// Two images compared pixel by pixel: every channel of every pixel within `ReferenceImages.channelTolerance`.
+///
+/// A row whose bytes are all the same in both images is passed over whole: it holds no pixel that differs, so it adds
+/// nothing to the count, the largest difference or the difference image. Only the rows that are left are read pixel by
+/// pixel. In a debug build, which is how tests run, reading every pixel of the references took minutes of processor
+/// time a run, and nearly every row is the same.
 struct Comparison {
     let width: Int
     let height: Int
@@ -291,14 +318,18 @@ struct Comparison {
         var mask = [UInt8](repeating: 0, count: expected.bytes.count)
         var count = 0
         var largest = 0
-        for pixel in stride(from: 0, to: expected.bytes.count, by: 4) {
-            let difference = (0 ..< 4).map { abs(Int(expected.bytes[pixel + $0]) - Int(actual.bytes[pixel + $0])) }
-                .max() ?? 0
-            largest = max(largest, difference)
-            if difference > ReferenceImages.channelTolerance {
-                count += 1
-                mask[pixel] = 255
-                mask[pixel + 3] = 255
+        for row in 0 ..< height where !expected.hasSameBytes(as: actual, inRow: row) {
+            for pixel in stride(from: row * width * 4, to: (row + 1) * width * 4, by: 4) {
+                var difference = 0
+                for channel in pixel ..< pixel + 4 {
+                    difference = max(difference, abs(Int(expected.bytes[channel]) - Int(actual.bytes[channel])))
+                }
+                largest = max(largest, difference)
+                if difference > ReferenceImages.channelTolerance {
+                    count += 1
+                    mask[pixel] = 255
+                    mask[pixel + 3] = 255
+                }
             }
         }
         differing = count
