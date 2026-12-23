@@ -127,8 +127,17 @@ struct RandomDecision {
         return EvaluationMoment(
             time: PolicyTime(microseconds: random.chance(4) ? near + Int64(random.below(86_400_000_000)) : near),
             waitingGrants: waiting,
-            endedSessions: random.chance(4) ? (0 ... random.below(3)).map { _ in random.pick(roots) } : []
+            endedSessions: endedSessions(of: roots)
         )
+    }
+
+    /// None in most, else a few, and now and then more than are read.
+    private mutating func endedSessions(of roots: [SessionRoot]) -> [SessionRoot] {
+        guard random.chance(4) else { return [] }
+        guard !random.chance(12) else {
+            return Array(repeating: random.pick(roots), count: EvaluationMoment.endedSessionsRead + 1)
+        }
+        return (0 ... random.below(3)).map { _ in random.pick(roots) }
     }
 
     /// A grant for a session or its agent.

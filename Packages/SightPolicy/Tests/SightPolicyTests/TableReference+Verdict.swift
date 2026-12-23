@@ -19,6 +19,8 @@ extension TableReference {
         var isFloor = false
         /// Whether a rule that names the session itself says it, or a grant that does is live beside it.
         var isSessionsOwn = false
+        /// Whether another scope the member may be under says the same for another reason.
+        var hasTwin = false
     }
 
     /// Whose limits are asked about.
@@ -67,12 +69,14 @@ extension TableReference {
         let own = answer(members[0], asked)
         var given: [Decision] = []
         for member in members.dropFirst() {
-            let finding = own.isSessionsOwn ? namedStop(member, asked)?.finding : answer(member, asked).finding
-            // One limit of the same agent is the session's own.
-            guard let finding, let root = member.root,
-                  member.actor != members[0].actor || finding != own.finding
-            else { continue }
-            given.append(Decision(finding, outer: Decision.Outer(root: root, reason: finding.reason)))
+            let turn = own.isSessionsOwn ? namedStop(member, asked) : answer(member, asked)
+            guard let turn, let root = member.root else { continue }
+            // One limit of both is the session's own: a scope or a rule of the same agent, or a rule for everyone.
+            let isShared = turn.finding == own.finding
+                && (member.actor == members[0].actor || isForEveryone(turn.finding.rule))
+            guard !isShared || turn.hasTwin else { continue }
+            let outer = Decision.Outer(root: root, reason: turn.finding.reason)
+            given.append(Decision(turn.finding, outer: outer))
         }
         let outer = Self.strictest(given, \.verdict)
         let commands: [ReasonCode] = [.pausedActor, .pausedAllAgents, .rule]
@@ -81,6 +85,10 @@ extension TableReference {
               outer.verdict != own.finding.verdict || !isCommand
         else { return Decision(own.finding) }
         return outer
+    }
+
+    private func isForEveryone(_ rule: RuleID?) -> Bool {
+        table.rules.contains { $0.subject == .everyone && RuleID(rawValue: $0.id) == rule }
     }
 
     /// The first of the strictest.
@@ -140,7 +148,10 @@ extension TableReference {
         let answers = scopes(member).map { scope in
             Self.answer(ruleTurns(member, asked) + laterTurns(member, scope, asked))
         }
-        let strictest = Self.strictest(answers) { $0.finding.verdict }!
+        var strictest = Self.strictest(answers) { $0.finding.verdict }!
+        strictest.hasTwin = answers.contains { [finding = strictest.finding] in
+            $0.finding.verdict == finding.verdict && $0.finding != finding
+        }
         guard asked.mode == .watch, strictest.finding.verdict != .stop else { return strictest }
         return Turn(finding: Finding(verdict: .pass, reason: .watch), isSessionsOwn: strictest.isSessionsOwn)
     }
@@ -253,7 +264,9 @@ extension TableReference {
         let live = (held + asked.moment.waitingGrants.prefix(64)).filter {
             $0.isLive(at: asked.moment.time) && $0.matches(asked.destination)
         }
-        let isEnded = member.root.map(asked.moment.endedSessions.contains) ?? false
+        // A list of more than 1,024 may name any session.
+        let isEnded = asked.moment.endedSessions.count > 1024
+            || asked.moment.endedSessions.contains { $0 == member.root }
         let own = live.first { grant in
             guard case let .session(root) = grant.subject.kind else { return false }
             return root == member.root && !isEnded
@@ -347,51 +360,5 @@ extension TableReference {
             given.append(Finding(verdict: raised, reason: .onNewFloor, scope: id, onNew: scope?.onNew))
         }
         return Turn(finding: Self.strictest(given, \.verdict)!)
-    }
-}
-
-// MARK: The verdict alone
-
-extension TableReference {
-    /// An actor and a destination, for tests of what a table's entries mean.
-    struct Flow {
-        let actor: ActorRef
-        /// The agent's session; one no table holds where none is given.
-        var session: SessionRoot?
-        let destination: FlowDestination
-    }
-
-    /// The verdict on a flow whose signals are always the same: an agent's, to a destination that is not new and that
-    /// Sight does not recognize, which scores a Note. A test of what a table's entries mean then does not turn on the
-    /// table's history, and an entry on anywhere lets the flow through whatever the scope's setting for something new.
-    func verdict(_ flow: Flow) -> Verdict {
-        let actor: FlowActor = switch flow.actor.kind {
-        case let .agent(key): .session(try! FlowSession(
-                root: flow.session
-                    ?? SessionRoot(process: Fixture.root.process, agent: key, rule: .codeSignature),
-                kind: .agent,
-                chain: .none,
-                project: .unknown(.notReported)
-            ))
-        case let .app(signature): .app(signature: signature)
-        case .system: .system(strength: .observed)
-        }
-        let key = SignalCase.flow(flow.destination, from: actor)
-        let notNew = FlowSignals(
-            autonomy: .agent,
-            newForActor: .notNew,
-            newForMac: .notNew,
-            historyIsWhole: true,
-            movesDataOut: false,
-            bareAddress: nil,
-            unrecognized: .noService,
-            sentBytes: .known(0),
-            upload: nil,
-            unusualPort: nil,
-            localDevices: nil,
-            isAway: false,
-            lowering: nil
-        )
-        return decide(key, notNew, at: EvaluationMoment(time: TableFixture.issued)).verdict
     }
 }

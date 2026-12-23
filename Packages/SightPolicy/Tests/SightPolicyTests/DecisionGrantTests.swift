@@ -52,6 +52,30 @@ struct DecisionGrantTests {
         #expect(Self.decide(Case.policy(grants: [agents]), ended).answer == Self.granted)
     }
 
+    /// A list too long to read may name any session, and a grant that outlived its session would let a flow through.
+    @Test func `past the most ended sessions that are read no session's grant is live`() {
+        let most = EvaluationMoment.endedSessionsRead
+        let others = (0 ... most).map { TableFixture.root(pid: Int32(1000 + $0)) }
+        let grant = Case.grant("paste.example")
+        let cases: [([SessionRoot], Bool)] = [
+            // At the most: every one is read, the last too.
+            (Array(others.prefix(most)), true), (others.prefix(most - 1) + [Fixture.root], false),
+            // One past it, none of them the grant's.
+            (others, false),
+        ]
+        for (ended, isLive) in cases {
+            let expected = isLive ? ReasonCode.grant : .scored
+            let inTable = EvaluationMoment(time: Case.now, endedSessions: ended)
+            #expect(Self.decide(Case.policy(grants: [grant]), inTable).reason == expected, "\(ended.count)")
+            let waiting = EvaluationMoment(time: Case.now, waitingGrants: [grant], endedSessions: ended)
+            #expect(Self.decide(Case.policy(), waiting).reason == expected, "\(ended.count)")
+        }
+        // One for the agent does not turn on them.
+        let agents = Case.grant("paste.example", for: .actor(Fixture.agentActor))
+        let past = EvaluationMoment(time: Case.now, endedSessions: others)
+        #expect(Self.decide(Case.policy(grants: [agents]), past).answer == Self.granted)
+    }
+
     @Test func `a grant covers its own session or actor and nobody else's`() throws {
         let others: [Grant.Subject] = try [
             .session(root: TableFixture.root(pid: 3)), .actor(Fixture.otherAgentActor),

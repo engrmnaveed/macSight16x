@@ -7,9 +7,9 @@ import SightCore
 extension PolicyEvaluator {
     /// What the member's scope gives or, where it may be under any of several, the strictest they give, the first of
     /// equals. `floors` are those its rules left.
-    func scoped(_ member: FlowMember, _ question: Question, floors: FloorRule, in mode: Mode) -> Finding {
+    func scoped(_ member: FlowMember, _ question: Question, floors: FloorRule, in mode: Mode) -> Outcome {
         let signals = signals(for: member, question)
-        var strictest: Finding?
+        var strictest: Outcome?
         for scope in scopes(for: member) {
             let found = if let scope {
                 finding(scope, question, signals, floors: floors, in: mode)
@@ -18,15 +18,19 @@ extension PolicyEvaluator {
             } else {
                 floors.settle(Finding(verdict: .pass, reason: .noScope))
             }
-            if strictest.map({ found.verdict.isStricter(than: $0.verdict) }) ?? true {
-                strictest = found
+            if let first = strictest?.finding, !found.verdict.isStricter(than: first.verdict) {
+                if found.verdict == first.verdict, found != first {
+                    strictest?.isOneOfSeveral = true
+                }
+            } else {
+                strictest = Outcome(finding: found)
             }
-            // Nothing is stricter than a Stop.
-            if found.verdict == .stop {
+            // Nothing is stricter than a Stop, and a second one is all there is to know of the rest.
+            if let strictest, strictest.finding.verdict == .stop, strictest.isOneOfSeveral {
                 break
             }
         }
-        return strictest ?? Finding(verdict: .pass, reason: .noScope)
+        return strictest ?? Outcome(finding: Finding(verdict: .pass, reason: .noScope))
     }
 
     /// The scopes a member is held to, as places among the table's; `nil` stands for having none. There is always one:
