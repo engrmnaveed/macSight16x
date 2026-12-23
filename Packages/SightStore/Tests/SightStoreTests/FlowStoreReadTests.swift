@@ -218,7 +218,7 @@ struct FlowStoreReadTests {
             StoreSQL.contactExists, StoreSQL.contactRecount, StoreSQL.contactDeleteUnbacked,
             StoreSQL.contactForgetLast, StoreSQL.placeReachedBefore, StoreSQL.placeNoLongerFirst,
             StoreSQL.placeFirstForActor, StoreSQL.placeFirstForMac, StoreSQL.scrubCandidates,
-            StoreSQL.destinationDeleteUnnamed, StoreSQL.destinationRecount,
+            StoreSQL.destinationDeleteUnnamed, StoreSQL.destinationRecount, StoreSQL.flowEndedRow,
         ]
         let fixture = try await FlowsDatabase.make()
         let scanned = try await fixture.pool.read { connection in

@@ -17,8 +17,8 @@ extension FlowWriter {
         let isNew: Bool
     }
 
-    /// What a later change needs to know of the open row it changes.
-    private struct OpenRow {
+    /// What a later change needs to know of the row it changes.
+    private struct StoredRow {
         let id: Int64
         let run: FlowRunID
         let actor: Int64
@@ -153,13 +153,13 @@ extension FlowWriter {
     /// revision names, and the actor first named keeps only what its own connections show. A revision that does not
     /// keep the far end clears it here, in the same transaction.
     mutating func revise(_ revision: FlowRevision) throws {
-        let row = try openRow(of: revision.connection)
-        guard row.joinFlags.contains(.provisional) else { throw FlowRefusal.notProvisional }
         let attribution = revision.attribution
-        try refuseFarEnd(of: attribution.actor, isKept: revision.keepsFarEnd)
         let stored = try attribution.process.flatMap {
             try self.row(connection.cachedStatement(sql: StoreSQL.processFind), $0.key.columns)
         }
+        let row = try row(revisedBy: revision, process: stored)
+        guard row.joinFlags.contains(.provisional) else { throw FlowRefusal.notProvisional }
+        try refuseFarEnd(of: attribution.actor, isKept: revision.keepsFarEnd)
         guard (attribution.process == nil) == (row.process == nil), stored == row.process else {
             throw FlowRefusal.otherProcess
         }
@@ -181,7 +181,7 @@ extension FlowWriter {
     }
 
     /// Gives a connection's contact and first contact to the actor a revision named.
-    private mutating func move(_ row: OpenRow, to actor: Int64, at place: FlowPlace) throws {
+    private mutating func move(_ row: StoredRow, to actor: Int64, at place: FlowPlace) throws {
         // New for this Mac is new for whoever it was.
         let isFirst = try row.isFirstForMac == true
             || !place.wasReached(by: actor, before: row.id, firstSeen: row.firstSeen)
@@ -199,7 +199,7 @@ extension FlowWriter {
 
     /// Clears where a connection goes, and all it left at that place, so that nothing stored for anyone else tells of
     /// it. A far end that was not known leaves nothing at a place, though its host and its local end may be known.
-    private mutating func forgetFarEnd(of row: OpenRow) throws {
+    private mutating func forgetFarEnd(of row: StoredRow) throws {
         guard row.destination != Self.notKeptDestination else { return }
         try connection.cachedStatement(sql: StoreSQL.flowForgetFarEnd).execute(arguments: ["id": row.id])
         hasCleared = true
@@ -214,7 +214,7 @@ extension FlowWriter {
     }
 
     /// Takes a connection away from the actor it was first given to.
-    private mutating func leave(_ row: OpenRow, _ place: FlowPlace) throws {
+    private mutating func leave(_ row: StoredRow, _ place: FlowPlace) throws {
         try place.lost(by: row.actor, firstSeen: row.firstSeen, lastSeen: row.lastSeen)
         // Where the connection was not new for the actor, the actor's other answers never rested on it.
         if row.isFirstForActor != false {
@@ -226,12 +226,33 @@ extension FlowWriter {
         FlowPlace(id: destination, connection: connection)
     }
 
-    private func openRow(of connection: ConnectionID) throws -> OpenRow {
+    /// The row a revision changes: the open one, or, where it does not keep the far end, one that has ended and still
+    /// has its provisional answer. An ended one is found among its process's, since only open ones are indexed by
+    /// connection.
+    private func row(revisedBy revision: FlowRevision, process: Int64?) throws -> StoredRow {
+        let identifier = revision.connection.rawValue
+        let open = try storedRow(connection.cachedStatement(sql: StoreSQL.flowOpenRow), ["connection": identifier])
+        if !revision.keepsFarEnd, let process, open?.joinFlags.contains(.provisional) != true {
+            let statement = try connection.cachedStatement(sql: StoreSQL.flowEndedRow)
+            if let ended = try storedRow(statement, ["connection": identifier, "process": process]) {
+                return ended
+            }
+        }
+        guard let open else { throw FlowRefusal.noOpenRow }
+        return open
+    }
+
+    private func openRow(of connection: ConnectionID) throws -> StoredRow {
         let statement = try self.connection.cachedStatement(sql: StoreSQL.flowOpenRow)
-        guard let row = try FlowRow.fetchOne(statement, ["connection": connection.rawValue]) else {
+        guard let row = try storedRow(statement, ["connection": connection.rawValue]) else {
             throw FlowRefusal.noOpenRow
         }
-        return try OpenRow(
+        return row
+    }
+
+    private func storedRow(_ statement: Statement, _ arguments: FlowColumns) throws -> StoredRow? {
+        guard let row = try FlowRow.fetchOne(statement, arguments) else { return nil }
+        return try StoredRow(
             id: row.value("id"),
             run: FlowRunID(rawValue: row.value("run")),
             actor: row.value("actor"),
@@ -246,7 +267,7 @@ extension FlowWriter {
     }
 
     /// Moves the last sighting of a connection's actor, destination and contact on with the connection's.
-    private func seen(_ row: OpenRow, until time: Date) throws {
+    private func seen(_ row: StoredRow, until time: Date) throws {
         guard time > row.lastSeen else { return }
         let seen: FlowColumns = ["first_seen": row.firstSeen.stored, "last_seen": time.stored]
         try connection.cachedStatement(sql: StoreSQL.actorSeen).execute(arguments: (seen + ["id": row.actor]).arguments)

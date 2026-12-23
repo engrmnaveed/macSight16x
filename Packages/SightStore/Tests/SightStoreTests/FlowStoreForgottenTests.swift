@@ -48,12 +48,19 @@ struct FlowStoreForgottenTests {
         }
     }
 
-    @Test func `a connection revised to a browser keeps nothing of its far end, in any table`() async throws {
+    @Test(arguments: [false, true])
+    func `a connection revised to a browser keeps nothing of its far end, in any table`(isOver: Bool) async throws {
         for made in try Case.all() {
             let fixture = try await FlowStoreFixture.make()
             try await fixture.ageContactHistory()
             try await fixture.write(made.flow.opened(fixture.exact))
+            if isOver {
+                var flow = made.flow
+                flow.end = try FlowEnd(time: Made.time(6), isExact: true, isInsideGap: false)
+                try await fixture.write(flow.updated())
+            }
             let before = try await fixture.record(made.flow)
+            #expect((before.facts.end != nil) == isOver, "\(made.name)")
             try await fixture.write(made.flow.revised(made.final, keepsFarEnd: false))
 
             let after = try await fixture.record(made.flow)
@@ -62,7 +69,8 @@ struct FlowStoreForgottenTests {
             #expect(after.destination == .known(.notKept), "\(made.name)")
             #expect(after.firstContact.forActor == .unknown(.notKept), "\(made.name)")
             #expect(after.firstContact.forMac == .unknown(.notKept), "\(made.name)")
-            #expect(after.revision == 2, "\(made.name)")
+            #expect(after.revision == before.revision + 1, "\(made.name)")
+            #expect(await fixture.store.compaction == .owed, "\(made.name)")
             let contacts = try await fixture.rows("SELECT * FROM contact")
             #expect(contacts.isEmpty, "\(made.name)")
             #expect(try await fixture.rows("SELECT id FROM destination") == [["1"]], "\(made.name)")

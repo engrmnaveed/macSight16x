@@ -26,6 +26,14 @@ extension StoreSQL {
     FROM flow WHERE connection = :connection AND end_time IS NULL
     """
 
+    /// The same of a connection that has ended and still has its provisional answer, the latest if there are several.
+    /// Only open rows are indexed by connection, so it is looked for among those of its process.
+    static let flowEndedRow = """
+    SELECT id, run, actor, process, destination, first_seen, last_seen, join_flags, new_for_actor, new_for_mac
+    FROM flow WHERE process = :process AND connection = :connection AND end_time IS NOT NULL AND (join_flags & 1) = 1
+    ORDER BY id DESC LIMIT 1
+    """
+
     /// A later record's facts. The two ends and the host are only compared: a record that would change them changes no
     /// row, and the store refuses it. An end held at a later last sighting than its own is no longer exact.
     static let flowUpdate = """
@@ -59,7 +67,7 @@ extension StoreSQL {
     UPDATE flow SET actor = :actor, session = :session, strength = :strength, chain_complete = :chain_complete,
       root_running = :root_running, root_running_unknown = :root_running_unknown, join_flags = :join_flags,
       tool = :tool, tool_unknown = :tool_unknown, rev = :rev
-    WHERE id = :id AND end_time IS NULL AND (join_flags & 1) = 1
+    WHERE id = :id AND (join_flags & 1) = 1
     """
 
     /// Clears the far end of one connection that a revision gave to a browser: the columns the scrub clears.

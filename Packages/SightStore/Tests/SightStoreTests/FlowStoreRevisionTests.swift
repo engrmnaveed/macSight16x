@@ -57,6 +57,40 @@ struct FlowStoreRevisionTests {
         #expect(try await fixture.refusal(of: made.flow.revised(made.final)) == "notProvisional")
     }
 
+    /// Once a connection is over its row changes for one thing only: a revision that takes its far end back, and that
+    /// once. The provider may give its number again, and then the open one is meant.
+    @Test func `a connection that is over is revised only to take its far end back`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let made = try Case()
+        var certain = try MadeFlow(2, Made.app(process: Made.process(4242)))
+        var over = made.flow
+        over.end = try FlowEnd(time: Made.time(6), isExact: false, isInsideGap: false)
+        try await fixture.write(over.opened(fixture.looks), certain.opened(fixture.looks))
+        certain.end = over.end
+        try await fixture.write(certain.updated())
+        #expect(try await fixture.refusal(of: over.revised(made.final)) == "noOpenRow")
+        #expect(try await fixture.refusal(of: certain.revised(made.final, keepsFarEnd: false)) == "noOpenRow")
+        for process in try [Made.process(5000), nil] {
+            let other = try Made.app(process: process, joinFlags: .revised)
+            #expect(try await fixture.refusal(of: over.revised(other, keepsFarEnd: false)) == "noOpenRow")
+        }
+        try await fixture.write(over.revised(made.final, keepsFarEnd: false))
+        #expect(try await fixture.record(over).facts == over.facts().farEndNotKept())
+        #expect(try await fixture.refusal(of: over.revised(made.final, keepsFarEnd: false)) == "noOpenRow")
+
+        // Two under one number, the later one open: each is found in its turn.
+        let again = try Case(3)
+        var first = again.flow
+        first.end = over.end
+        try await fixture.write(first.opened(fixture.looks), again.flow.opened(fixture.looks))
+        let farEnds = "SELECT remote_address IS NULL FROM flow WHERE connection = (SELECT connection FROM flow "
+            + "ORDER BY id DESC LIMIT 1) ORDER BY id"
+        try await fixture.write(again.flow.revised(again.final, keepsFarEnd: false))
+        #expect(try await fixture.rows(farEnds) == [["0"], ["1"]])
+        try await fixture.write(again.flow.revised(again.final, keepsFarEnd: false))
+        #expect(try await fixture.rows(farEnds) == [["1"], ["1"]])
+    }
+
     @Test func `a revision about another process, or none, is refused`() async throws {
         let fixture = try await FlowStoreFixture.make()
         let made = try Case()

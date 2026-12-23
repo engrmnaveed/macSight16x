@@ -41,19 +41,34 @@ struct FlowStoreWorldTests {
         let given: Who
         let final: Who
 
-        func flow(_ who: Who, _ joinFlags: JoinFlags = [], until lastSeen: Double? = nil) throws -> MadeFlow {
+        func flow(_ who: Who, _ joinFlags: JoinFlags = []) throws -> MadeFlow {
             var flow = try MadeFlow.seen(number, at: firstSeen, to: place, who.attribution(
                 Made.process(5000 + Int32(number)),
                 joinFlags
             ))
-            flow.lastSeen = lastSeen ?? firstSeen
+            flow.lastSeen = firstSeen
+            return flow
+        }
+
+        /// It, seen again.
+        func flow(_ who: Who, _ sight: Sight) throws -> MadeFlow {
+            var flow = try flow(who)
+            flow.lastSeen = sight.second
+            flow.end = sight.isLast
+                ? try FlowEnd(time: Made.time(sight.second), isExact: false, isInsideGap: false) : nil
             return flow
         }
     }
 
+    /// A connection seen again, for the last time or not.
+    private struct Sight {
+        let second: Double
+        let isLast: Bool
+    }
+
     private enum Step {
         case open(Connection)
-        case see(Connection, Double)
+        case see(Connection, Sight)
         case revise(Connection)
 
         /// The number of the connection it revises.
@@ -91,7 +106,8 @@ struct FlowStoreWorldTests {
             )
             steps.append(.open(connection))
             if Bool.random(using: &random) {
-                waiting.append(.see(connection, look + Double(Int.random(in: 1 ... 50, using: &random))))
+                let second = look + Double(Int.random(in: 1 ... 50, using: &random))
+                waiting.append(.see(connection, Sight(second: second, isLast: Bool.random(using: &random))))
             }
             if given != final || Bool.random(using: &random) {
                 waiting.append(.revise(connection))
@@ -101,6 +117,28 @@ struct FlowStoreWorldTests {
             }
         }
         return steps + waiting
+    }
+
+    /// The steps as the pipeline may take them: once a connection is over it is revised only to a browser, and only
+    /// where that takes its far end back. Any other revision comes first.
+    private static func inOrder(_ steps: [Step], _ ending: Ending) -> [Step] {
+        let revised = Set(steps.compactMap(\.revised))
+        var done: Set<UInt8> = []
+        var late: [UInt8: Step] = [:]
+        return steps.flatMap { step -> [Step] in
+            switch step {
+            case let .see(connection, sight) where sight.isLast && revised.contains(connection.number):
+                let takesBack = ending == .neverKept && connection.final == .browser
+                guard !takesBack, !done.contains(connection.number) else { return [step] }
+                late[connection.number] = step
+                return []
+            case let .revise(connection):
+                done.insert(connection.number)
+                return [step] + [late[connection.number]].compactMap(\.self)
+            case .open, .see:
+                return [step]
+            }
+        }
     }
 
     private static func played(
@@ -113,7 +151,7 @@ struct FlowStoreWorldTests {
         let revised = Set(steps.compactMap(\.revised))
         var isKept: [UInt8: Bool] = [:]
         var batch: [FlowChange] = []
-        for step in steps {
+        for step in inOrder(steps, ending) {
             switch step {
             case let .open(connection):
                 let flow = try connection.flow(
@@ -123,8 +161,8 @@ struct FlowStoreWorldTests {
                 let keeps = ending == .scrubbedLater || connection.given != .browser
                 isKept[connection.number] = keeps
                 try batch.append(flow.opened(fixture.looks, farEndNotKept: !keeps))
-            case let .see(connection, second):
-                let flow = try connection.flow(connection.given, until: second)
+            case let .see(connection, sight):
+                let flow = try connection.flow(connection.given, sight)
                 try batch.append(flow.updated(farEndNotKept: isKept[connection.number] == false))
             case let .revise(connection):
                 let keeps = ending == .scrubbedLater || connection.final != .browser
@@ -156,8 +194,8 @@ struct FlowStoreWorldTests {
             switch step {
             case let .open(connection):
                 try connection.flow(connection.final).opened(fixture.looks, farEndNotKept: isLost(connection))
-            case let .see(connection, second):
-                try connection.flow(connection.final, until: second).updated(farEndNotKept: isLost(connection))
+            case let .see(connection, sight):
+                try connection.flow(connection.final, sight).updated(farEndNotKept: isLost(connection))
             case .revise: nil
             }
         }))
@@ -211,9 +249,10 @@ struct FlowStoreWorldTests {
         #expect(try await Self.places(played) == Self.places(Self.known(steps, ending)))
         for group in ["destination, actor", "destination"] {
             let column = group == "destination" ? "new_for_mac" : "new_for_actor"
-            #expect(try await played.rows("""
+            let wrong = try await played.rows("""
             SELECT \(group), sum(\(column)) FROM flow WHERE destination > 1 GROUP BY \(group) HAVING sum(\(column)) <> 1
-            """) == [], "\(column)")
+            """)
+            #expect(wrong == [], "\(column)")
         }
     }
 }
