@@ -144,7 +144,7 @@ struct StoreBench {
     private func take(_ step: FlowStep) async -> FlowStepResult {
         do throws(FlowSinkError) {
             switch step {
-            case let .scrub(browsers): try await store.scrubFarEnds(of: browsers.actorKeys)
+            case let .scrub(browsers): try await store.scrubFarEnds(of: browsers)
             case .readLeftovers: return try await .leftovers(store.leftOpen())
             case let .openRun(_, run): return try await .opened(store.openRun(run))
             case let .write(batch): try await store.write(batch)

@@ -335,7 +335,7 @@ actor RigSink: FlowSink {
         _ = try await take(.write(batch))
     }
 
-    func scrubFarEnds(of browsers: Set<ActorKey>) async throws(FlowSinkError) -> FlowScrubResult {
+    func scrubFarEnds(of browsers: BrowserList) async throws(FlowSinkError) -> FlowScrubResult {
         try await answer { $0.scrub(browsers) }
         return FlowScrubResult(connections: 0, compaction: .notOwed)
     }

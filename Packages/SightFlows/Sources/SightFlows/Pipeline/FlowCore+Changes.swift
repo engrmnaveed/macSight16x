@@ -16,18 +16,18 @@ extension FlowCore {
         owesScrub = true
     }
 
-    /// The store has cleared what it had of these browsers, and refuses a later record that still carries it: what
-    /// waits to be written is held to the same list, before the next batch.
+    /// The store has cleared what it had of these browsers, and refuses a first record that still has a far end of
+    /// theirs: what waits to be written is held to the same list, before the next batch.
     ///
     /// It is done by the list the store was given, and only once it has cleared. Another may be in use by now, or the
-    /// clearing may have failed and the list be changed back: what is remembered of a row must be what the row says.
+    /// clearing may have failed and the list be changed back: what is remembered of a row as not kept must be not kept
+    /// there, or its later records would be refused. The other way round does no harm. The store leaves out the far
+    /// end of a later record whose row it has cleared, and so what it finds by its program under another actor, as
+    /// macOS, need not be known here.
     ///
-    /// The queue is walked in order, so that each change is held to what its row will say by then. A connection of a
-    /// listed app is cleared by the store's own keys; one whose program is a listed browser's under another actor, as
-    /// macOS, is cleared here while nothing of it is stored yet, and stays as it was once its first record is stored.
-    /// Where only a revision that waits names the browser, the first record before it is cleared too.
+    /// The queue is walked in order, so that each change is held to what its row will say by then. Where only a
+    /// revision that waits names the browser, the first record before it is cleared too.
     mutating func cleared(_ list: BrowserList) {
-        let keys = list.actorKeys
         var cleared: Set<ConnectionID> = []
         let isKept = { BrowserRule.decision(for: BrowserEvidence($0), in: list).isKept }
         queue.rewrite { item in
@@ -37,14 +37,14 @@ extension FlowCore {
             case let .revised(revision): !isKept(revision.attribution)
             case .updated, .endedInsideGap: false
             }
-            if isBrowsers || actor.map(keys.contains) == true {
+            if isBrowsers || actor.map(list.holds) == true {
                 cleared.insert(connection)
             }
             return cleared.contains(connection) ? item.farEndNotKept() : item
         }
         _ = queue.takeBackFarEnds()
-        open.forgetFarEnds { cleared.contains($0) || keys.contains($1.actor) }
-        ended.remove { cleared.contains($0.connection) || keys.contains($0.actor) }
+        open.forgetFarEnds { cleared.contains($0) || list.holds($1.actor) }
+        ended.remove { cleared.contains($0.connection) || list.holds($0.actor) }
     }
 
     // MARK: - The agents

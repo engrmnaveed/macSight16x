@@ -5,9 +5,9 @@ import SightFlows
 /// What the flow store remembers from one write to the next. It is changed inside a write transaction, or while the
 /// database's writer is held, so every write sees what the one before it left.
 struct FlowMemory {
-    /// The apps and programs the store was last told are browsers, whose far ends are refused; `nil` until it is told,
-    /// and until then nothing is written.
-    var browsers: Set<ActorKey>?
+    /// The browsers the store was last told of. A far end of an actor they hold is refused. `nil` until it is told, and
+    /// until then nothing is written.
+    var browsers: BrowserList?
 
     /// How old the contact history is.
     var history = ContactHistory()

@@ -150,6 +150,15 @@ struct BrowserRuleTests {
         #expect(try Self.decision(test) == test.expected)
     }
 
+    /// The store asks of a program what the pipeline asked of its connection, and must be told the same.
+    @Test(arguments: cases) func `a program's far ends are kept exactly where its connection's are`(test: Case) {
+        let actor = ActorKey(of: test.actor)
+        guard actor.kind != .registryAgent, actor.kind != .notKnown else { return }
+        let list = MadeProcess.browsers
+        let isKept = !list.holds(actor) && list.keepsFarEnds(ofProgramAt: test.path, signing: test.signing)
+        #expect(isKept == test.expected.isKept)
+    }
+
     /// macOS's own programs have no team: a signature listed with none is matched by a program that is part of macOS,
     /// and by nothing that only says the same identifier.
     @Test func `a browser's program that is part of macOS is known only as part of macOS`() throws {

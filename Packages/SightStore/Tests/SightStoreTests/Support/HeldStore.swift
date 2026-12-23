@@ -46,7 +46,7 @@ actor HeldStore: FlowSink {
         try await store.openRun(run)
     }
 
-    func scrubFarEnds(of browsers: Set<ActorKey>) async throws(FlowSinkError) -> FlowScrubResult {
+    func scrubFarEnds(of browsers: BrowserList) async throws(FlowSinkError) -> FlowScrubResult {
         try await store.scrubFarEnds(of: browsers)
     }
 

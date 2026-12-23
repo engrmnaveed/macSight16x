@@ -32,12 +32,28 @@ struct BrowserListTests {
         #expect(!list.holds("/Applications/Cafe\u{301}.app/Contents".utf8))
     }
 
-    @Test func `the store is told each bundle once, by its actor's key, a slash at the end dropped`() {
-        let list = Self.list("/Applications/One.app/", "/Applications/One.app", "/Applications/Two.app")
-        #expect(list.actorKeys == [
-            ActorKey(of: .app(bundlePath: ObservedString("/Applications/One.app"))),
-            ActorKey(of: .app(bundlePath: ObservedString("/Applications/Two.app"))),
-        ])
+    @Test func `a bundle given twice is listed once, a slash at the end dropped`() {
+        #expect(Self.list("/Applications/One.app/", "/Applications/One.app") == Self.list("/Applications/One.app"))
+        #expect(Self.list("/Applications/One.app") != Self.list("/Applications/Two.app"))
+    }
+
+    /// An app and a program are held by where they are. Nothing else is ever a browser, whatever its key's bytes say.
+    @Test func `an actor is held when it is a listed bundle or inside one`() {
+        let list = Self.list("/Applications/One.app")
+        let inside = ObservedString("/Applications/One.app/Contents/Helpers/Two.app")
+        let held: [AttributedActor] = [
+            .app(bundlePath: ObservedString("/Applications/One.app")), .app(bundlePath: inside),
+            .program(path: inside), .program(path: ObservedString("/Applications/One.app")),
+        ]
+        #expect(held.allSatisfy { list.holds(ActorKey(of: $0)) })
+        let agent = SessionRoot(
+            process: Fixture.processKey, agent: AgentKey(rawValue: "/Applications/One.app"), rule: .codeSignature
+        )
+        let others: [AttributedActor] = [
+            .app(bundlePath: ObservedString("/Applications/One.app2")), .program(path: ObservedString("/Applications")),
+            .session(agent), .system, .notKnown(.notReported),
+        ]
+        #expect(!others.contains { list.holds(ActorKey(of: $0)) })
     }
 
     /// Each would otherwise hold paths it must not: `/` every one.
@@ -45,7 +61,7 @@ struct BrowserListTests {
         let cut = ObservedString("/" + String(repeating: "a", count: ObservedString.byteLimit + 1))
         let paths = ["/", "", "relative.app"].map { ObservedString($0) } + [cut]
         let list = BrowserList(bundlePaths: paths, signatures: [])
-        #expect(list.actorKeys.isEmpty)
+        #expect(list == Self.list())
         #expect(!list.holds("/anything".utf8))
     }
 

@@ -35,7 +35,9 @@ extension StoreSQL {
     """
 
     /// A later record's facts. The two ends and the host are only compared: a record that would change them changes no
-    /// row, and the store refuses it. An end held at a later last sighting than its own is no longer exact.
+    /// row, and the store refuses it. A row whose far end is not kept (destination 1) takes the rest of any record: the
+    /// store may have cleared it without telling whoever writes. An end held at a later last sighting than its own is
+    /// no longer exact.
     static let flowUpdate = """
     UPDATE flow SET
       bytes_sent = :bytes_sent, bytes_received = :bytes_received, bytes_unknown = :bytes_unknown,
@@ -43,11 +45,11 @@ extension StoreSQL {
       end_time = max(:end_time, last_seen),
       end_exact = CASE WHEN :end_time < last_seen THEN 0 ELSE :end_exact END,
       end_in_gap = :end_in_gap, sighted = :sighted, rev = :rev
-    WHERE id = :id AND end_time IS NULL
-      AND local_address IS :local_address AND local_port IS :local_port AND local_unknown IS :local_unknown
-      AND remote_address IS :remote_address AND remote_port IS :remote_port AND remote_unknown IS :remote_unknown
-      AND host IS :host AND host_truncated = :host_truncated AND host_source IS :host_source
-      AND host_unknown IS :host_unknown
+    WHERE id = :id AND end_time IS NULL AND (destination IS 1
+      OR (local_address IS :local_address AND local_port IS :local_port AND local_unknown IS :local_unknown
+        AND remote_address IS :remote_address AND remote_port IS :remote_port AND remote_unknown IS :remote_unknown
+        AND host IS :host AND host_truncated = :host_truncated AND host_source IS :host_source
+        AND host_unknown IS :host_unknown))
     """
 
     /// An end inside a gap: not exact, with no counts. The last sighting moves to the given look only on a row the
@@ -84,6 +86,12 @@ extension StoreSQL {
     static let flowLastSeen = "SELECT last_seen FROM flow WHERE id = :id"
 
     // MARK: - The browser scrub
+
+    /// Every app and program, by the unique index on their keys. Which of them a list holds is not for SQL to say.
+    static let scrubActors = """
+    SELECT id, key_kind AS actor_key_kind, key AS actor_key, key_truncated AS actor_key_truncated
+    FROM actor WHERE key_kind IN (1, 2) ORDER BY id
+    """
 
     /// Every destination an actor's stored rows name, but the one that stands for what is not kept. With each, whether
     /// something else reached it before the actor did: the first connection the actor made there is still stored, and

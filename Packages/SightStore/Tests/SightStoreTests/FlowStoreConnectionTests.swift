@@ -224,11 +224,26 @@ struct FlowStoreConnectionTests {
             #expect(try await fixture.refusal(of: wrong.updated()) == "farEndWouldChange", "\(name)")
         }
         #expect(try await fixture.refusal(of: flow.updated(farEndNotKept: true)) == "farEndWouldChange")
+    }
 
-        let notKept = try MadeFlow.exact(2)
-        try await fixture.write(notKept.opened(fixture.exact, farEndNotKept: true))
-        #expect(try await fixture.refusal(of: notKept.updated()) == "farEndWouldChange")
-        #expect(try await fixture.refusal(of: notKept.updated(farEndNotKept: true)) == nil)
+    /// The store may have cleared it by itself, and whoever writes was not told. The record is right in all else.
+    @Test(arguments: [false, true])
+    func `a later record of a far end not kept counts, and what it says of the far end is left out`(
+        saysNotKept: Bool
+    ) async throws {
+        let fixture = try await FlowStoreFixture.make()
+        var flow = try MadeFlow.exact()
+        try await fixture.write(flow.opened(fixture.exact, farEndNotKept: true))
+        flow.lastSeen = 30
+        flow.bytes = .known(ByteCounts(sent: 500, received: 7000))
+        try await fixture.write(flow.updated(farEndNotKept: saysNotKept))
+        #expect(try await fixture.record(flow).facts == flow.facts().farEndNotKept())
+        flow.lastSeen = 40
+        flow.end = try FlowEnd(time: Made.time(41), isExact: true, isInsideGap: false)
+        try await fixture.write(flow.updated(farEndNotKept: saysNotKept))
+        #expect(try await fixture.record(flow).facts == flow.facts().farEndNotKept())
+        #expect(try await fixture.rows("SELECT count(*) FROM contact") == [["0"]])
+        #expect(try await fixture.rows("SELECT id FROM destination") == [["1"]])
     }
 
     @Test func `a change of a connection with no open row is refused`() async throws {

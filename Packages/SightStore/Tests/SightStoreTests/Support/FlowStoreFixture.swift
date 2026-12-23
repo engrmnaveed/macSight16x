@@ -109,7 +109,7 @@ struct FlowStoreFixture: Sendable {
     func refusal(of batch: FlowBatch, browsers: Set<ActorKey> = []) async throws -> String? {
         do {
             try await flows.pool.write { connection in
-                var writer = try FlowWriter(connection, memory: FlowMemory(browsers: browsers))
+                var writer = try FlowWriter(connection, memory: FlowMemory(browsers: Made.list(browsers)))
                 try writer.write(batch)
             }
             return nil
@@ -161,5 +161,13 @@ struct FlowStoreFixture: Sendable {
         case let .string(text): text
         case let .blob(data): data.map { String(format: "%02x", $0) }.joined()
         }
+    }
+}
+
+extension FlowStore {
+    /// Names browsers by the actors that stand for them, which is all most tests need of a list.
+    @discardableResult
+    func scrubFarEnds(of browsers: Set<ActorKey>) async throws(FlowSinkError) -> FlowScrubResult {
+        try await scrubFarEnds(of: Made.list(browsers))
     }
 }

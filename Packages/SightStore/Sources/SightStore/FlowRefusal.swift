@@ -33,6 +33,4 @@ enum FlowRefusal: Error, PubliclyLoggable, Hashable, CaseIterable {
     case browserFarEnd
     /// A run or a batch before the store was told which browsers there are. Unlike the others it is taken later.
     case browsersNotNamed
-    /// A scrub of an actor that is neither an app nor a program.
-    case notABrowserKey
 }

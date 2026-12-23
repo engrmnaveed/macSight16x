@@ -119,13 +119,18 @@ extension FlowRow {
 
     /// An actor, from the columns named `actor_…`.
     func flowActor() throws -> FlowActor {
+        let key = try actorKey()
+        return try FlowActor(key: key, kind: coded("actor_kind"), fallbackName: fallbackName(of: key))
+    }
+
+    /// An actor's key, from the same columns.
+    func actorKey() throws -> ActorKey {
         let payload: Data = try value("actor_key")
-        let key = try ActorKey(
+        return try ActorKey(
             kind: coded("actor_key_kind"),
             payload: Array(payload),
             isTruncated: value("actor_key_truncated")
         )
-        return try FlowActor(key: key, kind: coded("actor_kind"), fallbackName: fallbackName(of: key))
     }
 
     /// An actor's name, made again as `FlowActor` made it: a registry agent's text carries its own mark, and any other

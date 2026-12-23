@@ -37,7 +37,7 @@ struct FlowCoreStreamsTests {
         bench.pass(1)
         bench.commit()
         #expect(bench.sink.steps == ["scrub", "readLeftovers", "openRun", "write"])
-        #expect(bench.sink.browsers == MadeProcess.browsers.actorKeys)
+        #expect(bench.sink.browsers == MadeProcess.browsers)
     }
 
     /// The times of a run are the stream's, moved by one difference.
