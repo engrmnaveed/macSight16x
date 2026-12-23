@@ -27,6 +27,21 @@ public struct GlanceActions {
         self.onOpenWindow = onOpenWindow
     }
 
+    /// What the strip's tiles do: a press remembers the tile, then asks for its dropdown.
+    ///
+    /// - Parameters:
+    ///   - lastTile: The tile whose dropdown was just left, or `nil` as Glance opens.
+    ///   - remember: Keeps the tile pressed, so the strip gives it the focus back.
+    func tileActions(
+        returnsTo lastTile: GlanceVitalsTile.Kind?,
+        remember: @escaping @MainActor (GlanceVitalsTile.Kind) -> Void
+    ) -> GlanceTileActions {
+        GlanceTileActions(kinds: tiles, returnsTo: lastTile) { [onSelectTile] tile in
+            remember(tile)
+            onSelectTile(tile)
+        }
+    }
+
     /// What "Open 16x Sight" does in the strip's footer.
     var openApp: (@MainActor () -> Void)? {
         opening(.app)

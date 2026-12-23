@@ -29,6 +29,24 @@ struct GlanceActionsTests {
         #expect(pressed.tiles == [.memory, .cpu])
     }
 
+    /// Pressed in Glance, a tile is remembered, so that it takes the focus back, and then asked for.
+    @Test func `a tile pressed in Glance is remembered and asks for its dropdown`() {
+        let pressed = Pressed()
+        var remembered: [GlanceVitalsTile.Kind] = []
+        let actions = GlanceActions(tiles: [.cpu, .memory], onSelectTile: {
+            #expect(remembered.last == $0)
+            pressed.tiles.append($0)
+        }, onBack: {}, onOpenWindow: nil)
+        let opening = actions.tileActions(returnsTo: nil) { remembered.append($0) }
+        #expect(opening.focused(among: Self.tiles) == .cpu)
+        #expect(opening.action(for: .network) == nil)
+        opening.action(for: .memory)?()
+        #expect(remembered == [.memory] && pressed.tiles == [.memory])
+        let returned = actions.tileActions(returnsTo: remembered.last) { remembered.append($0) }
+        #expect(returned.focused(among: Self.tiles) == .memory)
+        #expect(returned.returnedTo(among: Self.tiles) == .memory)
+    }
+
     /// As Glance opens, the first tile that is a button has the keyboard's focus and VoiceOver is not moved; coming
     /// back from a dropdown, both go to the tile that opened it.
     @Test func `the focus goes to the tile left, or to the first that is a button`() {
