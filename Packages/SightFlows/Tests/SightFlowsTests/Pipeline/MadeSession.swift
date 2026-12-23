@@ -14,6 +14,11 @@ struct MadeSession {
         signing: .known(MadeProcess.signature("com.example.agent", team: "EXAMPLETEAM"))
     )
 
+    /// The key of an agent the person added, as the engine makes it.
+    static let toldKey = AgentKey(
+        toldFor: ProgramSignature(storedTeam: "EXAMPLETM1", storedIdentifier: "com.example.told")!
+    )
+
     var root = Fixture.root
     /// The program it was recognized by.
     var rootProgram = agentProgram

@@ -7,7 +7,7 @@ import SightCore
 enum BrowserDecision: Sendable, Hashable {
     /// What says that a connection is no browser's.
     enum Ground: Sendable, Hashable, CaseIterable {
-        /// It is an agent's or a bot's activity, whatever program made it.
+        /// It is an agent's or a bot's activity, whatever program made it, and the session is no browser's.
         case session
         /// The program's verified signature, which is no listed browser's.
         case signature
@@ -18,12 +18,15 @@ enum BrowserDecision: Sendable, Hashable {
 
     /// It is stored like any connection's.
     case kept(Ground)
-    /// The connection is a listed browser's, outside any session.
+    /// The connection is a listed browser's, or of a session that is one's.
     case browser
     /// It could be a listed browser's: a signature that would say so, or the program's path, is not known.
     case mayBeBrowser
     /// Nothing is known about who made it, so nothing says it is not a browser's.
     case actorNotKnown
+    /// It is of an agent's or a bot's session, and nothing is known of the program the session was recognized by. That
+    /// is said of one answer and not of the session: another may know it. So it takes nothing back.
+    case rootNotKnown
 
     /// Whether the far end is stored.
     var isKept: Bool {
@@ -37,10 +40,14 @@ enum BrowserDecision: Sendable, Hashable {
     }
 }
 
-/// What the decision about a connection rests on: its actor, and its own program's path and signature.
+/// What the decision about a connection rests on: in an agent's or a bot's session the program the session was
+/// recognized by, and outside one its actor and its own program's path and signature.
 struct BrowserEvidence: Sendable, Hashable {
     /// Who the connection is attributed to.
     let actor: ActorKey
+
+    /// The program its session was recognized by, or `nil` outside every session.
+    let rootProgram: FlowRootProgram?
 
     /// The connection's own program.
     let path: FlowFact<ObservedString>
@@ -51,6 +58,7 @@ struct BrowserEvidence: Sendable, Hashable {
     /// What an attribution says. A connection whose process is not known has a program that is not known.
     init(_ attribution: FlowAttribution) {
         actor = attribution.actor.key
+        rootProgram = attribution.rootProgram
         path = attribution.process?.path ?? .unknown(.notReported)
         signing = attribution.process?.signing ?? .unknown(.notReported)
     }
@@ -68,7 +76,10 @@ extension BrowserEvidence: RedactedPrinting {
 enum BrowserRule {
     /// Decides for one connection.
     ///
-    /// - A connection of an agent's or a bot's session is that agent's activity, a browser it runs included: kept.
+    /// - A connection of an agent's or a bot's session goes by the program the session was recognized by
+    ///   (`BrowserList.standing(of:)`), and never by the program that connects. Is that a listed browser, the session
+    ///   is a browser's. Is it none, everything the session does is that agent's activity, a browser it runs included:
+    ///   kept. Is it not known, not settled.
     /// - Nothing known about the actor: not settled, since it may be a browser's.
     /// - The actor's bundle, or the program itself, inside a listed bundle: a browser's.
     /// - The program's signature names a listed browser: a browser's, though the signature was not checked or no longer
@@ -76,10 +87,22 @@ enum BrowserRule {
     ///   lead to Apple, or it is ad hoc: anyone can write any name in those.
     /// - The program's path or signature missing, where knowing it could give one of the two above: not settled.
     static func decision(for evidence: BrowserEvidence, in list: BrowserList) -> BrowserDecision {
-        guard evidence.actor.kind != .registryAgent else { return .kept(.session) }
+        if let program = evidence.rootProgram {
+            return decision(forSessionOf: list.standing(of: program))
+        }
         guard evidence.actor.kind != .notKnown else { return .actorNotKnown }
         guard !list.holds(evidence.actor) else { return .browser }
         return decision(forProgramAt: evidence.path, signing: evidence.signing, in: list)
+    }
+
+    /// Decides for every connection of a session, by what the list says of it.
+    private static func decision(forSessionOf standing: SessionBrowserStanding) -> BrowserDecision {
+        switch standing {
+        case .listedBySignature, .opensWebLinks: .browser
+        case .notABrowser: .kept(.session)
+        case .mayBeABrowser: .mayBeBrowser
+        case .rootNotKnown: .rootNotKnown
+        }
     }
 
     /// Decides by the program alone, for a connection outside any session whose actor is known and no listed browser.
@@ -94,11 +117,21 @@ enum BrowserRule {
         }
         switch signing {
         case let .known(signing):
-            guard !list.signatures.contains(where: { names($0, signing) }) else { return .browser }
+            guard !isListed(signing, in: list) else { return .browser }
             return .kept(signing.validity == .anchoredToApple ? .signature : .path)
         case .unknown:
-            return list.signatures.contains { couldBe($0, path) } ? .mayBeBrowser : .kept(.path)
+            return couldBeListed(path, in: list) ? .mayBeBrowser : .kept(.path)
         }
+    }
+
+    /// Whether a program's signature names a listed browser and may be true.
+    static func isListed(_ signing: SigningIdentity, in list: BrowserList) -> Bool {
+        list.signatures.contains { names($0, signing) }
+    }
+
+    /// Whether a program whose signature is missing could be a listed one, by what its file is called.
+    static func couldBeListed(_ path: ObservedString, in list: BrowserList) -> Bool {
+        list.signatures.contains { couldBe($0, path) }
     }
 
     /// Whether a program's signature names a listed browser and may be true.
