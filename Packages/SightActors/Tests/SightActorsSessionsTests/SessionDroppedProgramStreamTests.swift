@@ -55,6 +55,10 @@ struct SessionDroppedProgramStreamTests {
                     break
                 }
             }
+            engine.settle()
+            if engine.droppedPrograms.keys.contains(where: { engine.table.process($0) == nil }) {
+                problems.append("seed \(history.seed): a program is kept longer than its root's record")
+            }
             reached.merge(judge.reached.mapValues(\.count), uniquingKeysWith: +)
         }
         #expect(problems.isEmpty, "\(problems.count) of \(Self.histories.count): \(problems.prefix(5))")
