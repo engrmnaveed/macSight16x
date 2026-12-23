@@ -41,7 +41,7 @@ public struct GlanceVitalsStrip: View {
                     action: actions?.action(for: tile.kind)
                 )
                 .focused($focusedTile, equals: tile.kind)
-                .accessibilityFocused($readTile, equals: tile.kind)
+                .readingFocus($readTile, equals: tile.kind)
                 .frame(maxWidth: .infinity)
                 .frame(height: GlanceLayout.stripHeight, alignment: .top)
                 .padding(.leading, index == 0 ? 0 : HairlineDivider.width)
