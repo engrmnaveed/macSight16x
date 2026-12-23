@@ -85,7 +85,7 @@ Measured on 23 December 2026, in one run, on one Mac with Apple silicon and macO
 - **A read that gets no report** is a failed read, and so is one in which no part has a counter that can be used. The subscription is dropped, and the source asks to be asked again, which makes another.
 - **A read in which one part has gone** gives the others, and makes a new subscription in the same way. The part that is gone stays covered and is unknown until the run ends or it is back.
 - **A part whose counters first appear while someone looks** is found the next time a subscription is made, not before.
-- **A read never says that the source is unavailable.** Said late, by a read from before the source let go, that would hold up the figures of someone who looks again ([README.md](README.md) rule 18).
+- **A read never says that the source is unavailable.** It fails, and the new subscription shows whether the counters are gone.
 - The log says once why there are no figures, and nothing that was read.
 
 ## 6. Cost

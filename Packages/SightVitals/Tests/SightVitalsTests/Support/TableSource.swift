@@ -110,7 +110,8 @@ actor TableSource: MetricSource {
         failsReads = fails
     }
 
-    /// Makes every read throw `unavailable` for `reason`, or work again when `reason` is `nil`.
+    /// Makes every read that begins from now on throw `unavailable` for `reason`, once it has taken its time, or work
+    /// again when `reason` is `nil`.
     func setReadsUnavailable(_ reason: SourceUnavailableReason?) {
         unavailableReads = reason
     }
@@ -224,13 +225,19 @@ actor TableSource: MetricSource {
         steps.append(.read)
         reads += 1
         if let unavailableReads {
+            await takeTime()
             throw .unavailable(unavailableReads)
         }
         guard !failsReads else { throw .readFailed }
         let answer = readings
+        await takeTime()
+        return answer
+    }
+
+    /// Takes as long as each read is to take.
+    private func takeTime() async {
         if let clock, let slowReads {
             try? await clock.sleep(until: clock.now.advanced(by: slowReads), tolerance: nil)
         }
-        return answer
     }
 }

@@ -51,6 +51,7 @@ extension VitalsSampler {
             guard let source = sources[id] else { continue }
             schedule.deactivate(id, at: now)
             appliedAsk[id] = askCount
+            letGoCount[id, default: 0] += 1
             unanswered.insert(id)
             capabilityAsks.want(id)
             capabilityAsks.hold(id)
