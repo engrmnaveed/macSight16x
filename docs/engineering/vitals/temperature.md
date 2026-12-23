@@ -121,12 +121,14 @@ That Mac was very busy with other builds during both runs, with a load average o
 
 ## 5. Cost
 
-Measured in the same two runs as §3's figures, release build, 49 sensors. The second includes the check of each service's kind. Neither includes the identifier (§2), which a look has asked of each named sensor, once, since then:
+Measured on the Mac of §3, release build, 49 sensors, while it was very busy with other builds. Runs 1 and 2 are those of §3. Run 2 includes the check of each service's kind, and run 3, made later the same day, also the identifier (§2), which a look asks of each named sensor once:
 
-| Path | CPU, run 1 and run 2 | Wall time | Share of one core |
+| Path | CPU, runs 1 to 3 | Wall time | Share of one core |
 |---|---|---|---|
-| One read every two seconds, as the sampler makes them | 2.1 ms, 1.7 ms | 42 ms and 34 ms, 79 ms at worst | 0.08 to 0.10% while watched, nothing otherwise |
-| Listing the sensors and their names, which each look does | 4.0 ms, 3.4 ms | 16 ms and 8 ms, 114 ms at worst | — |
+| One read every two seconds, as the sampler makes them | 2.1 ms, 1.7 ms, 1.4 ms | 42 ms, 34 ms and 33 ms, 79 ms at worst | 0.07 to 0.10% while watched, nothing otherwise |
+| Listing the sensors, their names and identifiers, which each look does | 4.0 ms, 3.4 ms, 3.2 ms | 16 ms, 8 ms and 8 ms, 114 ms at worst | — |
+
+What the identifiers add does not show in these runs.
 
 The first row agrees with S2's 1.97 ms and 39 ms. A Mac whose sensors have other names lists them three times a minute while a temperature would be on screen, which is about 0.02% of a core.
 
