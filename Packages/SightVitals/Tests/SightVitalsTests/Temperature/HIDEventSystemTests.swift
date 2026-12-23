@@ -80,11 +80,17 @@ struct HIDEventSystemTests {
         ])
     }
 
-    @Test func `no other file names the HID event system's functions or loads a function by name`() throws {
-        let callers = try DeviceRegistryTests.lines { line in
-            let reaches = /(IOHID|\bdl(?:sym|open|vsym|func)\b|@_silgen_name|@_extern)/
-            return !DeviceRegistryTests.names(reaches, in: line).isEmpty
-        }
+    @Test func `no other file names the HID event system's functions`() throws {
+        let callers = try DeviceRegistryTests.lines { !DeviceRegistryTests.names(/(IOHID)/, in: $0).isEmpty }
         #expect(Set(callers.keys) == ["HIDEventSystem.swift"])
+    }
+
+    /// The other one is the file that uses the library of energy counters (`ReportLibraryTests`).
+    @Test func `two files load functions by name, and no other does`() throws {
+        let callers = try DeviceRegistryTests.lines { line in
+            let loads = /(\bdl(?:sym|open|vsym|func)\b|@_silgen_name|@_extern)/
+            return !DeviceRegistryTests.names(loads, in: line).isEmpty
+        }
+        #expect(Set(callers.keys) == ["HIDEventSystem.swift", "ReportLibrary.swift"])
     }
 }

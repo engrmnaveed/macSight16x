@@ -3,11 +3,12 @@
 @testable import SightVitals
 import Testing
 
-/// Three files ask the system on behalf of others: `DeviceRegistry.swift` the I/O registry, `HIDEventSystem.swift` the
-/// HID event system, which also carries keys and pointers, and `SMCConnection.swift` the System Management Controller,
-/// which can also be written to. No test can stand in for them and note what they ask for by themselves, and a test
-/// that looks for the names of calls misses the next way to write one. So their code is compared, whole, with the copy
-/// below, and so are the two files that say what is asked of the controller. Comments and empty lines do not count.
+/// Four files ask the system on behalf of others: `DeviceRegistry.swift` the I/O registry, `HIDEventSystem.swift` the
+/// HID event system, which also carries keys and pointers, `SMCConnection.swift` the System Management Controller,
+/// which can also be written to, and `ReportLibrary.swift` the library of energy counters, which reports on much else.
+/// No test can stand in for them and note what they ask for by themselves, and a test that looks for the names of calls
+/// misses the next way to write one. So their code is compared, whole, with the copy below, and so are the two files
+/// that say what is asked of the controller. Comments and empty lines do not count.
 ///
 /// A test that fails here is not mended by copying the new code over the old. Read the change first: each call must be
 /// one that docs/decisions.md #42 allows, must ask for what its caller names and nothing else, and must be made in this
@@ -32,6 +33,12 @@ struct PinnedCodeTests {
             let code = try DeviceRegistryTests.code(of: DeviceRegistryTests.sources.appending(path: "Fans/" + name))
             #expect(code == copy, "\(name)")
         }
+    }
+
+    @Test func `the file that calls the library of energy counters is, line for line, the one that was reviewed`(
+    ) throws {
+        let code = try DeviceRegistryTests.code(of: ReportLibraryTests.file)
+        #expect(code == reportLibraryCode)
     }
 }
 
@@ -133,6 +140,108 @@ struct HIDFunctions: Sendable {
         self.setMatching = unsafeBitCast(setMatching, to: SetMatching.self)
         self.copyEvent = unsafeBitCast(copyEvent, to: CopyEvent.self)
         self.floatValue = unsafeBitCast(floatValue, to: FloatValue.self)
+    }
+}
+"""#
+
+private let reportLibraryCode = #"""
+import Darwin
+import Foundation
+struct ReportedChannel: Sendable, Equatable {
+    let name: String
+    let unit: String?
+    let value: Int64
+}
+enum ReportLibrary {
+    typealias Choice = @Sendable (_ channelName: String) -> Bool
+    typealias Opener = @Sendable (_ group: String, _ isWanted: @escaping Choice) throws(ReportFailure) -> Reader
+    typealias Reader = @Sendable () -> [ReportedChannel]?
+    static func subscribe(to group: String, where isWanted: @escaping Choice) throws(ReportFailure) -> Reader {
+        guard let functions else { throw .noLibrary }
+        guard let listed = functions.copyChannels(group as CFString, nil, 0, 0, 0)?.takeRetainedValue() else {
+            throw .noChannels
+        }
+        let wanted = functions.channels(in: listed).filter { channel in
+            functions.name(of: channel, in: group).map(isWanted) ?? false
+        }
+        guard !wanted.isEmpty else { throw .noChannels }
+        (listed as NSMutableDictionary)[ReportFunctions.channelsKey] = wanted
+        var answer: Unmanaged<CFMutableDictionary>?
+        let subscription = functions.createSubscription(nil, listed, &answer, 0, nil)?.takeRetainedValue()
+        let subscribed = answer?.takeRetainedValue()
+        guard let subscription, let subscribed else { throw .refused }
+        let handle = Handle(functions: functions, subscription: subscription, channels: subscribed)
+        return { handle.read(group, isWanted) }
+    }
+    private static let functions: ReportFunctions? = {
+        guard let library = dlopen("/usr/lib/libIOReport.dylib", RTLD_NOW) else { return nil }
+        return ReportFunctions { dlsym(library, $0) }
+    }()
+    private final class Handle: @unchecked Sendable {
+        private let functions: ReportFunctions
+        private let subscription: CFTypeRef
+        private let channels: CFMutableDictionary
+        init(functions: ReportFunctions, subscription: CFTypeRef, channels: CFMutableDictionary) {
+            self.functions = functions
+            self.subscription = subscription
+            self.channels = channels
+        }
+        func read(_ group: String, _ isWanted: Choice) -> [ReportedChannel]? {
+            guard let report = functions.createSamples(subscription, channels, nil)?.takeRetainedValue() else {
+                return nil
+            }
+            return functions.channels(in: report).compactMap { channel in
+                guard let name = functions.name(of: channel, in: group), isWanted(name) else { return nil }
+                return ReportedChannel(
+                    name: name,
+                    unit: functions.channelUnit(channel)?.takeUnretainedValue() as String?,
+                    value: functions.integerValue(channel, 0)
+                )
+            }
+        }
+    }
+}
+struct ReportFunctions: Sendable {
+    typealias CopyChannels = @convention(c) @Sendable (CFString, CFString?, UInt64, UInt64, UInt64)
+        -> Unmanaged<CFMutableDictionary>?
+    typealias CreateSubscription = @convention(c) @Sendable (
+        CFAllocator?, CFMutableDictionary, UnsafeMutablePointer<Unmanaged<CFMutableDictionary>?>, UInt64, CFTypeRef?
+    ) -> Unmanaged<CFTypeRef>?
+    typealias CreateSamples = @convention(c) @Sendable (CFTypeRef, CFMutableDictionary, CFTypeRef?)
+        -> Unmanaged<CFDictionary>?
+    typealias ChannelText = @convention(c) @Sendable (CFDictionary) -> Unmanaged<CFString>?
+    typealias IntegerValue = @convention(c) @Sendable (CFDictionary, Int32) -> Int64
+    static let channelsKey = "IOReportChannels"
+    let copyChannels: CopyChannels
+    let createSubscription: CreateSubscription
+    let createSamples: CreateSamples
+    let channelGroup: ChannelText
+    let channelName: ChannelText
+    let channelUnit: ChannelText
+    let integerValue: IntegerValue
+    init?(symbol: (String) -> UnsafeMutableRawPointer?) {
+        guard let copyChannels = symbol("IOReportCopyChannelsInGroup"),
+              let createSubscription = symbol("IOReportCreateSubscription"),
+              let createSamples = symbol("IOReportCreateSamples"),
+              let channelGroup = symbol("IOReportChannelGetGroup"),
+              let channelName = symbol("IOReportChannelGetChannelName"),
+              let channelUnit = symbol("IOReportChannelGetUnitLabel"),
+              let integerValue = symbol("IOReportSimpleGetIntegerValue")
+        else { return nil }
+        self.copyChannels = unsafeBitCast(copyChannels, to: CopyChannels.self)
+        self.createSubscription = unsafeBitCast(createSubscription, to: CreateSubscription.self)
+        self.createSamples = unsafeBitCast(createSamples, to: CreateSamples.self)
+        self.channelGroup = unsafeBitCast(channelGroup, to: ChannelText.self)
+        self.channelName = unsafeBitCast(channelName, to: ChannelText.self)
+        self.channelUnit = unsafeBitCast(channelUnit, to: ChannelText.self)
+        self.integerValue = unsafeBitCast(integerValue, to: IntegerValue.self)
+    }
+    func channels(in list: CFDictionary) -> [CFDictionary] {
+        ((list as NSDictionary)[Self.channelsKey] as? [NSDictionary] ?? []).map { $0 as CFDictionary }
+    }
+    func name(of channel: CFDictionary, in group: String) -> String? {
+        guard channelGroup(channel)?.takeUnretainedValue() as String? == group else { return nil }
+        return channelName(channel)?.takeUnretainedValue() as String?
     }
 }
 """#

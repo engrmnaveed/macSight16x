@@ -91,12 +91,17 @@
 // compares each block with the project's questions before the call. The package's tests hold it to that
 // (`SMCConnectionTests`, `FanSourceTests`, `PinnedCodeTests`).
 // The same rule holds the HID event system, an undocumented interface that also carries keys and pointers, to one file
-// and one use (decision #42 B). `Temperature/HIDEventSystem.swift` alone may look a function up by its name, and there,
-// where some names are strings, the strings are read too: only the eight functions that read a temperature may be
-// named, and the types of what they work on. In every other file any name that starts with `IOHID` is refused, in a
-// string or out of one. Its fixture is Scripts/fixtures/vitals-hid-violations.swift. How often a file uses what it may
-// is not seen here: the package's `PinnedCodeTests` compare that file, `DeviceRegistry.swift` and those that talk to
-// the System Management Controller whole with a copy.
+// and one use (decision #42 B). `Temperature/HIDEventSystem.swift` looks four of its functions up by their names, and
+// there, where some names are strings, the strings are read too: only the eight functions that read a temperature may
+// be named, and the types of what they work on. In every other file any name that starts with `IOHID` is refused, in a
+// string or out of one. Its fixture is Scripts/fixtures/vitals-hid-violations.swift.
+// It holds libIOReport, an undocumented library that reports on much more than power, in the same way (decision #42 D).
+// `ComponentPower/ReportLibrary.swift` is the only other file that may look a function up by its name. Its strings are
+// read too, only the seven functions that read counters may be named there, and a name that starts with `IOReport` is
+// refused in every other file. Its fixture is Scripts/fixtures/vitals-energy-violations.swift. Which group of counters
+// is asked for, and which of them, is for the package's tests (`ComponentPowerSourceTests`, `ReportLibraryTests`).
+// How often a file uses what it may is not seen here: the package's `PinnedCodeTests` compare those two files,
+// `DeviceRegistry.swift` and those that talk to the System Management Controller whole with a copy.
 //
 // What the person said a program is, is kept by the program's checked signature (docs/engineering/actors-and-agents.md
 // §5, docs/engineering/store.md §16; `AnswerCheck`). `ProgramSignature` can also be made from two stored texts, which
@@ -1899,9 +1904,14 @@ struct PureModelCheck {
 /// It may open it, call its method and close it. What it sends is checked in that file, before the call, and by the
 /// package's tests.
 ///
+/// One file uses the library of energy counters, which no header declares, for the power of components (decision #42
+/// D). The library reports on much else, some of it about devices nearby. So only the seven functions that list one
+/// group, subscribe to channels of it and read them may be named, and only there. Which group and which channels is for
+/// the package's tests.
+///
 /// It is a list of what is allowed, so a call that copies an entry whole, writes to it or, from any other file,
 /// connects to a driver is refused with every other function not on the list. The rule is proved on a fixture for each
-/// of the five readings, which it must refuse line for line. It fails if the sources' folder or one of the four files
+/// of the six readings, which it must refuse line for line. It fails if the sources' folder or one of the five files
 /// does not exist.
 enum RegistryCheck {
     static let sources = "Packages/SightVitals/Sources/SightVitals"
@@ -1909,13 +1919,17 @@ enum RegistryCheck {
     static let oneKeyFile = sources + "/DeviceRegistry.swift"
     /// The reader of drives.
     static let drivesFile = sources + "/Disk/DriveReader.swift"
-    /// The one file that uses the HID event system, and that looks functions up by their names.
+    /// The one file that uses the HID event system.
     static let hidFile = sources + "/Temperature/HIDEventSystem.swift"
     /// The one file that connects to a driver.
     static let fansFile = sources + "/Fans/SMCConnection.swift"
+    /// The one file that uses the library of energy counters.
+    static let powerFile = sources + "/ComponentPower/ReportLibrary.swift"
+    /// The files that look functions up by their names, which are in strings there.
+    static let filesThatLookUp: Set<String> = [hidFile, powerFile]
 
-    /// The IOKit functions each of the four files may use, the two that look one up, and the HID system's two types.
-    /// Any other file may use none of these.
+    /// The functions each of the five files may use, the two that look one up, the HID system's two types, and the key
+    /// under which the library of energy counters keeps a list's channels. Any other file may use none of these.
     static let allowedCalls: [String: Set<String>] = [
         oneKeyFile: [
             "IOServiceMatching", "IOServiceGetMatchingService", "IORegistryEntryCreateCFProperty", "IOObjectRelease",
@@ -1935,13 +1949,19 @@ enum RegistryCheck {
             "IOServiceMatching", "IOServiceGetMatchingService", "IOServiceOpen", "IOConnectCallStructMethod",
             "IOServiceClose", "IOObjectRelease",
         ],
+        powerFile: [
+            "dlopen", "dlsym", "IOReportCopyChannelsInGroup", "IOReportCreateSubscription", "IOReportCreateSamples",
+            "IOReportChannelGetGroup", "IOReportChannelGetChannelName", "IOReportChannelGetUnitLabel",
+            "IOReportSimpleGetIntegerValue", "IOReportChannels",
+        ],
     ]
 
     /// Any name of IOKit's but the module's own, its constants' (`kIO…`), its types' (`io_…`), the documented power
-    /// sources functions' (`IOPS…`), and the HID system's, which `hidName` has.
-    static let ioKitName = #"\bIO(?!Kit\b|PS[A-Z]|HID)[A-Z]\w*"#
-    /// Any name of the HID system's functions and types. Looked for in strings too, where a name to look up would be.
-    static let hidName = #"\bIOHID\w*"#
+    /// sources functions' (`IOPS…`), and those `lookedUpName` has.
+    static let ioKitName = #"\bIO(?!Kit\b|PS[A-Z]|HID|Report)[A-Z]\w*"#
+    /// Any name of the HID system's functions and types, or of the library of energy counters. Looked for in strings
+    /// too, where a name to look up would be.
+    static let lookedUpName = #"\bIO(?:HID|Report)\w*"#
     /// A function reached by a name that only the running program sees, or that is declared by hand.
     static let byName = #"@_silgen_name\b|@_cdecl\b|@_extern\b|\bdl(?:sym|open)\b|\bCFBundleGetFunctionPointer\w*"#
 
@@ -1960,7 +1980,7 @@ enum RegistryCheck {
                 "IOServiceMatching", "IOServiceGetMatchingService", "IORegistryEntryCreateCFProperty",
                 "IORegistryEntryCreateCFProperties", "IORegistryEntryFromPath", "IOPMCopyBatteryInfo", "dlsym",
                 "dlopen", "@_silgen_name", "IOHIDEventSystemClientCreate", "IOHIDManagerCreate", "IOServiceOpen",
-                "IOConnectCallStructMethod",
+                "IOConnectCallStructMethod", "IOReportCreateSamples", "IOReportCopyChannelsInGroup",
             ]
         ),
         Fixture(
@@ -1993,6 +2013,15 @@ enum RegistryCheck {
                 "IORegistryEntryCreateCFProperty", "IOHIDEventSystemClientCreate", "dlsym",
             ]
         ),
+        Fixture(
+            path: "Scripts/fixtures/vitals-energy-violations.swift",
+            readAs: powerFile,
+            needed: [
+                "IOReportCopyAllChannels", "IOReportCopyChannelsWithID", "IOReportMergeChannels", "IOReportIterate",
+                "IOReportChannelGetDriverName", "IOHIDEventSystemClientCreate", "IORegistryEntryCreateCFProperties",
+                "IOServiceOpen", "@_silgen_name",
+            ]
+        ),
     ]
 
     static func run(root: URL) -> [Violation] {
@@ -2012,8 +2041,9 @@ enum RegistryCheck {
                     location: "\(path):\(line.number)",
                     message: "this file may not use \(line.what) (\(line.written)): SightVitals reads the I/O registry "
                         + "one key at a time, through DeviceRegistry.swift, the HID event system only for "
-                        + "temperatures, through HIDEventSystem.swift, and connects to a driver only for the fans, "
-                        + "through SMCConnection.swift (docs/engineering/vitals/README.md rule 9)"
+                        + "temperatures, through HIDEventSystem.swift, connects to a driver only for the fans, through "
+                        + "SMCConnection.swift, and reads energy counters only through ReportLibrary.swift "
+                        + "(docs/engineering/vitals/README.md rule 9)"
                 )
             }
         }
@@ -2023,10 +2053,10 @@ enum RegistryCheck {
     /// Everything the rule refuses in the text of the file at this path.
     static func refused(in text: String, readAs path: String) -> [SamplingCheck.RefusedLine] {
         let code = SourceCleaner.clean(text, keepingStrings: false)
-        // The one file that looks functions up names them in strings.
+        // A file that looks functions up names them in strings.
         let codeAndStrings = SourceCleaner.clean(text, keepingStrings: true)
-        let names = SamplingCheck.matches(of: ioKitName, in: path == hidFile ? codeAndStrings : code)
-            + SamplingCheck.matches(of: hidName, in: codeAndStrings)
+        let names = SamplingCheck.matches(of: ioKitName, in: filesThatLookUp.contains(path) ? codeAndStrings : code)
+            + SamplingCheck.matches(of: lookedUpName, in: codeAndStrings)
         let allowed = allowedCalls[path] ?? []
         let calls = names.filter { !allowed.contains($0.written) }
         let hidden = SamplingCheck.matches(of: byName, in: code).filter { !allowed.contains($0.written) }
@@ -2055,6 +2085,8 @@ enum RegistryCheck {
             "a connection to a driver"
         case _ where name.hasPrefix("IOHID"):
             "a name of the HID system that is not on its list (`RegistryCheck.allowedCalls`)"
+        case _ where name.hasPrefix("IOReport"):
+            "a name of the library of energy counters that is not on its list (`RegistryCheck.allowedCalls`)"
         default:
             "an IOKit function that is not on its list (`RegistryCheck.allowedCalls`)"
         }
