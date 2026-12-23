@@ -143,12 +143,13 @@ struct SessionSummarySentenceTests {
         #expect(throws: InputRefusal.negativeCount) { try text(3, Self.figure(-1)) }
     }
 
-    /// The figures count from midnight, so the sentence of a session that began before it claims no more.
-    @Test func `figures of today are said of today`() throws {
-        #expect(try Self.text(Self.summary(period: .today))
-            == "Today Claude Code talked to 14 services (2 new), sent 3.4 MB, received 61 MB, and ran 212 commands.")
+    /// The figures count from midnight, so the sentence of a session that began before it claims no more. It still says
+    /// they are of one session: read alone, "Today Claude Code …" would be all the agent did that day.
+    @Test func `figures of today are said of today, and of this session`() throws {
+        #expect(try Self.text(Self.summary(period: .today)) == "Today in this session Claude Code talked to "
+            + "14 services (2 new), sent 3.4 MB, received 61 MB, and ran 212 commands.")
         let you = try Self.summary(subject: Subjects.bot("You"), period: .today)
-        #expect(Self.text(you)?.hasPrefix("Today a program named You talked to") == true)
+        #expect(Self.text(you)?.hasPrefix("Today in this session a program named You talked to") == true)
     }
 
     @Test func `with no figure known there is no sentence`() throws {

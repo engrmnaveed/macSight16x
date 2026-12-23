@@ -9,8 +9,8 @@ import Foundation
 enum SummaryKey: WordsKey {
     /// "In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, …" (§3).
     case inThisSession
-    /// "Today Claude Code talked to 14 services (2 new), sent 3.4 MB, …": of a session older than the day, whose
-    /// figures count from the day's start. Proposal, listed in `docs/engineering/views.md` §14.9.
+    /// "Today in this session Claude Code talked to 14 services (2 new), sent 3.4 MB, …": of a session older than the
+    /// day, whose figures count from the day's start. Proposal, listed in `docs/engineering/views.md` §14.9.
     case today
     /// "talked to 14 services (2 new)" (§3).
     case servicesWithNew
@@ -42,8 +42,8 @@ enum SummaryKey: WordsKey {
             )
         case .today:
             LocalizedStringResource(
-                "Today \(first) \(second).",
-                comment: "What an agent did today, in a session that began before. Args: the agent, then the list."
+                "Today in this session \(first) \(second).",
+                comment: "What an agent did today in one session that began before. Args: the agent, then the list."
             )
         case .servicesWithNew:
             LocalizedStringResource(

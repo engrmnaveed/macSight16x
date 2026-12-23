@@ -6,7 +6,8 @@ public extension Sentence {
     /// What an agent did in one session, counted (copy guide §3, Session summary): "In this session Claude Code talked
     /// to 14 services (2 new), sent 3.4 MB, received 61 MB, and ran 212 commands.", the same at every depth (a
     /// proposal: no frame draws it as a row), or `nil` when no figure is known. Of a session older than the day it
-    /// says "Today Claude Code …", since its figures count from the day's start (`SessionSummary.Period`).
+    /// says "Today in this session Claude Code …", since its figures count from the day's start
+    /// (`SessionSummary.Period`) and are of that session alone.
     ///
     /// A figure is said as it is only when it is known and exact. The least there may have been is said with "at
     /// least", each figure for itself, as the Agents list says it (`Figure.said`): "talked to at least 13 services (2
