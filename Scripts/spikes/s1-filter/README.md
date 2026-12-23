@@ -60,7 +60,7 @@ The development Mac is never part of this: nothing is loaded there, so it keeps 
 | `Shared/` | What both use, and the tests can reach: the report's schema, the counters, the flow table, the flow-time identifier with its cache and queue, the background reader and its timer's interval, the classifiers, the watch-only guard and the two verdicts, the data modes and their ten minutes, with how often each asks for reports of an open flow, the data callbacks' body, the first-bytes reading and its counts, the counting of the system's reports, the DNS counts, the lab port's rows, the names of the `chrome` bucket's programs, the XPC protocol, the peer requirement |
 | `Tests/S1SharedTests/` | Tests of `Shared/`, run by `swift test` (the package in `Package.swift`) with no extension built or loaded |
 | `Lab/` | The lab tool, `s1-lab`: a command-line program for the test Mac that makes known traffic and prints one report of numbers as JSON (below). The package builds it; the Xcode project does not |
-| `Tests/S1LabTests/` | Tests of the lab tool, on the loopback interface only, with no other program run; and `RunbookTests`, which reads session 3 below: who does each step, that each step of the owner's says what it is, why it is theirs and what waits on it, that the agent's parts hold no command but those on a fixed list, and that every command, name and report field in it is there |
+| `Tests/S1LabTests/` | Tests of the lab tool, on the loopback interface only, with no other program run; and `RunbookTests`, which reads session 3 below: who does each step, that each step of the owner's says what it is, why it is theirs and what waits on it, that the agent's parts hold no command but those on a fixed list, that every command, name and report field in it is there, and that what keeps the session safe still stands word for word: the lines of the crash and the hang, the ways back, the bound of every wait, the numbers that stop the session and the ends of the removal. It reads words only: whether a step is right, and whether something added beside a held sentence takes it back, is for a reader |
 | `Tests/S1HostClientTests/` | Tests of the host's XPC client (`Host/FilterClient.swift`, built by the package as `S1HostClient`) on its error paths, against a service name that does not exist: no filter is needed |
 | `build` | The build script: `--compile-only`, or `--signed` with your local settings. With no argument it prints its usage and builds nothing |
 | `prove-guard` | Proves, by type-checking only, that the guard stops a build without the watch-only condition and lets one with it, that twenty-nine forbidden edits compile and are refused by the check, and that a `hashlib.py` planted beside the check or itself is not imported; and reads `Scripts/check`, which must run the spike's steps only where the check has passed, and never `build`. `build` and `Scripts/check` run it |
@@ -126,7 +126,7 @@ What the check cannot hold:
 - **`README.md`, `prove-guard` and `test-build`**, which are neither pinned nor read. `Scripts/check` runs `prove-guard` and `test-build`; their review holds them.
 - **The interpreter.** The check trusts the Python it runs on and its standard library. Isolated mode keeps out files beside it, in the folder it is run from and in `PYTHONPATH`; it does not cover the `python3` found on the path, the system's site-packages (their `.pth` files and `sitecustomize`), or the standard library itself.
 
-On the test Mac the report is the last check: `reports.actionOther` stays at zero, and so does `dataCallbacks` while no data mode has been set; in a data mode, `data.passedAll` and `data.allowedRest` together equal `dataCallbacks`. `reports.statistics` stays at zero while no statistics mode has been set.
+On the test Mac the report is the last check: `reports.actionOther` stays at zero (in a statistics mode it may rise with the reports of open flows and mean nothing: "Where each question's answer is in a snapshot" below says how to tell), and so does `dataCallbacks` while no data mode has been set; in a data mode, `data.passedAll` and `data.allowedRest` together equal `dataCallbacks`. `reports.statistics` stays at zero while no statistics mode has been set.
 
 ## What `handleNewFlow` does, and what it keeps
 
@@ -258,7 +258,7 @@ If a flow seems held: **Mode off** in the host's window, so that no new flow is 
 
 The filter learns how many bytes a flow carried from the report of its close. A product that shows traffic as it happens needs the numbers earlier, and if a close can come without counts it needs another source for them. The system offers one: a verdict can ask for a report of the flow while it is open, at one of three rates (`statisticsReportFrequency`; about every 5 seconds, every second or twice a second, by the SDK's header). The five statistics modes ask for that, so that session 3 can measure what comes and what it costs.
 
-**What a mode asks.** `statisticsLow`, `statisticsMedium` and `statisticsHigh` allow every flow of the scope outright, as `off` does, and ask for its reports at that rate; the filter sees none of its data. `firstBytesStatistics` is what the product would run: every flow of the scope is reported about every second, and the TCP flows to port 443 and to the lab's port show their first outbound chunk as in `firstBytes`. It asks twice, with the new flow's verdict and with the answer that allows the rest of a watched flow, because the two verdicts each have the property and nothing documented says which one counts. `firstBytesStatisticsAtStart` asks with the first alone. The two run one after the other tell which verdict must ask. Both read first bytes exactly as `firstBytes` does: where this file or the code speaks of a flow the first-bytes mode watched, it means any of the three.
+**What a mode asks.** `statisticsLow`, `statisticsMedium` and `statisticsHigh` allow every flow of the scope outright, as `off` does, and ask for its reports at that rate; the filter sees none of its data. `firstBytesStatistics` is what the product would run: every flow of the scope is reported about every second, and the TCP flows to port 443 and to the lab's port show their first outbound chunk as in `firstBytes`. It asks twice, with the new flow's verdict and with the answer that allows the rest of a watched flow, because the two verdicts each have the property and nothing documented says which one counts. `firstBytesStatisticsAtStart` asks with the first alone. The two run one after the other tell whether the first is enough (reports come under `firstBytesStatisticsAtStart`) or the second is needed (they come under `firstBytesStatistics` alone). No mode asks with the second alone, so whether it would do by itself stays open; the product can ask twice. Both read first bytes exactly as `firstBytes` does: where this file or the code speaks of a flow the first-bytes mode watched, it means any of the three.
 
 **Where the rate is set.** The modes carry it as a value of the spike's own (`ReportRate`, in `Shared/ModeState.swift`: never, low, medium or high). `Filter/DataVerdicts.swift` alone turns it into the system's, and does so on every verdict the filter gives, "never" included: were the system to hand out one verdict object twice, a rate left on it would otherwise go on in flows no mode asked about. The check refuses the property anywhere else ("What the check is", above).
 
@@ -269,12 +269,14 @@ The filter learns how many bytes a flow carried from the report of its close. A 
 **Verify on the test Mac**, before the product relies on any of it:
 
 - Whether a flow that is allowed outright is reported at all while it is open, or only one whose data was watched.
-- Which verdict must ask, for a flow whose data was watched: the new flow's, the one that allows the rest, or either (`firstBytesStatistics` against `firstBytesStatisticsAtStart`, on `labFlows[].statistics`).
+- **What Apple's setter costs. This is open, and no two modes of this build show it.** The filter sets the rate on every verdict, `never` included, so `newFlowNs` holds the setter in a mode and with none. Only `newFlowNs` against session 2b's, from the build before the setter, can show it, and then with everything else that changed between the two builds. Compare the means (`sumNs` over `count`): the quantiles are the tops of power-of-two buckets. `dataCallbackNs` never holds it, since its clock is read before the verdict is made; what the setter costs there is only in `usage`.
+- Whether the new flow's verdict is enough to ask with, for a flow whose data was watched, or the one that allows the rest must ask too (`firstBytesStatistics` against `firstBytesStatisticsAtStart`, on `labFlows[].statistics`).
+- What the system writes as the action of a report of an open flow. The SDK's headers do not say, and `reports.actionOther` counts that action too.
 - Whether a data verdict's rate needs `shouldReport`, which only the new flow's verdict has.
 - Whether a report gives totals since the flow's start or since the last report: `labFlows[].statisticsBytesIn` and `statisticsBytesOut`, the last report's counts, against what the lab tool says it sent.
 - The rates in practice: `labFlows[].statistics` over the time between `firstStatisticsNs` and `lastStatisticsNs`; and whether an idle flow is reported.
 - Whether a report can come after the close (`labFlows[].statisticsAfterClose`), or without its flow (`reports.withoutFlow`).
-- That what was asked stays asked: nothing takes a rate back, so a flow that began in a mode may be reported until it closes, also after the mode has ended. So after a statistics mode, `reports.statistics` may still rise; it must not for flows begun after it (`reports.statisticsNotAsked` stays at zero).
+- That what was asked stays asked: nothing takes a rate back, so a flow that began in a mode may be reported until it closes, also after the mode has ended. So after a statistics mode, `reports.statistics` may still rise; it must not for flows begun after it (`reports.statisticsNotAsked` stays at zero, or rises with `table.duplicates`: below).
 
 ## How the host and the filter check each other
 
@@ -497,7 +499,7 @@ Session 3 measures what reports of open flows give and cost ("Statistics modes" 
 |---|---|---|
 | 3.0 | The signed build, its answers, and the drive to the test Mac | 8 |
 | 3.1 | One yes, in chat on that Mac | 2 |
-| 3.2 | An approval or a password | only if macOS asks |
+| 3.2 | An approval, a password or another answer | only if macOS asks |
 | 3.6 | Crash the filter twice, each time with a line you type | 7 |
 | 3.7 | Stop the filter for 20 seconds, with a line you type | 3 |
 | 3.8 | Restart the Mac, wait two minutes, log in | 4 |
@@ -511,10 +513,10 @@ Each of them has a paragraph below, headed **Yours:**, that says what it is, why
 The rule at the top of this file, applied to this session:
 
 - **The agent**, under your one yes: every listed step that enables, replaces, disables or removes the filter in the ordinary way, every run, every mode, both browsers, and moving the app to the Trash at the end.
-- **You:** every password, every approval, everything in System Settings, every restart and its login, the lines that crash or stop the filter, and the last look that nothing is left.
+- **You:** every password, every approval, every other question macOS shows (at **Replace** or at the Trash, for example), everything in System Settings, every restart and its login, the lines that crash or stop the filter, and the last look that nothing is left.
 - **You, if the filter is faulty or the network is cut:** the escape ladder, the first rung included. The yes does not cover it. The agent stops, tells you the number it read, and touches nothing more in the host.
 
-**If the agent goes silent, look at the Mac.** The agent needs the network too, so in a cut it cannot tell you. When it has not written for 12 minutes, which is longer than any one run, or for five minutes after a line of yours in 3.6 or 3.7, open a web page. If the page does not load, start the ladder at rung 1.
+**If the agent goes silent, look at the Mac.** The agent needs the network too, so in a cut it cannot tell you. When it has not written for 12 minutes, which is longer than any one run, or for five minutes after a line of yours in 3.6 or 3.7, open a web page. If the page does not load, start the ladder at rung 1; once the app is in the Trash (3.9), at rung 2, since rungs 1 and 4 need the host.
 
 ### The numbers that decide
 
@@ -527,10 +529,11 @@ newest()    { ls -t ~/Library/Application\ Support/com.16xbrains.sight/S1/s1-rep
 snapshot()  { jq -c ".snapshots[-1] | $1" "$(newest)"; }
 net()       { curl -sS -o /dev/null -w '%{http_code}\n' --max-time 20 https://example.com/; }
 filterpid() { snapshot '.extensionPID'; }
-badaction() { snapshot '.reports | [.actionOther - .statistics, 0] | max'; }
+filteron()  { jq '[.events[] | select(.kind == "filterStatus" or .kind == "filterConfigurationChanged")][-1] | .code * .detail' "$(newest)"; }
+actions()   { snapshot '.reports | [.actionOther, .statistics]'; }
 rows()      { snapshot '.labFlows | length'; }
 reported()  { snapshot '[.labFlows[] | select(.statistics > 0)] | length'; }
-notasked()  { snapshot '.reports.statisticsNotAsked'; }
+notasked()  { snapshot '[.reports.statisticsNotAsked, .table.duplicates]'; }
 silent()    { snapshot '.reports | [.closedWithoutBytes, .closedWithoutBytesAfterStatistics, .closedWithoutBytesNoStatistics, .closedWithoutBytesNotAsked]'; }
 startedat() { snapshot '[.extensionStarted.continuousNs, (.firstFlow.continuousNs // 0)] | map(. / 1000000000 | floor)'; }
 lived()     { jq '[.hold.connections[] | select(.outcome == "lived")] | length' "$OUT/$1"; }
@@ -542,12 +545,14 @@ notwhole()  { jq '[.loopback.transfers[] | select(.outcome != "completed")] | le
 runsdone()  { jq '[.networkQuality.runs[] | select(.outcome == "completed")] | length' "$OUT/$1"; }
 ```
 
-The host writes its report after every snapshot. So the numbers of the filter (`filterpid` to `startedat`) are read once the event list shows `followUpSnapshotReceived`, about ten seconds after **Take snapshot**: they are then the second snapshot's. When no snapshot came, they are an older one's, and are not read.
+`filteron` prints `1` when the last thing the system told the host is that the filter is on, and `0` when it is off or has no configuration. It is read after **Save report**, which writes the events down.
+
+The host writes its report after every snapshot. So the numbers of the filter (`filterpid`, and `actions` to `startedat`) are read once the event list shows `followUpSnapshotReceived`, about ten seconds after **Take snapshot**: they are then the second snapshot's. When no snapshot came, they are an older one's, and are not read.
 
 **The filter is faulty when one of these two numbers says so.** The agent then stops, and the ladder is yours:
 
 - `net` does not print `200`, twice, 30 seconds apart, while the filter is on. If a mode is set, **Mode off** comes first, and then the two tries. (It may be the network itself. Rung 1 tells: if pages still do not load after it, it was not the filter.)
-- `badaction` is not `0`: a report named an action the filter never gives. What the system writes as the action in a report of an open flow is not documented (**Verify**), so as many as there were of those are not held against the filter. `actionOther` in the host's report holds them all.
+- The first number of `actions`, read after every snapshot, is larger than the second: more reports named an action the filter never gives than there were reports of open flows. So where no statistics mode has been set, any first number but `0` is a fault. What the system writes as the action in a report of an open flow is not documented (**Verify**), and a wrong action could hide among those reports. So a first number that is not `0` and not larger than the second is no fault, but both numbers go into the results as they are, for a reader to judge.
 
 Whichever rung helps, the session then ends with rung 5 and what step 3.9 says about the list and the restarts, all of it yours. That holds after any removal, by whichever rung, and whatever the host reported.
 
@@ -560,12 +565,29 @@ Any other number that is not the expected one is a result: the agent writes it d
 | `hold --seconds N` | N + 75 seconds | Write `ranPastItsBound`, close the Terminal window it runs in, go on. **Let it finish until then:** a `hold` that is interrupted leaves an empty file |
 | `burst --seconds N` | N + 10 seconds | The same |
 | `rr`; `nq --runs 5`; `loopback` | 7, 8 and 11 minutes | The same, after **Mode off** |
-| **Take snapshot** | 15 seconds, and 25 more for the second one | Press it once more. If that fails too, go where the step says |
-| **Set mode**, **Reset counters**, **Enable filter**, **Disable filter** | 30 seconds for the event | Press it once more, then `net`; then go to 3.9 |
-| **Activate** | 2 minutes, counted again from your answer if macOS asks you something | Step 3.2 says |
-| Three pages in a browser | 5 minutes | Quit the browser, write `ranPastItsBound`, **Mode off**, `net` |
+| Three pages in a browser | 5 minutes | Quit the browser, write `ranPastItsBound`, **Mode off**, `net`, go on |
+| **Take snapshot** (`snapshotReceived`) | 15 seconds, or until `snapshotFailed` | Press it once more, ten seconds later (after a crash or the hang, twice more: 3.6). Still none: "When no snapshot comes" below |
+| The second snapshot (`followUpSnapshotReceived`) | 25 seconds after the first | Read the first one's numbers, and go on |
+| **Set mode** (`modeSet`), **Reset counters** (`countersReset`) | 30 seconds, or until the event of a failure | Press it once more. Still none: as when no snapshot comes |
+| **Mode off** (`modeSet`) | 30 seconds | Press it once more, then go on: a mode ends by itself after ten minutes |
+| **Enable filter** (`filterEnableSaved`) | 30 seconds, counted again from your answer if macOS asks | Press it once more. Still none: write `no`, go to 3.9 |
+| **Activate** (`activationCompleted`) | 2 minutes, counted again from your answer if macOS asks | Write `no`, `net`: `200`, go to 3.9; not `200`, the filter is faulty |
+| **Deactivate** (`deactivationCompleted`) | 2 minutes; in session 1 it took about 50 seconds | Do not press it again. Write `stopped`, `net`: `200`, go to 3.9, whose restart ends what was begun; not `200`, the filter is faulty |
+| **Disable filter** (`filterDisableSaved`) | 30 seconds | Press it once more. Then `filteron` decides, as 3.9 says, whether the event came or not |
+| The host, opened again in 3.9 (`filterStatus`) | 30 seconds, or until `filterLoadFailed` | Go on: `filteron` then prints nothing, and 3.9 says what follows |
+| **Save report** (`reportSaved`) | 30 seconds | Press it once more. Still none, in 3.9: the same as a `filteron` that is not `0`. Elsewhere go on, since the host writes the report after every snapshot too |
 | You | No limit | **Mode off** before asking you anything. With no mode the filter only allows and counts, so nothing is lost by waiting |
 | A restart, up to the login window and after the login | 5 minutes each | The Mac does not respond: rung 6, yours |
+
+**When no snapshot comes**, after the second press, `net` is first. Not `200`, twice: the filter is faulty (above). `200`: the filter lets connections through and does not answer the host, and the step decides:
+
+| Where | What the agent does |
+|---|---|
+| 3.2 | What its item 4 says |
+| 3.3, 3.4 and 3.5 | **Mode off**, writes `other` for the row, and goes on with the next one (after 3.4e, with 3.6). The second time in a row: goes to 3.9 |
+| 3.6 and 3.7, before a line of yours | No number, so no crash and no hang: writes `stopped`, goes to 3.8 |
+| 3.6 and 3.7, after it | What the table in 3.6 says |
+| 3.8 | Writes `other`, goes to 3.9 |
 
 ### 3.0 The signed build and the drive (yours)
 
@@ -591,7 +613,7 @@ done
 
 ### 3.1 The yes, the check and the baseline (yours, then the agent's)
 
-**Yours:** say yes once, in the agent's chat on the test Mac, to session 3's listed steps, and say whether this Mac's network may reach `example.com`, apple.com, wikipedia.org and Apple's measurement servers. Why yours: loading and replacing a filter is allowed by your yes alone, given once at a session's start (`docs/decisions.md`, decision 88). Waiting on it: everything the agent does, up to step 3.9. The yes does not cover the crashes and the hang (you type those yourself, at the time) or the escape ladder.
+**Yours:** say yes once, in the agent's chat on the test Mac, to session 3's listed steps, and say whether this Mac's network may reach `example.com`, apple.com, wikipedia.org and Apple's measurement servers. Why yours: loading and replacing a filter is allowed by your yes alone, given once at a session's start (`docs/decisions.md`, decision 88). Waiting on it: everything the agent does, up to step 3.9. The yes does not cover the crashes and the hang (you type those yourself, at the time) or the escape ladder. A no about the network has its end too: without `example.com` the session does not start, since `net` needs it; without Apple's measurement servers 3.4 runs no `nq`, so 3.4b and 3.4c are left out; without apple.com or wikipedia.org 3.5 leaves that page out.
 
 **The agent:**
 
@@ -609,11 +631,11 @@ done
 3. In Finder, drags the new app from `~/Downloads/S1` into `/Applications` and chooses **Replace**. Opens it from there, chooses the scenario `replace`, **Start**, then **Activate**. Expected: `activationRequested`, `activationReplacing` with the two builds' numbers, `activationCompleted`. A `scenarioMarkFailed` or `connectionInterrupted` beside them is no fault: the filter in place was the old one, or was just leaving.
 4. **Take snapshot** decides:
    - `snapshotReceived`: the new filter answers. Write `yes`, with `filterpid`.
-   - It fails twice: the old filter may still be in place. **Deactivate**, **Activate**, **Enable filter** (the way round of step 2b.2), write `wentRound`, and take the snapshot again. If that fails twice too, go to 3.9. The old copy may stay in the system's list until the Mac restarts, whatever the host reported; the restarts of 3.8 and 3.9 and the look after them are for that too.
+   - It fails twice: the old filter may still be in place. **Deactivate**, **Activate**, **Enable filter** (the way round of step 2b.2), each within its bound above and with what is said there if it runs out; write `wentRound`, and take the snapshot again. If that fails twice too, go to 3.9. The old copy may stay in the system's list until the Mac restarts, whatever the host reported; the restarts of 3.8 and 3.9 and the look after them are for that too.
    - `activationFailed`, or no `activationCompleted` within its two minutes: write `no`, and run `net`. `200`: go to 3.9. Not `200`: the filter is faulty (above).
 5. Lets both runs finish, 375 seconds at most from their start, then **End**. `outcomes`, `lived` and `waited` of both files: 16 and 1 lived means that open connections go through a replacement.
 
-**Yours:** only if macOS asks for an approval or a password: give it, as in session 1, step 5, and tell the agent that it asked. Why yours: every approval in System Settings and every password is. Waiting on it: the replacement, and nothing else. The old filter should stay in place until you answer (**Verify**).
+**Yours:** only if macOS asks something, at **Replace** or at **Activate**: an approval, a password, or a question with neither. Answer it, as in session 1, step 5, and tell the agent that it asked. Why yours: every approval in System Settings and every password is, and no yes of yours covers a question that nobody foresaw. Waiting on it: the replacement, and nothing else. The old filter should stay in place until you answer (**Verify**).
 
 ### 3.3 Reports of open flows, on the lab's port (the agent's)
 
@@ -629,7 +651,7 @@ done
 | 3.3f | `firstBytesStatisticsAtStart` | `$LAB hold --seconds 20 > $OUT/lab-hold-firstBytesStatisticsAtStart.json` |
 | 3.3g | `statisticsHigh` | `$LAB rr > $OUT/lab-rr-statisticsHigh.json` |
 
-What the numbers decide:
+What the numbers decide, after `actions`, which is read first after every row (above):
 
 - `rows` after a `hold` must be `16`. If not: the same row once more, then go on with what it gave.
 - `lived` below `16` in 3.3a to 3.3d: go on. These modes hold no data back, so this is a result about them.
@@ -649,13 +671,13 @@ What the numbers decide:
 | 3.4d | `statisticsHigh` | `$LAB nq --runs 5 > $OUT/lab-nq-statisticsHigh.json`, then `$LAB loopback > $OUT/lab-loopback-statisticsHigh.json` |
 | 3.4e | `firstBytesStatistics` | `$LAB nq --runs 5 > $OUT/lab-nq-firstBytesStatistics.json`, then `$LAB loopback > $OUT/lab-loopback-firstBytesStatistics.json` |
 
-What the numbers decide: `runsdone` of an `nq` is `5` and `notwhole` of a `loopback` is `0` where all went well. In 3.4e, any other number: **Mode off**, and leave out 3.5. In the rows before it, write it down and go on. After every row, `badaction` is `0` (if not, the filter is faulty) and `notasked` is written down.
+What the numbers decide, again after `actions`: `runsdone` of an `nq` is `5` and `notwhole` of a `loopback` is `0` where all went well. In 3.4e, any other number of a run that was made, or no snapshot: **Mode off**, and leave out 3.5. In the rows before it, write it down and go on.
 
 ### 3.5 Safari and Chrome (the agent's)
 
 **The agent:** `firstBytesStatistics` with scope `allFlows` is what the product would run. For Safari, then for Chrome: **Set mode**; `net`, with the rule of 3.4; the scenario `safari` or `chrome`, **Start**; **Reset counters**; apple.com, wikipedia.org and example.com, then quit the browser; two seconds; **Take snapshot**; **End**; `followUpSnapshotReceived`. Nothing personal is opened. Then **Mode off**.
 
-`silent` says what this step is for: how many flows closed without counts, and of those how many had given counts before in a report (a lower bound is known), had been asked about and gave none, or had not been asked about.
+After each browser `actions` is read first, as above. `silent` says what this step is for: how many flows closed without counts, and of those how many had given counts before in a report (a lower bound is known), had been asked about and gave none, or had not been asked about.
 
 ### 3.6 Crash the filter, twice (yours, with the agent)
 
@@ -671,9 +693,9 @@ The two sets differ because `burst` and `hold` without `--remote` take the same 
 **Yours:** crash the filter with one line, and once more when the agent says so. Why yours: it needs your password, and it is meant to cut the network for a moment, which no yes given earlier covers; typing the line is your yes. Waiting on it: what a crash does to open and to new connections, and the agent's runs, which end by themselves within three minutes.
 
 1. Open a Terminal window of your own, not the agent's. `sudo -v`, and your password: the line that matters then runs without asking.
-2. Check the number the agent gave you: `ps -p <number> -o comm=` prints one path, which must end in `com.16xbrains.sight.filter`. If it prints anything else, or nothing, stop and tell the agent, which takes a new snapshot.
+2. Check the number the agent gave you. You type this line too, in the same window: `ps -ww -p <number> -o comm=`. It prints one path, which must end in `com.16xbrains.sight.filter` (`-ww` keeps the path whole in a narrow window). If it prints anything else, or nothing, tell the agent, which takes a new snapshot and gives you a new number, once. If that one fails too, there is no crash: the agent writes `stopped` and goes to 3.8.
 3. Type `sudo kill -KILL <number>` and **do not press Return yet**. Tell the agent that you are ready.
-4. When the agent says that the runs have started, count slowly to 20, then press Return. If Terminal prints `Operation not permitted`, tell the agent: that is an answer too, and nothing else is tried.
+4. When the agent says that the runs have started, count slowly to 20, then press Return. The line prints nothing when it has worked. Pages may fail to load for a while after it; for how long is not known, which is why 6 gives five minutes. If Terminal prints `Operation not permitted` or `No such process`, tell the agent: that is an answer too, and nothing else is tried.
 5. For the second crash the number is a new one: `sudo -v` again, then 2 to 4 with the new number.
 6. If the agent has not written five minutes after you pressed Return, open a web page. If it does not load, the ladder, from rung 1.
 
@@ -681,8 +703,8 @@ The two sets differ because `burst` and `hold` without `--remote` take the same 
 
 | `net` | `filterpid` | What it says | Next |
 |---|---|---|---|
-| `200` | a new number | The system started the filter again | Go on |
-| `200` | the same number, in a snapshot that came after the runs | There was no crash. You saw `Operation not permitted`: write `refused`. Otherwise the line came too late | `refused`: go to 3.8. Otherwise the same crash once more, then go on |
+| `200` | a new number | The system started the filter again: write `started`. You saw `No such process`: it had done so before your line, so write `other` | Go on |
+| `200` | the same number, in a snapshot that came after the runs | There was no crash. You saw `Operation not permitted`: write `refused`. Otherwise the line came too late: write `other` | `refused`: go to 3.8. Otherwise the same crash once more, then go on whatever came of it |
 | `200` | three snapshots failed | The system did not start it again, and lets connections through without it | Write `notStarted`, go to 3.9 |
 | not `200`, twice | any | The filter is faulty | Stop: the ladder is yours |
 
@@ -694,18 +716,18 @@ In the reports: `missed` of a `burst`, and its `bySecond`, which second had how 
 
 **Yours:** stop the filter for 20 seconds with one line, which lets it go on again by itself. Why yours: it needs your password, and it holds up the whole Mac's network on purpose. Waiting on it: what a hung filter does to connections, the case the product must guard against. While it runs, new connections on that Mac should wait, the agent's own included, so expect the agent to be silent.
 
-1. In your Terminal window: `sudo -v` again, and step 2 of 3.6 again with the new number.
+1. In your Terminal window: `sudo -v` again, and 2 of step 3.6 again with the new number, with the same end if it fails twice.
 2. Type `sudo sh -c 'kill -STOP <number>; sleep 20; kill -CONT <number>'` and do not press Return yet. Tell the agent that you are ready.
 3. When it says that the runs have started, count slowly to 20, then press Return. **Then leave that window alone:** no Ctrl-C, and do not close it. The line ends the stop itself, and the prompt comes back after 20 seconds.
-4. If the prompt is not back after 40 seconds, or the window was closed: open another Terminal window and type `sudo kill -CONT <number>`.
+4. If the prompt is not back after 40 seconds, or the window was closed: open another Terminal window and type `sudo kill -CONT <number>`. `No such process`, here or from the line in 2, means that the system ended the stopped filter: tell the agent.
 5. A minute after the prompt is back, open a web page. If it does not load, the ladder, from rung 1.
 6. Last: `sudo -k`, so that this window asks for your password again.
 
-**The agent**, after it: as after a crash, with one difference in the table. The same number is the expected one here: the filter waited and went on. A new number says that the system ended the stopped filter and started another, which is a result.
+**The agent**, after it: as after a crash, with one difference in the table. The same number is the expected one here: the filter waited and went on, so write `same`, or `refused` if you saw `Operation not permitted`. A new number says that the system ended the stopped filter and started another, which is a result: write `started`. The hang is not tried a second time.
 
 ### 3.8 Restart with the filter on (yours, then the agent's)
 
-**The agent**, before it: **Mode off**, **Save report**, the status reads Enabled, `net` prints `200`. It writes down whether FileVault is on (`fdesetup status` only reads): with it on, the filter's disk is locked until someone logs in, so the answer to question 17 depends on it. Then it tells you that the Mac can restart.
+**The agent**, before it: **Mode off**, **Save report**, `filteron` prints `1`, `net` prints `200`. If `filteron` prints anything else, a restart would show nothing: it writes `skipped` and goes to 3.9. It writes down whether FileVault is on (`fdesetup status` only reads): with it on, the filter's disk is locked until someone logs in, so the answer to question 17 depends on it. Then it tells you that the Mac can restart.
 
 **Yours:** restart the Mac, wait, and log in. Why yours: the login is your password, and the restart ends the agent's own session. Waiting on it: whether the filter runs before anyone has logged in (question 17), and that a restart with it on leaves the network working.
 
@@ -719,20 +741,22 @@ In the reports: `missed` of a `burst`, and its `bySecond`, which second had how 
 
 **The agent:** the ordinary removal, by rung 5, which is drilled here.
 
-1. **Mode off**, **Save report**, **Disable filter** (`filterDisableSaved`), `net`: `200`. Not `200`, twice: it stops, and the ladder is yours, from rung 2. Quits the host.
+1. **Mode off**, **Save report**, **Disable filter** (`filterDisableSaved`). Then quits the host and opens it again, which makes it ask the system anew (`filterStatus`), and presses **Save report**. Two numbers must be right before the app is touched: `filteron` prints `0`, and `net` prints `200`. Quits the host.
 2. Fills `~/S1-results/session-3/out` as "What leaves that Mac" says, and copies it to the drive.
-3. In Finder, moves `/Applications/16x Sight.app` to the Trash, and writes whether macOS asked anything (`yes` or `no`). Then it tells you that the Mac can restart.
+3. **Only if `filteron` printed `0` and `net` printed `200`:** in Finder, moves `/Applications/16x Sight.app` to the Trash, and writes whether macOS asked anything (`yes` or `no`). Then it tells you that the Mac can restart.
 
-**Yours:** a password, if macOS asks for one when the app is moved; then the restart, the login, and two looks. Why yours: passwords and logins are, System Settings is, and no agent of this project runs a `systemextensionsctl` command by itself (`CLAUDE.md`, hard rule 2). Waiting on it: the end of the session. **The list says whether the filter is gone, never the host:** in session 1 the host reported `deactivationCompleted` while the list still showed the filter, waiting for a restart. So until someone has looked after a restart, nobody knows.
+If `filteron` prints `1` or nothing, or `net` anything but `200` twice, 30 seconds apart, **the app stays where it is:** a filter that is still on fails closed, and rungs 1 and 4 would go to the Trash with the app. The agent does 2, writes `stopped`, and tells you: the ladder is yours, from rung 2, and once the filter is off there, rung 5 and the rest of this step.
 
-1. Apple menu → Restart, and log in.
+**Yours:** an answer, if macOS asks anything when the app is moved, with a password or without; then the restart, the login, and two looks. Why yours: passwords and logins are, System Settings is, and the restart has ended the agent, while what the list shows decides whether the Mac restarts again before you start it. Waiting on it: the end of the session. **The list says whether the filter is gone, never the host:** in session 1 the host reported `deactivationCompleted` while the list still showed the filter, waiting for a restart. So until someone has looked after a restart, nobody knows.
+
+1. Apple menu → Restart, and log in. Open a web page. If it does not load within a minute, the ladder, from rung 2: rungs 1 and 4 need the host, which is in the Trash.
 2. In Terminal: `systemextensionsctl list`. It only reads. Look for lines with `com.16xbrains.sight.filter`; there may be two, an old copy and the new one. What you write down is `gone`, or the words in square brackets at a line's end, never the line itself: it holds your team.
 
 | The list | What to do |
 |---|---|
 | No such line | `gone`. Go to 3 below |
 | Every such line reads "terminated waiting to uninstall on reboot" | Restart once more, log in, and look again. No line: `gone`, go to 3. Still a line: the next row |
-| A line that is still there after that second restart, or one in any other state | Stop: the ladder, from rung 3 (switch it off in System Settings, with your password). Then restart, log in and look one last time. Whatever the list shows then, write it down and go to 3: that is the end of the removal in this session. The filter was turned off before, so the Mac works, and rungs 6 and 7 are not for this |
+| A line that is still there after that second restart, or one in any other state | Stop: the ladder, from rung 3 (switch it off in System Settings, with your password). With the app in the Trash its row may be missing there (**Verify**): then write that down, and go on without it. Then restart, log in and look one last time. Whatever the list shows then, write it down and go to 3: that is the end of the removal in this session. The filter was turned off before the app was moved, so the Mac works, and rungs 6 and 7 are not for this |
 
 3. System Settings → Network → Filters: is "16x Sight (S1 spike)" there? The word is `gone` or `there`. `there` is a finding to write down, and nothing more to do: a configuration that is turned off filters nothing, and the agent's last `net` shows whether the network works.
 4. Start the agent again and give it your words, one for each look at the list and one for Filters.
@@ -746,7 +770,7 @@ In the reports: `missed` of a `burst`, and its `bySecond`, which second had how 
 
 ### What leaves that Mac
 
-Only the folder `~/S1-results/session-3/out`: counts, times and fixed words. It holds nothing that names the Mac, an account or a program of yours, and no log. `notes.txt`, screenshots and the host's own report files stay.
+Only the folder `~/S1-results/session-3/out`: counts, times and fixed words. (The one exception is yours: if you do step 3.10, its two lines for each browser leave too, by your own hand.) The folder holds nothing that names the Mac, an account or a program of yours, and no log. `notes.txt`, screenshots and the host's own report files stay.
 
 - **The lab's reports**, `lab-*.json`: numbers and fixed names by construction.
 - **The host's reports**, one for each time the host was opened in this session, each as a copy without the one kind of text such a report can hold, the names of the programs in Chrome's folder: `jq '(.snapshots[].chromePrograms.named[].name) = "name"' <report> > $OUT/host-<n>.json`, with `<n>` counting from 1.
@@ -755,15 +779,17 @@ Only the folder `~/S1-results/session-3/out`: counts, times and fixed words. It 
 | Step | Word | Numbers |
 |---|---|---|
 | 3.1 | `done` | `lived` of the baseline |
-| 3.2 | `yes`, `no` or `wentRound`; `asked` if macOS asked you anything | `lived`, `outcomes` and `waited` of both runs |
-| 3.3a to 3.3f | `done` or `skipped` | `rows`, `reported`, `lived`, `notasked` |
-| 3.3g | `done` | `timeouts` |
-| 3.4a to 3.4e | `done` or `skipped` | `runsdone`, `notwhole`, `badaction`, `notasked` |
-| 3.5, a line for each browser | `done` or `skipped` | the four numbers of `silent`, `notasked` |
-| 3.6, a line for each crash | `started`, `refused`, `notStarted` or `stopped` | `missed` of each `burst`; `outcomes` and `waited` of each `hold` |
+| 3.2 | `yes`, `no`, `wentRound` or `stopped`; `asked` if macOS asked you anything | `lived`, `outcomes` and `waited` of both runs; `actions` |
+| 3.3a to 3.3f | `done` or `skipped` | `rows`, `reported`, `lived`, `notasked`, `actions` |
+| 3.3g | `done` or `skipped` | `timeouts`, `notasked`, `actions` |
+| 3.4a to 3.4e | `done` or `skipped` | `runsdone`, `notwhole`, `notasked`, `actions` |
+| 3.5, a line for each browser | `done` or `skipped` | the four numbers of `silent`, `notasked`, `actions` |
+| 3.6, a line for each crash | `started`, `refused`, `notStarted` or `stopped` | `missed` of each `burst`; `outcomes` and `waited` of each `hold`; `actions` |
 | 3.7 | `same`, `started`, `refused`, `notStarted` or `stopped` | the same |
-| 3.8 | FileVault: `yes` or `no` | the two numbers of `startedat` |
-| 3.9 | your words: one for each look at the list, in order, and one for Filters; whether macOS asked anything when the app was moved | `net` |
+| 3.8 | FileVault: `yes` or `no`; `skipped` if there was no restart | the two numbers of `startedat`; `actions` |
+| 3.9 | `done` or `stopped`; your words: one for each look at the list, in order, and one for Filters; whether macOS asked anything when the app was moved | `filteron`, and each `net` |
+
+`notasked` prints two numbers, the reports of flows that nobody had asked about and the flows the filter was asked about twice. The first is expected to be `0`; where it is not, a second that is not `0` either may explain it ("Reading the fields of formats 2 to 5" below).
 
 Two more words can stand in any line: `ranPastItsBound`, and `other` for something that no word here covers. What the `other` was, you say yourself, in your own words.
 
@@ -782,9 +808,10 @@ Two more words can stand in any line: `ranPastItsBound`, and `other` for somethi
 | Question | Where the answer is read |
 |---|---|
 | Is a flow reported at all while it is open, if it was allowed outright? | `reported` in 3.3b to 3.3d; `labFlows` (`statistics`, `firstStatisticsNs`, `lastStatisticsNs`) |
-| Which verdict must ask? | 3.3e against 3.3f |
+| Is it enough to ask with the new flow's verdict, for a flow whose data was watched? | `reported` in 3.3f: reports there say yes. In 3.3e and not in 3.3f: the second verdict must ask too. Whether the second would do alone stays open |
 | Are a report's counts totals, or what came since the last one? Can one come after the close? | `labFlows` (`statisticsBytesIn`, `statisticsBytesOut`, `statisticsAfterClose`) against the bytes in the `hold` report of the same row |
-| What does asking cost? | `newFlowNs` in 3.4b to 3.4e against 3.4a: the rate is set inside the time it measures. On the verdict that allows the rest of a watched flow the rate is set after `dataCallbackNs` has ended, so only the extension's processor time shows that (`usage`, which counts from the extension's start: read the difference from the row before) |
+| What does Apple's setter cost? | **Open: no two rows of this session show it**, since the filter sets a rate on every verdict, `never` included. The nearest there is: `newFlowNs` in 3.4a against `newFlowNs` in session 2b's `allowOutright` row (2b.8), from the build before the setter. That difference holds everything else that changed between the two builds as well. Compare the means, `sumNs` over `count`. The setter on the verdict that allows the rest of a watched flow runs after `dataCallbackNs` has ended, so only `usage` holds it |
+| What does asking for reports cost, beside `never`? | The mean of `newFlowNs` in 3.4b to 3.4e against 3.4a, and `usage`, which counts from the extension's start: read the difference from the row before |
 | What does being told cost? | `reportNs` with its `maxNs`, and `usage`, by rate; `nq`'s figures by row |
 | How many closes without counts could a report have covered? | `silent` in 3.5; `closedWithoutBytesAgeNs` |
 | Does a connection live across a replacement, a crash and a hang? | `outcomes` and `waited` in 3.2, 3.6 and 3.7, with `longestExchangeAtMs`; the remote ones against the baseline in 3.1 |
@@ -820,7 +847,7 @@ Never in it: the Mac's serial number, its provisioning identifier or any device 
 | Q10 the resolver's flows | the `mDNSResponder` bucket's `ports.dns` and `ports.dnsOverTLS` (not mDNSResponderHelper's, which has its own bucket); its inbound DNS data, under a mode that watches inbound data of all flows: `dnsInboundByBucket` at `mDNSResponder`'s place |
 | Q11 loopback | `flows.addresses.loopback`, `settings` (`loopbackRules` when the rules were applied, `withoutLoopbackRules` when the host turned them off, `changeRefused` with `settingsErrorCode` when the system refused), `settingsChanges` |
 | Q12 byte counts | `reports.flowClosed`, `closedMatched`, `closedUnmatched`, `closedWithBytes`, `bytesInByPort`, `bytesOutByPort`; `table`; `labFlows` and `labFlowsNotKept`, in the snapshot and in the host's second snapshot ten seconds later. A close with no counts: `reports.closedWithoutBytes` and its three parts, `closedWithoutBytesAgeNs` (how old such flows were) |
-| Reports of open flows (statistics modes) | `dataMode`, `dataScope`; `reports.statistics`, `statisticsWithBytes`, `statisticsWithoutBytes`, `statisticsNotHeld`, `statisticsNotAsked`; `labFlows[]` (`statistics`, the last counts, the times, `statisticsAfterClose`); the cost: `reportNs` (with its `maxNs`), `usage`, and `newFlowNs` beside a run with no mode |
+| Reports of open flows (statistics modes) | `dataMode`, `dataScope`; `reports.statistics`, `statisticsWithBytes`, `statisticsWithoutBytes`, `statisticsNotHeld`, `statisticsNotAsked`; `labFlows[]` (`statistics`, the last counts, the times, `statisticsAfterClose`); the cost: `reportNs` (with its `maxNs`), `usage`, and `newFlowNs` beside `allowOutright`'s, which shows what asking costs and not what the setter costs ("Statistics modes") |
 | Q13 cost of data verdicts, Dt1 | `dataMode`, `dataScope`, `dataModeMsLeft`, `modesSet`; `data` (`newFlowsWatched`, the calls, `passedAll`, `allowedRest`, `largestChunk`, the bytes each way, by port class); `dataInboundBytesByBucket`, `dataOutboundBytesByBucket`; `dataCallbackNs` (with its `maxNs`); `usage`; and the lab's own reports (`rr`'s timeouts, `nq`, `loopback`) |
 | Dt2, F3 first bytes and names | `firstBytes` (per bucket: `flowsWatched`, `firstChunks`, `handshakes`, `headerCut`, `wholeRecord`, `chunkLength`, `recordLength`); `dnsInboundByBucket` (Chrome's own DNS answers, if it makes any); `buckets[].udpPorts` against `buckets[].ports` (QUIC's share of port 443) |
 | The `chrome` bucket's flows | `chromePrograms` (`named[]`: `name`, `nameCut`, `flows`, `processes`; `flowsNotNamed`, `processesNotNamed`) |
@@ -828,7 +855,9 @@ Never in it: the Mac's serial number, its provisioning identifier or any device 
 | Q18 where it may write | `sandbox[]` |
 | Q20 peer checks | `peerCheck` (`required`), `connectionsAccepted`, and the host's events |
 
-`reports.actionOther` should stay at zero: the filter gives no other action. (What the system writes there in a report of an open flow, which only a statistics mode asks for, is not documented: **Verify**, in session 3.) So should `dataCallbacks` in any session that sets no data mode, such as 2a: with none, the filter asks for no data. So should `reports.statistics` where no statistics mode was set.
+`reports.actionOther` should stay at zero: the filter gives no other action. So should `dataCallbacks` in any session that sets no data mode, such as 2a: with none, the filter asks for no data. So should `reports.statistics` where no statistics mode was set.
+
+In a statistics mode `reports.actionOther` may rise and mean nothing. It counts the action of the reports of open flows too, and what the system writes there is not documented (**Verify**, in session 3). If it rises only where a statistics mode has been set, and by no more than `reports.statistics`, that is most likely why. A rise beyond that, or with `reports.statistics` at zero, is an action the filter never gives.
 
 Three things to remember when reading a report:
 
@@ -868,10 +897,10 @@ The fields of piece E2 (format 4):
 The fields of piece E3 (format 5):
 
 - **`dataMode`** can also be one of the five statistics modes, and **`modesSet`** counts them as any other mode. In the two that read first bytes, `firstBytes` fills as under the mode of that name; its `flowsWatched` and `data.newFlowsWatched` count the flows whose data was watched, not the many more whose reports were asked for.
-- **`reports.statistics`** counts the statistics reports, as before. Those that name a flow are split twice. By their counts: `statisticsWithBytes` (a count in either direction) and `statisticsWithoutBytes`. By the flow: `statisticsNotHeld` (the table did not hold it: the flow began before the filter, found the table full, or had closed) and `statisticsNotAsked` (the table held it, and no verdict had asked for its reports); the rest are of flows whose reports were asked for. `statisticsNotAsked` should stay at zero.
+- **`reports.statistics`** counts the statistics reports, as before. Those that name a flow are split twice. By their counts: `statisticsWithBytes` (a count in either direction) and `statisticsWithoutBytes`. By the flow: `statisticsNotHeld` (the table did not hold it: the flow began before the filter, found the table full, or had closed) and `statisticsNotAsked` (the table held it, and no verdict had asked for its reports); the rest are of flows whose reports were asked for. `statisticsNotAsked` should stay at zero. Read it with `table.duplicates`: if the system asks the filter about one flow twice, the table keeps the first entry, and a rate asked for with the second verdict is not marked in it. So a rise of both is that; a rise of `statisticsNotAsked` alone is a report that nobody asked for.
 - **`reports.closedWithoutBytes`**, the closes with no counts, now has three parts, for flows the table held: `closedWithoutBytesAfterStatistics`, `closedWithoutBytesNoStatistics` and `closedWithoutBytesNotAsked` ("Statistics modes" above). What the three leave of it are closes of flows the table did not hold. **`closedWithoutBytesAgeNs`** is a histogram of the ages of the flows of the three parts at their close, from the moment `handleNewFlow` was called.
 - **`reportNs`** is the time each report takes, of any kind, from the callback's start to its counts. Read its `maxNs` as well as its percentiles.
-- **`labFlows`**, in each row: `closeNs`, when the close came; `statistics`, how many statistics reports came; `statisticsBytesIn` and `statisticsBytesOut`, what the last of them gave; `firstStatisticsNs` and `lastStatisticsNs`, when the first and the last came; and `statisticsAfterClose`, how many came after the close. Every time is counted from the moment `handleNewFlow` was called for that flow, and is zero when there is none. With `closed` true and `bytesIn` and `bytesOut` both zero, the row's last statistics report says what the filter knew just before.
+- **`labFlows`**, in each row: `closeNs`, when the close came; `statistics`, how many statistics reports came; `statisticsBytesIn` and `statisticsBytesOut`, what the last of them gave; `firstStatisticsNs` and `lastStatisticsNs`, when the first and the last came; and `statisticsAfterClose`, how many came after the close. Every time is counted from the moment `handleNewFlow` was called for that flow, and is zero when there is none. With `closed` true and `bytesIn` and `bytesOut` both zero, the row's last statistics report says what the filter knew just before, unless that last one had no counts: it then hides counts that an earlier one gave. So where `statistics` is above zero and both of its counts are zero, read the row with `reports.closedWithoutBytesAfterStatistics`, which says that counts had come.
 - **`extensionPID`** is the filter's own process number, so that a step which names that one process needs no list of the Mac's processes. A new one says the filter was started again. It is the only pid a report holds.
 
 ## Before session 1 relies on it
