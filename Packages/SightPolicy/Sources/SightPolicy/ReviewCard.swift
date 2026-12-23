@@ -9,7 +9,7 @@ public struct ReviewLine: Sendable, Equatable {
     struct Part: Equatable {
         let item: ReviewItemID
         let target: AnswerTarget?
-        let offers: [ReviewAction]
+        let choices: PolicyReading.Choices
     }
 
     /// The project whose scope an action changes, or `nil` for the actor's default scope.
@@ -40,7 +40,20 @@ public struct ReviewLine: Sendable, Equatable {
 
     /// What the person can do: whatever any of the items offers.
     public var offers: [ReviewAction] {
-        ReviewAction.allCases.filter { action in parts.contains { $0.offers.contains(action) } }
+        ReviewAction.allCases.filter { action in parts.contains { $0.choices.offers.contains(action) } }
+    }
+
+    /// Why the line does not offer an action that would otherwise make sense: what the policy reads before its change.
+    /// `nil` for one the line offers, and for one that is in effect already or that the policy cannot say.
+    public func overruler(of action: ReviewAction) -> ReviewOverruler? {
+        offers.contains(action) ? nil : parts.lazy.compactMap { $0.choices.overruled[action] }.first
+    }
+
+    /// The live grants that Stop would end, each once, which the words beside it must name: one for the whole agent
+    /// holds in its other projects too.
+    public var endedByStop: [Grant] {
+        var given: Set<GrantID> = []
+        return parts.flatMap(\.choices.ends).filter { given.insert($0.id).inserted }
     }
 
     /// Where an action reaches, which the words on its control must name, or nothing for one the line does not offer.
@@ -48,7 +61,7 @@ public struct ReviewLine: Sendable, Equatable {
     /// Add to scope and Stop reach what the line shows, which can be a whole service. A grant is for one host, so the
     /// other two reach only the hosts the items are about, each given once.
     public func reach(of action: ReviewAction) -> [AnswerTarget] {
-        let offered = parts.filter { $0.offers.contains(action) }
+        let offered = parts.filter { $0.choices.offers.contains(action) }
         guard let destination, !offered.isEmpty else { return [] }
         switch action {
         case .addToScope, .stop:
@@ -81,14 +94,18 @@ public struct ReviewCard: Sendable, Equatable {
 public extension ReviewQueue {
     /// The queue as the person reads it: a card for each actor, with a line for each project and destination. The card
     /// with the newest line comes first.
-    func cards(_ context: ReviewContext) -> [ReviewCard] {
-        let live = context.live
+    ///
+    /// - Parameters:
+    ///   - policy: The policy in force, which says what each action would do now.
+    ///   - context: What else the actions are worked out from.
+    func cards(in policy: Policy, _ context: ReviewContext) -> [ReviewCard] {
+        let reading = PolicyReading(policy, context)
         var lines: [ReviewLine] = []
         var places: [LineKey: Int] = [:]
         var owners: [(key: CardKey, record: HoldRecord)] = []
         for item in items {
             let card = CardKey(item)
-            let line = ReviewLine(item, offers: item.offers(live: live), with: context.compiler)
+            let line = ReviewLine(item, reading)
             let key = LineKey(
                 card: card, project: line.project, destination: line.destination, direction: line.direction
             )
@@ -119,13 +136,13 @@ public extension ReviewQueue {
 
 private extension ReviewLine {
     /// The line of one item.
-    init(_ item: ReviewItem, offers: [ReviewAction], with compiler: PolicyCompiler) {
-        let reach = item.record.reach
-        let service = reach?.target.service(with: compiler)
+    init(_ item: ReviewItem, _ reading: PolicyReading) {
+        let reach = item.reach(in: reading.context)
+        let service = reach?.target.service(with: reading.context.compiler)
         project = reach?.project
         destination = service.map(AnswerTarget.service) ?? reach?.target.answerTarget
         direction = reach?.target.direction
-        parts = [Part(item: item.id, target: reach?.target.answerTarget, offers: offers)]
+        parts = [Part(item: item.id, target: reach?.target.answerTarget, choices: reading.choices(for: item))]
         flows = item.flows
         firstSeen = item.firstSeen
         lastSeen = item.lastSeen

@@ -21,7 +21,6 @@ struct ReviewQueueTests {
         let left = try bench.see(bench.flows.flow(reason: reason), .stop)
         #expect(bench.queue.items.isEmpty == persons.contains(reason))
         #expect(left.map(\.outcome) == (persons.contains(reason) ? [.personsCommand] : []))
-        #expect(left.flatMap(\.item.offers).isEmpty)
     }
 
     @Test func `a flow that passed leaves nothing, and a hold leaves its item only when it ends`() {
@@ -66,7 +65,7 @@ struct ReviewQueueTests {
         #expect(item.flows == 3)
         // It says what happened last.
         #expect(item.cause == .held(.keptStopped, wasShown: true))
-        #expect(item.hold == hold)
+        #expect(item.keptStopped == [hold])
     }
 
     static let apart: [FlowPair] = [
@@ -129,8 +128,39 @@ struct ReviewQueueTests {
             try bench.see(site)
         }
         #expect(bench.queue.items.map(\.flows) == [3])
-        #expect(bench.queue.items.first?.offers == [])
-        #expect(bench.queue.cards(bench.context).flatMap(\.lines).map(\.destination) == [nil])
+        #expect(bench.offers == [[]])
+        #expect(bench.cards.flatMap(\.lines).map(\.destination) == [nil])
+    }
+
+    /// Its item is for every site, and what the person kept stopped at each is retried on its own.
+    @Test func `a browser's retries are counted, whichever site they are at`() throws {
+        var bench = ReviewBench()
+        let sites = ["a.example", "b.example"].map(Fixture.named)
+        func visit(_ site: FlowDestination) -> HeldFlow {
+            bench.flows.flow(Holder.signedApp, to: site, isBrowser: true, reason: .rule)
+        }
+        for site in sites {
+            let hold = try bench.flows.wait(visit(site))
+            bench.end(bench.flows.answer(hold, .keepStopped).ends)
+        }
+        #expect(bench.queue.items.map(\.flows) == [2])
+        for site in sites {
+            try bench.queue.count(#require(bench.flows.hold(visit(site)).keptStop))
+        }
+        #expect(bench.queue.items.map(\.flows) == [4])
+    }
+
+    @Test func `a browser's item knows as many answers as the filter does`() throws {
+        var bench = ReviewBench()
+        var holds: [HoldID] = []
+        for index in 0 ... KeptStops.most {
+            let site = Fixture.named("h\(index).example")
+            try holds.append(bench.flows.wait(
+                bench.flows.flow(Holder.signedApp, to: site, isBrowser: true, reason: .rule)
+            ))
+            bench.end(bench.flows.answer(holds[index], .keepStopped).ends)
+        }
+        #expect(bench.queue.items.map(\.keptStopped) == [Array(holds.suffix(KeptStops.most))])
     }
 
     @Test func `the retries Keep stopped covers are counted on the item its answer left`() throws {
@@ -176,7 +206,7 @@ struct ReviewQueueTests {
         let item = try #require(bench.queue.items.first)
         #expect(bench.queue.items.count == 1)
         #expect(item.cause == .held(.keptStopped, wasShown: true))
-        #expect(item.hold == hold)
+        #expect(item.keptStopped == [hold])
         #expect(item.flows == 2)
         #expect(item.firstSeen == late.paused.wall)
         #expect(item.lastSeen == last.lastSeen)
@@ -213,41 +243,6 @@ struct ReviewQueueTests {
         #expect(bench.queue.items.map(\.flows) == [1])
     }
 
-    @Test func `the 1,001st item sends the oldest to history undecided`() throws {
-        var bench = ReviewBench()
-        for index in 0 ..< 1000 {
-            bench.flows.clock.advance(microseconds: 1)
-            let left = try bench.note("h\(index).example")
-            #expect(left.isEmpty)
-        }
-        let oldest = try #require(bench.queue.items.first)
-        bench.flows.clock.advance(microseconds: 1)
-        // A repeat takes no place.
-        let repeated = try bench.note("h1.example")
-        #expect(repeated.isEmpty)
-        let left = try bench.note("one-more.example")
-        #expect(left == [ReviewedItem(item: oldest, outcome: .undecided)])
-        #expect(bench.queue.items.count == 1000)
-    }
-
-    @Test func `a stream of notes never holds more than 1,000, and every item that leaves is given back once`() throws {
-        var random = TableRandom(seed: 11)
-        var bench = ReviewBench()
-        var left: [ReviewItemID] = []
-        var flows = 0
-        for _ in 0 ..< 6000 {
-            bench.flows.clock.advance(microseconds: Int64(random.below(400_000_000)))
-            let gone = try bench.note("h\(random.below(4000)).example", by: Holder.session(Int32(random.below(3))))
-            left += gone.map(\.item.id)
-            flows += gone.map(\.item.flows).reduce(0, +)
-            #expect(bench.queue.items.count <= ReviewQueue.mostWaiting)
-        }
-        #expect(!left.isEmpty)
-        #expect(Set(left).count == left.count)
-        #expect(Set(left).isDisjoint(with: bench.queue.items.map(\.id)))
-        #expect(flows + bench.queue.items.map(\.flows).reduce(0, +) == 6000)
-    }
-
     @Test func `a queue read back from storage goes on as it was`() throws {
         var bench = ReviewBench()
         try bench.note("a.example")
@@ -265,22 +260,5 @@ struct ReviewQueueTests {
         #expect(bench.queue.items.map(\.id) == items.map(\.id))
         // The same item twice is one.
         #expect(ReviewQueue(items + items).items == items)
-    }
-
-    @Test func `a stored queue over the limit loses no item unsaid`() throws {
-        var bench = ReviewBench()
-        for index in 0 ..< 1000 {
-            bench.flows.clock.advance(microseconds: 1)
-            try bench.note("h\(index).example")
-        }
-        var older = ReviewBench()
-        let extra = ReviewItem(
-            id: ReviewItemID(rawValue: Fixture.id(1)), older.flows.flow(.program), decided: .note
-        )
-        bench.queue = try ReviewQueue(bench.queue.items + [#require(extra)])
-        #expect(bench.queue.items.count == 1001)
-        let left = try bench.note("h5.example")
-        #expect(left.map(\.item) == [extra])
-        #expect(bench.queue.items.count == ReviewQueue.mostWaiting)
     }
 }

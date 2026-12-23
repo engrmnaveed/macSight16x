@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightNet
+@testable import SightPolicy
+import Testing
+
+/// The finer points of how the policy in force is read for an item (policy-engine §2, §8.2, §9).
+@Suite("Review: how the policy is read")
+struct ReviewReadingTests {
+    static func bench(_ mayReach: ScopeEntry.Target) -> ReviewBench {
+        ReviewBench(scopes: [CompileCase.scope(1, mayReach: [ScopeEntry(mayReach)])])
+    }
+
+    // MARK: Domains
+
+    @Test func `a domain in May reach covers the names under it`() throws {
+        var bench = Self.bench(.domain(Fixture.domain("a.example")))
+        try bench.note("b.a.example")
+        #expect(bench.offers == [[.stop]])
+    }
+
+    /// With the suffix list not known such an entry is held as the exact host, so what is under it is still noted.
+    @Test func `with the suffix list not known a domain in May reach covers its own name only`() throws {
+        var bench = Self.bench(.domain(Fixture.domain("a.example")))
+        bench.compiler = try KnowledgeBaseFixture.compiler(ReviewBench.services, suffixes: .notRead)
+        for host in ["a.example", "b.a.example"] {
+            try bench.note(host)
+            bench.flows.clock.advance(seconds: 1)
+        }
+        #expect(bench.offers == [[.stop], ReviewAction.allCases])
+        try bench.take(.addToScope)
+        #expect(try bench.verdict("b.a.example") == .pass)
+    }
+
+    /// A name under a Hold rule's domain is then held at least, but whatever is read later may still stop it.
+    @Test func `with the suffix list not known stop stands against a hold rule on a domain above the host`() throws {
+        var bench = ReviewBench(rules: [
+            ReviewOfferTests.rule(.hold, .everyone, ScopeEntry(.domain(Fixture.domain("a.example")))),
+        ])
+        try bench.note("b.a.example")
+        #expect(bench.offers == [[.allowForSession, .allowForOneHour]])
+        bench.compiler = try KnowledgeBaseFixture.compiler(ReviewBench.services, suffixes: .notRead)
+        #expect(bench.offers == [[.allowForSession, .allowForOneHour, .stop]])
+        try bench.take(.stop)
+        #expect(try bench.verdict("b.a.example") == .stop)
+    }
+
+    /// No table holds such an entry, so it lets nothing through whatever the scope says.
+    @Test func `a public suffix in May reach covers nothing`() throws {
+        var bench = Self.bench(.domain(Fixture.domain("co.uk")))
+        try bench.note("a.co.uk")
+        #expect(bench.offers == [ReviewAction.allCases])
+    }
+
+    // MARK: Several scopes and sessions
+
+    /// It is stopped only while it is not known which scope the session is under, which its own scope does not say.
+    @Test func `a stop by another project's scope does not count as one by the session's own`() throws {
+        var other = ReviewActionTests.scope(2, project: TableFixture.otherProject)
+        other.never = [ReviewOfferTests.host]
+        var bench = ReviewBench(scopes: [ReviewActionTests.scope(1), other])
+        bench.chains = [Holder.root(): .notKnown]
+        try bench.note("a.example")
+        #expect(bench.offers == [[.allowForSession, .allowForOneHour, .stop]])
+        #expect(bench.cards[0].lines[0].overruler(of: .addToScope) == .otherScope)
+        try bench.take(.stop)
+        bench.chains = [:]
+        #expect(try bench.verdict("a.example") == .stop)
+    }
+
+    @Test func `of several enclosing sessions that refuse, the strictest is named, and the nearest of equals`() throws {
+        let agents = (0 ..< 3).map { AgentKey(rawValue: "outer-\($0)") }
+        let roots = agents.map { Holder.root(9, agent: $0) }
+        for (settings, named) in [([OnNew.note, .stop, .stop], 1), ([.hold, .hold, .note], 0)] {
+            let scopes = try zip(agents, settings).enumerated().map { index, outer in
+                var scope = try CompileCase.scope(index + 2, owner: .agent(key: outer.0))
+                scope.onNew = outer.1
+                return scope
+            }
+            var bench = ReviewBench(scopes: [ReviewActionTests.scope()] + scopes)
+            bench.live.formUnion(roots)
+            bench.chains = [Holder.root(): SessionChain(sessions: roots, leftOut: 0, isComplete: true)]
+            try bench.note("a.example")
+            #expect(bench.cards[0].lines[0].overruler(of: .addToScope) == .enclosingSession(roots[named]))
+        }
+    }
+
+    /// Everything of macOS and every app is under one scope or none, and an app needs none to pass.
+    @Test func `a flow of an app with no scope passes, so there is only a stop to offer`() throws {
+        var bench = ReviewBench()
+        try bench.note("a.example", by: Holder.signedApp)
+        #expect(bench.offers == [[.stop]])
+        try bench.take(.stop)
+        #expect(bench.policy.scopes.map(\.owner) == [.app(signature: Holder.app)])
+        #expect(bench.policy.scopes.map(\.never) == [[ReviewOfferTests.host]])
+    }
+}

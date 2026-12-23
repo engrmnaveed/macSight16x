@@ -40,7 +40,7 @@ struct ReviewActionTests {
 
     @Test func `with no scope for the project the action makes a copy of the one in effect, or of the preset`() throws {
         var bench = ReviewBench(scopes: [Self.scope()])
-        bench.presets = [Fixture.otherAgentActor: .modelOnly]
+        bench.live.insert(Holder.root(1, agent: Fixture.otherAgent))
         try bench.note("a.example")
         try bench.note("a.example", by: Holder.session(1, agent: Fixture.otherAgent))
         try bench.take(.addToScope)
@@ -107,18 +107,32 @@ struct ReviewActionTests {
         }
     }
 
-    /// By its domains (policy-engine §8.2). One noted while the list is not known is shown and stopped by its host.
+    /// For its domains' own names and for every name under them (policy-engine §8.2).
     @Test func `stop these on a service still stops it while the suffix list is not known`() throws {
         var bench = try ReviewBench.withServices()
         try bench.note("packages.example")
         try bench.take(.stop)
-        #expect(try bench.verdict("packages.example") == .stop)
-        #expect(try bench.verdict("packages.example", suffixes: .notRead) == .stop)
-        var unread = ReviewBench()
-        unread.compiler = try KnowledgeBaseFixture.compiler(ReviewBench.services, suffixes: .notRead)
-        try unread.note("packages.example")
-        try unread.take(.stop)
-        #expect(try unread.verdict("packages.example", suffixes: .notRead) == .stop)
+        #expect(bench.policy.scopes.last?.never == [Self.service])
+        bench.compiler = try KnowledgeBaseFixture.compiler(ReviewBench.services, suffixes: .notRead)
+        for host in ["packages.example", "packages-files.example", "cdn.packages.example"] {
+            #expect(try bench.verdict(host) == .stop, "\(host)")
+            // The review queue takes it for a stop, too.
+            try bench.note(host)
+            #expect(bench.offers.last?.contains(.stop) == false, "\(host)")
+        }
+    }
+
+    /// What is chosen in that state is for the host alone, so that it does what it says for a name under a domain.
+    @Test(arguments: [ReviewAction.addToScope, .stop])
+    func `while the suffix list is not known a host stands for itself`(_ action: ReviewAction) throws {
+        var bench = try ReviewBench.withServices(scopes: [Self.scope(project: Fixture.project)])
+        bench.compiler = try KnowledgeBaseFixture.compiler(ReviewBench.services, suffixes: .notRead)
+        try bench.note("cdn.packages.example")
+        let host = HostName(ObservedString("cdn.packages.example"))
+        #expect(try bench.cards[0].lines[0].reach(of: action) == [.host(#require(host), address: nil)])
+        try bench.take(action)
+        #expect(try bench.verdict("cdn.packages.example") == (action == .stop ? .stop : .pass))
+        #expect(try bench.verdict("packages.example") == .note)
     }
 
     @Test func `an action decides the items that offer it and leaves the rest`() throws {
@@ -139,17 +153,27 @@ struct ReviewActionTests {
         let hold = try bench.flows.wait(bench.flows.flow(to: Fixture.named("packages.example")))
         bench.end(bench.flows.answer(hold, .keepStopped).ends)
         #expect(bench.flows.queue.keptStopCount == 1)
-        for change in try bench.propose(action).allowed {
+        for change in try bench.change(action).allowed {
             bench.flows.queue.allow(change)
         }
         #expect(bench.flows.queue.keptStopCount == 0)
-        #expect(try bench.propose(.stop).allowed.isEmpty)
+        #expect(try bench.change(.stop).allowed.isEmpty)
     }
 
-    @Test func `against an enclosing session only a grant that names the session helps`() throws {
-        var bench = ReviewBench()
-        try bench.see(bench.flows.flow(reason: .outerSession))
-        #expect(bench.queue.items.map(\.offers) == [[.allowForSession, .stop]])
+    /// The filter remembers the project the flow was held in, and the entry goes where the session is judged now.
+    @Test func `allowing ends a kept stop from before the session's project was known`() throws {
+        var bench = ReviewBench(scopes: [Self.scope(project: Fixture.project)])
+        let early = bench.flows.flow(
+            Holder.session(project: .unknown(.notReported)), to: Fixture.named("a.example")
+        )
+        let hold = try bench.flows.wait(early)
+        bench.end(bench.flows.answer(hold, .keepStopped).ends)
+        let change = try bench.change(.addToScope)
+        #expect(change.policy.scopes.map(\.mayReach) == [[Self.host]])
+        for allowed in change.allowed {
+            bench.flows.queue.allow(allowed)
+        }
+        #expect(bench.flows.queue.keptStopCount == 0)
     }
 
     /// A grant that ran out does nothing, so an action that gives one clears it away, and Undo puts it back.
@@ -164,12 +188,6 @@ struct ReviewActionTests {
         #expect(bench.policy.grants.map(\.destination) == [.host(Fixture.domain("b.example"))])
         try bench.undo()
         #expect(bench.policy.content == before.content)
-    }
-
-    @Test func `a note from the person's own rule stands whatever is allowed, so nothing is offered`() throws {
-        var bench = ReviewBench()
-        try bench.see(bench.flows.flow(reason: .rule))
-        #expect(bench.queue.items.map(\.offers) == [[]])
     }
 
     @Test func `what Lockdown stopped can be added to the scope`() throws {

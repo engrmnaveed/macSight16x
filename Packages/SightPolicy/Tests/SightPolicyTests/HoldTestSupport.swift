@@ -62,7 +62,11 @@ enum Holder {
 
     /// An app told apart from others by its number.
     static func otherApp(_ number: Int) -> FlowActor {
-        try! .app(signature: AppSignature(team: "EXAMPLETM1", signingIdentifier: "com.example.app\(number)"))
+        .app(signature: otherSignature(number))
+    }
+
+    static func otherSignature(_ number: Int) -> AppSignature {
+        try! AppSignature(team: "EXAMPLETM1", signingIdentifier: "com.example.app\(number)")
     }
 
     /// A session of an agent, told apart by its pid.

@@ -16,12 +16,13 @@ struct ReviewCardTests {
     @Test func `an agent's items are one card, with a line for each service and project`() throws {
         var bench = try ReviewBench.withServices()
         let elsewhere = ProjectID(rawValue: Fixture.id(0xB1))
+        bench.projects = [Holder.root(2): .known(elsewhere)]
         try bench.note("packages.example")
         try bench.note("packages-files.example", by: Holder.session(1))
         try bench.note("code.example")
         try bench.note("packages.example", by: Holder.session(2, project: .known(elsewhere)))
         try bench.note("unlisted.example", by: Holder.session(3, agent: Fixture.otherAgent))
-        let cards = bench.queue.cards(bench.context)
+        let cards = bench.cards
         #expect(cards.count == 2)
         let agent = try #require(cards.first { $0.actor == Fixture.agentActor })
         #expect(agent.lines.count == 3)
@@ -48,7 +49,7 @@ struct ReviewCardTests {
         )))
         try bench.see(bench.flows.flow(to: Fixture.named("printer")))
         try bench.see(bench.flows.flow(to: Fixture.destination(address: nil)))
-        let shown = Set(bench.queue.cards(bench.context).flatMap(\.lines).map(\.destination))
+        let shown = Set(bench.cards.flatMap(\.lines).map(\.destination))
         let printer = try #require(HostName(ObservedString("printer")))
         #expect(shown == [
             .host(Fixture.domain("packages-pages.example").host, address: nil),
@@ -67,7 +68,7 @@ struct ReviewCardTests {
         }
         try bench.note("c.example", by: .app(signature: Holder.app))
         func shown() -> [[AnswerTarget?]] {
-            bench.queue.cards(bench.context).map { $0.lines.map(\.destination) }
+            bench.cards.map { $0.lines.map(\.destination) }
         }
         func host(_ text: String) -> AnswerTarget {
             .host(Fixture.domain(text).host, address: nil)
@@ -85,34 +86,35 @@ struct ReviewCardTests {
         try bench.see(bench.flows.flow(.program, process: .known(Holder.process(2))))
         try bench.see(bench.flows.flow(.program, process: .unknown(.notReported)))
         try bench.see(bench.flows.flow(Holder.signedApp))
-        let cards = bench.queue.cards(bench.context)
+        let cards = bench.cards
         #expect(cards.count == 4)
         #expect(cards.count(where: { $0.actor == nil }) == 3)
     }
 
     /// The words on a control say where it reaches: an entry can cover a whole service, a grant never does.
     @Test func `a line says where each action reaches, and an action changes the policy there`() throws {
-        var bench = try ReviewBench.withServices()
+        // Under Coding agent, the registry's preset, the agent could reach any package registry already.
+        var bench = try ReviewBench.withServices(scopes: [ReviewActionTests.scope()])
         try bench.note("packages.example")
         try bench.note("packages-files.example")
         try bench.note("packages.example", by: Holder.session(1))
-        let line = try #require(bench.queue.cards(bench.context).first?.lines.first)
+        let line = try #require(bench.cards.first?.lines.first)
         let hosts = ["packages.example", "packages-files.example"].map { Fixture.domain($0) }
         #expect(line.items.count == 3)
         for action in [ReviewAction.addToScope, .stop] {
             #expect(try line.reach(of: action) == [Self.service("example-packages")])
-            let scope = try #require(bench.propose(action).policy.scopes.first)
+            let scope = try #require(bench.change(action).policy.scopes.last)
             #expect(scope.entries(action == .stop ? .never : .mayReach) == [ReviewActionTests.service])
         }
         for action in [ReviewAction.allowForSession, .allowForOneHour] {
             #expect(line.reach(of: action) == hosts.map { .host($0.host, address: nil) })
-            #expect(try Set(bench.propose(action).policy.grants.map(\.destination)) == Set(hosts.map { .host($0) }))
+            #expect(try Set(bench.change(action).policy.grants.map(\.destination)) == Set(hosts.map { .host($0) }))
         }
         bench.live = [Holder.root(1)]
-        let later = try #require(bench.queue.cards(bench.context).first?.lines.first)
+        let later = try #require(bench.cards.first?.lines.first)
         #expect(later.reach(of: .allowForSession) == [.host(hosts[0].host, address: nil)])
         bench.live = []
-        let last = try #require(bench.queue.cards(bench.context).first?.lines.first)
+        let last = try #require(bench.cards.first?.lines.first)
         #expect(last.reach(of: .allowForSession).isEmpty)
     }
 
@@ -123,7 +125,7 @@ struct ReviewCardTests {
             try bench.see(bench.flows.flow(to: Fixture.destination(direction: .known(direction))))
             bench.flows.clock.advance(seconds: 1)
         }
-        let lines = bench.queue.cards(bench.context).flatMap(\.lines)
+        let lines = bench.cards.flatMap(\.lines)
         #expect(lines.map(\.destination) == Array(repeating: .address(Fixture.documentationAddress), count: 2))
         #expect(lines.map(\.direction) == [.known(.inbound), .known(.outbound)])
         // A grant lets through only what goes out.
@@ -131,17 +133,25 @@ struct ReviewCardTests {
     }
 
     @Test func `a card offers what any of its lines does`() throws {
-        var bench = ReviewBench()
-        try bench.note("a.example")
         // Held by the person's own rule, which is read before any scope.
+        let rule = Rule(
+            id: TableFixture.ruleID(1), subject: .actor(Fixture.agentActor),
+            destination: ScopeEntry(.host(Fixture.domain("b.example"))), verdict: .hold
+        )
+        var bench = ReviewBench(rules: [rule])
+        try bench.note("a.example")
         bench.flows.clock.advance(seconds: 1)
-        let ruled = try bench.flows.wait(bench.flows.flow(to: Fixture.named("b.example"), reason: .rule))
+        let ruled = try bench.flows.wait(
+            bench.flows.flow(to: Fixture.named("b.example"), reason: .rule, rule: rule.id)
+        )
         bench.end(bench.flows.answer(ruled, .allowOnce).ends)
-        let card = try #require(bench.queue.cards(bench.context).first)
+        let card = try #require(bench.cards.first)
         #expect(card.lines.map(\.offers) == [[.allowForSession, .allowForOneHour], ReviewAction.allCases])
+        #expect(card.lines.first?.overruler(of: .stop) == .rule(rule.id))
+        #expect(card.lines.last?.overruler(of: .stop) == nil)
         #expect(card.offers == ReviewAction.allCases)
         // With the session over, nothing can be allowed for it.
         bench.live = []
-        #expect(bench.queue.cards(bench.context).first?.offers == [.addToScope, .allowForOneHour, .stop])
+        #expect(bench.cards.first?.offers == [.addToScope, .allowForOneHour, .stop])
     }
 }
