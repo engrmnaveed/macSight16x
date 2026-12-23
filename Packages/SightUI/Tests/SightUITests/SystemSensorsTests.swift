@@ -172,6 +172,7 @@ struct SystemSensorsTests {
         #expect(try names(model(panel(fans: Samples.fans(1450))), .detail).last == "Fan", "one fan needs no number")
         let power = SystemPartPower(
             averagedOver: 30,
+            atMost: 30,
             processor: Samples.unavailable(.watts),
             memory: Samples.recent(.watts, 1.2),
             neuralEngine: Samples.unavailable(.watts)
@@ -179,13 +180,31 @@ struct SystemSensorsTests {
         #expect(try names(model(panel(power: power)), .detail) == ["SSD", "Battery", "Other sensors", "Memory"])
     }
 
-    /// Before the first average there is a block, and VoiceOver says so without a period.
-    @Test func `a power not read yet keeps its row, without a value`() throws {
+    /// Before the first average there is a block, and no time is spoken of, drawn or read: nothing was read yet.
+    @Test func `a power not read yet keeps its row, without a value or a time`() throws {
         let waiting = VitalMetric(unit: .watts, availability: .notAnsweredYet, series: .empty)
-        let power = SystemPartPower(averagedOver: 30, processor: waiting, memory: waiting, neuralEngine: waiting)
+        let power = SystemPartPower(
+            averagedOver: 5,
+            atMost: 30,
+            processor: waiting,
+            memory: waiting,
+            neuralEngine: waiting
+        )
         let row = try #require(rows(model(panel(power: power))).last)
         #expect(row.figure.shown == .placeholderBlock)
+        #expect(row.caption == nil)
+        #expect(row.captionRoom == "over 30 seconds")
         #expect(row.spoken == SpokenElement(label: "Neural Engine", value: "not read yet"))
+    }
+
+    /// The words are the time read so far, and the room kept for them is the longest one's from the start.
+    @Test func `a power says the time read so far`() throws {
+        for (seconds, words) in [(5.0, "over 5 seconds"), (10, "over 10 seconds"), (30, "over 30 seconds")] {
+            let row = try #require(rows(model(panel(power: Samples.partPower(over: seconds)))).last)
+            #expect(row.caption == words)
+            #expect(row.captionRoom == "over 30 seconds")
+            #expect(row.spoken.value == "0 watts \(words)")
+        }
     }
 
     // MARK: What cannot be read

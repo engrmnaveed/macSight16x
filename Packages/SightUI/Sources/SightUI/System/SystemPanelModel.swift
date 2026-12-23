@@ -44,6 +44,8 @@ struct SystemPanelModel: Identifiable {
         let name: String
         /// What the figure is, where its unit alone does not say: "over 30 seconds".
         var caption: String?
+        /// The longest the caption gets. The row keeps its room from the start, so nothing moves as the words change.
+        var captionRoom: String?
         let figure: VitalReadout
         let spoken: SpokenElement
         /// The depth the row shows from.

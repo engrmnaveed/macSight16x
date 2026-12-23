@@ -79,8 +79,12 @@ public enum SystemFans: Sendable, Codable, Hashable {
 /// The power of three parts of the chip, each an average, since one reading can be a quarter off under a steady load
 /// (docs/engineering/vitals/component-power.md).
 public struct SystemPartPower: Sendable, Codable, Hashable {
-    /// How long each figure is an average over, in seconds. The rows say it.
+    /// How long each figure is an average over so far, in seconds: never longer than any of them was read for. The rows
+    /// say it.
     public let averagedOver: TimeInterval
+
+    /// The longest `averagedOver` gets. The rows keep the room its words take from the start.
+    public let averagedOverAtMost: TimeInterval
 
     /// The processor's (`component.power.cpu`).
     public let processor: VitalMetric
@@ -92,8 +96,15 @@ public struct SystemPartPower: Sendable, Codable, Hashable {
     public let neuralEngine: VitalMetric
 
     /// Makes the three figures.
-    public init(averagedOver: TimeInterval, processor: VitalMetric, memory: VitalMetric, neuralEngine: VitalMetric) {
+    public init(
+        averagedOver: TimeInterval,
+        atMost longest: TimeInterval,
+        processor: VitalMetric,
+        memory: VitalMetric,
+        neuralEngine: VitalMetric
+    ) {
         self.averagedOver = averagedOver
+        averagedOverAtMost = longest
         self.processor = processor
         self.memory = memory
         self.neuralEngine = neuralEngine

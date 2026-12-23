@@ -97,10 +97,13 @@ extension SystemPanelContext {
 
     /// The power of three parts from 4×, each with how long it is an average over.
     private func powerRows(_ power: SystemPartPower?) -> [SystemPanelModel.Reading] {
-        guard let power, power.averagedOver.isFinite, power.averagedOver >= 1, power.averagedOver < 3600 else {
-            return []
-        }
-        let period = SystemText.over(formatter.duration(.seconds(power.averagedOver)))
+        guard let power, power.averagedOver >= 1, power.averagedOver <= power.averagedOverAtMost,
+              power.averagedOverAtMost < 3600
+        else { return [] }
+        let period = Period(
+            words: SystemText.over(formatter.duration(.seconds(power.averagedOver))),
+            longest: SystemText.over(formatter.duration(.seconds(power.averagedOverAtMost)))
+        )
         return [
             reading("power.processor", SystemText.processor, power.processor, period: period, depth: .detail),
             reading("power.memory", SystemText.memory, power.memory, period: period, depth: .detail),
@@ -108,12 +111,19 @@ extension SystemPanelContext {
         ].compactMap(\.self)
     }
 
-    /// A row for a figure, or `nil` when it cannot be read. A power's row reads its period after its value.
+    /// How long a power is an average over: "over 10 seconds" so far, and the longest the words get.
+    private struct Period {
+        let words: String
+        let longest: String
+    }
+
+    /// A row for a figure, or `nil` when it cannot be read. A power's row says its period, drawn and read, only beside
+    /// a value: with none, no time is spoken of.
     private func reading(
         _ id: String,
         _ name: String,
         _ metric: VitalMetric,
-        period: String? = nil,
+        period: Period? = nil,
         depth: Depth = .glance
     ) -> SystemPanelModel.Reading? {
         guard !metric.isUnavailable else { return nil }
@@ -121,9 +131,10 @@ extension SystemPanelContext {
         return SystemPanelModel.Reading(
             id: id,
             name: name,
-            caption: period,
+            caption: figure.hasValue ? period?.words : nil,
+            captionRoom: period?.longest,
             figure: figure,
-            spoken: SystemSpoken.reading(name: name, figure: figure, period: period),
+            spoken: SystemSpoken.reading(name: name, figure: figure, period: period?.words),
             depth: depth
         )
     }

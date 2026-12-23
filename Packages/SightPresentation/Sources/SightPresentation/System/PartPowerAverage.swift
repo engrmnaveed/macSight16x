@@ -14,8 +14,8 @@ enum PartPowerAverage {
     static let figures = 6
 
     /// The three parts' means, from each part's metric as read every `interval` seconds, and how long they are over:
-    /// as many intervals as the part with the most figures has, so the words never claim half a minute before one has
-    /// been read.
+    /// as many intervals as the part with the fewest figures has, of those that have one, so the words never say more
+    /// time than was read. With no figure at all it is one interval, and no row says it.
     static func made(
         processor: VitalMetric,
         memory: VitalMetric,
@@ -26,9 +26,10 @@ enum PartPowerAverage {
         let processor = mean(of: processor, interval: interval, at: now)
         let memory = mean(of: memory, interval: interval, at: now)
         let neuralEngine = mean(of: neuralEngine, interval: interval, at: now)
-        let count = max(processor.count, memory.count, neuralEngine.count, 1)
+        let count = [processor.count, memory.count, neuralEngine.count].filter { $0 > 0 }.min() ?? 1
         return SystemPartPower(
             averagedOver: Double(count) * interval,
+            atMost: Double(figures) * interval,
             processor: processor.metric,
             memory: memory.metric,
             neuralEngine: neuralEngine.metric
