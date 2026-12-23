@@ -376,7 +376,7 @@ The proposal appears once, in Agents and as a quiet notice, with the evidence.
 
 The person answers with "Agent", "Bot" or "Just an app" (`PersonsAnswer`). An answer is about a program's signature and nothing else, so it holds for every run of that program, wherever it is installed, through updates by the same team, and for no other program. **"Once"** means once for a signature: a program with an answer is never proposed again. For a program with nothing to keep an answer by, it means once for a process. "Ask me later" is no answer: it is not kept, and the program is asked about again the next time Sight starts.
 
-Built (M2-28): the answer and the recognizer that reads it. What keeps answers on disk, and what asks for them, is not built yet.
+Built (M2-28): the answer, the recognizer that reads it, and the store that keeps answers on disk ([store.md](store.md) §16). What asks for them is not built yet, and nothing in the app joins the three. At most 256 programs can have an answer, and 64 of them can be called an agent or a bot (`AnswerLimits`).
 
 **The registry says who a program is, the person says what it is.** `ToldRecognizer` puts what the person said beside the registry's matcher, and the engine uses it as it would the matcher:
 
