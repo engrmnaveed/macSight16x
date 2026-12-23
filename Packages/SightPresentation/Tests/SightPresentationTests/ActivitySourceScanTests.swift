@@ -3,15 +3,16 @@
 import Foundation
 import Testing
 
-/// The feed's sources never search a sentence's text (views.md §12.3; check 1 of M2-11's plan): a name's place comes
-/// from the reading. A scan holds the spellings it lists, not every way to break the rule; review holds the rest.
+/// The Activity and Agents feeds' sources never search a sentence's text (views.md §12.3; check 1 of M2-11's plan): a
+/// name's place comes from the reading. A scan holds the spellings it lists, not every way to break the rule; review
+/// holds the rest.
 struct ActivitySourceScanTests {
-    /// The Activity folder of `SightPresentation`'s sources.
-    static let folder = URL(filePath: #filePath)
+    /// The folders of `SightPresentation`'s sources.
+    static let sources = URL(filePath: #filePath)
         .deletingLastPathComponent() // SightPresentationTests
         .deletingLastPathComponent() // Tests
         .deletingLastPathComponent() // SightPresentation
-        .appending(path: "Sources/SightPresentation/Activity")
+        .appending(path: "Sources/SightPresentation")
 
     /// Spellings that search text, among them `contains` over a reading's text (views.md §13.10).
     static let refused = [
@@ -20,14 +21,18 @@ struct ActivitySourceScanTests {
         ".spoken.contains(", "characters.contains(", ".order.contains(",
     ]
 
-    @Test func `no source searches a sentence's text`() throws {
-        let names = try FileManager.default.contentsOfDirectory(atPath: Self.folder.path()).filter {
+    @Test(arguments: [
+        ("Activity", ["ActivityWording.swift", "ActivityTableRow+Burst.swift"]),
+        ("Agents", ["AgentsWording.swift", "AgentsPageMaker.swift", "AgentWords+Sentence.swift"]),
+    ])
+    func `no source searches a sentence's text`(folder: String, expected: [String]) throws {
+        let folder = Self.sources.appending(path: folder)
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path()).filter {
             $0.hasSuffix(".swift")
         }
-        #expect(names.contains("ActivityWording.swift"))
-        #expect(names.contains("ActivityTableRow+Burst.swift"))
+        #expect(Set(names).isSuperset(of: expected))
         for name in names {
-            let text = try String(contentsOf: Self.folder.appending(path: name), encoding: .utf8)
+            let text = try String(contentsOf: folder.appending(path: name), encoding: .utf8)
             for line in text.split(separator: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
                 for spelling in Self.refused {
                     #expect(!line.contains(spelling), "\(name): \(line)")

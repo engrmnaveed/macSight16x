@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightDemo
+import SightExplain
+@testable import SightPresentation
+import SightUI
+import Testing
+
+/// Which of F3's states the Agents page is, and what each says (views.md §14.5): nothing to list, what could not be
+/// read, the rows a long list does not draw, and the crowded form.
+@MainActor
+struct AgentsPageMakerTests {
+    nonisolated static let noBots = "Sight's list of agents has no bots yet, so it recognizes none."
+    nonisolated static let refused = "Sight couldn't read its list of agents, so it recognizes none."
+    nonisolated static let network = "Network visibility is off. Sight finds possible agents by seeing which programs "
+        + "talk to model providers. Turn on network visibility to see them."
+
+    /// The connections of the sample day's apps, with no agent's.
+    static func apps() throws -> [BurstGrouper.Input] {
+        try AgentsDay.connections { $0.kind == .app }
+    }
+
+    // MARK: - Nothing to list
+
+    @Test func `with nothing at all the page is Empty`() async throws {
+        let list = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading()))
+        #expect(list.isEmpty && list.notice == nil && list.footnote == nil)
+    }
+
+    @Test func `with apps and no agent, No agents found stands over the Apps row`() async throws {
+        let list = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(inputs: Self.apps())))
+        #expect(list.status == "No agents found.")
+        #expect(list.footnote == "When you run one, it appears here by itself.")
+        #expect(list.others.map(\.kind) == [.apps] && list.agents.isEmpty)
+    }
+
+    /// F3's Unavailable card stands only where there is nothing to list at all: with apps, its words stand over them.
+    @Test(arguments: [
+        (AgentsNotice.notVisibleYet, "Agents aren't visible yet."),
+        (.registryRefused, refused),
+    ])
+    func `what cannot be read is the page, or stands over the apps`(notice: AgentsNotice, words: String) async throws {
+        let page = await AgentsDay.page(AgentsDay.reading(notices: [notice]))
+        #expect(page == .unavailable(AgentsUnavailable(title: words)))
+        let list = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(inputs: Self.apps(), notices: [notice])))
+        #expect(list.status == words && list.footnote == nil && list.others.count == 1)
+    }
+
+    /// The lead's close-out P1 on the list's view: agents can be seen and none runs, so the page says so, and the
+    /// notice under it says what cannot be found.
+    @Test func `while only possible agents cannot be found, the page is Empty with the notice under it`() async throws {
+        let notices: Set<AgentsNotice> = [.possibleAgentsNeedNetworkVisibility]
+        let empty = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(notices: notices)))
+        #expect(empty.isEmpty && empty.notice == Self.network)
+        let apps = try await AgentsDay.list(
+            AgentsDay.page(AgentsDay.reading(inputs: Self.apps(), notices: notices))
+        )
+        #expect(apps.status == "No agents found." && apps.notice == Self.network)
+        // Where nothing is recognized at all, that alone is said.
+        let both = await AgentsDay.page(AgentsDay.reading(notices: notices.union([.registryRefused])))
+        #expect(both == .unavailable(AgentsUnavailable(title: Self.refused)))
+    }
+
+    // MARK: - A session that cannot be right
+
+    /// A session of another account cannot be one of the person's (`../decisions.md` #62 a). It is left out, and with
+    /// it gone the page claims neither that no agent was found nor that the list is whole.
+    @Test func `with a session left out, no words claim a whole list`() async throws {
+        let codex = try AgentsDay.another(like: AgentsDay.session(named: "Codex"))
+        let wrong = try OngoingSession(
+            subject: Subject(
+                id: codex.subject.id, session: codex.subject.session, kind: .agent, name: codex.subject.name,
+                basis: codex.subject.basis, account: .another
+            ),
+            project: codex.project, start: codex.start, activity: codex.activity
+        )
+        let alone = await AgentsDay.page(AgentsDay.reading([wrong]))
+        #expect(alone == .unavailable(AgentsUnavailable(title: "Agents aren't visible yet.")))
+        let list = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading([wrong, codex])))
+        #expect(list.agents.count == 1 && list.footnote == nil)
+        let whole = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading([codex])))
+        #expect(whole.footnote == "Bots and other agents appear here when they run.")
+    }
+
+    // MARK: - With rows
+
+    @Test func `under the rows stand what could not be read and that no bot is recognized`() async throws {
+        let sessions = try AgentsDay.sessions(2, like: "Codex")
+        func list(_ recognizesBots: Bool, _ notices: Set<AgentsNotice>) async throws -> AgentsList {
+            try await AgentsDay.list(AgentsDay.page(
+                AgentsDay.reading(sessions, recognizesBots: recognizesBots, notices: notices)
+            ))
+        }
+        let plain = try await list(true, [])
+        #expect(plain.footnote == nil && plain.notice == nil)
+        let noBots = try await list(false, [])
+        #expect(noBots.footnote == Self.noBots && noBots.notice == nil && noBots.bots.isEmpty)
+        let offNetwork = try await list(false, [.possibleAgentsNeedNetworkVisibility])
+        #expect(offNetwork.footnote == Self.noBots && offNetwork.notice == Self.network)
+        // Nothing is recognized, which says the bots too.
+        let refused = try await list(false, [.registryRefused])
+        #expect(refused.footnote == nil && refused.notice == Self.refused)
+    }
+
+    @Test func `possible agents alone are never called agents`() async throws {
+        let list = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(possible: AgentsDay.possible(2))))
+        #expect(list.status == "2 programs may be agents.")
+        #expect(list.possibleAgents.count == 2 && list.agents.isEmpty && list.footnote == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func `the banner says when the Mac is offline`(isOffline: Bool) async throws {
+        let few = try AgentsDay.reading(AgentsDay.sessions(1, like: "Codex"))
+        #expect(try await AgentsDay.list(AgentsDay.page(few, isOffline: isOffline)).isOffline == isOffline)
+        let many = try AgentsDay.reading(AgentsDay.sessions(13, like: "Codex"))
+        #expect(try await AgentsDay.crowd(AgentsDay.page(many, isOffline: isOffline)).isOffline == isOffline)
+    }
+
+    // MARK: - The rows a list does not draw
+
+    /// The view draws 50 rows: the agents, then the possible agents, then the bots. The line for the rest says when a
+    /// possible agent or a row that can be reached is among them (the lead's close-out P5).
+    @Test func `the line for the rest says what is among the rows not drawn`() async throws {
+        let bot = try AgentsDay.session(named: "OpenClaw")
+        let reachable = try AgentsDay.another(like: bot, exposure: .known(.anyDeviceOnYourNetwork))
+        let calm = try AgentsDay.another(like: bot)
+        let agent = try AgentsDay.sessions(1, like: "Codex")
+        func rest(_ sessions: [OngoingSession], possible: Int) async throws -> String? {
+            let list = try await AgentsDay.list(
+                AgentsDay.page(AgentsDay.reading(sessions, possible: AgentsDay.possible(possible)))
+            )
+            let rows = list.agents.count + list.possibleAgents.count + list.bots.count
+            #expect(rows == sessions.count + possible)
+            return list.rest
+        }
+        #expect(try await rest(agent + [calm], possible: 48) == nil)
+        #expect(try await rest(agent + [calm], possible: 49) == "1 more row isn't shown.")
+        #expect(try await rest(agent + [reachable], possible: 49)
+            == "1 more row isn't shown. It's reachable from your network.")
+        #expect(try await rest(agent, possible: 51) == "2 more rows aren't shown. Some are possible agents.")
+        #expect(try await rest(agent + [reachable], possible: 51)
+            == "3 more rows aren't shown. Some are possible agents. Some are reachable from your network.")
+    }
+
+    // MARK: - The crowded form
+
+    @Test func `past twelve agents and bots the page is the crowded form, in groups`() async throws {
+        let codex = try AgentsDay.sessions(10, like: "Codex")
+        let bots = try AgentsDay.sessions(2, like: "OpenClaw")
+        let twelve = await AgentsDay.page(AgentsDay.reading(codex + bots))
+        #expect(try AgentsDay.list(twelve).agents.count == 10)
+        let claude = try AgentsDay.sessions(3, like: "Claude Code")
+        let page = try await AgentsDay.page(AgentsDay.reading(
+            codex + bots + claude,
+            possible: AgentsDay.possible(2),
+            recognizesBots: false,
+            notices: [.possibleAgentsNeedNetworkVisibility]
+        ))
+        let crowd = try AgentsDay.crowd(page)
+        #expect(crowd.filter == nil && crowd.count == "15 of 15 agents and bots")
+        #expect(crowd.groups.map { [$0.title, $0.count] } == [
+            ["Working", "3 of 3"], ["Idle", "10 of 10"], ["Bots", "2 of 2"], ["Possible agents", "2 of 2"],
+        ])
+        #expect(crowd.groups.last?.rows.allSatisfy { $0.kind == .possibleAgent } == true)
+        #expect(crowd.notice == Self.network + " " + Self.noBots, "the crowded form has no closing line")
+    }
+}
