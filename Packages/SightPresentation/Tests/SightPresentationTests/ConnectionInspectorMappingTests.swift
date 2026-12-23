@@ -204,7 +204,7 @@ struct ConnectionInspectorMappingTests {
 
     /// A name's place, and what a line is, come with the content: no source of the mapping searches a text for them.
     @Test func `no source of the mapping searches a sentence's text`() throws {
-        let folder = ActivitySourceScanTests.folder.deletingLastPathComponent().appending(path: "Network")
+        let folder = ActivitySourceScanTests.sources.appending(path: "Network")
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path()).filter { $0.hasSuffix(".swift") }
         #expect(names.contains("InspectedConnection+Content.swift"))
         #expect(names.contains("ConnectionListItem+Content.swift"))
