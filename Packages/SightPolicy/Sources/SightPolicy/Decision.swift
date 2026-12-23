@@ -48,7 +48,7 @@ public struct Decision: Sendable, Codable, Hashable {
 
     /// The enclosing session that made the verdict stricter, or gives the same one by limits of its own, with the
     /// reason `ReasonCode.outerSession`. The rule, the grant and the scope are then what gave that session's verdict.
-    /// Widening the scope of the flow's own agent then changes nothing.
+    /// Widening the scope for the flow's own session is then not enough to let such a flow through.
     public let outer: Outer?
 
     /// What Guard would have done, in Watch only.

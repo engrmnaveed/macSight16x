@@ -41,6 +41,8 @@ extension TableReference {
         let signals: FlowSignals
         let moment: EvaluationMoment
         let own: Member
+        /// The project that the flow gives for its own session, if any.
+        let project: UUID?
         let mode: Mode
         /// Whether a browser that is no agent's made the flow: then nothing is ever new.
         let isBrowsers: Bool
@@ -50,11 +52,16 @@ extension TableReference {
         func inMode(_ mode: Mode) -> Decision {
             guard !flow.isOtherAccount else { return Decision(Finding(verdict: .pass, reason: .otherAccount)) }
             let members = members(flow.actor)
+            var project: UUID?
+            if case let .session(session) = flow.actor, case let .known(given) = session.project {
+                project = given.rawValue
+            }
             let asked = Asked(
                 destination: flow.destination,
                 signals: signals,
                 moment: moment,
                 own: members[0],
+                project: project,
                 mode: mode,
                 isBrowsers: flow.historyIsNotKept && members[0].root == nil
                     && ![nil, .system].contains(members[0].actor)
@@ -79,7 +86,7 @@ extension TableReference {
             }
             let isShared = limit == own.finding
                 && (member.actor == members[0].actor || isForEveryone(turn.finding.rule))
-            guard !isShared || turn.hasTwin else { continue }
+            guard !isShared || turn.hasTwin || isLeft(turn.finding, to: member, asked) else { continue }
             let outer = Decision.Outer(root: root, reason: turn.finding.reason)
             given.append(Decision(turn.finding, outer: outer))
         }
@@ -90,6 +97,22 @@ extension TableReference {
               outer.verdict != own.finding.verdict || !isCommand
         else { return Decision(own.finding) }
         return outer
+    }
+
+    /// Whether the scope that gave a finding, or having none, is still there for a member once an entry was added for
+    /// the flow's own session. Nobody adds one for what a rule or a list of the scope says.
+    private func isLeft(_ finding: Finding, to member: Member, _ asked: Asked) -> Bool {
+        guard ![.rule, .never, .alwaysAsk].contains(finding.reason) else { return false }
+        var left = scopes(member).map { $0.map { table.scopes[$0] } }
+        let scopes = table.scopes.filter { Self.actor(table, $0.owner) == member.actor }
+        if scopes.contains(where: { $0.project == asked.project }) {
+            left.removeAll { $0.map { $0.project == asked.project } ?? false }
+        } else if asked.project == nil {
+            left.removeAll { $0 == nil }
+        } else if member.isProjectKnown, member.areBoundsKnown, member.project == asked.project {
+            left = []
+        }
+        return left.contains { $0.flatMap { $0.fromRegistry ? nil : ScopeID(rawValue: $0.id) } == finding.scope }
     }
 
     private func isForEveryone(_ rule: RuleID?) -> Bool {

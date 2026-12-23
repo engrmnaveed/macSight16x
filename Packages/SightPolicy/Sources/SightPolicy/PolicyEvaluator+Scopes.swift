@@ -56,6 +56,25 @@ extension PolicyEvaluator {
         return [standard]
     }
 
+    /// Whether what the person changes in a scope for the flow's own session is changed for this session around it too,
+    /// where both got the same finding, `own`, from a scope or from having none.
+    ///
+    /// Never and Always ask are changed where they stand, in the scope that both are under. Where nothing in the scope
+    /// lets the flow through, an entry is added, and it goes into the scope for the project of the flow's own session.
+    func sharesScope(_ member: FlowMember, _ question: Question, _ own: Finding) -> Bool {
+        guard member.actor == question.members.first?.actor else { return false }
+        guard own.reason != .never, own.reason != .alwaysAsk else { return true }
+        let project = question.project?.rawValue
+        let scopes = member.place.map(table.scopes(of:)) ?? 0 ..< 0
+        if let changed = scopes.first(where: { table.scopes[$0].project == project }) {
+            return table.scopes[changed].shownID == own.scope
+        }
+        // There is none yet, so one is made: a default one, which every session with no scope is then under, or a copy
+        // for the one project, which leaves a session that is not certainly in it as it was.
+        guard let project else { return own.scope == nil }
+        return !member.isUnderEveryScope && member.session?.project == .known(project)
+    }
+
     /// What is noticed about the flow as the member's own. Another agent has a history and a usual upload of its own.
     private func signals(for member: FlowMember, _ question: Question) -> FlowSignals {
         guard let own = question.members.first, own.actor != member.actor, let reading = question.reading else {
