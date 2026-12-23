@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
 import SightCore
 import SightDemo
 import SightExplain
 
-/// The one sample day every section of demo mode's main window reads (docs/engineering/views.md §13.5, §14.7, §15.6):
-/// its activity and what its sentences are made with, so that two sections can never disagree about it.
+/// The one sample day every section of demo mode's main window reads (docs/engineering/views.md §13.5, §14.7, §15.6),
+/// and the hold prompt (§12.14): its activity and what its sentences are made with, so that two of them can never
+/// disagree about it.
 ///
-/// Both are made the first time a window needs a feed, not at launch, and kept for the rest of the run, so each later
-/// window reuses them. They are made on the main actor as that first window is made (loading the bundled suffix list
-/// takes about 5 ms in a release build, destinations.md §5), since a feed is made with its source and its context. The
-/// day is named with the registry the sentences reserve names from, so an agent named by its registry entry is never
-/// read as a name that passes for one.
+/// Both are made the first time a window needs a feed, not at launch unless the hold prompt is asked for, and kept for
+/// the rest of the run, so each later window reuses them. They are made on the main actor as that first window is made
+/// (loading the bundled suffix list takes about 5 ms in a release build, destinations.md §5), since a feed is made
+/// with its source and its context. The day is named with the registry the sentences reserve names from, so an agent
+/// named by its registry entry is never read as a name that passes for one.
 @MainActor
 final class DemoDay {
     /// The day as it was read.
@@ -20,6 +22,8 @@ final class DemoDay {
         let activity: DemoActivity?
         /// What the sentences about it are made with.
         let sentences: SentenceContext
+        /// The registry its agents are named with, or `nil` when the bundled copy was missing or refused.
+        let registry: AgentRegistry?
     }
 
     /// The demo session the day belongs to.
@@ -43,10 +47,10 @@ final class DemoDay {
                 suffixes: context.sentences.suffixes,
                 registry: context.registry
             )
-            return Reading(activity: activity, sentences: context.sentences)
+            return Reading(activity: activity, sentences: context.sentences, registry: context.registry)
         } catch {
             SightLog(.app).error("The sample day's activity was refused: Activity, Agents and Network have no source")
-            return Reading(activity: nil, sentences: context.sentences)
+            return Reading(activity: nil, sentences: context.sentences, registry: context.registry)
         }
     }
 }
