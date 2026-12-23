@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+@testable import SightDemo
+import SightExplain
+import SightNet
+import Testing
+
+/// The sample day as the Agents list reads it (B6): its sessions, its possible agent and its totals, against the copy
+/// guide's figures, and the same day Activity reads.
+struct DemoAgentsTests {
+    static func agents(registry: AgentRegistry? = Bundled.registry) throws -> DemoAgents {
+        try DemoAgents(scenario: Day.scenario, activity: Activity.make(registry: registry))
+    }
+
+    static func reading(at moment: Date = Day.now) throws -> AgentsReading {
+        try agents().reading(at: moment)
+    }
+
+    static func name(_ subject: Subject) -> String {
+        switch subject.name {
+        case let .registered(entry): entry.name.untrusted
+        case let .observed(name): name.untrusted
+        case .unnamed: ""
+        }
+    }
+
+    /// The rows of a moment, in the list's order.
+    static func rows(at moment: Date = Day.now) throws -> [ListedRun] {
+        let reading = try reading(at: moment)
+        let today = ActorsToday(reading.inputs)
+        let listed = ListedRun.listed(reading.sessions, today: today, at: DemoActivity.watermark(at: moment))
+        #expect(listed.refused == 0)
+        return listed.rows
+    }
+
+    static func names(at moment: Date) throws -> [String] {
+        try rows(at: moment).map { name($0.run.subject) }
+    }
+
+    // MARK: - The sessions
+
+    @Test func `at 10:02 the rows are the frame's four, in its order, with its words`() throws {
+        let rows = try Self.rows()
+        let context = Activity.context
+        #expect(rows.map { Sentence.agentName($0.run, context: context).text }
+            == ["Claude Code", "Cursor", "Codex", "OpenClaw"])
+        #expect(rows.map { Sentence.agentState($0.run, now: Day.now, context: context).text } == [
+            "Working for 50 min", "Working for 1 h 15 min", "Idle 22 min · active 1 h 35 min today",
+            "Always on · 19 days",
+        ])
+        #expect(rows.prefix(3).map { Sentence.agentProject($0.run, context: context).reading(.styled).text }
+            == ["acme-api", "storefront-web", "infra-scripts"])
+        #expect(rows.map { Sentence.agentReach($0.run)?.text } == [nil, nil, nil, "Reachable from your network"])
+        #expect(Sentence.agentsStatus(rows.map(\.run), context: context)?.text
+            == "2 agents are working. 1 is idle, and 1 bot is always on.")
+    }
+
+    /// The guide's "Actors today" (§8). OpenClaw's 03:10 connections were seen by the sampling provider, which counts
+    /// no bytes, so what it reached and sent is at least what was seen, and the words say no lower bound.
+    @Test func `each row's totals are the guide's, and the bot's are only a lower bound`() throws {
+        let rows = try Self.rows()
+        let totals = rows.map { $0.totals.flatMap { Sentence.serviceTotals($0, context: Activity.context)?.text } }
+        #expect(totals == [
+            "14 services, 2 new · sent 3.4 MB", "6 services · sent 1.1 MB", "4 services · sent 210 KB", nil,
+        ])
+        let bot = try #require(rows.last?.totals)
+        #expect(bot.services.value == .known(9) && bot.services.coverage == .sampled)
+        #expect(bot.sent.value.isKnown && bot.sent.coverage == .sampled)
+    }
+
+    @Test func `a session is there from its start, and not before`() throws {
+        #expect(try Self.names(at: Day.at(3, 0)) == ["OpenClaw"])
+        #expect(try Self.names(at: Day.at(8, 4, 59)) == ["OpenClaw"])
+        #expect(try Self.names(at: Day.at(8, 30)) == ["Codex", "OpenClaw"])
+        #expect(try Set(Self.names(at: Day.at(9, 0))) == ["Cursor", "Codex", "OpenClaw"])
+        #expect(try Self.names(at: Day.at(9, 12, 30)).count == 4)
+    }
+
+    /// Ruling Q17 on M2-12: an ended session is not listed. No session of the sample day ends, so the rule is held on a
+    /// process of the day that did.
+    @Test func `a session whose first process has exited is not going on`() throws {
+        let ended = try #require(Day.scenario.processes.first { $0.exit != nil })
+        let exit = try #require(ended.exit?.time)
+        #expect(DemoAttribution.isRunning(ended, at: ended.firstSeen))
+        #expect(!DemoAttribution.isRunning(ended, at: exit))
+        #expect(!DemoAttribution.isRunning(ended, at: ended.firstSeen.addingTimeInterval(-1)))
+        for session in try Self.reading().sessions {
+            #expect(session.subject.basis.sessionRootRunning == .known(true))
+        }
+    }
+
+    @Test func `the bot is not said to have been active for any time today, since it began before`() throws {
+        let sessions = try Self.reading().sessions
+        for session in sessions {
+            #expect(session.activeToday.value.isKnown == (session.subject.kind != .bot))
+        }
+    }
+
+    @Test func `what happened after a moment is no evidence at it`() throws {
+        let process = try #require(Day.scenario.processes.first { $0.exit != nil })
+        let exit = try #require(process.exit?.time)
+        #expect(DemoAgents.moments(of: [process], through: process.firstSeen) == [process.firstSeen])
+        #expect(DemoAgents.moments(of: [process], through: exit) == [process.firstSeen, exit])
+        #expect(DemoAgents.moments(of: [process], through: process.firstSeen.addingTimeInterval(-1)).isEmpty)
+    }
+
+    // MARK: - The possible agent
+
+    @Test func `aider is proposed once it reached its provider and ran its three programs`() throws {
+        #expect(try Self.reading(at: Day.at(8, 0)).possibleAgents.isEmpty)
+        #expect(try Self.reading(at: Day.at(8, 35)).possibleAgents.isEmpty)
+        for moment in [Day.at(8, 40), Day.now] {
+            let evidence = try #require(Self.reading(at: moment).possibleAgents.first)
+            #expect(Sentence.possibleAgentName(evidence, context: Activity.context).text == "aider")
+            #expect(Sentence.possibleAgentCaption(evidence).text == "Talks to a model provider and runs other tools.")
+            #expect(evidence.program.kind == .possibleAgent && evidence.program.session == nil)
+        }
+        #expect(try !Self.names(at: Day.now).contains("aider"))
+    }
+
+    // MARK: - Everything else
+
+    @Test func `apps and macOS are the guide's figures, and no app is online at 10:02`() throws {
+        let today = try ActorsToday(Self.reading().inputs)
+        let context = Activity.context
+        let apps = try #require(today.appsSummary)
+        #expect(Sentence.appsTitle(apps, context: context).text == "Apps (5)")
+        #expect(Sentence.appsTotals(apps, context: context)?.text == "0 online now · 9 services · sent 5.2 MB")
+        #expect(try Sentence.macOSTotals(#require(today.macOS), context: context)?.text
+            == "12 services · sent 1.4 MB")
+        #expect(today.apps.map { Sentence.appName($0, context: context).text }
+            == ["Safari", "Slack", "Mail", "Xcode", "Spotify"])
+        #expect(today.apps.map { Sentence.appDetail($0, context: context).text } == [
+            "8 connections · sent 2.0 MB", "2 services · sent 1.5 MB", "2 services · sent 1.0 MB",
+            "3 services · sent 500 KB", "2 services · sent 200 KB",
+        ])
+    }
+
+    /// `../decisions.md` #62 a.
+    @Test func `another account's program is apart from the person's apps`() throws {
+        let today = try ActorsToday(Self.reading().inputs)
+        #expect(today.otherAccounts.map { Self.name($0.subject) } == ["sync-helper"])
+        #expect(!today.apps.contains { $0.subject.account == .another })
+        #expect(today.otherAccounts.map { Sentence.appDetail($0, context: Activity.context).text }
+            == ["Another account on this Mac · 1 connection · sent 12 KB"])
+    }
+
+    // MARK: - One day
+
+    @Test func `its connections are Activity's own inputs, and its agents Activity's subjects`() throws {
+        let activity = try Activity.make()
+        let agents = try DemoAgents(scenario: Day.scenario, activity: activity)
+        for moment in [Day.at(0, 0), Day.at(3, 11), Day.at(8, 40), Day.now] {
+            let reading = agents.reading(at: moment)
+            #expect(Activity.everyRecord(reading.inputs) == Activity.everyRecord(activity.inputs(through: moment)))
+            #expect(Activity.gaps(reading.inputs) == Activity.gaps(activity.inputs(through: moment)))
+            #expect(Activity.watermarks(reading.inputs) == [DemoActivity.watermark(at: moment)])
+            let subjects = Activity.records(reading.inputs).map(\.subject)
+            for session in reading.sessions {
+                let own = subjects.filter { $0.session == session.subject.session }
+                #expect(own.allSatisfy { $0.id == session.subject.id && $0.name == session.subject.name })
+            }
+        }
+        #expect(activity.sessionStarts(through: Day.now).allSatisfy { start in
+            agents.reading(at: Day.now).sessions.contains { $0.subject.session == start.subject.session }
+        })
+    }
+
+    @Test func `with no registry the day still has its rows, named as observed`() throws {
+        let reading = try Self.agents(registry: nil).reading(at: Day.now)
+        #expect(reading.sessions.count == 4 && reading.possibleAgents.count == 1)
+        #expect(reading.sessions.allSatisfy { $0.subject.basis.rule == nil })
+    }
+}
