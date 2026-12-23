@@ -4,8 +4,9 @@ import Foundation
 import SightCore
 
 /// The lines under the day's first sentence that say what it leaves out and what Sight may have missed, so that
-/// "nothing listed" never reads as "nothing happened": a line for each time of the day in which something may have been
-/// missed, then for what the sources cannot see, then for the places that are not kept and for another account.
+/// "nothing listed" never reads as "nothing happened": first that the person erased what was before, then a line for
+/// each time of the day in which something may have been missed, then for what the sources cannot see, then for the
+/// places that are not kept and for another account.
 ///
 /// Two things have no line: that whose a connection was had to be worked out, and that names were missing in a part of
 /// the day alone, where "Names are not available" would not be true of the rest.
@@ -14,10 +15,16 @@ enum LedgerNotes {
     static let timeLines = 3
 
     /// The lines of a day. `isSampled` says that a source that looks at intervals gave a day with no connection, which
-    /// says nothing of its source itself.
-    static func lines(_ day: LedgerDay, isSampled: Bool, _ context: SentenceContext) -> [String] {
+    /// says nothing of its source itself. `erased` is when the person erased the activity, on a day that began then.
+    static func lines(
+        _ day: LedgerDay,
+        isSampled: Bool,
+        erased: String?,
+        _ context: SentenceContext
+    ) -> [String] {
         let coverage = day.coverage
-        var lines = times(day, context.formatter)
+        var lines = erased.map { [LedgerSummaryKey.erased.text($0)] } ?? []
+        lines += times(day, context.formatter)
         if let looking = looking(coverage, isSampled: isSampled, context.formatter) {
             lines.append(looking)
         }

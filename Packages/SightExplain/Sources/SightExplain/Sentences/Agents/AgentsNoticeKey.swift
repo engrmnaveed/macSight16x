@@ -19,7 +19,7 @@ enum AgentsNoticeKey: WordsKey {
     /// "Sight couldn't read what's running." Proposal (the lead's ruling on the feed's review): a read did not answer
     /// in time.
     case notRead
-    /// "It tries again every minute." Proposal: under `notRead`.
+    /// "It tries again every minute." Proposal: under `notRead`, and under the destinations' own (`LedgerNotice`).
     case triesAgain
     /// "Network visibility is off." (copy guide §5, F3, Unavailable): kept only for finding possible agents (Q7).
     case networkVisibilityOff
@@ -63,7 +63,7 @@ enum AgentsNoticeKey: WordsKey {
         case .triesAgain:
             LocalizedStringResource(
                 "It tries again every minute.",
-                comment: "Under 'Sight couldn't read what's running.': 'It' is Sight."
+                comment: "Under 'Sight couldn't read what's running.' or 'today's connections.': 'It' is Sight."
             )
         case .networkVisibilityOff:
             LocalizedStringResource(

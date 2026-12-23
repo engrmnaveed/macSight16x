@@ -95,7 +95,9 @@ struct FirstRunTests {
 
         let day = Ledgers.day(inputs)
         #expect(day.entries.count == 2 && day.entries.allSatisfy { $0.connections == .atLeast(1) })
-        let summary = try #require(LedgerSummary(day, source: .exact, context: LedgerWords.context))
+        let summary = try #require(
+            LedgerSummary(day, source: .exact, beganAtErase: false, context: LedgerWords.context)
+        )
         #expect(summary.headline?.text == "Sight saw this Mac talk to 2 services today.")
         #expect(summary.notes.map(\.text) == [
             "Sight wasn't running from 12:00\u{202F}AM to 2:00\u{202F}PM, so any connections made then may not be "

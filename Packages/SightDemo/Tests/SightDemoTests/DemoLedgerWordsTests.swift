@@ -76,7 +76,9 @@ struct DemoLedgerWordsTests {
     /// only looked at every five seconds, and a browser and another account went online (ruling Q7; `docs/decisions.md`
     /// #98 and #62 a).
     @Test func `the day's sentences say what Sight saw and what it may have missed`() throws {
-        let summary = try #require(LedgerSummary(day, source: nil, context: Activity.context))
+        let summary = try #require(
+            LedgerSummary(day, source: nil, beganAtErase: false, context: Activity.context)
+        )
         #expect(summary.headline?.text == "Sight saw this Mac talk to 26 services today.")
         #expect(summary.stopped?.text == "At least 1 address Sight doesn't recognize was stopped.")
         #expect(summary.notes.map(\.text) == [
@@ -116,6 +118,6 @@ struct DemoLedgerWordsTests {
         #expect(cells.filter { $0.contains("At least") || $0.contains("Not known") }.isEmpty)
         #expect(cells.contains("Unrecognized | files.drop.example / \(Self.host) | Claude Code | Nothing sent "
                 + "| New today, 09:40 | Stopped by you"))
-        #expect(LedgerSummary(session, source: .exact, context: Activity.context) == nil)
+        #expect(LedgerSummary(session, source: .exact, beganAtErase: false, context: Activity.context) == nil)
     }
 }

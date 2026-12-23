@@ -36,10 +36,15 @@ public struct LedgerSummary: Sendable, Hashable {
     ///
     /// `source` is how the source of the connections learns that one was made, which a day with no connection cannot
     /// say itself (`LedgerCoverage`), or `nil` when there is no source. It is read only on such a day.
-    public init?(_ day: LedgerDay, source: Coverage?, context: SentenceContext) {
+    ///
+    /// `beganAtErase` says that the day began when the person erased the activity, and not at midnight
+    /// (`CoveredTime.dayStart(midnight:erased:)`), which a day cannot say itself either. The first sentence then says
+    /// since when it speaks, in place of "today", and the first line why.
+    public init?(_ day: LedgerDay, source: Coverage?, beganAtErase: Bool, context: SentenceContext) {
         guard day.scope == .wholeDay else { return nil }
+        let erased = beganAtErase ? context.formatter.clockTime(day.start) : nil
         guard day.entries.isEmpty, day.rest.isEmpty else {
-            self.init(counting: day, context)
+            self.init(counting: day, erased: erased, context)
             return
         }
         guard let source, source != .unavailable else {
@@ -47,22 +52,24 @@ public struct LedgerSummary: Sendable, Hashable {
             return
         }
         let isWhole = source == .exact && !day.coverage.mayHaveMissed
+        let headline = erased.map { (isWhole ? LedgerSummaryKey.nothingSince : .nothingSeenSince).text($0) }
+            ?? (isWhole ? LedgerSummaryKey.nothingYet : .nothingSeen).text()
         self.init(
-            headline: (isWhole ? LedgerSummaryKey.nothingYet : .nothingSeen).text(),
+            headline: headline,
             stopped: nil,
-            notes: LedgerNotes.lines(day, isSampled: source == .sampled, context),
+            notes: LedgerNotes.lines(day, isSampled: source == .sampled, erased: erased, context),
             closing: isWhole ? .destinationsAppear : nil
         )
     }
 
-    /// The summary of a day with a connection in it.
-    private init(counting day: LedgerDay, _ context: SentenceContext) {
+    /// The summary of a day with a connection in it, which began when the activity was `erased`, if it was.
+    private init(counting day: LedgerDay, erased: String?, _ context: SentenceContext) {
         let counted = Counted(day)
         let isWhole = day.coverage.countsEveryConnection && !day.hasPlacesNotKept && !day.hasAnotherAccounts
         self.init(
-            headline: counted.headline(isWhole: isWhole, context.formatter),
+            headline: counted.headline(isWhole: isWhole, since: erased, context.formatter),
             stopped: counted.stoppedSentence(context.formatter),
-            notes: LedgerNotes.lines(day, isSampled: false, context),
+            notes: LedgerNotes.lines(day, isSampled: false, erased: erased, context),
             closing: isWhole && counted.places == 1 ? .moreAppear : nil
         )
     }
@@ -101,8 +108,9 @@ private struct Counted {
         isStoppedAtLeast = day.coverage.mayHaveMissed || rest.contains { $0.decisions.stopped > 0 }
     }
 
-    /// The sentence that counts the places, or `nil` when there is none to count.
-    func headline(isWhole: Bool, _ formatter: SightFormatter) -> String? {
+    /// The sentence that counts the places, or `nil` when there is none to count. On a day that began at an erase it
+    /// says `since` when.
+    func headline(isWhole: Bool, since: String?, _ formatter: SightFormatter) -> String? {
         guard places > 0 else { return nil }
         let count = formatter.count(places)
         let number = isAtLeast ? ConnectionPhrase.atLeast.text(count) : count
@@ -110,6 +118,9 @@ private struct Counted {
             ? Plural.key(for: places, one: .address, other: .addresses)
             : Plural.key(for: places, one: .service, other: .services)
         let phrase = key.text(number)
+        if let since {
+            return (isWhole ? LedgerSummaryKey.talkedSince : .sawSince).text(phrase, since)
+        }
         guard isWhole else { return LedgerSummaryKey.sawToday.text(phrase) }
         return (places == 1 ? LedgerSummaryKey.talkedSoFar : .talkedToday).text(phrase)
     }

@@ -37,7 +37,18 @@ enum LedgerWords {
         source: Coverage? = nil
     ) throws -> LedgerSummary {
         let day = try Ledgers.day(of: records, and: others, limits: limits)
-        return try #require(LedgerSummary(day, source: source, context: context))
+        return try #require(LedgerSummary(day, source: source, beganAtErase: false, context: context))
+    }
+
+    /// The summary of a day that began at `start`, when the person erased the activity.
+    static func summarySinceErase(
+        at start: Double,
+        _ records: [Record],
+        and others: [BurstGrouper.Input] = [],
+        source: Coverage? = .exact
+    ) throws -> LedgerSummary {
+        let day = try Ledgers.day(of: records, and: others, start: start)
+        return try #require(LedgerSummary(day, source: source, beganAtErase: true, context: context))
     }
 
     /// A service as the knowledge base gives it, with its owner.
