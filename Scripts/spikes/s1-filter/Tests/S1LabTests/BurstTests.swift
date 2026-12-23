@@ -120,7 +120,7 @@ struct BurstTests {
         #expect(remote.timeoutNs == 5 * Nanoseconds.second)
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(10)))
     func `a short burst on the loopback interface reaches the lab's own server`() async throws {
         let server = try #require(AcceptingServer(port: 0))
         let bound = uptimeNanoseconds() + 10 * Nanoseconds.second

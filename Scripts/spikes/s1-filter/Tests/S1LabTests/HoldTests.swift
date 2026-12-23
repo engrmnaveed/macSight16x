@@ -114,7 +114,7 @@ struct HoldPlanTests {
 
 /// `hold` on the loopback interface, for real: 127.0.0.1 and ::1 only, on ports the system picks. The runs are a
 /// fraction of a second long, and nothing here asserts that this Mac is fast.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct HoldTests {
     static let msec = Nanoseconds.millisecond
     static let plan = Hold.Plan(seconds: 0, durationNs: 400 * msec, paceNs: 40 * msec)

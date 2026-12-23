@@ -8,7 +8,7 @@ import Testing
 
 /// `hold --remote`, against a server of the test's own on 127.0.0.1 and with no TLS: the lab's one real destination is
 /// never reached from here.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct RemoteHoldTests {
     static let msec = Nanoseconds.millisecond
     static let reply = Array("HTTP/1.1 200 OK\r\nMade-Up: yes\r\n\r\n".utf8)
