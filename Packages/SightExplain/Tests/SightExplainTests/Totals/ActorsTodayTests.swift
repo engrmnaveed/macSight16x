@@ -289,6 +289,13 @@ extension ActorsTodayTests {
         let withNotKnown = try ActorsToday(inputs + [Flow.ended(notKnown, place, from: 0, to: 1), Marks.watermark(20)])
         #expect(withNotKnown.apps.count == 3)
         #expect(withNotKnown.appsSummary?.apps.value == .known(4) && withNotKnown.appsSummary?.apps.exact == nil)
+        // So may one of another account's.
+        let anothers = try Subject(
+            id: notKnown.id, session: nil, kind: .notKnown, name: notKnown.name, basis: notKnown.basis,
+            account: .another
+        )
+        let alone = try ActorsToday([Flow.ended(anothers, place, from: 0, to: 1), Marks.watermark(20)])
+        #expect(alone.appsSummary?.apps.value == .known(1) && alone.appsSummary?.apps.exact == nil)
     }
 
     /// The row then has figures of its own, as with any app: it lists one program, whose place has no name.

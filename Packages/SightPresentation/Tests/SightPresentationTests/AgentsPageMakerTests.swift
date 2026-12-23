@@ -74,7 +74,14 @@ struct AgentsPageMakerTests {
         #expect(unsure.note == nil)
         let slack = try #require(unsure.entries.first { AgentsDay.drawn($0.name) == "Slack" })
         #expect(AgentsDay.drawn(slack.detail)?.contains(" connections · sent ") == true)
-        #expect(try await apps(.ofBrowser, of: "Slack").note == "Sight doesn't keep where browsers connect.")
+        // Wherever the browser stands among the apps, which come by what they sent.
+        var places: Set<Int> = []
+        for name in ["Slack", "Mail", "Spotify", "Xcode"] {
+            let row = try await apps(.ofBrowser, of: name)
+            #expect(row.note == "Sight doesn't keep where browsers connect.", "\(name)")
+            try places.insert(#require(row.entries.firstIndex { AgentsDay.drawn($0.name) == name }))
+        }
+        #expect(places == [0, 1, 2, 3])
     }
 
     /// F3's Unavailable card stands only where there is nothing to list at all: with apps, its words stand over them.
