@@ -10,7 +10,8 @@ import Testing
 /// It is shown twice, on the files that are worst for memory. First by construction: every property the reader and the
 /// blocks store is walked and counted, and one the walk cannot count fails (`HeapWalk`), so no buffer can be left
 /// out. Then against the allocator's own count, in a process that does nothing else: the heap grows by what the walk
-/// finds and no more, each time the reader asks for bytes, while a block is held, and once it is let go.
+/// finds and no more, each time the reader asks for bytes, while a block is held, and once it is let go. What comes
+/// and goes between two of those moments is held by `PcapngPeakMemoryTests`.
 struct PcapngMemoryBoundTests {
     /// A file that is bad for memory. It prints its name and not its bytes.
     struct WorstFile: Sendable, CustomTestStringConvertible {
@@ -103,7 +104,7 @@ struct PcapngMemoryBoundTests {
     /// 208 at most.
     static let fixedParts = 1024
 
-    @Test func `the heap grows by what the walk counts and no more, during each block and after it`() async {
+    @Test func `the heap grows by what the walk counts, when the reader asks for bytes and after each block`() async {
         // The allocator counts for the whole process, so this one runs nothing else.
         await #expect(processExitsWith: .success) {
             // One file with every kind of block and option is read first, so that what the runtime makes once and
@@ -130,7 +131,8 @@ struct PcapngMemoryBoundTests {
 
     /// How the heap grew over one read of a file.
     struct Growth {
-        /// The most above the start whenever the reader asked for bytes: while a block is being read.
+        /// The most above the start at the moments the reader had just been given bytes. While it parses a block it
+        /// asks for none.
         var during = 0
         /// The largest difference from what the walk counts, while a block is held.
         var holdingUncounted = 0
@@ -186,7 +188,7 @@ final class HeapSamples: @unchecked Sendable {
     }
 }
 
-/// A file source that looks at the heap after every call the reader makes, so while each block is being read.
+/// A file source that looks at the heap after every call the reader makes, and so not while a block is parsed.
 struct SampledSource: ByteSource {
     private var inner: FileSource
     private let samples: HeapSamples
