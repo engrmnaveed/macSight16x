@@ -35,7 +35,8 @@ public struct AgentSession: Sendable, Hashable {
     }
 
     /// The gaps in observation that the session may have been going on during: each that came while it went on, and
-    /// the one that ended no earlier than its first sighting, at whose end it may have begun unseen.
+    /// the latest one before it was found, if it may have begun unseen by that one's end. Of several gaps before it was
+    /// found only the latest counts.
     public struct Gaps: Sendable, Hashable {
         /// How many.
         public internal(set) var count = 0

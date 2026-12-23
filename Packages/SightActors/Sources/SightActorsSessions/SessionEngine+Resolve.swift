@@ -131,9 +131,10 @@ extension SessionEngine {
     /// Starts a session from an answer that names it. `left` is the session its root was in before, if the answer is
     /// the root's own.
     ///
-    /// A session first seen no later than the end of the latest gap, at the resync that follows it or at the moment it
-    /// ended, may have begun inside it unseen: the gap is counted against it, and its chain may be incomplete, since
-    /// its root may have run other agents in its place while nothing was observed.
+    /// A session that may have begun by the end of the latest gap may have begun inside it unseen: the gap is counted
+    /// against it, and its chain may be incomplete, since its root may have run other agents in its place while nothing
+    /// was observed. It began now if its root was seen to run this program in place of another. If not, as when its
+    /// signature was read late or a new file knows it, it may have begun as early as its root was first seen.
     ///
     /// Its first sighting is its start only if the root was seen to start then, or to run this program in place of
     /// another. One whose signature was read late ran the agent before.
@@ -144,7 +145,8 @@ extension SessionEngine {
         project.observe(record.workingDirectory, rule: home)
         var chain = answer.enclosing ?? .notKnown
         var gaps = AgentSession.Gaps()
-        if let gap = latestGap, record.lastSeen <= gap.to {
+        let earliest = ownAnswer && item.leftItsProgram ? record.lastSeen : record.firstSeen
+        if let gap = latestGap, earliest <= gap.to {
             gaps.count(gap)
             chain.isComplete = false
         }
