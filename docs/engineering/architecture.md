@@ -96,8 +96,8 @@ Based on Apple's flow-level content filter. Apple's "Filtering Network Traffic" 
 
 Synchronous, no awaits, no allocation beyond small value types.
 
-1. Read the flow's audit token. Derive the process key: the pid and the process's start time (§16.7), with the token's pid version kept as a check. **Verify** in S1 that the start time can be read here without blocking.
-2. Look up the process key in the actor cache. On a miss, resolve lineage now (`actors-and-agents.md` §2) and cache it.
+1. Read the flow's audit token: its pid and pid version. The process's start time, the other half of the process key (§16.7), is not read here, because that call can wait (`../decisions.md` #83). It comes from the process table.
+2. Look up the process in the actor cache. On a miss nothing is asked of the kernel here: the process is queued for a reader off the hot path, which resolves its lineage (`actors-and-agents.md` §2) and caches it. In the product, process starts from Endpoint Security fill the table before a process's first flow (#83; spike S6 measures it).
 3. Build the lookup key: actor scope ID, destination (host name if the flow has one, else address), port, protocol, direction.
 4. Look up the decision cache. On a miss, evaluate the decision table and cache the result.
 5. Return the verdict:
@@ -107,7 +107,7 @@ Synchronous, no awaits, no allocation beyond small value types.
    - **Stop**: drop.
 6. Append a `FlowStart` record to a lock-protected ring buffer. A timer flushes the ring to the app every 250 ms.
 
-Byte counts for flows that were allowed outright come from the provider's flow reports at close. **Verify** that report statistics are delivered reliably on macOS 26 and 27.
+Byte counts for flows that were allowed outright come from the provider's flow reports at close, and from reports of the flow while it is open where the verdict asks for them. Spike S1 found on macOS 27.2.1 that the counts are exact when they come, that some closes carry none, and that a flow whose first bytes were watched is reported while open only if the verdict that allows the rest asks again. So a close without counts is "not known", never 0 ([S1](spikes/S1-network-filter.md) §5). **Verify** on macOS 26.
 
 ### 5.2 Names
 
@@ -123,13 +123,15 @@ A destination's name comes from, in order: the flow's own remote host name; a re
 
 ### 5.4 Failure handling
 
+The effects of a crash, a hang and a replacement are as spike S1 measured them on one Mac with macOS 27.2.1, with a filter that only watches ([S1](spikes/S1-network-filter.md) §7). The handling is the plan; S1's §10 says what in it to look at again, the two-second watchdog first.
+
 | Failure | Effect | Handling |
 |---|---|---|
-| Filter crashes | Unresolved flows drop; the system relaunches it | The app counts restarts. Three within five minutes: the app disables the filter configuration, shows C6, and records diagnostics |
-| Filter hangs | Flows wait | Watchdog thread in the filter: if a verdict has been pending more than two seconds, exit. A crash recovers; a hang does not |
+| Filter crashes | The system starts it again, 5 to 6 seconds later in three of three crashes. Until then new connections fail at once. Connections already open can be cut: in one of two crashes all of them were, on loopback with no error to either end. The system did not give up after three crashes in under five minutes | The app counts restarts. Three within five minutes: the app disables the filter configuration, shows C6, and records diagnostics |
+| Filter hangs | New connections wait until it answers; open ones go on. The system did not end or replace it in 20 seconds | Watchdog thread in the filter: if a verdict has been pending more than two seconds, exit. A crash recovers; a hang does not |
 | App not running | No UI for holds | Each hold ends at once. One the person asked for, by a rule of theirs or Always ask, or that an enclosing session's limits held, ends by Stop, since nobody can be asked; any other takes the timeout default ([policy-engine.md](policy-engine.md) §6). Events go to the journal |
 | App cannot reach filter | Stale UI | Health ping every five seconds; banner after three misses |
-| Replacing the filter on update | Brief network interruption has been reported | Update the extension only with the person's consent and never during a capture or hold |
+| Replacing the filter on update | The new filter started about 0.6 seconds after the request, with no prompt. Every connection watched was cut (one try): 16 on loopback stopped with no error to either end, one remote one failed | Update the extension only with the person's consent and never during a capture or hold |
 
 ### 5.5 Development safety
 
@@ -631,10 +633,12 @@ The app logs a choice once, as one line of fixed text: the kind and the case, su
 
 ## 13. Open technical questions
 
-1. Does the flow-level filter see loopback connections? Needed for "this Mac only" entries and for agents talking to local servers. **Verify** in S1.
-2. Can two content filters coexist (ours and Little Snitch, LuLu or a corporate filter) without conflict? **Verify** in S1.
-3. How reliable is the audit token across browsers and helper processes on macOS 27, given the Firefox report on macOS 15?
-4. Must the filter extension be sandboxed, and if so where may it keep its journal? **Verify** in S1.
+Answers from spike S1 are for macOS 27.2.1, on one Mac ([S1](spikes/S1-network-filter.md)).
+
+1. Does the flow-level filter see loopback connections? Needed for "this Mac only" entries and for agents talking to local servers. **Yes, if its settings hold a rule for IPv4 loopback and one for IPv6; with the default settings alone it is shown none** (S1 §4.5).
+2. Can two content filters coexist (ours and Little Snitch, LuLu or a corporate filter) without conflict? **Verify**: S1 never ran one beside another.
+3. How reliable is the audit token across browsers and helper processes on macOS 27, given the Firefox report on macOS 15? **Both tokens were on all 34,335 flows seen, Firefox's included. They name the process that opened the connection, which for a web page in Safari is WebKit's networking process** (S1 §4.1, §4.2).
+4. Must the filter extension be sandboxed, and if so where may it keep its journal? **A sandboxed one can write to its container, the app group's container and its temporary directory, and what it kept there was whole after a restart; `/Library/Application Support` was refused** (S1 §7.5). Whether it must be sandboxed: **Verify**, since only a sandboxed one was run.
 5. More than one logged-in user: the filter is system-wide. First version supports one active user and labels the rest "other users on this Mac".
 
 ## 14. Permission watch (M5)
@@ -838,16 +842,16 @@ The planned tables, in `ProviderCapabilities+Planned.swift`:
 
 | | Sampling | Content filter | Demo |
 |---|---|---|---|
-| Based on | Measured in S7 | Apple's SDK headers. **Verify** in S1 | Fixtures |
+| Based on | Measured in S7 | Apple's SDK headers, and S1's measurements on macOS 27.2.1 ([report](spikes/S1-network-filter.md)) | Fixtures |
 | Scope | The person's own processes | All processes | All processes |
-| Existence | Sampled | Exact (loopback: **Verify**) | Exact |
-| Process | Exact | Exact (empty tokens are reported for some flows: **Verify**) | Exact |
+| Existence | Sampled | Exact (loopback too, with the filter's two loopback rules) | Exact |
+| Process | Exact | Exact (S1 met no flow without a token) | Exact |
 | Remote address | Exact | Exact | Exact |
-| Host name | Unavailable | Exact (share of flows with a name: **Verify**) | Exact |
-| Bytes | Unavailable | Exact (reliable delivery of reports: **Verify**) | Exact |
+| Host name | Unavailable | Exact, when the flow has one: most do, almost none of Chrome's (S1 §4.3). That the name belongs to the address: **Verify** | Exact |
+| Bytes | Unavailable | Exact, when the reports carry them. Some closes carry none, which is `notReported` and never 0 (S1 §5) | Exact |
 | Start and end | Sampled | Exact | Exact |
 | Direction | Inferred | Exact | Exact |
-| Name sources | None, so no DNS | The flow, DNS answers, TLS ClientHello (**Verify**) | All three |
+| Name sources | None, so no DNS | The flow, DNS answers, TLS ClientHello (S1's filter was shown all three, and parsed none) | All three |
 | Interval | 5 s in the background, 1 s while watched | — | — |
 | Latest look | From the first look that completes, sent in the stream as `lookedAt` | Not covered | Not covered |
 | Can enforce | No | Yes. No in a watch-only build (§5.5) | Yes, on fixture data only |
@@ -886,7 +890,7 @@ Host names, process names, paths and signing identifiers are `ObservedString`, n
 
 ### 16.7 Process identity
 
-`ProcessKey` is the pid and the start time, which every provider can produce through documented calls for every process (S7 §4.9). The start time is kept as whole microseconds, exactly as the system reports it, so two providers that see the same process make equal keys. Not decided here: where the filter carries the audit token's pid version as an extra check. That waits for S1 and the filter's provider.
+`ProcessKey` is the pid and the start time, which every provider can produce through documented calls for every process (S7 §4.9). The start time is kept as whole microseconds, exactly as the system reports it, so two providers that see the same process make equal keys. Not decided here: where the filter carries the audit token's pid version as an extra check. That waits for the filter's provider (M2-01). Spike S1 adds a constraint: a flow brings the pid and the pid version, and the start time is read later (§5.1), so a process that has ended by then has none unless a record was made when it started (S1 §4.6).
 
 ### 16.8 Left to later tickets
 
