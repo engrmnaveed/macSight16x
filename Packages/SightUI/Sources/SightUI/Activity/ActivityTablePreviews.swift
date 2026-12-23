@@ -122,13 +122,14 @@ import SwiftUI
         ]
 
         /// Another account's program, as the sample day gives it: its address and no site name, said to be another
-        /// account's in the row and in its strip (decision 62). Its words are the feed's, pinned as `events` says.
+        /// account's in the row and in its strip, and "Seen only", since the person's policy decides nothing for it
+        /// (decision 62). Its words are the feed's, pinned as `events` says.
         static let anotherAccount: ActivityTableRow = Sample(
             id: 42, actor: .other, secondsAgo: 830, who: "sync-helper",
             what: [.words("Exchanged data with an address")],
             destination: [.words("Another account on this Mac")], host: [.name("192.0.2.17")],
             sent: size("12 KB", 12000), received: size("48 KB", 48000),
-            verdict: .allowed, verdictText: "Allowed",
+            verdict: .notDecided, verdictText: "Seen only",
             sentence: [
                 .name("sync-helper"),
                 .words(" sent 12 KB to an address Sight doesn't recognize (192.0.2.17) and received 48 KB."),

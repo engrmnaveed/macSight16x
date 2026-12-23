@@ -189,7 +189,7 @@ struct ActivityEventRowTests {
         let other = try ActivitySpoken.tableRow(Self.row(Self.other), now: Self.now, formatter: Self.formatter)
         #expect(
             other.label == "9:48:10\u{202F}AM, sync-helper, Exchanged data with an address, "
-                + "Another account on this Mac, 192.0.2.17, Sent 12 KB, Received 48 KB, Allowed"
+                + "Another account on this Mac, 192.0.2.17, Sent 12 KB, Received 48 KB, Seen only"
         )
     }
 

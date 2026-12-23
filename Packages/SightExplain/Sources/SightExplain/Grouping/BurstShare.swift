@@ -79,7 +79,7 @@ struct BurstShare: Sendable {
         firstContact = record.firstContact
         bytes = record.bytes
         notKnownOutbound = !record.isKnownOutbound
-        decision = Burst.Decision(verdict: record.verdict, reason: record.reason)
+        decision = Burst.Decision(record)
     }
 
     /// The share with the counts of a later record of the same connection. A record with no hold keeps the facts the
@@ -87,7 +87,7 @@ struct BurstShare: Sendable {
     mutating func update(_ record: ConnectionActivity) {
         bytes = record.bytes
         notKnownOutbound = notKnownOutbound || !record.isKnownOutbound
-        decision = Burst.Decision(verdict: record.verdict, reason: record.reason)
+        decision = Burst.Decision(record)
         if let hold = record.hold {
             self.hold = hold
         }

@@ -29,7 +29,8 @@ public extension Burst {
         /// as one the person let through and the policy stopped at its next look (policy-engine §5 and §7).
         public let stopped: Int
 
-        /// Connections nothing decided on: no filter ran (`ConnectionActivity.verdict` is `nil`).
+        /// Connections nothing decided on: no filter ran (`ConnectionActivity.verdict` is `nil`), or they are another
+        /// account's, for which the person's policy decides nothing.
         public let notDecided: Int
 
         /// Makes the counts. Only the grouper does: a burst has no public initializer either.
@@ -44,6 +45,17 @@ public extension Burst {
     }
 }
 
+extension ConnectionActivity {
+    /// Whether what the record says was decided is a decision of the person's policy, which a line may tell. Never for
+    /// another account's connection: it is there to be seen, no stop follows from it (`../decisions.md` #62 a), and a
+    /// verdict its record carries is one nobody made for it. The grouper reads it as nothing decided, so its line flows
+    /// and no word, lead or notice made from a burst can say it was allowed, held or stopped. What is made from a
+    /// record beside its burst asks this too, as the inspector's Held for does.
+    var isDecidedForPerson: Bool {
+        subject.account == .person
+    }
+}
+
 extension Burst {
     /// One connection's decision, as its latest record gives it.
     enum Decision: Sendable, Equatable {
@@ -54,7 +66,15 @@ extension Burst {
         case stopped
         case notDecided
 
-        /// The decision a record gives.
+        /// The decision a record gives: for another account's connection, that nothing was decided, whatever verdict it
+        /// carries (`ConnectionActivity.isDecidedForPerson`).
+        init(_ record: ConnectionActivity) {
+            self = record.isDecidedForPerson
+                ? Self(verdict: record.verdict, reason: record.reason)
+                : .notDecided
+        }
+
+        /// The decision a verdict and its reason give.
         init(verdict: Verdict?, reason: ReasonCode?) {
             switch verdict {
             case nil: self = .notDecided

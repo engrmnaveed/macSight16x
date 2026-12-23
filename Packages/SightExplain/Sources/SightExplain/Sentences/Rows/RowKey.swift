@@ -30,7 +30,8 @@ enum RowKey: WordsKey {
     case stoppedByYou
     /// "Not a connection": an event that is not a connection (§5; B4).
     case notAConnection
-    /// "Seen only": nothing decided on the connections, since no filter ran. Proposal (the lead's ruling D15 on M2-11).
+    /// "Seen only": nothing decided on the connections, since no filter ran or they are another account's. Proposal
+    /// (the lead's ruling D15 on M2-11).
     case notDecided
 
     // The destination column.

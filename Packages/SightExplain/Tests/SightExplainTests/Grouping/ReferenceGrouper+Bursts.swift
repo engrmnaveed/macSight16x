@@ -56,12 +56,13 @@ extension ReferenceGrouper {
         )
     }
 
-    /// What the policy decided for each connection in the burst, by its latest record.
+    /// What the policy decided for each connection in the burst, by its latest record: nothing for another account's.
     func decisions(_ item: Item) -> Burst.Decisions {
         let records = item.members.compactMap { latestRecords[$0] }
         func count(_ verdicts: Set<Verdict?>, inScope: Bool? = nil) -> Int {
             records.count { record in
-                verdicts.contains(record.verdict) && inScope.map { $0 == (record.reason == .inScope) } != false
+                let verdict = item.account == .person ? record.verdict : nil
+                return verdicts.contains(verdict) && inScope.map { $0 == (record.reason == .inScope) } != false
             }
         }
         return Burst.Decisions(
