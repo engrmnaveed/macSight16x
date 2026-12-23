@@ -145,6 +145,7 @@ extension AgentRegistry {
         }
         let isSessionRoot = try fields.bool(Field.sessionRoot)
         guard !(kind == .app && isSessionRoot) else { throw .appStartsSessions }
+        guard !(surface == .browser && isSessionRoot) else { throw .browserStartsSessions }
 
         let ruleNodes = try fields.array(Field.match)
         guard (1 ... RegistryLimits.rules).contains(ruleNodes.count) else { throw .badRuleCount }

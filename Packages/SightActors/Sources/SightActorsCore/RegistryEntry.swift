@@ -25,7 +25,7 @@ public struct RegistryEntry: Sendable, Hashable {
         case desktop
         /// Inside an editor.
         case ide
-        /// Inside a browser.
+        /// Inside a browser. An entry with this surface starts no sessions (`RegistryRefusal.browserStartsSessions`).
         case browser
         /// As a background service.
         case service
@@ -57,7 +57,7 @@ public struct RegistryEntry: Sendable, Hashable {
     /// Where it is used.
     public let surface: Surface
 
-    /// Whether a process it recognizes starts a session. Always `false` for an app.
+    /// Whether a process it recognizes starts a session. Always `false` for an app and for the surface `browser`.
     public let isSessionRoot: Bool
 
     /// The rules that recognize its programs, 1 to `RegistryLimits.rules` of them.

@@ -81,7 +81,10 @@ struct AgentRegistryTests {
             #expect(registry.entries.first?.kind == kind)
         }
         for surface in RegistryEntry.Surface.allCases {
-            let registry = try File.read(File.file(agents: [File.entry(surface: .string(surface.rawValue))]))
+            let registry = try File.read(File.file(agents: [File.entry(
+                surface: .string(surface.rawValue),
+                sessionRoot: .bool(surface != .browser)
+            )]))
             #expect(registry.entries.first?.surface == surface)
         }
         for preset in RegistryEntry.ScopePreset.allCases {
