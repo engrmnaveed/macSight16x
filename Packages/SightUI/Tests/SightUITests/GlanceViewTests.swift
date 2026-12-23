@@ -198,7 +198,7 @@ struct GlanceViewTests {
                 )
             }
         }
-        let renderer = ImageRenderer(content: hung(Self.strip, 640))
+        let renderer = HostedProcess.renderer(of: hung(Self.strip, 640))
         _ = renderer.cgImage
         let steps: [(GlanceContent, CGFloat)] = [
             (Self.strip, 640), (Self.cpu, 640), (Self.cpu, 640), (Self.cpu, 500), (Self.strip, 640), (Self.memory, 640),
@@ -215,7 +215,7 @@ struct GlanceViewTests {
         #expect(HangingLayout.unlimited > 10000)
         let hung = GlanceHanger(onHeightChange: { _ in }, content: { Self.glance(Self.strip) })
         for (offered, height) in [(CGFloat.greatestFiniteMagnitude, 190), (.infinity, 190), (400, 400)] {
-            let renderer = ImageRenderer(content: hung)
+            let renderer = HostedProcess.renderer(of: hung)
             renderer.scale = 1
             renderer.proposedSize = ProposedViewSize(width: GlanceWindow.width, height: offered)
             #expect(renderer.cgImage?.height == height, "offered \(offered)")

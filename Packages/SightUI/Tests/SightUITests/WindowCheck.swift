@@ -22,7 +22,7 @@ enum WindowCheck {
         let probed = WindowPreviewFrame(scheme: scheme, increasedContrast: increasedContrast) { view }
             .environment(\.frameProbesEnabled, true)
             .onPreferenceChange(FrameProbe.Key.self) { box.set($0) }
-        let renderer = ImageRenderer(content: probed)
+        let renderer = HostedProcess.renderer(of: probed)
         renderer.scale = ReferenceImages.scale
         _ = renderer.cgImage
         return box.rects

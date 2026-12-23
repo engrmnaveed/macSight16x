@@ -132,7 +132,7 @@ struct CPUDetailFitTests {
     /// How wide a number under a bar is, at `micro`.
     private func width(of text: String) -> CGFloat {
         let view = Text(verbatim: text).sightType(.micro).fixedSize().modifier(FixedRendering(scheme: .light))
-        let renderer = ImageRenderer(content: view)
+        let renderer = HostedProcess.renderer(of: view)
         renderer.scale = 1
         return CGFloat(renderer.cgImage?.width ?? .max)
     }

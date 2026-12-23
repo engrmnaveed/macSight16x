@@ -62,7 +62,7 @@ struct DropdownOverflowTests {
                 .environment(\.dropdownHeightLimit, limit)
                 .environment(\.dropdownBuilds, builds)
         }
-        let renderer = ImageRenderer(content: frame(0))
+        let renderer = HostedProcess.renderer(of: frame(0))
         renderer.scale = 2
         _ = renderer.cgImage
         let first = builds.counts

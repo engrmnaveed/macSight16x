@@ -14,9 +14,11 @@
 //   Scripts/check-packages builds packages into shared build folders, where an undeclared module another package
 //   built would still be found (`DependencyCheck`; in the probe tool's package and every spike's too);
 // - interface frameworks (SwiftUI, AppKit and the like) are imported only where allowed:
-//   SwiftUI in SightUI, nothing anywhere else, but for one test file, named by its whole path, that may import AppKit
-//   (`ImportRules.uiFileImports`). The rule for that file is proved on a fixture of deliberate mistakes, read as that
-//   file and as files it must not reach (`FileImportCheck`, Scripts/fixtures/window-test-imports-violations.swift).
+//   SwiftUI in SightUI, nothing anywhere else, but for two test files, each named by its whole path, that may import
+//   AppKit (`ImportRules.uiFileImports`). The rule for them is proved on a fixture of deliberate mistakes, read as each
+//   of them and as files it must not reach (`FileImportCheck`, Scripts/fixtures/window-test-imports-violations.swift).
+//   `import SwiftUI` gives AppKit's types too, which this check cannot see: in SightUI's tests `ImageSourceTests`
+//   refuses their names in a file that does not say `import AppKit`.
 // The network filter's folder gets its own rule once it exists, and it may import no third-party module.
 // Demo mode reads nothing of the Mac, its settings or its clock (architecture §15.1): SightDemo's own code, with its
 // comments taken out, imports no system module but Foundation and Synchronization, and not SightSampling; names no type
@@ -181,10 +183,12 @@ enum ImportRules {
     /// The interface frameworks each module may import.
     static let uiImports: [String: Set<String>] = ["SightUI": ["SwiftUI"]]
 
-    /// The one file that may import an interface framework its module may not, by its path from the repository's root
-    /// (a lead's ruling on M1-12): the test that Glance is drawn in a window, which only AppKit can host, and not in an
-    /// image alone. No other file of SightUI may, sources or tests; a later need asks for a ruling of its own.
+    /// The files that may import an interface framework their module may not, each by its path from the repository's
+    /// root and by a lead's ruling: what reads the accessibility tree of a view in a window and sends it a key (M3-10),
+    /// and the test that Glance is drawn in a window, which only AppKit can host, and not in an image alone (M1-12). No
+    /// other file of SightUI may, sources or tests; a later need asks for a ruling of its own.
     static let uiFileImports: [String: Set<String>] = [
+        "Packages/SightUI/Tests/SightUITests/AccessibilityTree.swift": ["AppKit"],
         "Packages/SightUI/Tests/SightUITests/GlanceWindowTests.swift": ["AppKit"],
     ]
 
@@ -553,18 +557,25 @@ enum ImportCheck {
     }
 }
 
-/// That the exception for one file (`ImportRules.uiFileImports`) reaches that file and AppKit, and nothing else. A
-/// fixture of deliberate mistakes that is never built is read as the file, where only AppKit passes beside what SightUI
-/// may import anywhere, and as files that are not it, where AppKit is refused as well. It fails, too, if the file does
-/// not exist: an exception nobody uses is taken out.
+/// That the exceptions for named files (`ImportRules.uiFileImports`) reach those files and AppKit, and nothing else. A
+/// fixture of deliberate mistakes that is never built is read as each file, where only AppKit passes beside what
+/// SightUI may import anywhere, and as files that are none of them, where AppKit is refused as well. It fails, too, if
+/// a file does not exist: an exception nobody uses is taken out.
 enum FileImportCheck {
     static let fixture = "Scripts/fixtures/window-test-imports-violations.swift"
-    /// How the fixture marks a line that passes in the one file and is refused in any other.
-    static let passesInFileMark = "// expect: passes in the one file"
+    /// How the fixture marks a line that passes in the named files and is refused in any other.
+    static let passesInFileMark = "// expect: passes in the named files"
 
-    /// Files the exception must not reach: its name in another folder, in SightUI's sources and in another package;
-    /// other test files of SightUI, one with a name that starts the same; and its path in another spelling.
+    /// Files the exceptions must not reach: their names in another folder, in SightUI's sources and in another package;
+    /// other test files of SightUI, two with a name that starts the same; and their paths in another spelling.
     static let elsewhere = [
+        "Packages/SightUI/Tests/SightUITests/Support/AccessibilityTree.swift",
+        "Packages/SightUI/Tests/AccessibilityTree.swift",
+        "Packages/SightUI/Sources/SightUI/Components/AccessibilityTree.swift",
+        "Packages/SightPresentation/Tests/SightPresentationTests/AccessibilityTree.swift",
+        "Packages/SightUI/Tests/SightUITests/HostedProcess.swift",
+        "Packages/SightUI/Tests/SightUITests/AccessibilityTree+More.swift",
+        "packages/sightui/tests/sightuitests/accessibilitytree.swift",
         "Packages/SightUI/Tests/SightUITests/Support/GlanceWindowTests.swift",
         "Packages/SightUI/Tests/GlanceWindowTests.swift",
         "Packages/SightUI/Sources/SightUI/Glance/GlanceWindowTests.swift",
@@ -596,7 +607,7 @@ enum FileImportCheck {
         }
         if problems.isEmpty {
             print("Refused all \(refusedElsewhere.count) deliberate lines in \(fixture), "
-                + "but AppKit in the one file that may import it.")
+                + "but AppKit in the \(ImportRules.uiFileImports.count) files that may import it.")
         }
         return problems
     }

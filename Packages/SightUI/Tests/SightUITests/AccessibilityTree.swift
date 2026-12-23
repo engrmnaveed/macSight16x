@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 @testable import SightUI
 import SwiftUI
 
@@ -9,6 +10,8 @@ import SwiftUI
 /// SwiftUI makes the tree only for a view that is hosted, and only while something reads it. The view is hosted by
 /// SwiftUI's own `NSHostingView` in a window that is never shown, and `accessibilityEnabled`, the environment value
 /// that says something reads it, is set. No assistive program runs, and nothing outside the test process is asked.
+///
+/// One of the two files of this package that may import AppKit (architecture.md §3): the window and the key are its.
 @MainActor
 final class AccessibilityTree {
     /// One element, with the elements in it after it.
@@ -129,5 +132,14 @@ final class AccessibilityTree {
             isARepeat: false, keyCode: code
         )
         return event.map { hosting.performKeyEquivalent(with: $0) } ?? false
+    }
+
+    // MARK: The process
+
+    private static let hostsNothing = NSHostingView(rootView: EmptyView())
+
+    /// Has SwiftUI host a view, the first time it is called, for what that changes in the process (`HostedProcess`).
+    static func hostOnce() {
+        _ = hostsNothing
     }
 }

@@ -14,7 +14,7 @@ struct TileFitTests {
     static let room: CGFloat = 70
 
     private func width(_ view: some View) -> CGFloat {
-        let renderer = ImageRenderer(content: view.fixedSize().modifier(FixedRendering(scheme: .light)))
+        let renderer = HostedProcess.renderer(of: view.fixedSize().modifier(FixedRendering(scheme: .light)))
         renderer.scale = 1
         return CGFloat(renderer.cgImage?.width ?? .max)
     }

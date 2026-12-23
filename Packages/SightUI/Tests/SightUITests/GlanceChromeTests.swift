@@ -101,10 +101,14 @@ struct GlanceChromeTests {
     }
 
     @Test(arguments: [ColorScheme.light, .dark])
-    func `without Increase Contrast the rim is not drawn opaque and has no outline`(scheme: ColorScheme) throws {
+    func `without Increase Contrast the rim is glass and has no outline`(scheme: ColorScheme) throws {
         let pixels = try Self.render(Self.inApp(), scheme: scheme)
-        let rim = try #require(pixels[6, Self.stripRow])
-        #expect(rim != rgba(.surface0, scheme), "the rim is drawn as opaque surface-0")
+        // At the side and at the top: the glass covers what is behind it, and where there is none nothing is drawn.
+        for (column, row) in [(6, Self.stripRow), (360, 6)] {
+            let rim = try #require(pixels[column, row])
+            #expect(rim[3] == 255, "no glass at (\(column), \(row)) on macOS \(ReferenceImages.release): \(rim)")
+            #expect(rim != rgba(.surface0, scheme), "the rim is drawn as opaque surface-0")
+        }
         let edge = try #require(pixels[0, Self.stripRow])
         #expect(edge != rgba(.lineStrong, scheme), "the rim has Increase Contrast's outline")
         // Outside the corner there is the glass's own faint shade, 7 of 255 in light and 11 in dark, and no more.
@@ -221,14 +225,13 @@ struct GlanceChromeTests {
         increasedContrast: Bool = false,
         reducedTransparency: Bool = false
     ) throws -> Pixels {
-        HostedProcess.begin()
         // Set inside the preview frame, which fixes both to off for every other render.
         let framed = GlancePreviewFrame(scheme: scheme, width: GlanceWindow.width) {
             view
                 .environment(\.sightIncreasedContrast, increasedContrast)
                 .environment(\.sightReducedTransparency, reducedTransparency)
         }
-        let renderer = ImageRenderer(content: framed)
+        let renderer = HostedProcess.renderer(of: framed)
         renderer.scale = 2
         let image = try #require(renderer.cgImage)
         return try #require(Pixels(image))
