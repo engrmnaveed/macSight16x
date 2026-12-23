@@ -19,9 +19,17 @@ Run it as Scripts/check does (`python3 -I`) or by its first line. Neither the ho
   4. The runbook in README.md follows the code: its table of scenarios is the lab tool's list, every scenario it runs
      and every button it has clicked exists, every button is spoken of, and every name it quotes stands in the code.
      Its steps keep their form: numbered without a gap, each saying whose it is, and each step of the owner's saying
-     why it is theirs and what waits on it. Each of these is shown to notice an edit that breaks it (RUNBOOK_EDITS).
+     why it is theirs and what waits on it.
+  5. The runbook keeps to who does what, as far as words show it. An agent's part of a step holds no command of the
+     owner's and nothing of Full Disk Access, and reaches System Settings only after a yes; a step that is the agent's
+     alone does not speak to the owner; the owner's own list is whole. Every wait on the client has an end, and the
+     table of what is wrong stops the agent at each of its signs. Sittings 1 and 2 end with the removal and a look
+     after it, sitting 3 with rung 4 and what follows if it fails, and sittings 2 and 3 start with that look.
+     Each test of 4 and 5 is shown to notice edits that break it (RUNBOOK_EDITS).
 
-What this cannot show: that the trees come out as they should (Lab/Children.c is compiled and analyzed, never run), what
+What this cannot show: that a step is right, or safe, or complete, and that a sentence means what its words seem to say.
+That rests on the review, which reads the runbook whole: these tests notice a slip, not a step written wrong with the
+right words. Nor that the trees come out as they should (Lab/Children.c is compiled and analyzed, never run), what
 any prompt does, and what Endpoint Security makes of it. That is first seen on the test Mac.
 
 Exit status: 0 when every test passes, 1 when any fails, 2 for a usage error.
@@ -60,19 +68,89 @@ HOST_HEADING = "## The host app"
 LAB_HEADING = "## The lab tool"
 RUNBOOK_HEADING = "## The three sittings"
 RUNBOOK_END = "## The client"
-SITTINGS = 3
+WHO_HEADING = "### Who does what"
+WRONG_HEADING = "### When something is wrong"
+# The three sittings and the steps before the third, in the order they stand in.
+PLACES = ["1.", "2.", "P", "3."]
 # The names of the runbook tests, for RUNBOOK_EDITS to name.
 TABLE_TEST = "the README's table of scenarios is the lab tool's list"
 RUN_TEST = "the runbook runs every scenario, and no other"
 BUTTON_TEST = "the runbook clicks the host's buttons, and speaks of each"
 NAME_TEST = "the names the README quotes for the host, the lab tool and the runbook stand in the code"
 STEP_TEST = "the runbook's steps are numbered, say whose they are, and give the owner's their reasons"
+HAND_TEST = "no agent's part of a step holds what is the owner's"
+WAIT_TEST = "every wait on the client has an end, and every sign of a faulty client stops the agent"
+REMOVAL_TEST = "each sitting ends with the removal and a look after it, and the next starts with that look"
 # A step's first line: its number, its title, and whose it is.
-STEP = re.compile(r"(?m)^\*\*(\d+)\.(\d+) ([^*]+)\*\* \*([^*]+)\*$")
+STEP = re.compile(r"(?m)^\*\*(\d+\.|P)(\d+) ([^*]+)\*\* \*([^*]+)\*$")
 WHOSE = {"The agent.", "You.", "The agent, then you.", "You, then the agent.", "You, then the agent, then you."}
+# What stays the owner's each time, in the runbook's own words: its list is whole when it has them all.
+OWNERS_LIST = [
+    "every password and Touch ID", "the client's approval in System Settings",
+    "Full Disk Access on or off, for the client, the host or Terminal", "one yes for each place",
+    "which you type yourself", "the restarts, and the login after each", "every rung of the ladder past the first",
+    "the first included, when something is wrong", "anything that is not in this runbook",
+]
+# The bullet of that list that names the commands only the owner types. They are read from there and not written here,
+# where Scripts/check-notify-only refuses a tool's name.
+OWNERS_COMMANDS = re.compile(r"(?m)^- anything with (.*) in it, which you type yourself")
+# The places of System Settings an agent's part may reach only after a yes, or to look and change nothing.
+SETTINGS = re.compile(r"System Settings|Login Items|Files & Folders")
+WAITS_FOR_YES = r"\bwait for the yes\b(?! again)"
+YES = re.compile(WAITS_FOR_YES + r"|\bYou said yes to this change\b")
+# The steps in which the agent changes a permission, and so waits for one.
+YES_STEPS = {"2.4", "2.6", "2.8", "3.4"}
+# The signs of a faulty client in the table of what is wrong, each of which stops the agent.
+STOPS = ["`notNotify`", "`notOnList`", "`activationCompleted` has not shown", "`reportMissing`", "above 150",
+         "`clientStarted` changes", "`deactivationFailed`", "a line for the client in"]
+# What a sitting's last steps hold, in this order, and what the first steps of the next two do. LIST is the system's
+# list of its extensions, by a pattern, for the same reason as above.
+LIST = r"`\w+ctl list`"
+REMOVALS = {
+    "1.16": [r"Click \*\*Deactivate\*\*", LIST + ": no line", "`statusNone`", r"Click \*\*Save report\*\*",
+             "If there was a restart", "there must be no line"],
+    "2.2": ["no client may be loaded", LIST + " has no line", "`statusNone`", "stop"],
+    "2.13": [r"As 1\.16\."],
+    "3.2": [LIST + " has no line", "`statusNone`"],
+    "3.9": ["to the Trash", "Restart"],
+    "3.10": [LIST, "no line", "switch it off in System Settings", r"click \*\*Deactivate\*\*",
+             "looks at the list once more"],
+}
 # Edits of the README that a runbook test must notice: what it is, the text and what takes its place, once, and the
-# test that must find it.
+# test that must find it. COMMAND stands for the first command that is only the owner's.
+COMMAND = "<the owner's command>"
 RUNBOOK_EDITS = [
+    ("a command of the owner's in an agent's step", "Wait two minutes and click **Status**.",
+     "Type `" + COMMAND + "`. Wait two minutes and click **Status**.", HAND_TEST),
+    ("the agent switches Full Disk Access itself", "The agent: write down the time and the number after",
+     "The agent: switch the client's Full Disk Access off. Write down the time and the number after", HAND_TEST),
+    ("the agent goes on to a rung of the owner's", "point 3 once more. Now there must be no line",
+     "point 3 once more. If that fails, switch the client off in System Settings. Now there must be no line",
+     HAND_TEST),
+    ("the agent changes a permission with no yes", "if it is still on\", and wait for the yes.",
+     "if it is still on\".", HAND_TEST),
+    ("the agent undoes another app's permission with no yes", "say the sentence, and wait for the yes.",
+     "say the sentence.", HAND_TEST),
+    ("the owner's list no longer has Full Disk Access",
+     "- Full Disk Access on or off, for the client, the host or Terminal;\n", "", HAND_TEST),
+    ("the owner's list no longer names the commands", "which you type yourself", "typed", HAND_TEST),
+    ("a step that is the agent's alone asks for the owner's password", "the lab tool leaves it there: say so.",
+     "the lab tool leaves it there: remove it with your password.", HAND_TEST),
+    ("a wait has no end", "until `clientReporting` shows. **Five minutes at most.**",
+     "until `clientReporting` shows.", WAIT_TEST),
+    ("a wait of a step has no end", "is above 150, five minutes at most:", "is above 150:", WAIT_TEST),
+    ("the agent goes on with a client that gets what it did not ask for",
+     "| The client is getting events nobody asked for | **Stop** |",
+     "| The client is getting events nobody asked for | Go to the sitting's end |", WAIT_TEST),
+    ("a sitting ends without the removal", "2. Click **Deactivate**, and write down", "2. Write down", REMOVAL_TEST),
+    ("nobody looks whether the client is gone", "`: no line for `com.16xbrains.sight.endpointsecurity`, or, before",
+     "`, or, before", REMOVAL_TEST),
+    ("nobody looks again after the restart", "Now there must be no line, and `statusNone`.", "", REMOVAL_TEST),
+    ("sitting 2 ends without the removal", "As 1.16.\n", "Quit the host.\n", REMOVAL_TEST),
+    ("sitting 2 starts with no look for a client", "First, no client may be loaded:", "First,", REMOVAL_TEST),
+    ("a client that rung 4 left is left there", ", and click **Deactivate** yourself: rung 1.", ".",
+     REMOVAL_TEST),
+    ("a step before sitting 3 is missing", "**P2 The", "The", STEP_TEST),
     ("a scenario taken out of the table", "| `chain` | Forks", "| `chains` | Forks", TABLE_TEST),
     ("a scenario that does not exist is run", '"$LAB" doubleFork', '"$LAB" tripleFork', RUN_TEST),
     ("a scenario is no longer run", '"$LAB_APP" --args removeDocument', '"$LAB_APP"', RUN_TEST),
@@ -270,27 +348,111 @@ def name_problems(text, known):
     return problems if quoted else ["no name is quoted"]
 
 
+class Step:
+    """One step of the runbook: its number, whose it is, and its paragraphs. It ends where the next step or heading
+    starts."""
+
+    def __init__(self, head, text):
+        self.name = head.group(1) + head.group(2)
+        self.place, self.number = head.group(1), int(head.group(2))
+        self.whose = head.group(4)
+        self.text = re.split(r"\n#{2,3} ", text)[0]
+        self.parts = [part for part in self.text.split("\n\n") if part.strip()]
+
+    @staticmethod
+    def is_owners(part):
+        """Whether a paragraph is the owner's: their reasons, or what they do next."""
+        return part.startswith(("**Yours", "Then you"))
+
+
+def steps_of(runbook):
+    heads = list(STEP.finditer(runbook))
+    ends = [head.start() for head in heads[1:]] + [len(runbook)]
+    return [Step(head, runbook[head.end():end]) for head, end in zip(heads, ends)]
+
+
+def hand_problems(runbook):
+    """What an agent's part of a step holds that is the owner's, and what the owner's list lacks."""
+    who = section(runbook, WHO_HEADING, "### ")
+    listed = who[who.find("**Yours each time**"):]
+    problems = ["the owner's list does not have: {}".format(words) for words in OWNERS_LIST if words not in listed]
+    line = OWNERS_COMMANDS.search(listed)
+    commands = re.findall(r"`([^`]+)`", line.group(1)) if line else []
+    if not commands:
+        problems.append("the owner's list names no command that only the owner types")
+    refused = commands + ["Full Disk Access"]
+    for step in steps_of(runbook):
+        alone = step.whose == "The agent."
+        agreed = False
+        for part in step.parts:
+            if step.is_owners(part):
+                continue
+            problems += ["{}: an agent's part names {}".format(step.name, word) for word in refused if word in part]
+            yes, settings = YES.search(part), None if part.startswith("|") else SETTINGS.search(part)
+            before = agreed or (yes and settings and yes.start() < settings.start())
+            if settings and not before and "change nothing" not in part:
+                problems.append("{}: an agent's part reaches {} before a yes".format(step.name, settings.group()))
+            agreed = agreed or bool(yes)
+            if alone and re.search(r"(?i)\b(you|your|yours|yourself|password)\b", part):
+                problems.append("{} is the agent's alone, and speaks to the owner: {}".format(step.name, part[:60]))
+        if step.name in YES_STEPS and not any(re.search(WAITS_FOR_YES, part) for part in step.parts
+                                              if not step.is_owners(part)):
+            problems.append("{}: the agent does not wait for the yes".format(step.name))
+    return problems
+
+
+def wait_problems(readme, runbook):
+    """Which wait on the client has no end, and which sign of a faulty client does not stop the agent."""
+    host = section(readme, HOST_HEADING)
+    problems = ["the wait {!r} is not given five minutes at most".format(name) for name in
+                ("Wait for the next report", "Wait until the client reports")
+                if not re.search(r'(?m)^- \*\*"' + name + r'"\*\*: .*\*\*Five minutes at most\.\*\*$', host)]
+    for step in steps_of(runbook):
+        problems += ["{}: a wait has no end: {}".format(step.name, wait[:70]) for wait in
+                     re.findall(r"click \*\*Status\*\*[^.]*? until [^.]*\.", step.text) if "at most" not in wait]
+    rows = [row for row in section(runbook, WRONG_HEADING, "### ").splitlines() if row.startswith("| ")]
+    for sign in STOPS:
+        signed = [row for row in rows if sign in row.split(" | ")[0]]
+        if not signed or not all("**Stop**" in row.split(" | ")[-1] for row in signed):
+            problems.append("the table does not stop the agent at: {}".format(sign))
+    return problems
+
+
+def removal_problems(runbook):
+    """What a sitting's last steps, or the next one's first, lack of the client's removal, each in its order."""
+    steps = {step.name: step.text for step in steps_of(runbook)}
+    problems = []
+    for name, held in REMOVALS.items():
+        at = 0
+        for pattern in held:
+            match = re.compile(pattern).search(steps.get(name, ""), at)
+            if not match:
+                problems.append("{} does not have, in its place: {}".format(name, pattern))
+                break
+            at = match.end()
+    return problems
+
+
 def step_problems(runbook):
     """What is wrong with the form of the steps. A step of the owner's is never a bare command: it says what it is, why
     it is theirs and what waits on it, in a paragraph that starts with **Yours."""
-    heads = list(STEP.finditer(runbook))
-    if not heads:
+    steps = steps_of(runbook)
+    if not steps:
         return ["no step was found"]
     problems = ["a line starts like a step and is not one: {}".format(line[:60])
-                for line in re.findall(r"(?m)^\*\*\d.*$", runbook) if not STEP.match(line)]
-    numbers = [(int(head.group(1)), int(head.group(2))) for head in heads]
-    counts = [sum(1 for number in numbers if number[0] == sitting) for sitting in range(1, SITTINGS + 1)]
-    expected = [(sitting + 1, step + 1) for sitting, count in enumerate(counts) for step in range(count)]
+                for line in re.findall(r"(?m)^\*\*P?\d.*$", runbook) if not STEP.match(line)]
+    numbers = [(step.place, step.number) for step in steps]
+    counts = [sum(1 for number in numbers if number[0] == place) for place in PLACES]
+    expected = [(place, number + 1) for place, count in zip(PLACES, counts) for number in range(count)]
     if 0 in counts or numbers != expected:
-        problems.append("the steps are not numbered from 1 in each of {} sittings, without a gap".format(SITTINGS))
+        problems.append("the steps are not numbered from 1 in each of {}, without a gap".format(", ".join(PLACES)))
     owners = []
-    for index, head in enumerate(heads):
-        name = "{}.{}".format(head.group(1), head.group(2))
-        stop = heads[index + 1].start() if index + 1 < len(heads) else len(runbook)
-        yours = [part for part in runbook[head.end():stop].split("\n\n") if part.startswith("**Yours")]
-        if head.group(4) not in WHOSE:
+    for step in steps:
+        name = step.name
+        yours = [part for part in step.parts if part.startswith("**Yours")]
+        if step.whose not in WHOSE:
             problems.append("{} does not say whose it is in one of the fixed ways".format(name))
-        if "you" in head.group(4).lower():
+        if "you" in step.whose.lower():
             owners.append(name)
             if not yours:
                 problems.append("{} is partly the owner's, and has no paragraph that starts with **Yours".format(name))
@@ -302,8 +464,8 @@ def step_problems(runbook):
             if not re.search(r"\bwaits? on (it|them)\b", part):
                 problems.append("{} does not say what waits on it".format(name))
     # The owner's list at the head of each sitting: its rows' numbers are the owner's steps, in order.
-    listed = [number for row in re.findall(r"(?m)^\| (\d+\.\d+[^|]*) \|", runbook)
-              for number in re.findall(r"\d+\.\d+", row)]
+    listed = [number for row in re.findall(r"(?m)^\| ((?:\d+\.|P)\d+ [^|]*) \|", runbook)
+              for number in re.findall(r"\b(?:\d+\.|P)\d+\b", row)]
     if listed != owners:
         problems.append("the lists of the owner's steps have {}, and the steps that are the owner's are {}".format(
             ", ".join(listed), ", ".join(owners)))
@@ -319,6 +481,9 @@ def runbook_problems(readme, scenarios, labels, known):
         BUTTON_TEST: button_problems(runbook, labels),
         NAME_TEST: name_problems(section(readme, HOST_HEADING, RUNBOOK_END), known),
         STEP_TEST: step_problems(runbook),
+        HAND_TEST: hand_problems(runbook),
+        WAIT_TEST: wait_problems(readme, runbook),
+        REMOVAL_TEST: removal_problems(runbook),
     }
 
 
@@ -332,7 +497,10 @@ def runbook_tests(tests):
     for name, problems in found.items():
         tests.judge(name, problems)
     unnoticed = []
+    line = OWNERS_COMMANDS.search(readme)
+    command = re.search(r"`([^`]+)`", line.group(1)) if line else None
     for what, old, new, name in RUNBOOK_EDITS:
+        new = new.replace(COMMAND, command.group(1) if command else "")
         if old not in readme:
             unnoticed.append("the README does not hold the text this edit changes: " + what)
         elif not set(runbook_problems(readme.replace(old, new, 1), *held_to)[name]) - set(found[name]):
