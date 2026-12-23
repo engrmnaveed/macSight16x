@@ -34,8 +34,12 @@ struct CoveredTimeReadThroughTests {
     static let days = [
         Case(what: "read up to the moment", read: .known(1000), moment: 1000, isBehind: false),
         Case(what: "read past the moment", read: .known(1100), moment: 1000, isBehind: false),
-        Case(what: "read a minute less far, a tick of the pages", read: .known(940), moment: 1000, isBehind: false),
-        Case(what: "read more than a minute less far", read: .known(939), moment: 1000, isBehind: true),
+        Case(what: "read a tick of the pages less far", read: .known(940), moment: 1000, isBehind: false),
+        Case(what: "read a tick less far, and the tick came late", read: .known(939), moment: 1000, isBehind: false),
+        Case(what: "a quiet store just before it writes again", read: .known(935), moment: 1000, isBehind: false),
+        Case(what: "read a second less than two ticks less far", read: .known(881), moment: 1000, isBehind: false),
+        Case(what: "read two ticks less far", read: .known(880), moment: 1000, isBehind: false),
+        Case(what: "read two ticks and a second less far", read: .known(879), moment: 1000, isBehind: true),
         Case(what: "read through the day's first minute alone", read: .known(60), moment: 36120, isBehind: true),
         Case(what: "never read", read: .unknown(.notReported), moment: 1000, isBehind: true),
         Case(what: "not covered", read: .unknown(.notCovered), moment: 1000, isBehind: true),
@@ -55,12 +59,12 @@ struct CoveredTimeReadThroughTests {
             read: .known(500), moment: 5000, isBehind: false
         ),
         Case(
-            what: "a session found gone, read until a minute before",
-            life: CoveredTimeTests.began(30, foundGone: 500), read: .known(440), moment: 5000, isBehind: false
+            what: "a session found gone, read until two ticks before",
+            life: CoveredTimeTests.began(30, foundGone: 500), read: .known(380), moment: 5000, isBehind: false
         ),
         Case(
             what: "a session found gone, read less far than that",
-            life: CoveredTimeTests.began(30, foundGone: 500), read: .known(439), moment: 5000, isBehind: true
+            life: CoveredTimeTests.began(30, foundGone: 500), read: .known(379), moment: 5000, isBehind: true
         ),
         Case(
             what: "a session found gone after the moment", life: CoveredTimeTests.began(30, foundGone: 5000),
@@ -109,8 +113,8 @@ struct CoveredTimeReadThroughTests {
     @Test func `a source that says nothing more falls behind as the day goes on`() throws {
         var ledger = DestinationLedger(start: Clock.start)
         try ledger.apply([Record(Actors.app("app-a"), Places.service("svc-a")).input, Marks.watermark(100)])
-        #expect([100.0, 160, 161, 7200].map { ledger.day(at: Clock.at($0)).coverage.isBehind }
-            == [false, false, true, true])
+        #expect([100.0, 161, 220, 221, 7200].map { ledger.day(at: Clock.at($0)).coverage.isBehind }
+            == [false, false, false, true, true])
         ledger.apply([Marks.watermark(7200)])
         #expect(!ledger.day(at: Clock.at(7200)).coverage.isBehind)
     }

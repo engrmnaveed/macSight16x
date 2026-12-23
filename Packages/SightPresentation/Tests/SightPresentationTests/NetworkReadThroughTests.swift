@@ -15,11 +15,11 @@ import Testing
 @MainActor
 struct NetworkReadThroughTests {
     static let nothingSeen = "Sight has seen nothing go online today."
-    static let notRead = "Sight hasn't read the latest connections yet, so some may not be counted."
+    static let notRead = "Sight hasn't read the latest connections, so some may not be counted."
 
     /// The line of a day read through a time.
     static func through(_ time: String) -> String {
-        "Sight has read connections only through \(time), so any made since then may not be counted yet."
+        "Sight has read connections only through \(time), so any made since then may not be counted."
     }
 
     /// A source that has read its connections through the same moment whenever it is asked, or has never read any.
@@ -59,8 +59,11 @@ struct NetworkReadThroughTests {
 
     // MARK: A source that stops, and one that catches up
 
-    /// Asked again each minute, a source that has stopped has nothing more to tell. The page tells it by its own clock.
-    @Test func `a source that stopped is behind two minutes later, and whole once it has caught up`() async throws {
+    /// Asked again and again, a source that has stopped has nothing more to tell. The page tells it by its own clock.
+    ///
+    /// The view waits a minute and then asks, so its reads are always a little more than a minute apart, as here. A
+    /// source read through the last of them, with nothing wrong, is whole at the next.
+    @Test func `a source that stopped is behind two reads later, and whole once it has caught up`() async throws {
         let input = try NetworkDay.connection(after: 60)
         let through = Mutex(NetworkDay.now)
         let clock = ActivityFeedTests.Clock(NetworkDay.now)
@@ -72,10 +75,10 @@ struct NetworkReadThroughTests {
         await feed.settle()
         var amounts = try [NetworkDay.amount("GitHub", in: feed.page)]
         var notes = try [NetworkDay.list(feed.page).notes]
-        for minute in 1 ... 3 {
-            let moment = NetworkDay.now.addingTimeInterval(Double(minute) * 60)
+        for read in 1 ... 3 {
+            let moment = NetworkDay.now.addingTimeInterval(Double(read) * 60.5)
             clock.set(moment)
-            if minute == 3 {
+            if read == 3 {
                 through.withLock { $0 = moment }
             }
             feed.refresh()
@@ -83,7 +86,6 @@ struct NetworkReadThroughTests {
             try amounts.append(NetworkDay.amount("GitHub", in: feed.page))
             try notes.append(NetworkDay.list(feed.page).notes)
         }
-        // A minute behind is a tick of the page, and as far as can be asked.
         #expect(amounts == ["1.0 KB", "1.0 KB", "At least 1.0 KB", "1.0 KB"])
         #expect(notes == [[], [], [Self.through("10:02")], []])
     }

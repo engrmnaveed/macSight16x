@@ -24,8 +24,8 @@ import SightCore
 ///   known is such a gap, after an erase too (`ObservationGap.beforeFirstRun`).
 /// - **How far the connections were read**, each time it is asked and with nothing new to tell too: the watermark that
 ///   ends the inputs says so, and never says more than was read. A day read less far than the moment it is asked for,
-///   by more than a minute, is not said as a whole one (`LedgerCoverage.isBehind`), and one that never says how far is
-///   never whole.
+///   by more than two minutes, is not said as a whole one (`LedgerCoverage.isBehind`), and one that never says how far
+///   is never whole.
 /// - **"New" is by the place.** Whether a connection was an actor's first contact is worked out for the place the
 ///   ledger lists (`LedgerPlace`), and not for its address: a service, or a host, that the actor has reached before is
 ///   not new at another of its addresses. The first of an actor's connections to a place is the one that says so, and
