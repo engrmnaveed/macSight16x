@@ -93,7 +93,7 @@ RULE_CASES = [
 ]
 
 # Stand-ins. Each writes down how it was called, from the repository's top, and succeeds.
-RECORD = '#!/bin/bash\necho "{} $*" >>"$STUB_CALLS"\n'
+RECORD = '#!/bin/bash\necho "{0} $*" >>"$STUB_CALLS"\n[ "{0} $*" != "${{STUB_FAILS:-}}" ] || exit 1\n'
 TOOLS = {
     "swift": "",
     "swiftformat": "",
@@ -352,6 +352,14 @@ def changes_by_hand(sandbox):
         os.remove(os.path.join(folder, spike)), sandbox.commit(folder, "a removal"))))
     answer("a spike's file made a program", False, then(package, lambda folder: (
         os.chmod(os.path.join(folder, spike), 0o755), sandbox.commit(folder, "a mode"))))
+    answer("a spike's file made a link", False, then(package, lambda folder: (
+        os.remove(os.path.join(folder, spike)), os.symlink("Other.swift", os.path.join(folder, spike)),
+        sandbox.commit(folder, "a link"))))
+    answer("a submodule in a spike", False, then(package, lambda folder: (
+        sandbox.git(folder, "update-index", "--add", "--cacheinfo", "160000,{},Scripts/spikes/made".format("1" * 40)),
+        sandbox.git(folder, "commit", "--quiet", "--message", "a submodule"),
+        os.mkdir(os.path.join(folder, "Scripts/spikes/made")))))
+    answer("a spike's runbook changed", False, committed(PACKAGE, "Scripts/spikes/s6-es/README.md"))
     answer("a commit that is not there", False, package, commit="no-such-commit")
     answer("no commit", False, package, commit="")
     answer("an option in the place of a commit", False, package, commit="--all")
@@ -421,8 +429,11 @@ def whole_cases(sandbox, step, depth):
         lines = output.splitlines()
         said = [heading for heading, line in zip(lines, lines[1:]) if line == LEFT_OUT]
         due, headings = (everything, []) if wanted == "everything" else (rest, HEADINGS)
-        expect("{}: {} runs".format(name, wanted), status == 0 and calls == due and said == headings,
-               "status {}, differs in {}, said under {}".format(status, sorted(set(calls) ^ set(due)), said))
+        end = "All checks passed." if wanted == "everything" else "All checks passed, the two spike steps not run."
+        expect("{}: {} runs".format(name, wanted),
+               status == 0 and calls == due and said == headings and lines[-1] == end,
+               "status {}, differs in {}, said under {}, ends with {}".format(
+                   status, sorted(set(calls) ^ set(due)), said, lines[-1:]))
 
     def workflow(change, depth=depth, command=ci, **build):
         folder, variables = sandbox.build(depth, change, **build)
@@ -437,6 +448,19 @@ def whole_cases(sandbox, step, depth):
     judge("the workflow, what changed cannot be worked out", "everything", workflow([PACKAGE], depth=1))
     judge("a push to main, asked to leave the steps out", "everything",
           workflow([PACKAGE], event="push", command=asked + ["HEAD^1"]))
+
+    # A step that fails fails the build, whatever the build leaves out.
+    for fails, change, event in [
+        ("swiftformat --lint .", [PACKAGE], "pull_request"),
+        ("Scripts/test-spikes-unchanged ", [PACKAGE], "pull_request"),
+        ("swiftformat --lint .", [PACKAGE], "push"),
+        ("python3 -I Scripts/check-watch-only", [PACKAGE, "New/made"], "pull_request"),
+        ("python3 -I Scripts/check-notify-only", [PACKAGE], "push"),
+    ]:
+        folder, variables = sandbox.build(depth, change, event=event)
+        status, output, _ = sandbox.run(ci, folder, dict(variables, STUB_FAILS=fails))
+        expect("the workflow, a {} in which {} fails: the build fails".format(event, fails.strip()),
+               status != 0 and "\nChecks failed:" in output, "status {}: {}".format(status, output[-200:]))
 
     folder = sandbox.clone()
     write(folder, PACKAGE, "changed\n")
