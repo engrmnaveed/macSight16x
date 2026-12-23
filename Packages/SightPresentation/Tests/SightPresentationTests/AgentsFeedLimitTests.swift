@@ -128,6 +128,26 @@ struct AgentsFeedLimitTests {
         #expect(feed.page != nil)
     }
 
+    /// Only the last read counts: once one has answered, coming back does not start with no page.
+    @Test func `shown again after a later read answered, it keeps that read's page`() async throws {
+        let agents = try AgentsDay.agents()
+        let (source, limit) = (Source(), Gate())
+        let feed = AgentsDay.feed(limit: limit, source.reading(held: [1]) { agents.reading(at: $0) })
+        feed.setShown(true)
+        await source.gate.waitForArrivals(1)
+        await limit.waitForArrivals(1)
+        await limit.letOneThrough()
+        await feed.settleLimit()
+        #expect(feed.page == Self.notRead)
+        feed.refresh()
+        await feed.settle()
+        let page = try #require(feed.page)
+        #expect(try AgentsDay.list(page).agents.count == 3)
+        feed.setShown(false)
+        feed.setShown(true)
+        #expect(feed.page == page)
+    }
+
     /// The minute tick came once while the read was out: hiding tells the one that is out, and not only the last.
     @Test func `every read that is out is told to stop, and none is waited for`() async throws {
         let agents = try AgentsDay.agents()
