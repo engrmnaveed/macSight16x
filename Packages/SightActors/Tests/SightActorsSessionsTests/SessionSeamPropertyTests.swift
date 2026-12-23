@@ -12,10 +12,11 @@ import Testing
 /// seed that makes it; `SIGHT_FUZZ_SEED` and `SIGHT_FUZZ_COUNT` choose the streams, as for the engine's tests.
 @Suite("Session seam on random streams")
 struct SessionSeamPropertyTests {
-    @Test func `every reader's stream keeps the contract and agrees with the engine`() {
+    @Test func `every reader's stream keeps the contract and agrees with the engine`() async {
         var problems: [String] = []
         var reached: [String: Int] = [:]
         for history in SessionEnginePropertyTests.histories {
+            await Task.yield()
             for (name, events, steps) in [
                 ("given", history.events, true),
                 ("without falling behind", history.world.events, false),
