@@ -15,7 +15,7 @@ import Testing
 struct NetworkDayPageTests {
     static let nothingYet = "Nothing yet."
 
-    /// The page of a source that gives these inputs once.
+    /// The page of a source that gives these inputs once, read up to the moment they are asked for.
     static func page(
         _ inputs: [BurstGrouper.Input],
         in book: LedgerBook = NetworkDay.book(),
@@ -24,7 +24,7 @@ struct NetworkDayPageTests {
         isOffline: Bool = false
     ) async throws -> NetworkPage {
         let given = LedgerInputs(book: book, mark: 1, inputs: inputs, coverage: coverage)
-        let keeper = NetworkDay.keeper { _, _ in given }
+        let keeper = NetworkDay.keeper { given.read(through: $1) }
         return try #require(await keeper.read(at: NetworkDay.now, isOpen: isOpen, isOffline: isOffline)).page
     }
 

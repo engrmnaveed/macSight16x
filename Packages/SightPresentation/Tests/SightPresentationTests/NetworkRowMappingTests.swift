@@ -17,7 +17,7 @@ struct NetworkRowMappingTests {
         let scenario = ActivityDemoTests.scenario
         var ledger = DestinationLedger(start: scenario.dayStart)
         try ledger.apply(ActivityDemoTests.activity().inputs(through: scenario.now))
-        return ledger.day
+        return ledger.day(at: scenario.now)
     }
 
     static func rows() throws -> [(words: DestinationRow, row: NetworkRow)] {

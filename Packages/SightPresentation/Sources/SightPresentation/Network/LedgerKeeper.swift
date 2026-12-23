@@ -14,6 +14,9 @@ import SightUI
 /// dropped, or passed by another while it waited, leaves nothing half done: whatever it applied before it was dropped
 /// stays, and the next read goes on from there.
 ///
+/// **Each day is read at the moment it was asked for** (`DestinationLedger.day(at:)`), so that a source that is behind,
+/// or has nothing more to say, never leaves a day that reads as a whole one.
+///
 /// **Words, once per place.** Only the rows that show are worded (`LedgerFold`). A row is worded again only when its
 /// place's facts change, or what its words hang on besides them (`ActivityWording.GapWords`): the day, and the Mac's
 /// time zone, calendar, locale and clock.
@@ -35,6 +38,8 @@ actor LedgerKeeper {
     private struct Held {
         let ledger: DestinationLedger
         let position: LedgerPosition
+        /// The moment of the read that told it last: a page made again later still speaks of that moment.
+        let moment: Date
         let coverage: Coverage?
         /// Whether the source had told all it had, or has more of the day to give.
         let isWhole: Bool
@@ -94,7 +99,7 @@ actor LedgerKeeper {
                 held = nil
                 continue
             }
-            let now = apply(given)
+            let now = apply(given, at: moment)
             guard given.hasMore else { return now }
             // A part with more after it that moves nothing on would be asked for for ever.
             guard given.position != asked else { return nil }
@@ -102,15 +107,16 @@ actor LedgerKeeper {
         return nil
     }
 
-    /// Applies what the source gave to the ledger held, or to a new one where it begins a book.
-    private func apply(_ given: LedgerInputs) -> Held {
+    /// Applies what the source gave at a moment to the ledger held, or to a new one where it begins a book.
+    private func apply(_ given: LedgerInputs, at moment: Date) -> Held {
         var ledger = (given.follows == nil ? nil : held?.ledger)
             ?? DestinationLedger(start: given.position.book.start)
         // Let go of the one held first, so that the ledger is changed in place and not copied.
         held = nil
         ledger.apply(given.inputs)
         let now = Held(
-            ledger: ledger, position: given.position, coverage: given.coverage, isWhole: !given.hasMore
+            ledger: ledger, position: given.position, moment: moment, coverage: given.coverage,
+            isWhole: !given.hasMore
         )
         held = now
         return now
@@ -119,7 +125,7 @@ actor LedgerKeeper {
     // MARK: - The page
 
     private func read(of held: Held, isOpen: Bool) -> Read {
-        let day = held.ledger.day
+        let day = held.ledger.day(at: held.moment)
         let fold = LedgerFold(day, isOpen: isOpen, context: context)
         let made = rows(fold.shown, of: day)
         pages += 1

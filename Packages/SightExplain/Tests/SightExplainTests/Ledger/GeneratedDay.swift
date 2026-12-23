@@ -29,7 +29,12 @@ struct GeneratedDay {
         maker.seesAll = seed.isMultiple(of: 3)
         maker.isOneSessions = seed.isMultiple(of: 4)
         let moments = Int.random(in: 10 ... 45, using: &maker.random)
-        calls = try maker.calls(moments: moments)
+        var given = try maker.calls(moments: moments)
+        // Four days in five end as a source ends what it tells: with how far it was read, which is up to then.
+        if seed % 5 != 1, !given.isEmpty {
+            given[given.count - 1].append(maker.readUpToNow())
+        }
+        calls = given
         // Half the days begin with the first record, and the rest at some call's moment or between two.
         let moment = calls.randomElement(using: &maker.random)?.compactMap(\.moment).first ?? Clock.start
         let inside = moment.timeIntervalSince(Clock.start) + (Bool.random(using: &maker.random) ? 0 : 0.1)
@@ -168,6 +173,12 @@ extension GeneratedDay {
                 ? .unknown(chance(50) ? .notCovered : .notReported)
                 : .known(Clock.at(time - Double(Int.random(in: 0 ... 10, using: &random))))
             return .watermark(Watermark(connections: read, processes: read, now: Clock.at(time)))
+        }
+
+        /// The watermark of streams read up to the latest moment reached. It draws nothing.
+        func readUpToNow() -> BurstGrouper.Input {
+            let now = Clock.at(max(time, latest))
+            return .watermark(Watermark(connections: .known(now), processes: .known(now), now: now))
         }
 
         mutating func newConnection() throws -> Record {

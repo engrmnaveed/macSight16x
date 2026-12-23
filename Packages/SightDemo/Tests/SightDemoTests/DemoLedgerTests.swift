@@ -24,7 +24,7 @@ struct DemoLedgerTests {
     static func day(of inputs: [BurstGrouper.Input], scope: LedgerScope = .wholeDay) -> LedgerDay {
         var ledger = DestinationLedger(start: Day.scenario.dayStart, scope: scope)
         ledger.apply(inputs)
-        return ledger.day
+        return ledger.day(at: Day.now)
     }
 
     /// The place of an entry as these tests name it: a service by its key, a host as it is.
@@ -204,7 +204,7 @@ struct DemoLedgerTests {
         #expect(day.coverage.hasSightings)
         #expect(day.coverage.existence == [.exact, .sampled])
         #expect(!day.coverage.countsEveryConnection)
-        #expect(day.coverage.readThrough == .known(Day.now))
+        #expect(day.coverage.readThrough == .known(Day.now) && !day.coverage.isBehind)
         #expect(day.coverage.notFollowed == 0)
     }
 
@@ -213,7 +213,7 @@ struct DemoLedgerTests {
         for input in inputs {
             ledger.apply([input])
         }
-        #expect(ledger.day == day)
+        #expect(ledger.day(at: Day.now) == day)
         #expect(Self.day(of: inputs.reversed()) == day)
     }
 

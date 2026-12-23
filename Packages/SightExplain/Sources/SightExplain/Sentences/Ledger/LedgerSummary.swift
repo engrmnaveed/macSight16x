@@ -8,9 +8,10 @@ import SightCore
 ///
 /// **It never says more than was seen** (hard rule 12; the lead's ruling Q7 on M2-13):
 ///
-/// - "Today this Mac talked to 26 services." and "Nothing yet." are said only when the system told of every connection
-///   and no time of the day was missed (`LedgerCoverage.countsEveryConnection`). Otherwise it says what Sight saw:
-///   "Sight saw this Mac talk to 26 services today.", with a line for each thing that may have been missed.
+/// - "Today this Mac talked to 26 services." and "Nothing yet." are said only when the system told of every connection,
+///   no time of the day was missed, and the connections were read up to now (`LedgerCoverage.countsEveryConnection`).
+///   Otherwise it says what Sight saw: "Sight saw this Mac talk to 26 services today.", with a line for each thing that
+///   may have been missed or is not read yet.
 /// - A browser's places are not kept and so are not counted (`../decisions.md` #98), nor are those of a program that
 ///   could not be told from one in time; and another account's never are, as reached or as stopped (`../decisions.md`
 ///   #62 a). This Mac talked to those too, so on a day with any the sentence says what Sight saw, and a line says that

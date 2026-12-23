@@ -15,8 +15,9 @@ import SightNet
 /// taken back, as when the list of browsers changes, since nothing is ever taken out of a ledger.
 ///
 /// **What its totals claim.** They are of the time the ledger covers: the day from `start` on, or for a session the
-/// part of it the session ran for (`LedgerScope`). Where something may have been missed in that time, by the rule the
-/// Agents list has too (`CoveredTime`), every total is the least there may have been (`LedgerEntry`).
+/// part of it the session ran for (`LedgerScope`), until the moment the day is asked for. Where something may have been
+/// missed in that time, by the rule the Agents list has too (`CoveredTime`), or was not read yet, every total is the
+/// least there may have been (`LedgerEntry`).
 ///
 /// **The order inputs come in** changes nothing, inside one call or across calls, as long as a connection's records
 /// come in the order of their moments, and none after the one that ends it. Inside one call any order will do.
@@ -96,15 +97,16 @@ public struct DestinationLedger: Sendable {
         }
     }
 
-    /// The day as the inputs so far give it.
-    public var day: LedgerDay {
+    /// The day at a moment, as the inputs so far give it. The moment is the one the reader asks of, by its own clock:
+    /// where the inputs say that the connections were read less far, the day is not whole (`LedgerCoverage.isBehind`).
+    public func day(at moment: Date) -> LedgerDay {
         var places = ended
         var tally = coverage
         for connection in followed.values where scope.holds(connection.user) {
             places.count(connection, carried: connection.carried.bytes, start: start)
             tally.count(connection)
         }
-        let coverage = coverage(tally)
+        let coverage = coverage(tally, at: moment)
         // One rule for every total of the ledger: what may have been missed may have gone to any place.
         let allLeast = coverage.mayHaveMissed
         let entries = places.listed.compactMap { place, tally in
@@ -121,7 +123,7 @@ public struct DestinationLedger: Sendable {
         )
     }
 
-    private func coverage(_ tally: LedgerCoverageTally) -> LedgerCoverage {
+    private func coverage(_ tally: LedgerCoverageTally, at moment: Date) -> LedgerCoverage {
         LedgerCoverage(
             time: time,
             existence: tally.existence,
@@ -135,6 +137,7 @@ public struct DestinationLedger: Sendable {
             looksLeftOut: looks.leftOut,
             hasSightings: hasSightings,
             readThrough: reading.value,
+            moment: moment,
             notFollowed: notFollowed
         )
     }

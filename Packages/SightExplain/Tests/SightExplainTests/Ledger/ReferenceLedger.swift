@@ -22,6 +22,8 @@ struct ReferenceLedger {
     let scope: LedgerScope
     let limits: DestinationLedger.Limits
     var inputs: [BurstGrouper.Input] = []
+    /// When the day is read.
+    var moment: Date
 
     var day: LedgerDay {
         get throws {

@@ -9,10 +9,10 @@ import SightNet
 /// stated again, with nothing of its own.
 extension ReferenceLedger {
     /// Whether some connections are all there were, in the product's one rule for a total: nothing in the time it
-    /// speaks of went unseen or was seen only at looks, and the system told of each of them and of whose it was. Every
-    /// gap counts, as every reason for one may have hidden something.
+    /// speaks of went unseen or was seen only at looks, all of it was read, and the system told of each of them and of
+    /// whose it was. Every gap counts, as every reason for one may have hidden something.
     func areAll(_ members: [History]) -> Bool {
-        gapsOfTheDay.isEmpty && !beganUnseen && looksOfTheDay.isEmpty && looksLeftOut == 0 && !hasSightings
+        gapsOfTheDay.isEmpty && !beganUnseen && looksOfTheDay.isEmpty && looksLeftOut == 0 && !hasSightings && !isBehind
             && members.allSatisfy { history in
                 history.last.coverage.existence == .exact && history.last.coverage.process == .exact
             }
@@ -38,8 +38,17 @@ extension ReferenceLedger {
             looksLeftOut: looksLeftOut,
             hasSightings: hasSightings,
             readThrough: readThrough,
+            moment: moment,
             notFollowed: 0
         )
+    }
+
+    /// Whether more than a minute of that time had passed that was not read.
+    private var isBehind: Bool {
+        let end = span.to < moment ? span.to : moment
+        guard end > span.from else { return false }
+        guard case let .known(through) = readThrough else { return true }
+        return through.addingTimeInterval(60) < end
     }
 
     private var readThrough: Observed<Date> {

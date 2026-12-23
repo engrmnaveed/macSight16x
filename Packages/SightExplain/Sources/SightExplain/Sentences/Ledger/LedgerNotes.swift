@@ -5,8 +5,8 @@ import SightCore
 
 /// The lines under the day's first sentence that say what it leaves out and what Sight may have missed, so that
 /// "nothing listed" never reads as "nothing happened": first that the person erased what was before, then a line for
-/// each time of the day in which something may have been missed, then for what the sources cannot see, then for the
-/// places that are not kept and for another account.
+/// each time of the day in which something may have been missed, then through when the connections were read if that is
+/// not up to now, then for what the sources cannot see, then for the places that are not kept and for another account.
 ///
 /// Two things have no line: that whose a connection was had to be worked out, and that names were missing in a part of
 /// the day alone, where "Names are not available" would not be true of the rest.
@@ -25,6 +25,9 @@ enum LedgerNotes {
         let coverage = day.coverage
         var lines = erased.map { [LedgerSummaryKey.erased.text($0)] } ?? []
         lines += times(day, context.formatter)
+        if let behind = behind(day, context.formatter) {
+            lines.append(behind)
+        }
         if let looking = looking(coverage, isSampled: isSampled, context.formatter) {
             lines.append(looking)
         }
@@ -68,6 +71,17 @@ enum LedgerNotes {
                 .map { $0.line(since: day.start, formatter) }
         }
         return [LedgerSummaryKey.manyGaps.text(formatter.count(count))]
+    }
+
+    /// The line that the connections were read less far than now (`LedgerCoverage.isBehind`), or `nil` when they were
+    /// read up to it. It says through when only for a time of this day: of one before it the page says nothing. A
+    /// connection made since may have come all the same, so it says no more than that some may not be counted.
+    private static func behind(_ day: LedgerDay, _ formatter: SightFormatter) -> String? {
+        guard day.coverage.isBehind else { return nil }
+        guard case let .known(through) = day.coverage.readThrough, through > day.start else {
+            return LedgerSummaryKey.latestNotRead.text()
+        }
+        return LedgerSummaryKey.readOnlyThrough.text(formatter.clockTime(through))
     }
 
     /// The line that Sight looks at intervals, or `nil` when nothing says that it does now: a stretch of looks that
