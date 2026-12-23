@@ -184,6 +184,15 @@ struct SessionSpokenTests {
             == "Unrecognized, files.drop.example, Stopped by you, nothing was sent")
     }
 
+    /// The category and the second line are the destinations card's own words (`NetworkSamples`).
+    @Test func `what stays on this Mac reads as on the destinations card`() throws {
+        let row = try #require(Samples.rows.first { $0.group.kind == .thisMac })
+        #expect(SessionSpoken.row(row).label
+            == "This Mac, Postgres on this Mac, this Mac only, In scope, received 96 KB")
+        let card = try #require(NetworkSamples.rows.first { $0.group.kind == .thisMac })
+        #expect(row.group == card.group && row.detail == card.detail)
+    }
+
     @Test func `a browser's row reads not kept, and names no destination`() throws {
         let row = try #require(Samples.bot.ledger?.rows.first { $0.group.kind == .browsers })
         #expect(SessionSpoken.row(row).label == "Browsers, Not kept, Seen only, not known")

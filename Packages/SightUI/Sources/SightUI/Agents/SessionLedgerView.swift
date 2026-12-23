@@ -60,7 +60,8 @@ struct SessionLedgerView: View {
 
 /// A row of the ledger (B7: `124px minmax(0, 1fr) 84px 112px`, 12 apart): the category on its group's first row in
 /// `caption` and `ink-3`; the status's glyph and the destination, a name in `body` or a host or an address in
-/// `data-small`; the status's word in `caption`; and how much moved in `caption` and `ink-2` at the trailing edge.
+/// `data-small`, with its second line in `caption` and `ink-3` under it where it has one; the status's word in
+/// `caption`; and how much moved in `caption` and `ink-2` at the trailing edge.
 ///
 /// Nothing in a row is cut: what does not fit wraps, and the row grows. New, Held and Stopped are in their color at
 /// weight 600 with a glyph and a word; every other status is neutral. One element for VoiceOver.
@@ -115,12 +116,21 @@ struct SessionRowView: View {
                 }
             }
             .frame(width: SessionLayout.statusGlyph, height: SessionLayout.statusGlyph)
-            Text(row.name.text)
-                .sightType(row.content == .words ? .body : .dataSmall)
-                .foregroundStyle(SightColor.ink)
-                .agentsWrapped()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frameProbe("row.\(place).name")
+            VStack(alignment: .leading, spacing: 0) {
+                Text(row.name.text)
+                    .sightType(row.content == .words ? .body : .dataSmall)
+                    .foregroundStyle(SightColor.ink)
+                    .agentsWrapped()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frameProbe("row.\(place).name")
+                if let detail = row.detail {
+                    Text(detail.text)
+                        .sightType(.caption)
+                        .foregroundStyle(SightColor.ink3)
+                        .agentsWrapped()
+                        .frameProbe("row.\(place).detail")
+                }
+            }
         }
     }
 }

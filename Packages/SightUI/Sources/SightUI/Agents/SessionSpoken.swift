@@ -133,8 +133,9 @@ enum SessionSpoken {
     // MARK: The ledger
 
     /// A row, as one element: its category on every row, whether or not it is drawn there, since a row read alone has
-    /// no group above it; then its name, its status and its amount, in the order drawn.
+    /// no group above it; then its name with its second line, its status and its amount, in the order drawn.
     static func row(_ row: AgentSessionRow) -> SpokenElement {
-        SpokenElement(label: VitalsText.listing([row.group.title, row.name.spoken, row.statusText, row.amount]))
+        let destination = [row.group.title, row.name.spoken] + (row.detail.map { [$0.spoken] } ?? [])
+        return SpokenElement(label: VitalsText.listing(destination + [row.statusText, row.amount]))
     }
 }

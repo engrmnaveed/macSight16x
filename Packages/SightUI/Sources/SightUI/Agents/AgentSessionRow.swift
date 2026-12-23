@@ -20,6 +20,10 @@ public struct AgentSessionRow: Sendable, Hashable, Identifiable {
     /// Whether the name is words, a host or an address, which picks its type.
     public let content: NetworkRow.Content
 
+    /// Words under the name, or `nil` where the name says it all: "this Mac only" for what stays on this Mac, as on
+    /// the destinations card.
+    public let detail: ActivityCellText?
+
     /// What the policy did, which picks the glyph and the color.
     public let status: NetworkStatus
 
@@ -36,6 +40,7 @@ public struct AgentSessionRow: Sendable, Hashable, Identifiable {
         group: NetworkGroup,
         name: ActivityCellText,
         content: NetworkRow.Content = .words,
+        detail: ActivityCellText? = nil,
         status: NetworkStatus,
         statusText: String,
         amount: String
@@ -44,6 +49,7 @@ public struct AgentSessionRow: Sendable, Hashable, Identifiable {
         self.group = group
         self.name = name
         self.content = content
+        self.detail = detail
         self.status = status
         self.statusText = statusText
         self.amount = amount

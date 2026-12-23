@@ -140,6 +140,34 @@ struct SessionFillTests {
 
     // MARK: The ledger
 
+    /// The room beside the ledger waits for the scope's, the reach's and the resources' cards: it is bare.
+    @Test(arguments: schemes)
+    func `nothing is drawn beside the ledger`(scheme: ColorScheme) throws {
+        let drawn = try draw(scheme: scheme)
+        let ledger = try drawn.part("ledger")
+        let content = try drawn.part("content")
+        let bare = rgba(.surface0, scheme)
+        #expect(abs(content.maxX - ledger.maxX - 364) <= 0.5, "316, 24 before it and the inset of 24 after it")
+        for row in Int(ledger.minY * 2) ..< Int(ledger.maxY * 2) {
+            for column in Int(ledger.maxX * 2) + 1 ..< Int(content.maxX * 2) {
+                let start = (row * drawn.pixels.width + column) * 4
+                let isBare = (0 ..< 3).allSatisfy { abs(Int(drawn.pixels.bytes[start + $0]) - bare[$0]) <= 2 }
+                guard isBare else {
+                    Issue.record("something is drawn at \(column / 2), \(row / 2)")
+                    return
+                }
+            }
+        }
+    }
+
+    @Test(arguments: schemes)
+    func `a row's second line is in ink-3, under a name in ink`(scheme: ColorScheme) throws {
+        let drawn = try draw(scheme: scheme)
+        #expect(try drawn.count("row.6.detail", of: rgba(.ink3, scheme)) > 0)
+        #expect(try drawn.count("row.6.detail", of: rgba(.ink, scheme)) == 0)
+        #expect(try drawn.count("row.6.name", of: rgba(.ink, scheme)) > 0)
+    }
+
     /// Only what is new, held or stopped takes a color: a row in scope has none, nor does the page around it.
     @Test(arguments: schemes)
     func `only a notable row takes a status color, and never the accent`(scheme: ColorScheme) throws {

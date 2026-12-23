@@ -7,8 +7,8 @@ import SwiftUI
 ///
 /// It takes a page made elsewhere and words nothing about the session. Everything on it is to read: the one control is
 /// "Show all" under the ledger. Pause, the scope, the reach and the resources that B7 draws are later tickets', and
-/// nothing stands in their place. "Now" is never read here, nothing animates, and nothing wires the page into the
-/// window yet.
+/// nothing stands in their place: the room beside the ledger is left empty for them. "Now" is never read here, nothing
+/// animates, and nothing wires the page into the window yet.
 public struct AgentSessionView: View {
     private let page: AgentSessionPage
     /// Whether the ledger starts with every row, for a preview or a test.
@@ -58,6 +58,7 @@ public struct AgentSessionView: View {
             if let ledger = page.ledger {
                 SessionLedgerView(ledger: ledger, showsAll: showsAll)
                     .id(page.id)
+                    .frame(width: SessionLayout.ledgerWidth(content: width))
             }
         }
         .padding(WindowLayout.contentInsets)
