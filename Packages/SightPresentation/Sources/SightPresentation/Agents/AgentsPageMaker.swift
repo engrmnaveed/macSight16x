@@ -37,6 +37,8 @@ struct AgentsPageMaker {
     let recognizesBots: Bool
     /// How many sessions were left out because their parts cannot be right. With any, no words claim a whole list.
     let leftOut: Int
+    /// The moment every length of time ends at: how far the source's streams were read, which may be behind the clock
+    /// (`Watermark.readThrough`).
     let now: Date
     let isOffline: Bool
     let context: SentenceContext
@@ -199,6 +201,11 @@ private extension AgentsPageMaker.Row {
 }
 
 extension AgentsUnavailable {
+    /// What the page says when a read of its source did not answer in time (`AgentsFeed.readLimit`).
+    static var notRead: AgentsUnavailable {
+        AgentsUnavailable(title: Sentence.agentsNotRead.text, detail: Sentence.agentsReadAgain.text)
+    }
+
     /// A notice that stands in place of the whole page.
     init(_ notice: AgentsNotice) {
         self.init(title: notice.heading.text, detail: notice.detail?.text, note: notice.caption?.text)

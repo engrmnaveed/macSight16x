@@ -11,8 +11,9 @@ import Synchronization
 import Testing
 
 /// When the Agents feed reads and what it publishes (views.md §14.5): only while Agents can be seen, off the main
-/// actor, one read at a time, and never a read that something later made stale. A test waits for things to happen,
-/// never for time to pass, and has a limit, so that one waiting for what never comes fails.
+/// actor, and never a read that something later made stale. `AgentsFeedLimitTests` holds what a source that is slow, or
+/// never answers, cannot do. A test waits for things to happen, never for time to pass, and has a limit, so that one
+/// waiting for what never comes fails.
 @Suite(.timeLimit(.minutes(3)))
 @MainActor
 struct AgentsFeedTests {
@@ -84,6 +85,27 @@ struct AgentsFeedTests {
         #expect(try AgentsDay.list(feed.page).agents.map { AgentsDay.drawn($0.name) } == ["Codex"])
     }
 
+    /// The clock an hour past what the streams were read through: nothing of that hour was seen, so no length of time
+    /// counts it (the lead's ruling on the feed's review). The page reads as it did at 10:02.
+    @Test func `no length of time is counted past what the streams were read through`() async throws {
+        let reading = try AgentsDay.agents().reading(at: AgentsDay.now)
+        let clock = Clock(AgentsDay.now.addingTimeInterval(3600))
+        let read = Watermark(connections: .known(AgentsDay.now), processes: .known(AgentsDay.now), now: clock.now)
+        let feed = AgentsDay.feed(clock: clock) { _ in
+            AgentsReading(
+                inputs: reading.inputs + [.watermark(read)], connectionsCountedSince: reading.connectionsCountedSince,
+                sessions: reading.sessions, possibleAgents: reading.possibleAgents,
+                recognizesBots: reading.recognizesBots
+            )
+        }
+        feed.setShown(true)
+        await feed.settle()
+        #expect(try Self.states(feed) == [
+            "Working for 50 min", "Working for 1 h 15 min", "Idle 22 min · active 1 h 35 min today",
+        ])
+        #expect(try AgentsDay.list(feed.page).bots.map { AgentsDay.drawn($0.state) } == ["Always on · 19 days"])
+    }
+
     @Test func `the source is never read on the main thread`() async throws {
         let agents = try AgentsDay.agents()
         let onMain = Mutex<[Bool]>([])
@@ -124,11 +146,9 @@ struct AgentsFeedTests {
 
     // MARK: - Stale, hidden and closed reads
 
-    /// Three reads asked for while the first is still out: the first publishes nothing, the second is never started,
-    /// and the page is the third's.
-    @Test func `a read made stale by a later one publishes nothing, and one still waiting is never started`()
-        async throws
-    {
+    /// Three reads asked for while the first is still out: the second is dropped before it begins and never asks the
+    /// source, the third waits for neither, and the page is the third's, whatever the first gives back.
+    @Test func `a read made stale by a later one publishes nothing, and one not yet begun never begins`() async throws {
         let agents = try AgentsDay.agents()
         let gate = Gate()
         let moments = Mutex<[Date]>([])
@@ -144,8 +164,9 @@ struct AgentsFeedTests {
         feed.refresh()
         clock.set(AgentsDay.now)
         feed.refresh()
-        await gate.letOneThrough()
         await gate.waitForArrivals(2)
+        await gate.letOneThrough()
+        await AgentsDay.waits { feed.finished == 1 }
         #expect(feed.page == nil && feed.finished == 1)
         await gate.letOneThrough()
         await feed.settle()

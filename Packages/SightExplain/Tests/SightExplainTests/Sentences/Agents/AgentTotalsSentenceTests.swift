@@ -93,6 +93,58 @@ struct AgentTotalsSentenceTests {
         #expect(try Self.totals(none, new: none, sent: Self.bytes(0)) == "0 services · sent 0 bytes")
     }
 
+    // MARK: Addresses and connections
+
+    /// The lead's ruling on the feed's review: addresses with no name are said beside the services, and never as some.
+    @Test func `addresses with no name are said after the services, and alone where there is none`() throws {
+        func words(_ services: Figure<Int>, new: Figure<Int>, addresses: Figure<Int>) throws -> String? {
+            let totals = try ServiceTotals(
+                services: services, newServices: new, addresses: addresses, sent: Self.bytes(Self.size)
+            )
+            return Sentence.serviceTotals(totals, context: AgentsWords.context)?.text
+        }
+        let none = try Self.count(0)
+        #expect(try words(Self.count(3), new: none, addresses: Self.count(2))
+            == "3 services and 2 addresses · sent 3.4 MB")
+        #expect(try words(Self.count(14), new: Self.count(2), addresses: Self.count(1))
+            == "14 services, 2 new, and 1 address · sent 3.4 MB")
+        #expect(try words(Self.count(1), new: none, addresses: Self.count(1))
+            == "1 service and 1 address · sent 3.4 MB")
+        #expect(try words(none, new: none, addresses: Self.count(1450)) == "1,450 addresses · sent 3.4 MB")
+        #expect(try words(Self.count(3), new: none, addresses: none) == "3 services · sent 3.4 MB")
+        #expect(try words(Agents.atLeast(9), new: Agents.atLeast(2), addresses: Agents.atLeast(2))
+            == "At least 9 services, at least 2 new, and at least 2 addresses · sent 3.4 MB")
+        #expect(try words(Agents.atLeast(0), new: none, addresses: Agents.atLeast(1))
+            == "At least 1 address · sent 3.4 MB")
+        #expect(try words(Agents.atLeast(3), new: none, addresses: Agents.atLeast(0))
+            == "At least 3 services · sent 3.4 MB")
+        #expect(try words(Agents.notKnown(Int.self), new: none, addresses: Agents.notKnown(Int.self)) == "Sent 3.4 MB")
+        let zero = try words(none, new: none, addresses: none)
+        #expect(zero == "0 services · sent 3.4 MB")
+    }
+
+    /// Decision 98: with a place not kept, connections and no count of places.
+    @Test func `with connections given, they are said in place of the services`() throws {
+        func words(_ connections: Figure<Int>) throws -> [String?] {
+            let unknown = try Agents.notKnown(Int.self)
+            let totals = try ServiceTotals(
+                services: unknown, newServices: unknown, addresses: unknown, connections: connections,
+                sent: Self.bytes(400)
+            )
+            return [
+                Sentence.serviceTotals(totals, context: AgentsWords.context)?.text,
+                Sentence.macOSTotals(totals, context: AgentsWords.context)?.text,
+            ]
+        }
+        for (count, expected) in try [
+            (Self.count(4), "4 connections · sent 400 bytes"), (Self.count(1), "1 connection · sent 400 bytes"),
+            (Agents.atLeast(4), "At least 4 connections · sent 400 bytes"),
+            (Agents.notKnown(Int.self), "Sent 400 bytes"),
+        ] {
+            #expect(try words(count) == [expected, expected])
+        }
+    }
+
     // MARK: Apps and macOS
 
     static func apps(

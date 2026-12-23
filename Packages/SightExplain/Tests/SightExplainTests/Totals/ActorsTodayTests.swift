@@ -43,7 +43,8 @@ struct ActorsTodayTests {
         #expect(actor.keepsDestinations)
     }
 
-    /// A service is one however many hosts and addresses it was reached by, as the timeline has it.
+    /// A service is one however many hosts and addresses it was reached by, as the timeline has it. An address with no
+    /// name is no service (`Destination.Naming.counted`).
     @Test func `places are told apart as the timeline tells them`() throws {
         let app = try Subjects.observed("app-a")
         let actor = try Self.only([
@@ -54,7 +55,7 @@ struct ActorsTodayTests {
             Flow.ended(app, Places.thisMac(5432), from: 8, to: 9),
         ])
         #expect(actor.connections.exact == 5)
-        #expect(actor.totals.services.exact == 4)
+        #expect(actor.totals.services.exact == 3 && actor.totals.addresses.exact == 1)
     }
 
     @Test func `a new place is counted once, by the record that first named it`() throws {
@@ -243,7 +244,7 @@ extension ActorsTodayTests {
         #expect(today.apps.map(\.subject.id) == [app, program].map(\.id))
         #expect(today.appsSummary?.apps.exact == 2)
         #expect(today.appsSummary?.onlineNow.exact == 0)
-        #expect(today.appsSummary?.totals.services.exact == 1, "one place two apps reached is one service")
+        #expect(today.appsSummary?.totals.addresses.exact == 1, "one place two apps reached is one")
         #expect(today.appsSummary?.totals.sent.exact == 200)
         #expect(today.macOS?.sent.exact == 100)
         #expect(today.otherAccounts.map(\.subject) == [others[4]])

@@ -8,8 +8,8 @@ import SightCore
 /// working, which waits on the session's connections.
 ///
 /// The session engine is not told of connections, so a reader adds each session's latest one to its activity before it
-/// asks whether the session is idle (the lead's rulings on M2-07; Q23 on M2-12). `run(today:at:)` is that step, the
-/// same for every source. A source gives only sessions going on: an ended one has no row (ruling Q17), and
+/// asks whether the session is idle (the lead's rulings on M2-07; Q23 on M2-12). `run(today:at:countedSince:)` is that
+/// step, the same for every source. A source gives only sessions going on: an ended one has no row (ruling Q17), and
 /// while observing has stopped none is known to be going on (`SessionSnapshot.notObservedSince`).
 ///
 /// Its times are on the stream's clock, the one `IdleRule` reads. It is not `Codable`: it is made again from the
@@ -69,29 +69,39 @@ public struct OngoingSession: Sendable, Equatable {
     /// The run, once the latest moment one of its connections opened, closed or carried more is counted as activity
     /// (`ActorToday.latestActivity`), or a refusal of parts that cannot be right (`AgentRun`).
     ///
-    /// Connections count as evidence only when their stream has been read. The quiet is measured to the moment the
-    /// streams have been read through, never past it, and never from before a gap in either: what was not seen is not
+    /// Whether it is idle is asked only when Sight would know that something moved (the lead's ruling on the feed's
+    /// review): the connection stream has been read, its source counts what every connection carries, and none of the
+    /// session's connections is still going with no count (`ActorToday.movesUncounted`). Otherwise its idleness is not
+    /// covered, and the row says how long it has run and nothing about working or idle.
+    ///
+    /// The quiet is measured to the moment the streams have been read through (`Watermark.readThrough`), never past
+    /// it, and never from before a gap in either or from before the connections were counted: what was not seen is not
     /// known to be quiet. A moment ahead of that is read as at it (`IdleRule`), which can only keep the session from
     /// reading as idle.
-    public func run(today: ActorsToday, at watermark: Watermark) throws(AgentsInputRefusal) -> AgentRun {
+    ///
+    /// `countedSince` is the reading's (`AgentsReading.connectionsCountedSince`).
+    public func run(
+        today: ActorsToday,
+        at watermark: Watermark,
+        countedSince: Observed<Date>
+    ) throws(AgentsInputRefusal) -> AgentRun {
         var activity = activity
-        var seenThrough = watermark.now
-        if case let .known(through) = watermark.processes {
-            seenThrough = min(seenThrough, through)
-        }
-        if case let .known(through) = watermark.connections {
-            seenThrough = min(seenThrough, through)
+        let actor = today.actor(subject)
+        if watermark.connections.isKnown {
             activity.cover(.connection)
-            if let actor = today.actor(subject) {
+            if let actor {
                 activity.note(ActivityEvidence(kind: .connection, moment: actor.latestActivity))
             }
         }
-        let idleness = IdleRule.idleness(
-            of: activity,
-            firstSeen: start.firstSeen,
-            latestGapEnd: [latestGapEnd, today.latestGapEnd].compactMap(\.self).max(),
-            now: seenThrough
-        )
+        var idleness = SessionIdleness.notCovered
+        if watermark.connections.isKnown, case let .known(counted) = countedSince, actor?.movesUncounted != true {
+            idleness = IdleRule.idleness(
+                of: activity,
+                firstSeen: start.firstSeen,
+                latestGapEnd: [latestGapEnd, today.latestGapEnd, counted].compactMap(\.self).max(),
+                now: watermark.readThrough
+            )
+        }
         let isWorking: AgentRun.Activity = switch idleness {
         case .notCovered: .notCovered
         case .notIdle: .working

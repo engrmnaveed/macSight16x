@@ -7,8 +7,8 @@ import SightCore
 public extension ActorsToday {
     /// The person's apps and programs that connected today, for the Apps row: neither agents nor bots, nor possible
     /// agents, which have rows of their own, nor macOS, nor another account's. One Sight knows nothing about is among
-    /// them. The one that sent the most comes first; one whose amount is not known exactly comes after, and those that
-    /// tie keep the order they first appeared in.
+    /// them. The one that sent the most comes first, by the least it may be where that is all Sight knows; one whose
+    /// amount is not known at all comes after, and those that tie keep the order they first appeared in.
     var apps: [ActorToday] {
         Self.mostSentFirst(actors.filter { actor in
             guard actor.subject.account == .person else { return false }
@@ -30,18 +30,26 @@ public extension ActorsToday {
     /// and a browser's places are not counted (the owner's ruling of 16 December 2026).
     var appsSummary: AppsSummary? {
         let apps = apps
-        return apps.isEmpty ? nil : AppsSummary(apps, isReadThrough: watermark?.connections.isKnown ?? false)
+        guard !apps.isEmpty else { return nil }
+        return AppsSummary(
+            apps,
+            missed: latestMissedEnd != nil,
+            isReadThrough: watermark?.connections.isKnown ?? false
+        )
     }
 
-    /// What macOS's own connections add up to, or `nil` when it made none.
+    /// What macOS's own connections add up to over the day, or `nil` when it made none. Where one of its places is not
+    /// kept, a browser's own helper's for one, it is told by its connections, as an app is
+    /// (`ServiceTotals.connections`).
     var macOS: ServiceTotals? {
         let system = actors.filter { $0.subject.kind == .system && $0.subject.account == .person }
-        return system.isEmpty ? nil : ServiceTotals(ConnectionSum(system))
+        guard !system.isEmpty else { return nil }
+        return ServiceTotals(ConnectionSum(system).missingSome(latestMissedEnd != nil))
     }
 
     private static func mostSentFirst(_ actors: [ActorToday]) -> [ActorToday] {
         actors.enumerated().sorted { first, second in
-            switch (first.element.totals.sent.exact, second.element.totals.sent.exact) {
+            switch (first.element.totals.sent.said?.number, second.element.totals.sent.said?.number) {
             case let (mine?, theirs?) where mine != theirs: mine > theirs
             case (_?, nil): true
             case (nil, _?): false
@@ -53,16 +61,19 @@ public extension ActorsToday {
 
 private extension AppsSummary {
     /// The figures of the apps that connected, which agree as they are made: those online now are among the apps. An
-    /// actor Sight knows nothing about may stand for several apps, so with one the count of apps is a lower bound. With
-    /// the connection stream not read, how many are online now is not known.
-    init(_ actors: [ActorToday], isReadThrough: Bool) {
+    /// actor Sight knows nothing about may stand for several apps, so with one the count of apps is a lower bound; so
+    /// is it where an app may have connected unseen (`missed`), and so are the totals. How many are online now is of
+    /// this moment and not over the day, so what was missed earlier does not touch it. With the connection stream not
+    /// read it is not known.
+    init(_ actors: [ActorToday], missed: Bool, isReadThrough: Bool) {
         let sum = ConnectionSum(actors)
+        let seen = sum.missingSome(missed)
         let missing: UnknownReason? = actors.contains { $0.subject.kind == .notKnown } ? .notReported : nil
-        apps = Figure(counting: actors.count, missing: missing, weakest: sum.existence)
+        apps = Figure(counting: actors.count, missing: missing, weakest: seen.existence)
         onlineNow = isReadThrough
             ? Figure(counting: actors.count(where: \.isOnlineNow), missing: missing, weakest: sum.existence)
             : Figure(notKnown: .notReported)
-        totals = ServiceTotals(sum)
+        totals = ServiceTotals(ofKept: seen)
     }
 }
 

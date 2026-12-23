@@ -115,6 +115,17 @@ public enum AgentsNotice: Sendable, Hashable, CaseIterable {
 }
 
 public extension Sentence {
+    /// What the page says when a read of what it lists did not answer in time: "Sight couldn't read what's running." It
+    /// is no `AgentsNotice`, since no reading says it, and it stands alone.
+    static var agentsNotRead: Sentence {
+        Sentence(body: AgentsNoticeKey.notRead.text())
+    }
+
+    /// The line under `agentsNotRead`: "It tries again every minute."
+    static var agentsReadAgain: Sentence {
+        Sentence(body: AgentsNoticeKey.triesAgain.text())
+    }
+
     /// The line under a short Agents list that says the list is complete (F3, Very little): "Bots and other agents
     /// appear here when they run." Not for a list whose registry names no bot: there `noBotsRecognized` is said.
     static var agentsListComplete: Sentence {

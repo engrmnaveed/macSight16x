@@ -15,7 +15,10 @@ import SightNet
 ///
 /// - **The sessions** are the agents' and the bot's, each from its first process. One is given only while that process
 ///   runs: an ended session has no row. Its activity is the starts and exits of its processes, which is what the
-///   session engine notes; its connections are added by whoever reads it (`OngoingSession.run(today:at:)`).
+///   session engine notes; its connections are added by whoever reads it
+///   (`OngoingSession.run(today:at:countedSince:)`).
+/// - **Since when its connections are counted** is 07:41, when Sight started again: every one since is. Of the night
+///   before it, some are as the sampling provider sees them (`TrafficRow.isSampled`), which counts no byte.
 /// - **How long an agent was active today** is from the start of its session to its latest activity, for a session that
 ///   began in the day: the guide's 1 h 35 min for Codex, from 08:05 to 09:40. The bot's, which began before, is not
 ///   known, and nothing says it.
@@ -96,6 +99,7 @@ public struct DemoAgents: Sendable {
         let today = ActorsToday(inputs)
         return AgentsReading(
             inputs: inputs,
+            connectionsCountedSince: countedSince(at: moment),
             sessions: sessions.compactMap { ongoing($0, today: today, at: moment) },
             possibleAgents: programs.compactMap { program in
                 (try? Self.evidence(of: program, among: inputs, at: moment)).flatMap(\.self)
@@ -103,6 +107,15 @@ public struct DemoAgents: Sendable {
             // The day has one, OpenClaw, so its list never says that none is recognized.
             recognizesBots: true
         )
+    }
+
+    /// When the day's connections began to be counted, as it is known at `moment`: at the end of the time Sight was not
+    /// running, and not at all before.
+    private func countedSince(at moment: Date) -> Observed<Date> {
+        guard let start = DemoActivity.absence(from: dayStart)?.to, moment >= start else {
+            return .unknown(.notCovered)
+        }
+        return .known(start)
     }
 
     /// A session as it stands at `moment`, or `nil` before it began and once it ended.

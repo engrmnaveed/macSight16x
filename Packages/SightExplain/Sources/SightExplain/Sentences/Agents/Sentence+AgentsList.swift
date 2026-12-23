@@ -10,8 +10,8 @@ public extension Sentence {
     }
 
     /// What an app did today, beside its name: "2 services · sent 1.5 MB", each figure said as
-    /// `serviceTotals(_:context:)` says it ("At least 2 services" where Sight saw only part), with no count of new
-    /// services, as the Apps row has none.
+    /// `serviceTotals(_:context:)` says it ("At least 2 services" where Sight saw only part, "2 services and 1 address"
+    /// where one has no name), with no count of new services, as the Apps row has none.
     ///
     /// - A browser, whose places are not kept: "8 connections · sent 2.0 MB", never a count of services (the owner's
     ///   ruling of 16 December 2026).
@@ -21,25 +21,14 @@ public extension Sentence {
     static func appDetail(_ actor: ActorToday, context: SentenceContext) -> Sentence {
         let formatter = context.formatter
         let sent = sentPart(actor.totals, formatter)
-        let isPersons = actor.subject.account == .person
-        guard isPersons, actor.keepsDestinations else {
-            // They stand in the middle of another account's line and lead a browser's.
-            let connections = actor.connections.said.map { count in
-                let number = formatter.count(count.number)
-                let text = count.number == 1
-                    ? AgentsListKey.connection.text(number)
-                    : CountPhrase.connections.text(number)
-                return part(text, isWhole: count.isWhole, leading: isPersons)
-            }
-            let did = totalsPart(services: connections, sent: sent, leading: isPersons)
-            guard isPersons else {
-                let said = did.map { AgentsListKey.anotherAccountAnd.text($0) }
-                return Sentence(body: said ?? RowKey.anotherAccount.text())
-            }
-            return did.map { Sentence(body: $0) } ?? onlineToday
+        guard actor.subject.account == .person else {
+            let connections = connectionsPart(actor.connections, leading: false, formatter)
+            let said = totalsPart(places: connections, sent: sent, leading: false)
+                .map { AgentsListKey.anotherAccountAnd.text($0) }
+            return Sentence(body: said ?? RowKey.anotherAccount.text())
         }
-        let services = servicesPart(actor.totals, withNew: false, leading: true, formatter)
-        return totalsPart(services: services, sent: sent, leading: true).map { Sentence(body: $0) } ?? onlineToday
+        let places = placesPart(actor.totals, withNew: false, leading: true, formatter)
+        return totalsPart(places: places, sent: sent, leading: true).map { Sentence(body: $0) } ?? onlineToday
     }
 
     /// "Online today": the line of something that connected today with no figure to say.

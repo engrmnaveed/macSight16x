@@ -66,6 +66,14 @@ struct FollowedConnection {
         }
     }
 
+    /// Whether something may move on it unseen: it has not been said to end, and its latest record does not know
+    /// exactly what it has carried. Such a connection is no evidence of quiet (the lead's ruling on the feed's review):
+    /// an agent may be streaming an answer over it. One whose count is known tells of every change, so an unchanged
+    /// count is quiet.
+    var movesUncounted: Bool {
+        record.end == nil && !(record.bytes.isKnown && record.coverage.bytes == .exact)
+    }
+
     /// Whether the connection is open now, by the reading the timeline's "is talking to" has (`Burst.isTalking(at:)`):
     /// seen since the latest gap in the connection stream, and within its provider's interval and the allowance of how
     /// far that stream was read. One from a provider that tells of every change is open until it says otherwise.

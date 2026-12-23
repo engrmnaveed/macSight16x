@@ -21,21 +21,24 @@ public extension ListedRun {
     /// parts cannot be right (`AgentsInputRefusal`): a refused session is never repaired.
     ///
     /// The order (the lead's ruling Q17 on M2-12): the agents working, then those idle, then those Sight cannot tell
-    /// (ruling Q23), then the bots; within a group, by what each sent, the most first; then those whose amount is not
-    /// known exactly, by when each began; and where all of that is the same, by what tells two sessions apart
-    /// (`SessionTellApart`). The order is total, so the rows never shuffle. A session given twice is listed once.
+    /// (ruling Q23), then the bots; within a group, by what each sent, the most first, a lower bound by the least it
+    /// may be, which is what its row says; then those whose amount is not known, by when each began; and where all of
+    /// that is the same, by what tells two sessions apart (`SessionTellApart`). The order is total, so the rows never
+    /// shuffle. A session given twice is listed once. `countedSince` is the reading's
+    /// (`AgentsReading.connectionsCountedSince`).
     static func listed(
         _ sessions: [OngoingSession],
         today: ActorsToday,
-        at watermark: Watermark
+        at watermark: Watermark,
+        countedSince: Observed<Date>
     ) -> (rows: [ListedRun], refused: Int) {
         var seen: Set<BurstKey.Subject> = []
         var rows: [ListedRun] = []
         var refused = 0
         for session in sessions where seen.insert(BurstKey.Subject(session.subject)).inserted {
             do throws(AgentsInputRefusal) {
-                let run = try session.run(today: today, at: watermark)
-                let totals = today.actor(session.subject)?.totals
+                let run = try session.run(today: today, at: watermark, countedSince: countedSince)
+                let totals = today.totals(of: session.subject, since: session.start)
                 rows.append(ListedRun(run: run, totals: totals, tellApart: session.tellApart))
             } catch {
                 refused += 1
@@ -57,7 +60,7 @@ extension ListedRun {
         if places.0 != places.1 {
             return places.0 < places.1
         }
-        switch (totals?.sent.exact, other.totals?.sent.exact) {
+        switch (totals?.sent.said?.number, other.totals?.sent.said?.number) {
         case let (mine?, theirs?):
             if mine != theirs {
                 return mine > theirs

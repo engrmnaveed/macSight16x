@@ -16,6 +16,11 @@ enum AgentsNoticeKey: WordsKey {
     case notVisibleYet
     /// "Sight couldn't read its list of agents, so it recognizes none." Proposal (Q7): the registry was refused.
     case registryRefused
+    /// "Sight couldn't read what's running." Proposal (the lead's ruling on the feed's review): a read did not answer
+    /// in time.
+    case notRead
+    /// "It tries again every minute." Proposal: under `notRead`.
+    case triesAgain
     /// "Network visibility is off." (copy guide §5, F3, Unavailable): kept only for finding possible agents (Q7).
     case networkVisibilityOff
     /// "Sight finds possible agents by seeing which programs talk to model providers. Turn on network visibility to
@@ -30,6 +35,7 @@ enum AgentsNoticeKey: WordsKey {
     /// place of an empty Bots group.
     case noBotsRecognized
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func resource(_: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
         case .noAgentsFound:
@@ -48,6 +54,16 @@ enum AgentsNoticeKey: WordsKey {
             LocalizedStringResource(
                 "Sight couldn't read its list of agents, so it recognizes none.",
                 comment: "The Agents list when the list of agents and bots could not be read."
+            )
+        case .notRead:
+            LocalizedStringResource(
+                "Sight couldn't read what's running.",
+                comment: "The Agents list when reading it took too long and was given up."
+            )
+        case .triesAgain:
+            LocalizedStringResource(
+                "It tries again every minute.",
+                comment: "Under 'Sight couldn't read what's running.': 'It' is Sight."
             )
         case .networkVisibilityOff:
             LocalizedStringResource(

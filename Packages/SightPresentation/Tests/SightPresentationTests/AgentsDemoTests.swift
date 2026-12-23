@@ -80,24 +80,27 @@ struct AgentsDemoTests {
     }
 
     /// The Apps row of the guide's table, and each app in it. A browser has its connections and no service, and the
-    /// line over the apps says why (the owner's ruling of 16 December 2026).
+    /// line over the apps says why (the owner's ruling of 16 December 2026). They are of the whole day, and Sight was
+    /// not running from 03:25 to 07:41, so all but how many are online now are said with "at least" (the lead's ruling
+    /// on the feed's review).
     @Test func `the Apps row opens to each app, the browser by its connections alone`() async throws {
         let list = try await AgentsDay.list(AgentsDay.page())
         #expect(list.others.map(\.kind) == [.apps, .system])
         let apps = try #require(list.others.first)
-        #expect(apps.title == "Apps (5)")
-        #expect(apps.summary == "0 online now · 9 services · sent 5.2 MB")
+        #expect(apps.title == "Apps (at least 5)")
+        #expect(apps.summary == "0 online now · at least 9 services · sent at least 5.2 MB")
         #expect(apps.note == "Sight doesn't keep where browsers connect.")
         #expect(apps.entries.map { [AgentsDay.drawn($0.name), AgentsDay.drawn($0.detail)] } == [
-            ["Safari", "8 connections · sent 2.0 MB"],
-            ["Slack", "2 services · sent 1.5 MB"],
-            ["Mail", "2 services · sent 1.0 MB"],
-            ["Xcode", "3 services · sent 500 KB"],
-            ["Spotify", "2 services · sent 200 KB"],
-            ["sync-helper", "Another account on this Mac · 1 connection · sent 12 KB"],
+            ["Safari", "At least 8 connections · sent at least 2.0 MB"],
+            ["Slack", "At least 2 services · sent at least 1.5 MB"],
+            ["Mail", "At least 2 services · sent at least 1.0 MB"],
+            ["Xcode", "At least 3 services · sent at least 500 KB"],
+            ["Spotify", "At least 2 services · sent at least 200 KB"],
+            ["sync-helper", "Another account on this Mac · at least 1 connection · sent at least 12 KB"],
         ])
         let system = try #require(list.others.last)
-        #expect(system.title == "macOS" && system.summary == "12 services · sent 1.4 MB" && !system.isExpandable)
+        #expect(system.title == "macOS" && !system.isExpandable)
+        #expect(system.summary == "At least 12 services · sent at least 1.4 MB")
     }
 
     /// `../decisions.md` #62 a: another account's program is listed as another account's, by its connections alone,
@@ -127,21 +130,22 @@ struct AgentsDemoTests {
 
     // MARK: - The guide, and Activity
 
-    /// The guide's "Actors today": services, new ones and what was sent, for each actor whose figures are whole.
+    /// The guide's "Actors today": services, new ones and what was sent, exact for a session that began after the
+    /// day's gap, and with "at least" for the rows that are of the whole day.
     @Test func `every total is the guide's`() async throws {
         let list = try await AgentsDay.list(AgentsDay.page())
         let table = try CopyGuide.table(after: "**Actors today:**")
         // "14 services, 2 new · sent 3.4 MB", from the guide's cells for an actor.
-        func totals(_ name: String) throws -> String {
+        func totals(_ name: String, atLeast: String = "") throws -> String {
             let cells = try #require(table.first { $0.first?.hasPrefix(name) == true }, "no \(name)")
             let new = ["0", "—"].contains(cells[6]) ? "" : ", \(cells[6]) new"
-            return "\(cells[5]) services\(new) · sent \(cells[7])"
+            return "\(atLeast)\(cells[5]) services\(new) · sent \(atLeast)\(cells[7])"
         }
         for agent in list.agents {
             #expect(try AgentsDay.drawn(agent.totals) == totals(#require(AgentsDay.drawn(agent.name))))
         }
-        #expect(try list.others.first?.summary == "0 online now · " + totals("Safari"))
-        #expect(try list.others.last?.summary == totals("macOS"))
+        #expect(try list.others.first?.summary == "0 online now · " + totals("Safari", atLeast: "at least "))
+        #expect(try list.others.last?.summary.lowercased() == totals("macOS", atLeast: "at least ").lowercased())
     }
 
     /// The same inputs, grouped as Activity groups them and added up here, give the numbers the list says
@@ -159,6 +163,8 @@ struct AgentsDemoTests {
                 let name = try #require(AgentsDay.drawn(row.name))
                 let session = try AgentsDay.session(named: name).subject.session
                 let own = bursts.filter { $0.subject.session == session }
+                // Every place of the day's sessions has a name, so each is a service (`Destination.Naming.counted`).
+                #expect(own.allSatisfy { $0.destination.naming.counted == .service })
                 let places = Set(own.map { BurstKey.Destination($0.destination.naming) }).count
                 let new = Set(own.filter { $0.firstContact.forActor == .known(true) }
                     .map { BurstKey.Destination($0.destination.naming) }).count

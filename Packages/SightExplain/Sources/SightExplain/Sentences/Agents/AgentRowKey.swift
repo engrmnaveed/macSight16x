@@ -56,6 +56,13 @@ enum AgentRowKey: WordsKey {
     case services
     /// "1 service". Proposal.
     case service
+    /// "2 addresses": places with no name, which are not counted as services. Proposal.
+    case addresses
+    /// "1 address". Proposal.
+    case address
+    /// "14 services, 2 new, and 2 addresses". Proposal. With no new service it is `JoinPhrase.twoNames`: "3 services
+    /// and 2 addresses".
+    case newAndAddresses
     /// "6 services · sent 1.1 MB" (B6).
     case withSent
     /// "Sent 1.1 MB": what was sent, with no count of services before it. Proposal.
@@ -179,6 +186,21 @@ enum AgentRowKey: WordsKey {
             LocalizedStringResource(
                 "\(first) service",
                 comment: "What a row talked to today: one service. The argument is 1."
+            )
+        case .addresses:
+            LocalizedStringResource(
+                "\(first) addresses",
+                comment: "What a row talked to today that has no name, only an address. The argument is how many."
+            )
+        case .address:
+            LocalizedStringResource(
+                "\(first) address",
+                comment: "What a row talked to today that has no name: one address. The argument is 1."
+            )
+        case .newAndAddresses:
+            LocalizedStringResource(
+                "\(first), and \(second)",
+                comment: "What a row talked to today. Args: its services ('14 services, 2 new'), then '2 addresses'."
             )
         case .withSent:
             LocalizedStringResource(
