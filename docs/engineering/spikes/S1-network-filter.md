@@ -135,17 +135,26 @@ The lab tool's `names` run (2a, once) made connections in three ways: by name wi
 
 - **Seen:** a socket opened to a bare address after a `getaddrinfo` lookup carried the looked-up name. The address was one the lookup had given for that name, so this shows no mismatch, and none has been seen. So the name a flow carries is not only what the program handed to the connection.
 - **Not known: Verify** whether a flow can carry a name for an address that the system's resolver never gave for that name. If it can, a program could look up a name its scope may reach and then connect elsewhere under it, and the name could not be bound.
+- **Not known: Verify** whether a program can choose who answers for the name. The system's API lets it name an encrypted resolver of its own (`requireEncryptedNameResolution` with a fallback resolver) and a proxy. If the system asks that resolver and the flow carries the name, the program decides which address goes with it. The `names` run made one such connection, to `example.org`: the system's resolver made the lookup (§4.4), and the flow carried a name. Whose resolver answered is not known.
 
-The test that settles it, for the next sitting:
+The cases that settle it, for the next sitting:
 
 1. A lookup of name N, then a connection to a bare address that is among N's answers.
 2. The same, to an address that is **not** among them.
 3. Two names with one address, looked up in each order, then a connection to that bare address.
 4. A lookup by the program's own resolver, with none by the system's, then a connection to the bare address.
 5. A connection made by name through the system's own API.
-6. Each of these connections from a second process that did not make the lookup.
+6. Each of the connections above from a second process that did not make the lookup.
+7. A connection made by name through the system's API, with an encrypted resolver the **program** names. Does the system ask that resolver, and does the flow carry the name for the address it gave? The system's header says that the fallback is used only where no other encrypted resolver is set up, so the case needs a Mac with none.
+8. A connection made by name through a proxy the program names. Which name and which address does the flow carry?
 
-If a flow carries a name only for an address the resolver gave for it, the name stays bound. If not, the flow's own name becomes claimed: it can make a verdict stricter, never looser, and scopes by name rest on the resolver's answers alone (`../../decisions.md` #61). **Until the test is made, nothing on a real Mac may let a connection through on the flow's own name.** That is the lead's ruling, not a finding, and a condition on M3-16, the first ticket whose builds let the filter act on the evaluator's verdict.
+The flow's own name can be bound only where the address came from the **system's** resolver, and not from one the program chose. So:
+
+- If cases 1 to 6 show a name only on addresses the system's resolver gave for it, and cases 7 and 8 show no name that rests on the program's own resolver or proxy, the name stays bound.
+- If the system asks a resolver the program chose, and the flow carries that name, the name is claimed, unless the filter can tell which resolver answered. Whether it can is not known either: in the `names` run it was shown the lookup only as a connection to port 443 with no name (§4.4).
+- If a flow through a proxy carries the name of the far end with the proxy's address, or any case from 1 to 6 shows a name on another address, the name is claimed too.
+
+A claimed name can make a verdict stricter, never looser, and scopes by name then rest on the resolver's answers alone (`../../decisions.md` #61). **Until the test is made, nothing on a real Mac may let a connection through on the flow's own name.** That is the lead's ruling, not a finding, and a condition on M3-16, the first ticket whose builds let the filter act on the evaluator's verdict.
 
 ### 4.4 Lookups (question 10)
 
@@ -460,7 +469,7 @@ First the seven at the top of this report, macOS 26 before the rest, since M0-03
 
 | Open | What would settle it |
 |---|---|
-| A flow's name for an address the resolver never gave for it | The six cases in §4.3. An enforcing build (M3-16) waits for them |
+| A flow's name for an address the system's resolver never gave for it, or that a resolver or proxy of the program's choosing decides | The eight cases in §4.3. An enforcing build (M3-16) waits for them |
 | The complete callbacks nobody asked for | A count by flow age and port in the filter, and two restarts |
 | Why some closes carry no counts | A count by transport, port and bytes seen first; several runs of one known transfer |
 | Whether the second verdict alone brings reports | One more mode in the lab's `hold` row |
