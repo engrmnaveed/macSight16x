@@ -23,7 +23,7 @@ struct FlowWriter {
     /// The revision the next write of a connection takes.
     private(set) var next: Int64
 
-    private var runs: [FlowRunID: FlowRun] = [:]
+    private var runs: [FlowRunID: SafeReading<FlowRun>] = [:]
 
     /// Starts a batch where the last one ended.
     init(_ connection: Database, memory: FlowMemory) throws {
@@ -47,6 +47,7 @@ struct FlowWriter {
             try store(gap)
         }
         for reading in batch.coverage {
+            _ = try run(reading.run)
             try connection.cachedStatement(sql: StoreSQL.coverageStore).execute(arguments: reading.columns.arguments)
         }
         memory.history.observed(minutes: Set(batch.coverage.map(\.minute)).count)
@@ -93,18 +94,34 @@ struct FlowWriter {
         return id
     }
 
-    /// The run a change names, as it was opened. Read once a batch.
+    /// The run that something new is written under, as it was opened. One with a code this version does not know takes
+    /// nothing new: what was left out of it cannot be told from what it never had.
     mutating func run(_ id: FlowRunID) throws -> FlowRun {
+        let run = try reading(of: id)
+        guard !run.hasUnknownCode else { throw FlowRefusal.unknownRun }
+        return run.value
+    }
+
+    /// The run that ends, or in which a connection does. One that lists a source of names of a later version is ended
+    /// all the same, or what that version left open would stay open for good: no end rests on such a source.
+    mutating func runToEnd(_ id: FlowRunID) throws -> FlowRun {
+        try reading(of: id).value
+    }
+
+    /// A run, read once a batch.
+    private mutating func reading(of id: FlowRunID) throws -> SafeReading<FlowRun> {
         if let run = runs[id] {
             return run
         }
-        guard let run = try FlowReader(connection).runToWrite(id)?.run else { throw FlowRefusal.unknownRun }
+        guard let stored = try FlowReader(connection).reading(of: id) else { throw FlowRefusal.unknownRun }
+        let run = SafeReading(value: stored.value.run, hasUnknownCode: stored.hasUnknownCode)
         runs[id] = run
         return run
     }
 
     private mutating func advance(_ progress: FlowRunProgress) throws {
-        guard try progress.latestLook == nil || run(progress.run).hasLooks else {
+        let run = try progress.ended == nil ? run(progress.run) : runToEnd(progress.run)
+        guard progress.latestLook == nil || run.hasLooks else {
             throw FlowRefusal.lookWithExactTimes
         }
         try connection.cachedStatement(sql: StoreSQL.runAdvance).execute(arguments: [

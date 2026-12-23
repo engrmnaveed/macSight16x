@@ -135,7 +135,7 @@ extension FlowWriter {
     /// Ends an open connection inside a gap.
     mutating func endInsideGap(_ end: FlowEndInsideGap) throws {
         let row = try openRow(of: end.connection)
-        guard try run(row.run).bytesReasonInsideGap == end.bytes else {
+        guard try runToEnd(row.run).bytesReasonInsideGap == end.bytes else {
             throw FlowRefusal.bytesReasonOutsideCoverage
         }
         try connection.cachedStatement(sql: StoreSQL.flowEndInsideGap).execute(arguments: [
