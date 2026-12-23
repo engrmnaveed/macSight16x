@@ -180,7 +180,7 @@ extension EvaluatorCostTests {
 
     /// The flow's own caps: 16 names of each source, each as long and with as many parts as a name can have.
     @Test func `deciding a flow with as many names as one can have`() throws {
-        let evaluator = try Self.large()
+        let evaluator = try PolicyEvaluator(Self.large())
         let sources: [NameSource] = [.flow, .dnsAnswer, .tlsClientHello]
         let last = "abcdefghijklmnop".map(String.init)
         for parts in [4, 127] {

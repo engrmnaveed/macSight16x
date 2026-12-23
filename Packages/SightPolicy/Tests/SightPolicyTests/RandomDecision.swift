@@ -17,6 +17,7 @@ struct RandomDecision {
 
     let seed: UInt64
     let inputs: RandomInputs
+    let table: DecisionTable
     let evaluator: PolicyEvaluator
     var random: TableRandom
 
@@ -28,7 +29,8 @@ struct RandomDecision {
         var draw = RandomDraw(seed: seed)
         inputs = RandomInputs(decisionsFrom: &draw)
         suffixes = draw.random.chance(4) ? .notRead : TableFixture.suffixes
-        evaluator = try PolicyEvaluator(inputs.compile(suffixes: suffixes))
+        table = try inputs.compile(suffixes: suffixes)
+        evaluator = PolicyEvaluator(table)
         random = draw.random
     }
 

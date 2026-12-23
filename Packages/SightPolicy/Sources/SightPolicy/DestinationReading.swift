@@ -17,7 +17,7 @@ struct DestinationReading {
         let places: NamePlaces
 
         /// The class of the longest domain it is, or is under.
-        let found: DecisionTable.NameClass?
+        let found: TableReader.NameClass?
     }
 
     /// The names tied to the address.
@@ -58,7 +58,7 @@ struct DestinationReading {
         isKnown && services.allSatisfy { $0 != nil }
     }
 
-    init(_ destination: FlowDestination, _ places: DestinationPlaces, table: DecisionTable, index: TableIndex) {
+    init(_ destination: FlowDestination, _ places: DestinationPlaces, table: TableReader, index: TableIndex) {
         func blockService(_ address: PolicyAddress) -> UInt32? {
             table.blockService(address, lengths: index.classes.lengths(address.family))
         }

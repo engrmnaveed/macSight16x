@@ -15,7 +15,7 @@ struct RuleIndex {
     /// The other rules for every flow.
     private let everyoneElse: [UInt32]
 
-    init(_ table: DecisionTable, _ lists: EntryListIndex) {
+    init(_ table: TableReader, _ lists: EntryListIndex) {
         var named: [TableSubject: [UInt32]] = [:]
         var inProjects: [UInt32: [UInt32]] = [:]
         var everyoneByName: [UInt32: [UInt32]] = [:]

@@ -39,7 +39,7 @@ extension PolicyEvaluator {
     /// The strongest match between entries and the keys of a destination, both in the pool's order. The fewer of the
     /// two are gone through and looked up among the others. `place` reads the key of an entry, and nothing else of an
     /// entry is read before its key is one of the destination's.
-    func strongest(
+    private func strongest(
         in range: Range<Int>,
         _ keys: [DestinationKeys.Key],
         place: (Int) -> UInt32,
@@ -66,18 +66,16 @@ extension PolicyEvaluator {
         return best
     }
 
-    /// The strongest match of entries on addresses, in the table's order, with a block that holds the address. `entry`
-    /// reads one of them.
-    func matchBlocks(
+    /// The strongest match of entries on addresses, in the table's order, with a block that holds the address.
+    private func matchBlocks(
         _ range: Range<Int>,
         holding address: PolicyAddress,
-        _ keys: DestinationKeys,
-        entry: (Int) -> TableAddressEntry
+        _ keys: DestinationKeys
     ) -> MatchBasis? {
         var best: MatchBasis?
         guard range.count > Self.fewEntries else {
             for place in range where best != .confirmed {
-                let found = entry(place)
+                let found = table.addressEntries[place]
                 if TableBlock(holding: address, length: found.block.length) == found.block {
                     best = keys.admission(found.terms) ?? best
                 }
@@ -87,9 +85,9 @@ extension PolicyEvaluator {
         for length in index.entries.lengths(address.family) {
             let block = TableBlock(holding: address, length: length)
             let wanted = block.order(after: 0)
-            var place = TableSearch.first(in: range) { entry($0).order < wanted }
+            var place = TableSearch.first(in: range) { table.addressEntries[$0].order < wanted }
             while best != .confirmed, place < range.upperBound {
-                let found = entry(place)
+                let found = table.addressEntries[place]
                 guard found.block == block else { break }
                 best = keys.admission(found.terms) ?? best
                 place += 1
@@ -134,9 +132,9 @@ private extension PolicyEvaluator {
             return index.lists.namesBlock(list, keys.direction) ? .unconfirmed : nil
         }
         let range = index.lists.addresses(list)
-        let own = matchBlocks(range, holding: address, keys) { table.addressEntries[$0] }
+        let own = matchBlocks(range, holding: address, keys)
         guard own == nil, let carried = keys.carried else { return own }
-        return matchBlocks(range, holding: carried, keys) { table.addressEntries[$0] }.map { _ in .unconfirmed }
+        return matchBlocks(range, holding: carried, keys).map { _ in .unconfirmed }
     }
 
     func weaker(_ one: MatchBasis?, _ other: MatchBasis?) -> MatchBasis? {

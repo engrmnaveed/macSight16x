@@ -31,10 +31,10 @@ enum TableSearch {
     }
 }
 
-extension Array {
+extension TableReader.Records {
     /// The place of the record whose order is `key`, in records kept in strictly ascending order, or `nil` if there is
     /// none.
-    func place(of key: TableOrder, by order: (Element) -> TableOrder) -> Int? {
+    func place(of key: TableOrder, by order: (Record) -> TableOrder) -> Int? {
         let place = TableSearch.first(in: 0 ..< count) { order(self[$0]) < key }
         return place < count && order(self[place]) == key ? place : nil
     }

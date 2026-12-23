@@ -98,8 +98,9 @@ enum SignalCase {
 }
 
 extension TableHeader {
-    /// The same header with other flags.
+    /// The same header with another mode or other flags.
     func with(
+        mode: Mode? = nil,
         suffixListNotKnown: Bool? = nil,
         knownShed: Bool? = nil,
         usualUploadsShed: Bool? = nil
@@ -108,7 +109,7 @@ extension TableHeader {
             generation: generation,
             knowledgeBase: knowledgeBase,
             registry: registry,
-            mode: mode,
+            mode: mode ?? self.mode,
             settings: settings,
             allAgentsPaused: allAgentsPaused,
             suffixListNotKnown: suffixListNotKnown ?? self.suffixListNotKnown,

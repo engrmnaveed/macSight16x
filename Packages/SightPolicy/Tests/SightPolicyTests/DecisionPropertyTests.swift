@@ -36,7 +36,7 @@ struct DecisionPropertyTests {
         var searched = 0
         var flows = 0
         try Self.eachDecision(400) { drawn, asked, signals, decision in
-            let plain = TableReference(drawn.evaluator.table).decide(asked.flow, signals, at: asked.moment)
+            let plain = TableReference(drawn.table).decide(asked.flow, signals, at: asked.moment)
             guard decision == plain else {
                 Issue.record("seed \(drawn.seed): \(decision.summary), and by the reference \(plain.summary): \(asked)")
                 return
@@ -46,8 +46,8 @@ struct DecisionPropertyTests {
                 outer[reason, default: 0] += 1
             }
             claimed += decision.isConfirmed ? 0 : 1
-            sessionGrants += drawn.evaluator.table.grants.contains { $0.kind == .session } ? 1 : 0
-            searched += drawn.evaluator.table.scopes.contains { scope in
+            sessionGrants += drawn.table.grants.contains { $0.kind == .session } ? 1 : 0
+            searched += drawn.table.scopes.contains { scope in
                 scope.lists.contains { Int($0.addresses) > PolicyEvaluator.fewEntries }
             } ? 1 : 0
             flows += 1
@@ -77,7 +77,7 @@ struct DecisionPropertyTests {
             #expect((decision.grant != nil) == (reason == .grant), said)
             #expect(decision.isConfirmed || [.rule, .never, .alwaysAsk].contains(reason), said)
             #expect(decision.onNew != nil || ![.inScopeNew, .onNewFloor].contains(reason), said)
-            #expect((decision.inGuard != nil) == (drawn.evaluator.table.header.mode == .watch), said)
+            #expect((decision.inGuard != nil) == (drawn.table.header.mode == .watch), said)
             if let inGuard = decision.inGuard {
                 #expect(inGuard.reason.possibleVerdicts.contains(inGuard.verdict), said)
             }
@@ -95,7 +95,7 @@ struct DecisionPropertyTests {
         for seed in FuzzRun(defaultCount: 100).seeds {
             var drawn = try RandomDecision(seed: seed)
             let again = try [
-                PolicyEvaluator(TableDecoder.decode(TableEncoder.encode(drawn.evaluator.table))),
+                PolicyEvaluator(TableDecoder.decode(TableEncoder.encode(drawn.table))),
                 PolicyEvaluator(drawn.inputs.shuffled(seed: seed).compile(suffixes: drawn.suffixes)),
             ]
             for _ in 0 ..< Self.flowsPerTable {

@@ -11,8 +11,8 @@ import Testing
 struct TableIndexTests {
     static func eachTable(_ check: (UInt64, DecisionTable, TableIndex) throws -> Void) throws {
         for seed in FuzzRun(defaultCount: 200).seeds {
-            let table = try RandomDecision(seed: seed).evaluator.table
-            try check(seed, table, TableIndex(table))
+            let table = try RandomDecision(seed: seed).table
+            try check(seed, table, TableIndex(TableReader(table)))
         }
     }
 
@@ -84,15 +84,16 @@ struct TableIndexTests {
 
     @Test func `an actor's scopes are its own, its default first`() throws {
         try Self.eachTable { seed, table, _ in
+            let reader = TableReader(table)
             for actor in table.actors.indices.map({ UInt32($0) }) {
-                let scopes = Array(table.scopes(of: actor))
+                let scopes = Array(reader.scopes(of: actor))
                 #expect(scopes == table.scopes.indices.filter { table.scopes[$0].owner == actor }, "seed \(seed)")
                 #expect(scopes.dropFirst().allSatisfy { table.scopes[$0].project != nil }, "seed \(seed)")
-                #expect(table.hasScope(actor) == !scopes.isEmpty, "seed \(seed)")
-                #expect(table.isPaused(actor) == table.paused.contains(actor), "seed \(seed)")
+                #expect(reader.hasScope(actor) == !scopes.isEmpty, "seed \(seed)")
+                #expect(reader.isPaused(actor) == table.paused.contains(actor), "seed \(seed)")
             }
             for session in table.sessions {
-                #expect(table.session(session.root) == session, "seed \(seed)")
+                #expect(reader.session(session.root) == session, "seed \(seed)")
             }
         }
     }
