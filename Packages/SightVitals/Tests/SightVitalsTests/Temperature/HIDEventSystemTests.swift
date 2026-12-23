@@ -39,7 +39,7 @@ struct HIDEventSystemTests {
         }
     }
 
-    @Test func `the file that makes the calls uses seven functions, and names no page, property or event`() throws {
+    @Test func `the file that makes the calls uses eight functions, and names no page, property or event`() throws {
         let code = try DeviceRegistryTests.code(of: Self.file)
         // Every text in it is the library or a function.
         #expect(code.matches(of: /"([^"]*)"/).map { String($0.output.1) }
@@ -62,6 +62,7 @@ struct HIDEventSystemTests {
             "IOHIDEventSystemClientCopyServices(client)",
             "IOHIDServiceClientConformsTo(service, usagePage, usage)",
             "IOHIDServiceClientCopyProperty(service, property as CFString)",
+            "IOHIDServiceClientGetRegistryID(service)",
         ])
     }
 

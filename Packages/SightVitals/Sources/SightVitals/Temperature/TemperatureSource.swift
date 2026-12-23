@@ -84,11 +84,13 @@ public actor TemperatureSource: MetricSource {
     public func capabilities() async -> SourceCapabilities {
         let ask = latest.ask()
         let beginning = beginnings
-        guard let found = await look(), beginning == beginnings else {
+        guard let look = await look(), beginning == beginnings else {
             let last = latest.reported ?? SourceCapabilities(coverage: [:], rule: Self.rule)
             latest.answer(ask, with: last)
             return last
         }
+        var found = sensors
+        found.take(look)
         let answer = found.parts.isEmpty
             ? .unavailable(.interfaceMissing)
             : SourceCapabilities(coverage: TemperatureReadings.coverage(of: found.parts), rule: Self.rule)
@@ -125,14 +127,12 @@ public actor TemperatureSource: MetricSource {
         readsSinceLook = 0
     }
 
-    /// Asks the sensors left out once more, then lists them all anew and looks until every one has given a temperature,
-    /// up to `attempts` times, `pause` apart. Gives the sensors to count on from now on, or `nil` when it could not
-    /// look. The pause suspends; it holds no thread.
-    private func look() async -> CountedSensors? {
+    /// Lists the sensors anew and looks until every one has given a temperature, up to `attempts` times, `pause` apart.
+    /// Gives what it found, or `nil` when it could not look. The pause suspends; it holds no thread.
+    private func look() async -> TemperatureLook? {
         let find = find
-        let known = sensors
         do {
-            var (found, look) = try await reads.run { (known.askingThoseLeftOut(), TemperatureLook().again(find)) }
+            var look = try await reads.run { TemperatureLook().again(find) }
             for _ in 1 ..< Self.attempts where !look.isSettled {
                 // Checked before pausing, so a cancelled request stops whatever the pause.
                 try Task.checkCancellation()
@@ -140,8 +140,7 @@ public actor TemperatureSource: MetricSource {
                 let sofar = look
                 look = try await reads.run { sofar.again(find) }
             }
-            found.take(look)
-            return found
+            return look
         } catch {
             return nil
         }

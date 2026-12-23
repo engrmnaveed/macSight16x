@@ -129,6 +129,57 @@ struct CountedSensorsTests {
         #expect(try await Self.sample(source)[Source.hottest] == .known(95))
     }
 
+    @Test func `nor does one that wakes during the look the silence led to`() async throws {
+        let sensors = ScriptedSensors(TemperatureFixtures.all)
+        sensors.set("PMU tdie1", to: nil)
+        // They wake when the sensors are listed for the second time.
+        let find: HIDEventSystem.Finder = { matching in
+            if !sensors.asked.matching.isEmpty {
+                sensors.set("PMU tdie1", to: 40)
+            }
+            return sensors.find(matching)
+        }
+        let source = TemperatureSource(find: find)
+        let line = SourceRequestLine()
+        await source.connect(SourceRequests(of: TemperatureMetric.source, on: line))
+        _ = await source.capabilities()
+        #expect(try await Self.sample(source)[Source.hottest] == .known(53))
+
+        sensors.set("PMU tdie14", to: nil)
+        #expect(try await Self.read(source, times: 1, on: line).asks == [1])
+        #expect(try await Self.sample(source)[Source.hottest] == .unknown(.notReported))
+        // It is shown again with the first read after it is back.
+        sensors.set("PMU tdie14", to: 95)
+        #expect(try await Self.sample(source)[Source.hottest] == .known(95))
+        #expect(try await Self.sample(source)[Source.average] == .known(49.5))
+    }
+
+    @Test func `nor does one that wakes while nobody looks`() async throws {
+        let sensors = ScriptedSensors(TemperatureFixtures.all)
+        sensors.set("PMU tdie1", to: nil)
+        let (source, line) = await Source.connected(sensors)
+        _ = await source.capabilities()
+        await source.letGo()
+
+        sensors.set("PMU tdie1", to: 40)
+        sensors.set("PMU tdie14", to: nil)
+        #expect(await source.capabilities() == Source.every)
+        let swapped = try await Self.read(source, times: 40, on: line)
+        #expect(swapped.last[Source.hottest] == .unknown(.notReported))
+        #expect(swapped.last[Source.average] == .unknown(.notReported))
+        sensors.set("PMU tdie14", to: 95)
+        #expect(try await Self.sample(source)[Source.hottest] == .known(95))
+    }
+
+    @Test func `a sensor without an identifier is passed over`() async throws {
+        let sensors = ScriptedSensors(TemperatureFixtures.all)
+        sensors.change { $0.isIdentified = $0.name != "NAND CH0 temp" }
+        let (source, _) = await Source.connected(sensors)
+        #expect(await source.capabilities().coverage[TemperatureMetric.ssd] == nil)
+        #expect(!sensors.asked.values.map(\.sensor).contains("NAND CH0 temp"))
+        #expect(try await Self.sample(source)[Source.hottest] == .known(53))
+    }
+
     // MARK: - Sensors listed anew
 
     @Test func `sensors listed anew are found by the next request, in the same run, and counted once`() async throws {

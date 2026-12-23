@@ -19,6 +19,8 @@ struct MadeUpSensor {
     var name: String?
     var celsius: Double?
     var kind: ServiceKind
+    /// Whether it has an identifier, as every sensor of the one Mac tried has.
+    var isIdentified = true
 
     init(_ name: String?, _ celsius: Double?, kind: ServiceKind = .temperature) {
         self.name = name
@@ -42,13 +44,15 @@ final class ScriptedSensors: Sendable {
         var matching: [[String: Int]] = []
         var kinds: Set<ServiceKind> = []
         var properties: [String] = []
+        var identifiers = 0
         var values: [Value] = []
-        /// How many times a service was asked for a property or a value before it was found to be a temperature sensor.
+        /// How many times a service was asked for a property, its identifier or a value before it was found to be a
+        /// temperature sensor.
         var unchecked = 0
 
         /// Whether nothing at all was asked for.
         var isNothing: Bool {
-            matching.isEmpty && kinds.isEmpty && properties.isEmpty && values.isEmpty
+            matching.isEmpty && kinds.isEmpty && properties.isEmpty && identifiers == 0 && values.isEmpty
         }
     }
 
@@ -136,6 +140,8 @@ final class ScriptedSensors: Sendable {
         let lease = Lease(of: self)
         let name = sensor.name
         let kind = sensor.kind
+        // The same in every list, until the sensors are replaced: their driver then lists them as new.
+        let identifier = sensor.isIdentified ? UInt64(list) << 32 | UInt64(index) : nil
         return HIDService(
             conforms: { [self] usagePage, usage in
                 let asked = ServiceKind(usagePage: usagePage, usage: usage)
@@ -151,6 +157,13 @@ final class ScriptedSensors: Sendable {
                     state.asked.unchecked += lease.isChecked.load(ordering: .relaxed) ? 0 : 1
                     return state.list == list ? name : nil
                 }
+            },
+            identifier: { [self] in
+                state.withLock { state in
+                    state.asked.identifiers += 1
+                    state.asked.unchecked += lease.isChecked.load(ordering: .relaxed) ? 0 : 1
+                }
+                return identifier
             },
             value: { [self] eventType, field in
                 state.withLock { state in

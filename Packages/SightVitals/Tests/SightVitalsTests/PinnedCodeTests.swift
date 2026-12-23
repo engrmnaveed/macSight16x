@@ -57,6 +57,7 @@ import IOKit.hidsystem
 struct HIDService: Sendable {
     let conforms: @Sendable (_ usagePage: UInt32, _ usage: UInt32) -> Bool
     let text: @Sendable (_ property: String) -> String?
+    let identifier: @Sendable () -> UInt64?
     let value: @Sendable (_ eventType: Int64, _ field: Int32) -> Double?
 }
 enum HIDEventSystem {
@@ -67,7 +68,9 @@ enum HIDEventSystem {
         guard let services = IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient] else { return nil }
         return services.map { service in
             let handle = Handle(functions: functions, client: client, service: service)
-            return HIDService(conforms: handle.conforms, text: handle.text, value: handle.value)
+            return HIDService(
+                conforms: handle.conforms, text: handle.text, identifier: handle.identifier, value: handle.value
+            )
         }
     }
     private static let functions: HIDFunctions? = {
@@ -88,6 +91,9 @@ enum HIDEventSystem {
         }
         @Sendable func text(_ property: String) -> String? {
             IOHIDServiceClientCopyProperty(service, property as CFString) as? String
+        }
+        @Sendable func identifier() -> UInt64? {
+            IOHIDServiceClientGetRegistryID(service) as? UInt64
         }
         @Sendable func value(_ eventType: Int64, _ field: Int32) -> Double? {
             guard let event = functions.copyEvent(service, eventType, nil, 0)?.takeRetainedValue() else { return nil }

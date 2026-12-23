@@ -81,7 +81,7 @@
 // system tool would read for a source that ran one. What spelling cannot catch is as above.
 // The same rule holds the HID event system, an undocumented interface that also carries keys and pointers, to one file
 // and one use (decision #42 B). `Temperature/HIDEventSystem.swift` alone may look a function up by its name, and there,
-// where some names are strings, the strings are read too: only the seven functions that read a temperature may be
+// where some names are strings, the strings are read too: only the eight functions that read a temperature may be
 // named, and the types of what they work on. In every other file any name that starts with `IOHID` is refused, in a
 // string or out of one. Its fixture is Scripts/fixtures/vitals-hid-violations.swift. How often a file uses what it may
 // is not seen here: the package's `PinnedCodeTests` compare that file, and `DeviceRegistry.swift`, whole with a copy.
@@ -1742,7 +1742,7 @@ enum FlowsCheck {
 /// Every other file may use IOKit's documented power sources interface and none of its other functions.
 ///
 /// The HID event system is held the same way (decision #42 B). It carries what the keyboard and the pointer do beside
-/// the temperatures. Only the seven functions that read a temperature may be named, in one file: three that the SDK's
+/// the temperatures. Only the eight functions that read a temperature may be named, in one file: four that the SDK's
 /// headers declare, and four that no header does, which are looked up by name. None of them asks to be told of events.
 ///
 /// It is a list of what is allowed, so a call that copies an entry whole, writes to it or connects to its driver is
@@ -1771,7 +1771,8 @@ enum RegistryCheck {
         hidFile: [
             "dlopen", "dlsym", "IOHIDEventSystemClientCreate", "IOHIDEventSystemClientSetMatching",
             "IOHIDEventSystemClientCopyServices", "IOHIDServiceClientConformsTo", "IOHIDServiceClientCopyProperty",
-            "IOHIDServiceClientCopyEvent", "IOHIDEventGetFloatValue", "IOHIDEventSystemClient", "IOHIDServiceClient",
+            "IOHIDServiceClientGetRegistryID", "IOHIDServiceClientCopyEvent", "IOHIDEventGetFloatValue",
+            "IOHIDEventSystemClient", "IOHIDServiceClient",
         ],
     ]
 
