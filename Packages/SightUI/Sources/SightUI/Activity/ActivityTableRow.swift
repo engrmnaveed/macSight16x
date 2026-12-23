@@ -150,10 +150,11 @@ public struct ActivityAmount: Sendable, Hashable {
     /// What the words say of the amount.
     public let kind: Kind
 
-    /// The cell's words: "2.1 MB", "At least 1.2 MB", "Not known yet", "Not known", "—".
+    /// The cell's words: "2.1 MB", "0 of 1.2 MB" for a held upload of which nothing left, "At least 1.2 MB",
+    /// "Not known yet", "Not known", "—".
     public let text: String
 
-    /// The amount in bytes the words show, or `nil` when it is not known.
+    /// The amount in bytes that was sent or received, 0 for "0 of 1.2 MB", or `nil` when it is not known.
     public let bytes: UInt64?
 
     /// Makes an amount cell.

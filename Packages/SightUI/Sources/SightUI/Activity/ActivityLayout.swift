@@ -79,8 +79,8 @@ enum ActivityLayout {
     static let destinationMinimum: CGFloat = 120
 
     /// The Sent and Received columns: 84, where B4 has 60 and 68, which only its figures ("2.1 MB") had to fit. The
-    /// cells' words are wider at `caption`: "Not known yet" 75.5, "At least 999 KB" 81.5
-    /// (`ActivityTableGeometryTests`).
+    /// cells' words are wider at `caption`: "Not known yet" 75.5, "At least 999 KB" 81.5; and a held upload's at
+    /// `data`: "0 of 1.2 MB" 82 (`ActivityTableGeometryTests`).
     static let amountColumn: CGFloat = 84
 
     /// The Verdict column: 120, where B4 has 92, which only "In scope" (75.5 as a chip) and "Stopped" had to fit.

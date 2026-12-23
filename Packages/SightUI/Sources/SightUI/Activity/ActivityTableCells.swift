@@ -5,17 +5,25 @@ import SwiftUI
 
 /// A Sent or Received cell at the trailing edge of its column: a size in `data` and `ink` with tabular figures (B4:
 /// `.num`); "At least 1.2 MB" in `caption` and `ink`, and what is not known in `caption` and `ink-3`, since those are
-/// words, which take the text style.
+/// words, which take the text style. "0 of 1.2 MB" is a size too; under 1 KB ("0 of 999 bytes") it is wider than the
+/// column in `data`, and takes `caption` rather than lose its end.
 struct ActivityAmountCell: View {
     let amount: ActivityAmount
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            words(Self.type(amount.kind))
+            words(.caption)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private func words(_ type: TypeStyle) -> some View {
         Text(verbatim: amount.text)
-            .sightType(Self.type(amount.kind))
+            .sightType(type)
             .monospacedDigit()
-            .foregroundStyle(ActivityAmountCell.ink(amount.kind))
+            .foregroundStyle(Self.ink(amount.kind))
             .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     /// The type of an amount's words: `data` for a size and for the dash of an event that has none (B4: `.num`),
