@@ -106,7 +106,7 @@ struct DropdownRenderCostTests {
     }
 
     static func render(_ dropdown: MetricDropdown) -> CGImage? {
-        let renderer = ImageRenderer(content: frame(dropdown))
+        let renderer = HostedProcess.renderer(of: frame(dropdown))
         renderer.scale = 2
         return renderer.cgImage
     }
@@ -230,7 +230,7 @@ struct DropdownRenderCostTests {
             // Ten seconds to settle, then the timed ones; the models are made before the clock starts.
             let views = (0 ..< Self.renders + 10).map(Self.live(kind, arrangement))
             let builds = DropdownBuilds()
-            let renderer = ImageRenderer(content: Self.framed(views[0], arrangement, builds: builds))
+            let renderer = HostedProcess.renderer(of: Self.framed(views[0], arrangement, builds: builds))
             renderer.scale = 2
             for index in 0 ..< 10 {
                 renderer.content = Self.framed(views[index], arrangement, builds: builds)
@@ -269,7 +269,7 @@ struct DropdownRenderCostTests {
         ]
         for (name, model) in kinds {
             let models = (0 ..< 20).map(model)
-            let renderer = ImageRenderer(content: Self.frame(models[0]))
+            let renderer = HostedProcess.renderer(of: Self.frame(models[0]))
             renderer.scale = 2
             for index in 1 ..< 10 {
                 renderer.content = Self.frame(models[index])

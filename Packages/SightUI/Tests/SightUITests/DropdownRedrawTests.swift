@@ -190,7 +190,7 @@ struct DropdownRedrawTests {
         let frame = { (view: AnyView) in
             AnyView(DropdownPreviewFrame(scheme: .dark) { view }.environment(\.dropdownBuilds, builds))
         }
-        let renderer = ImageRenderer(content: frame(views[0]))
+        let renderer = HostedProcess.renderer(of: frame(views[0]))
         renderer.scale = 2
         _ = renderer.cgImage
         return views.dropFirst().map { view in

@@ -123,7 +123,7 @@ struct DropdownUpdateTests {
 
     /// Gives one renderer each step in turn and checks each image against a new renderer's of the same step.
     static func check(_ steps: [Step], _ name: String) throws {
-        let renderer = ImageRenderer(content: view(steps[0]))
+        let renderer = HostedProcess.renderer(of: view(steps[0]))
         renderer.scale = ReferenceImages.scale
         for (index, step) in steps.enumerated() {
             renderer.content = view(step)

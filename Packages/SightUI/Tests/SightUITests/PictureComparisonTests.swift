@@ -190,7 +190,7 @@ struct PictureComparisonTests {
     func `a view drawn at another scale does not pass`() throws {
         let view = Color.red.frame(width: 6, height: 4)
         let reference = try ReferenceImages.image(of: view, drawing: .coreGraphics)
-        let renderer = ImageRenderer(content: view)
+        let renderer = HostedProcess.renderer(of: view)
         renderer.scale = 1
         let comparison = try Comparison(reference, #require(renderer.cgImage))
         #expect(!comparison.sameSize)

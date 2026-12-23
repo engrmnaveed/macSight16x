@@ -13,11 +13,9 @@ import Testing
 /// hosts it, in a borderless panel that is never shown, with the modifier in place. It answers for the macOS release it
 /// runs on, and for no other.
 ///
-/// Each window is made in a process of its own (an exit test). Once a process has made a hosting controller,
-/// `ImageRenderer` draws the glass it leaves out until then, in every later image: the other tests' images would depend
-/// on which test ran first.
+/// Each window is made in a process of its own (an exit test), so that a window that hangs ends only that process.
 ///
-/// The one file of this package that may import AppKit, for this one question (architecture.md §3).
+/// One of the two files of this package that may import AppKit (architecture.md §3): only AppKit makes the window.
 @MainActor
 struct GlanceWindowTests {
     /// What Glance shows, by the parts that stand under the focus.

@@ -19,7 +19,7 @@ enum FrameCheck {
         let probed = GlancePreviewFrame(scheme: scheme, width: width) { view }
             .environment(\.frameProbesEnabled, true)
             .onPreferenceChange(FrameProbe.Key.self) { box.set($0) }
-        let renderer = ImageRenderer(content: probed)
+        let renderer = HostedProcess.renderer(of: probed)
         _ = renderer.cgImage
         return box.rects
     }
@@ -30,7 +30,7 @@ enum FrameCheck {
         scheme: ColorScheme = .light,
         width: CGFloat = GlanceLayout.contentWidth
     ) -> CGSize {
-        let renderer = ImageRenderer(content: GlancePreviewFrame(scheme: scheme, width: width) { view })
+        let renderer = HostedProcess.renderer(of: GlancePreviewFrame(scheme: scheme, width: width) { view })
         renderer.scale = 1
         guard let image = renderer.cgImage else { return .zero }
         return CGSize(width: image.width, height: image.height)

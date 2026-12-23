@@ -37,7 +37,7 @@ struct GlanceRenderCostTests {
         let view = GlancePreviewFrame(scheme: .dark, width: GlanceWindow.width) {
             GlanceChrome { GlanceVitalsView(firstRun: model) }
         }
-        let renderer = ImageRenderer(content: view)
+        let renderer = HostedProcess.renderer(of: view)
         renderer.scale = 2
         return renderer.cgImage
     }
