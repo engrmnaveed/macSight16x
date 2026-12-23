@@ -16,7 +16,12 @@ into one another package is using at that moment. A package finds there whatever
 built, so a package that most of the others depend on, such as SightCore, is compiled about N times, not once per
 package. That is SwiftPM's own up-to-date check at work: a module is reused only when its sources and build command are
 the same. Every package is built with its warnings as errors, so a warning fails whichever package compiles the file
-first. The packages with the most local dependencies start first, so the folders hold the shared modules early.
+first.
+
+Order. The packages that take longest start first, by LONGEST_FIRST below: a long package that starts late ends by
+itself, with the other folders idle. A package that is not in that list starts before them all, since nobody knows yet
+how long it takes; of several, the one with the most local dependencies first, then in the order given. The order
+decides how long a run takes and never what is tested. A run that passed ends with the same list by its own times.
 
 Output. Nothing a package prints reaches the terminal while it runs. When it ends, and every package given before it
 has ended, its lines are printed together: its test summaries, the tests skipped with their reasons, how long it took,
@@ -46,6 +51,29 @@ import sys
 import time
 
 MAX_DEFAULT_JOBS = 4
+# Every package by how long its build and its tests take together on GitHub's runner, the longest first: the averages of
+# 16 green builds in a row on 23 December 2026, from the times this script prints. It was copied from there by hand, so
+# it goes out of date as packages grow; then a run takes longer than it must, and nothing else happens. To renew it,
+# compare it with the line "Longest first, by this run's times" of a few builds on GitHub: another Mac may give another
+# order. Scripts/test-check-packages fails for a name that is no package any more.
+LONGEST_FIRST = (
+    "SightPolicy",
+    "SightActors",
+    "SightUI",
+    "SightPresentation",
+    "SightExplain",
+    "SightDemo",
+    "SightSampling",
+    "SightStore",
+    "SightNet",
+    "SightVitals",
+    "SightCapture",
+    "s3-capture",
+    "SightCore",
+    "SightFlows",
+    "probe",
+    "SightIPC",
+)
 TAIL_LINES = 40
 ERROR_LINES = 60
 WARNING_PATTERN = re.compile(r"(^|: )warning: ")
@@ -226,6 +254,23 @@ class Package:
         return out, None
 
 
+def start_order(packages):
+    """The places in `packages` in the order the packages start: those that LONGEST_FIRST does not name, the one with
+    the most local dependencies first and then in the order given, and then the others in the order of that list."""
+    def key(index):
+        package = packages[index]
+        if package.name in LONGEST_FIRST:
+            return (1, LONGEST_FIRST.index(package.name), index)
+        return (0, -package.weight, index)
+
+    return sorted(range(len(packages)), key=key)
+
+
+def by_time(packages):
+    """The names of packages that have ended, by how long each one's build and tests took together, longest first."""
+    return [package.name for package in sorted(packages, key=lambda package: package.started - package.ended)]
+
+
 def main(arguments):
     options, folders = parse(arguments)
     log_dir = options["log_dir"]
@@ -241,8 +286,7 @@ def main(arguments):
     for package in packages:
         if os.path.exists(package.log):
             os.remove(package.log)
-    # Most local dependencies first; the order given breaks ties.
-    queue = sorted(range(len(packages)), key=lambda index: (-packages[index].weight, index))
+    queue = start_order(packages)
     free_lanes = [os.path.join(scratch_dir, "lane-{}".format(number)) for number in range(jobs, 0, -1)]
     running = {}
     printed = 0
@@ -352,8 +396,11 @@ def main(arguments):
     if options["failures"] is not None:
         with open(options["failures"], "w", encoding="utf-8") as handle:
             handle.write("".join(line + "\n" for line in failures))
-    print("Packages done in {} (swap in use: {}).".format(duration(time.monotonic() - began), swap_in_use()),
-          flush=True)
+    print("Packages done in {} (swap in use: {}).".format(duration(time.monotonic() - began), swap_in_use()))
+    if not failures:
+        # A package that failed may have ended early, so its time says little.
+        print("Longest first, by this run's times: {}.".format(", ".join(by_time(packages))))
+    sys.stdout.flush()
     return 1 if failures else 0
 
 
