@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Darwin
 import Foundation
 import GRDB
 import SightFlows
 @testable import SightStore
-import Synchronization
 import Testing
 
 /// What it costs to leave nothing of what was cleared in the database's files: overwriting everything deleted
@@ -124,56 +122,23 @@ struct SecureDeleteMeasurementTests {
         let pool = fixture.store.database.pool
         for place in ["file", "memory", "file", "memory"] {
             let size = try StoreMeasurementTests.size(fixture.databaseURL)
-            let before = try Self.footprint()
-            let peak = Peak()
-            let watch = Task.detached {
-                while !Task.isCancelled {
-                    try peak.record(Self.footprint())
-                    try await Task.sleep(for: .milliseconds(5))
-                }
-            }
             let written = try StoreMeasurementTests.Usage.now().bytesWritten
-            let time = try await ContinuousClock().measure {
-                _ = try await pool.barrierWriteWithoutTransaction { connection in
-                    if place == "file" {
-                        try SightDatabase.rebuild(connection)
-                    } else {
-                        try connection.execute(sql: StoreSQL.vacuum)
+            let (time, memory) = try await MemoryPeak.during {
+                try await ContinuousClock().measure {
+                    _ = try await pool.barrierWriteWithoutTransaction { connection in
+                        if place == "file" {
+                            try SightDatabase.rebuild(connection)
+                        } else {
+                            try connection.execute(sql: StoreSQL.vacuum)
+                        }
+                        return try SightDatabase.truncateWAL(connection)
                     }
-                    return try SightDatabase.truncateWAL(connection)
                 }
             }
-            watch.cancel()
             let wrote = try StoreMeasurementTests.Usage.now().bytesWritten - written
             StoreMeasurementTests.report(
-                "\(size) bytes, copy in \(place): \(time), \(wrote) bytes written, "
-                    + "memory \(before) before and \(peak.highest) at most"
+                "\(size) bytes, copy in \(place): \(time), \(wrote) bytes written, memory \(memory)"
             )
         }
-    }
-
-    /// The highest of what it was given.
-    private final class Peak: Sendable {
-        private let value = Mutex<UInt64>(0)
-
-        var highest: UInt64 {
-            value.withLock { $0 }
-        }
-
-        func record(_ footprint: UInt64) {
-            value.withLock { $0 = max($0, footprint) }
-        }
-    }
-
-    /// This process's memory, as Activity Monitor counts it.
-    private static func footprint() throws -> UInt64 {
-        var info = rusage_info_v4()
-        let status = withUnsafeMutablePointer(to: &info) { pointer in
-            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
-                proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
-            }
-        }
-        guard status == 0 else { throw StoreMeasurementTests.Failure.usageUnreadable }
-        return info.ri_phys_footprint
     }
 }

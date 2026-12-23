@@ -61,9 +61,6 @@ struct FlowRetentionMeasurementTests {
     private static func take(_ step: FlowRetentionDay.Step, in flows: FlowsDatabase) async throws {
         var spent = Spending()
         switch step {
-        case .browsers:
-            // `FlowClearingMeasurementTests` has its figures.
-            return
         case .reference:
             // Two days later, so that two days of connections and one of minutes are past their time.
             let time = FullHistory.end + 2 * 86400
@@ -159,45 +156,5 @@ struct FlowRetentionMeasurementTests {
         StoreMeasurementTests.report(
             "given up after \(seconds) s: \(outcome), a write waited \(waited), the log is of \(log) bytes"
         )
-    }
-}
-
-/// What some transactions took: how many they were, all of them together, and the one that took the most.
-private struct Spending: CustomStringConvertible {
-    private struct Cost {
-        var time = Duration.zero
-        var processor = 0.0
-        var written: UInt64 = 0
-    }
-
-    private var count = 0
-    private var total = Cost()
-    private var most = Cost()
-
-    @discardableResult
-    mutating func measure<Value>(_ work: () async throws -> Value) async throws -> Value {
-        let before = try StoreMeasurementTests.Usage.now()
-        let started = ContinuousClock.now
-        let value = try await work()
-        let time = ContinuousClock.now - started
-        let after = try StoreMeasurementTests.Usage.now()
-        let processor = after.cpuSeconds - before.cpuSeconds
-        let written = after.bytesWritten - before.bytesWritten
-        count += 1
-        total = Cost(
-            time: total.time + time, processor: total.processor + processor, written: total.written + written
-        )
-        most = Cost(
-            time: max(most.time, time), processor: max(most.processor, processor), written: max(most.written, written)
-        )
-        return value
-    }
-
-    var description: String {
-        "\(count) of them, at the most \(Self.text(most)), together \(Self.text(total))"
-    }
-
-    private static func text(_ cost: Cost) -> String {
-        "\(cost.time) (\(String(format: "%.3f", cost.processor)) s of CPU, \(cost.written) bytes)"
     }
 }

@@ -40,7 +40,8 @@ enum StoreSQL {
     /// Rebuilds the file so that deleted rows leave nothing behind.
     static let vacuum = "VACUUM"
 
-    /// How large the file is, and how much of it is in use: what that rebuild needs room for.
+    /// How many pages the database has, those only in the WAL so far included, how many of them are not in use, and how
+    /// large each is: what a rebuild or a clearing needs room for.
     static let pageCount = "PRAGMA page_count"
     static let freePages = "PRAGMA freelist_count"
     static let pageSize = "PRAGMA page_size"
@@ -51,6 +52,11 @@ enum StoreSQL {
 
     /// Puts both back to what every other statement runs with.
     static let usualPragmas = "PRAGMA temp_store = MEMORY; PRAGMA cache_spill = 20000"
+
+    /// Held for the length of a clearing, which can change most pages of the file in one transaction: they are written
+    /// out past 5,000 (20 MB). No page takes more room in the log for it. The second puts it back.
+    static let clearingPragma = "PRAGMA cache_spill = 5000"
+    static let clearedPragma = "PRAGMA cache_spill = 20000"
 
     /// The mark that such a rebuild is owed: the header's number for the application, which nothing else uses. 0 none,
     /// 1 for what was cleared, 2 for what went by its age (`CompactionReason`).

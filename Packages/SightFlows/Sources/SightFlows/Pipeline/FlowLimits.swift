@@ -37,6 +37,21 @@ struct FlowLimits: Sendable, Hashable {
     /// How often what waits is written, and the providers are asked for their counts.
     var commitEvery = Duration.seconds(15)
 
+    /// How long after the store could not clear where the browsers connected it is asked again, and the longest it may
+    /// be. The wait doubles with each time in a row.
+    ///
+    /// Nothing is written meanwhile, so the first waits are short. A clearing can take minutes and gigabytes, and on a
+    /// full disk it fails for as long as nobody makes room, so the later ones are not.
+    var scrubAgain = Duration.seconds(60)
+    var scrubAgainAtMost = Duration.seconds(3600)
+
+    /// How long to wait after so many that failed in a row.
+    func scrubWait(after failures: Int) -> Duration {
+        guard failures > 0 else { return .zero }
+        // Twenty doublings are more than any longest wait is worth, and are far from an overflow.
+        return min(scrubAgain * (1 << min(failures - 1, 20)), scrubAgainAtMost)
+    }
+
     /// How long after a connection is first reported its process is asked about. The two streams are not ordered
     /// against each other, and the session seam settles 250 ms after its own goes quiet.
     var firstAsk = Duration.milliseconds(400)

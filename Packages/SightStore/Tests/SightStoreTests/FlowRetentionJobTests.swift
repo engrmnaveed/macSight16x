@@ -33,9 +33,9 @@ struct FlowRetentionJobTests {
 
     // MARK: - When
 
-    @Test func `a day's work holds all its steps, the browsers first and what names a row before the row`() {
+    @Test func `a day's work holds all its steps, what names a row before the row`() {
         #expect(FlowRetentionDay.steps == [
-            .browsers, .reference, .expire(.connections), .expire(.minutes), .expire(.hours), .expire(.coverage),
+            .reference, .expire(.connections), .expire(.minutes), .expire(.hours), .expire(.coverage),
             .expire(.gaps), .expire(.sessionDetails), .unnamed(.contacts), .unnamed(.processes),
             .unnamed(.destinations), .unnamedWeekly, .done,
         ])

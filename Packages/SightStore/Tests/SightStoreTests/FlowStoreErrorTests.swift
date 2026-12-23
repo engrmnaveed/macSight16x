@@ -103,7 +103,7 @@ struct FlowStoreErrorTests {
             """)
         }
         await #expect(throws: FlowSinkError.self) { try await fixture.store.scrubFarEnds(of: [browser]) }
-        #expect(try await fixture.record(flows[0]).facts == flows[0].facts(), "nothing was cleared")
+        #expect(try await fixture.number("SELECT count(*) FROM flow WHERE destination > 1") == 1, "nothing was cleared")
         await #expect(throws: FlowSinkError.refused) { try await fixture.write(flows[1].opened(fixture.looks)) }
         try await fixture.write(flows[1].opened(fixture.looks, farEndNotKept: true))
 

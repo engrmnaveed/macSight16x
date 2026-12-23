@@ -26,44 +26,33 @@ extension StoreSQL {
 
     // MARK: - What the clearing meets
 
-    /// Which actors connected where. A far end that was not known is at no place.
-    static let programContacts = """
-    SELECT DISTINCT actor, destination FROM flow INDEXED BY flow_process
+    /// Every connection to clear: who made it, where and when, and whether the roll-ups may still count it under the
+    /// actor it had before (`scrubUnrolled`). A far end that was not known is at no place. They come in no order, since
+    /// SQLite would hold them all in memory to sort them.
+    static let programFound = """
+    SELECT id, actor, destination, first_seen, new_for_mac,
+      (join_flags & 16) = 16 AND rev > (SELECT ifnull(rolled_through_rev, 0) FROM flow_progress) AS unrolled
+    FROM flow INDEXED BY flow_process
     WHERE process IN (SELECT value FROM json_each(:processes)) AND session IS NULL AND destination IS NOT 1
     """
 
-    /// Every place reached, and whether something else reached it first: the first connection made there is still
-    /// stored and says that it was not new for this Mac, and no contact of its actors is older than what is stored. An
-    /// older one may be the browser's own.
-    static let programPlaces = """
-    WITH reached AS MATERIALIZED (
-      SELECT id, actor, destination, first_seen, new_for_mac FROM flow INDEXED BY flow_process
-      WHERE process IN (SELECT value FROM json_each(:processes)) AND session IS NULL AND destination > 1)
-    SELECT earliest.destination AS destination, earliest.new_for_mac IS 0
-      AND NOT EXISTS (SELECT 1 FROM contact WHERE contact.destination = earliest.destination
-        AND contact.actor IN (SELECT actor FROM reached) AND contact.first_seen < earliest.first_seen
-        AND NOT EXISTS (SELECT 1 FROM flow AS stored WHERE stored.destination = contact.destination
-          AND stored.first_seen = contact.first_seen AND +stored.actor = contact.actor)) AS others_before
-    FROM (SELECT destination, min(id), first_seen, new_for_mac FROM reached GROUP BY destination) AS earliest
-    """
-
-    /// When each of an actor's connections was first seen.
-    static let programFirstSeen = """
-    SELECT DISTINCT first_seen FROM flow INDEXED BY flow_process
-    WHERE process IN (SELECT value FROM json_each(:processes)) AND session IS NULL AND destination IS NOT 1
-      AND actor = :actor
-    """
-
-    /// The same for those the roll-ups may still count under the actor they had before (`scrubUnrolled`).
-    static let programUnrolled = """
-    SELECT DISTINCT first_seen FROM flow INDEXED BY flow_process
-    WHERE process IN (SELECT value FROM json_each(:processes)) AND session IS NULL AND destination IS NOT 1
-      AND (join_flags & 16) = 16 AND rev > (SELECT ifnull(rolled_through_rev, 0) FROM flow_progress)
+    /// Whether some actors have a contact at a place that is older than a time and than what is stored of it.
+    static let programContactOlder = """
+    SELECT EXISTS (SELECT 1 FROM contact WHERE contact.destination = :destination
+      AND contact.actor IN (SELECT value FROM json_each(:actors)) AND contact.first_seen < :first_seen
+      AND NOT EXISTS (SELECT 1 FROM flow AS stored WHERE stored.destination = contact.destination
+        AND stored.first_seen = contact.first_seen AND +stored.actor = contact.actor))
     """
 
     // MARK: - Clearing
 
-    /// What the scrub does to a listed actor's rows (`scrubFlows`), done to these.
+    /// The first of a process's connections after as many of them from a row on.
+    static let programBound = """
+    SELECT id FROM flow INDEXED BY flow_process WHERE process = :process AND id >= :from
+    ORDER BY id LIMIT 1 OFFSET :count
+    """
+
+    /// What the scrub does to a listed actor's rows (`scrubFlows`), done to some of one process.
     static let programFlows = """
     UPDATE flow SET
       local_address = NULL, local_port = NULL, local_unknown = 3,
@@ -72,22 +61,18 @@ extension StoreSQL {
       new_for_actor = NULL, new_for_actor_unknown = 3, new_for_mac = NULL, new_for_mac_unknown = 3,
       destination = 1, destination_unknown = NULL, rev = numbered.revision
     FROM (SELECT id, :next + row_number() OVER (ORDER BY rev) - 1 AS revision FROM flow INDEXED BY flow_process
-      WHERE process IN (SELECT value FROM json_each(:processes)) AND session IS NULL
+      WHERE process = :process AND id >= :from AND id < :to AND session IS NULL
         AND destination IS NOT 1) AS numbered
     WHERE flow.id = numbered.id
     """
 
-    /// An actor's contacts that say something else than its stored connections, with what those say: nothing where none
-    /// is left.
-    static let contactsAstray = """
-    SELECT contact.destination AS destination, stored.first_seen AS first_seen, stored.last_seen AS last_seen
-    FROM contact LEFT JOIN (SELECT destination, min(first_seen) AS first_seen, max(last_seen) AS last_seen
-        FROM flow INDEXED BY flow_actor_first_seen WHERE actor = :actor AND destination > 1
-        GROUP BY destination) AS stored
-      ON stored.destination = contact.destination
-    WHERE contact.actor = :actor
-      AND (stored.first_seen IS NOT contact.first_seen OR stored.last_seen IS NOT contact.last_seen)
+    /// Where and when each of an actor's stored connections went. SQLite would sort them all in memory to tell the
+    /// first and the last at each place, so that is not asked of it.
+    static let actorPlaces = """
+    SELECT destination, first_seen, last_seen FROM flow INDEXED BY flow_actor_first_seen
+    WHERE actor = :actor AND destination > 1
     """
+    static let actorContacts = "SELECT destination, first_seen, last_seen FROM contact WHERE actor = :actor"
 
     static let contactDelete = "DELETE FROM contact WHERE actor = :actor AND destination = :destination"
 
@@ -118,6 +103,15 @@ extension StoreSQL {
     static let actorMinutePlaces = """
     SELECT DISTINCT destination FROM flow_minute
     WHERE minute IN (SELECT value FROM json_each(:starts)) AND actor = :actor AND destination > 1
+    """
+
+    /// How many rows an actor has in some minutes, and in some hours.
+    static let actorMinuteRows = """
+    SELECT count(*) FROM flow_minute WHERE minute IN (SELECT value FROM json_each(:starts)) AND actor = :actor
+    """
+
+    static let actorHourRows = """
+    SELECT count(*) FROM flow_hour WHERE hour IN (SELECT value FROM json_each(:starts)) AND actor = :actor
     """
 
     /// An actor's rows of some minutes added up as `scrubMinuteTotals` does it.

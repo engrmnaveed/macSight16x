@@ -4,8 +4,6 @@
 /// next. After a start it begins again, and finds little left of what was done before.
 struct FlowRetentionDay {
     enum Step: Equatable {
-        /// Clears where browsers' programs connected, found by the signatures that have been read since (§15.8).
-        case browsers
         /// Saves the time ages are measured from.
         case reference
         case expire(FlowRetention.Expiring)
@@ -16,12 +14,11 @@ struct FlowRetentionDay {
         case done
     }
 
-    /// Everything a day may hold, in its order: what names a row goes before the row. The browsers come before any of
-    /// it: the more rows are still there, the more exactly can the rest be worked out without them.
+    /// Everything a day may hold, in its order: what names a row goes before the row.
     ///
     /// A cut for size, when there is one, comes after what goes by age and before what nothing names. It may take only
     /// what store.md §15.11 allows it.
-    static let steps: [Step] = [.browsers, .reference] + FlowRetention.Expiring.allCases.map(Step.expire)
+    static let steps: [Step] = [.reference] + FlowRetention.Expiring.allCases.map(Step.expire)
         + FlowRetention.Unnamed.allCases.map(Step.unnamed) + [.unnamedWeekly, .done]
 
     /// The UTC day, by its first second.

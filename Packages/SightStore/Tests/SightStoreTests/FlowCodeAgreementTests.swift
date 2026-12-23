@@ -117,8 +117,8 @@ struct FlowCodeAgreementTests {
         "new_for_actor", "new_for_actor_unknown", "new_for_mac", "new_for_mac_unknown",
     ]
 
-    /// Both ends, the host, the destination and first contact are fixed at a connection's first write. The one
-    /// statement that may write them is the browser scrub, which writes them all.
+    /// Both ends, the host, the destination and first contact are fixed at a connection's first write. The only
+    /// statements that may write them are the browser scrub's, for an actor and for a program, which write them all.
     @Test func `no UPDATE of a connection assigns what its first write fixed, but the browser scrub`() {
         #expect(Self.assigned(by: StoreSQL.flowUpdate) == [
             "bytes_sent", "bytes_received", "bytes_unknown", "last_seen", "end_time", "end_exact", "end_in_gap",
@@ -131,6 +131,8 @@ struct FlowCodeAgreementTests {
             "actor", "session", "strength", "chain_complete", "root_running", "root_running_unknown", "join_flags",
             "tool", "tool_unknown", "rev",
         ])
-        #expect(Self.assigned(by: StoreSQL.scrubFlows) == Self.farEnd.union(Self.firstContact).union(["rev"]))
+        for scrub in [StoreSQL.scrubFlows, StoreSQL.programFlows] {
+            #expect(Self.assigned(by: scrub) == Self.farEnd.union(Self.firstContact).union(["rev"]))
+        }
     }
 }

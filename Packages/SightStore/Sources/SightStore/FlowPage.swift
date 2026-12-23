@@ -10,6 +10,9 @@ public enum FlowReadError: Error, Sendable, Hashable {
     case unavailable
     /// The database could not be read.
     case readFailed
+    /// Nothing that says where anything connected is given for now, since some of what is stored must still be cleared.
+    /// Ask again later: the store goes on with it by itself.
+    case clearing(FlowClearing)
 }
 
 /// Whose connections to read.

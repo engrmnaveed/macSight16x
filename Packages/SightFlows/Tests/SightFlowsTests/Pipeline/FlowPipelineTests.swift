@@ -144,7 +144,7 @@ struct FlowPipelineTests {
         let rig = PipelineRig(Self.app)
         await rig.sink.fail([.notOpen, nil, .notOpen])
         await rig.pipeline.start()
-        try await rig.pass(40, until: "The provider is read") { await rig.isLive() }
+        try await rig.pass(90, until: "The provider is read") { await rig.isLive() }
         #expect(await rig.sink.model.steps.prefix(5) == ["scrub", "scrub", "readLeftovers", "readLeftovers", "openRun"])
         #expect(await rig.pipeline.counts.writesFailed == 2)
         await rig.stop()

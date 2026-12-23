@@ -8,12 +8,16 @@ import SightNet
 
 /// The read side. Reads run outside the actor, each on its own snapshot, so a screen never waits behind a write. Every
 /// time is in store time.
+///
+/// What can say where something connected goes through `readFarEnds`: the connections, the minutes and the hours. While
+/// the file may still hold where a listed browser connected, they fail with `FlowReadError.clearing`, and so does one
+/// that was under way when that began. When Sight was looking, sessions and counts of what is missing are always given.
 public extension FlowStore {
     /// The connections changed after a revision, in the order they changed, each as it stands now: a connection changed
     /// twice comes once. A reader starts from a page's `revision`, or from 0 for everything, and goes on from each page
     /// it gets.
     nonisolated func changes(after revision: Int64, limit: Int) async throws(FlowReadError) -> FlowPage {
-        try await read { try $0.changes(after: revision, limit: limit) }
+        try await readFarEnds { try $0.changes(after: revision, limit: limit) }
     }
 
     /// The connections a selection names that were first seen in a span, the latest first.
@@ -22,12 +26,12 @@ public extension FlowStore {
         firstSeenIn span: Range<Date>,
         limit: Int
     ) async throws(FlowReadError) -> FlowPage {
-        try await read { try $0.connections(selection, firstSeenIn: span, limit: limit) }
+        try await readFarEnds { try $0.connections(selection, firstSeenIn: span, limit: limit) }
     }
 
     /// Every connection with no end: open now, or left open by a run that stopped.
     nonisolated func openConnections() async throws(FlowReadError) -> FlowPage {
-        try await read { try $0.openConnections() }
+        try await readFarEnds { try $0.openConnections() }
     }
 
     /// The runs with no end: the one going on, and any that a stop of the app left unfinished.
@@ -58,12 +62,12 @@ public extension FlowStore {
     /// What was counted in each minute that begins in a span, by who and where. It is never stale: a connection that
     /// changed a moment ago is counted as it stands now.
     nonisolated func minutes(in span: Range<Date>) async throws(FlowReadError) -> FlowRollUpPage<FlowMinute> {
-        try await read { [classifier] in try $0.minutes(in: span, classifier: classifier) }
+        try await readFarEnds { [classifier] in try $0.minutes(in: span, classifier: classifier) }
     }
 
     /// What was counted in each hour that begins in a span, by who and by class of destination. It is never stale.
     nonisolated func hours(in span: Range<Date>) async throws(FlowReadError) -> FlowRollUpPage<FlowHour> {
-        try await read { [classifier] in try $0.hours(in: span, classifier: classifier) }
+        try await readFarEnds { [classifier] in try $0.hours(in: span, classifier: classifier) }
     }
 
     /// The hours that begin in a span, by their start, of which connections were counted and are no longer stored, each
@@ -88,7 +92,8 @@ public extension FlowStore {
         }
     }
 
-    private nonisolated func read<Value: Sendable>(
+    /// Reads what tells of no far end, whatever is still to be cleared.
+    internal nonisolated func read<Value: Sendable>(
         _ work: @escaping @Sendable (FlowReader) throws -> Value
     ) async throws(FlowReadError) -> Value {
         guard !database.isClosed else { throw .unavailable }

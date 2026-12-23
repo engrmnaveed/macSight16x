@@ -105,9 +105,9 @@ extension StoreSQL {
           AND contact.destination = place.destination AND contact.first_seen < earliest.first_seen
           AND NOT EXISTS (SELECT 1 FROM flow AS stored WHERE stored.destination = contact.destination
             AND stored.first_seen = contact.first_seen AND +stored.actor = contact.actor))) AS others_before
-    FROM (SELECT destination FROM contact WHERE actor = :actor
-      UNION SELECT destination FROM flow WHERE actor = :actor AND destination > 1
-      UNION SELECT destination FROM flow_minute WHERE actor = :actor AND destination > 1) AS place
+    FROM (SELECT DISTINCT destination FROM (SELECT destination FROM contact WHERE actor = :actor
+      UNION ALL SELECT destination FROM flow WHERE actor = :actor AND destination > 1
+      UNION ALL SELECT destination FROM flow_minute WHERE actor = :actor AND destination > 1)) AS place
     """
 
     /// When each connection the scrub is about to clear was first seen, of those that were revised (join flag 16) and
@@ -117,8 +117,28 @@ extension StoreSQL {
       AND (join_flags & 16) = 16 AND rev > (SELECT ifnull(rolled_through_rev, 0) FROM flow_progress)
     """
 
-    /// The scrub itself (store.md §15.8): neither end, no host, no first contact, and the destination not kept, each
-    /// row with a revision of its own so that a reader's cursor meets it again.
+    /// How many rows of some actors the scrub has to change, for each actor that has any: connections, contacts,
+    /// minutes and hours, in this order. The actors are bound as one value, a JSON array. No index holds the minutes
+    /// and hours by actor, and SQLite would sort them all in memory to count them, so each is a row of its own.
+    static let scrubExtent = """
+    SELECT actor, 0 AS kind, count(*) AS found FROM flow INDEXED BY flow_actor_first_seen
+      WHERE actor IN (SELECT value FROM json_each(:actors)) AND remote_unknown IS NOT 3 GROUP BY actor
+    UNION ALL SELECT actor, 1, count(*) FROM contact
+      WHERE actor IN (SELECT value FROM json_each(:actors)) GROUP BY actor
+    UNION ALL SELECT actor, 2, 1 FROM flow_minute
+      WHERE actor IN (SELECT value FROM json_each(:actors)) AND destination IS NOT 1
+    UNION ALL SELECT actor, 3, 1 FROM flow_hour
+      WHERE actor IN (SELECT value FROM json_each(:actors)) AND class <> 3
+    """
+
+    /// When the first of an actor's connections was first seen after as many of them from a time on.
+    static let scrubBound = """
+    SELECT first_seen FROM flow INDEXED BY flow_actor_first_seen WHERE actor = :actor AND first_seen >= :from
+    ORDER BY first_seen LIMIT 1 OFFSET :count
+    """
+
+    /// The scrub itself (store.md §15.8), for an actor's connections of a span: neither end, no host, no first contact,
+    /// and the destination not kept, each row with a revision of its own so that a reader's cursor meets it again.
     static let scrubFlows = """
     UPDATE flow SET
       local_address = NULL, local_port = NULL, local_unknown = 3,
@@ -126,21 +146,31 @@ extension StoreSQL {
       host = NULL, host_truncated = 0, host_source = NULL, host_unknown = 3,
       new_for_actor = NULL, new_for_actor_unknown = 3, new_for_mac = NULL, new_for_mac_unknown = 3,
       destination = 1, destination_unknown = NULL, rev = numbered.revision
-    FROM (SELECT id, :next + row_number() OVER (ORDER BY rev) - 1 AS revision FROM flow
-      WHERE actor = :actor AND remote_unknown IS NOT 3) AS numbered
+    FROM (SELECT id, :next + row_number() OVER (ORDER BY rev) - 1 AS revision
+      FROM flow INDEXED BY flow_actor_first_seen
+      WHERE actor = :actor AND first_seen >= :from AND first_seen < :to AND remote_unknown IS NOT 3) AS numbered
     WHERE flow.id = numbered.id
     """
 
-    static let scrubContacts = "DELETE FROM contact WHERE actor = :actor"
+    static let scrubContacts = """
+    DELETE FROM contact WHERE actor = :actor AND destination BETWEEN :from AND :through
+    """
 
-    /// An actor's minutes that name a destination, each with every row of the same minute, source and session folded
-    /// into one. The byte sums come in two halves, so that no sum of theirs can overflow.
+    /// The first minute after as many rows of anyone's from a minute on, and the same for hours.
+    static let scrubMinuteBound = """
+    SELECT minute FROM flow_minute WHERE minute >= :from ORDER BY minute LIMIT 1 OFFSET :count
+    """
+
+    static let scrubHourBound = "SELECT hour FROM flow_hour WHERE hour >= :from ORDER BY hour LIMIT 1 OFFSET :count"
+
+    /// Those of an actor's minutes within a span that name a destination, each with every row of the same minute,
+    /// source and session folded into one. The byte sums come in two halves, so that no sum of theirs can overflow.
     static let scrubMinuteTotals = """
     SELECT minute AS start, source, session, sum(connections) AS connections, sum(exact_starts) AS exact_starts,
       sum(ended) AS ended, sum(bytes_known) AS bytes_known, sum(bytes_unknown) AS bytes_unknown,
       sum(bytes_sent >> 32) AS sent_high, sum(bytes_sent & 4294967295) AS sent_low,
       sum(bytes_received >> 32) AS received_high, sum(bytes_received & 4294967295) AS received_low
-    FROM flow_minute WHERE actor = :actor
+    FROM flow_minute WHERE actor = :actor AND minute >= :from AND minute < :to
     GROUP BY minute, source, session HAVING max(destination IS NOT 1) = 1
     """
 
@@ -155,7 +185,7 @@ extension StoreSQL {
       sum(ended) AS ended, sum(bytes_known) AS bytes_known, sum(bytes_unknown) AS bytes_unknown,
       sum(bytes_sent >> 32) AS sent_high, sum(bytes_sent & 4294967295) AS sent_low,
       sum(bytes_received >> 32) AS received_high, sum(bytes_received & 4294967295) AS received_low
-    FROM flow_hour WHERE actor = :actor
+    FROM flow_hour WHERE actor = :actor AND hour >= :from AND hour < :to
     GROUP BY hour, source, session HAVING max(class <> 3) = 1
     """
 

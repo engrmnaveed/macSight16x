@@ -40,11 +40,21 @@ struct FlowStoreScrubRollUpTests {
         ])
     }
 
-    @Test func `the browser's hours are folded into the class not kept, with no service named`() async throws {
+    /// They are kept for a year, and are all that is left of an app last used more than a month ago.
+    @Test(arguments: [false, true])
+    func `the browser's hours are folded into the class not kept, with no service named`(
+        areTheyAllThatIsLeft: Bool
+    ) async throws {
         let browsed = try await Browsed.make()
         let fixture = browsed.fixture
         let actor = try await browsed.actor("Browser")
         let other = try await browsed.actor("Other")
+        if areTheyAllThatIsLeft {
+            try await fixture.flows.pool.write { connection in
+                try connection.execute(sql: "DELETE FROM flow WHERE actor = \(actor)")
+                try connection.execute(sql: "DELETE FROM contact WHERE actor = \(actor)")
+            }
+        }
         func row(_ hour: Int, _ actor: Int64, _ group: Int, _ service: String?) -> Columns {
             FlowRows.columns([
                 "hour": FlowRows.hour + hour * 3600, "source": 0, "actor": actor, "session": nil, "class": group,

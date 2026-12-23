@@ -7,80 +7,12 @@ import SightFlows
 import SightNet
 
 /// Reads the flow tables inside a transaction or a snapshot the caller holds, so that everything one read gives stood
-/// at the same moment.
+/// at the same moment. What it gives tells of no far end: that is `FarEndReader`'s, which is not always to be had.
 struct FlowReader {
     let connection: Database
 
     init(_ connection: Database) {
         self.connection = connection
-    }
-
-    // MARK: - Connections
-
-    /// The connections changed after a revision, in the order they changed.
-    func changes(after revision: Int64, limit: Int) throws -> FlowPage {
-        let statement = try connection.cachedStatement(sql: StoreSQL.flowsChanged)
-        let limit = max(limit, 1)
-        let rows = try FlowRow.fetchAll(statement, ["after": revision, "limit": Self.oneMore(than: limit)])
-        let kept = rows.prefix(limit)
-        let through: Int64? = try rows.count > limit ? kept.last?.value("rev") : nil
-        return try page(kept, isCut: rows.count > limit, revision: through)
-    }
-
-    /// The connections a selection names that were first seen in a span, the latest first.
-    func connections(_ selection: FlowSelection, firstSeenIn span: Range<Date>, limit: Int) throws -> FlowPage {
-        let limit = max(limit, 1)
-        let range: FlowColumns = [
-            "from": span.lowerBound.stored, "to": span.upperBound.stored, "limit": Self.oneMore(than: limit),
-        ]
-        let rows = switch selection {
-        case .all:
-            try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.flowsFirstSeen), range)
-        case let .actor(id):
-            try FlowRow.fetchAll(
-                connection.cachedStatement(sql: StoreSQL.flowsOfActor),
-                range + ["uuid": id.rawValue]
-            )
-        case let .session(id):
-            try FlowRow.fetchAll(
-                connection.cachedStatement(sql: StoreSQL.flowsOfSession),
-                range + ["uuid": id.rawValue]
-            )
-        case let .destination(key):
-            try FlowRow.fetchAll(
-                connection.cachedStatement(sql: StoreSQL.flowsOfDestination),
-                range + ["key": Data(key.bytes)]
-            )
-        }
-        return try page(rows.prefix(limit), isCut: rows.count > limit)
-    }
-
-    /// Every connection with no end.
-    func openConnections() throws -> FlowPage {
-        let rows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.flowsOpen), [:])
-        return try page(rows[...], isCut: false)
-    }
-
-    /// The records of some rows, with their runs. A row that cannot be read is counted and left out.
-    private func page(_ rows: ArraySlice<FlowRow>, isCut: Bool, revision: Int64? = nil) throws -> FlowPage {
-        let next = try Int64.fetchOne(connection.cachedStatement(sql: StoreSQL.nextRevision)) ?? 1
-        let statement = try connection.cachedStatement(sql: StoreSQL.flowRecord)
-        let found = try rows.compactMap { row in
-            let id: Int64 = try row.value("id")
-            return try FlowRow.fetchOne(statement, ["id": id])
-        }
-        let records = try readable(found) { try $0.flowRecord() }
-        var runs: [FlowRunID: FlowRunRecord] = [:]
-        for id in Set(records.values.map(\.run)) {
-            runs[id] = try run(id)
-        }
-        return FlowPage(
-            records: records.values,
-            runs: runs,
-            unreadable: records.unreadable,
-            revision: revision ?? next - 1,
-            isCut: isCut
-        )
     }
 
     // MARK: - Runs, gaps and coverage
@@ -125,6 +57,14 @@ struct FlowReader {
             unreadable: runs.unreadable + gaps.unreadable + minutes.unreadable,
             unrecognized: runs.unrecognized + gaps.unrecognized
         )
+    }
+
+    /// The hours of a span that counted more connections than are still stored, each with how many are missing.
+    func missingConnections(in span: Range<Date>) throws -> [Int64: Int] {
+        let starts = RollUpTier.hour.starts(in: span)
+        let statement = try connection.cachedStatement(sql: StoreSQL.hoursShort)
+        let rows = try FlowRow.fetchAll(statement, ["from": starts.lowerBound, "to": starts.upperBound])
+        return try Dictionary(uniqueKeysWithValues: rows.map { try ($0.value("hour"), $0.value("missing")) })
     }
 
     /// When the connection history was last erased, or `nil` when it never was.
@@ -228,7 +168,7 @@ struct FlowReader {
     }
 
     /// One row past a limit, which says whether there was more.
-    private static func oneMore(than limit: Int) -> Int64 {
+    static func oneMore(than limit: Int) -> Int64 {
         Int64(min(limit, Int.max - 1)) + 1
     }
 }

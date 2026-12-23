@@ -59,6 +59,13 @@ extension FlowStore {
         return outcome
     }
 
+    /// What follows a transaction that cleared something and is not compacted for at once: the compaction it owes is
+    /// waited for, and the log keeps none of what was cleared.
+    func followClearing() async {
+        startTimerIfOwed()
+        await database.emptyLog()
+    }
+
     /// Starts waiting for the time an owed compaction is due, unless it is being waited for and is due no later.
     func startTimerIfOwed() {
         guard !database.isClosed, let reason = compactionToRun else { return }

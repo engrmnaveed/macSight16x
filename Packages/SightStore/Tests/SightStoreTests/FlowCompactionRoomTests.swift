@@ -79,11 +79,14 @@ struct FlowCompactionRoomTests {
 
     /// The far ends a scrub cleared must not stay in the log for want of room for the rest.
     @Test func `without room the log is emptied all the same`() async throws {
-        let fixture = try await FlowStoreFixture.make(clock: HandClock(), room: MadeRoom(free: 0).room)
+        let disk = MadeRoom(free: 0)
+        let fixture = try await FlowStoreFixture.make(clock: HandClock(), room: disk.room)
         for batch in try LongDay(fixture).batches(500) {
             try await fixture.store.write(batch)
         }
         #expect(try LongDay.copies(in: fixture).log.hosts > 0, "or the test shows nothing")
+        // Once the file is what a scrub needs at the most, and a compaction needs it twice.
+        try await disk.free(Int64(fixture.number("PRAGMA page_count")) * (4096 + 24) + DiskRoom.spare)
         let result = try await fixture.store.scrubFarEnds(of: [Self.browser])
         #expect(result == FlowScrubResult(connections: 400, compaction: .failed(.noRoom)))
         #expect(try CrashTests.walSize(fixture.flows.database.url) == 0)

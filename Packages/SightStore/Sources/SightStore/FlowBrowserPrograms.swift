@@ -21,7 +21,7 @@ enum FlowBrowserPrograms {
         let paths: [String] = try programs.filter { try !isKept($0, by: browsers) }.map { try $0.value("path") }
         guard !paths.isEmpty else { return [] }
         let found = try connection.cachedStatement(sql: StoreSQL.programProcesses)
-        return try FlowRow.fetchAll(found, ["paths": FlowColumns.list(paths)]).compactMap { process in
+        return try FlowRow.read(found, ["paths": FlowColumns.list(paths)]) { process in
             // The path is a browser's. Only a signature that says otherwise tells this process from it.
             guard try signing(process) == nil || !isKept(process, by: browsers) else { return nil }
             return try process.value("id")

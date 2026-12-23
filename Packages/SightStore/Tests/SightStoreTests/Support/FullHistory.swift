@@ -12,8 +12,17 @@ struct FullHistory {
     /// The second the history ends at.
     static let end = 400.0 * 86400
 
+    /// Who makes the connections outside the sessions, three in ten of all.
+    enum Others {
+        case apps
+        /// One app alone, or macOS alone. A year of its hours is there too.
+        case oneApp, system
+    }
+
     /// How many times 100,000 connections a day has.
     let times: Int
+
+    var others = Others.apps
 
     func write(into flows: FlowsDatabase) throws {
         var configuration = Configuration()
@@ -24,13 +33,24 @@ struct FullHistory {
         let path = flows.database.url.path(percentEncoded: false)
         let queue = try DatabaseQueue(path: path, configuration: configuration)
         defer { try? queue.close() }
-        for statement in [Self.runs, Self.actors, Self.sessions, Self.processes, Self.destinations, Self.connections] {
+        for statement in [Self.runs, Self.actors, Self.sessions] {
+            try queue.write { try $0.execute(sql: statement, arguments: ["times": times]) }
+        }
+        let apps = others == .apps ? 55 : 1
+        try queue.write { try $0.execute(sql: Self.processes, arguments: ["times": times, "apps": apps]) }
+        for statement in [Self.destinations, Self.connections] {
             try queue.write { try $0.execute(sql: statement, arguments: ["times": times]) }
         }
         for statement in [Self.contacts, Self.minutes] {
             try queue.write { try $0.execute(sql: statement) }
         }
         try queue.write { try $0.execute(sql: Self.hours, arguments: ["times": times]) }
+        if others != .apps {
+            try queue.write { try $0.execute(sql: Self.hoursOfOne, arguments: ["times": times]) }
+        }
+        if others == .system {
+            try queue.write { try $0.execute(sql: Self.system) }
+        }
         try queue.write { try $0.execute(sql: Self.progress) }
         try queue.writeWithoutTransaction { _ = try $0.checkpoint(.truncate) }
     }
@@ -71,7 +91,7 @@ struct FullHistory {
       parent_start, account, actor, session, first_seen)
     SELECT i, i % 90000, i, '/usr/local/libexec/example/tool-' || (i % 300), 'tool-' || (i % 300),
       'com.example.tool-' || (i % 300), 'EXAMPLE123', 0, 0, 3, 1, 1, 0,
-      CASE WHEN session IS NULL THEN 6 + i % 55 ELSE 1 + session % 5 END, session, 31968000 + i * 4.32 / :times
+      CASE WHEN session IS NULL THEN 6 + i % :apps ELSE 1 + session % 5 END, session, 31968000 + i * 4.32 / :times
     FROM placed
     """
 
@@ -127,6 +147,11 @@ struct FullHistory {
     SELECT hour, 0, CASE WHEN session IS NULL THEN 6 + i ELSE 1 + session % 5 END, session, 2, service, 40, 0, 40, 0, 40
     FROM placed
     """
+
+    /// One app's hours are the first app's, which makes every connection outside the sessions.
+    private static let hoursOfOne = "UPDATE flow_hour SET actor = 6 WHERE session IS NULL AND actor = 6 + 7 * :times"
+
+    private static let system = "UPDATE actor SET kind = 3, key_kind = 3, key = x'', name = NULL WHERE id = 6"
 
     private static let progress = """
     UPDATE flow_progress
