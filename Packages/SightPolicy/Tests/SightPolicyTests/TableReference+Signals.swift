@@ -12,7 +12,7 @@ extension TableReference {
     struct Place {
         let bound: [String]
         let claimed: [String]
-        /// The flow's own names where the server name is another.
+        /// The flow's own names where the server name is another, or where the flow was given a second name.
         let contradicted: [String]
         /// The address with an IPv4-mapped one read as IPv4.
         let octets: [UInt8]?
@@ -29,8 +29,9 @@ extension TableReference {
             }
             claimed = names([.dnsAnswer, .tlsClientHello])
             let asked = Set(names([.tlsClientHello]))
-            bound = names([.flow]).filter { asked.isEmpty || asked == [$0] }
-            contradicted = names([.flow]).filter { !asked.isEmpty && asked != [$0] }
+            let isGivenOne = destination.secondNamesLeftOut == 0
+            bound = names([.flow]).filter { isGivenOne && (asked.isEmpty || asked == [$0]) }
+            contradicted = names([.flow]).filter { !isGivenOne || !asked.isEmpty && asked != [$0] }
             guard case let .known(endpoint) = destination.remote else {
                 (octets, carried, port, isThisMac) = (nil, nil, nil, false)
                 return
@@ -267,7 +268,7 @@ extension TableReference {
 
         var bareAddress: FlowSignals.BareAddress?
         if place.octets != nil, place.bound.isEmpty, !place.isThisMac {
-            bareAddress = place.claimed.isEmpty ? .noName : .onlyClaimedNames
+            bareAddress = (place.claimed + place.contradicted).isEmpty ? .noName : .onlyClaimedNames
         }
 
         var autonomy: FlowActor.AgentKind?

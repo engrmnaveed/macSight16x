@@ -9,7 +9,7 @@ import SightNet
 /// name a service already in its scope.
 public enum NameBinding: Sendable, Hashable, CaseIterable {
     /// Tied to the address by something other than the program: it may match any entry, unless the flow's server name
-    /// is another one (`FlowDestination.contradictedNames`).
+    /// is another one or the flow has a second name (`FlowDestination.contradictedNames`).
     case bound
     /// Supplied by the program: it may match only an entry that tightens.
     case claimed

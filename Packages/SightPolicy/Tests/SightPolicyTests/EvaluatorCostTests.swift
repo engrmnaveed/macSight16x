@@ -53,9 +53,8 @@ struct EvaluatorCostTests {
             project: .unknown(.notReported)
         )
         let app = try! AppSignature(team: "EXAMPLETM1", signingIdentifier: "com.example.a")
-        let names = (0 ..< random.below(4)).map { _ in
-            Fixture.name(name(&random), random.pick([.flow, .dnsAnswer, .tlsClientHello]))
-        }
+        let sources = random.shuffled([NameSource.flow, .dnsAnswer, .tlsClientHello]).prefix(random.below(4))
+        let names = sources.map { Fixture.name(name(&random), $0) }
         let address: InternetAddress = random.chance(2)
             ? .ipv4(198, 51, UInt8(random.below(256)), UInt8(random.below(256)))
             : .ipv6(high: 0x2001_0DB8 << 32, low: UInt64(random.below(50000)))
@@ -150,7 +149,7 @@ struct EvaluatorCostTests {
     }
 
     /// Tables with one long part each, for a flow inside no other session and with its address known. They are not the
-    /// longest walks there are: those found so far are in `deciding a flow under policies near the caps`.
+    /// longest walks there are: those are in `the longest decisions within the caps`.
     @Test func `deciding a flow on tables with one long part`() throws {
         let session = DecisionCase.session()
         let elsewhere = Asked(

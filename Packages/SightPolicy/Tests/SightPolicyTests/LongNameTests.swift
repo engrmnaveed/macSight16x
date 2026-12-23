@@ -135,7 +135,7 @@ struct LongNameTests {
         let asked = Fixture.name("api.elsewhere.example", .tlsClientHello)
         for (labels, isWhole) in [(Self.most, true)] + Self.longer.map({ ($0, false) }) {
             let name = Fixture.name(Self.name(labels))
-            for names in [[name], [Fixture.name("code.example"), name], [name, asked]] {
+            for names in [[name], [name, asked], [name, Fixture.name("code.example")]] {
                 let signals = SignalCase.signals(Fixture.destination(names))
                 #expect(signals.historyIsWhole == isWhole, "\(labels), \(names.count) names")
             }

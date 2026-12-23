@@ -33,7 +33,7 @@ struct DecisionLooseningTests {
                 (.unknown(.notReported), .unknown(.notReported)),
             ] {
                 var hiding = asked
-                hiding.flow.destination = FlowDestination(names: known.names, remote: remote, direction: direction)
+                hiding.flow.destination = FlowDestination(names: known.given, remote: remote, direction: direction)
                 let hidden = Self.decide(drawn.evaluator, hiding)
                 #expect(
                     !Self.isLooser(hidden, than: decision),
@@ -52,7 +52,7 @@ struct DecisionLooseningTests {
             }
             var claiming = asked
             claiming.flow.destination = FlowDestination(
-                names: known.names + more,
+                names: known.given + more,
                 remote: known.remote,
                 direction: known.direction
             )

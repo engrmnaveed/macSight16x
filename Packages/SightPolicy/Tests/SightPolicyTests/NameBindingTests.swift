@@ -103,9 +103,9 @@ struct NameBindingTests {
             codeDomain, nil, .unconfirmed
         ),
         Case(
-            "the second of two names from the flow",
-            [Fixture.name("good.example", .flow), Fixture.name("api.code.example", .flow)],
-            codeDomain, .confirmed, .confirmed
+            "the first of two names from the flow",
+            [Fixture.name("api.code.example", .flow), Fixture.name("good.example", .flow)],
+            codeDomain, nil, .unconfirmed
         ),
     ]
 
@@ -219,7 +219,7 @@ struct NameBindingTests {
         #expect(policy.rulesByPrecedence.first { $0.use(for: flow, expansion: Self.expansion) == .decides } == stop)
     }
 
-    @Test func `every name of a source is kept, up to the cap, and the rest are counted`() {
+    @Test func `every name DNS answers give is kept, up to the cap, and the rest are counted`() {
         // The review's case: two DNS answers, good.example then evil.example, and Never evil.example.
         let never = ScopeEntry(.host(Fixture.domain("evil.example")))
         let two = Fixture.destination([
@@ -231,7 +231,7 @@ struct NameBindingTests {
         let flood = (0 ..< 20).map { Fixture.name("n\($0).example", .dnsAnswer) }
             + [Fixture.name("named.example", .flow)]
         let capped = Fixture.destination(flood)
-        #expect(FlowDestination.namesPerSource == 16)
+        #expect(FlowDestination.mostNames(from: .dnsAnswer) == 16)
         #expect(capped.names.count == 17)
         #expect(capped.namesLeftOut == 4)
         // The flow's own name is not crowded out by names from another source.

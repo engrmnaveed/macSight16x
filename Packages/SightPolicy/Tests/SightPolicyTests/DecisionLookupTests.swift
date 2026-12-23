@@ -25,8 +25,9 @@ struct DecisionLookupTests {
     /// Every domain the flow's names are, or are under: more than are only searched.
     static let domains = [name(0)] + labels.flatMap { label in (1 ... depth).map { name($0, of: label) } }
 
+    /// The flow's own name first, then those that DNS answers gave.
     static let names = labels.map { name(depth, of: $0) }
-    static let site = Fixture.destination(names.map { Fixture.name($0) })
+    static let site = Fixture.destination(names.enumerated().map { Fixture.name($1, $0 == 0 ? .flow : .dnsAnswer) })
 
     /// Domains the flow's name is not under: with none or some the entries are looked up among the flow's names, with
     /// many the names among the entries.
@@ -92,12 +93,13 @@ struct DecisionLookupTests {
         }
     }
 
-    /// The fault: a grant on a domain above the flow's name counts, or one on the name itself does not.
-    @Test func `a grant covers a flow of many names only by one of the whole names`() throws {
+    /// The fault: a grant on a domain above the flow's name or on a name DNS answers gave counts, or one on the flow's
+    /// name itself does not.
+    @Test func `a grant covers a flow of many names only by the flow's own whole name`() throws {
         for name in Self.domains {
             let grant = Case.grant(name, for: .actor(Fixture.agentActor))
             let decision = try Self.decide(never: [], grants: [grant], compiler: TableFixture.compiler)
-            #expect((decision.reason == .grant) == Self.names.contains(name), "\(name): \(decision.summary)")
+            #expect((decision.reason == .grant) == (name == Self.names[0]), "\(name): \(decision.summary)")
         }
     }
 

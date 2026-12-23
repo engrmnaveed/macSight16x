@@ -81,7 +81,7 @@ struct FlowSignalsPropertyTests {
             let more = (0 ... random.below(3)).map { _ in Fixture.name(RandomInputs.name(&random), source) }
             var claiming = flow
             claiming.destination = FlowDestination(
-                names: random.shuffled(flow.destination.names + more),
+                names: flow.destination.given + more,
                 remote: flow.destination.remote,
                 direction: flow.destination.direction
             )
@@ -94,13 +94,13 @@ struct FlowSignalsPropertyTests {
         }
     }
 
-    @Test func `the score is between its lowest and highest, and the order of the names changes nothing`() throws {
+    @Test func `the score is between its lowest and highest, and the order of the names kept changes nothing`() throws {
         try Self.eachFlow(100) { seed, evaluator, flow, facts, random in
             let signals = evaluator.signals(for: flow, facts: facts)
             #expect((SignalKind.lowersScore.points ... SignalKind.highestScore).contains(signals.score), "seed \(seed)")
             var reordered = flow
             reordered.destination = FlowDestination(
-                names: random.shuffled(flow.destination.names),
+                names: random.shuffled(flow.destination.names) + flow.destination.seconds,
                 remote: flow.destination.remote,
                 direction: flow.destination.direction
             )

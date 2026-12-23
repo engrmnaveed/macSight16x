@@ -47,17 +47,12 @@ struct ContradictedNameTests {
             // A name above it or under it is another name.
             [Self.own("a.example"), Self.server("x.a.example")],
             [Self.own("a.example"), Self.server("example.example")],
-            // Every server name must be it.
-            [Self.own("a.example"), Self.server("a.example"), Self.server("b.example")],
         ]
         for names in taken {
             #expect(!Self.loosens("a.example", Fixture.destination(names)))
             // Nor does the server name gain any.
             #expect(!Self.loosens("b.example", Fixture.destination(names)))
         }
-        // Of two names tied to the address, the one the server name is keeps its power.
-        let two = Fixture.destination([Self.own("a.example"), Self.own("b.example"), Self.server("b.example")])
-        #expect(!Self.loosens("a.example", two) && Self.loosens("b.example", two))
     }
 
     @Test func `it still stops, and holds or notes at the least`() {

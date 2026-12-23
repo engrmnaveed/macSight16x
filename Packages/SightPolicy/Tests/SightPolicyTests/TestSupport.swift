@@ -104,6 +104,20 @@ enum Fixture {
     }
 }
 
+extension FlowDestination {
+    /// Names that make a destination with the same names, and with a second one if this was given any.
+    var given: [ObservedHostName] {
+        names + seconds
+    }
+
+    /// A second name from a source that gave this destination one, if it was given any: it takes no name's place.
+    var seconds: [ObservedHostName] {
+        let first = names.first { Self.mostNames(from: $0.source) == 1 }
+        guard secondNamesLeftOut > 0, let first else { return [] }
+        return [Fixture.name("second.example", first.source)]
+    }
+}
+
 /// A stand-in for the knowledge base and the registry, on reserved names.
 struct StandInExpansion: TargetExpansion {
     static let codeHosting: [DestinationPattern] = [

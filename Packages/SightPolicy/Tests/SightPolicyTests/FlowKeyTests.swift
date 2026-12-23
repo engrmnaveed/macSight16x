@@ -148,7 +148,7 @@ struct FlowKeyTests {
         #expect(throws: (any Error).self) {
             try JSONDecoder().decode(FlowDestination.self, from: JSONSerialization.data(withJSONObject: negative))
         }
-        // Seventeen names from one source leave one out, and a recorded count at the largest stays there.
+        // Seventeen DNS answers leave one out, and a recorded count at the largest stays there.
         let many = (0 ..< 17).map { Fixture.name("n\($0).example", .dnsAnswer) }
         var full = try #require(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(Fixture.destination(many))) as? [String: Any]
@@ -195,6 +195,7 @@ struct FlowKeyTests {
             ("AddressRange.length", writable(\AddressRange.length)),
             ("FlowDestination.names", writable(\FlowDestination.names)),
             ("FlowDestination.namesLeftOut", writable(\FlowDestination.namesLeftOut)),
+            ("FlowDestination.secondNamesLeftOut", writable(\FlowDestination.secondNamesLeftOut)),
         ]
         for (name, isWritable) in paths {
             #expect(!isWritable, "\(name)")
