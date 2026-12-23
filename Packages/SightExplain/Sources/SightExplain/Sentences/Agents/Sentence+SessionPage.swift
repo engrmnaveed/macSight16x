@@ -36,8 +36,9 @@ public extension Sentence {
     /// The time a timeline shows: "9:12 AM to now", or with an `end` where the page stands as it was last read, "9:12
     /// AM to 10:02 AM". A time of another day than `now` says which: "Yesterday at 9:12 AM to now". The end says its
     /// day only when it is not the start's: "Yesterday at 9:12 AM to today at 10:02 AM". `nil` when the formatter
-    /// cannot show one of the times.
+    /// cannot show one of the times, and when the start is after the end or after `now`, as a clock set back can give.
     static func timelineSpan(from start: Date, to end: Date?, now: Date, context: SentenceContext) -> Sentence? {
+        guard start <= end ?? now, start <= now else { return nil }
         let formatter = context.formatter
         let calendar = formatter.calendar
         let endsWithStart = end.map { calendar.isDate($0, inSameDayAs: start) } ?? true

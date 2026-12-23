@@ -107,6 +107,14 @@ struct SessionPageWordsTests {
         #expect(throws: InputRefusal.ledgerOfAnotherSubject) {
             try SessionSummary(day, of: other, commands: Figure(exactly: 0))
         }
+        // The same session, as another account's.
+        let another = try Subject(
+            id: claude.id, session: claude.session, kind: claude.kind, name: claude.name, basis: claude.basis,
+            account: .another
+        )
+        #expect(throws: InputRefusal.ledgerOfAnotherSubject) {
+            try SessionSummary(day, of: another, commands: Figure(exactly: 0))
+        }
         let whole = try Ledgers.day(of: [Sessions.service("GitHub")])
         #expect(throws: InputRefusal.ledgerOfAnotherSubject) {
             try SessionSummary(whole, of: claude, commands: Figure(exactly: 0))
@@ -210,5 +218,15 @@ struct SessionPageWordsTests {
             == "Dec 7 at \(clock(start)) to yesterday at \(clock(now))")
         #expect(span(Date(timeIntervalSince1970: .infinity)) == nil)
         #expect(span(start, Date(timeIntervalSince1970: .infinity)) == nil)
+    }
+
+    /// A clock set back can give a start that is still to come.
+    @Test func `a time that would run backwards is not said`() {
+        let now = SampleTime.now
+        func span(_ start: Date, _ end: Date? = nil) -> String? {
+            Sentence.timelineSpan(from: start, to: end, now: now, context: Formats24.context)?.text
+        }
+        #expect(span(now + 60) == nil && span(now, now - 60) == nil && span(now + 60, now) == nil)
+        #expect(span(now) == "10:02 to now" && span(now - 60, now - 60) == "10:01 to 10:01")
     }
 }
