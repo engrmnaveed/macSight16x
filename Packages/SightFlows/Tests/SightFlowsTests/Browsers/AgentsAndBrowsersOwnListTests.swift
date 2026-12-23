@@ -63,7 +63,11 @@ struct AgentsAndBrowsersOwnListTests {
             ),
             // With paths alone it lists nothing: a browser is known by who signed it.
             .browser(.path(folder: "/Applications/Example Two.app/Contents/MacOS", name: "example-two")),
-            .browser(.signature(team: "EXAMPLETM2", identifier: "com.example.web"))
+            // The surface alone says so, whatever the entry's kind.
+            MadeRegistry.Entry(
+                kind: .agent, surface: .browser, startsSessions: false,
+                rules: [.signature(team: "EXAMPLETM2", identifier: "com.example.web")]
+            )
         )
         #expect(pair.browsers == [
             listed("EXAMPLETM1", "com.example.kite", "example-web"),
