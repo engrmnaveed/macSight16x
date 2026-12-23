@@ -6,11 +6,11 @@ import SightPolicy
 /// The hold on the panel (`HoldPanel`), and since when it has stood as it is drawn.
 ///
 /// Two clocks, for two kinds of change:
-/// - `still` starts again with what only this Mac or the person does: the hold is first drawn, the panel moves, the
-///   prompt comes back in sight, the step for the scope opens or closes. Every control waits its second from it.
-/// - `settled` starts again with any change of the prompt, which the program that is held can cause by opening and
-///   closing connections. Only the answers that allow wait their second from it, or a program could keep the person
-///   from ever stopping it.
+/// - `still` starts again with what Sight itself puts there: the hold is first drawn where it can be seen, and the step
+///   for the scope opens or closes. Every control waits its second from it.
+/// - `settled` starts again with whatever a program can do, as often as it likes: any change of the prompt, which the
+///   one that is held causes by opening and closing connections, and a move or a covering of the panel, which any may.
+///   Only the answers that allow wait their second from it, or a program could keep the person from ever stopping it.
 struct DrawnHold: Sendable, Equatable {
     /// How long changes must have followed each other before a line says so: three seconds.
     static let busyAfter: Int64 = 3 * PolicyTime.microsecondsPerSecond
@@ -29,11 +29,15 @@ struct DrawnHold: Sendable, Equatable {
 
     private(set) var prompt: HoldPrompt
     private(set) var isInSight: Bool
+    /// Whether it could be seen at any time since it came.
+    private var wasInSight: Bool
 
-    /// Since when nothing under the pointer has moved.
+    /// Since when every control has stood where Sight put it.
     private(set) var still: Int64
-    /// Since when nothing on the hold has changed.
+    /// Since when nothing on the hold has changed, and the panel has stood in sight where it is.
     private(set) var settled: Int64
+    /// When the panel last moved or came back in sight, while a line says so.
+    private var disturbed: Int64?
 
     /// The first and the last of the changes that follow each other, the first drawing included.
     private var firstChange: Int64
@@ -51,15 +55,29 @@ struct DrawnHold: Sendable, Equatable {
     init(_ prompt: HoldPrompt, isInSight: Bool, at now: Int64) {
         self.prompt = prompt
         self.isInSight = isInSight
+        wasInSight = isInSight
         still = now
         settled = now
         firstChange = now
         lastChange = now
     }
 
-    /// When the line about the changes goes with nothing else happening, or `nil`.
-    var busyUntil: Int64? {
+    /// Whether a line says that the panel moved or was out of sight.
+    var isDisturbed: Bool {
+        disturbed != nil
+    }
+
+    /// When a line about the changes, or about a move, goes with nothing else happening, or `nil`.
+    var nextMoment: Int64? {
+        [busyUntil, disturbedUntil].compactMap(\.self).min()
+    }
+
+    private var busyUntil: Int64? {
         isBusy ? lastChange.addingCapped(Self.calmAfter) : nil
+    }
+
+    private var disturbedUntil: Int64? {
+        disturbed?.addingCapped(Self.calmAfter)
     }
 
     /// Whether an answer is offered that waits for the changes to stop.
@@ -81,7 +99,14 @@ struct DrawnHold: Sendable, Equatable {
             }
         }
         if isSeen, !isInSight {
-            still = now
+            if wasInSight {
+                disturb(at: now)
+            } else {
+                // The first time it can be seen is its first drawing.
+                wasInSight = true
+                still = now
+                settled = now
+            }
         }
         isInSight = isSeen
     }
@@ -97,16 +122,20 @@ struct DrawnHold: Sendable, Equatable {
         isBusy = isBusy || now.since(firstChange) >= Self.busyAfter
     }
 
-    /// Takes in the time alone, and gives whether the line about the changes went.
-    mutating func advance(to now: Int64) -> Bool {
-        guard let busyUntil, now >= busyUntil else { return false }
-        isBusy = false
-        return true
+    /// Takes in the time alone: a line about the changes, or about a move, goes.
+    mutating func advance(to now: Int64) {
+        if let busyUntil, now >= busyUntil {
+            isBusy = false
+        }
+        if let disturbedUntil, now >= disturbedUntil {
+            disturbed = nil
+        }
     }
 
-    /// The panel moved.
-    mutating func move(at now: Int64) {
-        still = now
+    /// The panel moved, or came back in sight.
+    mutating func disturb(at now: Int64) {
+        settled = now
+        disturbed = now
     }
 
     /// The line about the last answer came or went. The person did not make the prompt busy, so it counts for nothing

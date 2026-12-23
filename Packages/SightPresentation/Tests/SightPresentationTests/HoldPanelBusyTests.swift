@@ -43,7 +43,7 @@ struct HoldPanelBusyTests {
             var other = bench
             #expect(try (other.press(.keepStopped) != nil) == (time >= 4))
             #expect((bench.panel.pressPause(on: hold, at: bench.now.steady) != nil) == (time >= 4))
-            #expect(bench.panel.lines == (time >= 12 ? [.keepsChanging] : []))
+            #expect(bench.panel.heldBack == (time >= 12 ? .keepsChanging : nil))
         }
     }
 
@@ -52,11 +52,11 @@ struct HoldPanelBusyTests {
     @Test(arguments: [(1_100_000, true), (1_999_999, true), (2_000_000, false)] as [(Int64, Bool)])
     func `the line stands while there is less than a second to click in`(_ every: Int64, _ isSaid: Bool) throws {
         var bench = try Self.busy(8, every: every)
-        #expect(bench.panel.lines == (isSaid ? [.keepsChanging] : []))
+        #expect(bench.panel.heldBack == (isSaid ? .keepsChanging : nil))
         // It does not say that no answer counts: once nothing changed for a second, one does.
         bench.wait()
         #expect(try bench.press(.allowOnce) != nil)
-        #expect(bench.panel.lines.isEmpty)
+        #expect(bench.panel.heldBack == nil)
     }
 
     @Test func `a few connections that come together are no reason for the line`() throws {
@@ -65,23 +65,23 @@ struct HoldPanelBusyTests {
         for _ in 0 ..< 20 {
             try bench.hold()
         }
-        #expect(bench.panel.lines.isEmpty)
+        #expect(bench.panel.heldBack == nil)
         bench.wait(seconds: 5)
         try bench.hold()
-        #expect(bench.panel.lines.isEmpty)
+        #expect(bench.panel.heldBack == nil)
         #expect(bench.panel.nextMoment == nil)
     }
 
     @Test func `the line goes by itself two seconds after the last change, and no answer waits for that`() throws {
         var bench = try Self.busy()
-        #expect(bench.panel.lines == [.keepsChanging])
+        #expect(bench.panel.heldBack == .keepsChanging)
         #expect(bench.panel.nextMoment == bench.now.steady + 2 * PanelBench.second)
         bench.wait(microseconds: 2 * PanelBench.second - 1)
         #expect(bench.panel.advance(to: bench.now.steady) == nil)
-        #expect(bench.panel.lines == [.keepsChanging])
+        #expect(bench.panel.heldBack == .keepsChanging)
         bench.wait(microseconds: 1)
         #expect(bench.panel.advance(to: bench.now.steady) == .redraw)
-        #expect(bench.panel.lines.isEmpty)
+        #expect(bench.panel.heldBack == nil)
         #expect(bench.panel.nextMoment == nil)
         #expect(try bench.press(.allowOnce) != nil)
     }
@@ -91,11 +91,11 @@ struct HoldPanelBusyTests {
         var bench = try Self.busy()
         bench.wait(seconds: 10)
         try bench.hold()
-        #expect(bench.panel.lines.isEmpty)
+        #expect(bench.panel.heldBack == nil)
         try bench.keepChanging(5, every: Self.half)
-        #expect(bench.panel.lines.isEmpty)
+        #expect(bench.panel.heldBack == nil)
         try bench.keepChanging(1, every: Self.half)
-        #expect(bench.panel.lines == [.keepsChanging])
+        #expect(bench.panel.heldBack == .keepsChanging)
     }
 
     // MARK: Where it stands
@@ -103,12 +103,12 @@ struct HoldPanelBusyTests {
     @Test func `in the step for the scope the line speaks of adding, and of going back`() throws {
         var bench = try Self.busy()
         #expect(try bench.setAddingToScope(true) == .redraw)
-        #expect(bench.panel.lines == [.keepsChangingInStep])
+        #expect(bench.panel.heldBack == .keepsChangingInStep)
         try bench.keepChanging(6, every: Self.half)
         #expect(try bench.press(.addToScope) == nil)
         // Back is no answer and waits for nothing. Keep stopped is there again a second later, whatever changes.
         #expect(try bench.setAddingToScope(false) == .redraw)
-        #expect(bench.panel.lines == [.keepsChanging])
+        #expect(bench.panel.heldBack == .keepsChanging)
         try bench.keepChanging(2, every: Self.half)
         #expect(try bench.press(.keepStopped) != nil)
     }
@@ -122,15 +122,19 @@ struct HoldPanelBusyTests {
                 try disturbance.happen(to: &bench)
             }
         }
-        #expect(bench.panel.lines.isEmpty)
+        #expect(bench.panel.heldBack == .moved)
+        bench.wait(seconds: 2)
+        #expect(bench.panel.advance(to: bench.now.steady) == .redraw)
+        #expect(bench.panel.heldBack == nil)
     }
 
     @Test func `nothing is said while an answer is out, or where there is nothing to allow`() throws {
         var bench = try Self.busy()
         let answer = try #require(try bench.press(.keepStopped))
-        #expect(bench.panel.lines.isEmpty)
+        #expect(bench.panel.heldBack == nil)
         #expect(bench.tell(answer, .refused) == .redraw)
-        #expect(bench.panel.lines == [.changeRefused, .keepsChanging])
+        #expect(bench.panel.lines == [.changeRefused])
+        #expect(bench.panel.heldBack == .keepsChanging)
 
         // Flows of nobody Sight knows have no lasting answer, and once they close there is nothing to allow once.
         var other = PanelBench()
@@ -140,12 +144,12 @@ struct HoldPanelBusyTests {
             other.wait(microseconds: Self.half)
             try other.hold(.notKnown)
         }
-        #expect(other.panel.lines == [.keepsChanging])
+        #expect(other.panel.heldBack == .keepsChanging)
         for flow in try other.prompt.flows {
             other.close(flow)
         }
         #expect(try other.prompt.choices == [.keepStopped])
-        #expect(other.panel.lines.isEmpty)
+        #expect(other.panel.heldBack == nil)
     }
 
     /// The next hold is another program's, or another place.
@@ -154,7 +158,7 @@ struct HoldPanelBusyTests {
         try bench.hold(to: "other.example")
         bench.wait(seconds: 30)
         #expect(bench.endDue() == .redraw)
-        #expect(bench.panel.lines.isEmpty)
+        #expect(bench.panel.heldBack == nil)
         #expect(bench.panel.nextMoment == nil)
     }
 }

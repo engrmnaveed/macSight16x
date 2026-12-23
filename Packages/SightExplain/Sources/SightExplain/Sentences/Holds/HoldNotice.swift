@@ -33,9 +33,15 @@ public enum HoldNotice: Sendable, Hashable, CaseIterable {
     /// with its new words, to be read again.
     case stepChanged
     /// Flows keep joining and closing, so for a while no answer that allows has counted for long. Keep stopped does.
+    /// One line, as the three below are: it stands in the place above the answers.
     case keepsChanging
     /// The same, while the step for the scope stands in place of the answers.
     case keepsChangingInStep
+    /// The panel moved, or could not be seen for a time, so an answer that allows waits a second. Keep stopped does
+    /// not. Which of the two it was is not said, nor what did it, which Sight is not told.
+    case moved
+    /// The same, while the step for the scope stands in place of the answers.
+    case movedInStep
 
     /// Its words.
     public var sentence: Sentence {
@@ -53,6 +59,8 @@ public enum HoldNotice: Sendable, Hashable, CaseIterable {
         case .stepChanged: .stepChanged
         case .keepsChanging: .keepsChanging
         case .keepsChangingInStep: .keepsChangingInStep
+        case .moved: .moved
+        case .movedInStep: .movedInStep
         }
         return Sentence(body: key.text())
     }
