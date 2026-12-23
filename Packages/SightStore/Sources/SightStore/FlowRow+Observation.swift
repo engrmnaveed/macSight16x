@@ -65,8 +65,9 @@ extension FlowRow {
     func runRecord() throws -> SafeReading<FlowRunRecord> {
         let nameSources: Int64 = try value("name_sources")
         let known = NameSourceMask.knownSources(in: nameSources)
+        guard let source = try storedSource() else { throw FlowValueRefusal.unknownCode }
         let run = try FlowRun(
-            source: coded("source"),
+            source: source,
             started: time("started"),
             streamOffset: value("stream_offset"),
             offsetSettled: flag("offset_settled"),
@@ -93,11 +94,18 @@ extension FlowRow {
         return SafeReading(value: record, hasUnknownCode: NameSourceMask.code(of: known) != nameSources)
     }
 
+    /// The provider of a run or a gap, or `nil` for a code that none the store keeps has. Demo mode's is one of them:
+    /// the tables accept it and the store never writes it, so a row that holds it is damaged.
+    private func storedSource() throws -> ConnectionProviderID? {
+        let source: ConnectionProviderID? = try codedIfKnown("source")
+        return source == .demo ? nil : source
+    }
+
     /// A row of `flow_gap`. It is read whatever its codes are, since leaving a gap out would say that Sight was
     /// looking. A reason this version does not have reads as not known. A provider or a stream it does not have could
     /// be any, so the gap is given for each.
     func flowGaps() throws -> SafeReading<[FlowGapRecord]> {
-        let source: ConnectionProviderID? = try codedIfKnown("source")
+        let source = try storedSource()
         let stream: FlowStream? = try codedIfKnown("stream")
         let reason: GapReason? = try codedIfKnown("reason")
         let sources = source.map { [$0] } ?? ConnectionProviderID.allCases.filter { $0 != .demo }

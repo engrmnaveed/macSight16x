@@ -88,11 +88,13 @@ struct FlowStoreUnknownCodeTests {
             seen.gaps = [gap(.sampling, .connections, .unknown(.notReported)), other]
             seen.unrecognized = 1
         }
-    } + [
-        Case("UPDATE flow_gap SET source = 7 WHERE source = 0") { seen in
+    } + [2, 7].map { code in
+        // 2 is demo mode's, which the store never writes.
+        Case("UPDATE flow_gap SET source = \(code) WHERE source = 0") { seen in
             seen.gaps = [gap(.sampling), gap(.contentFilter), other]
             seen.unrecognized = 1
-        },
+        }
+    } + [
         Case("UPDATE flow_gap SET stream = 2 WHERE source = 0") { seen in
             seen.gaps = [gap(.sampling, .connections), gap(.sampling, .processes), other]
             seen.unrecognized = 1
@@ -109,8 +111,9 @@ struct FlowStoreUnknownCodeTests {
     /// A run says that Sight was looking, so one that cannot be read is left out with its minutes, and they were not
     /// observed. A later source of names takes nothing from that.
     static let ofRuns: [Case] = [
-        "source = 7", "scope = 2", "cov_existence = 4", "cov_process = 4", "cov_remote = 4", "cov_host = 4",
-        "cov_bytes = 4", "cov_start_end = 4", "cov_direction = 4", "offset_settled = 2", "can_enforce = 2",
+        "source = 2", "source = 7", "scope = 2", "cov_existence = 4", "cov_process = 4", "cov_remote = 4",
+        "cov_host = 4", "cov_bytes = 4", "cov_start_end = 4", "cov_direction = 4", "offset_settled = 2",
+        "can_enforce = 2",
     ].map { change in
         Case("UPDATE flow_run SET \(change) WHERE source = 0") { seen in
             seen.runs = 1
