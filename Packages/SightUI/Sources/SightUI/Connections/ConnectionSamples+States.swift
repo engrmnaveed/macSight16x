@@ -320,7 +320,7 @@ import Foundation
                 ],
                 amount: [
                     fact(.sent, .words("At least 999 bytes"), note: [.words("It tried to send at least 1.2 MB.")]),
-                    fact(.received, .words("At least 0 bytes")),
+                    notKnown(.received),
                     fact(.heldFor, .words("Less than a second")),
                 ]
             )

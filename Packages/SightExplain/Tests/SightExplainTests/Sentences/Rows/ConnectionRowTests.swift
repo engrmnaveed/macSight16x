@@ -151,6 +151,18 @@ struct ConnectionRowTests {
             #expect([sent.text, received.text] == ["At least 2.1 MB", "At least 38 KB"])
             #expect([sent.kind, received.kind] == [.atLeast, .atLeast])
             #expect([sent.bytes, received.bytes] == [2_100_000, 38000])
+            // Nothing counted is not known, and has no number.
+            let nothing = Bursts.make(
+                subject: agent,
+                destination: github,
+                line: line,
+                connections: 3,
+                bytes: .known(ByteCounts(sent: 0, received: 1)),
+                acrossGap: 1
+            )
+            let none = AmountCell.sent(nothing, formatter: Words.context.formatter)
+            #expect(none.text == "Not known" && none.kind == .notKnown && none.bytes == nil)
+            #expect(AmountCell.received(nothing, formatter: Words.context.formatter).text == "At least 1 byte")
         }
     }
 
