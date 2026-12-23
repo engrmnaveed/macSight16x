@@ -31,9 +31,9 @@ final class RigClock: Sendable {
         elapsed / .seconds(1)
     }
 
-    /// How many tasks wait for a later time.
-    var sleepers: Int {
-        state.withLock(\.sleepers.count)
+    /// The tasks that wait for a later time.
+    var sleepers: Set<UUID> {
+        state.withLock { Set($0.sleepers.keys) }
     }
 
     var flowClock: FlowClock {
@@ -263,6 +263,7 @@ actor RigSink: FlowSink {
     private(set) var isToldOfQuit = false
     private var isHeld = false
     private var isHeldUntilQuit = false
+    private var isHeldFromRun = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
     /// Whether a call is held now.
@@ -276,8 +277,14 @@ actor RigSink: FlowSink {
         isHeldUntilQuit = untilQuit
     }
 
+    /// A run is not opened until `release()`.
+    func holdOpeningRuns() {
+        isHeldFromRun = true
+    }
+
     func release() {
         isHeld = false
+        isHeldFromRun = false
         let waiting = waiting
         self.waiting = []
         waiting.forEach { $0.resume() }
@@ -319,6 +326,7 @@ actor RigSink: FlowSink {
     }
 
     func openRun(_ run: FlowRun) async throws(FlowSinkError) -> FlowRunID {
+        isHeld = isHeld || isHeldFromRun
         guard case let .opened(id) = try await take(.openRun(run.source, run)) else { throw .writeFailed }
         return id
     }
@@ -385,15 +393,5 @@ struct PipelineRig {
                 at: clock.flowClock.moment
             )
         )
-    }
-
-    /// The store's rows now.
-    func rows() async -> [ConnectionID: SinkModel.Row] {
-        await sink.model.rows
-    }
-
-    /// Whether the pipeline reads the provider's stream live.
-    func isLive() async -> Bool {
-        await pipeline.core.lanes[.sampling]?.phase == .live
     }
 }
