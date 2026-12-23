@@ -337,12 +337,12 @@ SIGHT_MEASURE=sampler swift test -c release -Xswiftc -enable-testing \
 
 ## 8. Storage
 
-SQLite through GRDB, WAL mode, in the user's Application Support folder. One file, and one writer for each group of tables, a store actor (`MetricsStore` for vitals, `FlowStore` for connections); many readers.
+SQLite through GRDB, WAL mode, in the user's Application Support folder. One file, and one writer for each group of tables, a store actor (`MetricsStore` for vitals, `FlowStore` for connections; the person's answers have `ProgramAnswerStore`, which holds nothing between calls and is no actor); many readers.
 
 | Table | Purpose |
 |---|---|
 | `flow_run` | One provider run: source, start, how far it was read, the provider's latest look, end, store time less stream time, and its coverage table as it stood (M2-07, [store.md](store.md) §15) |
-| `actor` | One row per actor key (registry agent key, app bundle, program path, macOS, not known): kind, observed fallback name, first and last seen. Mints the `ActorID`. Overrides set by the person come later |
+| `actor` | One row per actor key (registry agent key, app bundle, program path, macOS, not known): kind, observed fallback name, first and last seen. Mints the `ActorID`. What the person says a program is stands in `program_answer` |
 | `session` | One row per session root (pid, start, agent key, rule): actor, kind, outer session, chain complete, project (identifier and path, none, or not known), host app's name, first seen, end. Mints the `SessionID`. Paths and host names are cleared after 30 days |
 | `process` | Only processes a stored connection names, by pid and start: path, name, signature, parent, whose account (never its number), actor and session at first reference, exit |
 | `destination` | Evidence key (an address, this Mac and a port, a bound host, or "not kept"), first and last contact by this Mac. Named from the knowledge base when read |
@@ -354,6 +354,7 @@ SQLite through GRDB, WAL mode, in the user's Application Support folder. One fil
 | `flow_hour` | Per-hour roll-up by source, actor, session and destination class (unrecognized, this Mac, a service, not kept, not known), as the knowledge base had it when the hour was last made; never a host or an address (1 year). [store.md](store.md) §15.10 says how both roll-ups are made and read |
 | `flow_progress` | Next revision, how far roll-ups have reached, retention's place, where first-contact history begins, last erase |
 | `event` | The timeline: session start and end, bursts, new, held, stopped, sensitive reads, exposure findings |
+| `program_answer` | What the person said a program is (agent, bot or just an app), by the program's team and signing identifier (M2-28, [store.md](store.md) §16). No path and no name |
 | `scope`, `scope_entry`, `rule` | Policy as authored |
 | `review_item` | Notes and resolved holds |
 | `metric_series`, `metric_1m_recent`, `metric_1m`, `metric_15m`, `metric_1h`, `metric_gap`, `metric_progress` | Vitals history (M1-09, [store.md](store.md)) |
