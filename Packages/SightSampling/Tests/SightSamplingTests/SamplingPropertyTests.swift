@@ -9,33 +9,34 @@ import Testing
 @Suite("Sampling on generated worlds")
 struct SamplingPropertyTests {
     static let seeds: Range<UInt64> = 0 ..< 200
-    static let worlds = seeds.map { SampledWorld(seed: $0) }
+    static let worlds = makeWorlds(seeds) { SampledWorld(seed: $0) }
 
-    @Test func `every look of every world keeps both stream contracts`() {
-        let broken = Self.worlds.compactMap { world in
+    @Test func `every look of every world keeps both stream contracts`() async {
+        let broken = await Self.worlds.value.compactMap { world in
             world.violations.first.map { "seed \(world.seed): \($0)" }
         }
         #expect(broken.isEmpty, "\(broken.prefix(5))")
     }
 
-    @Test func `a subscriber that joins between two looks gets an opening that keeps both contracts`() {
-        let broken = Self.worlds.flatMap(\.lateSubscribers)
+    @Test func `a subscriber that joins between two looks gets an opening that keeps both contracts`() async {
+        let broken = await Self.worlds.value.flatMap(\.lateSubscribers)
         #expect(broken.isEmpty, "\(broken.prefix(5))")
     }
 
-    @Test func `every look equals the plain rules: events, counts and what is held`() {
-        let mismatches = Self.worlds.flatMap(\.mismatches)
+    @Test func `every look equals the plain rules: events, counts and what is held`() async {
+        let mismatches = await Self.worlds.value.flatMap(\.mismatches)
         #expect(mismatches.isEmpty, "\(mismatches.count): \(mismatches.prefix(5))")
     }
 
-    @Test func `no fact appears that the world did not hold`() {
-        let madeUp = Self.worlds.flatMap(\.madeUp)
+    @Test func `no fact appears that the world did not hold`() async {
+        let madeUp = await Self.worlds.value.flatMap(\.madeUp)
         #expect(madeUp.isEmpty, "\(madeUp.prefix(5))")
     }
 
-    @Test func `the worlds reach every hard case, and the counts are printed`() {
+    @Test func `the worlds reach every hard case, and the counts are printed`() async {
+        let worlds = await Self.worlds.value
         var reached: [String: Int] = [:]
-        for world in Self.worlds {
+        for world in worlds {
             for name in world.cases {
                 reached[name, default: 0] += 1
             }
@@ -63,7 +64,7 @@ struct SamplingPropertyTests {
         for name in needed {
             #expect(reached[name, default: 0] >= 5, "\(name): \(reached[name, default: 0]) of \(Self.seeds.count)")
         }
-        let looks = Self.worlds.map(\.looks).reduce(0, +)
+        let looks = worlds.map(\.looks).reduce(0, +)
         print("Sampling worlds: \(Self.seeds.count), looks: \(looks). Worlds reaching each case:")
         for (name, count) in reached.sorted(by: { $0.key < $1.key }) {
             print("  \(name): \(count)")
