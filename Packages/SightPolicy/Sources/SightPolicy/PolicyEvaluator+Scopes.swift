@@ -40,7 +40,7 @@ extension PolicyEvaluator {
 
     /// The scopes a member is held to, as places among the table's; `nil` stands for having none. There is always one:
     /// its project's or else its default, or every one the agent has where it is not known which it is under.
-    private func scopes(for member: FlowMember) -> [Int?] {
+    func scopes(for member: FlowMember) -> [Int?] {
         guard let place = member.place else { return [nil] }
         let all = table.scopes(of: place)
         let standard = all.first.flatMap { table.scopes[$0].project == nil ? $0 : nil }

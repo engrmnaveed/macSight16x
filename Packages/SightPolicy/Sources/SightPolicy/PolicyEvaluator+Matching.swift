@@ -33,6 +33,70 @@ extension PolicyEvaluator {
         }
         return best
     }
+
+    // MARK: The searches
+
+    /// The strongest match between entries and the keys of a destination, both in the pool's order. The fewer of the
+    /// two are gone through and looked up among the others. `place` reads the key of an entry, and nothing else of an
+    /// entry is read before its key is one of the destination's: a test counts what is looked at by it.
+    func strongest(
+        in range: Range<Int>,
+        _ keys: [DestinationKeys.Key],
+        place: (Int) -> UInt32,
+        match: (Int, DestinationKeys.Key) -> MatchBasis?
+    ) -> MatchBasis? {
+        var best: MatchBasis?
+        if range.count <= keys.count {
+            for entry in range where best != .confirmed {
+                let wanted = place(entry)
+                let found = TableSearch.first(in: 0 ..< keys.count) { keys[$0].place < wanted }
+                if found < keys.count, keys[found].place == wanted {
+                    best = match(entry, keys[found]) ?? best
+                }
+            }
+        } else {
+            for key in keys {
+                var entry = TableSearch.first(in: range) { place($0) < key.place }
+                while best != .confirmed, entry < range.upperBound, place(entry) == key.place {
+                    best = match(entry, key) ?? best
+                    entry += 1
+                }
+            }
+        }
+        return best
+    }
+
+    /// The strongest match of entries on addresses, in the table's order, with a block that holds the address. `entry`
+    /// reads one of them: a test counts what is looked at by it.
+    func matchBlocks(
+        _ range: Range<Int>,
+        holding address: PolicyAddress,
+        _ keys: DestinationKeys,
+        entry: (Int) -> TableAddressEntry
+    ) -> MatchBasis? {
+        var best: MatchBasis?
+        guard range.count > Self.fewEntries else {
+            for place in range where best != .confirmed {
+                let found = entry(place)
+                if TableBlock(holding: address, length: found.block.length) == found.block {
+                    best = keys.admission(found.terms) ?? best
+                }
+            }
+            return best
+        }
+        for length in index.entries.lengths(address.family) {
+            let block = TableBlock(holding: address, length: length)
+            let wanted = block.order(after: 0)
+            var place = TableSearch.first(in: range) { entry($0).order < wanted }
+            while best != .confirmed, place < range.upperBound {
+                let found = entry(place)
+                guard found.block == block else { break }
+                best = keys.admission(found.terms) ?? best
+                place += 1
+            }
+        }
+        return best
+    }
 }
 
 private extension PolicyEvaluator {
@@ -62,35 +126,6 @@ private extension PolicyEvaluator {
         )
     }
 
-    /// The strongest match between entries and the keys of a destination, both in the pool's order. The fewer of the
-    /// two are gone through and looked up among the others.
-    func strongest(
-        in range: Range<Int>,
-        _ keys: [DestinationKeys.Key],
-        place: (Int) -> UInt32,
-        match: (Int, DestinationKeys.Key) -> MatchBasis?
-    ) -> MatchBasis? {
-        var best: MatchBasis?
-        if range.count <= keys.count {
-            for entry in range where best != .confirmed {
-                let wanted = place(entry)
-                let found = TableSearch.first(in: 0 ..< keys.count) { keys[$0].place < wanted }
-                if found < keys.count, keys[found].place == wanted {
-                    best = match(entry, keys[found]) ?? best
-                }
-            }
-        } else {
-            for key in keys {
-                var entry = TableSearch.first(in: range) { place($0) < key.place }
-                while best != .confirmed, entry < range.upperBound, place(entry) == key.place {
-                    best = match(entry, key) ?? best
-                    entry += 1
-                }
-            }
-        }
-        return best
-    }
-
     /// The strongest match by the address: a block that holds it or, only where there is none, one that holds the IPv4
     /// address it carries. Where the address is not known, any block the list names in the flow's direction, by itself
     /// or through a category or a service, may be where the flow goes.
@@ -99,32 +134,9 @@ private extension PolicyEvaluator {
             return index.lists.namesBlock(list, keys.direction) ? .unconfirmed : nil
         }
         let range = index.lists.addresses(list)
-        let own = matchBlocks(range, holding: address, keys)
+        let own = matchBlocks(range, holding: address, keys) { table.addressEntries[$0] }
         guard own == nil, let carried = keys.carried else { return own }
-        return matchBlocks(range, holding: carried, keys).map { _ in .unconfirmed }
-    }
-
-    func matchBlocks(_ range: Range<Int>, holding address: PolicyAddress, _ keys: DestinationKeys) -> MatchBasis? {
-        var best: MatchBasis?
-        guard range.count > Self.fewEntries else {
-            for place in range where best != .confirmed {
-                let entry = table.addressEntries[place]
-                if TableBlock(holding: address, length: entry.block.length) == entry.block {
-                    best = keys.admission(entry.terms) ?? best
-                }
-            }
-            return best
-        }
-        for length in index.entries.lengths(address.family) {
-            let block = TableBlock(holding: address, length: length)
-            let wanted = block.order(after: 0)
-            var place = TableSearch.first(in: range) { table.addressEntries[$0].order < wanted }
-            while best != .confirmed, place < range.upperBound, table.addressEntries[place].block == block {
-                best = keys.admission(table.addressEntries[place].terms) ?? best
-                place += 1
-            }
-        }
-        return best
+        return matchBlocks(range, holding: carried, keys) { table.addressEntries[$0] }.map { _ in .unconfirmed }
     }
 
     func weaker(_ one: MatchBasis?, _ other: MatchBasis?) -> MatchBasis? {
