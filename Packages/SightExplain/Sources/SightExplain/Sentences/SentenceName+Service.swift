@@ -10,4 +10,9 @@ public extension SentenceName {
     init(service name: ServiceName) {
         self.init(validated: name.text)
     }
+
+    /// The name of who runs a service, which the knowledge base's reader validated with it.
+    init(owner: ServiceOwner) {
+        self.init(validated: owner.text)
+    }
 }
