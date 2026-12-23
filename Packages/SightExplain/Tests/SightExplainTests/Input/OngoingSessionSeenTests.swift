@@ -99,6 +99,107 @@ struct OngoingSessionSeenTests {
         #expect(try activity([found, record(800, seen: 1050)]) == .working)
     }
 
+    /// The session engine notes a process, an exit or a whole session that the look ending a gap finds as activity at
+    /// the gap's end (the lead's ruling N1 on the wiring's review). When it happened is not known.
+    @Test func `a process found by the look that ends a gap was not seen to start or exit`() throws {
+        let agent = try Subjects.registered("Codex")
+        let gap = try Marks.gap(300, 1000, stream: .processes)
+        let later = try Marks.gap(1010, 1020, stream: .processes)
+        // The gap is the session's own, the day's, the day's before a later one, or in the connection stream too.
+        let cases: [(own: Double?, inputs: [BurstGrouper.Input])] = try [
+            (1000, []), (nil, [gap]), (nil, [gap, later]), (1000, [gap, Marks.gap(300, 1000)]),
+        ]
+        for start in [AgentRun.Start.began(Clock.at(0)), .seenSince(Clock.at(1000))] {
+            for (own, inputs) in cases {
+                for (noted, activity) in [(1000.0, AgentRun.Activity.notCovered), (1001, .working)] {
+                    var processes = SessionActivity(covering: [.process])
+                    processes.note(ActivityEvidence(kind: .process, moment: Clock.at(noted)))
+                    let session = OngoingSession(
+                        subject: agent, project: .none, start: start, activity: processes,
+                        latestGapEnd: own.map(Clock.at)
+                    )
+                    for counted in [AgentsReading.countedAllAlong, .unknown(.notCovered)] {
+                        let run = try session.run(
+                            today: ActorsToday(inputs), at: Marks.watermark(at: 1060), countedSince: counted
+                        )
+                        #expect(run.activity == activity, "noted at \(noted), \(inputs.count) gaps in the day")
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Each connection's own moment
+
+    /// What a session of processes last active at 10 is at 1,000, with these connections.
+    private static func activity(
+        _ agent: Subject,
+        _ connections: [ConnectionActivity],
+        after inputs: [BurstGrouper.Input] = [],
+        at moment: Double = 1000
+    ) throws -> AgentRun.Activity {
+        try OngoingSessionTests.session(agent).run(
+            today: ActorsToday(inputs + connections.map(BurstGrouper.Input.connection)),
+            at: Marks.watermark(at: moment)
+        ).activity
+    }
+
+    /// One connection going on is enough, wherever it stands among the others. Connections stand in the order of their
+    /// first records, so the one that moved last here opened before the quiet one, or after it.
+    @Test func `the latest moment seen is over every connection of the session`() throws {
+        let agent = try Subjects.registered("Codex")
+        let place = try Places.service("svc-a")
+        let quiet = try Flow.record(subject: agent, destination: place, firstSeen: 200, end: 210)
+        for opened in [100.0, 300] {
+            let id = ConnectionID()
+            let busy = try [(UInt64(0), opened), (500, 900)].map { sent, seen in
+                try Flow.record(
+                    id, subject: agent, destination: place, bytes: .known(ByteCounts(sent: sent, received: 0)),
+                    firstSeen: opened, lastSeen: seen
+                )
+            }
+            let today = ActorsToday((busy + [quiet]).map(BurstGrouper.Input.connection))
+            #expect(today.actor(agent)?.latestSeen == Clock.at(900), "opened at \(opened)")
+            #expect(try Self.activity(agent, busy + [quiet]) == .working, "opened at \(opened)")
+        }
+    }
+
+    /// A source that saw the connection start and tells of each change gives the first count as it moved.
+    @Test func `a first count is seen from a source that saw the start and counts exactly`() throws {
+        let agent = try Subjects.registered("Codex")
+        let record = try Flow.record(
+            subject: agent, destination: Places.service("svc-a"), firstSeen: 100, lastSeen: 900
+        )
+        #expect(ActorsToday([.connection(record)]).actor(agent)?.latestSeen == Clock.at(900))
+        #expect(try Self.activity(agent, [record]) == .working)
+    }
+
+    /// One whose count is only a lower bound may give it long after it moved.
+    @Test func `a first count that is not exact is not seen`() throws {
+        let agent = try Subjects.registered("Codex")
+        let place = try Places.service("svc-a")
+        var coverage = ConnectionActivityTests.exactCoverage
+        coverage.bytes = .sampled
+        let record = try ConnectionActivity(
+            id: ConnectionID(), subject: agent, tool: .subjectItself, destination: place,
+            remote: Flow.remote(of: place), direction: .known(.outbound),
+            bytes: .known(ByteCounts(sent: 100, received: 200)),
+            firstSeen: Clock.at(100), firstSeenIsStart: true, lastSeen: Clock.at(900), end: nil,
+            firstContact: Flow.firstContact(with: place), verdict: nil, reason: nil, hold: nil,
+            coverage: coverage, interval: nil
+        )
+        #expect(ActorsToday([.connection(record)]).actor(agent)?.latestSeen == Clock.at(100))
+        #expect(try Self.activity(agent, [record]) == .notCovered)
+    }
+
+    /// A gap runs from the last look that was completed: what that look saw was seen.
+    @Test func `the moment a gap begins was still seen`() throws {
+        let agent = try Subjects.registered("Codex")
+        let record = try Flow.record(subject: agent, destination: Places.service("svc-a"), firstSeen: 300)
+        let gap = try Marks.gap(300, 400)
+        #expect(try Self.activity(agent, [record], after: [gap], at: 600) == .working)
+    }
+
     /// A session seen to begin was seen to do that. One that Sight found running was not.
     @Test func `beginning is something seen, and being found is not`() throws {
         let agent = try Subjects.registered("Codex")
