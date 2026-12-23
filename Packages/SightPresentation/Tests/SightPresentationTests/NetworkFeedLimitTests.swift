@@ -126,6 +126,23 @@ struct NetworkFeedLimitTests {
         #expect(feed.page != nil)
     }
 
+    /// Once a read has answered again the page is a page like any other: hidden and shown, it stands until the next.
+    @Test func `read again after a read that did not answer, the page is kept while hidden`() async throws {
+        let input = try NetworkDay.connection(after: 60)
+        let (source, limit) = (ScriptedLedger(holding: [1], [{ .onward($0, mark: 1, [input]) }]), Gate())
+        let feed = NetworkDay.feed(limit: limit, source.inputs)
+        feed.setShown(true)
+        await source.gate.waitForArrivals(1)
+        await Self.pass(limit, 1, of: feed)
+        feed.refresh()
+        await feed.settle()
+        let page = feed.page
+        #expect(try NetworkDay.rows(page).count == 1)
+        feed.setShown(false)
+        feed.setShown(true)
+        #expect(feed.page == page && feed.published == 2)
+    }
+
     @Test func `hidden or closed, a limit that passes says nothing`() async {
         let (source, limit) = (ScriptedLedger(holding: [1, 2], [{ .onward($0, mark: 0, []) }]), Gate())
         let feed = NetworkDay.feed(limit: limit, source.inputs)

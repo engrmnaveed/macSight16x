@@ -66,6 +66,13 @@ struct NetworkRowMappingTests {
         #expect(contents == [.words, .host, .address])
     }
 
+    /// What is not kept says why on its second line, which a service's one line would cut. The sample day has the
+    /// browsers' row and no other of the kind.
+    @Test func `browsers, what is not kept and the unrecognized have two lines, and every other group one`() {
+        let places = LedgerGroup.allCases.filter { NetworkRow.Form($0) == .place }
+        #expect(places == [.browsers, .notKept, .unrecognized])
+    }
+
     // MARK: The sample day
 
     @Test func `every row of the sample day says what the ledger's words say`() throws {
@@ -115,6 +122,21 @@ struct NetworkRowMappingTests {
         #expect(github.users.actors == [.agent, .agent, .agent] && github.users.more == 0)
         let gmail = try #require(rows.first { Self.drawn($0.row.title) == "Gmail" }?.row)
         #expect(gmail.users.actors == [.bot, .other] && gmail.users.spoken == "OpenClaw and Mail")
+    }
+
+    /// VoiceOver cannot set a name apart by its style, so it gets the reading that puts a name of several words in
+    /// quotation marks.
+    @Test func `the users are read out in the plain reading`() throws {
+        let app = try Subject(
+            id: ActorID(rawValue: UUID()), session: nil, kind: .app, name: .observed(ObservedString("Zed and Bob")),
+            basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: nil)
+        )
+        let user = LedgerUser(subject: app, connections: 1, firstSeen: ActivityDemoTests.scenario.now)
+        let words = DestinationUsers(
+            LedgerUsers(named: [user], leftOut: 0), context: ActivityDemoTests.context
+        )
+        #expect(words.text.reading(.styled).text == "Zed and Bob")
+        #expect(NetworkRow.Users(words).spoken == "\u{201C}Zed and Bob\u{201D}")
     }
 
     // MARK: Users the ledger did not list
