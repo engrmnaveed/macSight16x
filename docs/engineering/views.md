@@ -2472,7 +2472,7 @@ The Network section: B9, the destinations by service, at 1× and 4×, and B10, t
 - A connection whose program was learned by looking, or worked out, makes that one place's totals lower bounds.
 - A gap or a stretch of looks that is not listed, and a connection the ledger could not follow, make every total a lower bound too.
 - A gap of the process stream takes nothing: connections were still observed through it.
-- **The time before Sight first ran is a gap in the day**, which whoever feeds the ledger gives, so on that day the totals read "at least".
+- **The time before Sight first ran is a gap in the day** (`ObservationGap.beforeFirstRun(dayStart:firstRun:erased:)`), so on that day the totals read "at least" and the day's sentences say since when Sight ran. No store knows of it, so whoever feeds the ledger and the Agents list gives it. After an erase there is none: the day begins at the erase.
 
 `LedgerCoverage.mayHaveMissed` is `CoveredTime`'s answer with what the ledger could not list or follow, and `countsEveryConnection` whether a count of the whole day may be said without "at least".
 
@@ -2626,7 +2626,8 @@ From the guide, not proposals: "Owner not known", and the names of the categorie
 - "At least 999 KB sent" is wider than any amount §15.3 measured for the Data today column, which is one line that is never cut: the column's width, or the form of the words, is to settle when the rows are fed (N4, N5).
 - The view places the footer, "Show all", the summary, its lines and the places not listed (N5), and shows `LedgerFold.shown` until "Show all" is chosen.
 - On a day past its limits, "Show all 1,024" stands above “And 976 more places, not listed here.”: "all" is all that are listed, and the two are to be drawn together (N5).
-- A source that starts for the first time in the middle of a day must give a gap from the day's start, or the day's sentence would claim the hours before it (the feed's, N4).
+- What the day covers is the feed's to give, or the day's sentence claims hours Sight did not watch (§15.1; N4): the day's start, the gap before Sight first ran, and the stretches in which it only looked.
+- On a day after an erase nothing says yet since when the day speaks; the words are N4's to propose.
 
 **Tests.** `DemoLedgerWordsTests` in `SightDemo` holds the table above, the sentences, GitHub's lines and the session's whole amounts; `DestinationRowTests`, `LedgerFirstSeenTests`, `DestinationRowHostsTests`, `DestinationUsersTests` (hostile names in both readings), `LedgerVerdictWordTests`, `LedgerSummaryTests` (every state of the coverage), `LedgerSummaryLeftOutTests`, `LedgerFoldTests` and `LedgerRestSentencesTests` go by rule; `LedgerWordsSourceTests` holds every word to the guide, a frame or the list above.
 
