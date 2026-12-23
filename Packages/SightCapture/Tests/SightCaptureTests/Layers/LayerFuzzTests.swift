@@ -58,7 +58,7 @@ struct LayerFuzzTests {
                 ),
                 tags: [hex("8100 0001")]
             ), "ethernet, ipv4, tcp, data (noDecoder)"),
-        ] + DHCPReaderTests.messages.map { $0.framed(0x0800) }
+        ] + (DHCPReaderTests.messages + HTTPReaderTests.messages).map { $0.framed(0x0800) }
 
     @Test(arguments: samples)
     func `a packet cut at any byte is the same packet as far as it goes, and not malformed`(_ sample: PacketCase) {
@@ -104,13 +104,18 @@ enum LayerCut {
         for (layer, wholeLayer) in zip(layers, wholeLayers) {
             let isSame = layer.kind == wholeLayer.kind
                 && (layer.condition == wholeLayer.condition || layer.condition == .cutShort)
-            if !isSame {
+            // Only the end of its first line says that a segment is HTTP. Before it, the start of a method does not say
+            // so, and a whole method does, though the line may turn out to be something else.
+            let isUnsaid = layer.condition == .notDecoded(.noDecoder) && wholeLayer.kind == .http
+                || layer.kind == .http && layer.condition == .cutShort && wholeLayer.kind == .data
+            if !isSame, !isUnsaid {
                 differences.append("\(LayerTally.outcome(layer)) was \(LayerTally.outcome(wholeLayer))")
             }
         }
         // Fields that take whatever bytes are left are shorter in the cut packet.
         let rests: Set<LayerFieldName> = [
             .trailer, .undecoded, .icmpv6(.optionsNotRead), .dhcp(.optionPadding), .dhcp(.optionsNotRead),
+            .http(.headersNotRead),
         ]
         let leaves = Set(whole.everyLeaf)
         for leaf in cut.everyLeaf where !rests.contains(leaf.name) && !leaves.contains(leaf) {
@@ -121,16 +126,25 @@ enum LayerCut {
         return differences
     }
 
-    /// Whether a field of a cut DHCP message is one that only the message's end settles. The options say what the name
-    /// fields before them hold, and options there take some of the packet's share; an option that comes again is a part
-    /// of one value; and an option of a wrong length is malformed only when no other part of it can follow.
+    /// Whether a field of a cut message is one that only bytes after the cut settle.
+    ///
+    /// In a DHCP message the options say what the name fields before them hold, and options there take some of the
+    /// packet's share; an option that comes again is a part of one value; and an option of a wrong length is malformed
+    /// only when no other part of it can follow. In HTTP a first line that starts with a method may not be one.
     private static func isUnsettled(_ leaf: LayerField, in whole: LayerTree) -> Bool {
-        guard case .dhcp = leaf.name else { return false }
-        if leaf.name == .dhcp(.serverName) || leaf.name == .dhcp(.bootFile) {
+        switch leaf.name {
+        case .dhcp(.serverName), .dhcp(.bootFile):
             return leaf.value == .bytes
+        case .dhcp:
+            let ends: Set<LayerFieldName> = [.undecoded, .dhcp(.optionData), .dhcp(.optionsNotRead)]
+            return whole.everyLeaf.contains { ends.contains($0.name) && $0.range.contains(leaf.range) }
+        case .http(.method), .http(.separator):
+            return whole.everyLayer.contains {
+                $0.condition == .notDecoded(.noDecoder) && $0.range.contains(leaf.range)
+            }
+        default:
+            return false
         }
-        let ends: Set<LayerFieldName> = [.undecoded, .dhcp(.optionData), .dhcp(.optionsNotRead)]
-        return whole.everyLeaf.contains { ends.contains($0.name) && $0.range.contains(leaf.range) }
     }
 }
 

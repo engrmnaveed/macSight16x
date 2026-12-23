@@ -133,7 +133,8 @@ struct LayerFuzzInput {
             return random.chance(50) ? (4, ipv4(depth: depth + 1, &random)) : (41, ipv6(depth: depth + 1, &random))
         }
         switch random.below(10) {
-        case 0 ... 3: return (6, Packet.tcp(data, options: segmentOptions(&random)))
+        case 0, 1: return (6, Packet.tcp(data, options: segmentOptions(&random)))
+        case 2, 3: return (6, Packet.tcp(http(&random), options: segmentOptions(&random)))
         case 4: return (17, Packet.udp(dhcp(&random), to: 67 + random.below(2)))
         case 5, 6: return (17, Packet.udp(data, length: random.chance(5) ? 0 : nil))
         case 7: return (random.chance(50) ? 50 : 59, data)

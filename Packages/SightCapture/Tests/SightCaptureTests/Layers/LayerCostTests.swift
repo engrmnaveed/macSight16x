@@ -33,6 +33,12 @@ struct LayerCostTests {
             "ipv4, icmp, ipv4, udp"
         ).framed(0x0800),
         PacketCase("a DHCP answer", Packet.dhcpPacket(DHCPReaderTests.offer), "ipv4, udp, dhcp").framed(0x0800),
+        PacketCase("an HTTP request with ten headers", Packet.httpPacket(Packet.http(
+            "GET /v1/items?id=7 HTTP/1.1", "Host: api.example.com", "Connection: keep-alive", "Cache-Control: no-cache",
+            "User-Agent: Example/1.0 (made up for a test)", "Accept: text/html,application/json;q=0.9,*/*;q=0.8",
+            "Referer: https://example.com/items?page=2", "Accept-Encoding: gzip, deflate, br",
+            "Accept-Language: en-US,en;q=0.9", "Cookie: a=1; b=2", "Authorization: Bearer made-up"
+        )), "ipv4, tcp, http").framed(0x0800),
     ]
 
     static let hostile = [
@@ -41,6 +47,16 @@ struct LayerCostTests {
         PacketCase("a router advertisement of 2,000 options, 256 of them read", HostilePackets.options, "")
             .framed(0x86DD),
         PacketCase("a DHCP message of 32,000 options, 256 of them read", HostileMessages.options, "").framed(0x0800),
+        PacketCase(
+            "an HTTP request of 930 headers with long names, 128 of them read",
+            Packet.httpPacket(HostileMessages.headers(930, HostileMessages.name + ": a")),
+            ""
+        ).framed(0x0800),
+        PacketCase(
+            "a segment of 64,000 letters after a method",
+            Packet.httpPacket(Array("GET ".utf8) + [UInt8](repeating: 0x61, count: 64000)),
+            ""
+        ).framed(0x0800),
     ]
 
     @Test func `decoding an ordinary packet`() {

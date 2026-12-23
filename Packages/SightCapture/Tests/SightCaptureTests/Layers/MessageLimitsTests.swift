@@ -49,6 +49,42 @@ struct MessageLimitsTests {
         #expect(dhcp.everyPart(.dhcp(.option)).isEmpty)
         #expect(dhcp.everyPart(.dhcp(.optionsNotRead)).map(\.range.count) == [43])
     }
+
+    /// Each header takes 6 bytes, and the first starts at byte 56.
+    @Test(arguments: [(127, 127), (128, 128), (129, 128), (1000, 128)])
+    func `an HTTP message's headers are read up to 128 lines, and the rest are hidden`(count: Int, read: Int) throws {
+        let tree = decode(Packet.httpPacket(HostileMessages.headers(count, "A: b")), .ipv4)
+        #expect(tree.summary == "ipv4, tcp, http")
+        #expect(LayerTreeCheck.problems(of: tree).isEmpty)
+        let http = try #require(tree.layer(.http))
+        #expect(http.fields.count { $0.name == .http(.header) } == read)
+        let unread = http.field(.http(.headersNotRead))
+        #expect(unread?.range == (count == read ? nil : 56 + read * 6 ..< 56 + count * 6))
+        #expect(unread == nil || unread?.value == .hidden)
+        #expect(http.field(.http(.headersEnd))?.range == 56 + count * 6 ..< 58 + count * 6)
+    }
+
+    /// Of a header whose value is shown, and of one whose value is hidden.
+    @Test(arguments: ["A", "Cookie"])
+    func `each line that a header goes on in is one of the 128`(name: String) throws {
+        let header = name + ": b" + String(repeating: "\r\n c", count: 99)
+        let http = try #require(
+            decode(Packet.httpPacket(HostileMessages.headers(2, header)), .ipv4).layer(.http)
+        )
+        let headers = http.fields.filter { $0.name == .http(.header) }
+        #expect(headers.map { $0.parts.count { $0.name == .http(.headerValue) } } == [100, 28])
+        // What is left of the second header: 72 lines of 4 bytes.
+        #expect(http.field(.http(.headersNotRead))?.range.count == 72 * 4)
+    }
+
+    @Test func `headers past the most that are read are cut short when their end is not here`() {
+        let message = Array(HostileMessages.headers(200, "A: b").dropLast(2))
+        let tree = decode(Packet.httpPacket(message), .ipv4)
+        #expect(tree.summary == "ipv4, tcp, http (cut short)")
+        #expect(LayerTreeCheck.problems(of: tree).isEmpty)
+        #expect(tree.layer(.http)?.fields.last?.name == .http(.headersNotRead))
+        #expect(tree.layer(.http)?.fields.last?.range == 56 + 128 * 6 ..< 56 + 200 * 6)
+    }
 }
 
 /// Messages made to cost the decoders the most.
@@ -58,4 +94,13 @@ enum HostileMessages {
     static let options = Packet.dhcpPacket(
         Packet.dhcp([[UInt8]](repeating: [100, 0], count: 32000).flatMap(\.self) + hex("340103 ff"))
     )
+
+    /// The longest name that is looked through, of the letter that most of the words that hide a value start with.
+    static let name = String(repeating: "s", count: HTTPSecrets.nameLimit)
+
+    /// A request with `count` times the same header.
+    static func headers(_ count: Int, _ header: String) -> [UInt8] {
+        Array("GET / HTTP/1.1\r\n".utf8) + [[UInt8]](repeating: Array((header + "\r\n").utf8), count: count)
+            .flatMap(\.self) + Array("\r\n".utf8)
+    }
 }

@@ -56,4 +56,59 @@ extension LayerFuzzInput {
             return Packet.option(code, noise(length, &random))
         }
     }
+
+    // MARK: HTTP
+
+    /// An HTTP message, or its start: a first line, headers and sometimes content, in random pieces that each rule of
+    /// what is hidden looks for.
+    static func http(_ random: inout SeededGenerator) -> [UInt8] {
+        let lineEnd = random.chance(90) ? "\r\n" : "\n"
+        let first = random.chance(60)
+            ? "\(pick(["GET", "POST", "CONNECT", "M-SEARCH"], &random)) \(address(&random)) HTTP/1.1"
+            : "HTTP/1.\(random.below(2)) \(200 + random.below(300))\(pick([" OK", " Not Found", " ", ""], &random))"
+        var message = first + lineEnd
+        for _ in 0 ..< (random.chance(3) ? 150 : random.below(8)) {
+            let name = pick([
+                "Host", "Accept", "Referer", "Authorization", "Set-Cookie", "X-Api-Key", "X", "Keep-Alive",
+                "x-SESSION-id", String(repeating: "k", count: 60 + random.below(9)),
+            ], &random)
+            message += name + pick([":", ": ", ":\t ", " :"], weights: [30, 60, 9, 1], &random)
+            message += random.chance(50) ? address(&random) : pick(["", "a b", "?1", "a \t", "a=b; c"], &random)
+            if random.chance(10) {
+                message += lineEnd + " \t" + address(&random)
+            }
+            message += lineEnd
+        }
+        message += lineEnd + (random.chance(40) ? address(&random) : "")
+        var bytes = Array(message.utf8)
+        if random.chance(25) {
+            bytes.removeLast(random.below(bytes.count))
+        }
+        if random.chance(30) {
+            change(&bytes, &random)
+        }
+        return bytes
+    }
+
+    /// Something like an address, with every character that starts or ends a part of one.
+    private static func address(_ random: inout SeededGenerator) -> String {
+        let pieces = ["http://", "//", "/", "a", "user:pw", "@", "?", "#", "example.com", ":80", "\"", "<", ">", "é"]
+        return (0 ... random.below(6)).map { _ in pick(pieces, &random) }.joined()
+    }
+
+    private static func pick(_ choices: [String], _ random: inout SeededGenerator) -> String {
+        choices[random.below(choices.count)]
+    }
+
+    /// One of the choices, each as often as its weight in a hundred says.
+    private static func pick(_ choices: [String], weights: [Int], _ random: inout SeededGenerator) -> String {
+        var left = random.below(100)
+        for (choice, weight) in zip(choices, weights) {
+            if left < weight {
+                return choice
+            }
+            left -= weight
+        }
+        return choices[0]
+    }
 }

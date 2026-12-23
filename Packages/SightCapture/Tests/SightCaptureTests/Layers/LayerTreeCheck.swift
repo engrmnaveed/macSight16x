@@ -33,10 +33,10 @@ struct LayerTreeCheck {
         }
         let count = options
         require(count <= LayerLimits.options, "\(count) options")
-        // Fifteen layers of 11 fields and sixteen headers of 6; a DHCP message of 25 fields and 256 values; and 256
-        // options of 10.
+        // Fifteen layers of 11 fields and sixteen headers of 6; an HTTP message of 9 fields and 128 lines of 5, which
+        // is more than a DHCP message of 25 fields and 256 values; and 256 options of 10.
         let leaves = tree.everyLeaf.count
-        require(leaves <= 4446, "\(leaves) fields")
+        require(leaves <= 4814, "\(leaves) fields")
     }
 
     private mutating func require(_ condition: Bool, _ problem: @autoclosure () -> String) {
@@ -131,6 +131,9 @@ struct LayerTreeCheck {
                 }
             }
             require(values <= LayerLimits.optionValues, "\(values) values")
+        }
+        if layer.kind == .http {
+            problems += HTTPLayerCheck.problems(of: layer)
         }
         let headers: Set<LayerFieldName> = [
             .ipv6(.hopByHopOptions), .ipv6(.destinationOptions), .ipv6(.routing), .ipv6(.fragment),
