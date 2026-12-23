@@ -32,8 +32,8 @@ struct HoldReach: Sendable, Equatable {
         self.reason = reason
     }
 
-    /// The project whose scope is meant, or `nil` for the actor's default scope. An app has no project, and a session
-    /// whose project is not known has only the agent's default scope.
+    /// The project whose scope an entry goes in, or `nil` for the actor's default scope: that of an app, and of a
+    /// session whose project is not known.
     var project: ProjectID? {
         session?.scopeProject
     }
@@ -82,8 +82,8 @@ struct HoldReach: Sendable, Equatable {
 }
 
 extension FlowSession {
-    /// The project whose scope the session is judged by, or `nil` for the agent's default scope, which is all a
-    /// session whose project is not known has.
+    /// The project whose scope an entry for the session goes in, or `nil` for the agent's default scope where the
+    /// project is not known. Such a session is held to every other scope of its agent too (policy-engine §2).
     var scopeProject: ProjectID? {
         if case let .known(project) = project {
             project

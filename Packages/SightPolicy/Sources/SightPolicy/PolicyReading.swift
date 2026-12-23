@@ -51,7 +51,7 @@ struct PolicyReading {
         /// stands whichever rule answers before it (§2).
         var isSessionsOwn = false
 
-        /// Whether it comes from a scope of the agent's that is not the one for the session's project.
+        /// Whether it comes from a scope of the agent's that is not the one an entry for the session goes in.
         var isOtherScopes = false
 
         /// The stricter of a floor met before and this.
@@ -165,13 +165,14 @@ struct PolicyReading {
             Preset.named(key).scope(id: Self.registrys, owner: actor, project: nil)
         }
         var own = standard
-        if case let .known(project) = member.project, let its = all.first(where: { $0.project == project }) {
+        if let project = member.project, let its = all.first(where: { $0.project == project }) {
             own = its
         }
+        // An entry for a session whose project is not known goes in the default scope (§6), so that one is its own.
         guard member.isUnderEveryScope else { return [(own, false)] }
         // With no default, it may work in a project that has no scope.
         let every = [standard] + all.filter { $0.project != nil }
-        return [(own, member.project == .notKnown)] + every.filter { $0 != own }.map { ($0, true) }
+        return [(own, false)] + every.filter { $0 != own }.map { ($0, true) }
     }
 
     /// The identifier of a scope no policy holds: the registry's default for an agent.

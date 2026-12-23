@@ -5,22 +5,16 @@ import SightCore
 
 /// Whose limits a flow is held to (policy-engine §2, §8.2).
 extension PolicyReading {
-    /// The project of a session.
-    enum Project: Equatable {
-        /// None, or none that is known: the agent's default scope is the one that holds.
-        case none
-        case known(ProjectID)
-        /// The policy is not compiled with this session, so nobody can say.
-        case notKnown
-    }
-
     /// Someone whose limits a flow is held to: its own actor, or a session its own was started inside.
     struct Member {
         let actor: ActorRef?
         let root: SessionRoot?
-        let project: Project
 
-        /// Whether the strictest of the agent's scopes holds, because what lies around the session is not all known.
+        /// The project the session works in, or `nil` if it is not known. An actor that is no session has none.
+        var project: ProjectID?
+
+        /// Whether the strictest of the agent's scopes holds, because the session's project or what lies around it is
+        /// not all known.
         let isUnderEveryScope: Bool
     }
 
@@ -52,22 +46,24 @@ extension PolicyReading {
 
     private func members(of actor: FlowActor) -> (own: Member, around: [Member]) {
         guard case let .session(session) = context.current(actor) else {
-            return (Member(actor: actor.policyOwner, root: nil, project: .none, isUnderEveryScope: false), [])
+            return (Member(actor: actor.policyOwner, root: nil, isUnderEveryScope: false), [])
         }
         let around = session.chain.sessions.filter { $0 != session.root }.map { root in
+            // The policy is not compiled with a session that is not in the context, so nobody can say where it works.
             context.session(root).map(member) ?? Member(
-                actor: try? ActorRef.agent(key: root.agent), root: root, project: .notKnown, isUnderEveryScope: true
+                actor: try? ActorRef.agent(key: root.agent), root: root, isUnderEveryScope: true
             )
         }
         return (member(session), around)
     }
 
     private func member(_ session: FlowSession) -> Member {
-        Member(
+        let project = session.scopeProject
+        return Member(
             actor: try? ActorRef.agent(key: session.root.agent),
             root: session.root,
-            project: session.scopeProject.map(Project.known) ?? .none,
-            isUnderEveryScope: !session.chain.isComplete || session.chain.leftOut > 0
+            project: project,
+            isUnderEveryScope: project == nil || !session.chain.isComplete || session.chain.leftOut > 0
         )
     }
 }
@@ -90,10 +86,10 @@ extension PolicyReading.Member {
         case let .agentInProject(agent, named):
             if root == nil || (try? ActorRef.agent(key: agent)) != actor {
                 nil
-            } else if project == .notKnown {
-                .unconfirmed
+            } else if let project {
+                project == named ? .confirmed : nil
             } else {
-                project == .known(named) ? .confirmed : nil
+                .unconfirmed
             }
         }
     }

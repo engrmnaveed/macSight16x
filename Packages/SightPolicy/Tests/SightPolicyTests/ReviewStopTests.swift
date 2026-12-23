@@ -74,8 +74,8 @@ struct ReviewStopTests {
         try Self.expect([4242: .stop, 1: .pass, 2: .pass], bench)
     }
 
-    /// A session whose project is not known is judged by the agent's default scope, so the entry goes there, and
-    /// reaches every project with no scope of its own.
+    /// An entry for a session whose project is not known goes in the agent's default scope, and so reaches every
+    /// project with no scope of its own.
     @Test func `stop in the default scope ends grants wherever that scope is the one in effect`() throws {
         var bench = ReviewBench(scopes: [
             ReviewActionTests.scope(1), ReviewActionTests.scope(2, project: Self.elsewhere),

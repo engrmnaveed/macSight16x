@@ -13,6 +13,9 @@ import Foundation
 struct TableSession: Hashable {
     let root: TableRoot
     let kind: FlowActor.AgentKind
+
+    /// The project, or `nil` if none is known. A session that works in no project reads the same, and the evaluator
+    /// holds both to every scope of their agent (policy-engine §8.2).
     let project: UUID?
     let outer: [TableRoot]
     let leftOut: UInt32

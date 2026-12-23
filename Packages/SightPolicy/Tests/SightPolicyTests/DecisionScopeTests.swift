@@ -223,11 +223,11 @@ struct DecisionScopeTests {
             Case.scope(3, project: TableFixture.otherProject, never: [Case.host("three.example")]),
         ]
         let hosts = ["one.example", "two.example", "three.example"]
-        let projects: [(ProjectID?, Int)] = [
-            (Fixture.project, 1), (TableFixture.otherProject, 2), (ProjectID(rawValue: Fixture.id(0xC3)), 0), (nil, 0),
+        // A session whose project is not known may be under any of them (`DecisionNotKnownTests`).
+        let projects: [(ProjectID, Int)] = [
+            (Fixture.project, 1), (TableFixture.otherProject, 2), (ProjectID(rawValue: Fixture.id(0xC3)), 0),
         ]
         for (project, expected) in projects {
-            // The table's record of a session with no project says that it has none.
             let session = Case.session(project: project)
             for (place, host) in hosts.enumerated() {
                 let decision = Case.decide(

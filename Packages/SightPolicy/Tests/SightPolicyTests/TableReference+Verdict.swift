@@ -28,7 +28,7 @@ extension TableReference {
         let actor: ActorRef?
         var root: SessionRoot?
         var project: UUID?
-        /// Whether `project`, `nil` for none, is certain.
+        /// Whether `project` is certain. For a session it never is that there is none: no record can say so.
         var isProjectKnown = true
         var areBoundsKnown = true
         /// Whether the actor is macOS on doubtful ground.
@@ -142,6 +142,7 @@ extension TableReference {
             actor: actor,
             root: root,
             project: record.project,
+            isProjectKnown: record.project != nil,
             areBoundsKnown: record.isComplete && record.leftOut == 0
         )
     }

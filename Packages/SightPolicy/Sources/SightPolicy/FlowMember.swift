@@ -21,12 +21,10 @@ struct FlowMember {
         let boundsAreKnown: Bool
     }
 
-    /// The project of a session.
+    /// The project of a session. That it works in none is not among them: the table cannot say so (policy-engine §8.2).
     enum Project: Hashable {
-        /// Nobody can say which, or that there is none.
+        /// Nobody can say which, or whether there is one.
         case notKnown
-        /// It works in no project.
-        case none
         case known(UUID)
     }
 
@@ -75,14 +73,15 @@ extension TableReader {
     }
 
     /// The member a session is, from what the table's record says of it and, for the flow's own session, what the
-    /// flow's key says. Where the two disagree, or the table has no record, the facts count as not known.
+    /// flow's key says. Where the two disagree, or the table has no record, the facts count as not known. So does the
+    /// project where the record has none.
     private func member(_ root: SessionRoot, in key: FlowSession?) -> (member: FlowMember, record: TableSession?) {
         // The key was checked when the session was made, so this never fails.
         let actor = try? ActorRef.agent(key: root.agent)
         let place = actor.flatMap(place(of:))
         let inTable = place.map { TableRoot(agent: $0, process: root.process, rule: root.rule) }
         let record = inTable.flatMap(session)
-        var project = record.map { $0.project.map(FlowMember.Project.known) ?? .none } ?? .notKnown
+        var project = record?.project.map(FlowMember.Project.known) ?? .notKnown
         if case let .known(given) = key?.project, project != .known(given.rawValue) {
             project = .notKnown
         }
