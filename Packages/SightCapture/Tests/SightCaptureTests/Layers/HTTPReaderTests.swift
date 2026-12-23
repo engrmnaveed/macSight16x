@@ -138,6 +138,11 @@ struct HTTPReaderTests {
         segment("GETS /a", ", data (noDecoder)"),
         segment("get /a", ", data (noDecoder)"),
         segment("M-SEARCH * HT", ", data (noDecoder)"),
+        // Text that only looks like HTTP is taken for it.
+        segment("HTTP/1.1 is a version", ", http (cut short)"),
+        segment("HTTP/1.1 is a version\r\n", ", http (malformed startLine)"),
+        segment("see RFC 9112 for HTTP/1.1\r\n", ", http (malformed startLine)"),
+        segment("GET a dog", ", http (cut short)"),
         // The longest method there may be, and one letter more.
         segment(String(repeating: "A", count: 32) + " / HTTP/1.1\r\n\r\n", ", http"),
         segment(String(repeating: "A", count: 33) + " / HTTP/1.1\r\n\r\n", ", data (noDecoder)"),
