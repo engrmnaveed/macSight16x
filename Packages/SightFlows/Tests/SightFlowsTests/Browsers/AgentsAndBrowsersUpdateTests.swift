@@ -17,7 +17,7 @@ struct AgentsAndBrowsersUpdateTests {
     static let bundled = MadeRegistry(sequence: 1, [.agent(kite)])
 
     static func pair() throws -> AgentsAndBrowsers {
-        try AgentsAndBrowsers(bundledAgents: bundled.bundled(), bundledBrowsers: [larkBrowser])
+        try AgentsAndBrowsers(bundledAgents: bundled, bundledBrowsers: [larkBrowser])
     }
 
     /// Holds a pair to the registry of this sequence, its record of files used, and these browsers.
@@ -113,7 +113,7 @@ struct AgentsAndBrowsersUpdateTests {
     /// A test over the bundled files keeps a release from having such a pair (`BundledListsTests`). If one has it all
     /// the same, both are used, since no agent known or no browser known would be worse.
     @Test func `a bundled pair that names one program is used, says so, and can be mended`() throws {
-        var pair = try AgentsAndBrowsers(bundledAgents: Self.bundled.bundled(), bundledBrowsers: [Self.kiteBrowser])
+        var pair = try AgentsAndBrowsers(bundledAgents: Self.bundled, bundledBrowsers: [Self.kiteBrowser])
         #expect(pair.refusal == .sharedSignature)
         #expect(pair.agents.inUse?.file.sequence == 1)
         #expect(pair.browsers == [Self.kiteBrowser])
@@ -133,7 +133,7 @@ struct AgentsAndBrowsersUpdateTests {
         for seed in 1 ... UInt64(40) {
             var random = SeededGenerator(seed: seed)
             var judge = OffersJudge()
-            var pair = AgentsAndBrowsers(bundledAgents: MadeRegistry.none(), bundledBrowsers: [])
+            var pair = AgentsAndBrowsers(withNoRegistryBeside: [])
             for sequence in 1 ... 100 {
                 let offer = OffersJudge.Offer(sequence: sequence, &random)
                 let expected = judge.answer(offer)
