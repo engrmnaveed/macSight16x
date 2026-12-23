@@ -42,6 +42,14 @@ struct ProcessPastTests {
         Program(path: program.path, signing: .unknown(.notReported))
     }
 
+    /// The program with the same path, identifier and team, and another state of its signature.
+    static func signed(_ program: Program, isAdHoc: Bool = false, _ validity: SignatureValidity) -> Program {
+        guard case var .known(signing) = program.signing else { return program }
+        signing.isAdHoc = isAdHoc
+        signing.validity = validity
+        return Program(path: program.path, signing: .known(signing))
+    }
+
     static func tool(_ number: Int) -> Program {
         .team("/opt/example/bin/tool-\(number)", id: "com.example.tool-\(number)")
     }
@@ -70,6 +78,16 @@ struct ProcessPastTests {
         Row(name: "another that cannot be read", ran: [.zsh, .unreadable], left: [.zsh]),
         Row(name: "its signature read no more", ran: [.agent, unread(.agent)], left: [.agent]),
         Row(name: "the same path, signed by another", ran: [.agent, .agentLookAlike], left: [.agent]),
+        // Whoever signs a file writes its identifier and team, so only the rest says whether they are true.
+        Row(
+            name: "the same identifier and team, ad hoc",
+            ran: [.agent, signed(.agent, isAdHoc: true, .validWithoutAppleAnchor), .zsh],
+            left: [.agent, signed(.agent, isAdHoc: true, .validWithoutAppleAnchor)]
+        ),
+        Row(
+            name: "the same identifier and team, on a signature that is not valid",
+            ran: [signed(.agent, .invalid), .agent, .zsh], left: [signed(.agent, .invalid), .agent]
+        ),
         Row(name: "four others", ran: (0 ... 4).map(tool), left: (0 ... 3).map(tool)),
         Row(name: "five others", ran: (0 ... 5).map(tool), left: (0 ... 3).map(tool), isWhole: false),
         Row(
