@@ -121,6 +121,7 @@ extension LayerFuzzInput {
         let pieces = [
             "http://", "//", "/", "a", "user:pw", "@", "?", "#", "example.com", ":80", "\"", "<", ">", "é", ";", "=",
             ";session=", "/a;b=c", "&token", "sid", "%", "25", "2F", "%2f", "%3B", "%40", "%253F", "%25%", "s%65cret",
+            "%20", "%0A", "%01",
         ]
         return (0 ... random.below(7)).map { _ in pick(pieces, &random) }.joined()
     }
