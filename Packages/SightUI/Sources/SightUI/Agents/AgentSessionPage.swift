@@ -19,6 +19,10 @@ public struct AgentSessionPage: Sendable, Hashable, Identifiable {
     /// The sentence under the header, or `nil` while there is nothing to sum up.
     public let summary: AgentSessionSummary?
 
+    /// The line under the sentence that says why the page's figures are the least there may have been ("Sight has read
+    /// connections only through 09:59, …"), or `nil`. It names no observed text, so it is a plain string.
+    public let notice: String?
+
     /// What happened over time, or `nil` where there is no span to draw.
     public let timeline: AgentSessionTimeline?
 
@@ -30,12 +34,14 @@ public struct AgentSessionPage: Sendable, Hashable, Identifiable {
         id: AgentRow.Identity,
         header: AgentSessionHeader,
         summary: AgentSessionSummary? = nil,
+        notice: String? = nil,
         timeline: AgentSessionTimeline? = nil,
         ledger: AgentSessionLedger? = nil
     ) {
         self.id = id
         self.header = header
         self.summary = summary
+        self.notice = notice
         self.timeline = timeline
         self.ledger = ledger
     }

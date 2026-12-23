@@ -6,9 +6,10 @@ import SwiftUI
 import Testing
 
 /// A session's page against reference images, in light and dark: B7 at 10:02 with its Files lane, with Increase
-/// Contrast (X3), at the smallest window, with files not watched, with every row of the ledger, and a bot's day with
-/// what is not known (views.md §5.2, §14.8). This guards against change only: the lead compares each reference with its
-/// frame (B7, X3) when it is recorded. See `ReferenceImages`.
+/// Contrast (X3), at the smallest window, with files not watched, with every row of the ledger, a bot's day with what
+/// is not known, and a session whose connections were read less far than now (views.md §5.2, §14.8). This guards
+/// against change only: the lead compares each reference with its frame (B7, X3) when it is recorded. See
+/// `ReferenceImages`.
 @MainActor
 struct SessionReferenceTests {
     /// What a reference shows.
@@ -30,11 +31,12 @@ struct SessionReferenceTests {
         "session-files-off-contrast": Shot(page: SessionSamples.page),
         "session-show-all": Shot(page: SessionSamples.page, size: tall, showsAll: true),
         "session-bot": Shot(page: SessionSamples.bot),
+        "session-behind": Shot(page: SessionSamples.behind),
     ]
 
     nonisolated static let names = [
         "session-b7", "session-b7-contrast", "session-b7-minimum", "session-files-off", "session-files-off-contrast",
-        "session-show-all", "session-bot",
+        "session-show-all", "session-bot", "session-behind",
     ]
 
     static func render(_ name: String, scheme: ColorScheme) throws -> CGImage {

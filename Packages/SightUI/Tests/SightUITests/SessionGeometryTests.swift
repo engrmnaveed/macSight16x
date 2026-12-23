@@ -82,6 +82,23 @@ struct SessionGeometryTests {
         let rects = rects(page)
         #expect(rects["summary"] == nil && rects["timeline"] == nil)
         expectRect(rects, "ledger", top: 84)
+        #expect(rects["notice"] == nil)
+    }
+
+    /// The line that says why the figures are the least there may have been stands right under the sentence with the
+    /// first of them, at the content's edge as the sentence is, before the timeline and the ledger. It takes one line
+    /// at the first window and at the smallest, and wraps where it is longer (`SessionWrapTests`).
+    @Test(arguments: windows)
+    func `the line that says why figures are at least is under the sentence, a part like the others`(
+        window: Window
+    ) throws {
+        let rects = rects(SessionSamples.behind, size: window.size)
+        var last = try part(rects, "header")
+        for name in ["summary", "notice", "timeline", "ledger"] {
+            expectRect(rects, name, left: 24, top: last.maxY + 16)
+            last = try part(rects, name)
+        }
+        expectRect(rects, "notice", width: window.size.width - 48, height: 14)
     }
 
     // MARK: The timeline

@@ -21,6 +21,9 @@ struct SessionWrapTests {
         + " on one line, however wide"
     static let words = "Read a credentials file with a name that is far longer than the rest of the lane can hold"
 
+    /// As a language that takes three times the room of English would have it.
+    static let notice = Array(repeating: SessionSamples.readLessFar, count: 3).joined(separator: " ")
+
     static let page: AgentSessionPage = {
         let samples = SessionSamples.self
         return AgentSessionPage(
@@ -30,6 +33,7 @@ struct SessionWrapTests {
                 state: AgentWords(plain: "Working for 50 min")
             ),
             summary: samples.summary([("In this session ", false), (name, true), (" ran 212 commands.", false)]),
+            notice: notice,
             timeline: samples.timeline(files: .seen(
                 [AgentSessionTimeline.Read(time: samples.time(9, 39), words: AgentWords(plain: words))],
                 total: "at least 1,204 sensitive reads"
@@ -70,6 +74,10 @@ struct SessionWrapTests {
         }
         let host = try #require(rects["row.0.name"])
         #expect(host.height > 14, "the host takes more than a line")
+        // Beside its glyph, which takes 14 of the line's width at least, the notice wraps into several lines.
+        let notice = try #require(rects["notice"])
+        let words = AgentsWrapTests.height(of: Self.notice, .caption, width: notice.width - 14)
+        #expect(notice.height >= words - 0.5 && words > 14, "the notice is \(notice.height), it needs \(words)")
         // A name and what goes with it are one line of text in two styles, and wrap as one.
         let row = try #require(Self.page.ledger?.rows.last)
         let drawn = try #require(rects["row.2.name"])
@@ -85,7 +93,7 @@ struct SessionWrapTests {
     @Test(arguments: sizes)
     func `what holds long words grows, and nothing runs into what is under it`(size: CGSize) throws {
         let rects = rects(size)
-        let order = ["header", "summary", "timeline", "ledger"]
+        let order = ["header", "summary", "notice", "timeline", "ledger"]
         for (one, two) in zip(order, order.dropFirst()) {
             let (above, below) = try (#require(rects[one]), #require(rects[two]))
             #expect(abs(below.minY - (above.maxY + 16)) <= 0.5, "\(two)")

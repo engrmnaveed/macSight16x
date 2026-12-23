@@ -246,6 +246,43 @@ import SwiftUI
         )
     }
 
+    extension SessionSamples {
+        /// What the page says at 10:02 of connections that were read only through 9:59.
+        static let readLessFar = "Sight has read connections only through 9:59\u{202F}AM, so any made since then may "
+            + "not be counted."
+
+        /// A session at 10:02 whose connections were read only through 9:59: every figure of them is the least there
+        /// may have been, and the line under the sentence says why. Its slices add up to the 23.4 MB it says.
+        static let behind = AgentSessionPage(
+            id: AgentRow.Identity(6),
+            header: header,
+            summary: summary([
+                ("In this session ", false),
+                ("Claude Code", true),
+                (
+                    " talked to at least 3 services, sent at least 1.1 MB, received at least 22 MB, and ran 212 "
+                        + "commands.",
+                    false
+                ),
+            ]),
+            notice: readLessFar,
+            timeline: timeline(network: .seen(
+                [(12, 1400), (13, 2600), (18, 1100), (21, 5000), (31, 8200), (38, 4000), (45, 1100)]
+                    .map { minute, kilobytes in bar(minute, .atLeast(Int64(kilobytes) * 1000)) },
+                marks: [],
+                total: "At least 3 services"
+            )),
+            ledger: AgentSessionLedger(
+                caption: "At least 3 services, grouped by what they are",
+                rows: [
+                    row("anthropic", NetworkSamples.modelProviders, "Anthropic", "received at least 6.2 MB"),
+                    row("github", NetworkSamples.codeHosting, "GitHub", "received at least 14 MB"),
+                    row("pypi", NetworkSamples.packageRegistries, "PyPI", "received at least 2.1 MB"),
+                ]
+            )
+        )
+    }
+
     /// A session's page as the frames draw it, for previews, the frame checks and the reference images.
     @MainActor
     enum SessionPreviewContent {
@@ -275,6 +312,10 @@ import SwiftUI
         WindowPreviewFrame(scheme: .light, increasedContrast: true) {
             SessionPreviewContent.content(SessionSamples.pageWatched)
         }
+    }
+
+    #Preview("Read less far than now") {
+        WindowPreviewFrame(scheme: .light) { SessionPreviewContent.content(SessionSamples.behind) }
     }
 
     #Preview("A bot's day") {
