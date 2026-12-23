@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+@testable import SightFlows
+import SightNet
+@testable import SightStore
+import Testing
+
+/// The pipeline's core over a real store: a clock moved by hand, made-up processes, and every step taken by the store
+/// itself. The core's own tests hold it to a plain model of a store; this holds what it writes to the store's rules.
+struct StoreBench {
+    /// A moment on the providers' clock, which is not the store's, given in seconds after `Made.time(0)`.
+    static func streamTime(_ seconds: Double) -> Date {
+        Made.time(seconds - 5000)
+    }
+
+    let store: FlowStore
+    var core: FlowCore
+    var programs: [ProcessKey: PipelineProgram]
+    /// The pipeline's clock. Its seconds as a number are for the made-up times only: a wait compared as one may never
+    /// come due.
+    private var elapsed: Duration
+    private let sources: [ProviderCapabilities]
+
+    init(
+        _ store: FlowStore,
+        _ programs: [PipelineProgram],
+        sources: [ProviderCapabilities] = [.sampling],
+        browsers: BrowserList = PipelineProgram.browsers,
+        at now: Double = 0
+    ) {
+        self.store = store
+        self.programs = Dictionary(uniqueKeysWithValues: programs.map { ($0.key, $0) })
+        self.sources = sources
+        elapsed = .seconds(now)
+        core = FlowCore(
+            sources: sources.map(\.provider),
+            sessions: .sampling,
+            personUserID: 501,
+            browsers: browsers,
+            agents: .none,
+            at: FlowMoment(elapsed: .seconds(now), store: Made.time(now))
+        )
+    }
+
+    /// The pipeline's clock, in seconds.
+    var now: Double {
+        elapsed / .seconds(1)
+    }
+
+    var moment: FlowMoment {
+        FlowMoment(elapsed: elapsed, store: Made.time(now))
+    }
+
+    /// Subscribes to every provider and to the session feed, and gives each opening. The feed knows no session: a
+    /// session of these tests is stored as the first connection that names it says.
+    mutating func subscribe(_ open: [PipelineFlow] = []) async {
+        // As the pipeline's readers do: the feed is not read before the store said what the last run left.
+        await tick()
+        #expect(core.canReadSessions)
+        core.subscribedToSessions(streamTime: Self.streamTime(now), at: moment)
+        core.take(.resynchronized, at: moment)
+        for source in sources {
+            core.subscribed(to: source.provider, source, streamTime: Self.streamTime(now), at: moment)
+            for flow in open where flow.source == source.provider {
+                send(.appeared(flow.record(lastSeen: now)), of: flow)
+            }
+            if source.interval != nil {
+                core.take(.lookedAt(Self.streamTime(now)), from: source.provider, at: moment)
+            }
+            core.take(.resynchronized, from: source.provider, at: moment)
+        }
+        await tick()
+    }
+
+    mutating func send(_ event: ConnectionEvent, of flow: PipelineFlow) {
+        core.take(event, from: flow.source, at: moment)
+    }
+
+    /// Some connections appear, and the look that saw them ends.
+    mutating func appear(_ flows: PipelineFlow...) async {
+        for flow in flows {
+            send(.appeared(flow.record(lastSeen: now)), of: flow)
+        }
+        await endLook()
+    }
+
+    mutating func endLook() async {
+        core.take(.lookedAt(Self.streamTime(now)), from: .sampling, at: moment)
+        await tick()
+    }
+
+    /// Moves the clock on, stopping at every moment something is due.
+    mutating func pass(_ seconds: Double) async {
+        let end = elapsed + .seconds(seconds)
+        await tick()
+        while core.nextDue > elapsed, core.nextDue <= end {
+            elapsed = core.nextDue
+            await tick()
+        }
+        elapsed = end
+        await tick()
+    }
+
+    /// Does everything that is due now.
+    mutating func tick() async {
+        core.settle(at: moment)
+        while let process = core.takeAsk(at: moment) {
+            core.take(programs[process]?.answer(at: now) ?? .notYet, of: process, at: moment)
+        }
+        if core.isPollDue {
+            let due = core.takePoll()
+            let status = FlowSourceStatus(state: .looking, processesOverLimit: .known(0))
+            for source in sources where due.contains(source.provider) {
+                core.take(source, status, from: source.provider, at: moment)
+            }
+        }
+        await takeSteps()
+    }
+
+    /// Writes all that waits, as at the next commit.
+    mutating func commit() async {
+        core.settle(at: moment)
+        core.isCommitDue = true
+        await takeSteps()
+    }
+
+    /// Sight quits, orderly.
+    mutating func quit() async -> FlowCompaction {
+        core.quit(at: moment)
+        await takeSteps()
+        return await store.compactIfOwed()
+    }
+
+    mutating func takeSteps() async {
+        while let step = core.nextStep(at: moment) {
+            await core.finish(step, take(step), at: moment)
+        }
+    }
+
+    private func take(_ step: FlowStep) async -> FlowStepResult {
+        do throws(FlowSinkError) {
+            switch step {
+            case let .scrub(browsers): try await store.scrubFarEnds(of: browsers.actorKeys)
+            case .readLeftovers: return try await .leftovers(store.leftOpen())
+            case let .openRun(_, run): return try await .opened(store.openRun(run))
+            case let .write(batch): try await store.write(batch)
+            }
+            return .done
+        } catch {
+            return .failed(error)
+        }
+    }
+
+    /// Every stored connection, by its identifier.
+    func records() async throws -> [ConnectionID: FlowRecord] {
+        let records = try await store.changes(after: 0, limit: 10000).records
+        return Dictionary(uniqueKeysWithValues: records.map { ($0.facts.connection, $0) })
+    }
+
+    func record(_ flow: PipelineFlow) async throws -> FlowRecord {
+        try await #require(records()[flow.id])
+    }
+}
