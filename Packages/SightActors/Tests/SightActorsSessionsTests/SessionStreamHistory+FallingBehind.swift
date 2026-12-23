@@ -39,7 +39,9 @@ extension SessionStreamHistory {
         // A final record left out, as over the resync's limit: unless a process running now holds its pid, or it
         // changed before it exited, which only its final record could tell.
         let pidsHeld = Set(running.map(\.pid))
-        let leftOut = Set(held.filter { key in
+        // In an order of their own: a set's changes from run to run, and each draw below would go to another process.
+        let inOrder = held.sorted { ($0.startMicroseconds, $0.pid) < ($1.startMicroseconds, $1.pid) }
+        let leftOut = Set(inOrder.filter { key in
             guard let before = heldRecords[key], var after = world.records[key], after.exit != nil else { return false }
             after.exit = nil
             after.lastSeen = before.lastSeen
