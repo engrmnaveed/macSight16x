@@ -55,6 +55,31 @@ struct ChartScaleTests {
         #expect(abs(top - expected) <= expected * 1e-12, "\(peak) MiB has a top of \(top / Self.mebibyte) MiB")
     }
 
+    /// Temperatures are drawn on 0 to 100 °C until the peak comes within a tenth of it, and then on the next round
+    /// number, so a chart does not change its scale with every few degrees.
+    @Test func `a temperature, a fan's speed and a power have a round top over their own floor`() {
+        let tops: [VitalUnit: [Double: Double]] = [
+            .celsius: [0: 100, 58: 100, 90: 100, 91: 120, 110: 150],
+            .revolutions: [0: 1000, 2350: 3000],
+            .watts: [0: 1, 6.1: 8, 14.2: 20],
+        ]
+        for (unit, expected) in tops {
+            for (peak, top) in expected {
+                let found = SparklineScale.chartTop(peak: peak, unit: unit)
+                #expect(abs(found - top) <= top * 1e-12, "\(unit) \(peak) has a top of \(found)")
+            }
+        }
+    }
+
+    /// The label names the unit where nothing else on the chart does.
+    @Test func `the top of a chart of a temperature, a fan's speed or a power is written with its unit`() {
+        #expect(ChartPicture.axis(top: 100, unit: .celsius, formatter: formatter) == ("212 °F", nil))
+        #expect(ChartPicture.axis(top: 3000, unit: .revolutions, formatter: formatter) == ("3,000 rpm", nil))
+        #expect(ChartPicture.axis(top: 8, unit: .watts, formatter: formatter) == ("8.0 W", nil))
+        #expect(ChartPicture.axis(top: 1, unit: .fraction, formatter: formatter) == ("100%", nil))
+        #expect(ChartPicture.axis(top: 2, unit: .load, formatter: formatter) == ("2.00", nil))
+    }
+
     /// Across sizes from a kilobyte to a terabyte, in both bases, the top counted in the largest unit that leaves it at
     /// least 1 is under 1,000 of that unit, so the label is a round number of the unit it names, and leaves a tenth
     /// of the height above the peak.

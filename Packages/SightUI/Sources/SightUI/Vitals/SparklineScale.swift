@@ -8,6 +8,13 @@ public struct SparklineScale: Sendable, Hashable {
     /// near the bottom instead of a few hundred bytes filling the whole height.
     public static let rateFloor: Double = 100_000
 
+    /// The smallest top of a temperature's chart, in degrees Celsius. The frames draw 58 °C a little above the middle
+    /// (B16), as on a scale of 100, and a cool Mac's few degrees up and down do not fill the height.
+    public static let temperatureFloor: Double = 100
+
+    /// The smallest top of a fan's chart, in revolutions per minute.
+    public static let fanFloor: Double = 1000
+
     /// A share from 0 to 1 on a fixed scale: 0 percent at the bottom, 100 percent at the top. Small changes stay
     /// small.
     public static let fraction = SparklineScale(top: 1)
@@ -21,8 +28,9 @@ public struct SparklineScale: Sendable, Hashable {
     }
 
     /// The scale that metrics of one unit share in a window: fixed for a fraction; from zero to the highest point of
-    /// their lines in the window, and at least `rateFloor`, for rates and sizes. Metrics drawn together share one
-    /// scale so their lines compare, as received and sent do in the network tile. The unit is the first metric's.
+    /// their lines in the window, and at least the unit's floor (`rateFloor` for rates and sizes), for the others.
+    /// Metrics drawn together share one scale so their lines compare, as received and sent do in the network tile. The
+    /// unit is the first metric's.
     public static func shared(by metrics: [VitalMetric], in window: DateInterval) -> SparklineScale {
         let unit = metrics.first?.unit ?? .fraction
         guard unit != .fraction else { return .fraction }
@@ -46,7 +54,7 @@ public struct SparklineScale: Sendable, Hashable {
 
     /// The top of a chart that is not a share: the smallest of `chartSteps` times a power of ten, in the unit it is
     /// written in, that leaves at least `chartHeadroom` of the height above the peak, and never below the unit's
-    /// floor (`rateFloor` for sizes and rates, as the sparklines keep; one for a load average).
+    /// floor, as the sparklines keep.
     static func chartTop(peak: Double, unit: VitalUnit) -> Double {
         let room = peak.isFinite && peak > 0 ? peak / (1 - chartHeadroom) : 0
         return roundedUp(floored(room, unit), base: base(of: unit))
@@ -81,12 +89,15 @@ public struct SparklineScale: Sendable, Hashable {
         metrics.flatMap { $0.lines(in: window).joined() }.map(\.value).max() ?? 0
     }
 
-    /// A peak raised to its unit's floor: `rateFloor` for sizes and rates, one thread for a load average.
+    /// A peak raised to its unit's floor: `rateFloor` for sizes and rates, one thread for a load average, one watt for
+    /// a power, `temperatureFloor` for a temperature, `fanFloor` for a fan's speed.
     private static func floored(_ peak: Double, _ unit: VitalUnit) -> Double {
         switch unit {
         case .fraction: 1
         case .bytesPerSecond, .bytes, .memoryBytes: max(peak, rateFloor)
-        case .load: max(peak, 1)
+        case .load, .watts: max(peak, 1)
+        case .celsius: max(peak, temperatureFloor)
+        case .revolutions: max(peak, fanFloor)
         }
     }
 
@@ -95,7 +106,7 @@ public struct SparklineScale: Sendable, Hashable {
         switch unit {
         case .bytesPerSecond, .bytes: 1000
         case .memoryBytes: 1024
-        case .fraction, .load: nil
+        case .fraction, .load, .celsius, .revolutions, .watts: nil
         }
     }
 

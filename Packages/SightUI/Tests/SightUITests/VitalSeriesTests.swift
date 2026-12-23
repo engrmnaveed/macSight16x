@@ -120,6 +120,23 @@ struct VitalSeriesTests {
         #expect(VitalUnit.bytesPerSecond.value(of: .infinity) == nil)
     }
 
+    /// A temperature is the only value that can be below zero; the three have the limits the formatter writes within.
+    @Test func `a temperature, a fan's speed and a power are right within their own limits`() {
+        let right: [VitalUnit: [Double]] = [
+            .celsius: [-50, -5, 0, 58, 150], .revolutions: [0, -0.0, 2350, 10000], .watts: [0, 14.2, 999.9],
+        ]
+        let wrong: [VitalUnit: [Double]] = [
+            .celsius: [-50.1, 150.1, .nan, .infinity], .revolutions: [-1, 10001, .nan, .infinity],
+            .watts: [-0.1, 999.95, .nan, .infinity],
+        ]
+        for (unit, readings) in right {
+            #expect(readings.map(unit.value(of:)) == readings, "\(unit)")
+        }
+        for (unit, readings) in wrong {
+            #expect(readings.allSatisfy { unit.value(of: $0) == nil }, "\(unit)")
+        }
+    }
+
     @Test func `gaps given out of order are put in order`() {
         let series = VitalSeries(
             readInterval: nil,

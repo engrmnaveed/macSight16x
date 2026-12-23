@@ -98,29 +98,40 @@ public struct VitalReadout: Sendable, Hashable {
         compactRates: Bool
     ) -> (Shown, String)? {
         guard let value = unit.value(of: reading) else { return nil }
+        let text: (shown: String, spoken: String)
         switch unit {
+        case .bytesPerSecond, .bytes, .memoryBytes:
+            return quantity(value, unit, formatter, compactRates: compactRates).map { (.quantity($0), $0.spokenText) }
         case .fraction:
-            let text = formatter.percent(fraction: value)
-            return text == SightFormatter.placeholder ? nil : (.text(text), formatter.spokenPercent(fraction: value))
+            text = (formatter.percent(fraction: value), formatter.spokenPercent(fraction: value))
         case .load:
-            let text = formatter.loadAverage(value)
-            return text == SightFormatter.placeholder ? nil : (.text(text), text)
-        case .memoryBytes:
-            guard let bytes = Int64(exactly: value.rounded(.toNearestOrAwayFromZero)),
-                  let quantity = formatter.memorySizeQuantity(bytes)
-            else { return nil }
-            return (.quantity(quantity), quantity.spokenText)
-        case .bytesPerSecond:
-            let quantity = compactRates
+            text = (formatter.loadAverage(value), formatter.loadAverage(value))
+        case .celsius:
+            text = (formatter.temperature(celsius: value), formatter.spokenTemperature(celsius: value))
+        case .revolutions:
+            text = (
+                formatter.fanSpeed(revolutionsPerMinute: value),
+                formatter.spokenFanSpeed(revolutionsPerMinute: value)
+            )
+        case .watts:
+            text = (formatter.watts(value), formatter.spokenWatts(value))
+        }
+        return text.shown == SightFormatter.placeholder ? nil : (.text(text.shown), text.spoken)
+    }
+
+    /// A size, an amount of memory or a rate with its number and unit apart.
+    private static func quantity(
+        _ value: Double,
+        _ unit: VitalUnit,
+        _ formatter: SightFormatter,
+        compactRates: Bool
+    ) -> SightFormatter.Quantity? {
+        if unit == .bytesPerSecond {
+            return compactRates
                 ? formatter.compactByteRateQuantity(bytesPerSecond: value)
                 : formatter.byteRateQuantity(bytesPerSecond: value)
-            guard let quantity else { return nil }
-            return (.quantity(quantity), quantity.spokenText)
-        case .bytes:
-            guard let bytes = Int64(exactly: value.rounded(.toNearestOrAwayFromZero)),
-                  let quantity = formatter.byteSizeQuantity(bytes)
-            else { return nil }
-            return (.quantity(quantity), quantity.spokenText)
         }
+        guard let bytes = Int64(exactly: value.rounded(.toNearestOrAwayFromZero)) else { return nil }
+        return unit == .memoryBytes ? formatter.memorySizeQuantity(bytes) : formatter.byteSizeQuantity(bytes)
     }
 }

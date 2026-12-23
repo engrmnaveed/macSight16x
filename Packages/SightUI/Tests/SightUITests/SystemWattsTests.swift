@@ -50,7 +50,7 @@ struct SystemWattsTests {
 
     @Test(arguments: SystemWattsTests.written)
     func `a power is written and read as today`(item: Written) throws {
-        let written = try #require(SystemWatts.written(item.watts, formatter: formatter))
+        let written = try #require(SystemFigure.power.written(item.watts, formatter: formatter))
         #expect(written.0 == .text(item.shown))
         #expect(written.1 == item.spoken)
     }
@@ -58,6 +58,6 @@ struct SystemWattsTests {
     /// From 999.95 W up, and below none or not a number, a power cannot be right: nothing is written.
     @Test(arguments: [999.95, 999.96, 1000, 1e9, .infinity, -.infinity, .nan, -0.01, -0.1, -1])
     func `a power that cannot be right is not written`(watts: Double) {
-        #expect(SystemWatts.written(watts, formatter: formatter) == nil)
+        #expect(SystemFigure.power.written(watts, formatter: formatter) == nil)
     }
 }

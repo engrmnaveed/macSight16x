@@ -149,16 +149,18 @@ struct ChartPicture: Hashable {
     /// The scale's top as written beside the chart, and the unit the title carries for sizes and rates: "100%";
     /// "10" and "GB".
     static func axis(top: Double, unit: VitalUnit, formatter: SightFormatter) -> (top: String, unit: String?) {
-        let quantity: SightFormatter.Quantity? = switch unit {
-        case .fraction, .load: nil
-        case .memoryBytes: Int64(exactly: top.rounded()).flatMap { formatter.memorySizeQuantity($0) }
-        case .bytes: Int64(exactly: top.rounded()).flatMap { formatter.byteSizeQuantity($0) }
-        case .bytesPerSecond: formatter.byteRateQuantity(bytesPerSecond: top)
+        let quantity: SightFormatter.Quantity?
+        switch unit {
+        case .fraction: return (formatter.percent(fraction: top), nil)
+        case .load: return (formatter.loadAverage(top), nil)
+        case .celsius: return (formatter.temperature(celsius: top), nil)
+        case .revolutions: return (formatter.fanSpeed(revolutionsPerMinute: top), nil)
+        case .watts: return (formatter.watts(top), nil)
+        case .memoryBytes: quantity = Int64(exactly: top.rounded()).flatMap { formatter.memorySizeQuantity($0) }
+        case .bytes: quantity = Int64(exactly: top.rounded()).flatMap { formatter.byteSizeQuantity($0) }
+        case .bytesPerSecond: quantity = formatter.byteRateQuantity(bytesPerSecond: top)
         }
-        if let quantity {
-            return (quantity.number, quantity.unit)
-        }
-        return (unit == .load ? formatter.loadAverage(top) : formatter.percent(fraction: top), nil)
+        return (quantity?.number ?? SightFormatter.placeholder, quantity?.unit)
     }
 }
 

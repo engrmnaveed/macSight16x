@@ -14,26 +14,20 @@ enum SystemFigure: Sendable, Hashable {
     /// The CPU's energy for the process, in watts.
     case power
 
-    /// The vitals unit of a figure, or `nil` for watts, which no vitals unit has.
-    var unit: VitalUnit? {
+    /// The vitals unit of a figure.
+    var unit: VitalUnit {
         switch self {
         case .cpu: .fraction
         case .memory: .memoryBytes
         case .diskRate: .bytesPerSecond
-        case .power: nil
+        case .power: .watts
         }
     }
 
-    /// The power from which a figure cannot be right: no process draws a kilowatt, and one that would round to
-    /// "1,000.0 W" is not drawn either, so the longest figure is "999.9 W", which fits its column (`SystemFitTests`).
-    static let wattsLimit = SightFormatter.powerLimit
-
-    /// The value a reading stands for, or `nil` when it cannot be right in the figure's unit.
+    /// The value a reading stands for, or `nil` when it cannot be right in the figure's unit. A power's limit is
+    /// `SightFormatter.powerLimit`, so the longest figure is "999.9 W", which fits its column (`SystemFitTests`).
     func value(of reading: Double) -> Double? {
-        if let unit {
-            return unit.value(of: reading)
-        }
-        return SightFormatter.isPlausiblePower(reading) ? reading : nil
+        unit.value(of: reading)
     }
 
     /// A figure as drawn and as read: the value, "—" for one that cannot be right, "No reading" before a process's
@@ -54,22 +48,6 @@ enum SystemFigure: Sendable, Hashable {
 
     /// A value written and spoken, or `nil` when it cannot be right.
     func written(_ reading: Double, formatter: SightFormatter) -> (VitalReadout.Shown, String)? {
-        guard let value = value(of: reading) else { return nil }
-        if let unit {
-            return VitalReadout.written(value, unit, formatter, compactRates: false)
-        }
-        return SystemWatts.written(value, formatter: formatter)
-    }
-}
-
-/// Watts as System writes them: one decimal ("14.2 W", "1.4 W"), "<0.1 W" for a small power above none, "0 W" for
-/// none. The rule is `SightFormatter.watts(_:)`; this adds only what the interface needs, that a power which cannot be
-/// right is `nil`, so it is drawn as "—" and read as "no valid reading".
-enum SystemWatts {
-    /// A power as drawn and as read, or `nil` when it cannot be right: negative, not a number, or past
-    /// `SystemFigure.wattsLimit`.
-    static func written(_ watts: Double, formatter: SightFormatter) -> (VitalReadout.Shown, String)? {
-        guard SightFormatter.isPlausiblePower(watts) else { return nil }
-        return (.text(formatter.watts(watts)), formatter.spokenWatts(watts))
+        VitalReadout.written(reading, unit, formatter, compactRates: false)
     }
 }
