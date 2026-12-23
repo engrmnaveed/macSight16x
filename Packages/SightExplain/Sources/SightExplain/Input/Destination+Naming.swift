@@ -27,8 +27,9 @@ public extension Destination {
         case thisMac(name: ServiceName?, port: Observed<UInt16>)
 
         /// Sight had it and keeps nothing of it: where a browser connected, outside an agent's or a bot's session
-        /// (`../decisions.md` #98, "live only"). It is not a gap in what Sight saw, so it never reads as not
-        /// recognized, not named or not known, and nothing says whether two such connections went to one place.
+        /// (`../decisions.md` #98, "live only"), or a program that could not be told from one in time. So it does not
+        /// say that the program is a browser. It is not a gap in what Sight saw, so it never reads as not recognized,
+        /// not named or not known, and nothing says whether two such connections went to one place.
         case notKept
     }
 }
