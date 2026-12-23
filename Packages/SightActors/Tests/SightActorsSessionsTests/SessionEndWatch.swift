@@ -8,7 +8,8 @@ import SightActorsCore
 /// out: a session that went on when a moment was over ended at that moment or later, never before it.
 ///
 /// The reference model works ends out as the engine does, so a mistake in the rule both keep passes there. This does
-/// not know the rule.
+/// not know the rule. What it lets through: an end at the very moment after which the session still went on, which is
+/// too early as well, and shows here only once another moment has passed in between.
 struct SessionEndWatch {
     private var wentOnAt: [SessionRoot: Date] = [:]
     /// How many ends it held to a time.
