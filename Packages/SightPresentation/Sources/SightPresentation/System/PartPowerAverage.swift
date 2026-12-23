@@ -10,6 +10,10 @@ import SightUI
 /// (docs/engineering/vitals/component-power.md §4). The mean of six lies closer. It is worked out here, for the
 /// screen; the sampler and the store keep each figure as it was read.
 ///
+/// **No figure older than two of its own read intervals and two seconds is shown as current**, 12 seconds here
+/// (docs/engineering/views.md §11.5). So a power that stops has its mean for as long, and then none; and a mean never
+/// goes on over a longer stop.
+///
 /// **A mean goes on across an absence in which no read was missed.** After a longer one it begins anew: one from before
 /// is not of now, and one over both would leave out the time between.
 struct PartPowerAverage {
@@ -42,18 +46,33 @@ struct PartPowerAverage {
         )
     }
 
-    /// The mean of a metric's last known figures, dated as the newest of them, and how many it is made of. A figure
-    /// that is no longer waited for (`UndocumentedFigure.wait`) is too old for it. With none, what was read in this
-    /// look, which says why there is no value.
+    /// The mean of a metric's last known figures up to now without a stop (`withoutStop`), dated as the newest of them,
+    /// and how many it is made of. A figure that is no longer waited for (`UndocumentedFigure.wait`) is too old for it.
+    /// With none, what was read in this look, which says why there is no value.
     func mean(of metric: VitalMetric) -> (metric: VitalMetric, count: Int) {
         guard metric.availability == .available else { return (metric, 0) }
         let look = inThisLook(metric)
-        let known = UndocumentedFigure.known(look, within: UndocumentedFigure.wait, at: now).suffix(Self.figures)
+        let waitedFor = UndocumentedFigure.known(look, within: UndocumentedFigure.wait, at: now)
+        let known = withoutStop(waitedFor).suffix(Self.figures)
         guard let newest = known.last else { return (look, 0) }
         let mean = known.map(\.value).reduce(0, +) / Double(known.count)
         // No interval: how old a figure may be is judged above, so the mean stands while one read gives nothing.
         let series = VitalSeries(readInterval: nil, points: [VitalPoint(time: newest.time, reading: .known(mean))])
         return (VitalMetric(unit: metric.unit, availability: .available, series: series), known.count)
+    }
+
+    /// The figures, oldest first, that lead up to now with no more than two intervals and the slack of every vital
+    /// from each to the next, and from the newest to now. So one read that gives nothing does not end a mean, and after
+    /// two the power has stopped: its figures are not of now, and no mean goes on over the time without any.
+    private func withoutStop(_ figures: [(time: Date, value: Double)]) -> ArraySlice<(time: Date, value: Double)> {
+        let longest = 2 * interval + VitalSeries.holdSlack
+        var next = now
+        var first = figures.endIndex
+        while first > figures.startIndex, next.timeIntervalSince(figures[first - 1].time) <= longest {
+            first -= 1
+            next = figures[first].time
+        }
+        return figures[first...]
     }
 
     /// A metric with the readings of this look only, or with all of them when it goes on from the look before: as it
