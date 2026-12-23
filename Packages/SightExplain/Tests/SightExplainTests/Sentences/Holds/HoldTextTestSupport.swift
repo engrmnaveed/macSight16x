@@ -246,11 +246,12 @@ struct HoldWords {
     /// The words of the prompt as it stands.
     func text(
         tool: ConnectionActivity.Tool = .subjectItself,
+        hasSinceExited: Bool = false,
         signals: [DecisionSignal] = [],
         context: SentenceContext = CopyGuideTimelineTests.context
     ) throws -> HoldText {
         try HoldText(
-            facts(tool: tool, signals: signals),
+            facts(tool: tool, signals: signals).with(hasSinceExited: hasSinceExited),
             compiler: Self.compiler(),
             knowledgeBase: #require(Self.base),
             context: context

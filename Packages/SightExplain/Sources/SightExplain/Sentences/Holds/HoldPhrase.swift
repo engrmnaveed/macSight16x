@@ -19,6 +19,8 @@ enum HoldPhrase: WordsKey {
     case notSeenAtStart
     /// "A program on this Mac", where a sentence starts.
     case programOnThisMacAtStart
+    /// "What its session left running", where a sentence starts: the session's root has exited.
+    case whatIsLeftAtStart
 
     /// "29 more", after ports listed.
     case morePorts
@@ -52,6 +54,11 @@ enum HoldPhrase: WordsKey {
             LocalizedStringResource("An address Sight can't see", comment: "Starts a sentence.")
         case .programOnThisMacAtStart:
             LocalizedStringResource("A program on this Mac", comment: "Starts a sentence.")
+        case .whatIsLeftAtStart:
+            LocalizedStringResource(
+                "What its session left running",
+                comment: "Starts '… keeps working.', when the agent itself has exited."
+            )
         case .morePorts:
             LocalizedStringResource("\(first) more", comment: "The last of a list of ports. The argument is a count.")
         case .portsNotKnown:

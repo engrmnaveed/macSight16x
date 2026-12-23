@@ -17,8 +17,13 @@ public struct HoldPromptFacts: Sendable, Equatable {
     /// What the prompt asks about.
     public let prompt: HoldPrompt
 
-    /// Who opened the flows.
+    /// Who opened the flows, as they were when the first was held. What is said of who tried what stays as it was then,
+    /// so that nothing the program does afterwards changes it.
     public let subject: Subject
+
+    /// Whether the root of the subject's session is known to have exited since. Only what an answer does depends on it.
+    /// It says nothing of a subject with no session.
+    public private(set) var hasSinceExited: Bool
 
     /// The program that opened the first of them, where that is not the subject's own.
     public let tool: ConnectionActivity.Tool
@@ -36,7 +41,8 @@ public struct HoldPromptFacts: Sendable, Equatable {
         subject: Subject,
         tool: ConnectionActivity.Tool,
         project: Observed<ObservedString>?,
-        decision: DecisionFacts
+        decision: DecisionFacts,
+        hasSinceExited: Bool = false
     ) throws(HoldTextRefusal) {
         guard !prompt.first.isOtherAccount, subject.account == .person else { throw .anotherAccount }
         guard Self.matches(subject, prompt.first.key.actor), (project != nil) == (subject.session != nil) else {
@@ -50,6 +56,14 @@ public struct HoldPromptFacts: Sendable, Equatable {
         self.tool = tool
         self.project = project
         self.decision = decision
+        self.hasSinceExited = hasSinceExited
+    }
+
+    /// The same facts before or after the root of the subject's session exited.
+    func with(hasSinceExited: Bool) -> HoldPromptFacts {
+        var changed = self
+        changed.hasSinceExited = hasSinceExited
+        return changed
     }
 
     /// Whether the subject can be the flow's actor: it has a session where the actor is one, and the registry's name
