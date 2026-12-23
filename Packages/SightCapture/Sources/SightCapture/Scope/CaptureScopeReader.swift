@@ -85,7 +85,6 @@ struct CaptureScopeReader {
             throw CaptureScopeRefusal(reason, terms: who.terms)
         }
         return CaptureScope(
-            account: candidates.account,
             subjects: Set(who.members.map(\.subject)),
             narrowing: Filter(subject: .connections, root: .joining(narrowing)),
             filter: Filter(subject: .connections, root: .joining(parts.map(\.namingActorsByIdentifier)))
@@ -210,12 +209,7 @@ struct CaptureScopeReader {
     /// Why one of the sessions may not be recorded, or `nil` when all may.
     private func refusal(ofSessionsIn members: Set<Member>) -> CaptureScopeRefusal.Reason? {
         let named = Set(members.compactMap(\.session))
-        for session in candidates.sessions where named.contains(session.id) {
-            if let reason = session.account.captureRefusal(for: candidates.account) ?? session.actor.refusal {
-                return reason
-            }
-        }
-        return nil
+        return candidates.sessions.lazy.filter { named.contains($0.id) }.compactMap(\.refusal).first
     }
 }
 

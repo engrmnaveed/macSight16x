@@ -53,20 +53,21 @@ public struct CaptureCandidates: Sendable {
         /// The project's name, or `nil` when it has none. Untrusted: a folder's name, which anyone can choose.
         public let project: Observed<ObservedString?>
 
-        /// The numeric account its first process runs as.
-        public let account: Observed<UInt32>
+        /// Whether it runs under another person's login. The caller gives this, and nothing here works it out. Root and
+        /// the system's own accounts are no person's login, so a session of root's is not another person's by that.
+        public let isAnotherPersons: Observed<Bool>
 
         /// Makes a session.
         public init(
             id: SessionID,
             actor: Actor,
             project: Observed<ObservedString?>,
-            account: Observed<UInt32>
+            isAnotherPersons: Observed<Bool>
         ) {
             self.id = id
             self.actor = actor
             self.project = project
-            self.account = account
+            self.isAnotherPersons = isAnotherPersons
         }
     }
 
@@ -79,29 +80,26 @@ public struct CaptureCandidates: Sendable {
         /// made it (docs/decisions.md #98).
         public let kind: Observed<Kind>
 
-        /// The numeric account of the program that made it.
-        public let account: Observed<UInt32>
+        /// Whether it is another person's, as for a session. One made inside a session is as that session is, whatever
+        /// user the program runs as: what an agent starts with `sudo` is still that agent's.
+        public let isAnotherPersons: Observed<Bool>
 
         /// Makes a connection.
-        public init(id: ConnectionID, kind: Observed<Kind>, account: Observed<UInt32>) {
+        public init(id: ConnectionID, kind: Observed<Kind>, isAnotherPersons: Observed<Bool>) {
             self.id = id
             self.kind = kind
-            self.account = account
+            self.isAnotherPersons = isAnotherPersons
         }
     }
-
-    /// The numeric account of the person who records.
-    public let account: UInt32
 
     /// The registry's entries.
     public let actors: [Actor]
 
-    /// The sessions now running, of any account: one of another account is refused by name, not passed over.
+    /// The sessions now running, of every person: another person's is refused by name, not passed over.
     public let sessions: [Session]
 
     /// Makes the list of who may be named.
-    public init(account: UInt32, actors: [Actor], sessions: [Session]) {
-        self.account = account
+    public init(actors: [Actor], sessions: [Session]) {
         self.actors = actors
         self.sessions = sessions
     }
@@ -126,13 +124,18 @@ extension Observed<CaptureCandidates.Kind> {
     }
 }
 
-extension Observed<UInt32> {
-    /// Why a recording for `account` may not take in a program of this one, or `nil` when it may.
-    func captureRefusal(for account: UInt32) -> CaptureScopeRefusal.Reason? {
-        switch self {
-        case .known(account): nil
-        case .known: .anotherAccount
-        case .unknown: .notKnown
-        }
+extension CaptureCandidates.Session {
+    /// Why a recording may not be for this session, or `nil` when it may. Only what is known to be another person's is
+    /// refused for that.
+    var refusal: CaptureScopeRefusal.Reason? {
+        isAnotherPersons == .known(true) ? .anotherAccount : actor.refusal
+    }
+}
+
+extension CaptureCandidates.Connection {
+    /// Why a recording may not be for this connection, or `nil` when it may. Only what is known to be another person's
+    /// is refused for that.
+    var refusal: CaptureScopeRefusal.Reason? {
+        isAnotherPersons == .known(true) ? .anotherAccount : kind.captureRefusal
     }
 }
