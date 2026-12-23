@@ -77,21 +77,20 @@ extension PolicyEvaluator {
         let use: MatchUse
     }
 
-    /// What a matching rule answers, or `nil` where the next rule is asked.
+    /// What a matching rule answers, or `nil` where the next rule is asked. A live grant that names the session stands
+    /// whichever rule answers before it, so that a rule that lets the flow through never leaves it held to more.
     private func answer(
         _ match: RuleMatch,
         namesSession: Bool,
         grant: Outcome?,
         floors: inout FloorRule
     ) -> Outcome? {
+        let isSessionsOwn = namesSession || grant?.isSessionsOwn == true
         if match.finding.verdict == .hold, let grant {
             guard match.use == .decides else { return nil }
-            return Outcome(
-                finding: floors.settle(grant.finding),
-                isSessionsOwn: namesSession || grant.isSessionsOwn
-            )
+            return Outcome(finding: floors.settle(grant.finding), isSessionsOwn: isSessionsOwn)
         }
-        return floors.meet(match.finding, as: match.use).map { Outcome(finding: $0, isSessionsOwn: namesSession) }
+        return floors.meet(match.finding, as: match.use).map { Outcome(finding: $0, isSessionsOwn: isSessionsOwn) }
     }
 
     /// Rules that name a member in one way, in the order they are applied in.
