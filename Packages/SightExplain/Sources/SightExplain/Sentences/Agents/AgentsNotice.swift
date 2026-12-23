@@ -17,7 +17,7 @@ public enum AgentsNotice: Sendable, Hashable, CaseIterable {
     /// The list of agents and bots could not be read, so Sight recognizes none (Q7; decision #49 f and g).
     case registryRefused
     /// Possible agents cannot be found while network visibility is off (F3, Unavailable; Q7 re-ruled): a line under
-    /// the list when recognized agents are listed, in place of the rows when there is nothing to list.
+    /// the list when agents are listed, and under "No agents found." when none is (ruling P1 on the list's view).
     case possibleAgentsNeedNetworkVisibility
 
     /// A notice the page shows, and where.
@@ -34,51 +34,54 @@ public enum AgentsNotice: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The notices a page shows, and where, of `notices`, those that apply (the lead's ruling K2 on the check): with
-    /// nothing to list, only the one that claims least stands in place of the rows; with rows listed, each that may
-    /// stand under them does, in the same order.
+    /// The notices a page shows, and where, of `notices`, those that apply (the lead's rulings K2 on the check and P1
+    /// on the list's view). With rows listed, each that may stand under them does. With nothing to list, only the one
+    /// that claims least stands in place of the rows, in this order:
     ///
-    /// The order, least claim first: "Agents aren't visible yet." (Sight reads nothing yet), the refused registry's
-    /// notice (Sight recognizes none), the network notice (possible agents need network visibility), "No agents found."
-    /// So "Agents aren't visible yet." is never joined by the network notice, which would imply that recognized agents
-    /// would then appear, and with network visibility off and nothing listed the network notice stands alone, as F3's
-    /// Unavailable frame draws it.
+    /// 1. "Agents aren't visible yet." (Sight reads nothing yet), alone: the network notice beside it would imply that
+    ///    recognized agents would then appear.
+    /// 2. The refused registry's notice (Sight recognizes none), alone.
+    /// 3. "No agents found.", with the network notice under it while network visibility is off: agents can be found and
+    ///    none was, and only possible agents cannot (P1). It is said there whether or not `notices` names it.
     ///
     /// `listsRows` says whether the page lists any agent's, bot's or possible agent's row. The Apps and macOS rows do
     /// not count, so a page with apps online and no agent says "No agents found." in place of the agents' rows, as F3's
     /// Empty frame draws it.
     public static func shown(_ notices: Set<AgentsNotice>, listsRows: Bool) -> [Shown] {
-        let applying = byLeastClaim.filter(notices.contains)
-        guard listsRows else {
-            return applying.first.map { [Shown(notice: $0, placement: .inPlaceOfRows)] } ?? []
+        let said: [AgentsNotice] = if listsRows {
+            [.registryRefused, .possibleAgentsNeedNetworkVisibility].filter(notices.contains)
+        } else if notices.contains(.notVisibleYet) {
+            [.notVisibleYet]
+        } else if notices.contains(.registryRefused) {
+            [.registryRefused]
+        } else if notices.contains(.possibleAgentsNeedNetworkVisibility) {
+            [.empty, .possibleAgentsNeedNetworkVisibility]
+        } else {
+            notices.contains(.empty) ? [.empty] : []
         }
-        return applying.compactMap { notice in
-            notice.placement(listsRows: true).map { Shown(notice: notice, placement: $0) }
+        return said.compactMap { notice in
+            notice.placement(listsRows: listsRows).map { Shown(notice: notice, placement: $0) }
         }
     }
-
-    /// The notices in the order of what each claims, least first (`shown(_:listsRows:)`).
-    static let byLeastClaim: [AgentsNotice] = [
-        .notVisibleYet, .registryRefused, .possibleAgentsNeedNetworkVisibility, .empty,
-    ]
 
     /// Where a notice stands on the page.
     public enum Placement: Sendable, Hashable, CaseIterable {
         /// In place of the rows: the page has nothing to list.
         case inPlaceOfRows
-        /// A line under the rows the page lists.
+        /// A line under the rows the page lists, or under what stands in their place.
         case underTheRows
     }
 
-    /// Where the notice alone would stand on a page that lists an agent's, a bot's or a possible agent's row
-    /// (`listsRows`; the Apps and macOS rows do not count) or lists none, or `nil` where it is not said: "No agents
-    /// found." and "Agents aren't visible yet." only on a page with nothing to list, the others in place of the rows
-    /// there and under them otherwise. When several apply, `shown(_:listsRows:)` says which are shown.
+    /// Where the notice stands on a page that lists an agent's, a bot's or a possible agent's row (`listsRows`; the
+    /// Apps and macOS rows do not count) or lists none, or `nil` where it is not said: "No agents found." and "Agents
+    /// aren't visible yet." only on a page with nothing to list, the refused registry's in place of the rows there and
+    /// under them otherwise, and the network notice always under what the page says of its agents. When several apply,
+    /// `shown(_:listsRows:)` says which are shown.
     public func placement(listsRows: Bool) -> Placement? {
-        switch (self, listsRows) {
-        case (_, false): .inPlaceOfRows
-        case (.empty, true), (.notVisibleYet, true): nil
-        case (.registryRefused, true), (.possibleAgentsNeedNetworkVisibility, true): .underTheRows
+        switch self {
+        case .empty, .notVisibleYet: listsRows ? nil : .inPlaceOfRows
+        case .registryRefused: listsRows ? .underTheRows : .inPlaceOfRows
+        case .possibleAgentsNeedNetworkVisibility: .underTheRows
         }
     }
 

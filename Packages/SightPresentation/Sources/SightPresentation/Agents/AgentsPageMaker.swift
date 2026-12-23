@@ -120,19 +120,12 @@ struct AgentsPageMaker {
     // MARK: - Nothing listed
 
     /// The page with no agent, bot or possible agent: the one notice that claims least stands in place of the rows
-    /// (`AgentsNotice.shown(_:listsRows:)`), over the Apps and macOS rows when there are any, and alone otherwise.
-    ///
-    /// Two of its rules are its own:
-    ///
-    /// - While only possible agents cannot be found, agents can be and none runs. So the page says "No agents found."
-    ///   with that notice under it (the lead's close-out P1 on the list's view), not F3's Unavailable card, which would
-    ///   say that no agent can be seen.
-    /// - When sessions were left out, it never says that no agent was found.
+    /// (`AgentsNotice.shown(_:listsRows:)`), over the Apps and macOS rows when there are any, and alone otherwise, with
+    /// what may stand under it. When sessions were left out, it never says that no agent was found.
     private func nothingListed() -> AgentsPage {
         let applying = notices.union([leftOut > 0 ? .notVisibleYet : .empty])
-        let first = AgentsNotice.shown(applying, listsRows: false).first?.notice ?? .empty
-        let onlyPossibleAgents = first == .possibleAgentsNeedNetworkVisibility
-        let notice = onlyPossibleAgents ? .empty : first
+        let shown = AgentsNotice.shown(applying, listsRows: false).map(\.notice)
+        let notice = shown.first ?? .empty
         let others = others()
         if notice != .empty, others.isEmpty {
             return .unavailable(AgentsUnavailable(notice))
@@ -142,7 +135,7 @@ struct AgentsPageMaker {
             others: others,
             // With nothing at all the view draws F3's Empty, which has both sentences.
             footnote: others.isEmpty ? nil : notice.detail?.text,
-            notice: onlyPossibleAgents ? Sentence.agentsNotices([first])?.text : nil,
+            notice: Sentence.agentsNotices(Array(shown.dropFirst()))?.text,
             isOffline: isOffline
         ))
     }
