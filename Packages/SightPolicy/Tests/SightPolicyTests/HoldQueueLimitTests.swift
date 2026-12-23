@@ -114,15 +114,15 @@ struct HoldQueueLimitTests {
         #expect(end.ending == .timedOut(reason.isAskedFor ? .stop : .pass))
     }
 
-    /// Once shown, the person was asked, and what nobody answers takes the default of policy-engine §6.
+    /// Once shown for its whole countdown, the person was asked, and what nobody answers takes the default of
+    /// policy-engine §6. Anything less is in `HoldAskedTests`.
     @Test(arguments: reasons)
     func `a hold that was shown takes its usual default`(_ reason: (code: ReasonCode, isAskedFor: Bool)) {
         var bench = HoldBench()
         bench.hold(bench.flow(Holder.signedApp, reason: reason.code))
-        var alone = bench
+        #expect(bench.queue.prompt?.onTimeout == .pass)
         bench.clock.advance(seconds: 30)
         #expect(bench.look().map(\.ending) == [.timedOut(.pass)])
-        #expect(alone.queue.setApp(connected: false, at: alone.clock.now).map(\.ending) == [.noApp(.pass)])
     }
 
     @Test(arguments: reasons)

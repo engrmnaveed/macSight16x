@@ -27,4 +27,12 @@ public enum HoldEnding: Sendable, Hashable, Codable {
         case .allowedOnce, .allowedForSession, .addedToScope, .timedOut(.pass), .noApp(.pass), .noRoom(.pass): .pass
         }
     }
+
+    /// Whether the person ended it themselves, by an answer or by a pause.
+    var isPersons: Bool {
+        switch self {
+        case .keptStopped, .allowedOnce, .allowedForSession, .addedToScope, .stoppedByPause: true
+        case .timedOut, .noApp, .noRoom: false
+        }
+    }
 }

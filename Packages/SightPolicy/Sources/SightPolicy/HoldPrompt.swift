@@ -12,7 +12,8 @@ public struct HoldPrompt: Sendable, Equatable {
     public let hold: HoldID
 
     /// Its first flow, which stands for them all: they share its actor, its destination and the kind of reason they
-    /// were held for. What can differ from flow to flow is given for all of them below.
+    /// were held for. Its port and its amount are its own, and so are given for all of them below; so are its process
+    /// and the very rule or reason that held it.
     public let first: HeldFlow
 
     /// How many flows wait on it.
@@ -24,12 +25,19 @@ public struct HoldPrompt: Sendable, Equatable {
     /// Whether a waiting flow reaches a port that is not known.
     public let hasPortNotKnown: Bool
 
+    /// What is known of the bytes of the waiting flows, the largest among them: an answer that allows lets them all go.
+    public let amounts: HoldAmounts
+
     /// The other holds of the same actor and destination: other sessions of the agent, flows held for another kind of
     /// reason, or flows past the most one hold takes. Keep stopped covers them too.
     public let alsoWaiting: [HoldID]
 
     /// The steady reading it ends at if nobody answers.
     public let deadline: Int64
+
+    /// What its flows become then. The settings alone do not say it: a hold the person asked for that has less than
+    /// its whole countdown left ends by Stop.
+    public let onTimeout: PolicySettings.TimeoutVerdict
 
     /// The choices that would change the outcome. `HoldQueue.resolve` refuses any other.
     public let choices: [HoldChoice]
@@ -40,8 +48,10 @@ public struct HoldPrompt: Sendable, Equatable {
         flowsWaiting = waiting.flows.count
         ports = Set(waiting.flows.compactMap(\.port)).sorted()
         hasPortNotKnown = waiting.flows.contains { $0.port == nil }
+        amounts = HoldAmounts(waiting)
         self.alsoWaiting = alsoWaiting
         deadline = waiting.deadline
+        onTimeout = waiting.unanswered(at: waiting.deadline)
         choices = waiting.choices
     }
 

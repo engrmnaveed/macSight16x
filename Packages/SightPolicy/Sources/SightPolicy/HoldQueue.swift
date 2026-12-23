@@ -125,7 +125,7 @@ extension HoldQueue {
         if let hold = keptStops.hold(for: key.retry, at: held.paused.steady) {
             return .keptStopped(hold)
         }
-        let unasked = HoldTerms(settings: settings, for: held).unanswered(wasShown: false)
+        let unasked = HoldTerms(settings: settings, for: held).unanswered(wasAsked: false)
         guard hasApp else { return .endsAtOnce(.noApp(unasked)) }
         if let index = waiting.firstIndex(where: { $0.key == key && $0.hasRoom }) {
             return .joins(index)
@@ -145,7 +145,8 @@ public extension HoldQueue {
         while let index = nextDue(by: now.steady) {
             let due = waiting[index]
             let moment = due.first.paused.moved(toSteady: due.deadline)
-            ends += end(at: moment) { hold in hold.id == due.id ? .timedOut(due.unanswered) : nil }
+            let verdict = due.unanswered(at: due.deadline)
+            ends += end(at: moment) { hold in hold.id == due.id ? .timedOut(verdict) : nil }
         }
         keptStops.expire(at: now.steady)
         return ends
@@ -191,11 +192,11 @@ public extension HoldQueue {
     }
 
     /// Notes whether the app is connected. When it is not there is nobody to ask, so everything that waits ends at
-    /// once, as if its time were up.
+    /// once, each as a hold nobody was asked about: what the prompt named had not had its whole countdown.
     mutating func setApp(connected: Bool, at now: HoldMoment) -> [HoldEnd] {
         let ends = advance(to: now)
         hasApp = connected
-        return connected ? ends : ends + end(at: now) { .noApp($0.unanswered) }
+        return connected ? ends : ends + end(at: now) { .noApp($0.unanswered(at: now.steady)) }
     }
 
     /// The index of the hold due first by a steady reading, or `nil` if none is. Of two due together, the one that
@@ -235,8 +236,12 @@ public extension HoldQueue {
         return KeptStop(hold: hold, flow: flow.flow, stopped: flow.paused)
     }
 
-    /// Ends what the person kept stopped where a change they made in review now allows it, so that when the change ends
-    /// or is undone they are asked again.
+    /// Ends what the person kept stopped where a change they made anywhere but on the prompt now allows it. When that
+    /// change ends or is undone, they are asked again.
+    ///
+    /// Whoever gives a grant tells the filter of it: review, a connection's detail strip, and any other place that
+    /// gives one. A grant alone does not let a retry through (`keptStop(letThrough:)`), so without this the person
+    /// allows the destination and the program is still stopped.
     mutating func allow(_ change: PolicyChange) {
         keptStops.forget { $0.isAllowed(by: change) }
     }

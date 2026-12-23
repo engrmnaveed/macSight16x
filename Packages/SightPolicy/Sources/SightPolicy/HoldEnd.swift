@@ -3,8 +3,8 @@
 import SightCore
 import SightNet
 
-/// A hold that ended: which one, how, when and which flows it still held. Every hold leaves exactly one, and it may be
-/// journaled as it is (`HoldRecord`).
+/// A hold that ended: which one, how, when and which flows it still held. Every hold leaves exactly one, which the
+/// filter sends to the app as it is. All of it may be stored but the moment it ended: of that, only `endedToStore`.
 public struct HoldEnd: Sendable, Equatable, Codable {
     /// The hold.
     public let hold: HoldID
@@ -24,7 +24,8 @@ public struct HoldEnd: Sendable, Equatable, Codable {
     /// When it ended. One that nobody answered ended at its deadline, however late that was noticed.
     public let ended: HoldMoment
 
-    /// Whether the prompt ever named it. If not, nobody was asked.
+    /// Whether the person was asked: the prompt named it for its whole countdown, or they ended it themselves by an
+    /// answer or a pause. If not, nobody was asked, or not for as long as they should have been.
     public let wasShown: Bool
 
     init(_ waiting: WaitingHold, _ ending: HoldEnding, at moment: HoldMoment) {
@@ -34,6 +35,14 @@ public struct HoldEnd: Sendable, Equatable, Codable {
         joined = waiting.joined
         self.ending = ending
         ended = moment
-        wasShown = waiting.shown != nil
+        wasShown = ending.isPersons || waiting.wasAsked(by: moment.steady)
+    }
+
+    /// When it ended, where that may be stored, or `nil` where its place is not kept: a browser.
+    ///
+    /// One Keep stopped can end a web view's hold and its app's, at one and the same moment. The app's record says
+    /// where the app went, so that moment, stored for both, would say where the web view did (`docs/decisions.md` #98).
+    public var endedToStore: PolicyTime? {
+        record.place == .notKept ? nil : ended.wall
     }
 }

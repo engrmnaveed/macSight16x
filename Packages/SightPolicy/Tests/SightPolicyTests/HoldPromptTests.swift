@@ -43,6 +43,54 @@ struct HoldPromptTests {
         #expect(bench.queue.prompt?.hasPortNotKnown == true)
     }
 
+    /// Amounts of flows on one hold, and what the prompt says of them all.
+    static let amounts: [(flows: [HoldAmount], prompt: HoldAmounts)] = [
+        ([.atStart], HoldAmounts(largestAttempted: nil, mostAlreadySent: 0, hasNotKnown: true, isBeforeAnyData: true)),
+        (
+            [.atStart, .midFlow(alreadySent: 9_000_000, attempted: .known(487_654_321))],
+            HoldAmounts(
+                largestAttempted: 487_654_321, mostAlreadySent: 9_000_000, hasNotKnown: true, isBeforeAnyData: false
+            )
+        ),
+        (
+            [
+                .midFlow(alreadySent: 5, attempted: .known(70)), .midFlow(alreadySent: 60, attempted: .known(61)),
+                .midFlow(alreadySent: 0, attempted: .known(8)),
+            ],
+            HoldAmounts(largestAttempted: 70, mostAlreadySent: 60, hasNotKnown: false, isBeforeAnyData: false)
+        ),
+        (
+            [
+                .midFlow(alreadySent: 0, attempted: .known(0)),
+                .midFlow(alreadySent: 0, attempted: .unknown(.notReported)),
+            ],
+            HoldAmounts(largestAttempted: 0, mostAlreadySent: 0, hasNotKnown: true, isBeforeAnyData: true)
+        ),
+    ]
+
+    @Test(arguments: amounts.indices)
+    func `it gives the largest amount of the flows that wait, and whether any is not known`(_ index: Int) {
+        for flows in [Self.amounts[index].flows, Self.amounts[index].flows.reversed()] {
+            var bench = HoldBench()
+            for amount in flows {
+                bench.hold(bench.flow(amount: amount))
+            }
+            #expect(bench.queue.prompt?.amounts == Self.amounts[index].prompt)
+        }
+    }
+
+    /// What a program sent before it gave up has left this Mac all the same.
+    @Test func `the amounts are not those of a flow that closed, but its data still left`() {
+        var bench = HoldBench()
+        bench.hold(bench.flow(amount: .midFlow(alreadySent: 0, attempted: .known(3))))
+        let upload = bench.flow(amount: .midFlow(alreadySent: 9, attempted: .known(400)))
+        bench.hold(upload)
+        _ = bench.queue.flowClosed(upload.flow, at: bench.clock.now)
+        #expect(bench.queue.prompt?.amounts == HoldAmounts(
+            largestAttempted: 3, mostAlreadySent: 0, hasNotKnown: false, isBeforeAnyData: false
+        ))
+    }
+
     // MARK: Where a choice reaches
 
     static let serviceKey = try! ServiceKey("example-files")
