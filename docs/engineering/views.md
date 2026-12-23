@@ -2350,6 +2350,111 @@ Before there was a limit, 50,000 places held 99 MB. One more connection takes ab
 
 **Verify**: the limits, against recorded days (§12.6 takes 2,000 destinations for a busy one).
 
+### 15.2 The ledger's words (N2)
+
+`SightExplain/Sentences/Ledger/`: the ledger's facts (§15.1) as B9 and F4 say them. It reads a `LedgerDay` and nothing else, decides no color and no layout, and nothing draws it yet: N4 maps it to N3's rows, and N5 places the sentences around the card.
+
+| For | Made by | Reads, for example |
+|---|---|---|
+| A row | `DestinationRow(_:context:)`: `group`, `title`, `detail`, `users`, `data`, `firstSeen`, `status` | "GitHub", "GitHub", "Codex, Cursor, and Claude Code", "At least 28 MB", "Seen before", "In scope" |
+| An open row's lines (4×) | `DestinationRow.lines(_:context:)`, made only when one opens | "github.com", "198.51.100.21", "Port 443", "31 connections" |
+| The order, and what shows before "Show all" | `LedgerFold(_:context:)`: `all`, `shown`, `footer`, `showAll` | "29 more services, all in scope or allowed.", "Show all 41" |
+| The day as a whole | `LedgerSummary(_:source:context:)`: `headline`, `stopped`, `notes`, `closing`; `nil` for one actor's or one session's ledger | "Today this Mac talked to 41 services." |
+| The places past those a day lists | `LedgerDay.placesNotListed(context:)` | “And 1,204 more places, not listed here.” |
+
+`LedgerFold` orders and folds entries, not words, so on a day of thousands of places only the rows that are drawn are worded.
+
+**A row's group** is the knowledge base's category in the guide's words and order (§5), with "This Mac" and "Browsers" before "Unrecognized". "Your own services" has no group yet, since no destination says it is one. A service in a category this version has no word for would read “Other services”; the knowledge base's reader takes none today.
+
+**Where it is:**
+
+- **A recognized service** is its name with its owner beside it, both only from the knowledge base. `Destination` now carries the owner (`ServiceOwner`, made only from a `DestinationService`, as `ServiceName` is); one the knowledge base does not name reads "Owner not known".
+- **A place Sight does not recognize** is its host, or its address, over what it is. An address reads "It has no name." only when names were visible, and "Not named yet" when they were not.
+- **This Mac** reads "This Mac" with "this Mac only" beside it, or the name the knowledge base gives what listens there (ruling Q5); the port is the open row's. "This Mac" comes from the address alone.
+- **The browsers' row** reads "Not kept" over “Sight doesn't keep where browsers connect.” (`../decisions.md` #98).
+- **Another account's place** reads "Another account on this Mac" over its address alone, is always under Unrecognized, and has "Not known" for its users: no site name, no program (#62 a).
+
+**Who used it.** Up to four users are named, each by the name rules (§12.2); more are the first two and a count, “Claude Code, Cursor, and 3 more”. Where the ledger did not list every user, how many there were is not known, so it reads "and at least 1 more".
+
+**Data today** (ruling Q6) is both directions together for a service, this Mac and the browsers' row, and what was sent for a place Sight does not recognize. Since the column's title says neither, the second says so: “120 KB sent”. "At least" is said wherever the ledger's amount is a lower bound, and "Not known" where no count says anything, never zero. "Nothing sent" is said only when every connection's count is known to be zero and none can have been missed, and “Nothing sent yet” while one of them is open.
+
+**First seen** (ruling Q16) reads "New today, 09:26" for an actor's first contact, or this Mac's where the actor's is not known; "Seen before"; "Not known"; or "Not kept" for the browsers' row. No earlier date is said.
+
+**Status** is `VerdictWord`, by the timeline's own rules (§13.7) and no second set of them: connections that were in no hold earn a flowing line's word, those of each hold outcome a held line's, and the place takes the strictest. So one stopped connection among many reads "Stopped", "In scope" is said only when a scope passed every one, and a place with one connection reads as that connection's line of the timeline does (held by a test). "Stopped" stands before "Stopped by you" where a place has both, since the second would not be true of all that was stopped.
+
+**The order and the fold** (rulings Q3 and Q4). Groups stand in the order above; in each, the most data first, a tie by the place's bytes, and an amount not known last. In Unrecognized, rows worth a look come first and then the calm ones, each newest first. A row is worth a look when its status is New, Noted, Held or Stopped in any form, or when it is another account's.
+
+- Every row worth a look shows, whatever its group and however many there are up to 100 (then the newest 100), and so does the browsers' row. Then the largest of each group, the second largest of each, and so on, and the calm unrecognized places last, until twelve rows show.
+- The footer counts what is hidden. It adds "all in scope or allowed" only when each hidden row reads In scope or Allowed: without the network filter nothing was decided, and it reads “16 more services.”. "Show all" counts rows, so it is more than the day's sentence counts by the browsers' row and another account's.
+
+**The day's sentence never says more than was seen** (hard rule 12, ruling Q7).
+
+| The day | Reads |
+|---|---|
+| Every connection was told of, no time of the day was missed, and no browser went online | "Today this Mac talked to 41 services."; with one place, "This Mac has talked to 1 service so far." and "More appear as apps and agents go online." |
+| Anything else with a place to count | “Sight saw this Mac talk to 26 services today.” |
+| No connection, from a source that tells of every one, with no gap | "Nothing yet." and "Destinations appear here as soon as something on your Mac goes online." |
+| No connection, with a gap or from a source that looks at intervals | “Sight has seen nothing go online today.” |
+| No connection and no source that sees any; or only the browsers' or another account's rows | no sentence: the page says its state, or shows its rows |
+
+- It counts the person's places that are kept, those past the listed ones too, "at least" when they were not all told apart. The browsers' row and another account's are in no count.
+- They are called addresses when none of them has a name.
+- The second sentence counts the places Sight does not recognize whose row reads Stopped or Stopped by you. Another account's are never in it.
+- A line for each thing that may be missing follows, in this order: each gap, or how many there were when there are more than three; a source that looks at intervals; connections past those Sight can follow; no names; the browsers. A gap that began before the day is said from the day's start, and one within a minute as “around” that minute.
+- A day with no connection cannot say what its source covers, so `source` is the caller's to give (N4).
+
+**The places not listed** (§15.1's rest) are counted under the list, "at least" where the ledger says so, then how many of the person's connections to them were stopped, are held or were first contacts. The words stay neutral where the rest cannot tell: it adds up places on the network and this Mac's ports, so they are "places"; and it does not say which connections are not known to have been opened from this Mac, so no word says that something reached out. Another account's have a line of their own, with nothing of what was decided.
+
+**The sample day at 10:02** has 28 rows, twelve of them before "Show all". Sight was not running from 3:25 to 7:41 AM, so its amounts are at least.
+
+| Group | Row | Used by | Data today | First seen | Status |
+|---|---|---|---|---|---|
+| Model providers | Anthropic | aider, Cursor, and Claude Code | At least 13 MB | Seen before | Allowed |
+| Code hosting | GitHub | Codex, Cursor, and Claude Code | At least 28 MB | Seen before | In scope |
+| Package registries | npm | Cursor and Claude Code | At least 41 MB | Seen before | In scope |
+| Package registries | PyPI | Claude Code | At least 2.1 MB | Seen before | In scope |
+| Messaging | Gmail | OpenClaw and Mail | At least 14 MB | Seen before | Allowed |
+| Messaging | Telegram | OpenClaw | At least 1.4 MB | Seen before | In scope |
+| Analytics | Toolchain telemetry | Claude Code | At least 10 KB | New today, 09:26 | New |
+| This Mac | This Mac | Claude Code | At least 108 KB | Seen before | In scope |
+| Browsers | Not kept | Safari | At least 92 MB | Not kept | Allowed |
+| Unrecognized | Another account on this Mac | Not known | At least 12 KB sent | Seen before | Allowed |
+| Unrecognized | files.drop.example | Claude Code | Not known | New today, 09:40 | Stopped by you |
+| Unrecognized | staging.acme-api.example | Claude Code | At least 180 KB sent | Seen before | In scope |
+
+Above it: “Sight saw this Mac talk to 26 services today.” and “1 address Sight doesn't recognize was stopped.”, then three lines: the time Sight was not running, the look every five seconds, and the browsers. Below it: "16 more services, all in scope or allowed." and "Show all 28".
+
+**Where the words depart from B9:**
+
+- The numbers are the sample day's own (ruling Q2): 26 places and one stopped, where B9 has 41 and two.
+- The day reads "Sight saw", and its amounts "At least", for the gap (ruling Q7, §15.1). The stopped upload's amount is "Not known" there; the agent's session, which began after the gap, says "Nothing sent" as B9 does.
+- Postgres on this Mac is "This Mac", and Acme staging the host it is, until a person's own services are known (ruling Q5). Slack is not in the demo's knowledge base.
+- Gmail and Anthropic read "Allowed": a program with no scope used each (ruling Q18).
+- No earlier date in First seen (ruling Q16).
+- What was sent says "sent".
+
+**Words proposed**, each on its key in `LedgerKey`, `LedgerGroupKey`, `LedgerSummaryKey`, `LedgerFoldKey` and `LedgerRestKey`, for the owner's batch:
+
+- The rows: “Other services”, “Browsers”, “Claude Code, Cursor, and 3 more”, “120 KB sent”, “At least 120 KB sent”, “Nothing sent yet”.
+- An open row's lines: “At least 31 connections”, “At least 1 connection”, “No name”, “Other hosts”, “Other addresses”.
+- The day's sentences: “Sight saw this Mac talk to 26 services today.”, “Sight has seen nothing go online today.”, “1 address Sight doesn't recognize was stopped.”
+- What may be missing: “Sight wasn't running from 03:25 to 07:41, so any connections made then aren't counted.”, “Sight may have missed connections from 03:25 to 07:41.”, “Sight may have missed connections around 03:25.”, “Sight may have missed connections at 5 times today.”, “Sight looks every 5 seconds, so short connections can be missed.”, “Sight looks at intervals, so short connections can be missed.”, “More connections were open at once than Sight can follow, so some aren't counted yet.”, “Sight doesn't keep where browsers connect, so those places aren't counted.”
+- The fold: “1 more service, in scope or allowed.”, “12 more addresses, all in scope or allowed.”, “1 more address, in scope or allowed.”, “16 more services.”, “1 more service.”, “202 more addresses.”, “1 more address.”
+- The places not listed: “And 1,204 more places, not listed here.”, “And 1 more place, not listed here.”, “And 40 more places of another account, not listed here.”, “And 1 more place of another account, not listed here.”; “Among them, 3 connections were stopped.”, “Among them, 1 connection was stopped.”, “Among them, 3 connections are held.”, “Among them, 1 connection is held.”, “Among them, 3 connections were first contacts.”, “Among them, 1 connection was a first contact.”
+
+Proposed already for the Agents list (§14.5), and the same words here, one key each: "1 connection", "1 service", "2 addresses", "1 address", and "Sight doesn't keep where browsers connect.".
+
+From the guide, not proposals: the names of the categories, "Owner not known", and "Names are not available until network visibility is turned on." (§5). From B9 and F4: every other word in straight quotation marks above.
+
+**For the pieces that follow:**
+
+- `NetworkGroup.Kind` (§15.3) has no case for `LedgerGroup.otherServices` (N4).
+- "At least 999 KB sent" is wider than any amount §15.3 measured for the Data today column, which is one line that is never cut: the column's width, or the form of the words, is to settle when the rows are fed (N4, N5).
+- The view places the footer, "Show all", the summary, its lines and the places not listed (N5), and shows `LedgerFold.shown` until "Show all" is chosen.
+- A source that starts for the first time in the middle of a day must give a gap from the day's start, or the day's sentence would claim the hours before it (the feed's, N4).
+
+**Tests.** `DemoLedgerWordsTests` in `SightDemo` holds the table above, the sentences, GitHub's lines and the session's whole amounts; `DestinationRowTests`, `DestinationRowHostsTests`, `DestinationUsersTests` (hostile names in both readings), `LedgerVerdictWordTests`, `LedgerSummaryTests` (every state of the coverage), `LedgerFoldTests` and `LedgerRestSentencesTests` go by rule; `LedgerWordsSourceTests` holds every word to the guide, a frame or the list above.
+
 ### 15.3 B9: the destinations card at 1× (N3)
 
 `SightUI/Network/`: the card of B9 with its header and its rows, from a value, with no sentence of its own, no fold and no chevron. The summary sentence, the "N more services" line and the states of F4 are N5's; the chevron and the open row are N6's (the lead's ruling Q8: no chevron at 1×).
