@@ -28,8 +28,8 @@ extension DemoActivity {
     /// The program is a program of another account (`Subject.Account.another`), with no session and no registry entry,
     /// named as it calls itself, a made-up name. Its connection is recorded with its address alone, no site name and no
     /// claim: the destination is `Destination.Naming.address`, which `ConnectionActivity` demands of another account's
-    /// connection. The sample policy passes it with no scope, as an app's, and it is no first contact; being another
-    /// account's raises no alert and stops nothing.
+    /// connection. It passes for being another account's (`SamplePolicy.shownOnly`), and it is no first contact: it
+    /// raises no alert, and nothing stops it.
     static func otherAccount(
         _ index: Int,
         _ scenario: DemoScenario
@@ -38,6 +38,7 @@ extension DemoActivity {
         let start = scenario.dayStart.addingTimeInterval(TimeInterval(sample.start))
         let end = scenario.dayStart.addingTimeInterval(TimeInterval(sample.end))
         let capabilities = ProviderCapabilities.demo
+        let decided = SamplePolicy.shownOnly.decision(hasScope: false)
         let id = ConnectionID(rawValue: DemoIdentifier.uuid(.connection, otherAccountIdentifierBase + index))
         do throws(InputRefusal) {
             let subject = try program(sample, index)
@@ -61,8 +62,8 @@ extension DemoActivity {
                     lastSeen: ended ? end : start,
                     end: ended ? ConnectionEnd(time: end, isExact: true) : nil,
                     firstContact: ConnectionActivity.FirstContact(forActor: .known(false), forMac: .known(false)),
-                    verdict: .pass,
-                    reason: .noScope,
+                    verdict: decided.verdict,
+                    reason: decided.reason,
                     hold: nil,
                     coverage: capabilities.coverage,
                     interval: capabilities.interval

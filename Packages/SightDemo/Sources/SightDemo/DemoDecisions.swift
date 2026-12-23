@@ -30,8 +30,8 @@ struct DemoDecisions: Sendable {
             do throws(DecisionRefusal) {
                 decision = try Self.decision(
                     record,
-                    // Another account's connection is in no table of the scenario's: it is only shown, and passed.
-                    policy: origin?.policy ?? .passed,
+                    // Another account's connection is in no table of the scenario's.
+                    policy: origin?.policy ?? .shownOnly,
                     isSampled: origin?.isSampled ?? false,
                     onNew: scopes[record.subject.id]?.onNew,
                     reads: reads
