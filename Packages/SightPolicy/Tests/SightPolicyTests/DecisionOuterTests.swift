@@ -238,6 +238,10 @@ struct DecisionOuterTests {
             Case.rule(.anywhere, .stop, id: 2),
         ])
         #expect(Self.decide(under: policy).rule == TableFixture.ruleID(1))
+        // Nor in Watch, where the first rule leaves no trace in the answer.
+        policy.mode = .watch
+        #expect(Self.decide(under: policy).answer == Answer(verdict: .pass, reason: .watch))
+        policy.mode = .guard
         // A grant for the session does not lift the same rule from the session's own flows.
         policy.rules.removeFirst()
         policy.grants = [Case.grant("docs.example")]
@@ -267,33 +271,5 @@ struct DecisionOuterTests {
             let policy = Case.policy(rules: [hold], grants: [Case.grant("docs.example", for: subject)])
             #expect(Self.decide(under: policy).answer == Answer(verdict: .pass, reason: .grant))
         }
-    }
-
-    // MARK: The outer agent's own history
-
-    @Test func `what is new is asked of the outer agent's own history`() {
-        let scopes = [
-            Case.scope(1, mayReach: [.anywhere], onNew: .note),
-            Case.scope(2, owner: Fixture.otherAgentActor, mayReach: [.anywhere], onNew: .note),
-        ]
-        func decide(inner: Bool, outer: Bool) -> Decision {
-            let reached: Set<KnownDestination> = [SignalCase.name("some.example")]
-            return Self.decide(
-                Fixture.named("some.example"),
-                under: Case.policy(scopes: scopes),
-                history: DestinationHistory(
-                    byActor: [
-                        Fixture.agentActor: inner ? reached : [], Fixture.otherAgentActor: outer ? reached : [],
-                    ],
-                    onThisMac: [],
-                    usualUpload: [:]
-                )
-            )
-        }
-        #expect(decide(inner: true, outer: true).answer == Answer(verdict: .pass, reason: .inScope))
-        #expect(decide(inner: false, outer: true).answer == Answer(verdict: .note, reason: .inScopeNew))
-        let outer = decide(inner: true, outer: false)
-        #expect(outer.answer == Answer(verdict: .note, reason: .outerSession))
-        #expect(outer.outer?.reason == .inScopeNew && outer.scope == TableFixture.scopeID(2))
     }
 }

@@ -110,8 +110,7 @@ struct EvaluatorCostTests {
             for (place, item) in asked.enumerated() {
                 let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
                 let thread = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-                let signals = evaluator.signals(for: item.flow, facts: item.facts)
-                let decision = evaluator.decide(item.flow, signals, at: moment)
+                let decision = evaluator.evaluate(item.flow, facts: item.facts, at: moment).decision
                 let took = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - thread) / 1000
                 passed.append(Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start) / 1000)
                 processor.append(took)
@@ -167,16 +166,20 @@ struct EvaluatorCostTests {
             let asked = Array(repeating: elsewhere, count: 2000)
             Self.report(name, Self.times(PolicyEvaluator(table), asked, DecisionCase.now))
         }
+        // Rules on addresses: those on one name are only looked at for a flow known by it.
         let rules = (0 ..< TableSection.rules.maximumCount).map { index in
             Rule(
                 id: RuleID(rawValue: Fixture.id(0x200000 + index)),
                 subject: .everyone,
-                destination: ScopeEntry(.host(Fixture.domain("rule-\(index).example"))),
+                destination: ScopeEntry(.address(.ipv6(high: 0x2001_0DB8 << 32, low: UInt64(0x10000 + index)))),
                 verdict: .stop
             )
         }
         let compiler = TableFixture.compiler
-        try report("4,096 rules for everyone", compiler.compile(CompileCase.policy(rules: rules), sessions: [session]))
+        try report(
+            "4,096 rules for everyone, on addresses",
+            compiler.compile(CompileCase.policy(rules: rules), sessions: [session])
+        )
         try report("131,000 addresses and 30,000 ports of anywhere in one scope", TableDecodeCostTests.largest())
         try report("131,072 services in 437 scopes, all of one agent's", TableDecodeCostTests.costliest())
     }
@@ -192,8 +195,7 @@ struct EvaluatorCostTests {
             var strictness = 0
             for number in 0 ..< count {
                 let item = asked[number % asked.count]
-                let signals = evaluator.signals(for: item.flow, facts: item.facts)
-                strictness += evaluator.decide(item.flow, signals, at: moment).verdict.rank
+                strictness += evaluator.evaluate(item.flow, facts: item.facts, at: moment).decision.verdict.rank
             }
             return strictness
         }

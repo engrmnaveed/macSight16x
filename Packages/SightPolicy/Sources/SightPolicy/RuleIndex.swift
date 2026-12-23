@@ -9,37 +9,54 @@ struct RuleIndex {
     /// The rules of an agent in any of its projects, by the agent's place among the actors.
     private let inProjects: [UInt32: [UInt32]]
 
-    /// The rules for every flow.
-    let everyone: [UInt32]
+    /// The rules for every flow whose one entry is on a host or a domain, by the place of its name in the pool.
+    private let everyoneByName: [UInt32: [UInt32]]
 
-    init(_ rules: [TableRule]) {
+    /// The other rules for every flow.
+    private let everyoneElse: [UInt32]
+
+    init(_ table: DecisionTable, _ lists: EntryListIndex) {
         var named: [TableSubject: [UInt32]] = [:]
         var inProjects: [UInt32: [UInt32]] = [:]
-        var everyone: [UInt32] = []
-        for (place, rule) in rules.enumerated() {
-            let place = UInt32(place)
-            switch rule.subject {
+        var everyoneByName: [UInt32: [UInt32]] = [:]
+        var everyoneElse: [UInt32] = []
+        for (rule, record) in table.rules.enumerated() {
+            let place = UInt32(rule)
+            switch record.subject {
             case .session, .actor:
-                named[rule.subject, default: []].append(place)
+                named[record.subject, default: []].append(place)
             case let .agentInProject(agent, _):
-                named[rule.subject, default: []].append(place)
+                named[record.subject, default: []].append(place)
                 inProjects[agent, default: []].append(place)
             case .everyone:
-                everyone.append(place)
+                let names = lists.names(lists.place(ofRule: rule))
+                if names.count == 1, record.counts.addresses == 0, record.counts.groups == 0 {
+                    everyoneByName[table.nameEntries[names.lowerBound].name, default: []].append(place)
+                } else {
+                    everyoneElse.append(place)
+                }
             }
         }
         self.named = named
         self.inProjects = inProjects
-        self.everyone = everyone
+        self.everyoneByName = everyoneByName
+        self.everyoneElse = everyoneElse
     }
 
-    /// The rules whose subject is exactly this one.
+    /// The rules whose subject is exactly this session, agent in a project or actor.
     func rules(for subject: TableSubject) -> [UInt32] {
-        subject == .everyone ? everyone : named[subject] ?? []
+        named[subject] ?? []
     }
 
     /// The rules for an agent in a project, whichever project it is.
     func rules(inAnyProjectOf agent: UInt32) -> [UInt32] {
         inProjects[agent] ?? []
+    }
+
+    /// The rules for every flow that may match one known by these names. A rule on one host or domain matches only a
+    /// flow known by its name, so most are never looked at.
+    func everyone(knownBy names: [DestinationKeys.Key]) -> [UInt32] {
+        let byName = names.flatMap { everyoneByName[$0.place] ?? [] }
+        return byName.isEmpty ? everyoneElse : (everyoneElse + byName).sorted()
     }
 }

@@ -61,7 +61,7 @@ extension PolicyEvaluator {
     /// They say the same to each of its members, so they are matched once for all of them.
     func matchesForEveryone(_ keys: DestinationKeys) -> [RuleMatch] {
         var matches: [RuleMatch] = []
-        for place in index.rules.everyone {
+        for place in index.rules.everyone(knownBy: keys.names) {
             guard let match = match(rule: place, isDoubtful: false, keys) else { continue }
             matches.append(match)
             if match.use == .decides {

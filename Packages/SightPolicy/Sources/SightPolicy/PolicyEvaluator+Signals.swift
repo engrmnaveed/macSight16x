@@ -8,9 +8,16 @@ public extension PolicyEvaluator {
     ///
     /// A signal that cannot be evaluated contributes nothing. The same arguments always give the same signals.
     func signals(for flow: FlowKey, facts: SignalFacts) -> FlowSignals {
+        let places = DestinationPlaces(flow.destination, in: table.pool)
+        let reading = DestinationReading(flow.destination, places, table: table, index: index)
+        return signals(for: flow, facts: facts, reading)
+    }
+}
+
+extension PolicyEvaluator {
+    /// The signals of a flow whose destination was already looked up.
+    func signals(for flow: FlowKey, facts: SignalFacts, _ reading: DestinationReading) -> FlowSignals {
         let destination = flow.destination
-        let places = DestinationPlaces(destination, in: table.pool)
-        let reading = DestinationReading(destination, places, table: table, index: index)
         let history = history(for: flow)
         let newForActor = newness(of: reading, in: history)
         return FlowSignals(
@@ -30,18 +37,18 @@ public extension PolicyEvaluator {
             lowering: lowering(reading)
         )
     }
-}
 
-extension PolicyEvaluator {
     /// The signals of a flow as another agent's, in whose session the flow's own was started. The flow is the same;
     /// what has been reached and what is usually uploaded are that agent's.
     func signals(_ own: FlowSignals, asOf agent: ActorRef?, _ reading: DestinationReading) -> FlowSignals {
         let history = history(of: agent)
         let newForActor = newness(of: reading, in: history)
+        // The Mac's own record says the same whoever asks. It was not read where the flow's own actor had been there.
+        let isMacRead = own.newForActor != .notNew && newForActor != .notNew
         return FlowSignals(
             autonomy: own.autonomy,
             newForActor: newForActor,
-            newForMac: newnessForMac(of: reading, newForActor: newForActor),
+            newForMac: isMacRead ? own.newForMac : newnessForMac(of: reading, newForActor: newForActor),
             historyIsWhole: own.historyIsWhole,
             movesDataOut: own.movesDataOut,
             bareAddress: own.bareAddress,

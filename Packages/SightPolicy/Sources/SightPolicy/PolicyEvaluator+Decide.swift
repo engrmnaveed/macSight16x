@@ -1,26 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 
 public extension PolicyEvaluator {
+    /// What was noticed about a flow and what becomes of it: `signals(for:facts:)` and `decide(_:_:at:)` in one, which
+    /// looks the destination up once for both.
+    func evaluate(_ flow: FlowKey, facts: SignalFacts, at moment: EvaluationMoment) -> Evaluation {
+        let places = DestinationPlaces(flow.destination, in: table.pool)
+        let reading = DestinationReading(flow.destination, places, table: table, index: index)
+        let signals = signals(for: flow, facts: facts, reading)
+        return Evaluation(signals: signals, decision: decide(flow, signals, at: moment, places, reading))
+    }
+
     /// What becomes of a flow, and why (policy-engine §2).
     ///
     /// `signals` are the flow's own, from `signals(for:facts:)`. The answer depends on the table and the arguments
     /// alone, so asking twice gives the same answer; it never waits, whatever is not known of the flow.
     func decide(_ flow: FlowKey, _ signals: FlowSignals, at moment: EvaluationMoment) -> Decision {
+        decide(flow, signals, at: moment, DestinationPlaces(flow.destination, in: table.pool), nil)
+    }
+}
+
+extension PolicyEvaluator {
+    /// Decides on a destination already looked up. What the table knows about it is worked out here if it is not given,
+    /// and only for a flow in a session around which there are others.
+    private func decide(
+        _ flow: FlowKey,
+        _ signals: FlowSignals,
+        at moment: EvaluationMoment,
+        _ places: DestinationPlaces,
+        _ reading: DestinationReading?
+    ) -> Decision {
         let mode = table.header.mode
         // Another person's flow is only shown (decision #62 a): this comes before every step, a pause included.
         guard !flow.isOtherAccount else {
             let shown = Decision(Finding(verdict: .pass, reason: .otherAccount))
             return mode == .watch ? shown.watched(inGuard: shown) : shown
         }
-        let places = DestinationPlaces(flow.destination, in: table.pool)
         let keys = DestinationKeys(flow.destination, places, table: table, index: index)
         let members = table.members(of: flow.actor)
-        let reading = members.count > 1
-            ? DestinationReading(flow.destination, places, table: table, index: index) : nil
         let question = Question(
             destination: flow.destination,
             keys: keys,
-            reading: reading,
+            reading: members.count > 1
+                ? reading ?? DestinationReading(flow.destination, places, table: table, index: index) : nil,
             signals: signals,
             isBrowsers: flow.isBrowsers,
             moment: moment,
@@ -30,9 +51,7 @@ public extension PolicyEvaluator {
         let decision = strictest(question, in: mode)
         return mode == .watch ? decision.watched(inGuard: strictest(question, in: .guard)) : decision
     }
-}
 
-extension PolicyEvaluator {
     /// Everything one evaluation reads besides the table.
     struct Question {
         let destination: FlowDestination
