@@ -54,6 +54,13 @@ struct SessionServiceTests {
             clock.advance(by: SessionServiceTests.timing.quietAfter)
             await service.waitUntilQuietSettles(settled + 1)
         }
+
+        /// Makes a call that sends attention, in a task of its own: it returns once the latest attention is sent, which
+        /// it does not give up when cancelled, so were that never to come, the test would not end either.
+        func call(_ work: @escaping @Sendable (Service) async -> Void) async {
+            let called = Task { [service] in await work(service) }
+            #expect(await value(of: called) != nil)
+        }
     }
 
     /// A reader of the service: its stream, its number (readers are numbered in the order they first ask), and the
@@ -231,7 +238,7 @@ struct SessionServiceTests {
         let root = harness.world.start(700, .agent)
         await harness.send([.resynchronized])
         await harness.provider.waitForAttention { $0 == Attention(isWatched: false, focus: [root]) }
-        await harness.service.setWatched(true)
+        await harness.call { await $0.setWatched(true) }
         await harness.provider.waitForAttention { $0 == Attention(isWatched: true, focus: [root]) }
         harness.world.tick()
         harness.world.exit(root)
@@ -255,7 +262,7 @@ struct SessionServiceTests {
         await harness.send([.resynchronized])
         await harness.goQuiet()
         #expect(await harness.service.snapshot().sessions.isEmpty)
-        await harness.service.replaceRecognizer(EngineRegistry.matcher(sequence: 2, other: true))
+        await harness.call { await $0.replaceRecognizer(EngineRegistry.matcher(sequence: 2, other: true)) }
         // The moment was settled, so the change waits for the next moment, or for the stream to stay quiet.
         #expect(await harness.service.snapshot().sessions.isEmpty)
         await harness.goQuiet()
