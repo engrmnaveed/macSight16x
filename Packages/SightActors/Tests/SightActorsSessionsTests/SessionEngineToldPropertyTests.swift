@@ -118,7 +118,23 @@ private struct Pair {
         if one.answers != other.answers {
             return "the answers"
         }
-        return one.counts == other.counts ? nil : "the counts"
+        if one.counts != other.counts {
+            return "the counts"
+        }
+        return one.kinds == expected(other.kinds, beside: one.kinds) ? nil : "the kinds"
+    }
+
+    /// The kinds the second engine gave that the first must have given too.
+    ///
+    /// A file that lists the other agent no more says nothing of it, while one beside which the person said "just an
+    /// app" still does. That shows in a session of the agent's first kept after the change, as when a member brings it
+    /// back from the memory: the first engine then has no kind for it, and the second has the file's.
+    private func expected(
+        _ kinds: [SessionRoot: SessionKind],
+        beside listed: [SessionRoot: SessionKind]
+    ) -> [SessionRoot: SessionKind] {
+        guard way == .saidToBeAnApp else { return kinds }
+        return kinds.filter { $0.key.agent != SessionEngineToldPropertyTests.otherKey || listed[$0.key] != nil }
     }
 }
 
@@ -131,7 +147,10 @@ private struct WhatItCameTo {
         var mayHaveLostSession: Bool
     }
 
+    /// Its sessions, without what is known of their agents.
     var sessions: [SessionRoot: AgentSession] = [:]
+    /// The kind of each session's agent, where it is known. Nobody says more than that of a told one.
+    var kinds: [SessionRoot: SessionKind] = [:]
     var answers: [ProcessKey: Answer] = [:]
     var counts: [Int] = []
 
@@ -139,6 +158,7 @@ private struct WhatItCameTo {
         for session in engine.sessions.values {
             let same = Self.same(session)
             sessions[same.root] = same
+            kinds[same.root] = session.agent?.kind
         }
         answers = engine.tracked.mapValues { tracked in
             Answer(
@@ -163,11 +183,11 @@ private struct WhatItCameTo {
         SessionChain(sessions: chain.sessions.map(same), leftOut: chain.leftOut, isComplete: chain.isComplete)
     }
 
-    /// A session with its agent's kind alone, since nobody says more of a told one, and under one file.
+    /// A session without what is known of its agent, and under one file.
     private static func same(_ session: AgentSession) -> AgentSession {
         AgentSession(
             root: same(session.root),
-            agent: session.agent.map { SessionAgentFacts(kind: $0.kind, surface: nil, defaultScope: nil) },
+            agent: nil,
             registry: AgentMatcher.empty.identity,
             chain: same(session.chain),
             replaced: session.replaced.map(same),
