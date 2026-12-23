@@ -177,6 +177,26 @@ struct HoldAnsweringTests {
         #expect(await desk.steps == [.compiled, .stored, .sent, .resolved] + last)
     }
 
+    /// The same for an answer that came too late: the reply is given, and with it that its change may still stand.
+    @Test(arguments: [AnswerDesk.Step.compiled, .stored, .sent], lasting)
+    func `an answer that came too late says whether its change was taken back whole`(
+        _ step: AnswerDesk.Step,
+        _ choice: HoldChoice
+    ) async throws {
+        let desk = try AnswerDesk(failing: [step: [1]])
+        await desk.letTimePass(seconds: 60)
+        let result = try await desk.carryOut(choice)
+        guard case let .replied(reply) = result.outcome else {
+            Issue.record("no reply to \(choice)")
+            return
+        }
+        #expect(reply.result == .notWaiting)
+        #expect(result.mustSendAgain)
+        // What the caller goes on sending says what the policy said before the answer.
+        #expect(result.policy.policy.grants == desk.before.policy.grants)
+        #expect(result.policy.policy.scopes == desk.before.policy.scopes)
+    }
+
     @Test(arguments: [HoldChoice.keepStopped, .allowOnce])
     func `an answer nobody could be told of is refused, with nothing to take back`(_ choice: HoldChoice) async throws {
         let desk = try AnswerDesk(failing: [.resolved: [0]])

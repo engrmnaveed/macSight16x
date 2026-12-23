@@ -31,8 +31,10 @@ public struct HoldAnswering: Sendable {
         /// The policy in force from now on.
         public let policy: AdmittedPolicy
 
-        /// Whether taking a change back failed on the way, so that what is stored or sent may still have it. The caller
-        /// stores and sends `policy` again before any other change.
+        /// Whether taking a change back failed on the way, so that what is stored or sent may still have it. The person
+        /// is told that Sight keeps trying, so the caller does: before any other change it compiles, stores and sends
+        /// `policy` again, until the store and the filter both have it, and then tells the panel (`HoldPanel.undone`).
+        /// An answer that changes no policy says nothing of an earlier one's change.
         public let mustSendAgain: Bool
     }
 
@@ -46,7 +48,9 @@ public struct HoldAnswering: Sendable {
     /// Sends a table to the filter, and returns once the filter decides by it.
     public typealias Send = @Sendable (DecisionTable) async throws -> Void
 
-    /// Answers the hold, and gives the reply.
+    /// Answers the hold, and gives the reply. It throws only if the answer was not taken and will not be. Where the
+    /// reply is lost on its way, the caller finds out what became of the hold before it returns: the person is told
+    /// that nothing was allowed by the word of this alone.
     public typealias Resolve = @Sendable (HoldResolution) async throws -> HoldReply
 
     private let compiler: PolicyCompiler

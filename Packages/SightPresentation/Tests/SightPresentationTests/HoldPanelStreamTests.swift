@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import SightCore
+import SightExplain
 import SightNet
 import SightPolicy
 @testable import SightPresentation
@@ -217,14 +218,18 @@ private struct Run {
         return nil
     }
 
-    /// What came of the answer that is out: the queue's reply, or a refusal on the way to it.
+    /// What came of the answer that is out: the queue's reply, or a refusal on the way to it. Now and then a change
+    /// that did not count could not be taken back.
     private mutating func reply() throws -> (HoldPanel.Change?, String?) {
         guard let answer = out else { return (nil, nil) }
         out = nil
+        let isLasting = answer.choice == .allowForSession || answer.choice == .addToScope
+        let isKept = isLasting && Int.random(in: 0 ..< 3, using: &random) == 0
         guard Int.random(in: 0 ..< 5, using: &random) != 0 else {
             answered.remove(answer.prompt.hold)
             eye.askedAgain(at: bench.now.steady)
-            return (bench.tell(answer, .refused), nil)
+            let change = bench.tell(answer, .refused, mustSendAgain: isKept)
+            return (change, isKept ? unsaid(answer.choice) : nil)
         }
         let reply = try bench.resolve(answer)
         if reply.result == .choiceNotOffered || reply.result == .grantDoesNotFit {
@@ -235,7 +240,17 @@ private struct Run {
         let isWithin = once.allSatisfy { end in
             end.hold == answer.prompt.hold && Set(end.flows).isSubset(of: answer.prompt.flows)
         }
-        return (bench.tell(answer, .replied(reply)), isWithin ? nil : "an Allow once let go a flow that was not drawn")
+        guard isWithin else { return (nil, "an Allow once let go a flow that was not drawn") }
+        guard reply.result != .taken, isKept else { return (bench.tell(answer, .replied(reply)), nil) }
+        let change = bench.tell(answer, .replied(reply), mustSendAgain: true)
+        return (change, unsaid(answer.choice))
+    }
+
+    /// Whatever else is on the panel, it says that the change may still apply.
+    private func unsaid(_ choice: HoldChoice) -> String? {
+        let notice: HoldNotice = choice == .addToScope ? .scopeNotUndone : .sessionNotUndone
+        let isSaid = bench.panel.refusal == notice || bench.panel.content == .notice(notice)
+        return isSaid ? nil : "nothing says that a change to \(choice) could not be taken back"
     }
 
     /// What the window was told must be what happened to what the panel holds.
