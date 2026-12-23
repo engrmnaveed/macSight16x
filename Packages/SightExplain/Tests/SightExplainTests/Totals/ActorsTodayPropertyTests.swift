@@ -208,9 +208,11 @@ extension ActorsTodayPropertyTests {
             let isLeftOut = rows.contains { !$0.keepsDestinations && !$0.isBrowser }
             #expect(!isLeftOut || row.totals.services.exact == nil, "seed \(seed)")
 
+            // Where nothing was counted and a row's amount is not known, "at least nothing" says nothing.
             let sent = rows.compactMap(\.totals.sent.number)
-            #expect(row.totals.sent.number == (sent.isEmpty ? nil : sent.sumClamped), "seed \(seed)")
             let isWhole = rows.allSatisfy { $0.totals.sent.exact != nil }
+            let saysNothing = !isWhole && sent.allSatisfy { $0 == 0 }
+            #expect(row.totals.sent.number == (saysNothing ? nil : sent.sumClamped), "seed \(seed)")
             #expect((row.totals.sent.exact != nil) == isWhole, "seed \(seed)")
             // Every program of another account is listed, and no program twice.
             let listed = Set(rows.map { BurstKey.Subject($0.subject) })
