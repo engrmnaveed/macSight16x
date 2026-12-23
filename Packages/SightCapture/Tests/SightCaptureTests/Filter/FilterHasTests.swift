@@ -49,10 +49,14 @@ struct FilterHasTests {
     }
 
     @Test func `each amount answers for itself, and the sum only when both of its parts are known`() throws {
-        let half = SampleConnection.with { $0.received = .unknown(.notReported) }
-        #expect(try answer("has:sent", half) == .yes)
-        #expect(try answer("has:received", half) == .notKnown)
-        #expect(try answer("has:bytes", half) == .notKnown)
+        let sentAlone = SampleConnection.with { $0.received = .unknown(.notReported) }
+        #expect(try answer("has:sent", sentAlone) == .yes)
+        #expect(try answer("has:received", sentAlone) == .notKnown)
+        #expect(try answer("has:bytes", sentAlone) == .notKnown)
+        let receivedAlone = SampleConnection.with { $0.sent = .unknown(.notReported) }
+        #expect(try answer("has:sent", receivedAlone) == .notKnown)
+        #expect(try answer("has:received", receivedAlone) == .yes)
+        #expect(try answer("has:bytes", receivedAlone) == .notKnown)
     }
 
     /// Nothing says that a connection had no name, only that Sight has none, so no filter lists those it could not
