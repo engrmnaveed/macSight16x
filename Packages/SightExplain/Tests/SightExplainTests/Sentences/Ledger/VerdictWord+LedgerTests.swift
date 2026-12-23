@@ -122,7 +122,7 @@ struct LedgerVerdictWordTests {
             let rows = day.entries.map { DestinationRow($0, context: context) }
             #expect(rows.allSatisfy { $0.status.text == "Seen only" })
             let fold = LedgerFold(day, context: context)
-            #expect(fold.footer?.text == (listed > 0 ? "30 more addresses." : nil))
+            #expect(fold.footer?.text == (listed > 0 ? "118 more addresses." : nil))
             let summary = try #require(LedgerSummary(day, source: nil, context: context))
             let sentences = [fold.footer, fold.showAll, summary.headline, summary.stopped, summary.closing]
                 .compactMap(\.self) + summary.notes + day.placesNotListed(context: context)

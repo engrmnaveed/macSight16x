@@ -115,25 +115,113 @@ struct LedgerFoldTests {
         ]
         let stopped = try (1 ... 13).map { try Self.host("stopped-\($0).example", at: Double($0), verdict: .stop) }
         let some = try Self.fold(calm + small)
-        #expect(some.shown.count == 12)
+        // Twelve of the person's own, and the other account's beside them.
+        #expect(some.shown.count == 13)
         #expect(Set(Self.titles(some.shown)).isSuperset(of: ["Noted", "Not kept", "Another account on this Mac"]))
-        #expect(some.footer?.text == "11 more services, all in scope or allowed.")
+        #expect(some.footer?.text == "10 more services, all in scope or allowed.")
         let many = try Self.fold(calm + small + stopped)
         #expect(many.shown.count == 16)
         #expect(many.shown.allSatisfy { !Self.titles([$0])[0].hasPrefix("Large") })
         #expect(many.footer?.text == "20 more services, all in scope or allowed.")
     }
 
+    // MARK: Another account's places
+
+    /// `count` places of another account's, each first seen a second after the last, from `start` on.
+    static func anotherAccounts(_ count: Int, from start: Double = 1000) throws -> [Record] {
+        try (0 ..< count).map { number in
+            let address = InternetAddress.ipv6(high: 0x2001_0DB8_0000_0000, low: UInt64(number))
+            return try Record(Actors.otherAccount(), Places.address(address)).with {
+                $0.firstSeen = start + Double(number)
+                $0.end = $0.firstSeen + 1
+            }
+        }
+    }
+
+    /// However many there are and however new, the person's own list is the one they would have alone.
+    @Test(arguments: [1, 3, 4, 11, 300])
+    func `another account's places never take a row from the person's own`(_ count: Int) throws {
+        let another = try Self.anotherAccounts(count)
+        for services in [8, 40] {
+            let own = try (1 ... services).map { try Self.service("Svc-\($0)", .codeHosting) }
+                + [Record(Actors.app("Safari"), .notKept).with { $0.verdict = .pass }]
+            let alone = try Self.fold(own)
+            let fold = try Self.fold(own + another)
+            let shown = fold.shown.filter { $0.account == .person }
+            #expect(Self.titles(shown) == Self.titles(alone.shown))
+            #expect(shown.count == min(services + 1, LedgerFold.rows))
+            // The newest of the other account's, three beside a full list.
+            let others = fold.shown.filter { $0.account == .another }
+            #expect(others == Array(fold.all.filter { $0.account == .another }.prefix(3)))
+            #expect(others.map(\.firstSeen) == another.suffix(3).reversed().map { Clock.at($0.firstSeen) })
+            if services == 8 {
+                #expect(fold.footer?.text == (count > 3 ? "\(count - 3) more \(count == 4 ? "address" : "addresses")."
+                        : nil))
+            }
+        }
+    }
+
+    @Test func `another account's places fill the rows the person's own leave free`() throws {
+        let own = try [Self.service("Svc", .codeHosting)]
+        #expect(try Self.fold(own + Self.anotherAccounts(11)).footer == nil)
+        let more = try Self.fold(own + Self.anotherAccounts(13))
+        #expect(more.shown.count == LedgerFold.rows)
+        #expect(more.footer?.text == "2 more addresses.")
+    }
+
+    // MARK: A flood
+
+    static func waiting(_ name: String, at time: Double) throws -> Record {
+        try host(name, at: time).open(at: time + 1).with {
+            $0.verdict = .hold
+            $0.reason = nil
+            $0.hold = HoldFacts(id: HoldID(), attempted: .known(1), outcome: .waiting)
+        }
+    }
+
+    static func hosts(_ name: String, _ count: Int, _ make: (String, Double) throws -> Record) rethrows -> [Record] {
+        try (1 ... count).map { try make("\(name)-\($0).example", Double($0)) }
+    }
+
     /// Past a hundred worth a look, the newest show, and what is behind "Show all" is not called calm.
-    @Test func `a flood of stopped places shows the newest hundred`() throws {
-        let fold = try Self.fold((1 ... 130).map {
-            try Self.host("stopped-\($0).example", at: Double($0), verdict: .stop)
-        })
+    @Test func `a flood of stopped places shows the newest hundred, and says how many more were stopped`() throws {
+        let fold = try Self.fold(Self.hosts("stopped", 130) { try Self.host($0, at: $1, verdict: .stop) })
         #expect(fold.shown.count == LedgerFold.rowsWorthALook)
         #expect(Self.titles(fold.shown).first == "stopped-130.example")
         #expect(Self.titles(fold.shown).last == "stopped-31.example")
-        #expect(fold.footer?.text == "30 more services.")
+        #expect(fold.footer?.text == "30 more services, 30 stopped.")
         #expect(fold.showAll?.text == "Show all 130")
+    }
+
+    /// A place's first sighting says nothing of when it was held, so a hold on one known since the morning shows too.
+    @Test func `under a flood of notes, what waits and what was stopped still show`() throws {
+        let notes = try Self.hosts("noted", 120) { try Self.host($0, at: 1000 + $1, verdict: .note) }
+        let known = "known.example"
+        let few = try [
+            Self.host("stopped.example", at: 1, verdict: .stop), Self.host(known, at: 2), Self.waiting(known, at: 5000),
+        ]
+        let fold = try Self.fold(notes + few)
+        #expect(Set(Self.titles(fold.shown)).isSuperset(of: ["stopped.example", known]))
+        #expect(fold.shown.count == LedgerFold.rowsWorthALook)
+        #expect(fold.footer?.text == "22 more services.")
+    }
+
+    /// The footer says so when even a hold or a stop is behind "Show all", in the words of a row's status.
+    @Test func `a hidden hold or stop is said beside Show all`() throws {
+        let waiting = try Self.hosts("held", 103) { try Self.waiting($0, at: $1) }
+        let stopped = try Self.hosts("stopped", 5) { try Self.host($0, at: 1000 + $1, verdict: .stop) }
+        let held = try Self.fold(waiting)
+        #expect(held.footer?.text == "3 more services, 3 held.")
+        let both = try Self.fold(waiting + stopped)
+        #expect(both.shown.allSatisfy { VerdictWord($0) == .held })
+        #expect(both.footer?.text == "8 more services, 3 held and 5 stopped.")
+        // A place with a hold that waits and a stop reads Stopped: it shows before the holds alone, and where it is
+        // hidden it is counted as both.
+        let mixed = try Self.hosts("mixed", 101) { try Self.waiting($0, at: $1) }
+            + Self.hosts("mixed", 101) { try Self.host($0, at: $1, verdict: .stop) }
+        let hidden = try Self.fold(mixed + waiting)
+        #expect(hidden.shown.allSatisfy { VerdictWord($0) == .stopped })
+        #expect(hidden.footer?.text == "104 more services, 104 held and 1 stopped.")
     }
 
     // MARK: The footer's words

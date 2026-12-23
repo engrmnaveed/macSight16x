@@ -108,7 +108,10 @@ enum AgentStatusKey: WordsKey {
                 comment: "Agents list status, a clause: bots run. The argument is the count."
             )
         case .oneClause:
-            LocalizedStringResource("\(first).", comment: "Agents list status: one clause as a sentence.")
+            LocalizedStringResource(
+                "\(first).",
+                comment: "One clause as a sentence: the Agents list's status, or '16 more services' beside 'Show all'."
+            )
         case .twoClauses:
             LocalizedStringResource(
                 "\(first), and \(second).",

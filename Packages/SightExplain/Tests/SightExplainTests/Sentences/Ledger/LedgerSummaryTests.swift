@@ -61,32 +61,29 @@ struct LedgerSummaryTests {
         #expect(try LedgerWords.summary([held]).stopped == nil)
     }
 
-    /// Decision 62 a: another account's connections are in no count and no sentence.
-    @Test func `another account's places are never counted`() throws {
-        let another = try Record(Actors.otherAccount(), LedgerWords.address(77)).with { $0.verdict = .stop }
-        let alone = try LedgerWords.summary([another])
-        #expect(alone.headline == nil && alone.stopped == nil && alone.closing == nil)
-        let beside = try LedgerWords.summary([another] + Self.services(2))
-        #expect(beside.headline?.text == "Today this Mac talked to 2 services.")
-        #expect(beside.stopped == nil)
-    }
-
-    // MARK: The browsers
-
-    /// Decision 98: a browser's places are not kept, so no sentence counts them, and one says so.
-    @Test func `a day with a browser says what Sight saw, and why the browser's places are not in it`() throws {
-        let safari = try Record(Actors.app("Safari"), .notKept)
-        let beside = try LedgerWords.summary([safari] + Self.services(2))
-        #expect(beside.headline?.text == "Sight saw this Mac talk to 2 services today.")
-        #expect(beside.notes.map(\.text)
-            == ["Sight doesn't keep where browsers connect, so those places aren't counted."])
-        let alone = try LedgerWords.summary([safari])
-        #expect(alone.headline == nil && alone.closing == nil)
-        #expect(alone.notes.count == 1)
-        // Of another account nothing says that it was a browser's.
-        let another = try LedgerWords.summary([Record(Actors.otherAccount(), .notKept)] + Self.services(2))
-        #expect(another.headline?.text == "Today this Mac talked to 2 services.")
-        #expect(another.notes.isEmpty)
+    /// What was stopped in a time Sight missed is not in the ledger, so by the one rule the count is a least.
+    @Test func `the count of what was stopped is at least wherever something may have been missed`() throws {
+        let one = try [Self.stopped(LedgerWords.address(42))]
+        let two = try one + [Self.stopped(Places.host("files.drop.example"))]
+        for reason in GapReason.allCases {
+            let gap = try LedgerWords.gap(3600, 7200, reason)
+            let isLeast = reason.mayHaveMissed
+            #expect(
+                try LedgerWords.summary(one, and: [gap]).stopped?.text
+                    == "\(isLeast ? "At least 1" : "1") address Sight doesn't recognize was stopped.",
+                "\(reason)"
+            )
+            #expect(
+                try LedgerWords.summary(two, and: [gap]).stopped?.text
+                    == "\(isLeast ? "At least 2" : "2") addresses Sight doesn't recognize were stopped.",
+                "\(reason)"
+            )
+        }
+        let past = try LedgerWords.summary(
+            one + [Self.services(1)[0].open(at: 12)],
+            limits: Ledgers.limits(openConnections: 0)
+        )
+        #expect(past.stopped?.text == "At least 1 address Sight doesn't recognize was stopped.")
     }
 
     // MARK: What may have been missed
@@ -121,7 +118,7 @@ struct LedgerSummaryTests {
             testDescription: "Sight was not running",
             gaps: [Gap(3600, 7200)],
             notes: ["Sight wasn't running from 1:00\u{202F}AM to 2:00\u{202F}AM, so any connections made then "
-                + "aren't counted."]
+                + "may not be counted."]
         ),
         Missed(
             testDescription: "it stopped observing for another reason",
@@ -144,7 +141,7 @@ struct LedgerSummaryTests {
             testDescription: "from before the day began",
             gaps: [Gap(-90000, 7200)],
             notes: ["Sight wasn't running from 12:00\u{202F}AM to 2:00\u{202F}AM, so any connections made then "
-                + "aren't counted."]
+                + "may not be counted."]
         ),
         Missed(
             testDescription: "more times than are listed",
@@ -211,7 +208,18 @@ struct LedgerSummaryTests {
         let summary = try LedgerWords.summary(records, limits: Ledgers.limits(openConnections: 0))
         #expect(summary.headline?.text == "Sight saw this Mac talk to 2 services today.")
         #expect(summary.notes.map(\.text)
-            == ["More connections were open at once than Sight can follow, so some aren't counted yet."])
+            == ["More connections were open at once than Sight can follow, so some may not be counted yet."])
+    }
+
+    /// The line on names speaks of the whole list, so it is not said where some of the day's connections had them.
+    @Test func `names that were missing in a part of the day alone are not said to be missing`() throws {
+        let coverages: [Coverage] = [.exact, .unavailable]
+        let records = try zip(Self.services(2), coverages).map { record, names in
+            record.with { $0.coverage = Record.coverage(names: names) }
+        }
+        let summary = try LedgerWords.summary(records)
+        #expect(summary.headline?.text == "Today this Mac talked to 2 services.")
+        #expect(summary.notes.isEmpty)
     }
 
     /// Where no interval is given, none is made up.

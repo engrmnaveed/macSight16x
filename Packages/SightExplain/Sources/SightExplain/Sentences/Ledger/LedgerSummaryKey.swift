@@ -16,8 +16,8 @@ enum LedgerSummaryKey: WordsKey {
     case talkedToday
     /// "This Mac has talked to 1 service so far." (F4, Very little).
     case talkedSoFar
-    /// "Sight saw this Mac talk to 26 services today.": where something may have been missed, or a browser's places are
-    /// not counted. Proposal (the lead's ruling Q7 on M2-13).
+    /// "Sight saw this Mac talk to 26 services today.": where something may have been missed, or a browser's places or
+    /// another account's are not counted. Proposal (the lead's ruling Q7 on M2-13).
     case sawToday
     /// "Nothing yet." (F4, Empty).
     case nothingYet
@@ -34,7 +34,8 @@ enum LedgerSummaryKey: WordsKey {
 
     // What the first leaves out, or may have missed. That there were no names is `InspectorKey.namesNotCoveredWhy`.
 
-    /// "Sight wasn't running from 03:25 to 07:41, so any connections made then aren't counted." Proposal.
+    /// "Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted.": one still open
+    /// when it ran again is. Proposal.
     case gapNotRunning
     /// "Sight may have missed connections from 03:25 to 07:41." Proposal.
     case gap
@@ -46,10 +47,13 @@ enum LedgerSummaryKey: WordsKey {
     case shortMissed
     /// "Sight looks at intervals, so short connections can be missed." Proposal.
     case shortMissedAtIntervals
-    /// "More connections were open at once than Sight can follow, so some aren't counted yet." Proposal.
+    /// "More connections were open at once than Sight can follow, so some may not be counted yet.": each is once it
+    /// ends. Proposal.
     case notFollowed
     /// "Sight doesn't keep where browsers connect, so those places aren't counted." Proposal (`../decisions.md` #98).
     case browsersNotCounted
+    /// "Another account's places aren't counted." Proposal (`../decisions.md` #62 a).
+    case anotherAccountsNotCounted
 
     // Under a list with nothing or one place in it.
 
@@ -98,7 +102,7 @@ enum LedgerSummaryKey: WordsKey {
             )
         case .gapNotRunning:
             LocalizedStringResource(
-                "Sight wasn't running from \(first) to \(second), so any connections made then aren't counted.",
+                "Sight wasn't running from \(first) to \(second), so any connections made then may not be counted.",
                 comment: "Under the day's summary. The arguments are two times, such as 03:25 and 07:41."
             )
         case .gap:
@@ -128,13 +132,18 @@ enum LedgerSummaryKey: WordsKey {
             )
         case .notFollowed:
             LocalizedStringResource(
-                "More connections were open at once than Sight can follow, so some aren't counted yet.",
+                "More connections were open at once than Sight can follow, so some may not be counted yet.",
                 comment: "Under the day's summary."
             )
         case .browsersNotCounted:
             LocalizedStringResource(
                 "Sight doesn't keep where browsers connect, so those places aren't counted.",
                 comment: "Under the day's summary, on a day a browser went online."
+            )
+        case .anotherAccountsNotCounted:
+            LocalizedStringResource(
+                "Another account's places aren't counted.",
+                comment: "Under the day's summary, on a day another account of this Mac went online."
             )
         case .destinationsAppear:
             LocalizedStringResource(

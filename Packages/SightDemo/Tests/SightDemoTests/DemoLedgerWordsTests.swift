@@ -29,7 +29,7 @@ struct DemoLedgerWordsTests {
     /// What is under a host or an address Sight does not recognize (B9).
     static let host = "An address Sight doesn't recognize. Owner not known."
 
-    /// The twelve rows that show before "Show all".
+    /// The rows that show before "Show all": twelve of the person's own, and the one of another account's beside them.
     ///
     /// Departures from B9: the numbers are the sample day's own (ruling Q2 on M2-13), each at least, since Sight was
     /// not running from 3:25 to 7:41 AM, so the stopped upload reads "Not known" and not "Nothing sent"; Postgres is
@@ -54,33 +54,36 @@ struct DemoLedgerWordsTests {
         "Unrecognized | files.drop.example / \(host) | Claude Code | Not known | New today, 09:40 | Stopped by you",
         "Unrecognized | staging.acme-api.example / \(host) | Claude Code | At least 180 KB sent | Seen before "
             + "| In scope",
+        "Unrecognized | cache.audio-stream.example / \(host) | Spotify | At least 100 KB sent | Seen before | Allowed",
     ]
 
-    @Test func `the twelve rows shown first read as the table in views.md`() {
+    @Test func `the rows shown first read as the table in views.md`() {
         #expect(fold.shown.map(Self.cells) == Self.shown)
     }
 
     /// The rest are the sample day's hosts, newest first, each let through because the program has no scope.
     @Test func `the rows behind Show all are the calm hosts`() {
         let hidden = fold.all.filter { !fold.shown.contains($0) }
-        #expect(hidden.count == 16 && fold.all.count == 28)
+        #expect(hidden.count == 15 && fold.all.count == 28)
         #expect(hidden.allSatisfy { Self.cells($0).hasPrefix("Unrecognized | ") })
         #expect(hidden.allSatisfy { Self.cells($0).hasSuffix(" sent | Seen before | Allowed") })
         #expect(hidden.map(\.firstSeen) == hidden.map(\.firstSeen).sorted(by: >))
-        #expect(fold.footer?.text == "16 more services, all in scope or allowed.")
+        #expect(fold.footer?.text == "15 more services, all in scope or allowed.")
         #expect(fold.showAll?.text == "Show all 28")
     }
 
     /// B9's own words but for the numbers, and "Sight saw" in place of "Today": the day has a gap, a part of it was
-    /// only looked at every five seconds, and a browser went online (ruling Q7; `docs/decisions.md` #98).
+    /// only looked at every five seconds, and a browser and another account went online (ruling Q7; `docs/decisions.md`
+    /// #98 and #62 a).
     @Test func `the day's sentences say what Sight saw and what it may have missed`() throws {
         let summary = try #require(LedgerSummary(day, source: nil, context: Activity.context))
         #expect(summary.headline?.text == "Sight saw this Mac talk to 26 services today.")
-        #expect(summary.stopped?.text == "1 address Sight doesn't recognize was stopped.")
+        #expect(summary.stopped?.text == "At least 1 address Sight doesn't recognize was stopped.")
         #expect(summary.notes.map(\.text) == [
-            "Sight wasn't running from 03:25 to 07:41, so any connections made then aren't counted.",
+            "Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted.",
             "Sight looks every 5 seconds, so short connections can be missed.",
             "Sight doesn't keep where browsers connect, so those places aren't counted.",
+            "Another account's places aren't counted.",
         ])
         #expect(summary.closing == nil)
         #expect(day.placesNotListed(context: Activity.context).isEmpty)

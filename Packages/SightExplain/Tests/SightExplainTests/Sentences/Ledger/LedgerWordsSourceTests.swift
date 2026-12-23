@@ -39,13 +39,15 @@ struct LedgerWordsSourceTests {
             "addressesStopped": ["2"], "addressStopped": ["1"], "gapNotRunning": ["03:25", "07:41"],
             "gap": ["03:25", "07:41"], "gapAround": ["03:25"], "manyGaps": ["5"], "shortMissed": ["5 seconds"],
             // LedgerFoldKey
-            "moreServicesCalm": ["29"], "moreServiceCalm": ["1"], "moreAddressesCalm": ["12"],
-            "moreAddressCalm": ["1"], "moreServices": ["16"], "moreService": ["1"], "moreAddresses": ["202"],
-            "moreAddress": ["1"], "showAll": ["41"],
+            "moreServices": ["29"], "moreService": ["1"], "moreAddresses": ["202"], "moreAddress": ["1"],
+            "moreCalm": ["29 more services"], "oneMoreCalm": ["1 more service"],
+            "moreHeld": ["10 more services", "1"], "moreStopped": ["10 more services", "2"],
+            "moreHeldAndStopped": ["10 more services", "1", "2"], "showAll": ["41"],
             // LedgerRestKey
             "morePlaces": ["1,204"], "morePlace": ["1"], "anotherAccountsPlaces": ["40"],
             "anotherAccountsPlace": ["1"], "someStopped": ["3"], "oneStopped": ["1"], "someHeld": ["3"],
-            "oneHeld": ["1"], "someFirstContacts": ["3"], "oneFirstContact": ["1"],
+            "oneHeld": ["1"], "someHeldAnswerNotKnown": ["3"], "oneHeldAnswerNotKnown": ["1"], "someNoted": ["3"],
+            "oneNoted": ["1"], "someFirstContacts": ["3"], "oneFirstContact": ["1"],
         ]
 
         static let all: [Key] = [
