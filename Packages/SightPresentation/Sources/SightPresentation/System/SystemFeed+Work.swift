@@ -8,7 +8,7 @@ extension SystemFeed {
     /// Takes one update from the sampler: a completed wakeup of the page's sources, a change of what a source it shows
     /// can tell, or an erase of the hour, asks for a new model.
     func take(_ update: VitalsUpdate) {
-        guard let shown = page?.sources else { return }
+        guard let shown = page?.sources(at: depth) else { return }
         if wakeups.take(update) {
             request(.newReadings)
             return

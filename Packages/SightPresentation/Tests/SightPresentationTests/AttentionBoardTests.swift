@@ -18,8 +18,8 @@ struct AttentionBoardTests {
     static let start = Date(timeIntervalSince1970: 1_796_205_600)
     static let meter = Claim(sources: MeterSources.all)
     static let glance = Claim(sources: [BatteryMetric.source])
-    static let overview = SystemPresence.claim(for: .overview)
-    static let cpuDetail = SystemPresence.claim(for: .cpu)
+    static let overview = SystemPresence.claim(for: .overview, at: .glance)
+    static let cpuDetail = SystemPresence.claim(for: .cpu, at: .glance)
 
     static func watched(_ sources: Set<MetricSourceID>) -> VitalsAttention {
         VitalsAttention(watched: sources)
@@ -89,7 +89,8 @@ struct AttentionBoardTests {
             Self.watched(MeterSources.all),
             Self.watched([
                 CPUFacts.source, MemoryFacts.source, NetworkMetrics.source, DiskIOMetrics.source,
-                DiskSpaceMetrics.source, BatteryMetric.source,
+                DiskSpaceMetrics.source, BatteryMetric.source, TemperatureMetric.source, FanMetric.source,
+                GPUMetric.source,
             ]),
             Self.watched(MeterSources.all),
         ])

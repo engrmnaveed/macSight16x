@@ -10,7 +10,8 @@ import SightVitals
 ///
 /// - **A panel is `nil`** when its source is not in the provider's list (`VitalsWiring.sources()`): the source does not
 ///   exist here. One in the list that has not answered yet is drawn loading; one whose hardware is not on this Mac is
-///   left out by the view; one that cannot read for another cause stays and says so.
+///   left out by the view; one that cannot read for another cause stays and says so. Sensors and GPU, whose sources
+///   macOS does not document, are left out then too (`sensors(_:)`, `gpu(_:)`).
 /// - **The value now, its state and a legend key** come from the sampler's own recent readings, judged at the interval
 ///   in force, and at the slower one for a reading taken before its source was watched (`SystemMetricLine.now`). The
 ///   chart draws `SystemChart`'s series over the range, with its note.
@@ -32,6 +33,10 @@ struct SystemReadings {
 
     /// The panels' lists and the table as shown at `now`, or `nil` with no per-process provider.
     let lists: SystemProcessLists?
+
+    /// Whether the depth shows the power of the parts of the chip (`SystemRoute.showsPartPower(at:)`): it is watched
+    /// only then.
+    let showsPartPower: Bool
 
     /// How far back the value now reads: the minute a key draws and the slowest interval and its slack before it.
     func recentStart(of source: MetricSourceID) -> Date {
@@ -102,6 +107,8 @@ struct SystemReadings {
                 ? SystemNetworkPanel(received: line(.received), sent: line(.sent)) : nil,
             disk: disk(read: line(.diskRead), write: line(.diskWrite)),
             battery: battery(line(.batteryCharge)),
+            sensors: sensors(line(.hottestTemperature)),
+            gpu: gpu(line(.gpuUsage)),
             topUsers: lists.map(\.table),
             notices: notices(),
             isCollecting: isCollecting(lines)

@@ -7,13 +7,13 @@ import SightUI
 import SwiftUI
 
 /// Runs the System section of the main window (docs/engineering/views.md §11): makes its feed with the window,
-/// tells it which page can be seen and which range the toolbar shows, and lets it go when the window closes.
+/// tells it which page can be seen, and which range and depth the toolbar shows, and lets it go when the window closes.
 ///
 /// A page can be seen while the window is open, on screen (its occlusion state: not covered, not on another Space),
 /// not minimized, the app not hidden, System selected, and the displays awake and the session active
-/// (`SystemPresence`). AppKit reports the window's and the app's; the window's state reports the section, the page and
-/// the range; the app's workspace watch reports the displays and the session, as it tells the attention board. It
-/// lives as long as the app, so its observers of the app are never removed.
+/// (`SystemPresence`). AppKit reports the window's and the app's; the window's state reports the section, the page, the
+/// range and the depth; the app's workspace watch reports the displays and the session, as it tells the attention
+/// board. It lives as long as the app, so its observers of the app are never removed.
 @MainActor
 final class SystemSectionController {
     private let state: MainWindowState
@@ -92,21 +92,24 @@ final class SystemSectionController {
         feed = nil
     }
 
-    /// Tells the feed the range and the page that can be seen now, and the other sections what can be seen.
+    /// Tells the feed the range, System's depth and the page that can be seen now, and the other sections what can be
+    /// seen. The depth is System's own, whichever section is shown.
     private func update() {
         presence.section = state.section
         presence.route = state.systemRoute
         feed?.setRange(state.systemRange)
+        feed?.setDepth(state.depth(of: .system))
         feed?.setPage(presence.page)
         onPresenceChange?(presence)
     }
 
-    /// Follows the section, the page and the range, for as long as the app runs.
+    /// Follows the section, the page, the range and System's depth, for as long as the app runs.
     private func observeState() {
         withObservationTracking {
             _ = state.section
             _ = state.systemRoute
             _ = state.systemRange
+            _ = state.depth(of: .system)
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 self?.update()

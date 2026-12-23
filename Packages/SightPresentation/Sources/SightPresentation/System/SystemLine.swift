@@ -23,6 +23,10 @@ enum SystemLine: CaseIterable, Sendable {
     case diskWrite
     /// `battery.charge`, the battery panel's line.
     case batteryCharge
+    /// `temperature.hottest`, the Sensors panel's line.
+    case hottestTemperature
+    /// `gpu.usage`, the GPU panel's line.
+    case gpuUsage
 
     /// The source that reads it.
     var source: MetricSourceID {
@@ -32,6 +36,8 @@ enum SystemLine: CaseIterable, Sendable {
         case .received, .sent: NetworkMetrics.source
         case .diskRead, .diskWrite: DiskIOMetrics.source
         case .batteryCharge: BatteryMetric.source
+        case .hottestTemperature: TemperatureMetric.source
+        case .gpuUsage: GPUMetric.source
         }
     }
 
@@ -47,6 +53,8 @@ enum SystemLine: CaseIterable, Sendable {
         case .diskRead: DiskIOMetrics.readRate
         case .diskWrite: DiskIOMetrics.writeRate
         case .batteryCharge: BatteryMetric.charge
+        case .hottestTemperature: TemperatureMetric.hottest
+        case .gpuUsage: GPUMetric.usage
         }
     }
 
@@ -58,8 +66,9 @@ enum SystemLine: CaseIterable, Sendable {
     /// The unit its values are in, which decides which of them can be right (`VitalUnit.value(of:)`).
     var unit: VitalUnit {
         switch self {
-        case .cpuUsage, .cpuUser, .cpuSystem, .memoryShare, .batteryCharge: .fraction
+        case .cpuUsage, .cpuUser, .cpuSystem, .memoryShare, .batteryCharge, .gpuUsage: .fraction
         case .received, .sent, .diskRead, .diskWrite: .bytesPerSecond
+        case .hottestTemperature: .celsius
         }
     }
 }

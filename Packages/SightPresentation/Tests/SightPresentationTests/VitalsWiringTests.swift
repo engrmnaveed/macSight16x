@@ -124,7 +124,9 @@ struct VitalsWiringTests {
         let session = Self.session()
         let wiring = Self.demoWiring(session, factory: CallCount(), store: CallCount())
         #expect(await wiring.sources() == Set(session.vitals.capabilities().keys))
-        #expect(await wiring.sources().isSuperset(of: SystemPresence.overviewSources))
+        // The sources macOS does not document are wired next, live and in demo mode together.
+        let undocumented: Set = [TemperatureMetric.source, FanMetric.source, GPUMetric.source]
+        #expect(await wiring.sources().isSuperset(of: SystemPresence.overviewSources.subtracting(undocumented)))
         #expect(wiring.processes == nil)
         if case .closed = wiring.history.current.state {} else {
             Issue.record("Demo mode without history fixtures has no history")

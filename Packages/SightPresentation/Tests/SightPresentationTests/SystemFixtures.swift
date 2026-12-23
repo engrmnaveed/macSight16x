@@ -7,8 +7,8 @@ import SightUI
 import SightVitals
 import Testing
 
-/// The six sources System's overview reads, with what each covers, on the live rules; the CPU's covers what the CPU
-/// detail reads too.
+/// The ten sources System's overview reads, with what each covers, on the live rules; the CPU's covers what the CPU
+/// detail reads too, and the parts' power is read from 4× only.
 enum SystemTable {
     static let cpu = SourceCapabilities(coverage: [
         CPUMetric.usage: .exact, CPUMetric.user: .exact, CPUMetric.system: .exact, CPUMetric.coreUsage: .exact,
@@ -26,8 +26,23 @@ enum SystemTable {
         ],
         rule: SamplingRule(whileWatched: .seconds(5), otherwise: .seconds(60))
     )
+    static let temperature = SourceCapabilities(
+        coverage: [
+            TemperatureMetric.hottest: .exact, TemperatureMetric.sensorsHottest: .exact,
+            TemperatureMetric.sensorsAverage: .exact, TemperatureMetric.battery: .exact, TemperatureMetric.ssd: .exact,
+        ],
+        rule: SamplingRule(whileWatched: .seconds(2), otherwise: nil)
+    )
+    static let fans = SourceCapabilities(coverage: [FanMetric.speed: .exact])
+    static let gpu = SourceCapabilities(coverage: [GPUMetric.usage: .exact, GPUMetric.memoryUsed: .exact])
+    static let partPower = SourceCapabilities(
+        coverage: [
+            ComponentPowerMetric.cpu: .exact, ComponentPowerMetric.memory: .exact, ComponentPowerMetric.neural: .exact,
+        ],
+        rule: SamplingRule(whileWatched: .seconds(5), otherwise: nil)
+    )
 
-    /// A laptop: all six.
+    /// A laptop with fans: all ten.
     static let laptop: [MetricSourceID: SourceCapabilities] = [
         CPUFacts.source: cpu,
         MemoryFacts.source: memory,
@@ -35,7 +50,16 @@ enum SystemTable {
         DiskIOMetrics.source: diskIO,
         DiskSpaceMetrics.source: GlanceTable.disk,
         BatteryMetric.source: battery,
+        TemperatureMetric.source: temperature,
+        FanMetric.source: fans,
+        GPUMetric.source: gpu,
+        ComponentPowerMetric.source: partPower,
     ]
+
+    /// Two fans, whose limits the Mac does not give.
+    static let twoFans = FanFacts(fans: [0, 1].map { index in
+        FanFacts.Fan(index: index, minimum: .unknown(.notReported), maximum: .unknown(.notReported))
+    })
 
     /// Booted 6 days 4 hours before the history tests' base, as the copy guide's Mac was.
     static let bootTime = History.base.addingTimeInterval(-(6 * 86400 + 4 * 3600))
@@ -71,9 +95,18 @@ struct SystemValues: Sendable {
     var charge: @Sendable (Date) -> Double? = { _ in 0.78 }
     var batteryState: @Sendable (Date) -> Double? = { _ in Double(BatteryState.onBattery.rawValue) }
     var timeLeft: @Sendable (Date) -> Double? = { _ in 18720 }
+    var hottest: @Sendable (Date) -> Double? = { _ in 58 }
+    var ssdHeat: @Sendable (Date) -> Double? = { _ in 41 }
+    var batteryHeat: @Sendable (Date) -> Double? = { _ in 33 }
+    var otherHeat: @Sendable (Date) -> Double? = { _ in 58 }
+    var fanSpeeds: @Sendable (Date) -> [Double?] = { _ in [2350, 2330] }
+    var gpu: @Sendable (Date) -> Double? = { _ in 0.12 }
+    var processorPower: @Sendable (Date) -> Double? = { _ in 6.1 }
+    var memoryPower: @Sendable (Date) -> Double? = { _ in 1.2 }
+    var neuralPower: @Sendable (Date) -> Double? = { _ in 0 }
 }
 
-/// Samples of System's six sources, as the sampler dates them: when each read began.
+/// Samples of System's ten sources, as the sampler dates them: when each read began.
 enum SystemSample {
     static func reading(_ value: Double?) -> Observed<Double> {
         value.map { .known($0) } ?? .unknown(.notReported)
@@ -95,7 +128,38 @@ enum SystemSample {
         return MetricSample(source: CPUFacts.source, time: time, readings: readings)
     }
 
-    /// The four sources read every second while watched, at one wakeup.
+    /// The fans and the GPU, read every second while watched, at one wakeup.
+    static func undocumented(at time: Date, _ values: SystemValues) -> [MetricSample] {
+        var speeds: [MetricID: Observed<Double>] = [:]
+        for (fan, speed) in values.fanSpeeds(time).enumerated() {
+            speeds[MetricID(FanMetric.speed, instance: .index(fan))] = reading(speed)
+        }
+        return [
+            MetricSample(source: FanMetric.source, time: time.addingTimeInterval(0.000_08), readings: speeds),
+            MetricSample(source: GPUMetric.source, time: time.addingTimeInterval(0.000_1), readings: [
+                MetricID(GPUMetric.usage): reading(values.gpu(time)),
+            ]),
+        ]
+    }
+
+    static func temperature(at time: Date, _ values: SystemValues) -> MetricSample {
+        MetricSample(source: TemperatureMetric.source, time: time, readings: [
+            MetricID(TemperatureMetric.hottest): reading(values.hottest(time)),
+            MetricID(TemperatureMetric.ssd): reading(values.ssdHeat(time)),
+            MetricID(TemperatureMetric.battery): reading(values.batteryHeat(time)),
+            MetricID(TemperatureMetric.sensorsHottest): reading(values.otherHeat(time)),
+        ])
+    }
+
+    static func partPower(at time: Date, _ values: SystemValues) -> MetricSample {
+        MetricSample(source: ComponentPowerMetric.source, time: time, readings: [
+            MetricID(ComponentPowerMetric.cpu): reading(values.processorPower(time)),
+            MetricID(ComponentPowerMetric.memory): reading(values.memoryPower(time)),
+            MetricID(ComponentPowerMetric.neural): reading(values.neuralPower(time)),
+        ])
+    }
+
+    /// The four sources a wakeup waits for, read every second while watched, at one wakeup.
     static func wakeup(at time: Date, _ values: SystemValues) -> [MetricSample] {
         [
             cpu(at: time, values),
@@ -155,6 +219,9 @@ struct SystemWorld {
     /// Sources that stopped being read, with no gap recorded, after a second from the start.
     var stopped: [MetricSourceID: TimeInterval] = [:]
 
+    /// Whether the parts' power is read, every five seconds, as while someone looks at 4×.
+    var readsPartPower = false
+
     /// The whole hour up to now at the copy guide's sample values, every source read: what most tests record, made once
     /// for every world. A provider that takes it holds what recording each of its samples in order would give.
     nonisolated static let sampleHour: ScriptedRecording = {
@@ -167,7 +234,7 @@ struct SystemWorld {
         return recording
     }()
 
-    /// Makes a world with the laptop's six sources in the provider's list, its facts read, and history as given, whose
+    /// Makes a world with the laptop's ten sources in the provider's list, its facts read, and history as given, whose
     /// sources read `values`, or the copy guide's sample values when there are none. A provider that keeps time order
     /// records as the sampler's ring does, so setting the clock back drops what it held from the time that repeats.
     /// `listing`, when given, is how the feed learns the list of sources, so a test can hold it.
@@ -185,6 +252,7 @@ struct SystemWorld {
         await provider.set(facts: SystemTable.cores)
         await provider.set(facts: MemoryFacts(physicalMemory: SystemTable.installed))
         await provider.set(facts: GlanceTable.volumes)
+        await provider.set(facts: SystemTable.twoFans)
         let clock = TestNow(start)
         let handle = VitalsHistoryHandle(history)
         let perProcess = processes ? ScriptedProcesses() : nil
@@ -214,11 +282,12 @@ struct SystemWorld {
         )
     }
 
-    /// Records the sampler's readings from `from` to `through` seconds before now, every second for the four sources
-    /// read so while watched, every five for the battery and every ten for disk space, as if someone had watched them.
-    /// The whole hour at the sample values, into a provider that holds nothing yet, is `sampleHour`, made once.
+    /// Records the sampler's readings from `from` to `through` seconds before now, each source as often as it is read
+    /// while watched, as if someone had watched them. The whole hour at the sample values, into a provider that holds
+    /// nothing yet, is `sampleHour`, made once.
     func record(from: TimeInterval, through: TimeInterval = 0) async {
-        if readsTheSampleValues, stopped.isEmpty, from == -3599, through == 0, await provider.adopt(Self.sampleHour) {
+        let isSampleHour = readsTheSampleValues && stopped.isEmpty && !readsPartPower && from == -3599 && through == 0
+        if isSampleHour, await provider.adopt(Self.sampleHour) {
             return
         }
         var all: [MetricSample] = []
@@ -230,21 +299,29 @@ struct SystemWorld {
         await provider.record(all)
     }
 
-    /// What the sources read at a second from the start: the four read every second, the battery every five and disk
-    /// space every ten, less the sources that have stopped.
+    /// What the sources read at a second from the start: six of them every second, the temperatures every two, the
+    /// battery every five, the parts' power too when it is read, and disk space every ten, less the sources that have
+    /// stopped.
     func samples(at second: TimeInterval) -> [MetricSample] {
-        Self.samples(at: second, values: values, stopped: stopped)
+        Self.samples(at: second, values: values, stopped: stopped, readsPartPower: readsPartPower)
     }
 
     nonisolated static func samples(
         at second: TimeInterval,
         values: SystemValues,
-        stopped: [MetricSourceID: TimeInterval]
+        stopped: [MetricSourceID: TimeInterval],
+        readsPartPower: Bool = false
     ) -> [MetricSample] {
         let time = start.addingTimeInterval(second - 0.5)
-        var samples = SystemSample.wakeup(at: time, values)
+        var samples = SystemSample.wakeup(at: time, values) + SystemSample.undocumented(at: time, values)
+        if Int(second).isMultiple(of: 2) {
+            samples.append(SystemSample.temperature(at: time, values))
+        }
         if Int(second).isMultiple(of: 5) {
             samples.append(SystemSample.battery(at: time, values))
+            if readsPartPower {
+                samples.append(SystemSample.partPower(at: time, values))
+            }
         }
         if Int(second).isMultiple(of: 10) {
             samples.append(SystemSample.disk(at: time))
@@ -261,8 +338,8 @@ struct SystemWorld {
         await board.settle()
     }
 
-    /// One wakeup `seconds` after the start: the four sources read every second (and the battery and disk space on
-    /// their own seconds) are recorded, the clock moves just past them, and the feed takes the updates.
+    /// One wakeup `seconds` after the start: what the sources read at that second (`samples(at:)`) is recorded, the
+    /// clock moves just past it, and the feed takes the updates.
     func wakeup(at seconds: TimeInterval, awaitingHistory: Bool = true) async {
         let updates = await provider.record(samples(at: seconds))
         clock.set(Self.start.addingTimeInterval(seconds))
