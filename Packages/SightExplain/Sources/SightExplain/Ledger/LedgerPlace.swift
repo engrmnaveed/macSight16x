@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+import SightNet
+import SightPolicy
+
+/// Which place an entry of the ledger is for, and whose account reached it: what two connections share to be in one
+/// entry, and what a view asks for one entry by.
+///
+/// It is made of identifiers alone: no display name is part of it, and neither is a name a program only claimed, which
+/// never says where a connection went (policy-engine §3.1). The account is part of it, so another account's
+/// connections are never counted with the person's (`../decisions.md` #62 a). Every connection whose destination is not
+/// kept has the one place that stands for all of them, since nothing says whether they went to one place or several
+/// (`../decisions.md` #98).
+public struct LedgerPlace: Sendable, Hashable {
+    /// The place itself.
+    public enum Site: Sendable, Hashable {
+        /// A service the knowledge base recognizes.
+        case service(ServiceKey)
+        /// A host the knowledge base does not recognize, named by something tied to the address.
+        case host(HostName)
+        /// An address with no name tied to it. An IPv4-mapped IPv6 address is the IPv4 address it carries, as the
+        /// policy reads it. Why it has no name is not part of the place: one address is one place.
+        case address(InternetAddress)
+        /// A port of this Mac.
+        case thisMac(port: UInt16)
+        /// This Mac, at a port that is not known.
+        case thisMacPortNotKnown
+        /// Every destination that is not kept.
+        case notKept
+    }
+
+    /// Where the connections went.
+    public let site: Site
+
+    /// Whose account made them.
+    public let account: Subject.Account
+
+    /// The place a destination is, for a connection of an account's.
+    public init(_ destination: Destination, account: Subject.Account) {
+        site = switch destination.naming {
+        case let .service(key, _, _): .service(key)
+        case let .host(bound): .host(bound.host)
+        case let .address(address, _): .address(address.ipv4MappedAsIPv4)
+        case let .thisMac(_, .known(port)): .thisMac(port: port)
+        case .thisMac(_, .unknown): .thisMacPortNotKnown
+        case .notKept: .notKept
+        }
+        self.account = account
+    }
+}
+
+extension LedgerPlace {
+    /// Bytes that order places the same way every time, for entries first seen at one moment: the account, the kind of
+    /// place, then its identifier's bytes.
+    var orderBytes: [UInt8] {
+        let person: UInt8 = account == .person ? 0 : 1
+        return switch site {
+        case let .service(key): [person, 0] + Array(key.rawValue.utf8)
+        case let .host(host): [person, 1] + host.untrustedBytes
+        case let .address(address): [person, 2] + address.orderBytes
+        case let .thisMac(port): [person, 3, UInt8(port >> 8), UInt8(port & 0xFF)]
+        case .thisMacPortNotKnown: [person, 4]
+        case .notKept: [person, 5]
+        }
+    }
+}
+
+extension InternetAddress {
+    /// Bytes that order addresses the same way every time: IPv4 before IPv6, each by its own bytes.
+    var orderBytes: [UInt8] {
+        [family == .ipv4 ? 4 : 6] + octets
+    }
+}
+
+extension LedgerPlace: PlaceholderPrinting {
+    /// A fixed placeholder. The host and the address are never printed.
+    public static let placeholder = "<ledger place>"
+}
+
+extension LedgerPlace.Site: PlaceholderPrinting {
+    /// A fixed placeholder. The host and the address are never printed.
+    public static let placeholder = "<ledger site>"
+}
