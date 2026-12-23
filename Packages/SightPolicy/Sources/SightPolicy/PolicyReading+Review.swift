@@ -14,12 +14,15 @@ extension PolicyReading {
         case .stop:
             return standingOfStop(for: flow)
         case .addToScope:
-            return standingOfPass(for: flow, withGrants: false).standing
+            return standingOfPass(for: flow, withGrants: false)
         case .allowForSession, .allowForOneHour:
             // What passes for good needs no grant.
-            guard standingOfPass(for: flow, withGrants: false).standing != .inEffect else { return .inEffect }
-            let (standing, source) = standingOfPass(for: flow, withGrants: true)
-            if action == .allowForSession, standing == .inEffect, !source.isGrantForSession {
+            guard standingOfPass(for: flow, withGrants: false) != .inEffect else { return .inEffect }
+            let standing = standingOfPass(for: flow, withGrants: true)
+            // It passes now by a grant for its agent or for those around it, which ends before the session may.
+            if action == .allowForSession, standing == .inEffect,
+               grant(for: flow.own, flow.destination)?.isSessionsOwn != true
+            {
                 return .open
             }
             return standing
@@ -49,14 +52,11 @@ extension PolicyReading {
         }
     }
 
-    private func standingOfPass(
-        for flow: Flow,
-        withGrants: Bool
-    ) -> (standing: ReviewStanding, source: Source) {
+    private func standingOfPass(for flow: Flow, withGrants: Bool) -> ReviewStanding {
         let mode: Mode = policy.mode == .watch ? .guard : policy.mode
         let own = answer(for: flow.own, flow.destination, in: mode, withGrants: withGrants)
         guard own.verdict == .pass else {
-            return (own.isOtherScopes ? .overruled(.otherScope) : Self.obstacle(own.source), own.source)
+            return own.isOtherScopes ? .overruled(.otherScope) : Self.obstacle(own.source)
         }
         // An agent held to a scope does not widen its reach by starting another agent (`docs/decisions.md` #50 e). Of
         // several that refuse, the strictest is named, the nearest of equals.
@@ -69,7 +69,7 @@ extension PolicyReading {
                 barrier = (root, verdict)
             }
         }
-        return (barrier.map { .overruled(.enclosingSession($0.root)) } ?? .inEffect, own.source)
+        return barrier.map { .overruled(.enclosingSession($0.root)) } ?? .inEffect
     }
 
     private static func obstacle(_ source: Source) -> ReviewStanding {
@@ -128,13 +128,6 @@ extension PolicyReading {
             }
         }
         return edits
-    }
-}
-
-private extension PolicyReading.Source {
-    var isGrantForSession: Bool {
-        guard case let .grant(subject) = self, case .session = subject.kind else { return false }
-        return true
     }
 }
 

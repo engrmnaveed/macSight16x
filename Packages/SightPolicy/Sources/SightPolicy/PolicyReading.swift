@@ -47,7 +47,8 @@ struct PolicyReading {
         let verdict: Verdict
         let source: Source
 
-        /// Whether a rule or a grant that names this very session made it.
+        /// Whether a rule that names this very session made it, or a grant that does is live beside it: such a grant
+        /// stands whichever rule answers before it (§2).
         var isSessionsOwn = false
 
         /// Whether it comes from a scope of the agent's that is not the one for the session's project.
@@ -72,11 +73,15 @@ struct PolicyReading {
         var floor: Answer?
         var ruled: Answer?
         for (rule, use) in matches(member, destination) {
-            let answer = Answer(verdict: rule.verdict, source: .rule(rule.id), isSessionsOwn: rule.subject.isSession)
+            let answer = Answer(
+                verdict: rule.verdict,
+                source: .rule(rule.id),
+                isSessionsOwn: rule.subject.isSession || grant?.isSessionsOwn == true
+            )
             if rule.verdict == .hold, var grant {
                 // The person's own, newer answer to that hold.
                 guard use == .decides else { continue }
-                grant.isSessionsOwn = grant.isSessionsOwn || answer.isSessionsOwn
+                grant.isSessionsOwn = answer.isSessionsOwn
                 ruled = grant.atLeast(floor)
             } else if use == .decides {
                 ruled = answer.atLeast(floor)
@@ -116,7 +121,7 @@ struct PolicyReading {
 
     /// The live grant that covers a member's flow: one for the session before one for its actor. One for a session that
     /// has ended is over, whatever it says.
-    private func grant(for member: Member, _ destination: FlowDestination) -> Answer? {
+    func grant(for member: Member, _ destination: FlowDestination) -> Answer? {
         let covering = policy.grants.filter { $0.isLive(at: context.moment) && $0.matches(destination) }
         for grant in covering {
             if case let .session(root) = grant.subject.kind, root == member.root, context.session(root) != nil {
