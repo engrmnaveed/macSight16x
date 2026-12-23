@@ -31,8 +31,9 @@ public struct ActorsToday: Sendable {
     /// (`IdleRule`).
     public let latestGapEnd: Date?
 
-    /// The end of every gap in either stream: the moments of the looks that found what had changed unseen.
-    let gapEnds: Set<Date>
+    /// The end of every gap in the process stream: the moments of the looks that found which processes had started or
+    /// exited unseen. A gap in the connection stream alone hides no process.
+    let processGapEnds: Set<Date>
 
     /// The end of the latest stretch of the day in which connections may have been made that Sight did not see, or
     /// `nil` when there was none.
@@ -77,8 +78,8 @@ public struct ActorsToday: Sendable {
         }
         let watermark = inputs.reversed().lazy.compactMap(\.watermark).first
         self.watermark = watermark
-        gapEnds = Set(gaps.map(\.gap.to))
-        latestGapEnd = gapEnds.max()
+        processGapEnds = Set(gaps.filter { $0.stream == .processes }.map(\.gap.to))
+        latestGapEnd = gaps.map(\.gap.to).max()
         latestMissedEnd = unseen.filter(\.reason.mayHaveMissed).map(\.to).max()
         actors = Self.actors(of: followed, missed: latestMissedEnd != nil) { connection in
             watermark.map {
