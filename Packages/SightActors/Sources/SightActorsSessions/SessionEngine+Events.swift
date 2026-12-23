@@ -160,7 +160,6 @@ extension SessionEngine {
         case .appeared:
             item.started = item.started || before == nil
         case .changed:
-            item.replacedProgram = item.replacedProgram || before.map { Self.programChanged($0, after) } ?? false
             item.leftItsProgram = item.leftItsProgram || before.map { Self.leftProgram($0, after) } ?? false
         case .exited:
             item.exited = true
