@@ -28,7 +28,8 @@ struct MigrationTests {
     }
 
     /// Rows a database at each version holds, inserted right after that version's migration. Each later migration
-    /// must keep them unchanged. Add an entry with every new migration.
+    /// must keep them unchanged. Add an entry with every new migration. The mark of `answers-1` has none here: the next
+    /// opening pays what it stands for and takes it away (`ProgramAnswerDebtTests`).
     static let sampleRows: [String: SampleRows] = [
         "metrics-1": SampleRows(statements: [
             """
@@ -167,6 +168,34 @@ struct MigrationTests {
         #expect(state.applied == Set(StoreMigrations.identifiers))
         #expect(state.integrity == ["ok"])
         #expect(state.foreignKeyProblems == 0)
+    }
+
+    /// A migration that adds a table must not be stopped by an old row elsewhere: the whole history would stay shut for
+    /// it. The row stays as it was, for the job that deals with such rows.
+    @Test func `an old row that names nothing keeps neither the file shut nor the answers unread`() async throws {
+        let folder = try TemporaryFolder()
+        let pool = try Self.pool(folder)
+        try StoreMigrations.migrator().migrate(pool, upTo: "flows-1")
+        try await pool.write { try FlowRows.insertGraph(in: $0) }
+        try await pool.writeWithoutTransaction { connection in
+            try connection.execute(sql: """
+            PRAGMA foreign_keys = OFF; UPDATE flow SET session = 999; PRAGMA foreign_keys = ON
+            """)
+        }
+        let before = try await pool.read { try (State($0).foreignKeyProblems, Self.contents($0)) }
+        #expect(before.0 > 0, "a session no row has")
+        try pool.close()
+
+        let database = try await SightDatabase.open(at: folder.file("Sight.sqlite"))
+        defer { database.close() }
+        let store = try #require(ProgramAnswerStore(database: database, build: "1"))
+        #expect(try await store.answers() == [:])
+        try await store.keep(.agent, for: AnswerFixture.program(1))
+        #expect(try await store.answers() == [AnswerFixture.program(1): .agent])
+        let after = try await database.pool.read { try (State($0), Self.contents($0)) }
+        #expect(after.0.foreignKeyProblems == before.0)
+        #expect(after.0.foreignKeys == 1, "a new row is still held to what it names")
+        #expect(after.1["flow"] == before.1["flow"])
     }
 
     /// A database migrated from `metrics-1` with rows in it ends at the same schema as one created empty.
