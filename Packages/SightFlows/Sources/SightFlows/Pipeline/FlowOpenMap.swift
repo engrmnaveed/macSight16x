@@ -16,8 +16,8 @@ struct OpenFlow: Sendable {
     /// Its process, if the provider named one.
     let process: ProcessKey?
 
-    /// The actor its row has once all that waits is written.
-    var actor: ActorKey
+    /// Whose its row is once all that waits is written.
+    var owner: FlowOwner
 
     /// How it was joined, as its row says.
     var joinFlags: JoinFlags
@@ -68,13 +68,13 @@ struct FlowOpenMap: Sendable {
 
     /// Takes in what a later answer made of its row. It is still provisional when the row was not written yet and that
     /// answer is not the final one.
-    mutating func revise(_ id: ConnectionID, actor: ActorKey, joinFlags: JoinFlags, keepsFarEnd: Bool) {
+    mutating func revise(_ id: ConnectionID, _ attribution: FlowAttribution, keepsFarEnd: Bool) {
         guard var flow = flows[id] else { return }
-        if !joinFlags.contains(.provisional) {
+        if !attribution.joinFlags.contains(.provisional) {
             settle(id, flow)
         }
-        flow.actor = actor
-        flow.joinFlags = joinFlags
+        flow.owner = FlowOwner(attribution)
+        flow.joinFlags = attribution.joinFlags
         if !keepsFarEnd {
             flow.farEnd = nil
         }

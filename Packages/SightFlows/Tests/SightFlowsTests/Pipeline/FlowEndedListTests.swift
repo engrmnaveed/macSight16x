@@ -30,14 +30,15 @@ struct FlowEndedListTests {
     }
 
     /// The bounds of the list itself, in the order in which they apply.
-    @Test func `the list lets go of the old ones, and then of the first over its limit, but of none that waits`() {
+    @Test func `the list lets go of the old, and then of the first over its limit, but of none that waits`() throws {
         var list = FlowEndedList(limit: 2)
         let process = MadeProcess(pid: 10)
+        let owner = try FlowOwner(Fixture.programAttribution())
         let ids = (0 ..< 7).map { MadeFlow($0, process).id }
         for (second, id) in ids.enumerated() {
             #expect(list.mayLetGo(through: .seconds(-1)) == (second > 2))
             list.add(EndedFlow(
-                connection: id, process: process.key, actor: ActorKey(of: process.actor),
+                connection: id, process: process.key, owner: owner,
                 joinFlags: .provisional, ended: .seconds(second)
             ))
         }

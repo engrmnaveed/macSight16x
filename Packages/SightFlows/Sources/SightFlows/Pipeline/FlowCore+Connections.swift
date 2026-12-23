@@ -80,10 +80,10 @@ extension FlowCore {
     private mutating func update(_ flow: OpenFlow, _ facts: FlowFacts, at moment: FlowMoment) {
         if let farEnd = flow.farEnd {
             noteFarEnd(facts, first: farEnd)
-            queue.append(.change(.updated(facts.with(farEnd)), actor: flow.actor))
+            queue.append(.change(.updated(facts.with(farEnd)), owner: flow.owner))
         } else {
             noteRecent(facts, at: moment)
-            queue.append(.change(.updated(facts.farEndNotKept()), actor: flow.actor))
+            queue.append(.change(.updated(facts.farEndNotKept()), owner: flow.owner))
         }
         if facts.end != nil {
             ended(facts.connection, facts.process.value, at: moment)
@@ -107,7 +107,7 @@ extension FlowCore {
     /// Ends a connection that a resync left out.
     mutating func endInsideGap(_ connection: ConnectionID, _ end: FlowEndInsideGap, at moment: FlowMoment) {
         if let flow = open[connection] {
-            queue.append(.change(.endedInsideGap(end), actor: flow.actor))
+            queue.append(.change(.endedInsideGap(end), owner: flow.owner))
             tail.end(connection, at: end.end.time, now: moment)
             ended(connection, flow.process, at: moment)
         } else {
@@ -119,7 +119,7 @@ extension FlowCore {
     /// A connection handed over is over. Its process may be gone too, which is looked for once.
     private mutating func ended(_ connection: ConnectionID, _ process: ProcessKey?, at moment: FlowMoment) {
         if let flow = open.close(connection), flow.farEnd != nil {
-            remember(ended: connection, of: process, flow.actor, flow.joinFlags, at: moment)
+            remember(ended: connection, of: process, flow.owner, flow.joinFlags, at: moment)
         }
         checkExit(of: process, at: moment)
     }
@@ -138,6 +138,8 @@ extension FlowCore {
         let decision = decision(for: attribution)
         write(flow, attribution, decision, at: moment)
         guard !decision.isSettled else { return }
+        // Of these the wait is not what was too short, but what the answers know.
+        guard decision != .rootNotKnown else { return counts.farEndsNotKept.rootNotKnown += 1 }
         switch reason {
         case nil: counts.farEndsNotKept.noProcess += 1
         case .timeLimit: counts.farEndsNotKept.timeLimit += 1
@@ -169,14 +171,14 @@ extension FlowCore {
         if !attribution.joinFlags.contains(.provisional) {
             noteUnsigned(attribution, decision)
         }
-        let actor = attribution.actor.key
-        queue.append(.change(.opened(opening), actor: actor))
+        let owner = FlowOwner(attribution)
+        queue.append(.change(.opened(opening), owner: owner))
         if !decision.isKept {
             noteRecent(flow.facts, at: moment)
         }
         guard facts.end == nil else {
             if decision.isKept {
-                remember(ended: connection, of: flow.process, actor, attribution.joinFlags, at: moment)
+                remember(ended: connection, of: flow.process, owner, attribution.joinFlags, at: moment)
             }
             return checkExit(of: flow.process, at: moment)
         }
@@ -184,7 +186,7 @@ extension FlowCore {
             source: facts.source,
             farEnd: decision.isKept ? facts.farEnd : nil,
             process: flow.process,
-            actor: actor,
+            owner: owner,
             joinFlags: attribution.joinFlags
         ))
         if let end = flow.endInsideGap {
@@ -219,10 +221,31 @@ extension FlowCore {
         _ answer: FlowAnswer,
         _ joinFlags: JoinFlags = []
     ) throws(FlowValueRefusal) -> FlowAttribution {
-        try joiner.attribution(of: flow.facts.process, answer, FlowJoiner.Circumstances(
-            joinFlags: flow.isInsideProcessGap ? joinFlags.union(.insideProcessGap) : joinFlags,
-            rootRunning: answer.answer?.attribution.session.flatMap { sessions.isRootRunning($0) }
-        ))
+        let joinFlags = flow.isInsideProcessGap ? joinFlags.union(.insideProcessGap) : joinFlags
+        return try joiner.attribution(
+            of: flow.facts.process, answer, circumstances(joinFlags, of: answer, rootProgram(of: answer))
+        )
+    }
+
+    /// What a join is made under: how it is made, and what is known here of the answer's session.
+    func circumstances(
+        _ joinFlags: JoinFlags,
+        of answer: FlowAnswer,
+        _ rootProgram: FlowRootProgram?
+    ) -> FlowJoiner.Circumstances {
+        FlowJoiner.Circumstances(
+            joinFlags: joinFlags,
+            rootRunning: answer.answer?.attribution.session.flatMap { sessions.isRootRunning($0) },
+            rootProgram: rootProgram
+        )
+    }
+
+    /// What is known here of the program of an answer's session, which the answer itself may not know: from the session
+    /// feed, or from what is remembered of other connections.
+    func rootProgram(of answer: FlowAnswer, remembered owners: [FlowOwner] = []) -> FlowRootProgram? {
+        guard let session = answer.answer?.attribution.session else { return nil }
+        let told = sessions.rootProgram(of: session) ?? .notKnown(session)
+        return owners.reduce(told) { $0.completed(by: $1.rootProgram) }
     }
 
     /// Whether the far end of a connection so attributed is stored, by the list in use.

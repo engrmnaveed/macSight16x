@@ -40,8 +40,9 @@ struct ManyOfOneProgram {
     /// The pipeline's own batches of the clearings, in order.
     func batches(limits: FlowLimits = FlowLimits()) throws -> [FlowBatch] {
         var queue = FlowQueue(limit: limits.queue, batch: limits.batch, clearings: limits.clearings)
+        let owner = FlowOwner(helper)
         for number in 0 ..< Self.connections {
-            try queue.append(.change(flow(number).revised(browser, keepsFarEnd: false), actor: helper.actor.key))
+            try queue.append(.change(flow(number).revised(browser, keepsFarEnd: false), owner: owner))
         }
         var batches: [FlowBatch] = []
         while !queue.items.isEmpty {

@@ -18,7 +18,7 @@ public struct FlowCounts: Sendable, Hashable {
 
     /// The connections written with their far end not kept, by why.
     public struct FarEndsNotKept: Sendable, Hashable {
-        /// They are a listed browser's.
+        /// They are a listed browser's, or of a session that is one's.
         public internal(set) var browser = 0
 
         /// Whether they are a browser's was still open after the longest wait.
@@ -33,9 +33,14 @@ public struct FlowCounts: Sendable, Hashable {
         /// The provider named no process, so nothing could ever settle it.
         public internal(set) var noProcess = 0
 
-        /// All of them that are no listed browser's: what was lost.
+        /// They are of an agent's or a bot's session, and no answer in time knew the program the session was
+        /// recognized by. Counted apart from the other reasons, whatever ended the wait: an honest agent loses here
+        /// where it went for as long as its session goes on.
+        public internal(set) var rootNotKnown = 0
+
+        /// All of them that are not known to be a listed browser's: what was lost.
         public var lost: Int {
-            timeLimit + roomLimit + quitting + noProcess
+            timeLimit + roomLimit + quitting + noProcess + rootNotKnown
         }
     }
 
