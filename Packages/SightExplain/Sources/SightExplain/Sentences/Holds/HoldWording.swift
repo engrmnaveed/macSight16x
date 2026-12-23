@@ -248,6 +248,7 @@ struct HoldWording {
         let caption = [place.facts(context), isNew ? HoldPromptKey.noContactBefore.text() : nil].compactMap(\.self)
         return HoldText.Place(
             name: Sentence(body: place.name(context)),
+            kind: place.kind,
             service: place.serviceName().map { Sentence(body: $0) },
             caption: caption.isEmpty ? nil : Sentence(body: caption.joined(separator: " "))
         )
