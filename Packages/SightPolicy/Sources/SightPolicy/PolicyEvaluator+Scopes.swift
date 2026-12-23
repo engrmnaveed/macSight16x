@@ -5,8 +5,8 @@ import SightCore
 /// Steps 5 to 7 of policy-engine §2 for one member: its scope's lists, then Lockdown, the score and the scope's setting
 /// for something new.
 extension PolicyEvaluator {
-    /// What the member's scope gives or, where it may be under any of several, the strictest they give, the first of
-    /// equals. `floors` are those its rules left.
+    /// What the member's scope gives or, where it may be under any of several, the strictest they give: of equals the
+    /// first, and of Holds the first that the person asked for. `floors` are those its rules left.
     func scoped(_ member: FlowMember, _ question: Question, floors: FloorRule, in mode: Mode) -> Outcome {
         let signals = signals(for: member, question)
         var strictest: Finding?
@@ -19,9 +19,9 @@ extension PolicyEvaluator {
             } else {
                 floors.settle(Finding(verdict: .pass, reason: .noScope))
             }
-            guard let first = strictest, !found.verdict.isStricter(than: first.verdict) else {
+            guard let first = strictest, !found.outweighs(first) else {
+                isOneOfSeveral = strictest?.verdict == found.verdict
                 strictest = found
-                isOneOfSeveral = false
                 continue
             }
             if !isOneOfSeveral, found.verdict == first.verdict, found != first {

@@ -194,5 +194,27 @@ struct DecisionRuleTests {
         #expect(floors.meet(finding(.note, 4), as: .floor) == nil)
         #expect(floors.meet(finding(.pass, 0), as: .decides) == finding(.hold, 3))
         #expect(floors.meet(finding(.stop, 0), as: .decides) == finding(.stop, 0))
+        // Of two Holds the person's own is named, whichever says it, and never the score's in its place.
+        #expect(floors.settle(finding(.hold, 0)) == finding(.hold, 0))
+        for reason in [ReasonCode.scored, .onNewFloor, .inScopeNew, .destinationNotKnown] {
+            #expect(floors.settle(Finding(verdict: .hold, reason: reason)) == finding(.hold, 3))
+            #expect(floors.settle(Finding(verdict: .stop, reason: reason)).verdict == .stop)
+        }
+    }
+
+    @Test func `one finding outweighs another by its verdict, and of two Holds only what was asked for does`() {
+        let asked: [ReasonCode] = [.rule, .alwaysAsk]
+        let judged: [ReasonCode] = [.scored, .onNewFloor, .inScopeNew, .noScope, .destinationNotKnown]
+        let findings = (asked + judged).flatMap { reason in
+            Verdict.allCases.map { Finding(verdict: $0, reason: reason) }
+        }
+        for one in findings {
+            for other in findings {
+                let isTheOneAskedFor = one.verdict == .hold && other.verdict == .hold
+                    && asked.contains(one.reason) && judged.contains(other.reason)
+                let expected = one.verdict.rank > other.verdict.rank || isTheOneAskedFor
+                #expect(one.outweighs(other) == expected, "\(one), \(other)")
+            }
+        }
     }
 }

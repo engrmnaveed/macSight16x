@@ -35,7 +35,7 @@ struct CarveOutPropertyTests {
             let without = uncarved.decide(flow, signals, at: moment)
             #expect(decision == plain, "\(label): \(decision.summary), and by the reference \(plain.summary): \(flow)")
             #expect(
-                !without.verdict.isStricter(than: decision.verdict),
+                !DecisionLooseningTests.isLooserUnasked(decision, than: without),
                 "\(label): \(decision.summary), and \(without.summary) without the carve-outs: \(flow)"
             )
             return (decision, without)

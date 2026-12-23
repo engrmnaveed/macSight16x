@@ -22,6 +22,14 @@ struct DecisionLooseningTests {
         other.verdict.isStricter(than: one.verdict)
     }
 
+    /// Whether one is looser than the other, or is a Hold that ends by the default where nobody was asked, while the
+    /// other is one the person asked for, by a rule or by Always ask, which then ends by Stop (policy-engine §6).
+    static func isLooserUnasked(_ one: Decision, than other: Decision) -> Bool {
+        let isAskedFor = [.rule, .alwaysAsk].contains(other.outer?.reason ?? other.reason)
+        return isLooser(one, than: other)
+            || (one.verdict == .hold && other.verdict == .hold && isAskedFor && !HoldKind(one.reason).isAskedFor)
+    }
+
     // MARK: What a program does
 
     @Test func `a program that hides its address, its direction or both never gets a looser verdict`() throws {
@@ -36,7 +44,7 @@ struct DecisionLooseningTests {
                 hiding.flow.destination = FlowDestination(names: known.given, remote: remote, direction: direction)
                 let hidden = Self.decide(drawn.evaluator, hiding)
                 #expect(
-                    !Self.isLooser(hidden, than: decision),
+                    !Self.isLooserUnasked(hidden, than: decision),
                     "seed \(drawn.seed): \(decision.summary) became \(hidden.summary): \(hiding.flow)"
                 )
             }
@@ -58,7 +66,7 @@ struct DecisionLooseningTests {
             )
             let claimed = Self.decide(drawn.evaluator, claiming)
             #expect(
-                !Self.isLooser(claimed, than: decision),
+                !Self.isLooserUnasked(claimed, than: decision),
                 "seed \(drawn.seed): \(decision.summary) became \(claimed.summary): \(claiming.flow)"
             )
         }
@@ -89,7 +97,7 @@ struct DecisionLooseningTests {
                     guard bounds.allSatisfy(around.contains) else { continue }
                     let own = Self.decide(evaluator, outer)
                     #expect(
-                        !Self.isLooser(inner, than: own),
+                        !Self.isLooserUnasked(inner, than: own),
                         "seed \(seed): \(inner.summary) inside \(own.summary): \(asked)"
                     )
                     compared += 1
@@ -131,7 +139,7 @@ struct DecisionLooseningTests {
                 let asked = drawn.asked()
                 let (one, other) = (Self.decide(notKnown, asked), Self.decide(known, asked))
                 #expect(
-                    !Self.isLooser(one, than: other),
+                    !Self.isLooserUnasked(one, than: other),
                     "seed \(seed): \(one.summary) with the list not read, \(other.summary) with it: \(asked)"
                 )
                 stricter += Self.isLooser(other, than: one) ? 1 : 0

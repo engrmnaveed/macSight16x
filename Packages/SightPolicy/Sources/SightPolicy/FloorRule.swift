@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The one exception to "first match wins" (policy-engine §2): a match that is only a floor never ends evaluation, and
-/// the result is the stricter of every floor met and the answer.
+/// the result is the stricter of every floor met and the answer or, of two Holds, the one the person asked for
+/// (`Finding.outweighs(_:)`).
 ///
 /// `MatchUse` says how a match counts. This is the only place that keeps a floor or combines one with an answer, so
 /// that no step can take a floor for an answer.
@@ -28,10 +29,10 @@ struct FloorRule {
         }
     }
 
-    /// The result, once `answer` is what the evaluation gives: the strictest floor, if it is stricter than the answer,
-    /// else the answer.
+    /// The result, once `answer` is what the evaluation gives: the strictest floor, if it outweighs the answer, else
+    /// the answer.
     func settle(_ answer: Finding) -> Finding {
-        guard let floor, floor.verdict.isStricter(than: answer.verdict) else { return answer }
+        guard let floor, floor.outweighs(answer) else { return answer }
         return floor
     }
 }
