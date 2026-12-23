@@ -18,11 +18,13 @@ struct PacketProtocols: Sendable, Hashable {
         .ethernet, .arp, .ipv4, .ipv6, .icmp, .icmpv6, .tcp, .udp,
     ]
 
-    /// Reads them from a packet's layers. When its address is held back, so are the protocols that would tell of it.
+    /// Reads them from a packet's layers. When its address is held back, so are the protocols that would tell of it,
+    /// and so is whether the packet was read to its end. That tells of it too: a decoder that reads one of those
+    /// protocols comes to the end, and of two packets of one length, one of each family, only one can have no data.
     init(of tree: LayerTree, showsAddress: Bool) {
         let path = tree.path
         used = Set(path.compactMap(\.kind.filterProtocol))
-        ruledOut = Self.ruledOut(by: path, isWhole: tree.missingBytes == 0).subtracting(used)
+        ruledOut = Self.ruledOut(by: path, isWhole: showsAddress && tree.missingBytes == 0).subtracting(used)
         if !showsAddress {
             used.subtract(Self.tellingWhere)
             ruledOut.subtract(Self.tellingWhere)
@@ -37,7 +39,8 @@ struct PacketProtocols: Sendable, Hashable {
         return ruledOut.contains(value) ? .known(false) : .unknown(.notReported)
     }
 
-    /// The protocols that cannot be there, given those on the path. `isWhole` says that every byte was kept.
+    /// The protocols that cannot be there, given those on the path. `isWhole` says that every byte was kept
+    /// and that this may be told.
     private static func ruledOut(by path: [Layer], isWhole: Bool) -> Set<FilterProtocol> {
         // Nothing runs over ARP.
         if path.contains(where: { $0.kind == .arp }) {

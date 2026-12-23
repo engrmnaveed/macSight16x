@@ -97,6 +97,66 @@ struct FilterPacketWithheldTests {
         #expect(try answer("protocol:ipv4", noAddress) == .notKnown)
     }
 
+    // MARK: What is known not to be there
+
+    /// The start of the DHCP message a Mac sends to ask for an address (RFC 2131 §2, RFC 2132 §9.6), whole.
+    private static let dhcp = hex("01010600 11223344 00000000") + [UInt8](repeating: 0, count: 16)
+        + hex("0200 5e10 0001") + [UInt8](repeating: 0, count: 10 + 64 + 128) + hex("63825363 350101 ff")
+
+    /// Two packets of a browser that a filter could only tell apart by where they went.
+    struct Pair: Sendable, CustomTestStringConvertible {
+        var testDescription: String
+        var transport: Transport
+        var first: [UInt8]
+        var second: [UInt8]
+    }
+
+    /// A frame with IPv6 and no data, and one with IPv4 and twenty bytes of it, which are as long as each other.
+    private static func families(_ name: String, _ transport: Transport, _ number: UInt8, _ header: [UInt8]) -> Pair {
+        let (here6, there6) = (InternetAddress.ipv6(high: 1, low: 2), InternetAddress.ipv6(high: 1, low: 3))
+        return Pair(
+            testDescription: name, transport: transport,
+            first: Between.frame(number == 1 ? 58 : number, here6, there6, header),
+            second: Between.frame(
+                number, Endpoint.here.address, Endpoint.there.address, header + [UInt8](repeating: 7, count: 20)
+            )
+        )
+    }
+
+    /// Frames with the same datagram, one to a port that tells what it carries and one to a port that does not.
+    private static func ports(_ name: String, _ port: UInt16, _ payload: [UInt8]) -> Pair {
+        func datagram(_ port: UInt16) -> [UInt8] {
+            Between.frame(17, Endpoint.here.address, Endpoint.there.address, Between.udp(port, port, payload))
+        }
+        return Pair(testDescription: name, transport: .udp, first: datagram(port), second: datagram(50000))
+    }
+
+    private static let pairs = [
+        families("a segment with no data", .tcp, 6, Between.tcp(50123, 443)),
+        families("an echo with no data", .other, 1, Packet.icmp(8, 0, [0, 1, 0, 2])),
+        // The decoder of one of these must not tell it by what else it then knows not to be there.
+        ports("a DHCP server's port", 67, dhcp),
+        ports("a DHCP client's port", 68, dhcp),
+        ports("the port of mDNS", 5353, hex("0000 0000 0000 0000 0000 0000")),
+    ]
+
+    /// `length:74 protocol:tcp not protocol:tls` would tell IPv6 from IPv4, were a packet that was read to its end to
+    /// say that nothing else is in it.
+    @Test(arguments: pairs)
+    func `what is not in a browser's packet does not tell where it went`(_ pair: Pair) throws {
+        #expect(pair.first.count == pair.second.count)
+        let connection = SampleConnection.facts(destination: .notKept) { $0.transport = pair.transport }
+        let first = FilterPacket(decoding: pair.first, joinedTo: connection)
+        let second = FilterPacket(decoding: pair.second, joinedTo: connection)
+        for value in FilterProtocol.allCases {
+            #expect(first.uses(value) == second.uses(value), "\(value)")
+            for text in ["protocol:\(value.rawValue)", "not protocol:\(value.rawValue)"] {
+                let filter = "length:\(pair.first.count) \(text)"
+                #expect(try answer(filter, first) == answer(filter, second), "\(filter)")
+            }
+        }
+    }
+
     // MARK: Any filter
 
     /// Where a packet went: the family, both ends, and the name in its bytes. Its length is the same for all of them.
@@ -112,10 +172,10 @@ struct FilterPacketWithheldTests {
             host = world.random.pick(["a.example", "b.example", "aab.examp"])
         }
 
-        /// A frame of a TCP segment, a datagram or an echo.
-        func frame(_ transport: Transport, _ kind: NamedBytes) -> [UInt8] {
+        /// A frame of a TCP segment, a datagram or an echo, with a name in its data, or with no data where IPv6 has it.
+        func frame(_ transport: Transport, _ kind: NamedBytes?) -> [UInt8] {
             let isIPv4 = source.address.family == .ipv4
-            let payload = kind.naming(host) + [UInt8](repeating: 0, count: isIPv4 ? 20 : 0)
+            let payload = (kind?.naming(host) ?? []) + [UInt8](repeating: 0, count: isIPv4 ? 20 : 0)
             let (number, inside): (UInt8, [UInt8]) = switch transport {
             case .tcp: (6, Between.tcp(source.port, destination.port, payload))
             case .udp: (17, Between.udp(source.port, destination.port, payload))
@@ -138,7 +198,7 @@ struct FilterPacketWithheldTests {
             var world = SmallWorld(random: SeededGenerator(state: seed))
             let node = world.node(depth: 0)
             let transport = world.random.pick(Transport.allCases)
-            let kind = world.random.pick(NamedBytes.allCases)
+            let kind = world.random.pick([NamedBytes.tls, .http, nil])
             let direction = world.random.pick(PcapngPacketFlags.Direction.allCases)
             let trips = (0 ..< 2).map { _ in Whereabouts(&world) }
             func counts(_ isKept: Bool) -> [[FilterCount]] {
