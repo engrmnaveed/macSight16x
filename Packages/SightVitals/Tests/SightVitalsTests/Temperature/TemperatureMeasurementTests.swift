@@ -54,8 +54,9 @@ struct TemperatureMeasurementTests {
         #expect(cpu / 2 < 0.0025)
     }
 
-    /// Nothing macOS ships shows these temperatures, so there is nothing to compare them with. Their behavior is the
-    /// proof (docs/engineering/spikes/S2-sensors.md §4.6): the numbered sensors warm while the processor works.
+    /// Nothing macOS ships shows these temperatures, so there is nothing to compare them with. How they behave is all
+    /// the evidence there is (docs/engineering/spikes/S2-sensors.md §4.6): the numbered sensors warm while the
+    /// processor works.
     ///
     /// It says something only on a Mac that is otherwise quiet. On one that is busy already, the load adds nothing, the
     /// temperatures drift by a degree or so either way, and the test can fail with the source right.

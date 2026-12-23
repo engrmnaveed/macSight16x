@@ -90,7 +90,7 @@ struct TemperatureSourceTests {
 
         let alone = ScriptedSensors(TemperatureFixtures.inputDevices)
         #expect(await TemperatureSource(find: alone.find).capabilities() == .unavailable(.interfaceMissing))
-        #expect(alone.asked.properties.isEmpty && alone.asked.values.isEmpty)
+        #expect(alone.asked.properties.isEmpty && alone.asked.identifiers == 0 && alone.asked.values.isEmpty)
     }
 
     @Test func `names start with the source's identifier, and none claims a part of the Mac it cannot know`() {

@@ -30,22 +30,24 @@ So nothing may call them the temperature of the processor, of the chip or of its
 
 ## 2. What is read, and what makes sure of it
 
-The HID event system also carries what the keyboard and the pointer do. The source asks it for one kind of service, which has nothing to do with either, reads one property and one number from it, and never asks to be told of events.
+The HID event system also carries what the keyboard and the pointer do. The source asks it for one kind of service, which has nothing to do with either, reads its name, its identifier and one temperature from it, and never asks to be told of events.
 
 | Asked for | Value |
 |---|---|
 | Services on usage page 0xff00, usage 5 | Temperature sensors, on the vendor's own page |
 | Whether each service listed is of that kind | Asked before anything else. One that is not is asked for nothing more, not even its name |
 | The property `Product` of each | Its name. It is compared with the three names of §1 and dropped |
+| The identifier of its entry in the I/O registry | A number that tells one sensor from another (§4), asked only of the sensors whose names matched. It is the same for every process and holds until the Mac restarts, so it does not identify the Mac. It is kept in memory, and never logged or stored |
 | An event of type 15, field 15 × 65,536 | The temperature, from the sensors whose names matched, and from no other |
 
 **Why each service is checked.** The function that says which services to list is undocumented and does not say whether it was heeded. If a macOS release stopped heeding it, the list would hold the keyboards and the pointers too. `IOHIDServiceClientConformsTo` is documented, so the check does not rest on the undocumented part.
 
-**Seven functions are used:**
+**Eight functions are used:**
 
 | Function | Where it is described |
 |---|---|
-| `IOHIDEventSystemClientCopyServices`, `IOHIDServiceClientConformsTo`, `IOHIDServiceClientCopyProperty` | In the SDK's headers `IOHIDEventSystemClient.h` and `IOHIDServiceClient.h`. They are called as declared |
+| `IOHIDEventSystemClientCopyServices` | In the SDK's header `IOKit/hidsystem/IOHIDEventSystemClient.h`. It is called as declared |
+| `IOHIDServiceClientConformsTo`, `IOHIDServiceClientCopyProperty`, `IOHIDServiceClientGetRegistryID` | In `IOKit/hidsystem/IOHIDServiceClient.h`. They are called as declared |
 | `IOHIDEventSystemClientCreate`, `IOHIDEventSystemClientSetMatching`, `IOHIDServiceClientCopyEvent`, `IOHIDEventGetFloatValue` | Nowhere. IOKit exports them and no header has them |
 
 The four are looked up by name when they are first needed. If macOS drops one, the source is unavailable and the app starts and runs as before.
@@ -66,7 +68,7 @@ Asked again once a second for ten seconds, the simple client's services still ga
 - Those sensors stand in for `HIDEventSystem.swift`, the file that makes the calls, so the test cannot see what that file might ask for by itself. The file names no usage page, property or event, and `PinnedCodeTests` compares its code, line for line, with a copy kept in the tests. Any change to it fails until the copy is changed too, where a reviewer sees both.
 - A source could still ask `HIDEventSystem` itself, past the stand-in. So `HIDEventSystemTests` reads the package's code and fails if any of it names that type, but for the one line that hands it to this source as it is.
 - It fails too if another file of the package names one of the functions, or loads any function by name.
-- `Scripts/check-imports.swift` refuses the same without a build: any eighth function in that file, and any name of the interface anywhere else, in code or in a string.
+- `Scripts/check-imports.swift` refuses the same without a build: any ninth function in that file, and any name of the interface anywhere else, in code or in a string.
 
 **What none of them can see** is what the functions do inside macOS. The four are not documented; their names, and how they are called, are those S2 used. The tests also read the sources of the `SightVitals` target only, as [gpu.md](gpu.md) §2 says.
 
@@ -112,14 +114,14 @@ That Mac was very busy with other builds during both runs, with a load average o
 | The same, in a run in which some have | The parts stay covered and unknown until their sensors answer or the run ends: one bad look proves nothing (decision #30 d) |
 
 - **A read in which some sensors are silent** leaves their part unknown. One in which all are silent is a failed read.
-- **Sensors that macOS has listed anew** take the place of the old ones as soon as as many of them answer as ever have.
+- **Sensors are told apart by their identifiers,** since their names repeat. So a sensor that begins to answer does not pass for one that has fallen silent, whether both happen during one look or while nobody looks. On the Mac tried, the 49 sensors had 49 different identifiers, the same in a second client and after five seconds. A sensor without one is passed over.
+- **Sensors that macOS has listed anew** have new identifiers, so they can only be counted. They take the place of the old ones once as many of them answer as were ever counted on. **One case goes unseen:** a sensor is no longer listed at all, and another of its part, silent until then, begins to answer. The part then looks whole.
 - **A figure can be the hottest of the others for up to a minute.** That is so when a sensor was silent in every look so far and then answers. While it is left out, nothing says that it is.
-- **Sensors are told apart by how many there are of each part,** since their names repeat and are not kept. So one case goes unseen: while nobody looks, a sensor falls silent and another, silent until then, begins to answer.
 - **A Mac whose sensors have other names has no temperatures here.** Names differ from chip to chip (S2 §5), and the table grows only from names recorded on a real Mac, never from a guess.
 
 ## 5. Cost
 
-Measured in the same two runs as §3's figures, release build, 49 sensors. The second is the code as it is now, with the check of each service's kind:
+Measured in the same two runs as §3's figures, release build, 49 sensors. The second includes the check of each service's kind. Neither includes the identifier (§2), which a look has asked of each named sensor, once, since then:
 
 | Path | CPU, run 1 and run 2 | Wall time | Share of one core |
 |---|---|---|---|

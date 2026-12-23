@@ -20,18 +20,21 @@ struct TemperatureSensor: Sendable {
     }
 
     let part: TemperaturePart
+    /// Tells this sensor from every other, in this list and in a later one. Names do not: they repeat.
+    let id: UInt64
     private let service: HIDService
 
     /// Lists this Mac's temperature sensors and keeps those whose names are in the table. Reads no temperature.
     ///
     /// Keyboards and pointers are services too. The list is asked for without them, but nothing says that this was
     /// heeded, so each service must first be a temperature sensor by its usage. One that is not is asked for nothing,
-    /// not even its name.
+    /// not even its name. A sensor that has no identifier is passed over: nothing could tell whether it is the one that
+    /// answered before.
     static func named(from find: HIDEventSystem.Finder) -> [TemperatureSensor] {
         (find(Asked.services) ?? []).compactMap { service in
             guard service.conforms(Asked.usagePage, Asked.usage), let name = service.text(Asked.name),
-                  let part = TemperaturePart(sensorNamed: name) else { return nil }
-            return TemperatureSensor(part: part, service: service)
+                  let part = TemperaturePart(sensorNamed: name), let id = service.identifier() else { return nil }
+            return TemperatureSensor(part: part, id: id, service: service)
         }
     }
 

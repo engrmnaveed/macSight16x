@@ -6,12 +6,13 @@ import IOKit.hidsystem
 
 // PARTLY UNDOCUMENTED INTERFACE, allowed by docs/decisions.md #42 B for temperatures and nothing else.
 //
-// Seven functions of IOKit are used. Three are declared and described in the SDK (IOKit/hidsystem/
+// Eight functions of IOKit are used. Four are declared and described in the SDK (IOKit/hidsystem/
 // IOHIDEventSystemClient.h and IOHIDServiceClient.h) and are called as any other: the list of services, one property of
-// a service, and whether a service is of a kind. The four in `HIDFunctions` are not: IOKit exports them and the SDK
-// lists them in IOKit's stub, but no header declares them, and their arguments were worked out by calling them
-// (docs/engineering/spikes/S2-sensors.md §10). A macOS release can change or remove any of the four, so they are looked
-// up by name when first needed, and one that is missing leaves the app without temperatures and nothing worse.
+// a service, whether a service is of a kind, and its identifier in the I/O registry. The four in `HIDFunctions` are
+// not: IOKit exports them and the SDK lists them in IOKit's stub, but no header declares them, and their arguments were
+// worked out by calling them (docs/engineering/spikes/S2-sensors.md §10). A macOS release can change or remove any of
+// the four, so they are looked up by name when first needed, and one that is missing leaves the app without
+// temperatures and nothing worse.
 //
 // The header's own way to make a client, `…CreateSimpleClient`, was tried first: its client lists the same sensors and
 // gives no temperature from any (docs/engineering/vitals/temperature.md §2).
@@ -26,6 +27,10 @@ struct HIDService: Sendable {
     let conforms: @Sendable (_ usagePage: UInt32, _ usage: UInt32) -> Bool
     /// The text under a property's key, or `nil` when the service has no such property or it is not text. Untrusted.
     let text: @Sendable (_ property: String) -> String?
+    /// The identifier of the service's entry in the I/O registry, or `nil` when it gives none. It is the same for every
+    /// process and in every list, and holds only until the Mac restarts (`IOKit/IOKitLib.h`), so it does not identify
+    /// the Mac.
+    let identifier: @Sendable () -> UInt64?
     /// One field of the service's newest event of a type, or `nil` when it has no such event.
     let value: @Sendable (_ eventType: Int64, _ field: Int32) -> Double?
 }
@@ -49,7 +54,9 @@ enum HIDEventSystem {
         guard let services = IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient] else { return nil }
         return services.map { service in
             let handle = Handle(functions: functions, client: client, service: service)
-            return HIDService(conforms: handle.conforms, text: handle.text, value: handle.value)
+            return HIDService(
+                conforms: handle.conforms, text: handle.text, identifier: handle.identifier, value: handle.value
+            )
         }
     }
 
@@ -82,6 +89,10 @@ enum HIDEventSystem {
 
         @Sendable func text(_ property: String) -> String? {
             IOHIDServiceClientCopyProperty(service, property as CFString) as? String
+        }
+
+        @Sendable func identifier() -> UInt64? {
+            IOHIDServiceClientGetRegistryID(service) as? UInt64
         }
 
         @Sendable func value(_ eventType: Int64, _ field: Int32) -> Double? {

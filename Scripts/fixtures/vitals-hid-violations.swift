@@ -3,7 +3,7 @@
 // Deliberate mistakes for the SightVitals registry rule in Scripts/check-imports.swift (`RegistryCheck`), read as the
 // one file that uses the HID event system (Temperature/HIDEventSystem.swift). The check fails unless it refuses exactly
 // the lines marked `expect` below. This file is never built: no target or package includes Scripts/. Unmarked lines
-// must pass: the library, the look-up, the seven functions that read a temperature, and the types they work on.
+// must pass: the library, the look-up, the eight functions that read a temperature, and the types they work on.
 
 import Darwin
 import Foundation
@@ -21,6 +21,7 @@ func allowed(_ client: IOHIDEventSystemClient, _ service: IOHIDServiceClient) {
     _ = IOHIDEventSystemClientCopyServices(client)
     _ = IOHIDServiceClientConformsTo(service, 1, 2)
     _ = IOHIDServiceClientCopyProperty(service, "Example" as CFString)
+    _ = IOHIDServiceClientGetRegistryID(service)
 }
 
 // To be told of events is how a program would follow the keyboard and the pointer.
