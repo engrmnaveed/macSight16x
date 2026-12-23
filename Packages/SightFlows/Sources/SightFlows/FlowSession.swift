@@ -124,6 +124,21 @@ public struct FlowSession: Sendable, Hashable {
         actor.kind == .bot ? .bot : .agent
     }
 
+    /// The same session with another end.
+    func ended(_ end: FlowSessionEnd?) throws(FlowValueRefusal) -> FlowSession {
+        try FlowSession(
+            root: root,
+            actor: actor,
+            outer: outer,
+            isChainComplete: isChainComplete,
+            project: project,
+            hostName: hostName,
+            firstSeen: firstSeen,
+            firstSeenIsStart: firstSeenIsStart,
+            end: end
+        )
+    }
+
     private static func check(
         root: SessionRoot,
         actor: FlowActor,

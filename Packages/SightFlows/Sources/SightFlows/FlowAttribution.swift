@@ -60,11 +60,12 @@ public struct FlowAttribution: Sendable, Hashable {
         try check()
     }
 
-    /// The attribution of a resolver's answer for the connection's process. `sessionKind` is what the registry said of
-    /// a session's agent; `process` must be the answer's process when given.
+    /// The attribution of a resolver's answer for the connection's process. `sessionKind` and `registryName` are what
+    /// the registry said of a session's agent; `process` must be the answer's process when given.
     public init(
         _ attribution: Attribution,
         sessionKind: SessionKind?,
+        registryName: ObservedString? = nil,
         process: FlowProcess?,
         rootRunning: FlowFact<Bool>?,
         joinFlags: JoinFlags,
@@ -74,7 +75,7 @@ public struct FlowAttribution: Sendable, Hashable {
         let session = attribution.session
         try self.init(
             process: process,
-            actor: FlowActor(of: attribution.actor, sessionKind: sessionKind),
+            actor: FlowActor(of: attribution.actor, sessionKind: sessionKind, registryName: registryName),
             session: session,
             strength: attribution.strength,
             chainComplete: session == nil ? nil : attribution.enclosing?.isComplete ?? false,

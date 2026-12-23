@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+
+/// A browser known by who signed it: identifiers read with the probe on a real install, never guessed (CLAUDE.md hard
+/// rule 8), as for a program that does a browser's networking outside the browser's own bundle.
+public struct BrowserSignature: Sendable, Hashable {
+    /// The team that signs it, or `nil` for a program that is part of macOS.
+    public let teamIdentifier: String?
+
+    /// The identifier in its signature.
+    public let signingIdentifier: String
+
+    /// Its program's file name, when the probe read one. It never makes a match: it only says which programs whose
+    /// signature is missing could be this one. `nil` says any could.
+    public let programName: String?
+
+    /// Makes a signature to match.
+    public init(teamIdentifier: String?, signingIdentifier: String, programName: String?) {
+        self.teamIdentifier = teamIdentifier
+        self.signingIdentifier = signingIdentifier
+        self.programName = programName
+    }
+}
+
+/// Which apps and programs are web browsers (`../decisions.md` #98): the union of the bundles the system lists as able
+/// to open web links, read by the app and handed in as paths, and the signatures read with the probe.
+///
+/// A path is observed text and is compared by its bytes, with no resolving of links and no folding: whoever makes the
+/// list gives each path in the form a provider reports it. A browser that is not on the list is stored like any app
+/// until the list is fixed (store.md §15.8).
+public struct BrowserList: Sendable, Hashable {
+    /// Where the bundles are, without a trailing slash. Untrusted.
+    let bundles: Set<[UInt8]>
+
+    /// The signatures.
+    let signatures: Set<BrowserSignature>
+
+    /// Makes a list. A path that cannot name a bundle is left out: a relative one, `/` itself, or one that was cut.
+    public init(bundlePaths: some Sequence<ObservedString>, signatures: some Sequence<BrowserSignature>) {
+        bundles = Set(bundlePaths.compactMap(Self.bundle))
+        self.signatures = Set(signatures)
+    }
+
+    /// The actors its bundles are stored under: what the store is told, and clears when an app joins the list.
+    var actorKeys: Set<ActorKey> {
+        // They were text when the list was made, so none fails to be text again.
+        Set(bundles.compactMap { String(bytes: $0, encoding: .utf8) }.map { path in
+            ActorKey(of: .app(bundlePath: ObservedString(path)))
+        })
+    }
+
+    /// Whether a path is one of the bundles or lies inside one, cut only at a slash.
+    func holds(_ path: some Collection<UInt8>) -> Bool {
+        guard !bundles.isEmpty else { return false }
+        let bytes = Array(path)
+        if bundles.contains(bytes) {
+            return true
+        }
+        return bytes.indices.contains { bytes[$0] == Self.slash && bundles.contains(Array(bytes[..<$0])) }
+    }
+
+    private static let slash = UInt8(ascii: "/")
+
+    private static func bundle(_ path: ObservedString) -> [UInt8]? {
+        var bytes = Array(path.untrusted.utf8)
+        while bytes.last == slash {
+            bytes.removeLast()
+        }
+        return path.isTruncated || bytes.first != slash ? nil : bytes
+    }
+}
+
+extension BrowserList: RedactedPrinting {
+    /// A fixed placeholder. The paths are never printed.
+    public static let placeholder = "<browser list>"
+}

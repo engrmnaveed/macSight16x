@@ -52,7 +52,6 @@ public struct FlowFacts: Sendable, Hashable {
 
     /// Whether the provider's looks still see it: `nil` for a provider with exact times, which has no looks; `true`
     /// while the looks see it; `false` while a process holding it could not be read whole, so its last sighting ages.
-    /// `ObservedConnection` does not carry it yet (M2-00's seventh part adds it), so it is given beside the record.
     public let sighted: Bool?
 
     /// Makes the facts, or refuses what the store's CHECKs refuse.
@@ -128,6 +127,27 @@ public struct FlowFacts: Sendable, Hashable {
         facts.local = .unknown(.notKept)
         facts.hostName = .unknown(.notKept)
         return facts
+    }
+
+    /// Both ends and the host, as this record gives them.
+    var farEnd: FlowFarEnd {
+        FlowFarEnd(remote: remote, local: local, hostName: hostName)
+    }
+
+    /// The same facts with another record's far end: the store fixes it at a connection's first record.
+    func with(_ farEnd: FlowFarEnd) -> FlowFacts {
+        var facts = self
+        facts.remote = farEnd.remote
+        facts.local = farEnd.local
+        facts.hostName = farEnd.hostName
+        return facts
+    }
+
+    /// Whether another record agrees with this one on everything a connection keeps from its first.
+    func isSameConnection(as other: FlowFacts) -> Bool {
+        connection == other.connection && source == other.source && process == other.process
+            && transport == other.transport && direction == other.direction
+            && firstSeen == other.firstSeen && firstSeenIsStart == other.firstSeenIsStart
     }
 
     /// The destination's key, from the far end and the direction (`DestinationKey.farEnd`).

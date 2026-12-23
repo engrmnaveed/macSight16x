@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+@testable import SightActorsSessions
+import SightCore
+@testable import SightFlows
+import SightNet
+import Testing
+
+/// From the session seam's answer to who a connection is stored under, and when an answer is final.
+struct FlowJoinerTests {
+    private static let joiner = FlowJoiner(personUserID: 501, agents: FlowAgents([
+        (Fixture.agentKey, FlowAgent(kind: .bot, name: ObservedString("Example Bot"))),
+        (Fixture.agentKey, FlowAgent(kind: .agent, name: nil)),
+    ]))
+
+    private static func attribution(
+        _ process: MadeProcess,
+        at elapsed: Double = 0,
+        _ circumstances: FlowJoiner.Circumstances = .init()
+    ) throws -> FlowAttribution {
+        try joiner.attribution(of: .known(process.key), process.answer(at: elapsed), circumstances)
+    }
+
+    // MARK: - Joining
+
+    @Test func `an app, a program and an agent's tool each name themselves`() throws {
+        let app = try Self.attribution(.app(10))
+        #expect(app.actor.key == ActorKey(of: .app(bundlePath: ObservedString("/Applications/Example.app"))))
+        #expect(app.tool == .subjectItself)
+        #expect(app.session == nil)
+        #expect(app.rootRunning == nil)
+
+        let tool = try Self.attribution(.tool(11))
+        #expect(tool.actor.key == ActorKey(of: .session(Fixture.root)))
+        #expect(tool.actor.kind == .bot)
+        #expect(tool.actor.fallbackName?.text == ObservedString("Example Bot"))
+        #expect(tool.tool == .namedByProcess)
+        #expect(tool.rootRunning == .unknown(.notReported), "neither the feed nor a record says")
+
+        var root = MadeProcess(pid: 12)
+        root.session = SessionRoot(process: root.key, agent: Fixture.agentKey, rule: .codeSignature)
+        let itself = try Self.attribution(root)
+        #expect(itself.tool == .subjectItself)
+        #expect(itself.rootRunning == .known(true), "its own record has no exit")
+    }
+
+    @Test func `an agent the registry does not name is still an agent, with no name`() throws {
+        var joiner = Self.joiner
+        joiner.agents = .none
+        let process = MadeProcess.tool(11)
+        let attribution = try joiner.attribution(of: .known(process.key), process.answer(at: 0), .init())
+        #expect(attribution.actor.kind == .agent)
+        #expect(attribution.actor.fallbackName == nil)
+    }
+
+    /// With no answer the process's key is all there is. With no process there is not even that, and nothing more will
+    /// be learned: the answer is not provisional.
+    @Test func `what is not known is not made up`() throws {
+        let process = MadeProcess(pid: 10, knownAt: nil)
+        let unanswered = try Self.attribution(process)
+        #expect(unanswered.actor.key.kind == .notKnown)
+        #expect(unanswered.strength == .none)
+        #expect(unanswered.process?.key == process.key)
+        #expect(unanswered.process?.path == .unknown(.notReported))
+        #expect(unanswered.process?.account == .unknown(.notReported))
+        #expect(unanswered.joinFlags == .provisional)
+
+        let nobody = try Self.joiner.attribution(of: .unknown(.notCovered), .notYet, .init())
+        #expect(nobody.process == nil)
+        #expect(nobody.tool == .notKnown(.notCovered))
+        #expect(nobody.joinFlags == [])
+    }
+
+    /// The one place that says whose account a stored process runs as.
+    @Test func `a process is the person's own by its user ID`() throws {
+        var record = MadeProcess(pid: 10).record(at: 0)
+        #expect(try Self.joiner.stored(record).account == .known(.person))
+        record.ownerUserID = .known(0)
+        #expect(try Self.joiner.stored(record).account == .known(.another))
+        record.ownerUserID = .unknown(.notCovered)
+        #expect(try Self.joiner.stored(record).account == .unknown(.notCovered))
+    }
+
+    // MARK: - Answers
+
+    @Test func `news of a process between two readings makes no answer`() throws {
+        let process = MadeProcess(pid: 10)
+        let record = process.record(at: 0)
+        func answered(_ actor: AttributedActor, mayHaveLost: Bool = false) -> SessionAttribution {
+            .answered(ProcessAnswer(attribution: Attribution(
+                process: process.key, actor: actor, enclosing: nil, link: .itself, walkEnd: .launchd,
+                responsibility: .itself
+            ), mayHaveLostSession: mayHaveLost))
+        }
+        let one = answered(process.actor)
+        #expect(FlowAnswer(one, [record], one, of: process.key).answer != nil)
+        #expect(FlowAnswer(one, [record], answered(.system), of: process.key) == .notYet)
+        #expect(FlowAnswer(one, [record], .notYetResolved, of: process.key) == .notYet)
+        #expect(FlowAnswer(.notYetSeen, [], .notYetSeen, of: process.key) == .notYet)
+        #expect(FlowAnswer(one, [], one, of: process.key) == .notYet, "its own record is gone")
+        #expect(FlowAnswer(one, [MadeProcess(pid: 11).record(at: 0)], one, of: process.key) == .notYet)
+        #expect(FlowAnswer(one, [record], one, of: MadeProcess(pid: 11).key) == .notYet)
+
+        let maybe = answered(process.actor, mayHaveLost: true)
+        let lost = FlowAnswer(maybe, [record], maybe, of: process.key)
+        #expect(try Self.joiner.attribution(of: .known(process.key), lost, .init()).joinFlags == .mayHaveLostSession)
+    }
+
+    /// One process of a walk: whether its signature is there, and whether it has exited.
+    enum Record: Sendable {
+        case signed, unsigned, unreadable, exited
+    }
+
+    /// The records from a process up, whether its actor is the session of the second one, and whether that is final.
+    struct Walk: Sendable {
+        let records: [Record]
+        var isInSession = false
+        let isFinal: Bool
+    }
+
+    static let walks: [Walk] = [
+        Walk(records: [.signed], isFinal: true),
+        Walk(records: [.unsigned], isFinal: false),
+        Walk(records: [.unreadable], isFinal: true),
+        Walk(records: [.exited], isFinal: true),
+        Walk(records: [.signed, .unsigned], isFinal: false),
+        Walk(records: [.unsigned, .signed], isFinal: false),
+        Walk(records: [.signed, .signed, .unsigned], isFinal: false),
+        Walk(records: [.signed, .signed, .unsigned], isInSession: true, isFinal: true),
+        Walk(records: [.signed, .unsigned], isInSession: true, isFinal: false),
+        Walk(records: [.unsigned, .signed], isInSession: true, isFinal: false),
+        Walk(records: [.exited, .signed], isInSession: true, isFinal: true),
+    ]
+
+    @Test(arguments: walks) func `an answer is final once no signature it rests on is still to come`(walk: Walk) {
+        let records = walk.records.enumerated().map { index, kind in
+            var process = MadeProcess(pid: Int32(10 + index))
+            process.signedAt = kind == .signed ? 0 : nil
+            process.exitAt = kind == .exited ? 0 : nil
+            var record = process.record(at: 0)
+            if kind == .unreadable {
+                record.signing = .unknown(.notCovered)
+            }
+            return record
+        }
+        var process = MadeProcess(pid: 10)
+        if walk.isInSession {
+            process.session = MadeSession.root(11)
+        }
+        let answered = SessionAttribution.answered(ProcessAnswer(attribution: Attribution(
+            process: process.key, actor: process.actor, enclosing: walk.isInSession ? SessionChain.none : nil,
+            link: .itself, walkEnd: .launchd, responsibility: .itself
+        ), mayHaveLostSession: false))
+        #expect(FlowAnswer(answered, records, answered, of: process.key).isFinal == walk.isFinal)
+        #expect(!FlowAnswer.notYet.isFinal)
+    }
+
+    // MARK: - Asking
+
+    @Test func `each process is asked about once, the longest due first`() {
+        var asks = FlowAsks()
+        let keys = (1 ... 3).map { MadeProcess(pid: $0).key }
+        asks.ask(keys[0], at: .seconds(3))
+        asks.ask(keys[1], at: .seconds(1))
+        asks.ask(keys[0], at: .seconds(2))
+        asks.ask(keys[0], at: .seconds(9))
+        asks.ask(keys[2], at: .seconds(5))
+        #expect(asks.nextDue == .seconds(1))
+        #expect(asks.take(at: .milliseconds(999)) == nil)
+        #expect(asks.take(at: .seconds(4)) == keys[1])
+        #expect(asks.nextDue == nil, "one at a time")
+        #expect(asks.take(at: .seconds(4)) == nil)
+        asks.finish()
+        #expect(asks.take(at: .seconds(4)) == keys[0])
+        asks.finish()
+        #expect(asks.nextDue == .seconds(5))
+        asks.clear()
+        #expect(asks.nextDue == nil)
+    }
+}
