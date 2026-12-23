@@ -10,13 +10,15 @@ import Testing
 /// It is shown twice, on the files that are worst for memory. First by construction: every property the reader and the
 /// blocks store is walked and counted, and one the walk cannot count fails (`HeapWalk`), so no buffer can be left
 /// out. Then against the allocator's own count, in a process that does nothing else: the heap grows by what the walk
-/// finds and no more, each time the reader asks for bytes, while a block is held, and once it is let go. What comes
+/// finds and little more, each time the reader asks for bytes, while a block is held, and once it is let go. What comes
 /// and goes between two of those moments is held by `PcapngPeakMemoryTests`.
 struct PcapngMemoryBoundTests {
     /// A file that is bad for memory. It prints its name and not its bytes.
     struct WorstFile: Sendable, CustomTestStringConvertible {
         let name: String
         let bytes: [UInt8]
+        /// Whether its large blocks have no options, so that a block takes little more than its own length.
+        var holdsOnlyData = false
 
         var testDescription: String {
             name
@@ -44,27 +46,27 @@ struct PcapngMemoryBoundTests {
         func options(_ code: UInt16, _ count: Int) -> [UInt8] {
             (0 ..< PcapngLimits.optionsPerBlock).flatMap { _ in Raw.option(code, [UInt8](repeating: 7, count: count)) }
         }
+        let leftOut = (0 ..< PcapngLimits.optionsPerBlock - 1).flatMap { _ in Raw.option(OptionCode.Packet.queue, [1]) }
         let small = Raw.header + Raw.interface(options: options(OptionCode.Interface.ipv4Address, 8))
             + Raw.interface(options: options(OptionCode.Interface.ipv6Address, 17))
             + Raw.packet(options: options(OptionCode.comment, 1))
             + Raw.packet(options: options(OptionCode.customBinary, 5))
             + Raw.packet(options: options(OptionCode.Packet.hash, 2)) + Raw.packet(options: options(0x8001, 1))
+            + Raw.obsoletePacket(options: leftOut)
         let kept = Raw.header + Raw.block(keptType, [UInt8](repeating: 3, count: PcapngLimits.blockBytes - 12))
         let growing = Raw.headerAndInterface
             + [UInt8]((1 ... 16).map { Raw.packet(data: [UInt8](repeating: 1, count: $0 * 65000)) }.joined())
-        let leftOut = (0 ..< PcapngLimits.optionsPerBlock - 1).flatMap { _ in Raw.option(OptionCode.Packet.queue, [1]) }
         let older = Raw.headerAndInterface
             + Raw.simplePacket(data: [UInt8](repeating: 1, count: PcapngLimits.blockBytes - 16))
             + Raw.obsoletePacket(data: [UInt8](repeating: 1, count: PcapngLimits.blockBytes - 48))
-            + Raw.obsoletePacket(options: leftOut)
         return [
-            WorstFile(name: "largest packets", bytes: largest),
+            WorstFile(name: "largest packets", bytes: largest, holdsOnlyData: true),
             WorstFile(name: "hostile text", bytes: text),
             WorstFile(name: "most interfaces", bytes: interfaces),
             WorstFile(name: "smallest options", bytes: small),
-            WorstFile(name: "a kept body", bytes: kept),
-            WorstFile(name: "growing packets", bytes: growing),
-            WorstFile(name: "simple and obsolete packets", bytes: older),
+            WorstFile(name: "a kept body", bytes: kept, holdsOnlyData: true),
+            WorstFile(name: "growing packets", bytes: growing, holdsOnlyData: true),
+            WorstFile(name: "simple and obsolete packets", bytes: older, holdsOnlyData: true),
         ]
     }()
 
@@ -106,9 +108,23 @@ struct PcapngMemoryBoundTests {
         }
     }
 
-    /// Room for the small fixed parts the walk does not see, such as the box that holds the source: 128 bytes measured,
-    /// 208 at most.
+    /// How many readers read a file side by side, a block at a time.
+    ///
+    /// The allocator's count is exact on some machines. On others it is out by whole pages of small blocks, as many as
+    /// 81,920 bytes, and by another amount at each read. What it is out by does not grow with the readers, and what a
+    /// reader holds does: so these share one room for the count's error, and memory each of them holds that the walk
+    /// does not count shows sixteen times.
+    static let readers = 16
+
+    /// Room for what the allocator's count is out by.
+    static let countError = 131_072
+
+    /// Room for the small fixed parts of one reader the walk does not see, such as the box that holds its source, and
+    /// for its place and its block's in the test's own lists: about 500 bytes measured.
     static let fixedParts = 1024
+
+    /// The most the count may differ from the walk, for all the readers together. For one reader it is 9,216 bytes.
+    static let room = countError + readers * fixedParts
 
     @Test func `the heap grows by what the walk counts, when the reader asks for bytes and after each block`() async {
         // The allocator counts for the whole process, so this one runs nothing else.
@@ -123,28 +139,25 @@ struct PcapngMemoryBoundTests {
                     let handle = try FileHandle(forReadingFrom: url)
                     let growth = try Self.growth(reading: handle)
                     guard !file.name.isEmpty else { return }
-                    #expect(
-                        growth.during <= PcapngLimits.readerBufferBytes + Self.fixedParts,
-                        "\(file.name): \(growth)"
-                    )
-                    #expect(abs(growth.holdingUncounted) <= Self.fixedParts, "\(file.name): \(growth)")
-                    #expect(abs(growth.afterUncounted) <= Self.fixedParts, "\(file.name): \(growth)")
-                    #expect(abs(growth.left) <= Self.fixedParts, "\(file.name): \(growth)")
+                    #expect(growth.during <= PcapngLimits.readerBufferBytes + Self.room, "\(file.name): \(growth)")
+                    #expect(abs(growth.holdingUncounted) <= Self.room, "\(file.name): \(growth)")
+                    #expect(abs(growth.afterUncounted) <= Self.room, "\(file.name): \(growth)")
+                    #expect(abs(growth.left) <= Self.room, "\(file.name): \(growth)")
                 }
             }
         }
     }
 
-    /// How the heap grew over one read of a file.
+    /// How the heap grew while `readers` readers read a file.
     struct Growth {
-        /// The most above the start at the moments the reader had just been given bytes. While it parses a block it
-        /// asks for none.
+        /// The most the first reader took at the moments it had just been given bytes: the growth less what the walk
+        /// counts for the others. While a reader parses a block it asks for none.
         var during = 0
-        /// The largest difference from what the walk counts, while a block is held.
+        /// The largest difference from what the walk counts for all of them, while each holds a block.
         var holdingUncounted = 0
-        /// The largest difference from what the walk counts, once the block is let go.
+        /// The largest difference from what the walk counts for all of them, once the blocks are let go.
         var afterUncounted = 0
-        /// What is left once the reader is let go.
+        /// What is left once the readers are let go.
         var left = 0
     }
 
@@ -153,26 +166,31 @@ struct PcapngMemoryBoundTests {
         let samples = HeapSamples()
         let before = heapInUse()
         do {
-            var reader = try PcapngReader(
+            var first = try PcapngReader(
                 source: SampledSource(inner: FileSource(handle: handle), samples: samples),
                 keepingBodiesOf: [keptType]
             )
+            var others = try (1 ..< readers).map { _ in
+                try PcapngReader(source: FileSource(handle: handle), keepingBodiesOf: [keptType])
+            }
+            // Every reader has read the same blocks of the same file, so one walk stands for each of them.
+            var held = HeapWalk(first).bytes
             var isDone = false
             while !isDone {
-                var counted = 0
+                samples.reset()
                 do {
-                    let block = try reader.next()
+                    let block = try first.next()
+                    growth.during = max(growth.during, samples.most - before - others.count * held)
+                    let blocks = try others.indices.map { try others[$0].next() }
                     let holding = heapInUse() - before
-                    let walk = HeapWalk(reader).bytes + HeapWalk(block as Any).bytes
-                    counted = holding - walk
-                    isDone = block == nil
+                    held = HeapWalk(first).bytes
+                    let walked = readers * (held + HeapWalk(block as Any).bytes)
+                    growth.holdingUncounted = farther(growth.holdingUncounted, holding - walked)
+                    isDone = withExtendedLifetime(blocks) { block == nil }
                 }
-                growth.holdingUncounted = farther(growth.holdingUncounted, counted)
-                let after = heapInUse() - before
-                growth.afterUncounted = farther(growth.afterUncounted, after - HeapWalk(reader).bytes)
+                growth.afterUncounted = farther(growth.afterUncounted, heapInUse() - before - readers * held)
             }
         }
-        growth.during = samples.most - before
         growth.left = heapInUse() - before
         return growth
     }
@@ -183,7 +201,7 @@ struct PcapngMemoryBoundTests {
     }
 }
 
-/// The most the heap has held when a sampled source was asked for something.
+/// The most the heap has held, since the last reset, when a sampled source was asked for something.
 ///
 /// `@unchecked Sendable` is safe here because the one source that holds it is used by the one thread of its test.
 final class HeapSamples: @unchecked Sendable {
@@ -191,6 +209,10 @@ final class HeapSamples: @unchecked Sendable {
 
     func take() {
         most = max(most, heapInUse())
+    }
+
+    func reset() {
+        most = 0
     }
 }
 
