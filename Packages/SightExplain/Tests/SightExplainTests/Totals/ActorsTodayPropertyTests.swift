@@ -118,6 +118,44 @@ struct ActorsTodayPropertyTests {
         }
     }
 
+    /// Over generated days with connections of both kinds that are not kept: an app none of whose records is a
+    /// browser's is never called one, one with a connection every record of which is a browser's is, and nothing else
+    /// is.
+    @Test func `no program of a generated day is a browser but one its records say is`() throws {
+        var browsers = 0
+        var others = 0
+        for offset in 0 ..< BurstGrouperPropertyTests.count {
+            let seed = BurstGrouperPropertyTests.firstSeed &+ UInt64(offset)
+            let inputs = try GeneratedStream(seed: seed).calls.flatMap(\.self)
+            var connections: [ConnectionID: [ConnectionActivity]] = [:]
+            for case let .connection(record) in inputs {
+                connections[record.id, default: []].append(record)
+            }
+            for actor in ActorsToday(inputs).actors {
+                func isOwn(_ record: ConnectionActivity) -> Bool {
+                    BurstKey.Subject(record.subject) == BurstKey.Subject(actor.subject)
+                }
+                let isApp = actor.subject.account == .person && actor.subject.session == nil
+                let sayBrowser = connections.values.contains { records in
+                    records.contains { isOwn($0) && $0.destination.isOfBrowser }
+                }
+                let always = connections.values.contains { records in
+                    records.allSatisfy { isOwn($0) && $0.destination.isOfBrowser }
+                }
+                if !isApp || !sayBrowser {
+                    #expect(!actor.isBrowser, "seed \(seed): a program is called a browser, and no record says so")
+                    others += isApp && !actor.keepsDestinations ? 1 : 0
+                } else if always {
+                    #expect(actor.isBrowser, "seed \(seed): a browser is not called one")
+                    browsers += 1
+                }
+            }
+        }
+        if BurstGrouperPropertyTests.count >= 100 {
+            #expect(browsers > 0 && others > 0, "the streams reach neither a browser nor another app not kept")
+        }
+    }
+
     @Test func `no figure of a generated day disagrees with its coverage`() throws {
         for offset in 0 ..< BurstGrouperPropertyTests.count {
             let stream = try GeneratedStream(seed: BurstGrouperPropertyTests.firstSeed &+ UInt64(offset))

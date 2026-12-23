@@ -19,9 +19,15 @@ public struct ActorToday: Sendable, Equatable {
     /// (`ActorsToday.totals(of:during:)`).
     public let totals: ServiceTotals
 
-    /// Whether every place it connected to is kept. A browser's are not, and it is then told by its connections and
-    /// never by its services (the owner's ruling of 16 December 2026).
+    /// Whether every place it connected to is kept. A browser's are not, nor are those of a program that could not be
+    /// told from one in time. An app is then told by its connections and never by its services (the owner's ruling of
+    /// 16 December 2026). It does not say that the program is a browser: `isBrowser` does.
     public let keepsDestinations: Bool
+
+    /// Whether Sight knows it to be a browser of the person's, by a connection its source says is a browser's
+    /// (`Destination.isOfBrowser`). `false` for another account's program, of which nothing is judged, and inside an
+    /// agent's or a bot's session, where a connection is the session's.
+    public let isBrowser: Bool
 
     /// Whether a connection of it is open now, by the reading the timeline's "is talking to" has.
     public let isOnlineNow: Bool
@@ -61,6 +67,7 @@ public struct ActorToday: Sendable, Equatable {
         connections = seen.connectionCount
         totals = ServiceTotals(seen)
         keepsDestinations = sum.notKept == 0
+        isBrowser = sum.ofBrowser > 0 && subject.account == .person && subject.session == nil
     }
 }
 

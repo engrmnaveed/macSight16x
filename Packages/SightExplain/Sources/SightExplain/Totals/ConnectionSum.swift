@@ -16,6 +16,9 @@ struct ConnectionSum: Equatable {
     /// How many of them went somewhere that is not kept.
     private(set) var notKept = 0
 
+    /// How many of those a program that Sight knows to be a browser made (`Destination.isOfBrowser`).
+    private(set) var ofBrowser = 0
+
     /// Each service, with what is known of whether it was new for the actor that contacted it.
     private(set) var named: [BurstKey.Destination: BurstTally.Fact] = [:]
 
@@ -41,6 +44,7 @@ struct ConnectionSum: Equatable {
             addresses.insert(address)
         case .notKept:
             notKept += 1
+            ofBrowser += record.destination.isOfBrowser ? 1 : 0
         }
         sent.count(connection.count.bytes.sent)
     }
@@ -49,6 +53,7 @@ struct ConnectionSum: Equatable {
     mutating func add(_ other: ConnectionSum) {
         connections += other.connections
         notKept += other.notKept
+        ofBrowser += other.ofBrowser
         named.merge(other.named) { $0.adding($1) }
         addresses.formUnion(other.addresses)
         sent.merge(other.sent)
