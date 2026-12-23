@@ -5,9 +5,10 @@ import SightNet
 
 /// Where a flow goes, as matching reads it: the names given for it, the remote end and the direction.
 ///
-/// Each name is sorted at once into bound or claimed by its source (`NameBinding`), so no caller can make a name the
-/// program supplied count as bound. Text that breaks matching's rules is dropped and counted with the names left out.
-/// What matching compares is read once, here, so that comparing allocates nothing.
+/// Each name is sorted at once into bound or claimed by its source (`NameBinding`), and by whether the flow's server
+/// name is another one, so no caller can make a name the program supplied count as bound. Text that breaks matching's
+/// rules is dropped and counted with the names left out. What matching compares is read once, here, so that comparing
+/// allocates nothing.
 public struct FlowDestination: Sendable, Equatable, Codable {
     /// The most names kept from one source. Past it, names are left out and counted. Only a name that can match
     /// takes a place: observed text that is no name is left out and counted before the cap.
@@ -27,11 +28,19 @@ public struct FlowDestination: Sendable, Equatable, Codable {
     /// Which side opened the flow.
     public let direction: Observed<Direction>
 
-    /// The names tied to the address that pass matching's rules.
+    /// The names tied to the address that pass matching's rules, but for `contradictedNames`.
     let boundNames: [HostName]
 
-    /// The names the program supplied that pass matching's rules.
+    /// The names the program supplied that pass matching's rules, and `contradictedNames`: they only tighten.
     let claimedNames: [HostName]
+
+    /// The names that would be tied to the address if the flow's server name were not another one
+    /// (`docs/decisions.md` #61 c). One address may serve many names, and the server name says which is asked for, so
+    /// on this flow the others let nothing through. They still count wherever they make an answer stricter.
+    ///
+    /// A server name counts only if it is a name: text that is none contradicts nothing, as a flow with no server name
+    /// has nothing to contradict its own.
+    let contradictedNames: [HostName]
 
     /// The remote address, IPv4-mapped read as IPv4, if it is known.
     let address: PolicyAddress?
@@ -61,8 +70,14 @@ public struct FlowDestination: Sendable, Equatable, Codable {
         namesLeftOut = leftOut
         self.remote = remote
         self.direction = direction
-        boundNames = kept.filter { NameBinding($0.source) == .bound }.compactMap { HostName($0.name) }
-        claimedNames = kept.filter { NameBinding($0.source) == .claimed }.compactMap { HostName($0.name) }
+        func read(where test: (NameSource) -> Bool) -> [HostName] {
+            kept.filter { test($0.source) }.compactMap { HostName($0.name) }
+        }
+        let serverNames = read { $0 == .tlsClientHello }
+        let tied = read { NameBinding($0) == .bound }
+        boundNames = tied.filter { name in serverNames.allSatisfy { $0 == name } }
+        contradictedNames = tied.filter { name in serverNames.contains { $0 != name } }
+        claimedNames = read { NameBinding($0) == .claimed } + contradictedNames
         if case let .known(endpoint) = remote {
             let read = PolicyAddress(endpoint.address)
             address = read

@@ -51,7 +51,8 @@ struct FlowSignalsCodingTests {
     @Test func `newness for the actor and for the Mac must agree`() {
         #expect(Self.isRefused(["newForMac": "new"]))
         #expect(Self.isRefused(["newForMac": "notKnown"]))
-        #expect(Self.isRefused(["newForActor": "new", "newForMac": "notKnown"]))
+        // Its own name, contradicted, was reached on this Mac and not by the actor, and the address is not known.
+        #expect(!Self.isRefused(["newForActor": "new", "newForMac": "notKnown"]))
     }
 
     @Test(arguments: [0, 80, 443])

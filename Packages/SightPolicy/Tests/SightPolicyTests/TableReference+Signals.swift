@@ -12,6 +12,8 @@ extension TableReference {
     struct Place {
         let bound: [String]
         let claimed: [String]
+        /// The flow's own names where the server name is another.
+        let contradicted: [String]
         /// The address with an IPv4-mapped one read as IPv4.
         let octets: [UInt8]?
         /// The IPv4 address inside a NAT64 one.
@@ -20,13 +22,15 @@ extension TableReference {
         let isThisMac: Bool
 
         init(_ destination: FlowDestination) {
-            func names(_ isBound: Bool) -> [String] {
-                destination.names.filter { ($0.source == .flow) == isBound }
+            func names(_ sources: Set<NameSource>) -> [String] {
+                destination.names.filter { sources.contains($0.source) }
                     .compactMap { HostName($0.name) }
                     .map { String(bytes: $0.untrustedBytes, encoding: .ascii) ?? "" }
             }
-            bound = names(true)
-            claimed = names(false)
+            claimed = names([.dnsAnswer, .tlsClientHello])
+            let asked = Set(names([.tlsClientHello]))
+            bound = names([.flow]).filter { asked.isEmpty || asked == [$0] }
+            contradicted = names([.flow]).filter { !asked.isEmpty && asked != [$0] }
             guard case let .known(endpoint) = destination.remote else {
                 (octets, carried, port, isThisMac) = (nil, nil, nil, false)
                 return
@@ -118,17 +122,20 @@ extension TableReference {
         }
     }
 
-    /// Whether a place was reached by an actor, or by any app on this Mac for `nil`.
-    private func isReached(_ place: Place, by actor: ActorRef?) -> Bool {
+    /// Whether a place was reached by an actor, or by any app on this Mac for `nil`; `nil` if nothing can say.
+    private func isReached(_ place: Place, by actor: ActorRef?) -> Bool? {
         let owner = actor.map { wanted in table.actors.indices.first { Self.actor(table, UInt32($0)) == wanted } }
         if let owner, owner == nil {
             return false
         }
         let records = knownRecords(of: actor)
-        if !place.bound.isEmpty {
-            return place.bound.allSatisfy { isReached($0, records) }
+        if !(place.bound + place.contradicted).allSatisfy({ isReached($0, records) }) {
+            return false
         }
-        guard let octets = place.octets else { return false }
+        if !place.bound.isEmpty {
+            return true
+        }
+        guard let octets = place.octets else { return nil }
         let ownerPlace = owner.flatMap(\.self).map { UInt32($0) } ?? TableLimits.wholeMac
         if table.knownAddresses.contains(where: {
             $0.actor == ownerPlace && $0.address.internetAddress.octets == octets
@@ -153,7 +160,7 @@ extension TableReference {
         if place.isThisMac {
             return (.notNew, .notNew)
         }
-        if place.bound.isEmpty, place.octets == nil {
+        if place.bound.isEmpty, place.contradicted.isEmpty, place.octets == nil {
             return (.notKnown, .notKnown)
         }
         switch actor {
@@ -164,37 +171,41 @@ extension TableReference {
             }
         default: break
         }
+        func read(_ actor: ActorRef?) -> Newness {
+            isReached(place, by: actor).map { $0 ? .notNew : .new } ?? .notKnown
+        }
         var forActor = Newness.notKnown
         if Self.isGuessed(actor) {
             forActor = .new
-        } else if let read = reads(actor), read.isKept {
-            forActor = isReached(place, by: read.actor) ? .notNew : .new
+        } else if let reader = reads(actor), reader.isKept {
+            forActor = read(reader.actor)
         }
-        let isMacNew = forActor != .notNew && !isReached(place, by: nil)
-        return (forActor, isMacNew ? .new : .notNew)
+        return (forActor, forActor == .notNew ? .notNew : read(nil))
     }
 
     // MARK: Signals
 
-    /// The service of each bound name or, with none, of the address: a shared domain, and any class while the suffix
-    /// list is not known, is no service here.
+    /// The class of what the flow is read by, its bound names or with none the address, and then of each contradicted
+    /// name.
+    private func shownClasses(_ place: Place) -> [Class?] {
+        let evidence = place.bound.isEmpty
+            ? [place.octets].compactMap(\.self).map(longestBlock) : place.bound.map(longestClass)
+        return evidence + place.contradicted.map(longestClass)
+    }
+
+    /// The service of each of those: a shared domain, and any class while the suffix list is not known, is no service
+    /// here.
     private func ownServices(_ place: Place) -> [TableService?] {
-        var own: [TableService?] = place.bound.map { name in
-            longestClass(name).flatMap { $0.isShared ? nil : $0.service }
+        shownClasses(place).map { shown in
+            guard let shown, !shown.isShared, !table.header.suffixListNotKnown else { return nil }
+            return shown.service
         }
-        if place.bound.isEmpty, let octets = place.octets {
-            own = [longestBlock(octets)?.service]
-        }
-        return table.header.suffixListNotKnown ? own.map { _ in nil } : own
     }
 
     /// Why the destination is not recognized, or `nil` if it is or nothing can be said of it.
     private func unrecognized(_ place: Place, _ own: [TableService?]) -> Unrecognized? {
-        guard !place.isThisMac, !place.bound.isEmpty || place.octets != nil, own.contains(where: { $0 == nil }) else {
-            return nil
-        }
-        let shown: [Class?] = place.bound.isEmpty ? [place.octets.flatMap(longestBlock)] : place.bound.map(longestClass)
-        return shown.allSatisfy { $0 == nil } ? .noService : .ownerNotCertain
+        guard !place.isThisMac, own.contains(where: { $0 == nil }) else { return nil }
+        return shownClasses(place).allSatisfy { $0 == nil } ? .noService : .ownerNotCertain
     }
 
     /// The category every one of the services lowers the score by, or `nil` if one does not or there is none.
@@ -250,7 +261,7 @@ extension TableReference {
     func signals(for flow: FlowKey, facts: SignalFacts) -> FlowSignals {
         let place = Place(flow.destination)
         let own = ownServices(place)
-        let anything = (place.bound + place.claimed).compactMap { longestClass($0)?.service }
+        let anything = (place.bound + place.claimed + place.contradicted).compactMap { longestClass($0)?.service }
             + [place.octets, place.carried].compactMap(\.self).compactMap { longestBlock($0)?.service }
         let newness = newness(place, flow)
 
@@ -283,7 +294,8 @@ extension TableReference {
             unusualPort: unusualPort(place, flow.destination, own),
             localDevices: devices,
             isAway: isAway(facts),
-            lowering: place.isThisMac ? nil : lowering(own)
+            // Never by a contradicted name alone.
+            lowering: place.isThisMac || place.bound.isEmpty && place.octets == nil ? nil : lowering(own)
         )
     }
 }
