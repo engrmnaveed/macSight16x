@@ -10,7 +10,7 @@ extension StoreSQL {
 
     static let retentionDay = "SELECT retained_on FROM flow_progress"
 
-    static let retentionBegin = "UPDATE flow_progress SET retention_reference = :reference"
+    static let retentionBegin = "UPDATE flow_progress SET retention_reference = :reference, retained_on = :begun"
 
     static let retentionEnd = "UPDATE flow_progress SET retained_on = :day"
 

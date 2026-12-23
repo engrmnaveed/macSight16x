@@ -34,11 +34,13 @@ extension FlowStoreFixture {
         try await flows.pool.write { try work(FlowRetention($0, classifier: MadeServices.classifier)) }
     }
 
-    /// Has ages measured from a time, whatever they were measured from before.
+    /// Has ages measured from a time, whatever they were measured from before, as if that day's work were done.
     func measureAges(from second: Double) async throws {
+        let time = Made.time(second).stored
         try await flows.pool.write { connection in
             try connection.execute(
-                sql: "UPDATE flow_progress SET retention_reference = ?", arguments: [Made.time(second).stored]
+                sql: "UPDATE flow_progress SET retention_reference = ?, retained_on = ?",
+                arguments: [time, FlowRetentionDay.day(of: time)]
             )
         }
     }

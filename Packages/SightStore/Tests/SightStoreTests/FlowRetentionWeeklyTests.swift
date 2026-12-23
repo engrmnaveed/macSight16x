@@ -12,6 +12,9 @@ import Testing
 struct FlowRetentionWeeklyTests {
     private static let year = 365 * FlowStoreFixture.day
 
+    /// A day in the week after the one whose work `make` leaves as done.
+    private static let weekLater = year + 8 * FlowStoreFixture.day
+
     /// Ids the graph and its rows do not use, for a session, an actor and a run that are old.
     private static let old = 50
 
@@ -130,7 +133,7 @@ struct FlowRetentionWeeklyTests {
         try await fixture.flows.database.writeUnchecked { connection in
             try connection.execute(sql: "UPDATE session SET actor = 77 WHERE id = 1")
         }
-        let first = Self.year + FlowStoreFixture.day
+        let first = Self.weekLater
         try await fixture.runDay(at: first)
         #expect(await fixture.store.danglingReferences == 1)
         for table in Self.parents.keys {
@@ -213,7 +216,7 @@ struct FlowRetentionWeeklyTests {
 
     @Test func `the store checks references after the weekly job, and once it is opened again`() async throws {
         let fixture = try await Self.make()
-        try await fixture.runDay(at: Self.year + FlowStoreFixture.day)
+        try await fixture.runDay(at: Self.weekLater)
         #expect(try await fixture.rows("SELECT id FROM session") == [["1"]])
         #expect(try await Self.checks(fixture.flows.database))
         let url = fixture.flows.database.url

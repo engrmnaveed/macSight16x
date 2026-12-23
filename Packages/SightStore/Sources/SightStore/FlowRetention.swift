@@ -56,28 +56,40 @@ struct FlowRetention {
 
     /// The UTC day whose work was last done, by its first second, or `nil` before the first.
     static func lastDay(_ connection: Database) throws -> Int64? {
+        try storedDay(connection).map { floorDivide($0, 86400) * 86400 }
+    }
+
+    /// That day as it is saved: a second later once other work was begun, until that is done as well.
+    private static func storedDay(_ connection: Database) throws -> Int64? {
         let statement = try connection.cachedStatement(sql: StoreSQL.retentionDay)
         return try FlowRow.fetchOne(statement, [:])?.optional("retained_on")
     }
 
-    /// Moves the reference to where a day's work at a time measures ages from.
+    /// Moves the reference to where a day's work at a time measures ages from, and saves with it that this work has
+    /// begun. The roll-ups go by the reference as well, so it is saved before anything is deleted.
     func save(reference time: Double) throws {
-        let next = try Self.reference(after: reference, at: time, runs: runs)
-        try connection.cachedStatement(sql: StoreSQL.retentionBegin).execute(arguments: ["reference": next])
+        let day = try Self.lastDay(connection)
+        // Before the first is done, a reference is there only because it was begun.
+        let isBegunAgain = try reference != nil && (day == nil || Self.storedDay(connection) != day)
+        let next = try Self.reference(after: reference, at: time, isBegunAgain: isBegunAgain, runs: runs)
+        try connection.cachedStatement(sql: StoreSQL.retentionBegin)
+            .execute(arguments: ["reference": next, "begun": day.map { $0 + 1 }])
     }
 
     /// From when a day's work measures ages: never before the last one did, and at most two days after that, or after
-    /// the time that Sight's own runs vouch for if that is later. The first takes the time as it is.
+    /// the time that Sight's own runs vouch for if that is later. The first takes the time as it is. Work that was cut
+    /// off and is begun again was given its two days, and gets no more on the clock's word.
     ///
     /// With two days alone it would stay behind for as long as a clock had been behind when Sight first ran, and would
     /// fall further behind each time on a Mac on which Sight runs less than every other day.
     static func reference(
         after last: Double?,
         at time: Double,
+        isBegunAgain: Bool,
         runs: () throws -> [FlowRunTimes]
     ) rethrows -> Double {
         guard let last else { return time }
-        var next = last + furthestMove
+        var next = isBegunAgain ? last : last + furthestMove
         if next < time, let vouched = try FlowRunTimes.vouchedTime(by: runs(), at: time) {
             next = max(next, vouched + furthestMove)
         }

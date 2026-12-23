@@ -68,7 +68,7 @@ struct FlowRetentionCompactionTests {
         let fixture = try await FlowStoreFixture.make(clock: HandClock())
         try await fixture.flows.pool.write { connection in
             try connection.execute(sql: """
-            CREATE TRIGGER fails BEFORE UPDATE OF retained_on ON flow_progress
+            CREATE TRIGGER fails BEFORE UPDATE OF retained_on ON flow_progress WHEN NEW.retained_on % 86400 = 0
             BEGIN SELECT RAISE(ABORT, 'made up'); END
             """)
         }
