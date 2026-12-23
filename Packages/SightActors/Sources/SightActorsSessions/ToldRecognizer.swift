@@ -58,7 +58,8 @@ public struct ToldRecognizer: SessionAgentRecognizer {
         self.toldKinds = toldKinds
     }
 
-    /// The registry file alone. What tells one recognizer from another is `fullIdentity`.
+    /// The registry file alone. `fullIdentity` also has the programs the answers add or take away, and neither has a
+    /// kind the person changed.
     public var identity: RegistryIdentity {
         registry.identity
     }
