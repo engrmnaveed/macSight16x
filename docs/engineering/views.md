@@ -2365,7 +2365,7 @@ The row an inspector is opened from can still say something else in three cases:
 | Owner | the knowledge base's | "Not known"; no field for this Mac |
 | Category | the guide's word; "This Mac only" for this Mac | "Unrecognized"; "Not known" where names are not covered |
 | First seen | "New today, 9:40:07 AM", or the day and time a source holds, for the actor and for this Mac, on one line when both say the same | "Seen before" with no date; "Not known" |
-| Sent, Received | the amount; "0 bytes of 1.2 MB" and "The upload never left this Mac." only when it is known that nothing was sent, how much was tried, and that the hold ended in a stop | "At least 1.2 MB", and "At least 0 bytes", where a gap started while the connection was open (§12.2's rule, as in its row); "Not known", or "Not known yet" while it is open; for any other held connection the amount, with what it tried to send as a second fact, "at least" where the summary says so |
+| Sent, Received | the amount; "0 bytes of 1.2 MB" and "The upload never left this Mac." only when it is known that nothing was sent, how much was tried, and that the hold ended in a stop | "At least 1.2 MB" where a gap started while the connection was open (§12.2's rule, as in its row), and "Not known" where nothing was counted then, never "At least 0 bytes"; "Not known", or "Not known yet" while it is open; for any other held connection the amount, with what it tried to send as a second fact, "at least" where the summary says so |
 | Held for | "24 seconds"; so far, while it waits | "Not known"; no field for a connection that was not held |
 
 **Rules it keeps.**

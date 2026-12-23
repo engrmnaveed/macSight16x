@@ -170,8 +170,9 @@ struct InspectorRowTests {
         for gaps in [Gaps.inside, .atItsStart, .beforeAndInside] {
             let content = try Inspections.content(inspection, gaps: gaps.made())
             #expect(content.summary.text == summary, "\(gaps)")
-            #expect(try content.lines(.sent) == ["At least 0 bytes / It tried to send at least 1.2 MB."], "\(gaps)")
-            #expect(try content.lines(.received) == ["At least 0 bytes"], "\(gaps)")
+            #expect(try content.lines(.sent) == ["Not known / It tried to send at least 1.2 MB."], "\(gaps)")
+            #expect(try content.lines(.received) == ["Not known"], "\(gaps)")
+            #expect(try content.field(.sent).lines.first?.isKnown == false, "\(gaps)")
         }
         for gaps in [Gaps.none, .before, .after, .ofTheProcesses] {
             let content = try Inspections.content(inspection, gaps: gaps.made())
@@ -194,7 +195,10 @@ struct InspectorRowTests {
             #expect(other.summary.text == (isAcross ? "Claude Code, through curl, talked to api.code.example."
                     : "Claude Code, through curl, made a connection to api.code.example. "
                     + "Nothing was sent or received."), "\(gaps)")
-            #expect(try other.lines(.received) == [isAcross ? "At least 0 bytes" : "0 bytes"], "\(gaps)")
+            // "At least 0 bytes" says nothing and reads as zero, so nothing counted across a gap is not known.
+            for field in [InspectorField.Fact.sent, .received] {
+                #expect(try other.lines(field) == [isAcross ? "Not known" : "0 bytes"], "\(gaps)")
+            }
         }
     }
 
@@ -222,8 +226,8 @@ struct InspectorRowTests {
         #expect(content.summary.text
             == "Claude Code, through curl, tried to send at least 1.2 MB to api.code.example. "
             + "Sight held a connection and you kept it stopped.")
-        #expect(try content.lines(.sent) == ["At least 0 bytes / It tried to send at least 1.2 MB."])
-        #expect(AmountCell.sent(line, formatter: context.formatter).text == "At least 0 bytes")
+        #expect(try content.lines(.sent) == ["Not known / It tried to send at least 1.2 MB."])
+        #expect(AmountCell.sent(line, formatter: context.formatter).text == "Not known")
     }
 
     /// An earlier record of a connection, still open.
