@@ -113,6 +113,21 @@ struct PlainRollUps {
         }
     }
 
+    /// A revision gave a connection to another actor, and its far end stays. A minute that lost connections goes on
+    /// counting it under the actor it had, so no row of it says where any went.
+    mutating func move(_ number: UInt8) {
+        guard let connection = connections[number], let destination = connection.destination, destination != .notKept
+        else { return }
+        for tier in Self.tiers {
+            let start = Self.start(of: connection.firstSeen, tier)
+            let before = stored[tier]?[start] ?? [:]
+            if Self.count(made(tier, start)) < Self.count(before) {
+                stored[tier]?[start] = Self.folded(before) { _ in true }
+                note("folded for one revised")
+            }
+        }
+    }
+
     /// A browser was named, and what was stored of where it went is cleared.
     mutating func scrub(_ actor: ActorKey) {
         let kept = connections.filter { $0.value.actor == actor && $0.value.destination != .notKept }

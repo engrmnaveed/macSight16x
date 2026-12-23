@@ -27,8 +27,8 @@ struct FlowRollUpWorldTests {
             met.merge(world.met, uniquingKeysWith: +)
         }
         #expect(met.keys.sorted() == [
-            "ended before it was known", "folded at once", "left by the job", "made again at once",
-            "made again by the job", "revised to it before it was named",
+            "ended before it was known", "folded at once", "folded for one revised", "left by the job",
+            "made again at once", "made again by the job", "revised to it before it was named",
         ], "\(met)")
     }
 }

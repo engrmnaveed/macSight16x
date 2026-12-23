@@ -184,6 +184,7 @@ extension FlowWriter {
             try forgetFarEnd(of: row)
         } else if let destination = row.keptDestination, actor != row.actor {
             try move(row, to: actor, at: place(destination))
+            moved.insert(row.firstSeen.stored)
         }
     }
 
@@ -224,16 +225,19 @@ extension FlowWriter {
 
     /// Takes the connections this batch cleared out of the roll-ups, where the job may have counted them at their
     /// places while they were provisional, and lets go of each place nothing names any more. It is left to the end of
-    /// the batch where it can be: many of them may be of one minute, which is then made again once.
+    /// the batch where it can be: many of them may be of one minute, which is then made again once. Where a minute
+    /// cannot be, those this batch gave to another actor are taken out of it too.
     mutating func settleForgotten() throws {
-        guard !forgotten.places.isEmpty else { return }
+        guard !forgotten.places.isEmpty || !moved.isEmpty else { return }
         var rollUps = try FlowRollUps(connection, classifier: classifier)
         try rollUps.forgetFarEnds(firstSeen: forgotten.firstSeen)
+        try rollUps.forgetPlacesWhereShort(firstSeen: moved)
         // In order, so that the same batches always leave the same pages.
         for destination in forgotten.places.sorted() {
             try place(destination).release()
         }
         forgotten = ([], [])
+        moved = []
     }
 
     /// Takes a connection away from the actor it was first given to.
