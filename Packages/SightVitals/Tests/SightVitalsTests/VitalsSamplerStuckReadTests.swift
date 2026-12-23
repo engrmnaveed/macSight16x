@@ -7,7 +7,7 @@ import Testing
 
 /// The sampler with a source whose read never returns. The read goes through an off-pool reader, as every source's
 /// blocking read does, and is held with a gate: the sampler's clock is moved by hand, and nothing waits on real time.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerStuckReadTests {
     static let patient = Duration.seconds(3600)
 

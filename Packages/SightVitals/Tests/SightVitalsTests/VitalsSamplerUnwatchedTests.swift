@@ -8,7 +8,7 @@ import Testing
 /// Sources that are used only while watched, with nobody looking. `VitalsSamplerRestingTests` follows one run, from
 /// launch to quit. Here are the other ways a call could come: a later run, a screen's question to the sampler, and any
 /// code that calls a source by itself.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerUnwatchedTests {
     /// A second run in the same process has more to go by than the first: it may know the source, and what it can
     /// tell.

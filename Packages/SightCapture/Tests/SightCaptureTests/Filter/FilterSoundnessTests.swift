@@ -7,7 +7,7 @@ import Testing
 
 /// "Not known" is honest: whatever is hidden from a record, a filter that still answers yes or no gives the answer it
 /// gives to the whole record. And on a whole record it answers as a plain reading of the filter does.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(3))) // limit: it only computes, so past this an input ran away
 struct FilterSoundnessTests {
     static let seeds: Range<UInt64> = 0 ..< 60000
 

@@ -6,7 +6,7 @@ import Testing
 
 /// Text against an observed name: which scalars are the same, where stars reach, and what a name that was cut can
 /// still answer. Seeded names are held against a slow matcher that shares nothing with the package's.
-@Suite(.timeLimit(.minutes(2)))
+@Suite(.timeLimit(.minutes(2))) // limit: it only computes, so past this an input ran away
 struct FilterTextMatcherTests {
     static func exact(_ value: String) -> FilterText {
         .exact(scalars(value))

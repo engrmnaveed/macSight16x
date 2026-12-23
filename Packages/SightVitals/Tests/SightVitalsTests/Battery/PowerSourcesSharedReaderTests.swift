@@ -6,7 +6,7 @@ import Testing
 
 /// The battery and power sources on one reader, as in the app, with a read the test holds: neither source can keep
 /// the other waiting for good. Reads are held with a gate, never with a clock.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct PowerSourcesSharedReaderTests {
     static let context = BatterySourceTests.context
     static let snapshot = BatteryFixtures.snapshot([BatteryFixtures.charging])

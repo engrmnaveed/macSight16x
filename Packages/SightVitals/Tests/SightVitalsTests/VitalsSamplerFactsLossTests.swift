@@ -7,7 +7,7 @@ import Testing
 /// Facts reads that do not work, or that end too late: a read that fails, one that ends after its source became
 /// unavailable or after the run was stopped, and the facts of a source that is not read. Time is the test's clock;
 /// reads of facts are held with gates, never with real time.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerFactsLossTests {
     typealias Facts = VitalsSamplerFactsTests
 

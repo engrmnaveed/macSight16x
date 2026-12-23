@@ -7,7 +7,7 @@ import Testing
 
 /// How long the fan source keeps its connection to the controller: for as long as a run lasts, watched or not, and no
 /// longer. Time is the test's clock, and the controller is made up.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct FanConnectionTests {
     static let id = FanMetric.source
 

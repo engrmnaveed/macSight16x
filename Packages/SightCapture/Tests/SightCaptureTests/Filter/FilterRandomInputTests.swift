@@ -8,7 +8,7 @@ import Testing
 /// Seeded hostile input: random bytes, random scalars from an alphabet weighted towards syntax and hidden characters,
 /// and valid filters cut, changed and spliced. The parser never traps or hangs; it returns a filter, which then prints
 /// and reads back the same, or an error whose position lies within the input.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(3))) // limit: it only computes, so past this an input ran away
 struct FilterRandomInputTests {
     static let seeds: Range<UInt64> = 0 ..< 10000
 

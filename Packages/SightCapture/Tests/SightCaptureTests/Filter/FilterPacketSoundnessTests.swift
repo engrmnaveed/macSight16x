@@ -7,7 +7,7 @@ import Testing
 
 /// From a packet as it truly was, through the bytes a recording kept of it and the connection it was joined to, to the
 /// answer: whatever was cut off, split, encrypted or held back, an answer of yes or no is the one the truth gives.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(3))) // limit: it only computes, so past this an input ran away
 struct FilterPacketSoundnessTests {
     @Test func `what a recording kept never gives an answer the packet itself does not`() {
         var counts = FilterCount()

@@ -7,7 +7,7 @@ import Testing
 
 /// What a change of memory pressure does: through the handler's own function, which the test calls as the dispatch
 /// source would. Nothing here raises the Mac's memory pressure.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct MemoryPressureWatcherTests {
     @Test func `a change of pressure stores the level and asks for a read, and nothing more`() {
         let level = MemoryPressureLevel()

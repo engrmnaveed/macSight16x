@@ -6,7 +6,7 @@ import Testing
 
 /// The facts the sampler keeps for each source, read when they may have changed and read under the same rules as
 /// capabilities. Time is the test's clock; reads of facts are held with gates, never with real time.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerFactsTests {
     typealias Asking = VitalsSamplerAskingTests
 

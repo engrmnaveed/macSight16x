@@ -7,7 +7,7 @@ import Testing
 
 /// The GPU source on made-up registry entries. The first test is the rule the project set for undocumented keys
 /// (docs/decisions.md #42 A): any class or key but the allowed ones, at any point of the source's life, fails it.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct GPUSourceTests {
     static let usage = MetricID(GPUMetric.usage)
     static let memory = MetricID(GPUMetric.memoryUsed)

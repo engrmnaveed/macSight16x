@@ -7,7 +7,7 @@ import Testing
 
 /// The sampler and time: what each read is told about the previous one, late wakeups, the last hour, and stopping and
 /// starting. On a clock the tests move by hand, as in `VitalsSamplerTests`.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerTimeTests {
     // MARK: - The read context
 

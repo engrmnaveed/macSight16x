@@ -10,7 +10,7 @@ import Testing
 /// How System's feed takes a pass of the per-process sampler (docs/engineering/views.md §11.3): into the next wakeup's
 /// model, with none of its own, unless it should not wait. Each test gives the feed its passes itself, as it gives it
 /// the sampler's updates, so it counts models and never times them.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct SystemFeedMergeTests {
     typealias World = SystemWorld

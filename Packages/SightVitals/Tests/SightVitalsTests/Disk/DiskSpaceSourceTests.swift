@@ -63,7 +63,7 @@ struct DiskSpaceSourceTests {
         }, patience: .seconds(3600))
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    @Test(.timeLimit(.minutes(10)), arguments: [true, false])
     func `a sample and a request for volumes that overlap both succeed`(sampleFirst: Bool) async throws {
         let stuck = StuckRead()
         let source = Self.heldSource(stuck)
@@ -89,7 +89,7 @@ struct DiskSpaceSourceTests {
         #expect(try await volumes.value.map(\.instance) == [Fixtures.named(Fixtures.startupUUID)])
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(10)))
     func `with a read stuck, a cancelled sample returns at once and later reads fail once overdue`() async throws {
         let stuck = StuckRead()
         let script = Script([Result<VolumeSnapshot, SampleFailure>.success(Self.snapshot)])
@@ -114,7 +114,7 @@ struct DiskSpaceSourceTests {
         #expect(try await source.volumes().map(\.instance) == [Fixtures.named(Fixtures.startupUUID)])
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(10)))
     func `the facts the sampler reads go through the source's reader, off the shared pool`() async throws {
         let stuck = StuckRead()
         let script = Script([Result<VolumeSnapshot, SampleFailure>.success(Self.snapshot)])

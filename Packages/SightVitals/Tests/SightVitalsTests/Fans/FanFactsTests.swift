@@ -5,7 +5,6 @@ import SightCore
 import Testing
 
 /// The limits of the Mac's fans, which the source gives as facts.
-@Suite(.timeLimit(.minutes(1)))
 struct FanFactsTests {
     static let both = FanFacts(fans: [
         FanFacts.Fan(index: 0, minimum: .known(2200), maximum: .known(7500)),

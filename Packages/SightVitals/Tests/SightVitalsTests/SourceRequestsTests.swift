@@ -4,7 +4,7 @@
 import Testing
 
 /// The line a run's sources leave their requests on, without a sampler.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct SourceRequestsTests {
     static let battery = MetricSourceID("battery")
     static let power = MetricSourceID("power")

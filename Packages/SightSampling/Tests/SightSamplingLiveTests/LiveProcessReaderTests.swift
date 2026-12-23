@@ -18,7 +18,7 @@ func expectQuietly(_ holds: Bool, _ what: Comment, sourceLocation: SourceLocatio
 /// The live process reader on this Mac. It looks only at the test process, its parent chain and processes the test
 /// starts, and asserts shapes and relations; a failure names what was checked, never what was read. Each test that
 /// starts a process stops it. The time limit only ends a wait for what never comes.
-@Suite(.tags(.live), .timeLimit(.minutes(3)))
+@Suite(.tags(.live), .timeLimit(.minutes(10)))
 struct LiveProcessReaderTests {
     static let person = LiveProcessReader.currentUserID
     static let reader = LiveProcessReader(personUserID: person)

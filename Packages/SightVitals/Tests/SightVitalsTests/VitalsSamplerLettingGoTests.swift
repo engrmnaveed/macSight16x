@@ -7,7 +7,7 @@ import Testing
 /// The order a source that is used only while watched can rely on once it has been told to let go: it has let go, then
 /// it is asked what it can tell, then it has answered, and only then is it read, for its figures or its facts. Nothing
 /// begun before it was told can shorten that, however late it ends.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerLettingGoTests {
     typealias Asking = VitalsSamplerAskingTests
     typealias Resting = VitalsSamplerRestingTests

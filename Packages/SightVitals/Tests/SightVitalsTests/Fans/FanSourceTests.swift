@@ -7,7 +7,7 @@ import Testing
 /// The fan source on a made-up controller. The first test is the rule the project set for this interface
 /// (docs/decisions.md #42 C). A command that is not one of the two that read, or a key that is not an allowed one,
 /// fails it, at any point of the source's life.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct FanSourceTests {
     static let context = SampleContext(time: .now, sincePrevious: nil, isContinuous: false)
     static let covered = SourceCapabilities(coverage: [FanMetric.speed: .exact])

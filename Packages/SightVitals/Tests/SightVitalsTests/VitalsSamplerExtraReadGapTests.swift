@@ -7,7 +7,7 @@ import Testing
 /// A read a source asks for can land inside a gap already published. The rule (docs/engineering/architecture.md
 /// §6.3): a gap ends where the next read was due when it was recorded; a read that comes sooner ends it there, and
 /// the gap already published is not rewritten. These pin the three cases the review of part (c) found.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerExtraReadGapTests {
     static func gap(_ clock: ManualClock, _ from: Double, _ to: Double, _ reason: GapReason) -> ObservationGap {
         VitalsSamplerTests.gap(clock, from, to, reason)

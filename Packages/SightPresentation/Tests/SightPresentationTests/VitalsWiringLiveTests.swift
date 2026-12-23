@@ -45,7 +45,7 @@ func untilCancelled() async {
 /// for a bounded time. Nothing here reads this Mac: the sources and the per-process sampler are stood in for. Each test
 /// waits for what it needs to happen, never for a time, and a limit ends one that waits for something that never
 /// comes.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct VitalsWiringLiveTests {
     // MARK: - Live

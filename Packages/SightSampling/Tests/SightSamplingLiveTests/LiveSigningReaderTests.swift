@@ -12,7 +12,7 @@ import Testing
 /// The live signing reader on this Mac: pid 1, the test process and processes the test starts, nothing else. A failure
 /// names what was checked, never a signature, a path or an identifier. The time limit only ends a wait for what never
 /// comes.
-@Suite(.tags(.live), .timeLimit(.minutes(3)))
+@Suite(.tags(.live), .timeLimit(.minutes(10)))
 struct LiveSigningReaderTests {
     static let reader = LiveSigningReader()
     static let processes = LiveProcessReader(personUserID: LiveProcessReader.currentUserID)

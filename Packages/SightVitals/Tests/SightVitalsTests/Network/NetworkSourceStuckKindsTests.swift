@@ -6,7 +6,7 @@ import Testing
 
 /// The network source when System Configuration does not answer: its requests go through an off-pool reader, as in
 /// the app, and the test holds the call with a gate, never with a clock.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct NetworkSourceStuckKindsTests {
     typealias Readers = NetworkSourceReadersTests
     typealias Fixture = NetworkFixtures

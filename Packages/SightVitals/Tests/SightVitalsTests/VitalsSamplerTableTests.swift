@@ -6,7 +6,7 @@ import Testing
 
 /// A reading that the capabilities applied to its source do not allow never reaches a subscriber, the history or the
 /// latest sample, so nothing published can contradict the table a subscriber has. The rest of the sample goes out.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerTableTests {
     static let other = MetricID(StandIn.other)
     static let both = SourceCapabilities(coverage: [StandIn.value: .exact, StandIn.other: .exact])

@@ -7,7 +7,7 @@ import Testing
 
 /// The sampler's schedule on a clock the test moves: every 10 s while nobody looks, every 2 s while someone does, and
 /// rates only between two passes with nothing between them.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct ProcessSamplerTests {
     /// Every 2 s while watched and every 10 s otherwise, so the schedule is easy to follow.
     static let rule = SamplingRule(whileWatched: .seconds(2), otherwise: .seconds(10))

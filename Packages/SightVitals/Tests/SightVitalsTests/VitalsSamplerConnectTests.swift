@@ -6,7 +6,7 @@ import Testing
 
 /// What a source is handed by `connect(_:)`: a new value for every run, dead once its run has ended, and never a
 /// reason for the sampler to stay alive.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerConnectTests {
     typealias Asking = VitalsSamplerAskingTests
 

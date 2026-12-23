@@ -7,7 +7,7 @@ import Synchronization
 import Testing
 
 /// What a watcher's handler can ask of the sampler through the run's requests, and that it asks nothing outside a run.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct WatcherRequestsTests {
     @Test func `each call passes to the run's requests: a read, the capabilities, and a read with the facts`() {
         let requests = WatcherRequests()

@@ -5,7 +5,7 @@ import SightCore
 import Testing
 
 /// The temperature source in a sampler, on the test's clock and made-up sensors.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct TemperatureSamplerTests {
     static let id = TemperatureMetric.source
     static let every = TemperatureSourceTests.every

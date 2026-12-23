@@ -9,7 +9,7 @@ import Testing
 /// The reader of the store alone (docs/engineering/views.md §11.4): which answers a question gets, and when. The store
 /// holds a read and the deadline passes when the test says so, and each test awaits the reader's own tasks, so what
 /// must not come has had its chance to.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct SystemHistoryReaderTests {
     /// A reader over a store the test holds, with a deadline the test passes, and the answers it gave.

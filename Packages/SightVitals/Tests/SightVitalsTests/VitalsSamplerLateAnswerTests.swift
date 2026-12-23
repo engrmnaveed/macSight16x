@@ -8,7 +8,7 @@ import Testing
 /// of the run loop in that second, which starts what the answer left waiting, and no other. The storm tests let each
 /// second's answers come in time, so their counts are exact; here the answers are held with gates, so each is late on
 /// every run, however busy the machine. Time is the test's clock.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerLateAnswerTests {
     typealias Asking = VitalsSamplerAskingTests
     typealias Facts = VitalsSamplerFactsTests

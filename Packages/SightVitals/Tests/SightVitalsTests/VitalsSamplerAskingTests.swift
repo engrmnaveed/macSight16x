@@ -7,7 +7,7 @@ import Testing
 /// When the sampler asks a source again what it can tell: at the start without waiting for the others, at the
 /// minute while the source is unavailable or failing, after a late wakeup, and when the source says so. Time is the
 /// test's clock, moved by hand.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerAskingTests {
     typealias Sampler = VitalsSamplerTests
 

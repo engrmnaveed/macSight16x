@@ -8,7 +8,7 @@ import Testing
 
 /// From a connection as it truly was, through what a provider saw of it and what its row shows, to the answer: whatever
 /// was missed, guessed or left out, an answer of yes or no is the one the truth gives.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(3))) // limit: it only computes, so past this an input ran away
 struct FilterAdapterTests {
     @Test func `what a provider saw never gives an answer the connection itself does not`() {
         var counts = FilterCount()
