@@ -41,9 +41,10 @@ struct XPCProbeTests {
     @Test func `a service that does not exist is refused, and its name and path stay out of the report`() async throws {
         let app = try Self.app(["org.example.made-up.filter.systemextension": Self.info(service: Self.absentService)])
         defer { Self.remove(app) }
-        let record = await XPCProbe.run(app: app)
+        // XPC's refusal ends this, not the limit: that would give no answer.
+        let record = await XPCProbe.run(app: app, answerWithinNs: LabWaits.ceilingNs)
         #expect(record.outcome == .refused)
-        #expect(record.elapsedNs > 0 && record.elapsedNs < XPCProbe.timeoutNs)
+        #expect(record.elapsedNs > 0)
         var report = LabReportTests.full
         report.xpcProbe = record
         let data = try #require(Lab.json(report))
@@ -54,7 +55,8 @@ struct XPCProbeTests {
     }
 
     @Test func `the probe of a service that does not exist answers refused, not no answer`() async {
-        #expect(await XPCProbe.probe(service: Self.absentService) == .refused)
+        let outcome = await XPCProbe.probe(service: Self.absentService, answerWithinNs: LabWaits.ceilingNs)
+        #expect(outcome == .refused)
     }
 
     @Test func `no extension, or two, is not a probe`() async throws {

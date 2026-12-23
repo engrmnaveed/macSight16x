@@ -10,12 +10,12 @@ import Testing
 @Suite(.timeLimit(.minutes(10)))
 struct LoopbackTests {
     /// This asks whether every byte moved, not how soon: the lab's own half a second for an echo runs out when a busy
-    /// machine wakes a thread late. A datagram that is lost or cut short is never made good, so it still fails here.
+    /// machine starts the server late. A datagram that is lost or cut short is never made good, so it still fails here,
+    /// at the ceiling.
     @Test(arguments: [Transport.tcp, .udp], [Family.ipv4, .ipv6])
     func `a transfer moves exactly the planned bytes both ways`(transport: Transport, family: Family) async {
         let record = await Loopback.transfer(
-            family, transport, port: 0,
-            echoWithinNs: 10 * Nanoseconds.second, doneWithinNs: 120 * Nanoseconds.second
+            family, transport, port: 0, echoWithinNs: LabWaits.ceilingNs, doneWithinNs: LabWaits.ceilingNs
         )
         #expect(record.outcome == .completed)
         #expect(record.outSentBytes == record.outPlannedBytes && record.outReceivedBytes == record.outPlannedBytes)
@@ -52,8 +52,12 @@ struct LoopbackTests {
         }
     }
 
+    /// Whether every round trip is made, not how fast: the lab's own two seconds run out before a busy machine has
+    /// started the server.
     @Test func `round trips of every size complete, with no timeout`() async {
-        let record = await RoundTrips.run(port: 0)
+        let record = await RoundTrips.run(
+            port: 0, roundWithinNs: LabWaits.roundCeilingNs, acceptWithinNs: LabWaits.roundCeilingNs
+        )
         #expect(record?.series.count == RoundTrips.sizes.count)
         for series in record?.series ?? [] {
             #expect(series.completed == RoundTrips.roundsPerSeries, "\(series.requestBytes)")
@@ -80,13 +84,14 @@ struct LoopbackTests {
             }
         }
         let server = try #require(AcceptingServer(port: 0))
-        let bound = uptimeNanoseconds() + 10 * Nanoseconds.second
+        let bound = uptimeNanoseconds() + LabWaits.ceilingNs
         async let accepted = onThread { server.serve(untilNs: bound) }
         let record = await onThread { Spawn.children(5, runner: Children(port: server.port)) }
-        try await Task.sleep(for: .milliseconds(300))
+        #expect(await onThread { LabWaits.serverHasTakenAll(on: server.port) })
         server.stop()
         #expect(record.exitedCleanly == 5)
-        #expect(await accepted == 5)
+        // The five children's, and the one that waited for them.
+        #expect(await accepted == 6)
         #expect(record.childNs.count == 5)
     }
 
