@@ -2146,6 +2146,101 @@ A scope holds categories, domains and blocks as well as services, so its entries
 
 In the sample day that gives the four numbers B6 draws (`DemoPolicy.servicesAllowed(by:before:)`, tested against the frame's own text): Claude Code 11, its 14 services less the 2 new ones, which are outside its scope, and Postgres; Cursor 9 and Codex 8, the 6 and 4 of the day with 3 and 4 from before it; OpenClaw 9.
 
+### 14.8 B7: the page of one agent session (A7b)
+
+The page of a session at 1×, and of a bot's day, as views over hand-built pages, in `Packages/SightUI/Sources/SightUI/Agents/`. Nothing makes a page yet and nothing opens one: the feed is A7a's and the wiring a later piece's. The page draws what it is given. It adds up no connection, words no sentence about the session and never reads the clock.
+
+**What a page is** (the surface the feed fills; every type is `Sendable` and `Hashable`, and those that carry observed words print nothing of them):
+
+| Type | Holds, and why |
+|---|---|
+| `AgentSessionPage` | the row's `Identity` (as in the list, an opaque number), the header, and `summary`, `timeline` and `ledger`, each optional: a part the page does not have is not drawn and leaves no gap |
+| `AgentSessionHeader` | `agent` or `bot`, the name, the project (a bot has none) and the state, each an `AgentWords`. **There is no possible agent**: it has no session to open (§14.4), so the type cannot say one |
+| `AgentSessionSummary` | the sentence's text, the places of its names as Unicode scalar offsets and its plain reading. A place that is out of bounds, empty or overlapping is left out, as in `AgentWords` |
+| `AgentSessionTimeline` | the span as two dates, whether it ends now, the caption in words, and the three lanes. **Times and amounts are values and not places**, since where they fall depends on the view's width |
+| `…Timeline.Commands` | `seen` (stretches, each with a start, an end and how many commands ran, an `Observed` count) with the total in words, or `notWatched` with the reason in words |
+| `…Timeline.Network` | `seen` (slices, each with a start, an end and an `Amount`: `exact`, `atLeast` or `notKnown`), the marks (a notice, a time and a sentence for VoiceOver) and the total in words, or `notWatched` with the reason |
+| `…Timeline.Files` | `seen` (reads, each a time and its words) with the total, or `notWatched` with the words of the line that stands in the lane's place. Live, it is always `notWatched` until file insights exist (M5) |
+| `AgentSessionLedger` | the caption, every row in the order to draw them, and the `Fold`: which rows start out of sight and the words that stand for them. A row with an identity an earlier row has is left out and counted (`omitted`) |
+| `AgentSessionRow` | the destination's identity, its `NetworkGroup`, its name with what kind of content it is (`words`, `host`, `address`), its `NetworkStatus` with the word to show, and one amount in words. A browser's row is its group and "Not kept" as its name: the type needs no host, so none can slip in (decision #98) |
+
+A lane that was not watched and a lane where nothing happened are two different values and are drawn differently: the first is words with no lane, the second an empty lane.
+
+**What is drawn (B7)**, from the top, 16 apart inside the content's insets:
+
+- **The header**: the 48 pt tile, the name in `title`, the chip ("Agent" or "Bot" with its badge in `accent` on `accent-soft`, 20 high), and under them the project in `ink` and the state in `ink-2`, joined by " · ".
+- **The sentence** in `heading`, its names at weight 700.
+- **The timeline**, a card. Where everything on it goes is `SessionTimelineLayout`, a pure value made from the timeline, a lane's width and a calendar; the views draw it and compute nothing.
+  - *Commands*: 1 pt lines in `ink-3`, evenly apart in each stretch. **Every line of the lane stands for the same number of commands**, the smallest of 1, 2, 5, 10, 20, 50 and so on that keeps the lines of every stretch at least 3 apart, so a busier stretch always has denser lines. The line under the axis says the number: "Each line is up to 2 commands."
+  - *Network*: bars in `ink-3` on a `line` baseline, **each as high as its amount against the tallest, from zero, in proportion**; the tallest is 34, and the line under the axis says what it is: "The tallest bar is 38 MB." A slice where anything moved is at least 1 pt high, so that it is not taken for nothing; one where nothing moved has no bar.
+  - *What is not known* draws nothing, and the line under the axis then ends "Where a figure isn't known, nothing is drawn." A lower bound is drawn to what is known and said: "The tallest bar is at least 2.6 MB.", "Some amounts are at least what is drawn." A negative count or amount cannot be right and is taken as not known.
+  - *Marks*: a glyph at its time and "New", "Held" or "Stopped" beside it, both in the status's color, in a row above the bars. Marks of one kind closer than 84 are one, at the first's time, with how many ("3 new"). Marks of different kinds never merge: they take a row each where they would meet. One near the lane's end has its word before its glyph.
+  - *Files*: a diamond in `ink` at its time and what was read beside it, by the same rules of merging, turning and rows; the words wrap. While files are not watched there is no lane, and a line under a dashed `line-strong` rule says so.
+  - *The axis*: the span's start, its end with ", now" while the session runs, and the round times between, **in the person's time zone and the system's time format**, every ten minutes where the labels fit and every 20, 30 or 60 minutes, 2, 3, 4, 6 or 12 hours, or 1, 2, 4 and more days where they do not. A time that would run into an end's label is left out. A midnight says the day.
+- **"Talked to"**, a card: a row a destination, at least 28 high, with its category on the first row of a run of one category (and a hairline above that row), the status's glyph, the name (a host or an address in `data-small`), the status's word and the amount. Only New, Held and Stopped take a color, at weight 600. The rows the fold names are out of sight behind "6 more, all in scope." and "Show all 14", which draws every row in its own place and does not come back. **A new, held or stopped row is never folded, even if the fold names it**, and the fold's words are used only while exactly its rows are out of sight; otherwise the view counts them ("7 more rows aren't shown.", §14.4). At most 50 rows are drawn before "Show all", as in the list.
+- **Nothing is cut.** A name, a host, an address, a figure and a sentence wrap, and what holds them grows. A page is as tall as it needs to be, in a scroll view.
+- **Increase Contrast (X3)**: the command lines run from edge to edge of their lane, the dashed rule is 2 thick, the chip gains an outline, and the words of a mark and of a read are at weight 600, since the status colors have no variant (decision #6f). The darker ink of the bars, the lines and the captions is the tokens' own.
+
+**The spoken reading** (`SessionSpoken`). The header is one element and a heading: "Claude Code, Agent, acme-api, Working for 50 min". A lane is one element: its name, then its total, then for Network the largest slice ("Most at once: 38 MB, at 9:14 AM.") and each mark with its time and its sentence, in time order, at most ten and then "And 4 more."; for Files each read with its time. A lane that was not watched reads why. A row reads its category **on every row**, whether or not it is drawn there, since a row reached by itself has no group above it. Every reading is built from plain readings, never from the styled text. The axis is hidden: the lanes say the times.
+
+**Sizes that are not tokens** (`SessionLayout`, each with its frame): the lanes' columns 76 and 112, their heights 18, 40, 18 and 12 and the 6 between them; the lines' 1 and 3; the bars' 34; a mark's glyph 10; the diamond's 8, its quarter turn and its 5 from the top; the dashed rule's 1 and 2; the ledger's columns 124 and 112 and the 6 under its title. **Proposals, which no frame draws:** the least bar (1) and the gap between bars (1); the widths a mark (84), a read (188), a time (56) and the axis's ends (45.5 and 76) are given, each held by a test to the widest words it must fit; the status column's 92.
+
+**Where the build departs from B7 and X3.**
+
+- **Pause, the scope, "Can use" and the resources are not drawn**, nor is anything in their place: they belong to later tickets. The ledger therefore takes the page's full width, where B7 sets it beside a column of 316.
+- **No sentence under the pointer, no playhead and no dragging**, and the caption is "9:12 AM to now" without the frame's "drag to select a range…": nothing on the page promises what is not built. For the same reason the files line has no "Turn on" and only the guide's first sentence, "Sight isn't watching files."; "Turn on file insights to see when agents read your keys." waits for file insights.
+- **Marks stand above the bars**, in the room the frame keeps for the sentence under the pointer, where B7 puts them among the bars: a tall bar would run through a word. A lane with no mark keeps no room for them.
+- **A new contact has no colored bar of its own.** B7 draws a short `notice` bar at 9:26; a length on this lane is an amount, and the frame's is none. The mark says it.
+- **The line that says the scales** is added. B7 states neither, and a bar with no scale is a picture and not a figure.
+- **The command lines are counted**, where B7's bands are four fixed spacings: the density is the same idea with a number behind it.
+- **The status words are the copy guide's**: "Stopped by you", where B7 has "Stopped". Its column is 92 and not 84, so that it stays on one line.
+- **Ledger rows are 28 and not 30** (`size-row-compact`; design-outcome §7), and the line with "Show all" is 28 and not 24, the least a click target may be.
+- **Names wrap**, where B7's `.trunc` cuts them.
+- **What stays on this Mac is a category of its own**, as on the destinations card (§15.3), where B7 has Postgres under "Your own services". The samples title it "This Mac only", the copy guide's words for such an address (§5); the title is a value, so the feed's piece decides between that and the card's "This Mac".
+- **Times are in the system's format** ("9:12 AM" on a US English Mac), where the frame writes 24-hour times.
+- **"Timeline" and "Talked to" are `caption` at weight 600**, where `.lbl` is 11/14, which is not a token; the names in the sentence are at weight 700, since `heading` is 600 already.
+- **The tile is the neutral glyph** and not the frame's monogram, as in the list (§14.4).
+
+**Words proposed**, in `SessionText`, for the owner's batch:
+
+- From the frames or the guide, not proposals: "Agent", "Timeline", "Session timeline", "Commands", "Network", "Files", "10:02 AM, now", "New", "Held", "Stopped", "Talked to". "Show all 14" and "N more rows aren't shown." are the list's (`AgentsText`).
+- Proposed, seen: "Bot" (the chip); "3 new", "3 held", "3 stopped"; "3 sensitive reads" (reads drawn as one); "Each line is 1 command.", "Each line is up to 2 commands."; "The tallest bar is 38 MB.", "The tallest bar is at least 2.6 MB."; "Some amounts are at least what is drawn."; "Where a figure isn't known, nothing is drawn."
+- Proposed, for VoiceOver only: "Most at once: 38 MB, at 9:14 AM", "Most at once: at least 2.6 MB, at 6:00 AM"; "And 4 more".
+- Samples' words, not proposals of this piece, which the feed's piece decides: "Commands aren't being watched.", "Today OpenClaw talked to 3 services and received at least 4.8 MB.", "Today, 12:00 AM to now".
+
+**Tests.** `SessionTimelineLayoutTests` and `SessionTimelineMarksTests` (the layout as numbers: one number a line for the lane, proportion from zero, the least bar, what is not known, lower bounds, what is outside the span; marks and reads merged, turned and in rows, with sixty seeded lanes of forty marks in which no two overlap; the axis's steps, ends, time zone and midnights over spans from seven minutes to ten years). `SessionLedgerTests` (the fold, its words, the bound, the categories, nothing printed). `SessionGeometryTests` (B7's numbers at the first window and the smallest) and `SessionRoomTests` (each width kept for words against the widest it must hold). `SessionFillTests` (light and dark, with and without Increase Contrast: the bars and what is above them, no color in the lanes or on a row in scope, the marks, the diamond, the dashes, the lines' insets, the chip's outline, the weights). `SessionWrapTests` (a host of 199 letters, a long address, name, project, read and figure, each as tall as the same words with no limit). `SessionSpokenTests` (word for word). `SessionSourceTests` (no line limit, truncation or shrinking; no gesture and no hover; no word of dragging, turning on, pausing or editing), beside `AgentsSourceTests`, which reads every file of the folder. `SessionReferenceTests` (seven images in light and dark: B7 at the first window and the smallest, with Increase Contrast, with files not watched in both, with every row, and a bot's day with a lane not watched, lower bounds, an amount not known and a browser's row).
+
+**Rules broken once, and the tests that caught them** (each change made alone, the page's tests run, the change undone):
+
+| The rule broken | What failed |
+|---|---|
+| bars by the square root of the amount | `a bar is as high as its amount against the tallest, from zero`, `a lower bound is drawn to what is known…` and `the bars are ink-3 on a line baseline, as high as their amounts…` |
+| an amount not known taken as zero | `an amount that is not known draws nothing and is said, never a bar of zero` and `at least and not known are said where they are so, and only there` |
+| a quiet stretch given a command scale of its own | `every line stands for the same number of commands, and the lines add up` and `lines are never closer than the frame's densest band` |
+| a stopped row folded when the fold names it | `a new, held or stopped row is never folded, and the fold's words are then not used` |
+| the fold's words used whatever is hidden | the same, `a long ledger is bounded…` and `a fold that names a row the ledger does not have has its words left out` |
+| the check of a row in scope in `ok` | `only a notable row takes a status color, and never the accent` |
+| a mark's word not at weight 600 with Increase Contrast | `a mark's word and a read's are heavier with Increase Contrast` |
+| the command lines inset with Increase Contrast too | `the command lines are ink-3, and reach the lane's edges with Increase Contrast` |
+| a destination's name on one line | `what does not fit is as tall as the same words with no limit` and the scan, `no source line breaks a rule` |
+| a time on the axis over the ends' labels | `however long the span, the times are round, apart and clear of the ends` |
+| "at least" left out for the tallest bar | `at least and not known are said where they are so, and only there` |
+| a row that does not read its category | `a row reads its category, its name, its status and its amount, on every row` and `a browser's row reads not kept, and names no destination` |
+| a mark with no glyph | `a mark's glyph is centred on its time…` and `a mark's glyph and word are in its status color…` |
+| marks allowed over each other | `marks of different kinds are never one…` and `no mark runs into another or past the lane` |
+
+**Rules no test holds.** That each reading is attached to its element, that the axis is hidden from VoiceOver and that the header and the cards' titles are headings (as in §14.4: the accessibility tree is built only for an assistive client). "Show all" pressed: the folded and the whole ledger are each drawn from a state the test gives. The lazy stack of a long ledger, which `ImageRenderer` does not draw. The darker inks of Increase Contrast, which come from the asset catalog and only with the system's setting (§5.1). That a page's words are true: a caption that says "14 services" over another number of rows is drawn as it is given.
+
+**For the piece that makes the page** (A7a):
+
+- **Slices of equal length**, whole over the span and not overlapping, at most about 200. A bar's height is the amount in its slice, so slices of different lengths would draw a longer one taller, and two that overlap are drawn over each other.
+- **A slice whose count is missing is `notKnown`, and one with some counts missing `atLeast`; never a zero.** Leaving a slice out says that nothing moved.
+- Stretches of commands may have any length, since the lines show how dense they are and not how many there are at a place.
+- **A mark's sentence arrives whole, with its period**, as the plain reading from `SightExplain`.
+- **Order the ledger so that rows of one category follow each other**: a category is named where it starts, so one that comes back is named again.
+- The fold is the feed's to choose. It need not leave out notable rows, since the ledger does, but its words must count exactly the rows it names.
+
+**Verify**, with a person at a Mac, once a piece wires it in (`--demo`): the page at 10:02 against B7 in light and dark, and against X3 with Increase Contrast on, the bars and captions one ink step darker; a window resized from 1180 to 960 and back, the marks, the reads and the axis keeping their places and none running into another; the scroll of a page taller than the window; "Show all" by mouse, by Space with full keyboard access, and by VoiceOver, with the focus not lost; VoiceOver over the header, the lanes, a row and the fold; a Mac set to 24-hour time.
 ## 15. Network (M2-13)
 
 The Network section: B9, the destinations by service, at 1× and 4×, and B10, the connection inspector at 16×, built in pieces (N1 to N9), each of which adds here what it built, the sizes that are not tokens, where it departs from the frame, the words it proposes and what is still to verify. §15.1 and §15.2 are the ledger and its words (N1, N2); §15.3 is the first piece that draws, N3: B9's rows at 1×, drawn from samples; §15.7 is N7, what the inspector shows as values and words, and §15.8 is N8, the list and the pane that draw them. Nothing feeds the card or the inspector yet, and no window shows them: Network is not built (`MainSection.isBuilt`) until N4 wires it.
