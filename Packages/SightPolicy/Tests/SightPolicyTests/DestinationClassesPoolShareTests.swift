@@ -87,21 +87,22 @@ struct DestinationClassesPoolShareTests {
     }
 
     @Test func `a policy of 6,000 long names beside a knowledge base at its share keeps its pause`() throws {
-        // An empty registry and one scope whose Never list has 6,000 domains of 68 bytes: 420,015 bytes of pool alone.
+        // An empty registry and a scope of macOS whose Never list has 6,000 domains of 68 bytes: 420,000 bytes of pool,
+        // and 15 for the paused agent's key.
         let domains = (0 ..< 6000).map {
             ScopeEntry(.domain(Fixture.domain(KnowledgeBaseLimitFile.name("n\($0)", length: 68))))
         }
         let policy = CompileCase.policy(
-            scopes: [CompileCase.scope(1, never: domains)],
+            scopes: [CompileCase.scope(1, owner: .system, never: domains)],
             paused: [Fixture.agentActor]
         )
         let file = KnowledgeBaseLimitFile(KnowledgeBaseLimitFile.mostShortest)
         let alone = try Self.compiler(registry: TableFixture.emptyRegistry, knowledgeBase: nil).compile(policy)
         #expect(alone.paused.count == 1)
         #expect(alone.count(.strings) == 420_015)
-        // It is within the policy's own share, with 5,969 bytes to spare.
-        #expect(policy.tablePoolBytes == 420_015)
-        #expect(TablePoolBudget.policyBytes - policy.tablePoolBytes == 5969)
+        // It is within the policy's own share, with 5,984 bytes to spare.
+        #expect(policy.tablePoolBytes == 420_000)
+        #expect(TablePoolBudget.policyBytes - policy.tablePoolBytes == 5984)
         #expect(try AdmittedPolicy(policy).policy == policy)
         // More than the 327,680 bytes a knowledge base at the first part's limit, 704 KiB, left: the case the review
         // found. Beside one at 480 KiB, it fits.

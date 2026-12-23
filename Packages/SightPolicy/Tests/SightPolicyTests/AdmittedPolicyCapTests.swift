@@ -52,15 +52,12 @@ struct AdmittedPolicyCapTests {
         })
     }
 
-    /// One Never list of entries on one target, each with a port or a direction of its own.
+    /// One Never list of entries on one target, each with a port or a direction of its own. It is macOS's: an agent may
+    /// have fewer than any of the shares (`AdmittedPolicyAgentCapTests`).
     static func entries(_ count: Int, _ target: ScopeEntry.Target) -> Policy {
-        CompileCase.policy(scopes: [CompileCase.scope(1, never: (0 ..< count).map { place in
-            ScopeEntry(
-                target,
-                ports: PortRange(UInt16(place % 65536)),
-                direction: place < 65536 ? .outbound : .inbound
-            )
-        })])
+        CompileCase.policy(scopes: [
+            CompileCase.scope(1, owner: .system, never: AdmittedPolicyAgentCapTests.entries(count, target)),
+        ])
     }
 
     @Test func `a policy is refused one record past its share of a section, with the count and the limit`() {
@@ -88,8 +85,8 @@ struct AdmittedPolicyCapTests {
     /// As many addresses as their share of the records would take more than the policy's share of the bytes.
     @Test func `addresses are refused for the bytes before they reach their share of the records`() {
         let address = ScopeEntry.Target.address(Fixture.documentationAddress)
-        // The rest of the policy: its agent's key and record, and its one scope.
-        let rest = ("example-agent".utf8.count + 2) + 12 + 76
+        // The rest of the policy: macOS's record, which names no string, and its one scope.
+        let rest = 12 + 76
         let most = (TableBudget.policyBytes - rest) / 28
         #expect(AdmittedPolicyTests.refusal(Self.entries(most, address)) == nil)
         #expect(AdmittedPolicyTests.refusal(Self.entries(most + 1, address))

@@ -59,7 +59,36 @@ struct HoldAnswerOrderTests {
         ),
     ]
 
-    @Test(arguments: fullPool + fullSections)
+    /// The agent is at one of its own limits. An answer for a project with no scope of its own makes one, with a copy
+    /// of every entry of the default scope.
+    static let fullAgent = [
+        Full(
+            testDescription: "no scope more for the agent",
+            policy: CompileCase.policy(scopes: AdmittedPolicyAgentCapTests.scopes(128)),
+            choice: .addToScope,
+            refusal: .tooManyScopesForOneAgent(count: 129, limit: 128)
+        ),
+        Full(
+            testDescription: "no entry more for the agent",
+            policy: CompileCase.policy(scopes: [CompileCase.scope(
+                1,
+                project: Fixture.project,
+                never: AdmittedPolicyAgentCapTests.entries(4096)
+            )]),
+            choice: .addToScope,
+            refusal: .tooManyEntriesForOneAgent(count: 4097, limit: 4096)
+        ),
+        Full(
+            testDescription: "no room for a copy of the agent's default scope",
+            policy: CompileCase.policy(scopes: [
+                CompileCase.scope(1, never: AdmittedPolicyAgentCapTests.entries(2048)),
+            ]),
+            choice: .addToScope,
+            refusal: .tooManyEntriesForOneAgent(count: 4097, limit: 4096)
+        ),
+    ]
+
+    @Test(arguments: fullPool + fullSections + fullAgent)
     func `a refused change leaves the hold waiting and the policy as it was`(_ full: Full) throws {
         var bench = HoldBench()
         bench.hold(bench.flow())
