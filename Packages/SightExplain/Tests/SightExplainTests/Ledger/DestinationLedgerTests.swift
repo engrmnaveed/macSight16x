@@ -232,8 +232,8 @@ struct DestinationLedgerTests {
         let day = try Ledgers.day(of: tied + [first])
         #expect(day.entries.first?.firstSeen == Clock.at(5))
         #expect(try day.entries.dropFirst().map(\.destination) == [
-            Places.service("svc-a"), Places.host("a.example"), Places.host("b.example"),
-            Places.address(.ipv4(203, 0, 113, 1)), Places.thisMac(5432), .notKept,
+            .notKept, Places.service("svc-a"), Places.host("a.example"), Places.host("b.example"),
+            Places.address(.ipv4(203, 0, 113, 1)), Places.thisMac(5432),
         ])
         #expect(try Ledgers.day(of: [first] + tied.reversed()) == day)
     }
@@ -247,8 +247,10 @@ struct DestinationLedgerTests {
         let user = try #require(entry.users.named.first)
         let host = try #require(kept.hosts.named.first)
         let endpoint = try #require(host.endpoints.named.first)
+        let none = try Ledgers.day(of: [Record(app, service)], limits: Ledgers.limits(places: 0))
+        let rest = try #require(none.rest.first)
         let values: [Any] = [
-            day, entry, kept, user, host, endpoint, entry.users, kept.hosts, host.endpoints, entry.place,
+            day, rest, entry, kept, user, host, endpoint, entry.users, kept.hosts, host.endpoints, entry.place,
             entry.place.site, DestinationLedger(start: Clock.start),
         ]
         for value in values {

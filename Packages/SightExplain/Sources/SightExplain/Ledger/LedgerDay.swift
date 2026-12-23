@@ -13,17 +13,28 @@ public struct LedgerDay: Sendable, Equatable {
     /// Whose connections it counts.
     public let scope: LedgerScope
 
-    /// One entry for each place, in the order the places were first seen.
+    /// One entry for each place listed, in the order the places were first seen.
     public let entries: [LedgerEntry]
+
+    /// The places past the most a day lists, added up: at most one element an account, the person's first, and none
+    /// when every place is listed. Whoever shows the entries as the whole day says these too.
+    public let rest: [LedgerRest]
 
     /// How much of the day Sight could see.
     public let coverage: LedgerCoverage
 
     /// Makes a day.
-    public init(start: Date, scope: LedgerScope, entries: [LedgerEntry], coverage: LedgerCoverage) {
+    public init(
+        start: Date,
+        scope: LedgerScope,
+        entries: [LedgerEntry],
+        rest: [LedgerRest],
+        coverage: LedgerCoverage
+    ) {
         self.start = start
         self.scope = scope
         self.entries = entries
+        self.rest = rest
         self.coverage = coverage
     }
 }

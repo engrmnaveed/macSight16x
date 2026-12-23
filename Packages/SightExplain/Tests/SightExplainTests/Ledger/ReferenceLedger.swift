@@ -30,14 +30,24 @@ struct ReferenceLedger {
             for history in counted where !places.contains(history.place) {
                 places.append(history.place)
             }
-            let entries = try places.map { place in
+            places.sort { Order($0.orderBytes) < Order($1.orderBytes) }
+            let entries = try places.prefix(limits.places).map { place in
                 try entry(place, counted.filter { $0.place == place })
             }
-            return LedgerDay(
+            let left = places.dropFirst(limits.places)
+            return try LedgerDay(
                 start: start,
                 scope: scope,
                 entries: entries.sorted {
                     ($0.firstSeen, Order($0.place.orderBytes)) < ($1.firstSeen, Order($1.place.orderBytes))
+                },
+                rest: [Subject.Account.person, .another].compactMap { account in
+                    let mine = left.filter { $0.account == account }
+                    return mine.isEmpty ? nil : try rest(
+                        account,
+                        places: mine.count,
+                        counted.filter { mine.contains($0.place) }
+                    )
                 },
                 coverage: coverage(of: counted)
             )
@@ -116,20 +126,36 @@ struct ReferenceLedger {
             firstSeen: seen,
             lastActivity: max(active, start),
             notKnownOutbound: members.count { !$0.records.allSatisfy(\.isKnownOutbound) },
-            decisions: LedgerDecisions(members.map { history in
-                LedgerDecisions.Group(
-                    verdict: history.last.verdict,
-                    reason: history.last.reason,
-                    hold: history.records.compactMap(\.hold).last?.outcome,
-                    isOpen: history.isOpen,
-                    connections: 1
-                )
-            }),
+            decisions: decisions(members),
             kept: place.site == .notKept ? nil : LedgerEntry.Kept(
                 hosts: hosts(members),
                 firstContact: firstContact(members)
             )
         )
+    }
+
+    private func rest(_ account: Subject.Account, places: Int, _ members: [History]) throws -> LedgerRest {
+        try LedgerRest(
+            account: account,
+            places: places > limits.countedPlaces ? .atLeast(limits.countedPlaces) : .exact(places),
+            connections: members.count,
+            openConnections: members.count { $0.isOpen },
+            bytes: LedgerBytes(sent: sum(\.sent, members), received: sum(\.received, members)),
+            decisions: decisions(members),
+            noted: firstContact(members.filter { $0.place.site != .notKept }).noted
+        )
+    }
+
+    private func decisions(_ members: [History]) throws -> LedgerDecisions {
+        try LedgerDecisions(members.map { history in
+            LedgerDecisions.Group(
+                verdict: history.last.verdict,
+                reason: history.last.reason,
+                hold: history.records.compactMap(\.hold).last?.outcome,
+                isOpen: history.isOpen,
+                connections: 1
+            )
+        })
     }
 
     private enum Refused: Error {
@@ -243,11 +269,13 @@ struct ReferenceLedger {
             noted: ofTheDay.count { $0.firstContact.forActor == .known(true) && $0.last.verdict == .note }
         )
     }
+}
 
-    // MARK: Amounts
+// MARK: Amounts
 
+private extension ReferenceLedger {
     /// A sum of what connections carried, which stops at the largest number and says when it did.
-    private func sum(_ side: KeyPath<ByteCounts, UInt64>, _ members: [History]) -> LedgerAmount {
+    func sum(_ side: KeyPath<ByteCounts, UInt64>, _ members: [History]) -> LedgerAmount {
         let amounts = members.map { $0.carried(side, since: start, gaps: listedGaps) }
         let numbers = amounts.compactMap { amount -> UInt64? in
             switch amount {

@@ -30,6 +30,8 @@ struct GeneratedDay {
         let inside = moment.timeIntervalSince(Clock.start) + (Bool.random(using: &maker.random) ? 0 : 0.1)
         start = Bool.random(using: &maker.random) ? 0 : inside
         limits = Ledgers.limits(
+            places: [2, 5, 9, 1024, 1024, 1024].randomElement(using: &maker.random) ?? 1024,
+            countedPlaces: [1, 3, 1024].randomElement(using: &maker.random) ?? 1024,
             users: Int.random(in: 0 ... 4, using: &maker.random),
             hosts: Int.random(in: 0 ... 3, using: &maker.random),
             endpoints: Int.random(in: 0 ... 3, using: &maker.random),

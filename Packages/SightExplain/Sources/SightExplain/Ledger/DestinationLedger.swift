@@ -22,10 +22,10 @@ import SightNet
 /// back, a gap can be written after an end that reads later than the gap began. That connection's amount then reads
 /// exact where it should read at least.
 ///
-/// **What it holds.** The open connections, up to a limit; one tally a place, whose lists have limits of their own; and
-/// the gaps, up to a limit. So it grows with the places a day reaches and not with its connections, and what is past a
-/// limit is counted (`Limits`). Of a place that is not kept it holds nothing that says where the place is
-/// (`LedgerEntry`).
+/// **What it holds.** The open connections, up to a limit; one tally a place, up to a limit, whose lists have limits of
+/// their own; and the gaps, up to a limit. So it never grows with a day's connections, and what is past a limit is
+/// counted (`Limits`): the places past theirs are added up in `LedgerDay.rest`. Of a place that is not kept it holds
+/// nothing that says where the place is (`LedgerEntry`).
 public struct DestinationLedger: Sendable {
     /// When the day began.
     public let start: Date
@@ -40,7 +40,7 @@ public struct DestinationLedger: Sendable {
     private(set) var followed: [ConnectionID: LedgerConnection] = [:]
 
     /// The connections in the scope that ended in the day, by place.
-    private(set) var ended: [LedgerPlace: LedgerTally] = [:]
+    private(set) var ended: LedgerPlaces
 
     private var gaps: LedgerNames<LedgerGap>
     private var coverage = LedgerCoverageTally()
@@ -52,6 +52,7 @@ public struct DestinationLedger: Sendable {
         self.start = start
         self.scope = scope
         self.limits = limits
+        ended = LedgerPlaces(limits: limits)
         gaps = LedgerNames(limit: limits.gaps)
     }
 
@@ -81,13 +82,13 @@ public struct DestinationLedger: Sendable {
         var places = ended
         var coverage = coverage
         for connection in followed.values where scope.holds(connection.user) {
-            places[connection.place, default: LedgerTally(connection.place, limits: limits)]
-                .count(connection, carried: carried(by: connection), start: start)
+            places.count(connection, carried: carried(by: connection), start: start)
             coverage.count(connection)
         }
-        // A connection or a gap that is not listed can have carried or hidden some of any amount.
+        // A connection not followed or a gap not listed can have carried or hidden some of any amount. A place not
+        // listed cannot: its connections are counted whole, in the rest.
         let allLeast = notFollowed > 0 || gaps.leftOut > 0
-        let entries = places.compactMap { place, tally in
+        let entries = places.listed.compactMap { place, tally in
             tally.entry(account: place.account, allLeast: allLeast).map { (order: LedgerOrder(place), entry: $0) }
         }
         return LedgerDay(
@@ -96,6 +97,7 @@ public struct DestinationLedger: Sendable {
             entries: entries
                 .sorted { ($0.entry.firstSeen, $0.order) < ($1.entry.firstSeen, $1.order) }
                 .map(\.entry),
+            rest: places.rest(allLeast: allLeast),
             coverage: LedgerCoverage(
                 existence: coverage.existence,
                 names: coverage.names,
@@ -125,10 +127,7 @@ public struct DestinationLedger: Sendable {
                 notFollowed += 1
             }
         } else if connection.lastActivity >= start, scope.holds(connection.user) {
-            let bytes = carried(by: connection)
-            var tally = ended.removeValue(forKey: connection.place) ?? LedgerTally(connection.place, limits: limits)
-            tally.count(connection, carried: bytes, start: start)
-            ended[connection.place] = tally
+            ended.count(connection, carried: carried(by: connection), start: start)
             coverage.count(connection)
         }
     }
@@ -143,12 +142,6 @@ public struct DestinationLedger: Sendable {
                 && (connection.end?.isExact ?? true)
                 && !gaps.beganDuring(connection)
         )
-    }
-}
-
-private extension LedgerOrder {
-    init(_ place: LedgerPlace) {
-        self.init(bytes: place.orderBytes)
     }
 }
 

@@ -79,6 +79,7 @@ struct DemoLedgerTests {
         })
         #expect(found == expected)
         #expect(try Self.total(mine) == DemoTrafficTotalsTests.wholeDay)
+        #expect(day.rest.isEmpty)
     }
 
     @Test func `one actor's ledger has that actor's totals and no other user`() throws {

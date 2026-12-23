@@ -25,12 +25,16 @@ extension DestinationLedgerPropertyTests {
             ]
             return "entry \(number): \(facts.filter { !$0.1 }.map(\.0).joined(separator: ", "))"
         }
-        return "the start or the scope"
+        return mine.rest == theirs.rest ? "the start or the scope" : "the places past the most listed"
     }
 
     /// What the days reached, to show that the test exercises each rule.
     struct Reached: CustomStringConvertible {
-        private var counts: [String: Int] = [:]
+        /// The things of a day's rest are listed here, since a day with no rest says nothing of them.
+        private var counts = [
+            "places left out": 0, "another account's places left out": 0, "places left out not all told apart": 0,
+            "a noted first contact left out": 0, "an open connection left out": 0,
+        ]
 
         /// Every thing worth reaching, and whether an entry reached it.
         private static func things(_ entry: LedgerEntry) -> [(String, Bool)] {
@@ -66,6 +70,13 @@ extension DestinationLedgerPropertyTests {
                     counts[thing, default: 0] += isReached ? 1 : 0
                 }
             }
+            for rest in day.rest {
+                let isAnothers = rest.account == .another
+                counts[isAnothers ? "another account's places left out" : "places left out", default: 0] += 1
+                counts["places left out not all told apart", default: 0] += rest.places.isAtLeast ? 1 : 0
+                counts["a noted first contact left out", default: 0] += rest.noted > 0 ? 1 : 0
+                counts["an open connection left out", default: 0] += rest.openConnections > 0 ? 1 : 0
+            }
             counts["gaps", default: 0] += day.coverage.gaps.count
             counts["gaps left out", default: 0] += day.coverage.gapsLeftOut
             counts["open when the day began", default: 0] += day.entries.count { $0.firstSeen == day.start }
@@ -92,6 +103,16 @@ private extension LedgerAmount {
         }
     }
 
+    var isAtLeast: Bool {
+        if case .atLeast = self {
+            true
+        } else {
+            false
+        }
+    }
+}
+
+private extension LedgerPlaceCount {
     var isAtLeast: Bool {
         if case .atLeast = self {
             true

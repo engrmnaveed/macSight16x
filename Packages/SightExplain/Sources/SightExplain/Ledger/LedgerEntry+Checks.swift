@@ -10,13 +10,11 @@ extension LedgerEntry {
         guard connections > 0 else { throw .noConnection }
         try checkDestination()
         try checkUsers()
-        for amount in [bytes.sent, bytes.received] where amount == .atLeast(0) {
-            throw .leastOfNothing
-        }
+        try Self.checkAmounts(bytes)
         for part in [openConnections, notKnownOutbound] {
-            try checkPart(part, of: connections)
+            try Self.checkPart(part, of: connections)
         }
-        try checkDecisions()
+        try Self.checkDecisions(decisions, connections: connections, openConnections: openConnections)
         if let kept {
             try checkHosts(kept.hosts)
             try checkFirstContact(kept.firstContact)
@@ -41,13 +39,25 @@ extension LedgerEntry {
         try Self.check(users.named.map(\.connections), and: [users.leftOut], add: connections)
     }
 
-    private func checkDecisions() throws(LedgerRefusal) {
-        try Self.check(
+    /// Refuses a lower bound of nothing.
+    static func checkAmounts(_ bytes: LedgerBytes) throws(LedgerRefusal) {
+        for amount in [bytes.sent, bytes.received] where amount == .atLeast(0) {
+            throw .leastOfNothing
+        }
+    }
+
+    /// Refuses decisions that are not of these connections.
+    static func checkDecisions(
+        _ decisions: LedgerDecisions,
+        connections: Int,
+        openConnections: Int
+    ) throws(LedgerRefusal) {
+        try check(
             decisions.holds.map(\.decisions.connections),
             and: [decisions.withoutHold.connections],
             add: connections
         )
-        try checkPart(Self.sum([], and: decisions.holds.map(\.openConnections)), of: openConnections)
+        try checkPart(sum([], and: decisions.holds.map(\.openConnections)), of: openConnections)
     }
 
     private func checkHosts(_ hosts: LedgerHosts) throws(LedgerRefusal) {
@@ -69,8 +79,7 @@ extension LedgerEntry {
     }
 
     private func checkFirstContact(_ contact: LedgerFirstContact) throws(LedgerRefusal) {
-        let noted = decisions.holds.reduce(decisions.withoutHold.noted) { $0 + $1.decisions.noted }
-        try checkPart(contact.noted, of: noted)
+        try Self.checkPart(contact.noted, of: decisions.noted)
         // One for this Mac can stand beside an actor's that is not known, or one of another actor's later on: Sight may
         // hold no history of the actor that made it (`ConnectionActivity.FirstContact`).
         if contact.forActor == .seenBefore, contact.forMac.time != nil {
@@ -95,7 +104,7 @@ extension LedgerEntry {
     }
 
     /// A count of some of `total`: none at all, or up to all of them.
-    private func checkPart(_ count: Int, of total: Int) throws(LedgerRefusal) {
+    static func checkPart(_ count: Int, of total: Int) throws(LedgerRefusal) {
         guard count >= 0 else { throw .countNotPositive }
         guard count <= total else { throw .countsDisagree }
     }

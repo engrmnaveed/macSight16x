@@ -10,13 +10,13 @@ import SightNet
 struct LedgerTally: Sendable {
     private let limits: DestinationLedger.Limits
     private(set) var connections = 0
-    private var openConnections = 0
+    private(set) var openConnections = 0
     private var notKnownOutbound = 0
-    private var sent = LedgerAmountTally()
-    private var received = LedgerAmountTally()
+    private(set) var sent = LedgerAmountTally()
+    private(set) var received = LedgerAmountTally()
     private var firstSeen: Date?
     private var lastActivity: Date?
-    private var decisions = LedgerDecisionTally()
+    private(set) var decisions = LedgerDecisionTally()
     /// The earliest connection, whose name for the destination the entry has.
     private var first: (sighting: LedgerSighting, destination: Destination)?
     /// Whether any connection to an address came from a provider that covers names.
@@ -95,7 +95,7 @@ struct LedgerKeptTally: Sendable {
     private var notNamed: LedgerEndpointsTally
     private var forActor = LedgerContactTally()
     private var forMac = LedgerContactTally()
-    private var noted = 0
+    private(set) var noted = 0
 
     init(limits: DestinationLedger.Limits) {
         self.limits = limits

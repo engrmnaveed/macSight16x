@@ -51,18 +51,29 @@ public struct LedgerPlace: Sendable, Hashable {
 }
 
 extension LedgerPlace {
-    /// Bytes that order places the same way every time, for entries first seen at one moment: the account, the kind of
-    /// place, then its identifier's bytes.
+    /// Bytes that order places the same way every time: the account, the kind of place, then its identifier's bytes.
+    ///
+    /// They order entries first seen at one moment, and decide which places a day lists past the most it may
+    /// (`DestinationLedger.Limits.places`). So the person's come first, then the kinds a scan cannot make many of: what
+    /// is not kept, services and named hosts before bare addresses, and those before this Mac's ports. A scan of
+    /// addresses or of ports never takes the place of a service.
     var orderBytes: [UInt8] {
         let person: UInt8 = account == .person ? 0 : 1
         return switch site {
-        case let .service(key): [person, 0] + Array(key.rawValue.utf8)
-        case let .host(host): [person, 1] + host.untrustedBytes
-        case let .address(address): [person, 2] + address.orderBytes
-        case let .thisMac(port): [person, 3, UInt8(port >> 8), UInt8(port & 0xFF)]
+        case .notKept: [person, 0]
+        case let .service(key): [person, 1] + Array(key.rawValue.utf8)
+        case let .host(host): [person, 2] + host.untrustedBytes
+        case let .address(address): [person, 3] + address.orderBytes
         case .thisMacPortNotKnown: [person, 4]
-        case .notKept: [person, 5]
+        case let .thisMac(port): [person, 5, UInt8(port >> 8), UInt8(port & 0xFF)]
         }
+    }
+}
+
+extension LedgerOrder {
+    /// The order of a place.
+    init(_ place: LedgerPlace) {
+        self.init(bytes: place.orderBytes)
     }
 }
 

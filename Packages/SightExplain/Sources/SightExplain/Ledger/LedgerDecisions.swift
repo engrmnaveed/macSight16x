@@ -88,6 +88,11 @@ struct LedgerDecisionTally: Sendable {
         counts[Key(decision: decision, hold: group.hold, isOpen: group.isOpen), default: 0] += group.connections
     }
 
+    /// Adds the decisions another tally added up.
+    mutating func merge(_ other: LedgerDecisionTally) {
+        counts.merge(other.counts, uniquingKeysWith: +)
+    }
+
     /// The decisions of the connections whose hold is `hold`, or that were in none.
     fileprivate func decisions(_ hold: HoldFacts.Outcome?) -> Burst.Decisions {
         var tally = BurstTally.Decisions()
@@ -103,6 +108,11 @@ struct LedgerDecisionTally: Sendable {
 }
 
 extension LedgerDecisions {
+    /// How many connections were noted, in a hold or in none.
+    var noted: Int {
+        holds.reduce(withoutHold.noted) { $0 + $1.decisions.noted }
+    }
+
     init(_ tally: LedgerDecisionTally) {
         withoutHold = tally.decisions(nil)
         holds = HoldFacts.Outcome.allCases.compactMap { outcome in

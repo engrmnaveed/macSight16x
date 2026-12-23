@@ -33,7 +33,7 @@ struct LedgerNames<Item: LedgerListed>: Sendable {
     private(set) var leftOut = 0
 
     mutating func add(_ item: Item) {
-        let place = items.firstIndex(from: item.key)
+        let place = items.firstIndex(from: item.key, by: \.key)
         if place < items.count, items[place].key == item.key {
             items[place].merge(item)
         } else if place < limit {
@@ -54,14 +54,14 @@ struct LedgerNames<Item: LedgerListed>: Sendable {
     }
 }
 
-extension Array where Element: LedgerListed {
+extension Array {
     /// The place of the first element whose key is not before `key`, in an array sorted by key.
-    func firstIndex(from key: Element.Key) -> Int {
+    func firstIndex<Key: Comparable>(from key: Key, by path: KeyPath<Element, Key>) -> Int {
         var low = 0
         var high = count
         while low < high {
             let middle = (low + high) / 2
-            if self[middle].key < key {
+            if self[middle][keyPath: path] < key {
                 low = middle + 1
             } else {
                 high = middle
