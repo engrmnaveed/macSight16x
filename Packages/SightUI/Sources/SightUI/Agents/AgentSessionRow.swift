@@ -5,8 +5,8 @@ import Foundation
 /// One destination of a session (B7): its category, its name, what the policy did with it and how much data moved.
 ///
 /// It is made of the parts the destinations ledger has (`NetworkRow`, B9), without the columns B7 does not draw. A
-/// browser that runs inside the session is the agent's activity and is kept like any other (decision #98), so its
-/// destinations are rows as the rest are.
+/// browser that runs inside the session is the agent's activity (decision #98), so its destinations are rows as the
+/// rest are. A place that was not kept is a row too, and names no browser.
 public struct AgentSessionRow: Sendable, Hashable, Identifiable {
     /// The row's identity, opaque and never printed.
     public let id: NetworkRow.Identity
@@ -14,7 +14,7 @@ public struct AgentSessionRow: Sendable, Hashable, Identifiable {
     /// The category, named on the first row of its group.
     public let group: NetworkGroup
 
-    /// The destination: a service's name, a host, an address, "This Mac".
+    /// The destination: a service's name, a host, an address, "This Mac", "Not kept".
     public let name: ActivityCellText
 
     /// Whether the name is words, a host or an address, which picks its type.
