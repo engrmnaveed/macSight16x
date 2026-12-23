@@ -87,7 +87,7 @@ struct HoldTextWaitingTests {
         #expect(try words.text().waiting.map(\.text) == ["3.4 MB had already been sent."])
         words.hold(HeldPlaces.drop, .midFlow(alreadySent: 5000, attempted: .known(5)))
         #expect(try words.text().waiting.map(\.text) == [
-            "2 connections are waiting, on port 443.", "At least 3.4 MB had already been sent.",
+            "2 connections are waiting, on port 443.", "3.4 MB had already been sent.",
         ])
     }
 
@@ -119,14 +119,17 @@ struct HoldTextWaitingTests {
         words.hold(HeldPlaces.drop, HoldTextTests.known)
         words.giveUp()
         let text = try words.text(tool: .named(ObservedString("curl")))
-        #expect(text.waiting.map(\.text) == ["curl gave up waiting. Your answer still counts if it tries again."])
+        #expect(text.waiting.map(\.text) == [
+            "curl gave up waiting. Your answer still counts if it tries again.",
+            // What was tried is still said, of the flow that stands for them all.
+            "Together these connections tried to send at least 1.2 MB.",
+        ])
         #expect(text.choices.map(\.choice) == [.keepStopped, .allowForSession])
         #expect(text.limit == nil)
-        // What was tried is still said, of the flow that stands for them all.
-        #expect(text.sentence.text == "Claude Code tried to send 1.2 MB to an address Sight doesn't recognize.")
+        #expect(text.sentence.text == "Claude Code tried to send data to an address Sight doesn't recognize.")
         #expect(
-            try words.text().waiting.map(\.text)
-                == ["Claude Code gave up waiting. Your answer still counts if it tries again."]
+            try words.text().waiting.first?.text
+                == "Claude Code gave up waiting. Your answer still counts if it tries again."
         )
     }
 

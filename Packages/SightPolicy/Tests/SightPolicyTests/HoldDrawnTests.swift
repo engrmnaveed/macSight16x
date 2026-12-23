@@ -61,7 +61,8 @@ struct HoldDrawnTests {
         #expect(prompt.first == drawn.later[0])
         #expect(prompt.flows == drawn.later.map(\.flow))
         #expect(prompt.ports == [8000, 8001])
-        #expect(prompt.amounts.largestAttempted == 400)
+        #expect(prompt.amounts == HoldAmounts(attempted: 400, hasNotKnown: true, alreadySent: 9))
+        #expect(prompt.flowsJoined == 2)
         #expect(prompt.choices == HoldChoice.allCases)
     }
 

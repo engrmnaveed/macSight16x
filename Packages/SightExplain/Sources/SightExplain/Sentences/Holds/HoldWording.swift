@@ -107,28 +107,35 @@ struct HoldWording {
         prompt.first.key.destination.direction
     }
 
-    /// Whether the actor is known to have tried to send something: an amount is known, or the first flow was let
-    /// through and held later.
+    /// Whether the actor is known to have tried to send something as it opened the hold: the first flow was let through
+    /// and held later. It stays what it was, whatever joins, so that the sentence does.
     private var isUnderWay: Bool {
         if case .midFlow = prompt.first.amount {
             return true
         }
-        return largestAmount != nil
+        return false
     }
 
-    /// The largest amount known that a flow tried to send; of the first flow, once none that waits has one. Never
-    /// zero, which would read as nothing tried.
-    private var largestAmount: UInt64? {
-        var first: UInt64?
-        if case let .midFlow(_, .known(attempted)) = prompt.first.amount {
-            first = attempted
+    /// What the flows that wait tried to send, all together; what the first flow did, once none that waits is known to
+    /// have. Never zero, which would read as nothing tried.
+    ///
+    /// It is the whole only where no amount can be missing: each is known, no flow has closed since, and no other hold
+    /// shares the prompt.
+    private var attempted: (bytes: UInt64, isWhole: Bool)? {
+        let isAlone = prompt.alsoWaiting.isEmpty
+        if let bytes = prompt.amounts.attempted, bytes > 0 {
+            let isEach = !prompt.amounts.hasNotKnown && prompt.flowsWaiting == prompt.flowsJoined
+            return (bytes, isEach && isAlone)
         }
-        return [prompt.amounts.largestAttempted, first].compactMap(\.self).first { $0 > 0 }
+        guard case let .midFlow(_, .known(bytes)) = prompt.first.amount, bytes > 0 else { return nil }
+        return (bytes, prompt.flowsJoined == 1 && isAlone)
     }
 
-    /// "1.2 MB", or "data".
+    /// "1.2 MB", where that is all that the hold's flows tried to send together, and else "data". Where some may be
+    /// missing, a line of its own gives what is known (`atLeastTried`).
     private var amount: String {
-        largestAmount.map(size) ?? ConnectionPhrase.data.text()
+        guard let attempted, attempted.isWhole else { return ConnectionPhrase.data.text() }
+        return size(attempted.bytes)
     }
 
     private func size(_ bytes: UInt64) -> String {
@@ -139,7 +146,7 @@ struct HoldWording {
 
     /// What there is to say of the flows that wait besides the sentence, a line each.
     var waiting: [Sentence] {
-        ([gaveUp ?? count, amountsNotKnown, alreadySent, otherHolds] as [String?])
+        ([gaveUp ?? count, atLeastTried ?? amountsNotKnown, alreadySent, firstReasons, otherHolds] as [String?])
             .compactMap(\.self)
             .map { Sentence(body: $0) }
     }
@@ -198,16 +205,29 @@ struct HoldWording {
         return Sentence(body: HoldPromptKey.everyPort.text(ports))
     }
 
+    /// Whose the reasons are, where one of them gives an amount. The decision is about the first flow, and its upload
+    /// would else read as what all of them would send.
+    private var firstReasons: String? {
+        let hasAmount = facts.decision.signals.contains { $0.fact.kind == .largeUpload }
+        return prompt.flowsJoined > 1 && hasAmount ? HoldPromptKey.firstReasons.text() : nil
+    }
+
+    /// What is known of the amounts where some may be missing. It is never one connection's alone.
+    private var atLeastTried: String? {
+        guard let attempted, !attempted.isWhole else { return nil }
+        return HoldPromptKey.triedAtLeast.text(size(attempted.bytes))
+    }
+
     private var amountsNotKnown: String? {
         prompt.flowsWaiting > 1 && prompt.amounts.hasNotKnown ? HoldPromptKey.amountsNotKnown.text() : nil
     }
 
-    /// What had left before the hold. Of several flows the prompt knows the most that one of them had sent, so all of
-    /// them had sent at least that.
+    /// What had left on this hold's flows before each was held, one that closed since included. Of the other holds that
+    /// share the prompt it is not known here.
     private var alreadySent: String? {
-        let sent = prompt.amounts.mostAlreadySent
+        let sent = prompt.amounts.alreadySent
         guard sent > 0 else { return nil }
-        return (prompt.flowsWaiting > 1 ? HoldPromptKey.atLeastAlreadySent : .alreadySent).text(size(sent))
+        return (prompt.alsoWaiting.isEmpty ? HoldPromptKey.alreadySent : .atLeastAlreadySent).text(size(sent))
     }
 
     private var otherHolds: String? {

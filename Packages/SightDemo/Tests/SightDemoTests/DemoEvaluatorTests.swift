@@ -153,7 +153,7 @@ struct DemoEvaluatorTests {
     @Test func `asked with the bytes the hold tried to send, the evaluator gives the upload the day states`() throws {
         let day = try EvaluatedDay.standard()
         let asked = try day.connection(to: SampleDayReview.held)
-        let attempted = try #require(DemoHoldTests.prompt(day.review).amounts.largestAttempted)
+        let attempted = try #require(DemoHoldTests.prompt(day.review).amounts.attempted)
         let given = try day.evaluation(of: asked, sent: attempted)
         #expect(given.decision.verdict == .hold)
         #expect(given.decision.reason == .scored)

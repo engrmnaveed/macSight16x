@@ -82,16 +82,6 @@ struct HoldTextTests {
         #expect(try HoldWords.text(.agent(), to: said.place, said.amount).sentence.text == said.testDescription)
     }
 
-    /// The person must not be told of a small first flow and let a large one go with it.
-    @Test func `the sentence gives the largest amount of the flows that wait`() throws {
-        var words = try HoldWords(.agent())
-        words.hold(HeldPlaces.drop, .midFlow(alreadySent: 0, attempted: .known(900)))
-        words.hold(HeldPlaces.drop, .midFlow(alreadySent: 0, attempted: .known(487_000_000)))
-        #expect(
-            try words.text().sentence.text == "Claude Code tried to send 487 MB to an address Sight doesn't recognize."
-        )
-    }
-
     @Test func `an amount past every file on earth is cut, not read as less than nothing`() throws {
         let text = try HoldWords.text(.agent(), .midFlow(alreadySent: 0, attempted: .known(.max)))
         #expect(!text.sentence.text.contains("-"))

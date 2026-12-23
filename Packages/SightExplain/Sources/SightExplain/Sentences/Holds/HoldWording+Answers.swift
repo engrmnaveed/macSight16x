@@ -53,7 +53,7 @@ extension HoldWording {
         guard prompt.flowsWaiting == 1 else {
             return HoldAnswerKey.connectionsGoThrough.text(formatter.count(prompt.flowsWaiting))
         }
-        let isUpload = (prompt.amounts.largestAttempted ?? 0) > 0
+        let isUpload = (prompt.amounts.attempted ?? 0) > 0
         return (isUpload ? HoldAnswerKey.uploadGoesThrough : .connectionGoesThrough).text()
     }
 

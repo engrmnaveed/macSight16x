@@ -24,12 +24,16 @@ enum HoldPromptKey: WordsKey {
     case waitingOnPort
     /// "3 connections are waiting, on ports 443 and 8443." Proposal.
     case waitingOnPorts
-    /// "Sight doesn't know how much all of them would send." Proposal.
-    case amountsNotKnown
-    /// "1.2 MB had already been sent." Proposal: what had left before the connection was held.
-    case alreadySent
-    /// "At least 1.2 MB had already been sent.", where several wait and the most one of them had sent is known.
+    /// "The reasons are the first connection's.", where one of them gives an amount and more than one connection came.
     /// Proposal.
+    case firstReasons
+    /// "Together these connections tried to send at least 1.2 MB.", where the amount of one may be missing. Proposal.
+    case triedAtLeast
+    /// "Sight doesn't know how much all of them would send.", where no amount is known. Proposal.
+    case amountsNotKnown
+    /// "1.2 MB had already been sent." Proposal: what had left on the hold's connections before each was held.
+    case alreadySent
+    /// "At least 1.2 MB had already been sent.", where other holds share the prompt. Proposal.
     case atLeastAlreadySent
     /// "1 more hold for the same place is waiting. Keep stopped covers it too." Proposal.
     case oneMoreHold
@@ -87,6 +91,16 @@ enum HoldPromptKey: WordsKey {
             LocalizedStringResource(
                 "\(first) connections are waiting, on ports \(second).",
                 comment: "Under a held connection's sentence. Args: the count (2 or more), a list of port numbers."
+            )
+        case .firstReasons:
+            LocalizedStringResource(
+                "The reasons are the first connection's.",
+                comment: "After a count of held connections: why they were held is known of the first of them only."
+            )
+        case .triedAtLeast:
+            LocalizedStringResource(
+                "Together these connections tried to send at least \(first).",
+                comment: "Under the held connections' sentence, when one's size may be missing. The argument is a size."
             )
         case .amountsNotKnown:
             LocalizedStringResource(
