@@ -627,7 +627,22 @@ A revision to an actor that keeps the far end does the same to a minute or an ho
 
 The longest call took 0.17 seconds. That is for this day's even pace, at which a step only ever touches the latest hours. A step costs more when much changes that was first seen over a whole busy day: with 70,000 connections over twelve hours, 2,000 of which then end at once, each of the three steps used 0.09 to 0.10 seconds of processor time, in every run. How long that holds the writer depends on what else the Mac does. By the clock it was 0.10 to 0.28 seconds in one run, up to 0.47 in one under a much heavier load, and 0.18 to 0.89 in others on the same loaded Mac. So the bound is stated in processor time, which does not show a wait for the disk. With twelve hours to a step it was one step of 0.5 to 1.2 seconds by the clock.
 
-An hour of minutes (4,166 entries) reads in 10 to 27 ms, a whole day of them in 0.3 to 0.6 seconds, a day of hours in 10 to 36 ms, and what a day lacks in 3 ms. The reads were made with a quarter of an hour still to be counted.
+**What a year of hours takes.** An hour has a row for each app, and each session, times the kinds of place it reached, whatever the number of its connections. Nothing bounds that number, and a second provider that sees the same connections doubles it. So a year was made up from two days, every hour of which has other sessions than the one before, the most there can be (`SIGHT_MEASURE=flow-year`, release build):
+- *Large*, the heavy day: 10,000 connections an hour for 14 hours, from 40 apps and 60 agent sessions.
+- *Ordinary*: 2,700 connections an hour, as was counted on a working Mac, for ten hours. Its 20 apps and 6 sessions are a guess.
+
+Each app and session reaches this Mac and unrecognized places, which is all an hour can tell in the first tier. The second row of each adds five services and bytes, as a tier that binds hosts to connections would.
+
+| Day | Hour rows in a year | They take | A row | The sessions they name | The file, with a year of coverage |
+|---|---|---|---|---|---|
+| Ordinary | 189,800 | 9.8 MB | 51 bytes | 21,900: 3.8 MB | 27.0 MB |
+| Ordinary, five services | 664,300 | 54.3 MB | 81 bytes | 21,900: 3.8 MB | 71.6 MB |
+| Large | 1,022,000 | 55.3 MB | 54 bytes | 306,600: 53.7 MB | 122.4 MB |
+| Large, five services | 3,577,000 | 299.8 MB | 83 bytes | 306,600: 53.7 MB | 367.1 MB |
+
+Coverage takes 13.3 MB a year for each source that is always looking. A day of the first and of the third kind, put through the store and its jobs connection by connection, leaves as many hour rows as the year is made of.
+
+**What it costs to read.** An hour of minutes (4,166 entries) reads in 10 to 27 ms, a whole day of them in 0.3 to 0.6 seconds, a day of hours in 10 to 36 ms, and what a day lacks in 3 ms. The reads were made with a quarter of an hour still to be counted.
 
 **What holds it.** `FlowRollUpWorldTests` plays 200 made-up stretches of some hours from seeds: late connections, a clock set back, ends, revisions, ended connections taken back, a browser that is named part of the way through, deleted connections, and the job now and then. It compares every minute and hour read, and what is missing, with a second reading of the same rules in plain Swift, with no SQL. `FlowJobTests` cuts the log inside each of a job's transactions, opens each copy, and has the job end where the uninterrupted one did. `FlowJobBusyDayTests` holds what one step does on a busy day by the hours it makes, not by time.
 
