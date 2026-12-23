@@ -3,10 +3,10 @@
 @testable import S6Shared
 import Testing
 
-/// The constants the spike's plan does not give, held where they are until someone fills one in from a real install on
-/// the test Mac (each is marked **Verify** in the source and listed in the spike's README). Filling one in means
-/// changing the test here in the same change, so that it is never done by accident; the fixed places of the watch list
-/// never change.
+/// The constants the spike's plan does not give: the placeholders, held empty until someone fills one in from a real
+/// install on the test Mac (each is marked **Verify** in the source and listed in the spike's README), and the watch
+/// list's paths, held to the ones their sources name. Changing one means changing the test here in the same change, so
+/// that it is never done by accident; the fixed places of the watch list never change.
 struct PlaceholderTests {
     @Test func `no browser signature is filled in yet`() {
         #expect(BrowserSigning.all.allSatisfy { $0.signature == nil })
@@ -32,9 +32,29 @@ struct PlaceholderTests {
         #expect(BrowserSignature(signingID: [], signer: .platform) == nil)
     }
 
-    @Test func `the home entries of the watch list have no paths yet`() {
-        #expect(WatchList.placeholders == [.keys, .cloudLogins, .safariProfile, .chromeProfile, .firefoxProfile])
-        #expect(WatchList.paths.map(\.target) == [.decoys])
+    /// Each path as its source gives it (`WatchList.paths` names the source). The decoys alone have a fixed place:
+    /// every other path follows the home folder, so that none names an account.
+    @Test func `the watch list's paths are the ones their sources name, and every entry has one`() {
+        let expected: KeyValuePairs<String, WatchTarget> = [
+            "/Users/Shared/S6-decoys/": .decoys,
+            "/.ssh/": .keys,
+            "/.gnupg/": .keys,
+            "/Library/Keychains/": .keys,
+            "/.aws/": .cloudLogins,
+            "/.config/gcloud/": .cloudLogins,
+            "/.azure/": .cloudLogins,
+            "/.kube/": .cloudLogins,
+            "/Library/Safari/": .safariProfile,
+            "/Library/Containers/com.apple.Safari/Data/Library/Safari/": .safariProfile,
+            "/Library/Containers/com.apple.Safari/Data/Library/Cookies/": .safariProfile,
+            "/Library/Application Support/Google/Chrome/": .chromeProfile,
+            "/Library/Application Support/Firefox/Profiles/": .firefoxProfile,
+        ]
+        #expect(WatchList.paths.map(\.target) == expected.map(\.value))
+        #expect(WatchList.paths.map(\.text) == expected.map { Array($0.key.utf8) })
+        #expect(WatchList.paths.allSatisfy { $0.match == .folder })
+        #expect(WatchList.paths.allSatisfy { ($0.base == .fixed) == ($0.target == .decoys) })
+        #expect(Set(WatchList.paths.map(\.target)) == Set(WatchList.entries))
     }
 
     @Test func `the watch list's places are fixed`() {
@@ -45,7 +65,7 @@ struct PlaceholderTests {
         #expect(Array(WatchTarget.ordered.prefix(WatchList.entries.count)) == WatchList.entries)
     }
 
-    @Test func `every watch path is absolute, plain, and ends with a slash exactly when it is a folder`() {
+    @Test func `every watch path starts with a slash, is plain, and ends with one exactly when it is a folder`() {
         for entry in WatchList.paths {
             #expect(entry.text.first == UInt8(ascii: "/"))
             #expect((entry.text.last == UInt8(ascii: "/")) == (entry.match == .folder))
