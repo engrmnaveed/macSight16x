@@ -15,8 +15,8 @@ struct LedgerSummaryReadThroughTests {
 
     static let nothingSeen = "Sight has seen nothing go online today."
     static let throughEight = "Sight has read connections only through 8:00\u{202F}AM, so any made since then may not "
-        + "be counted yet."
-    static let notRead = "Sight hasn't read the latest connections yet, so some may not be counted."
+        + "be counted."
+    static let notRead = "Sight hasn't read the latest connections, so some may not be counted."
 
     /// The summary at `now` of a day read `through` a moment, or never read.
     static func summary(
@@ -43,7 +43,7 @@ struct LedgerSummaryReadThroughTests {
         let early = try Self.summary(through: 60)
         #expect(early.headline?.text == Self.nothingSeen && early.closing == nil)
         #expect(early.notes.map(\.text) == [
-            "Sight has read connections only through 12:01\u{202F}AM, so any made since then may not be counted yet.",
+            "Sight has read connections only through 12:01\u{202F}AM, so any made since then may not be counted.",
         ])
         let never = try Self.summary(through: nil)
         #expect(never.headline?.text == Self.nothingSeen && never.closing == nil)
@@ -59,15 +59,16 @@ struct LedgerSummaryReadThroughTests {
             == "At least 1 address Sight doesn't recognize was stopped.")
     }
 
-    /// The pages read once a minute, so a stream read through the last of those reads is read as far as can be asked.
-    @Test func `read up to a minute ago, a day is whole`() throws {
-        for through in [Self.now, Self.now - 60] {
+    /// The pages read about once a minute, and so does a quiet store write how far it read: nothing is wrong when a day
+    /// was read a little more than a minute less far, and no line comes and goes because of it.
+    @Test func `read up to two minutes ago, a day is whole`() throws {
+        for through in [Self.now, Self.now - 65, Self.now - 120] {
             let empty = try Self.summary(through: through)
             #expect(empty.headline?.text == "Nothing yet." && empty.notes.isEmpty && empty.closing != nil)
             let one = try Self.summary([Self.service(at: 600)], through: through)
             #expect(one.headline?.text == "This Mac has talked to 1 service so far." && one.notes.isEmpty)
         }
-        #expect(try Self.summary(through: Self.now - 61).headline?.text == Self.nothingSeen)
+        #expect(try Self.summary(through: Self.now - 121).headline?.text == Self.nothingSeen)
     }
 
     /// Of a time before the day the page says nothing, also not that it was read then.

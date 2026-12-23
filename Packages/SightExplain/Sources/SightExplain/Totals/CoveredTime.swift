@@ -22,8 +22,10 @@ import SightNet
 ///   (`isBehind(readThrough:at:)`). The day's ledger asks that too; the Agents list's totals do not yet.
 public struct CoveredTime: Sendable, Equatable {
     /// How much less far than the moment a total is said at the connection stream may be read, in seconds, and still
-    /// count as read up to it: a tick of the pages, which read again once a minute (docs/engineering/views.md §15.1).
-    static let tick: TimeInterval = 60
+    /// count as read up to it: two ticks of the pages (docs/engineering/views.md §15.1). One would be too few: a page
+    /// waits a minute and then reads, and a store on a quiet Mac writes how far it read once a minute, from a look a
+    /// few seconds old, so both are a little more than a minute behind with nothing wrong.
+    static let mostUnread: TimeInterval = 2 * 60
 
     /// From when.
     public let from: Date
@@ -95,9 +97,9 @@ public struct CoveredTime: Sendable, Equatable {
         mayHaveMissed(gaps: unseen.gaps, looks: unseen.looks, sightings: unseen.sightings)
     }
 
-    /// Whether the connection stream was read less far than this time reaches at a moment, by more than a tick of the
-    /// pages, so that connections made since may not be in a total said then. One that was never read is behind as
-    /// soon as the time has begun. Of a session found gone, only the time until then has to be read.
+    /// Whether the connection stream was read less far than this time reaches at a moment, by more than two minutes
+    /// (`mostUnread`), so that connections made since may not be in a total said then. One that was never read is
+    /// behind as soon as the time has begun. Of a session found gone, only the time until then has to be read.
     ///
     /// The moment is the reader's own. What a watermark says of now is the source's, and a source that has stopped
     /// says nothing more.
@@ -105,7 +107,7 @@ public struct CoveredTime: Sendable, Equatable {
         let reached = min(to ?? moment, moment)
         guard reached > from else { return false }
         return switch readThrough {
-        case let .known(through): reached.timeIntervalSince(through) > Self.tick
+        case let .known(through): reached.timeIntervalSince(through) > Self.mostUnread
         case .unknown: true
         }
     }

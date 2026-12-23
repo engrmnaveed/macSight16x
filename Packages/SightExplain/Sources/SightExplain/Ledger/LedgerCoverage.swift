@@ -93,8 +93,8 @@ public struct LedgerCoverage: Sendable, Equatable {
         self.notFollowed = notFollowed
     }
 
-    /// Whether the connection stream was read less far than the time covered reaches at that moment, by more than a
-    /// tick of the pages (`CoveredTime.isBehind(readThrough:at:)`): connections made since are not in the ledger yet.
+    /// Whether the connection stream was read less far than the time covered reaches at that moment, by more than two
+    /// minutes (`CoveredTime.isBehind(readThrough:at:)`): connections made since may not be in the ledger.
     public var isBehind: Bool {
         time.isBehind(readThrough: readThrough, at: moment)
     }

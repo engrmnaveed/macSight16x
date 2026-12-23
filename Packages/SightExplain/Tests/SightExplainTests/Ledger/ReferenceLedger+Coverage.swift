@@ -43,12 +43,12 @@ extension ReferenceLedger {
         )
     }
 
-    /// Whether more than a minute of that time had passed that was not read.
+    /// Whether more than two minutes of that time had passed that were not read.
     private var isBehind: Bool {
         let end = span.to < moment ? span.to : moment
         guard end > span.from else { return false }
         guard case let .known(through) = readThrough else { return true }
-        return through.addingTimeInterval(60) < end
+        return through.addingTimeInterval(120) < end
     }
 
     private var readThrough: Observed<Date> {
