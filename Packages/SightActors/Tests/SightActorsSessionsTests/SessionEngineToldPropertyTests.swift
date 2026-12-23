@@ -61,11 +61,12 @@ struct SessionEngineToldPropertyTests {
     /// On every second stream the person also changes the other agent's kind every few events, wherever in a moment
     /// that is. The first engine hears nothing of it, and still the two agree: a kind puts nothing in doubt.
     @Test(arguments: Way.allCases)
-    func `an answer does to the engine what a registry file that says the same does`(_ way: Way) {
+    func `an answer does to the engine what a registry file that says the same does`(_ way: Way) async {
         var differences: [String] = []
         var othersSessions = 0
         var changes = 0
         for history in SessionEnginePropertyTests.histories {
+            await Task.yield()
             var pair = Pair(way, limits: history.limits, kindChanges: history.seed % 2 == 1)
             for (index, event) in history.events.enumerated() {
                 let changed = pair.apply(event, then: history.ownerSteps(after: index))
