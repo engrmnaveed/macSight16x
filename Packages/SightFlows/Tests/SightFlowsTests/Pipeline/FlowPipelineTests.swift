@@ -138,6 +138,18 @@ struct FlowPipelineTests {
         await rig.pipeline.stop()
     }
 
+    /// What no signature settled is counted once the last write is done.
+    @Test func `stopping counts what was stored on an answer that was not final`() async throws {
+        let rig = try await Self.started()
+        rig.sessions.add(.renamed(20, signedAt: nil))
+        let flow = MadeFlow(1, .renamed(20))
+        rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
+        try await rig.pass(16, until: "It is stored") { await rig.rows().count == 1 }
+        await rig.pipeline.stop()
+        #expect(await rig.rows()[flow.id]?.facts.isFarEndNotKept == false)
+        #expect(await rig.pipeline.counts.farEndsUnsettled.quitting == 1)
+    }
+
     @Test func `an app that joins the list is cleared at once`() async throws {
         let rig = try await Self.started()
         let flow = MadeFlow(1, Self.app)
@@ -224,6 +236,23 @@ struct FlowPipelineTests {
         #expect(await rig.sink.compactions == 1)
         #expect(await rig.sink.model.steps.count == steps)
         #expect(rig.provider.subscriptions == 1)
+    }
+
+    /// The app gives up waiting for a quit, or the task that asked for it ends. What is held is written all the same.
+    @Test func `stopping writes everything though its caller is cancelled`() async throws {
+        let rig = try await Self.started()
+        let flow = MadeFlow(1, Self.app)
+        rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
+        try await rig.eventually("It is held") { await rig.pipeline.core.waiting.count == 1 }
+        await rig.sink.hold()
+        let stopping = Task { await rig.pipeline.stop() }
+        try await rig.eventually("The last write is under way") { await rig.sink.inside == 1 }
+        stopping.cancel()
+        await rig.sink.release()
+        #expect(await stopping.value == .notOwed)
+        #expect(await rig.rows().count == 1)
+        #expect(await rig.pipeline.counts.writesFailed == 0)
+        #expect(await rig.sink.compactions == 1)
     }
 
     /// An erase and a stop asked for at once: each has its turn, and the pipeline ends stopped, with nothing stored.

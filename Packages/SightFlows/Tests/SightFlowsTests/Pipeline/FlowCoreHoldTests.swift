@@ -138,7 +138,7 @@ struct FlowCoreHoldTests {
         #expect(row.facts.isFarEndNotKept)
         #expect(Self.revisions(bench).map(\.keepsFarEnd) == [false])
         #expect(bench.core.counts.revisions == 1)
-        #expect(bench.core.counts.farEndsTakenBack == 0)
+        #expect(bench.core.counts.farEndsTakenBack == FlowCounts.FarEndsTakenBack())
     }
 
     @Test func `over the most that may be held, the oldest is written at once`() {
@@ -237,7 +237,8 @@ struct FlowCoreHoldTests {
         #expect(bench.isFarEndKept(flow) == false)
         #expect(bench.row(flow)?.attribution.joinFlags == .revised)
         #expect(bench.core.counts.revisions == 1)
-        #expect(bench.core.counts.farEndsTakenBack == 1)
+        #expect(bench.core.counts.farEndsTakenBack.afterStored == 1)
+        #expect(bench.core.counts.farEndsTakenBack.beforeStored == 0)
         #expect(Self.revisions(bench).map(\.keepsFarEnd) == [false])
         // Its later records carry none, and the memory has it from the next one on.
         bench.look(.ended(flow.record(lastSeen: 108, end: 110.4)))

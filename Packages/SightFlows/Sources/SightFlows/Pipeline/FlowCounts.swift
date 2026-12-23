@@ -39,18 +39,46 @@ public struct FlowCounts: Sendable, Hashable {
         }
     }
 
-    /// The connections written with their far end.
+    /// The connections first taken for no browser's and later found to be, or perhaps to be, one's.
+    public struct FarEndsTakenBack: Sendable, Hashable {
+        /// Their first record still waited to be written, so the store never had where they go.
+        public internal(set) var beforeStored = 0
+
+        /// The store had it, and is told to clear it. Each makes the store owe a compaction.
+        public internal(set) var afterStored = 0
+    }
+
+    /// The connections whose far end stays stored though no signature showed that their program is no browser's, by why
+    /// none will be waited for any longer. One may be a browser's, and stays until the store clears it by its program
+    /// (store.md §15.9). Those of a crash are not counted: nothing is left to count them.
+    public struct FarEndsUnsettled: Sendable, Hashable {
+        /// No signature will come: the process was gone before it was read, or the provider cannot read it.
+        public internal(set) var unsigned = 0
+
+        /// They had been over for as long as an answer is waited for.
+        public internal(set) var timeLimit = 0
+
+        /// The room for those that are over was needed for a newer one.
+        public internal(set) var roomLimit = 0
+
+        /// Sight quit.
+        public internal(set) var quitting = 0
+    }
+
+    /// The connections handed over with their far end, those taken back later included.
     public internal(set) var farEndsKept = FarEndsKept()
 
-    /// The connections written with their far end not kept.
+    /// The connections handed over with their far end not kept.
     public internal(set) var farEndsNotKept = FarEndsNotKept()
 
-    /// Provisional answers replaced by the final one.
+    /// Provisional answers replaced by another.
     public internal(set) var revisions = 0
 
-    /// Of those, how many were found to be, or perhaps to be, a browser's after their far end was written. Each makes
-    /// the store owe a compaction.
-    public internal(set) var farEndsTakenBack = 0
+    /// Of the far ends kept, those a later answer took back.
+    public internal(set) var farEndsTakenBack = FarEndsTakenBack()
+
+    /// Of the far ends kept, those no later answer settled.
+    public internal(set) var farEndsUnsettled = FarEndsUnsettled()
 
     /// Records left out because they broke the stream's contract or hold a value the store cannot.
     public internal(set) var recordsRefused = 0

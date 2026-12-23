@@ -45,6 +45,13 @@ struct PipelineProgram {
         PipelineProgram(pid: pid, path: "/Library/Example/web-helper", identifier: "com.example.web-helper")
     }
 
+    /// A copy of that program under another name, which only its signature shows.
+    static func renamed(_ pid: Int32, signedAt: Double? = nil) -> PipelineProgram {
+        PipelineProgram(
+            pid: pid, path: "/opt/copy/renamed", identifier: "com.example.web-helper", signedAt: signedAt
+        )
+    }
+
     static func tool(_ pid: Int32) -> PipelineProgram {
         PipelineProgram(pid: pid, path: "/opt/example/bin/example-tool", session: Made.root())
     }
@@ -56,6 +63,11 @@ struct PipelineProgram {
     /// Whether its connections are a listed browser's outside a session.
     var isBrowser: Bool {
         session == nil && (bundle == Self.browserBundle || identifier == "com.example.web-helper")
+    }
+
+    /// Whether nothing but its signature shows that.
+    var isShownBySignature: Bool {
+        isBrowser && (takenFor != nil || path == "/opt/copy/renamed")
     }
 
     var actor: AttributedActor {
@@ -109,6 +121,9 @@ struct PipelineProgram {
 
 /// A connection of such a process, as a provider reports it.
 struct PipelineFlow {
+    /// A host only a browser reaches, looked for in the store's files afterwards (`copiesOfBrowsersHost()`).
+    static let browsersHost = "xkq7-only-the-browser-reached-this.example.net"
+
     var number: Int
     let process: ProcessKey
     var source = ConnectionProviderID.sampling

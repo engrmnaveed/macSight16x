@@ -38,6 +38,8 @@ struct FlowCore: Sendable {
     var sessions: SessionBook
     var waiting = FlowWaiting()
     var open = FlowOpenMap()
+    /// Connections that are over and were handed over with their far end on an answer that is still provisional.
+    var ended: FlowEndedList
     var asks = FlowAsks()
     var queue: FlowQueue
     var tail: BrowserTail
@@ -91,6 +93,7 @@ struct FlowCore: Sendable {
             uniquingKeysWith: { first, _ in first }
         )
         self.sessions = SessionBook(source: sessions)
+        ended = FlowEndedList(limit: limits.ended)
         queue = FlowQueue(limit: limits.queue, batch: limits.batch)
         tail = BrowserTail(endedLimit: limits.recentFarEnds)
         nextCommit = moment.elapsed + limits.commitEvery
@@ -99,17 +102,20 @@ struct FlowCore: Sendable {
     // MARK: - Room
 
     /// How many more changes fit in the queue. Two are kept free for each connection that waits, its first record and
-    /// an end inside a gap, so that it can always be written.
+    /// an end inside a gap, so that it can always be written. It is below zero while revisions that take a far end back
+    /// are over the limit: they do not wait for room, and there is one at most for each connection handed over.
     var room: Int {
         limits.queue - queue.items.count - 2 * waiting.count
     }
 
     /// Whether a provider's next event may be read. While an opening or a resync is read nothing is added to the
-    /// queue; it is applied afterwards, as there is room.
+    /// queue; it is applied afterwards, as there is room. Until one is applied no other is read, or a stream that ends
+    /// again and again while the store takes nothing would pile them up.
     func canRead(_ source: ConnectionProviderID) -> Bool {
-        switch lanes[source]?.phase {
+        guard nextEffect == effects.count else { return false }
+        return switch lanes[source]?.phase {
         case .notSubscribed, .restating: true
-        case .live: nextEffect == effects.count && room >= 2
+        case .live: room >= 2
         case .awaitingRun, .givenUp, nil: false
         }
     }
@@ -141,6 +147,7 @@ struct FlowCore: Sendable {
         }
         applyEffects(at: moment)
         settleTail(at: moment)
+        settleEnded(at: moment)
         if let retryAt, retryAt <= moment.elapsed {
             self.retryAt = nil
         }

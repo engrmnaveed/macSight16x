@@ -12,7 +12,7 @@ import Testing
 /// What the pipeline decides, written by the real store: the store refuses none of it, and what is read back and what
 /// the files hold is what it should be (store.md §15.9).
 struct PipelineOverStoreTests {
-    private static let host = "xkq7-only-the-browser-reached-this.example.net"
+    private static let host = PipelineFlow.browsersHost
 
     private static let app = PipelineProgram.app(10)
     private static let browser = PipelineProgram.browser(11)
@@ -21,21 +21,6 @@ struct PipelineOverStoreTests {
     private static func store() async throws -> (flows: FlowsDatabase, store: FlowStore) {
         let flows = try await FlowsDatabase.make(withGraph: false)
         return (flows, FlowStore(database: flows.database, clock: HandClock()))
-    }
-
-    /// How often the made-up host stands in the database's file and in its log, read as bytes.
-    private static func copiesOfHost(_ database: SightDatabase) throws -> Int {
-        let path = database.url.path(percentEncoded: false)
-        return try [path, path + "-wal"].reduce(0) { total, file in
-            let data = try Data(contentsOf: URL(filePath: file))
-            var copies = 0
-            var from = data.startIndex
-            while let found = data.range(of: Data("only-the-browser-reached".utf8), in: from ..< data.endIndex) {
-                copies += 1
-                from = found.upperBound
-            }
-            return total + copies
-        }
     }
 
     // MARK: - Who and where
@@ -76,14 +61,15 @@ struct PipelineOverStoreTests {
             }
             #expect(record.facts.firstSeen == Made.time(0))
         }
-        #expect(try Self.copiesOfHost(flows.database) == 0)
+        #expect(try flows.copiesOfBrowsersHost() == 0)
         #expect(bench.core.counts.changesRefused == 0)
         #expect(bench.core.counts.writesFailed == 0)
     }
 
-    /// Where its program is ruled a browser out, and its signature then shows whose it is: what was stored is taken
-    /// back, and the files are rebuilt when Sight quits.
-    @Test func `an answer that turns out the browser's takes back where it went`() async throws {
+    /// Its program is ruled out as a browser's, and its signature then shows whose it is: what was stored is taken
+    /// back, whether the connection is open or over, and the files are rebuilt when Sight quits.
+    @Test(arguments: [false, true])
+    func `an answer that turns out the browser's takes back where it went`(isOver: Bool) async throws {
         let (flows, store) = try await Self.store()
         var child = PipelineProgram(pid: 20, path: "/opt/example/bin/child", bundle: PipelineProgram.browserBundle)
         child.takenFor = .program(path: ObservedString("/opt/example/bin/child"))
@@ -95,16 +81,20 @@ struct PipelineOverStoreTests {
         await bench.pass(20)
         #expect(try await bench.record(flow).facts.isFarEndNotKept == false)
         #expect(bench.core.counts.farEndsKept.byPath == 1)
-        #expect(try Self.copiesOfHost(flows.database) > 0, "or the test shows nothing")
+        #expect(try flows.copiesOfBrowsersHost() > 0, "or the test shows nothing")
+        if isOver {
+            bench.send(.ended(flow.record(end: 20)), of: flow)
+        }
 
         await bench.pass(60)
         let record = try await bench.record(flow)
         #expect(record.facts.isFarEndNotKept)
+        #expect((record.facts.end != nil) == isOver)
         #expect(record.attribution.actor.key == ActorKey(of: child.actor))
-        #expect(bench.core.counts.farEndsTakenBack == 1)
+        #expect(bench.core.counts.farEndsTakenBack.afterStored == 1)
         #expect(await store.compaction == .owed)
         #expect(await bench.quit() == .done)
-        #expect(try Self.copiesOfHost(flows.database) == 0)
+        #expect(try flows.copiesOfBrowsersHost() == 0)
         #expect(bench.core.counts.changesRefused == 0)
     }
 
@@ -121,10 +111,10 @@ struct PipelineOverStoreTests {
             bench.send(.appeared(flow.record()), of: flow)
         }
         await bench.pass(20)
-        #expect(try Self.copiesOfHost(flows.database) > 0, "or the test shows nothing")
+        #expect(try flows.copiesOfBrowsersHost() > 0, "or the test shows nothing")
         bench.core.use(PipelineProgram.browsers)
         await bench.takeSteps()
-        #expect(try Self.copiesOfHost(flows.database) == 0)
+        #expect(try flows.copiesOfBrowsersHost() == 0)
         for flow in [kept, cleared] {
             bench.send(.ended(flow.record(end: 20)), of: flow)
         }
@@ -220,7 +210,8 @@ struct PipelineOverStoreTests {
     // MARK: - Many of everything
 
     /// Made-up afternoons: programs that become known late, late signatures, browsers, sessions, a list that changes,
-    /// crashes and quits, over one store each. Nothing is refused, and no browser's destination stays.
+    /// crashes and quits, over one store each. Nothing is refused, and no browser's destination stays that was known to
+    /// be one while the pipeline still had its record.
     @Test(arguments: UInt64(0) ..< 25)
     func `the store refuses nothing that the pipeline writes`(seed: UInt64) async throws {
         let (flows, store) = try await Self.store()
@@ -228,17 +219,18 @@ struct PipelineOverStoreTests {
         try await afternoon.run(over: store, flows)
         let records = try await afternoon.bench(over: store).records()
         #expect(records.count == afternoon.flows.count)
+        var remaining = 0
         for flow in afternoon.flows {
             let record = try #require(records[flow.id])
             let program = try #require(afternoon.programs[flow.process])
-            // One that ended before its signature showed whose it is stays stored as the program it was taken for.
-            let isStillTakenForAnother = record.attribution.actor.key == program.takenFor.map { ActorKey(of: $0) }
-            if program.isBrowser, !isStillTakenForAnother {
-                #expect(record.facts.isFarEndNotKept)
-            } else if !record.facts.isFarEndNotKept {
+            if !record.facts.isFarEndNotKept {
                 #expect(record.facts.remote == .known(flow.remote))
+                #expect(!program.isBrowser || program.isShownBySignature)
+                remaining += program.isBrowser ? 1 : 0
             }
         }
+        // Where a program only its signature shows to be a browser's went is stored only as far as the counts say.
+        #expect(remaining <= afternoon.unsettled)
         #expect(afternoon.refused == 0)
         #expect(afternoon.failed == 0)
         // An address only a browser reached is no destination of the store's. The first row stands for "not kept".

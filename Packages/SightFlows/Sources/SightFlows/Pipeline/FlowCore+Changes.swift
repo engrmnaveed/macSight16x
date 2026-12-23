@@ -25,29 +25,26 @@ extension FlowCore {
     /// The queue is walked in order, so that each change is held to what its row will say by then. A connection of a
     /// listed app is cleared by the store's own keys; one whose program is a listed browser's under another actor, as
     /// macOS, is cleared here while nothing of it is stored yet, and stays as it was once its first record is stored.
+    /// Where only a revision that waits names the browser, the first record before it is cleared too.
     mutating func cleared(_ list: BrowserList) {
         let keys = list.actorKeys
         var cleared: Set<ConnectionID> = []
         let isKept = { BrowserRule.decision(for: BrowserEvidence($0), in: list).isKept }
         queue.rewrite { item in
             guard case let .change(change, actor) = item, let connection = item.connection else { return item }
-            if let actor, keys.contains(actor) {
+            let isBrowsers = switch change {
+            case let .opened(opening): !isKept(opening.attribution)
+            case let .revised(revision): !isKept(revision.attribution)
+            case .updated, .endedInsideGap: false
+            }
+            if isBrowsers || actor.map(keys.contains) == true {
                 cleared.insert(connection)
             }
-            switch change {
-            case let .opened(opening) where !isKept(opening.attribution):
-                cleared.insert(connection)
-                return opening.farEndNotKept().map { .change(.opened($0), actor: actor) } ?? item
-            case let .updated(facts) where cleared.contains(connection):
-                return .change(.updated(facts.farEndNotKept()), actor: actor)
-            case let .revised(revision) where cleared.contains(connection) || !isKept(revision.attribution):
-                cleared.insert(connection)
-                return revision.farEndNotKept().map { .change(.revised($0), actor: actor) } ?? item
-            case .opened, .updated, .revised, .endedInsideGap:
-                return item
-            }
+            return cleared.contains(connection) ? item.farEndNotKept() : item
         }
+        _ = queue.takeBackFarEnds()
         open.forgetFarEnds { cleared.contains($0) || keys.contains($1.actor) }
+        ended.remove { cleared.contains($0.connection) || keys.contains($0.actor) }
     }
 
     // MARK: - The agents
@@ -69,6 +66,7 @@ extension FlowCore {
         sessions.floor = moment.store
         waiting = FlowWaiting()
         open = FlowOpenMap()
+        ended = FlowEndedList(limit: limits.ended)
         asks.clear()
         queue.clear()
         tail.clear()
@@ -97,20 +95,5 @@ extension FlowCore {
         applyEffects(at: moment)
         isCommitDue = true
         retryAt = nil
-    }
-}
-
-private extension FlowOpening {
-    /// The same opening with its far end not kept.
-    func farEndNotKept() -> FlowOpening? {
-        let facts = facts.farEndNotKept()
-        return try? FlowOpening(run: run, facts: facts, attribution: attribution, destination: facts.destination)
-    }
-}
-
-private extension FlowRevision {
-    /// The same revision that does not keep the far end.
-    func farEndNotKept() -> FlowRevision? {
-        try? FlowRevision(connection: connection, attribution: attribution, keepsFarEnd: false)
     }
 }

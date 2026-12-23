@@ -148,6 +148,30 @@ struct FlowCoreStreamsTests {
         #expect(bench.core.open.count(of: .sampling) == 0)
     }
 
+    /// Where a browser went is held in memory for as long as its connection is open, and ten minutes after. One that a
+    /// resync left out is over like any other.
+    @Test func `where a browser went is forgotten ten minutes after a gap its connection ended in`() throws {
+        var bench = Self.bench()
+        let browser = MadeProcess.browser(11)
+        bench.add(browser)
+        let flow = MadeFlow(1, browser)
+        bench.subscribe(.sampling, [flow.record()])
+        bench.pass(1)
+        bench.look()
+        bench.pass(9)
+        try bench.send(.gap(Self.gap(1, 10)))
+        bench.look()
+        bench.send(.resynchronized)
+        bench.tick()
+        #expect(bench.core.tail.openCount == 0)
+        #expect(bench.core.tail.farEnd(of: flow.id)?.ended == Fixture.time(10))
+        bench.pass(599.999)
+        #expect(bench.core.tail.farEnd(of: flow.id) != nil)
+        bench.pass(0.001)
+        #expect(bench.core.tail.farEnd(of: flow.id) == nil)
+        #expect(bench.core.tail.endedCount == 0)
+    }
+
     @Test func `a provider's own gap is stored and ends nothing`() throws {
         var bench = Self.bench()
         let flow = MadeFlow(1, Self.process)

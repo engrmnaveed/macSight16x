@@ -232,8 +232,11 @@ struct SinkModel {
     }
 
     private mutating func revise(_ revision: FlowRevision) throws(Refusal) {
-        guard let row = rows[revision.connection], row.isOpen else { throw .noOpenRow }
-        guard row.attribution.joinFlags.contains(.provisional) else { throw .notProvisional }
+        guard let row = rows[revision.connection] else { throw .noOpenRow }
+        let isProvisional = row.attribution.joinFlags.contains(.provisional)
+        // One that is over is revised only to take its far end back.
+        guard row.isOpen || (isProvisional && !revision.keepsFarEnd) else { throw .noOpenRow }
+        guard isProvisional else { throw .notProvisional }
         guard row.attribution.process?.key == revision.attribution.process?.key else { throw .otherProcess }
         guard !revision.keepsFarEnd || !isBrowser(revision.attribution) else { throw .browserFarEnd }
         rows[revision.connection]?.attribution = revision.attribution

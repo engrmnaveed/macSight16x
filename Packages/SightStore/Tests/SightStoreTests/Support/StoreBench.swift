@@ -131,6 +131,7 @@ struct StoreBench {
     mutating func quit() async -> FlowCompaction {
         core.quit(at: moment)
         await takeSteps()
+        core.countUnsettled()
         return await store.compactIfOwed()
     }
 
