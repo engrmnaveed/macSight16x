@@ -76,6 +76,9 @@ struct HoldQueueRefusalTests {
         // The policy could name only the address, and so every other host there.
         Offer("a host the policy cannot name", to: Places.unheld, offers: neither),
         Offer("a host with a single label", to: Fixture.named("printer"), offers: neither),
+        // Nor is the domain above it offered: it covers every other host there too.
+        Offer("a host of 17 labels", to: Fixture.named(LongNameTests.name(17)), offers: neither),
+        Offer("a host of 16 labels", to: Fixture.named(LongNameTests.name(16)), offers: every),
     ]
 
     @Test(arguments: offers)

@@ -61,13 +61,17 @@ struct NamePlacesTests {
         #expect(TablePool().places(of: TableFixture.observed("example")) == NamePlaces())
     }
 
-    @Test func `a name of 127 labels is found in a pool that holds every domain above it`() {
+    /// A pool that holds longer names than any list can, as no compiled table does. Only the domains of up to 16 labels
+    /// are found, and a longer name is never found itself.
+    @Test func `a name is found with the domains above it that have up to 16 labels`() {
         let labels = [String](repeating: "a", count: 126)
         let names = (0 ... 126).map { (labels.prefix($0) + ["b"]).joined(separator: ".") }
         let pool = Self.pool(names)
-        let found = Self.found(names[126], in: pool)
-        #expect(found.domains == names)
-        #expect(found.isWhole)
+        for count in 1 ... 127 {
+            let found = Self.found(names[count - 1], in: pool)
+            #expect(found.domains == Array(names.prefix(min(count, 16))), "\(count) labels")
+            #expect(found.isWhole == (count <= 16), "\(count) labels")
+        }
     }
 
     @Test func `every name is found as comparing text finds it`() {

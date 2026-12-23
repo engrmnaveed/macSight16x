@@ -29,8 +29,9 @@ public struct FlowSignals: Sendable, Hashable {
 
     /// Whether the table holds all the history it was given, and all of it can be read for this flow. A destination
     /// that looks new may have been reached, and no sentence may call it new, where some history was left out to fit,
-    /// where the public suffix list is not known, so that the records of services and domains are not read, and where
-    /// the actor is only taken to be macOS, so that macOS's own history is not read for it.
+    /// where the public suffix list is not known, so that the records of services and domains are not read, where the
+    /// actor is only taken to be macOS, so that macOS's own history is not read for it, and where the host has more
+    /// labels than a record can hold (`HostName.maximumListedLabels`).
     public let historyIsWhole: Bool
 
     /// Whether the destination is a kind of service often used to move data out.

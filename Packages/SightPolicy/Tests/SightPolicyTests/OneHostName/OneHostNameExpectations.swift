@@ -22,6 +22,13 @@ extension OneHostNameDifferentialTests {
         }
     }
 
+    /// What the policy reads where the old parser read `old`: the same, but for a name of more than 16 labels (B6).
+    static func listed(_ old: Result<[UInt8], ModelRefusal>) -> Result<[UInt8], ModelRefusal> {
+        old.flatMap { name in
+            name.count(where: { $0 == FrozenBytes.dot }) < 16 ? .success(name) : .failure(.nameHasTooManyLabels)
+        }
+    }
+
     /// A registry file of one agent whose one model host is `host`, written as a JSON string.
     static func registryFile(modelHost host: String) -> [UInt8] {
         var quoted = "\""

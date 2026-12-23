@@ -103,8 +103,9 @@ struct RandomDecision {
         switch random.pick(granted + ruled) {
         case let .host(name):
             let source: NameSource = random.pick([.flow, .flow, .dnsAnswer, .tlsClientHello])
+            let text = random.chance(4) ? RandomInputs.lengthened(name.text, &random) : name.text
             return FlowDestination(
-                names: [Fixture.name(name.text, source)],
+                names: [Fixture.name(text, source)],
                 remote: other.remote,
                 direction: other.direction
             )

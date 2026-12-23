@@ -11,7 +11,10 @@ extension PolicyCompiler {
     /// would cover every name under the suffix, which are other customers': the exact host is kept instead, and
     /// nothing walks up from an exact host (policy-engine §8.2). The same holds for a name on a domain the knowledge
     /// base says many customers share.
-    func destination(_ known: KnownDestination) -> KnownName.Destination {
+    ///
+    /// `nil` for a name of more labels than a decision reads (`HostName.maximumListedLabels`): a record of it would
+    /// never be found, so such a host, where the exact host is what would be kept, is new every time.
+    func destination(_ known: KnownDestination) -> KnownName.Destination? {
         switch known {
         case let .service(key): .service(TableString(kind: .serviceKey, text: key.rawValue))
         case let .name(name):
@@ -19,13 +22,17 @@ extension PolicyCompiler {
             case let .domain(domain):
                 switch suffixes.publicSuffix(beneath: domain) {
                 case .absent where !isOnSharedDomain(name, within: domain):
-                    .registrableDomain(TableString(name: domain))
-                case .absent, .present, .notKnown: .host(TableString(name: name))
+                    record(of: domain).map(KnownName.Destination.registrableDomain)
+                case .absent, .present, .notKnown: record(of: name).map(KnownName.Destination.host)
                 }
-            case .none, .notKnown: .host(TableString(name: name))
+            case .none, .notKnown: record(of: name).map(KnownName.Destination.host)
             }
         case let .address(address): .address(PolicyAddress(address))
         }
+    }
+
+    private func record(of name: HostName) -> TableString? {
+        name.isListable ? TableString(name: name) : nil
     }
 
     /// Whether a name is one of many customers' within its registrable domain: the knowledge base says that a domain
