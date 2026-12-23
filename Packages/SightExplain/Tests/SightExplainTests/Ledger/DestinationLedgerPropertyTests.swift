@@ -127,8 +127,7 @@ struct DestinationLedgerPropertyTests {
     }
 
     /// Any order that keeps the ledger's contract: a random one of the inputs that wait, unless an earlier record of
-    /// its
-    /// connection waits too.
+    /// the same connection waits too.
     static func interleaved(_ inputs: [BurstGrouper.Input], _ random: inout SplitMix) -> [BurstGrouper.Input] {
         var waiting = inOrder(inputs)
         var result: [BurstGrouper.Input] = []

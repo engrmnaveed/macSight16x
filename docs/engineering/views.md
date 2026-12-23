@@ -2202,21 +2202,21 @@ The Network section: B9, the destinations by service, at 1× and 4×, and B10, t
 
 **Tests.** `DestinationLedgerPropertyTests` holds the ledger to a plain reading of the same inputs (`ReferenceLedger`), which uses nothing of how the ledger keeps a day but shares the key of a place, the ranks of attribution rules and the counting of decisions, held by the suites by rule; over generated days for the whole day and for one subject, applied in one call, in batches, one at a time and in other orders the contract allows, and over the grouper's own generated streams; it fails if the days stop reaching any rule it lists. The rest are by rule: `LedgerAmountTests`, `LedgerEntryTests`, `DestinationLedgerTests` and its `Amount`, `Coverage`, `Decision`, `Limit`, `Privacy` and `User` suites, and `DemoLedgerTests` in `SightDemo`.
 
-**Cost**, measured on 23 December 2026 on one Mac (Apple silicon, release build, on a machine other work kept very busy, one run, so the times are more than a quiet Mac's), with connections from 20 apps:
+**Cost**, measured on 23 December 2026 on one Mac (Apple silicon, release build, one run, with other work going on, so the times are more than a quiet Mac's: an earlier run on a much busier machine took two to six times as long), with connections from 20 apps:
 
 | Places | Connections | Held | Apply them all | Read the day |
 |---|---|---|---|---|
-| 100 | 10,000 | 0.9 MB | 217 ms | 0.7 ms |
-| 100 | 100,000 | 0.9 MB | 5.3 s | 0.7 ms |
-| 100 | 10,000, all open | 8.5 MB | 144 ms | 331 ms |
-| 2,000 | 10,000 | 8.5 MB | 494 ms | 12 ms |
-| 10,000 | 10,000 | 15 MB | 389 ms | 385 ms |
-| 16,384 | 16,384 | 28 MB | 813 ms | 945 ms |
-| 16,384 | 160,000 | 84 MB | 10.3 s | 1.1 s |
-| 50,000 | 50,000 | 30 MB | 5.3 s | 1.4 s |
-| 200,000 | 200,000 | 33 MB | 22.6 s | 655 ms |
+| 100 | 10,000 | 0.9 MB | 76 ms | 0.9 ms |
+| 100 | 100,000 | 0.9 MB | 1.5 s | 0.8 ms |
+| 100 | 10,000, all open | 8.5 MB | 38 ms | 97 ms |
+| 2,000 | 10,000 | 8.5 MB | 99 ms | 34 ms |
+| 10,000 | 10,000 | 16 MB | 124 ms | 66 ms |
+| 16,384 | 16,384 | 30 MB | 398 ms | 304 ms |
+| 16,384 | 160,000 | 85 MB | 3.6 s | 303 ms |
+| 50,000 | 50,000 | 32 MB | 1.1 s | 212 ms |
+| 200,000 | 200,000 | 32 MB | 3.6 s | 175 ms |
 
-An earlier run on a less busy machine, before there was a limit, took 94 ms and 108 ms for the 10,000 places, and held 99 MB for 50,000 places with no limit. One more connection takes about 0.05 ms at any size. Reading the day is what grows, so a feed keeps one ledger, applies only what is new, and reads the day when it publishes, off the main thread. To reproduce: `SIGHT_MEASURE=ledger swift test -c release -Xswiftc -enable-testing --package-path Packages/SightExplain --filter DestinationLedgerCostTests`.
+Before there was a limit, 50,000 places held 99 MB. One more connection takes about 0.05 ms at any size. Reading the day is what grows, so a feed keeps one ledger, applies only what is new, and reads the day when it publishes, off the main thread. To reproduce: `SIGHT_MEASURE=ledger swift test -c release -Xswiftc -enable-testing --package-path Packages/SightExplain --filter DestinationLedgerCostTests`.
 
 **Verify**: the limits, against recorded days (§12.6 takes 2,000 destinations for a busy one).
 

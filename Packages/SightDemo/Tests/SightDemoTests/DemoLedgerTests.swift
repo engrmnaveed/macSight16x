@@ -114,9 +114,8 @@ struct DemoLedgerTests {
         }
     }
 
-    /// The Agents session page's (B7, B8), over the same roll-up. The session began at 9:12 AM, after the time Sight
-    /// was
-    /// not running, so its totals are all there was.
+    /// The Agents session page's (B7, B8), over the same roll-up. The session began at 9:12 AM, after the time that
+    /// Sight was not running, so its totals are all there was.
     @Test func `the coding agent's session has its services, whole, and nothing of any other`() throws {
         let agent = try #require(Day.scenario.actors.first { $0.name.untrusted == "Claude Code" })
         let subject = try #require(Activity.records(inputs).first { $0.subject.id == agent.id }?.subject)
