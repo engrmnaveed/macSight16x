@@ -10,9 +10,9 @@ import SightPolicy
 /// decided about each connection (M3-04).
 ///
 /// The policy is a real one, admitted as the app admits one, and it compiles into the table the filter reads. The
-/// decisions are stated as data: demo mode runs no evaluator, and the tests hold them to the scopes, to the timeline's
-/// records and to the copy guide. It reads nothing of the Mac, no clock and no file: all it holds comes from the
-/// sample tables and from the knowledge base `activity` was made with.
+/// decisions are stated as data: demo mode runs no evaluator, and the tests hold them to what the evaluator gives, to
+/// the scopes, to the timeline's records and to the copy guide. It reads nothing of the Mac, no clock and no file: all
+/// it holds comes from the sample tables and from the knowledge base `activity` was made with.
 public struct DemoPolicy: Sendable {
     /// The policy in force the whole of the sample day.
     public let admitted: AdmittedPolicy
