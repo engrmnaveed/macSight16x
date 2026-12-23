@@ -20,9 +20,12 @@ public struct ProgramActivity: Sendable, Equatable {
     /// Every process seen below the candidate, ended ones included: its children, their children, and so on.
     public var below: [ObservedProcess]
 
-    /// Which of `below` are in a session of an agent the registry knows: what they do is that agent's, also when its
-    /// program is in the candidate's own bundle.
-    public var inAgentsSessions: Set<ProcessKey>
+    /// For an app, which of its own processes below (`OwnProgram.isSameApp(_:as:)`) are in a session of an agent the
+    /// registry knows: what they do is that agent's. A program that is no app has none.
+    ///
+    /// Unknown while the session seam has no answer for one of them, or one of no session that may have lost one. A
+    /// process the seam no longer holds keeps the answer it had.
+    public var inAgentsSessions: Observed<Set<ProcessKey>>
 
     /// What the session seam says of the candidate (`SessionSource.attribution(of:)`).
     public var attribution: SessionAttribution
@@ -34,9 +37,9 @@ public struct ProgramActivity: Sendable, Equatable {
     /// Whether it runs in another person's login. Root and the system's service accounts are not another person.
     public var isAnotherPersons: Observed<Bool>
 
-    /// Whether it is a browser (`../decisions.md` #98). A browser's contacts need not be gathered: the rule never
-    /// reads them.
-    public var isBrowser: Observed<Bool>
+    /// Whether it is a browser, and what says so. The contacts of one the registry lists need not be gathered: the rule
+    /// never reads them. Those of an app only registered to open web links are needed.
+    public var browser: Observed<BrowserStanding>
 
     /// Whether the registry has an entry for it, of any kind; unknown while no registry file is in use.
     public var isInRegistry: Observed<Bool>
@@ -49,11 +52,11 @@ public struct ProgramActivity: Sendable, Equatable {
     public init(
         candidate: ObservedProcess,
         below: [ObservedProcess],
-        inAgentsSessions: Set<ProcessKey>,
+        inAgentsSessions: Observed<Set<ProcessKey>>,
         attribution: SessionAttribution,
         runsProgramSince: Date,
         isAnotherPersons: Observed<Bool>,
-        isBrowser: Observed<Bool>,
+        browser: Observed<BrowserStanding>,
         isInRegistry: Observed<Bool>,
         contacts: Observed<[ModelProviderContact]>
     ) {
@@ -63,7 +66,7 @@ public struct ProgramActivity: Sendable, Equatable {
         self.attribution = attribution
         self.runsProgramSince = runsProgramSince
         self.isAnotherPersons = isAnotherPersons
-        self.isBrowser = isBrowser
+        self.browser = browser
         self.isInRegistry = isInRegistry
         self.contacts = contacts
     }

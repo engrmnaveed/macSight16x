@@ -18,9 +18,9 @@ public enum PossibleAgentFinding: Sendable, Hashable {
     public enum NotProposed: Sendable, Hashable, CaseIterable {
         /// It runs in another person's login, which Sight never judges.
         case anotherPersons
-        /// It is a browser.
+        /// It is a browser the registry lists.
         case browser
-        /// It is part of macOS.
+        /// It is part of macOS, by a signature that verifies.
         case partOfMacOS
         /// It is in a session of an agent the registry knows: what it does is that agent's.
         case inASession
@@ -38,9 +38,10 @@ public enum PossibleAgentFinding: Sendable, Hashable {
         case person
         /// Whether it is a browser.
         case browser
-        /// Who signed it, so whether it is part of macOS.
+        /// Who signed it, so whether it is part of macOS: not reported, or it says so and that was not checked.
         case signer
-        /// Whether it is in a session: not worked out yet, or it may have been in one Sight lost sight of.
+        /// Whether it, or a process of its own app below it, is in a session: not worked out yet, or it may have been
+        /// in one Sight lost sight of.
         case session
         /// Whether the registry knows it: no registry file is in use.
         case registry

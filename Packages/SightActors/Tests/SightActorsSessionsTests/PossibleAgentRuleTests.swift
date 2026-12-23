@@ -52,7 +52,7 @@ struct PossibleAgentRuleTests {
         Row(name: "another person's login", expected: .notProposed(.anotherPersons)) {
             $0.isAnotherPersons = .known(true)
         },
-        Row(name: "a browser", expected: .notProposed(.browser)) { $0.isBrowser = .known(true) },
+        Row(name: "a browser", expected: .notProposed(.browser)) { $0.browser = .known(.inTheRegistry) },
         Row(name: "part of macOS", expected: .notProposed(.partOfMacOS)) {
             $0.candidate.signing = EngineProgram.shell.signing
         },
@@ -79,13 +79,62 @@ struct PossibleAgentRuleTests {
         #expect(PossibleAgentRule.finding(for: activity) == row.expected)
     }
 
+    /// A program that says it is part of macOS, with a signature checked this far, and what the rule makes of it.
+    struct Claim: CustomTestStringConvertible, Sendable {
+        let name: String
+        let validity: SignatureValidity
+        let isAdHoc: Bool
+        let expected: PossibleAgentReference.Answer
+
+        var testDescription: String {
+            name
+        }
+    }
+
+    static let claims = [
+        Claim(name: "Apple's", validity: .anchoredToApple, isAdHoc: false, expected: .notProposed(.partOfMacOS)),
+        Claim(name: "ad hoc", validity: .validWithoutAppleAnchor, isAdHoc: true, expected: .proposed),
+        Claim(name: "no Apple anchor", validity: .validWithoutAppleAnchor, isAdHoc: false, expected: .proposed),
+        Claim(name: "not valid", validity: .invalid, isAdHoc: false, expected: .proposed),
+        Claim(name: "not checked", validity: .notChecked, isAdHoc: false, expected: .notKnown(.signer)),
+    ]
+
+    @Test(arguments: claims)
+    func `a program is part of macOS only by a signature that verifies, never because it says so`(_ claim: Claim) {
+        let program = EngineProgram.helper.with {
+            $0.teamIdentifier = nil
+            $0.isPlatformBinary = true
+            $0.isAdHoc = claim.isAdHoc
+            $0.validity = claim.validity
+        }
+        let finding = PossibleAgentRule.finding(for: Fixture.activity(program))
+        #expect(PossibleAgentReference.Answer(finding) == claim.expected)
+        if case let .possibleAgent(proposal) = finding {
+            #expect(proposal.knownBy == .noTrustedSignature)
+        }
+    }
+
+    @Test func `an app that only registered itself to open web links is judged like any program`() {
+        var activity = Fixture.activity(.chat, below: [Fixture.process(201, .shell)])
+        activity.browser = .known(.opensWebLinks)
+        let app = AttributedActor.app(bundlePath: ObservedString("/Applications/Example Chat.app"))
+        #expect(Fixture.proposal(activity)?.program == app)
+        activity.below = []
+        #expect(PossibleAgentRule.finding(for: activity) == .notProposed(.tooFewToolsSeen))
+        activity.contacts = .known([])
+        #expect(PossibleAgentRule.finding(for: activity) == .notProposed(.noProviderSeen))
+    }
+
     // MARK: Facts not known
 
     static let missing: [Row] = [
         Row(name: "whose login", expected: .notKnown(.person)) { $0.isAnotherPersons = .unknown(.notReported) },
-        Row(name: "whether a browser", expected: .notKnown(.browser)) { $0.isBrowser = .unknown(.notReported) },
+        Row(name: "whether a browser", expected: .notKnown(.browser)) { $0.browser = .unknown(.notReported) },
         Row(name: "who signed it", expected: .notKnown(.signer)) { $0.candidate.signing = .unknown(.notReported) },
         Row(name: "no answer yet", expected: .notKnown(.session)) { $0.attribution = .notYetResolved },
+        Row(name: "whether an agent runs its programs", expected: .notKnown(.session)) {
+            $0.inAgentsSessions = .unknown(.notReported)
+        },
         Row(name: "no registry", expected: .notKnown(.registry)) { $0.isInRegistry = .unknown(.notReported) },
         Row(name: "which program", expected: .notKnown(.program)) {
             $0.candidate.executablePath = .unknown(.notReported)
@@ -123,6 +172,24 @@ struct PossibleAgentRuleTests {
         var activity = Fixture.activity()
         row.change(&activity)
         #expect(PossibleAgentRule.finding(for: activity) == row.expected)
+    }
+
+    static let cutShort: [WalkEnd] = [
+        .parentUnknown(.notReported), .parentGone, .parentNotOlder, .depthLimit, .depthLimitAnchored, .notInTable,
+    ]
+
+    @Test(arguments: cutShort)
+    func `a walk cut short never proposes, whoever its answer names`(_ end: WalkEnd) {
+        let path = ObservedString("/opt/example/bin/example-helper")
+        let actors: [AttributedActor] = [
+            .app(bundlePath: ObservedString("/Applications/Example Terminal.app")), .program(path: path), .system,
+            .notKnown(.notReported),
+        ]
+        for actor in actors {
+            var activity = Fixture.activity()
+            activity.attribution = Fixture.answer(actor, walkEnd: end)
+            #expect(PossibleAgentRule.finding(for: activity) == .notKnown(.session), "\(actor)")
+        }
     }
 
     @Test func `with names not covered, a program that did nothing reads not known, never no provider seen`() {
@@ -166,6 +233,7 @@ struct PossibleAgentRuleTests {
         Identity("not valid", .helper.with { $0.validity = .invalid }, .noTrustedSignature),
         Identity("an interpreter, whoever signed it", .node, .sharedInterpreter),
         Identity("an interpreter in a bundle of its own", .python, .sharedInterpreter),
+        Identity("an interpreter in an app's bundle", .inChat("node"), .sharedInterpreter),
         Identity("an interpreter signed by nobody", .python.with { $0.validity = .invalid }, .sharedInterpreter),
     ]
 
