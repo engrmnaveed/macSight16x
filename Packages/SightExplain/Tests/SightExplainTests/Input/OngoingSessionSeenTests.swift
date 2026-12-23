@@ -129,6 +129,21 @@ struct OngoingSessionSeenTests {
         }
     }
 
+    /// A look that could not read every connection ends a gap in the connection stream alone, at its own time. It read
+    /// the processes as always, so one it saw start was seen to (the lead's ruling R1 on the close-out's review).
+    @Test func `a gap in the connection stream alone hides no process`() throws {
+        let agent = try Subjects.registered("Codex")
+        let connections = try Marks.gap(990, 1000)
+        for inputs in try [[connections], [Marks.gap(300, 900, stream: .processes), connections]] {
+            let today = ActorsToday(inputs)
+            let run = try OngoingSessionTests.session(agent, active: 1000).run(
+                today: today, at: Marks.watermark(at: 1060), countedSince: AgentsReading.countedAllAlong
+            )
+            #expect(run.activity == .working, "\(inputs.count) gaps in the day")
+            #expect(today.latestGapEnd == Clock.at(1000), "quiet is still counted from after a gap in either stream")
+        }
+    }
+
     // MARK: Each connection's own moment
 
     /// What a session of processes last active at 10 is at 1,000, with these connections.

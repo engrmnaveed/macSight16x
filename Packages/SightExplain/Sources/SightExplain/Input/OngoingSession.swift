@@ -125,11 +125,11 @@ public struct OngoingSession: Sendable, Equatable {
     /// Whether something of the session was seen in the last so many seconds before a moment: what its source noted, a
     /// connection's latest moment seen, or its beginning, where Sight saw it begin.
     ///
-    /// The session engine notes what the look that ends a gap finds, a process, an exit or the whole session, at the
-    /// gap's end. When that happened is not known, so a moment noted at the end of a gap is not one seen.
+    /// The session engine notes what the look that ends a gap in the process stream finds, a process, an exit or the
+    /// whole session, at the gap's end. When that happened is not known, so a moment noted there is not one seen.
     private func isSeen(in today: ActorsToday, within limit: TimeInterval, of now: Date) -> Bool {
         var moments = [today.actor(subject)?.latestSeen].compactMap(\.self)
-        if case let .known(noted) = activity.lastActive, noted != latestGapEnd, !today.gapEnds.contains(noted) {
+        if case let .known(noted) = activity.lastActive, noted != latestGapEnd, !today.processGapEnds.contains(noted) {
             moments.append(noted)
         }
         if case let .began(date) = start {
