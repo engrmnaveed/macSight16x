@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
         self.mainWindow = mainWindow
         let holdPrompt = DemoMode.showsHold(in: arguments) ? Self.holdPrompt(day, under: controller) : nil
+        holdPrompt?.onStanding = { [weak glance] in glance?.holdPromptStands(at: $0) }
         workspaceWatch = WorkspaceWatch(
             visibilityChanged: { [weak board, weak feed, weak glance, weak mainWindow, weak holdPrompt] in
                 // While the displays sleep or the session is switched out nothing Sight shows can be seen.
