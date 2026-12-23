@@ -140,7 +140,7 @@ The Watch line is the owner's (`../decisions.md` #51): a pause and the person's 
 - Option: "Also freeze their programs", with "Pausing stops their network and leaves their programs running. Freezing stops the programs too, until you resume." (C4)
 - A possible agent: "Not paused. Sight pauses it once you say it is an agent." (C4)
 
-**Destination categories** (B9, X5): Model providers, Code hosting, Package registries, Documentation, Your own services, Messaging, Analytics, Content delivery, Unrecognized. Content delivery is described as "Pictures, video and page files. Opens grouped by owner." (X5; decision #6c). The frame adds "mostly for Safari", which no longer holds: where a browser connects is shown live and never stored (decision #98), so no category counts it, except inside an agent's or a bot's session, where it is that agent's activity and is kept and counted. Documentation is the ninth, added for the Coding agent preset, which names it (decision #50); the frames do not draw it yet, for design. A service whose owner is unknown shows "Owner not known" (B9).
+**Destination categories** (B9, X5): Model providers, Code hosting, Package registries, Documentation, Your own services, Messaging, Analytics, Content delivery, Unrecognized. Content delivery is described as "Pictures, video and page files. Opens grouped by owner." (X5; decision #6c). The frame adds "mostly for Safari", which no longer holds: where a browser connects, or a program that could not be told from one in time, is shown live and never stored (decision #98), so no category counts it, except inside an agent's or a bot's session, where it is that agent's activity and is kept and counted. Words about what is not kept never say that its program is a browser unless Sight knows it. Documentation is the ninth, added for the Coding agent preset, which names it (decision #50); the frames do not draw it yet, for design. A service whose owner is unknown shows "Owner not known" (B9).
 
 **This Mac only** is a class of address, not a category: it comes from the address alone, never from a name, so a connection to loopback reads "This Mac only" whatever name it carries (`../engineering/destinations.md` §4, decision #56).
 
@@ -339,7 +339,7 @@ The second line takes its figures from the dropdown frames (A7a to A7d), with nu
 | Safari, Slack, Mail, Spotify, Xcode | Apps | — | — | — | 9 | — | 5.2 MB | 240 MB |
 | macOS | System | — | — | — | 12 | — | 1.4 MB | 33 MB |
 
-The Apps row's 9 services are those of Slack, Mail, Spotify and Xcode. Safari is a browser, so where it connected is not kept and is not counted (decision #98); its connections and their bytes are, so Sent and Received are of all five. The frames that draw 17 (B6) are from before that decision.
+The Apps row's 9 services are those of Slack, Mail, Spotify and Xcode. Safari is a browser, so where it connected is not kept and is not counted (decision #98); its connections and their bytes are, so Sent and Received are of all five. The same holds for a connection of any program that could not be told from a browser in time; the samples have none. The frames that draw 17 (B6) are from before that decision.
 
 **Claude Code's services in this session:**
 

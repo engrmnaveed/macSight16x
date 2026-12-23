@@ -26,7 +26,8 @@ public struct FlowFacts: Sendable, Hashable {
     /// The end on this Mac, or `notKept` exactly when `remote` is.
     public private(set) var local: FlowFact<Endpoint>
 
-    /// The other end, or `notKept` when Sight chose not to store it (a browser's, by the owner's ruling on M2-07).
+    /// The other end, or `notKept` when Sight chose not to store it: a browser's, by the owner's ruling on M2-07, or
+    /// that of a program that could not be told from one in time.
     public private(set) var remote: FlowFact<Endpoint>
 
     /// Which side opened it, as the provider has it (the sampling provider infers it).

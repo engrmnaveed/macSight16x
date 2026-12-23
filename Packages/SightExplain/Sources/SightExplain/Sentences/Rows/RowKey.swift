@@ -48,8 +48,8 @@ enum RowKey: WordsKey {
     /// "Another account on this Mac": a connection of another account's program, shown with its address alone.
     /// Proposal (`../decisions.md` #62 a; the lead's ruling D16 on M2-11).
     case anotherAccount
-    /// "Not kept": where a browser connected, which Sight does not keep, and its first contact, which is not worked out
-    /// (`../decisions.md` #98). Proposal, in the decision's own words.
+    /// "Not kept": where a browser connected, or a program that could not be told from one in time, and its first
+    /// contact, which is not worked out (`../decisions.md` #98). Proposal, in the decision's own words.
     case notKept
     /// "api.github.com and 2 more": the first of several names, and how many others there were. Proposal.
     case andMore
@@ -128,7 +128,7 @@ enum RowKey: WordsKey {
         case .notKept:
             LocalizedStringResource(
                 "Not kept",
-                comment: "Destination or First seen (4×) of a browser's connection: Sight doesn't keep where it went."
+                comment: "Destination or First seen (4×), not kept: a browser's, or that of a program that may be one."
             )
         case .noValue:
             LocalizedStringResource(

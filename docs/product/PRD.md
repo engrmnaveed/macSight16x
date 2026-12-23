@@ -149,10 +149,10 @@ Not planned: weather, clocks and calendar (present in iStat Menus, outside this 
 
 | ID | Requirement | Pri | When |
 |---|---|---|---|
-| NET-1 | Record every TCP and UDP flow with actor, process, signing identity, endpoints, hostname when known, bytes each way, duration and verdict. A browser's destinations are shown live and never stored (the owner's ruling, 16 Dec 2026): a browser's flow outside an agent's or a bot's session is recorded without its endpoints or hostname, and its recent destinations are held in memory for ten minutes after it ends, for Network and the inspector only | P0 | M2 |
+| NET-1 | Record every TCP and UDP flow with actor, process, signing identity, endpoints, hostname when known, bytes each way, duration and verdict. A browser's destinations are shown live and never stored (the owner's ruling, 16 Dec 2026): a browser's flow outside an agent's or a bot's session is recorded without its endpoints or hostname, and its recent destinations are held in memory for ten minutes after it ends, for Network and the inspector only. The same holds for a flow of a program that could not be told from a browser in time | P0 | M2 |
 | NET-2 | Destination knowledge base: owner, category and a one-line plain description for common services; graceful "Not recognized", in the copy guide's words, for the rest | P0 | M2 |
 | NET-3 | Activity feed in sentences, grouped so that bursts read as one line ("downloaded 38 MB from npm") | P0 | M2 |
-| NET-4 | Views by actor, by destination and by category; "first seen" markers per actor and per Mac, except for a browser's destinations, which are not kept (NET-1) | P0 | M2 |
+| NET-4 | Views by actor, by destination and by category; "first seen" markers per actor and per Mac, except for destinations that are not kept: a browser's, and those of a program that could not be told from one in time (NET-1) | P0 | M2 |
 | NET-5 | Hostname resolution from flow metadata first, then DNS answers and TLS server name, with the source shown at 16× | P0 | M2 |
 | NET-6 | Inbound connections and listening ports (feeds ACC-3) | P1 | M2 |
 | NET-7 | Say so when a name is hidden (encrypted DNS, ECH, raw IP) and explain why in one line | P0 | M2 |
