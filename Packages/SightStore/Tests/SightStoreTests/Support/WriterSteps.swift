@@ -4,7 +4,8 @@ import GRDB
 import SQLite3
 
 /// How much the store's writer did, counted in the steps of SQLite's own programs: a row looked at, a comparison, a
-/// column read. They are the same on every Mac and under any load, which time is not.
+/// column read. They are the same under any load, which time is not, and for one version of SQLite: another macOS may
+/// count differently, or choose another plan. Where a test of these fails on a new one, look at the plan first.
 enum WriterSteps {
     /// Does some work and gives the steps the writer's statements took meanwhile, those of triggers included. It counts
     /// the statements that are kept for use again, as every one the store runs is.
