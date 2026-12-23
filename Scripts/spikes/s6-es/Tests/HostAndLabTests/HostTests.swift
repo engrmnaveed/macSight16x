@@ -8,6 +8,7 @@ import Foundation
 enum HostTests {
     static func run(_ checker: inout Checker, in folder: String) {
         events(&checker)
+        requests(&checker)
         health(&checker)
         summary(&checker)
         reading(&checker, in: folder + "/reading")
@@ -26,6 +27,29 @@ enum HostTests {
             Set(HostEventKind.allCases.map(\.rawValue)).count, HostEventKind.allCases.count,
             "every event has its own name"
         )
+    }
+
+    /// What the system answers to each kind of request is recorded as that kind's own event.
+    private static func requests(_ checker: inout Checker) {
+        // Done, done after a restart, failed.
+        let expected: KeyValuePairs<ExtensionRequestKind, [HostEventKind]> = [
+            .activation: [.activationCompleted, .activationCompletesAfterRestart, .activationFailed],
+            .deactivation: [.deactivationCompleted, .deactivationCompletesAfterRestart, .deactivationFailed],
+            .properties: [.statusFinished, .statusFinished, .statusFailed],
+        ]
+        checker.equal(expected.map(\.key), ExtensionRequestKind.allCases, "every kind of request")
+        for (kind, events) in expected {
+            checker.equal(
+                [kind.finished(afterRestart: false), kind.finished(afterRestart: true), kind.failed], events,
+                "the events of the request for \(kind)"
+            )
+        }
+        let none = ExtensionRequestKind.status(ofCopies: [])
+        checker.equal(none.map(\.kind), [.statusNone], "no copy of the client is an event of its own")
+        checker.equal(none.map(\.numbers), [[]], "with no number")
+        let two = ExtensionRequestKind.status(ofCopies: [[1, 0, 0, 5], [0, 0, 1, 4]])
+        checker.equal(two.map(\.kind), [.statusFound, .statusFound], "one event for each copy")
+        checker.equal(two.map(\.numbers), [[1, 0, 0, 5], [0, 0, 1, 4]], "with its numbers")
     }
 
     // MARK: Reports made here
