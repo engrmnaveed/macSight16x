@@ -483,7 +483,11 @@ So while Sight runs, and unless a compaction cannot run, a stray copy of somethi
 
 **Reads go on while the file is rebuilt.** In WAL mode `VACUUM` writes its result to the log like any transaction, so only other writes wait for it. Only the emptying of the log has to be alone with the file, and new reads wait for that. A read that is still open then holds it up, and the reads that come after it. Something cleared between the two steps is still owed a compaction.
 
-**A compaction that could not run is said, never passed over.** The scrub's result and `compaction` give the reason: no room on the disk, the database busy with another process's read, not open, or something else. The tables are clear all the same. The compaction stays owed, its mark stays set, and it is tried again after ten minutes. One that cannot run when the database is opened does not keep it from opening; it is tried again ten minutes after the first write.
+**A compaction that could not run is said, never passed over.** The scrub's result and `compaction` give the reason: no room on the disk, the database busy with another process's read, not open, or something else. The tables are clear all the same. The compaction stays owed, its mark stays set, and the log is emptied all the same. One that cannot run when the database is opened does not keep it from opening; it is tried again ten minutes after the first write.
+
+**It never fills the disk.** Before each one the store asks how much is free where the database is (`DiskRoom`), and begins none for which there is too little: twice the pages in use, one copy of them and the log that it is written back through, and 16 MB beside. It counts what macOS frees by itself when it is needed. Where the volume does not say, it is tried. One whose file is rebuilt and that has only the log left to empty needs no room.
+
+**How long it waits after one that could not run,** for whatever reason (`CompactionWait`): for something cleared ten minutes, then twenty, forty, and an hour from then on; for age alone a day. A quit and a start try one owed for something cleared whatever the wait. If something is cleared while one owed for age waits for its day, it waits ten minutes from then. Until one succeeds, `compaction` says why the last did not, and after that nothing is left of it.
 
 Measured with made-up days in which the browser's addresses come in no order and rows grow after they are written (`SIGHT_MEASURE=secure-delete`; the system's SQLite, 3.54). The figures are copies left in the file, of the browser's host name and of its addresses; the log held none each time:
 
@@ -672,16 +676,47 @@ Coverage takes 13.3 MB a year for each source that is always looking. A day of t
 | A session, a run | A year after its end, once nothing names it, in the next weekly pass (below). The hours that name a session are kept as long. A session inside which another ran goes a week after that one, and so on for each level |
 | An actor | In the first weekly pass after nothing names it. None is made before something is a year old |
 
-**Ages are measured from a time that is saved,** `retention_reference`, and not from the clock. A day's work moves it to that day's time, and never back. If it is more than two days behind, it moves by the greater of two steps:
-- *Two days,* whatever that deletes. So a clock that is wrong for a day deletes at most two days too much.
-- *As far as deletes nothing:* to where the oldest thing stored is just not too old. It never goes past the day whose work was last done, nor past the newest connection, and it takes no such step where there is neither. So a clock that is far ahead is not believed on its first day, nor while no connection is stored under it.
+**Ages are measured from a time that is saved,** `retention_reference`, and not from the clock, which can be wrong. A day's work moves it toward that day's time: never past it, never back, and at most two days on from the later of two times:
+- *where it stood;*
+- *the latest time that Sight's own runs vouch for* (`FlowRunTimes`). Each run says when it began and how far it was read (`flow_run`), and the runs of a provider are gone through in the order they were begun. One that began four weeks before the day's work or earlier is believed. So is each after it that began at most eight days after the last one believed had been read to. The others are passed over. If the last one believed was read to at most eight days before the day's time, that time itself is vouched for.
 
-What follows from this:
-- *The first day's work ever, or after an erase, under a clock far behind* holds nothing back for long. On the second day after the clock is right, ages are measured from less than two days before the right time, and on the fourth from the time itself. With two days a day alone, nothing would be deleted for as many days as the clock had been behind.
-- *After Sight was off for long,* what is too old goes at two days for each day it runs, so that things older than the table says are still stored for a while. What is stored after such a time is kept somewhat longer too. In made-up histories a connection was kept for its 30 days after 60 days off, and for up to 39 after a year off.
-- *A clock far ahead for several days on which connections are stored too* takes two days a day from the third on, counted from the oldest connection. Where less than 30 days are stored, some go that two days a day from where it stood would have left: a store of eleven days lost four of them after four such days.
-- *The very first day's work* takes the time as it is. Were the clock far ahead at that moment and then set right, everything that has ended would count as too old each day, until 30 days before the time it had shown, or until the history was erased. The same holds after two days' work under such a clock when connections are stored under it and nothing older is. The app is not to call the jobs while store time may still be corrected (§7), which leaves little room for either.
-- *The steps are for each time a day's work begins.* It begins again after a crash or a quit in the middle of it, so two days can be four while Sight catches up.
+The first day's work ever, and the first after an erase, takes the time as it is.
+
+**Whose word that is.** The times of a run and of everything stored under it are the store's own (§7): the Mac's clock, behind the guard, at the moment the run began, and from there on a clock that nobody can set and that counts through sleep. So the time between a run's beginning and its end did pass, and only where the whole of it lies can be wrong. No time that a host, a packet or a program gives is taken for one.
+- *A connection has no part in it.* However many a program makes, and whenever, the reference moves as it would have without them. A test lives the same days with connections and without.
+- *A program can stop Sight, or start it.* That makes more runs, each with the right times. At most things stay longer, as after any time off. One that has much to be asked about can hold back how far a run was read, by 15 seconds (§15.9).
+- *What can mislead it is the Mac's clock,* and so whatever can set that: an administrator, or the time server the Mac asks. A program that can write to Sight's database file needs no clock to delete from it.
+
+**How old something can get, with a right clock.** Let P be the longest time that Sight was off, counting from the latest of its runs that began four weeks before a day's work or earlier. After that work, the connection stored that ended longest ago ended at most this long before:
+
+| P | At most |
+|---|---|
+| Eight days or less | 30 days |
+| More | 56 days and P |
+
+The second is the four weeks until the runs after the pause vouch for the time, and the 30 days, less the two that a day's work always goes on. Until the next day's work it grows by as long as Sight is off. Everything else in the table above goes at most as much later than it says there. `FlowRunTimesTests` holds this over 400 made-up lives of four years: used daily or every 2 to 60 days, for a day or for weeks at a time, and off for up to 400 days. The oldest came to within 5% of the bound. These were lived through in a store, each forty days of every day and then:
+
+| Sight runs | Oldest after a day's work | And after the fortieth |
+|---|---|---|
+| Every day | 30 days | 30 days |
+| Every 7 days | 30 | 29 |
+| Every 10 days | 58 | 51 |
+| Every 20 days | 68 | 61 |
+| Every 30 days | 58 | 31 |
+| Every 45 days | 73 | 46 |
+| Every 60 days | 88 | 61 |
+
+- *After a time off* of more than eight days, what is too old goes at two days for each day Sight runs, and all that is left of it once Sight has run for four weeks with no such pause. Off for 20 days or for 1,000, a Mac that then ran it daily had nothing too old left after 14 days. What was stored after the pause went on time.
+- *After a clock that was behind,* what the runs said before counts for nothing until the clock has been right for four weeks. Until then things go at two days for each day's work. With daily use nothing stays longer for it. Where Sight runs every third day or less, more gathers until then.
+- *Two days a day alone would not do.* After a clock that was behind, nothing would go for as many days as it had been behind, and on a Mac where Sight runs every third day or less things would pile up for good.
+
+**What a wrong clock can take.** A clock that is set while Sight runs moves nothing until Sight is next started, but for the first fifteen minutes (§7). At a start:
+- *One that is far ahead* takes two days for each day of work done under it, less the days that have passed. So where it is ahead for nine days and then right, a connection goes at most nine days early, and nothing that is stored afterward goes early at all. A test holds this over 1,000 made-up lives with clocks ahead and behind by nine days to eleven years, for 1 to 27 days, and set again meanwhile.
+- *One that is ahead of where Sight last read by eight days or less* takes those days at once, and no more after that. From inside, it looks just like a Mac that was off for a week, and those eight days are what lets a Mac that is used once a week keep to its 30 days. One that is set forward by as much again before each start is followed each time, so three such starts can take three weeks.
+- *One that has shown four weeks going by,* because it stayed wrong for so long or was set forward again by as much, is believed: nothing else is left to say what the time is. Then everything goes at once that is too old by it. With a clock a year ahead that is every connection that has ended and nearly a year of hourly totals. When it is right again, each day's work deletes the connections that ended before it, until the right time is 30 days before what the clock had shown, or until the history is erased.
+- *One that is far ahead at the very first day's work* does the same, since the first takes the time as it is. The app is not to call the jobs while store time may still be corrected (§7), which leaves little room for it.
+
+The two days are for each time a day's work begins. It begins again after a crash or a quit in the middle of it, so it can be four in a day.
 
 **Once in a UTC day** `runJobs(at:)` does the day's work, in the order of the table above: what names a row goes before the row. A day is due when it is another than the one last done (`retained_on`), and not only when it is later, so a day done under a wrong clock does not keep the days after it from their work.
 - *Everything is counted first.* A connection that is gone is never counted again (§15.10). So nothing is deleted in a call that has not brought the roll-ups up to date, and a connection that changed since is counted before anything first seen in its minute goes.
@@ -704,7 +739,7 @@ What is known of the copies between two of them:
 - *An incremental vacuum was not measured* as another way. It needs `auto_vacuum`, which these files do not have, and SQLite says that it does not repack pages that are partly filled, which is where the copies are.
 
 **Erasing** (`eraseActivity(at:)`, for Settings) deletes every row of the flow tables in one transaction, but for destination 1 and the one row of `flow_progress`, and then rebuilds the files as a scrub does.
-- *It throws only when nothing was erased.* When the tables are empty and the files could not be rebuilt, the result says why. The pages that held the rows then stay in the file until the compaction runs. It stays owed and is tried again after ten minutes.
+- *It throws only when nothing was erased.* When the tables are empty and the files could not be rebuilt, the result says why. The pages that held the rows then stay in the file until the compaction runs. It stays owed and is tried again (§15.8). What is left needs little room.
 - *The pipeline calls it* (`FlowPipeline.erase(by:)`, §15.9), since the run being written goes with the rest: the pipeline holds what arrives meanwhile and opens a new run.
 - *One fact about the past is kept: when it was* (`erased_at`, read by `lastErased()`). With the coverage gone, a list of that day would otherwise say of the hours before the erase that Sight was not running, which is false. A reader begins what it covers there. A later erase replaces it, and nothing else does.
 - *The next revision is kept as well.* It is a number that only goes up. A reader's cursor and a call of the roll-ups that is at work both go by it, and would pass over a new connection that was given an old number again.
@@ -715,7 +750,6 @@ What is known of the copies between two of them:
 
 | Step | A file of 1.1 GB | A file of 4.5 GB |
 |---|---|---|
-| The time ages are measured from, on a day when it is far behind | 0.09 s, nothing, 0.09 s | 0.3 s, nothing, 0.98 s |
 | Connections: 200,000 and 800,000 | 5.2 s, 4.3 GB, 0.18 s | 24 s, 17 GB, 0.49 s |
 | A day's minutes | 1.7 s, 1.5 GB, 0.20 s | 11 s, 7.6 GB, 0.45 s |
 | Contacts: 38,798 and 155,191 | 0.7 s, 0.5 GB, 0.12 s | 3.3 s, 2.7 GB, 0.23 s |
@@ -727,10 +761,10 @@ What is known of the copies between two of them:
 - *The Mac was very busy:* its load was between 149 and 265, so the times by the clock are long and differ from run to run. The processor time and the bytes are the steadier figures.
 - *Deleting a connection writes about as much as storing it did* (§15.8), since its entries lie all over the indexes. At ten transactions a call and a call a minute, the smaller file's day takes about 16 minutes and the larger one's about an hour.
 - *The week's transaction holds the store's writer, and reads go on.* The pipeline keeps what arrives meanwhile. The check finds the rows named in no order, so its connection keeps 32 MB of pages. With SQLite's usual 2 MB the larger file took 35 seconds of processor time and 92 by the clock, and the smaller 3.1 and 8.7.
-- *The compaction holds other writes,* for as long as it takes, and the pipeline keeps what arrives meanwhile. A read waited for 0.02 and 0.10 seconds. A quit gives it up: cut off after half a second and after three, it let the next write go on within 0.03 seconds, and the log was empty.
+- *The compaction holds other writes,* for as long as it takes, and the pipeline keeps what arrives meanwhile. A read waited for 0.02 and 0.10 seconds. A quit gives it up: cut off after half a second and after three, while the file was being rebuilt, it let the next write go on within 0.03 seconds, and the log was empty. With a read open all through, the log was still as large as the file, and the last write carried it into the file: 0.4 and 0.7 seconds for 200 MB.
 - *Erasing the smaller file* took 2.5 seconds and 3.5 MB of log, and the compaction after it 0.1 seconds, both run by hand with the system's `sqlite3`. With the pages written over it would be 7 seconds and 1.1 GB.
 
-**What holds it.** `FlowRollUpWorldTests` has the day's work done in 40 made-up stretches of months and holds what is left, and every minute and hour read, to the rules in plain Swift. `FlowRetentionTests` and `FlowRetentionWeeklyTests` hold each rule by example, and each reference in the schema. `FlowRetentionReferenceTests` plays clocks that are behind and ahead, and Macs that were off. `FlowRetentionJobTests` holds when the work is done, and how much of it in a call. `FlowRetentionPlanTests` reads from SQLite's own program that a daily statement walks no large table but those it must. `FlowRetentionCrashTests` cuts the log at 41 points of a day's work and opens each copy, and kills a process six times while it does the jobs (§8). In each the database is whole, no row names nothing, and the next start ends where an uninterrupted one did. `FlowRetentionCompactionTests` and `FlowStoreEraseTests` read the files byte by byte. `FlowCompactionHoldTests` holds what waits for a compaction, and what gives it up.
+**What holds it.** `FlowRollUpWorldTests` has the day's work done in 40 made-up stretches of months and holds what is left, and every minute and hour read, to the rules in plain Swift. `FlowRetentionTests` and `FlowRetentionWeeklyTests` hold each rule by example, and each reference in the schema. `FlowRunTimesTests` holds which runs are believed, and over made-up lives how old anything gets and what a wrong clock takes. `FlowRetentionClockTests` lives through such days in a store, and works out each figure given here for a Mac that was off or a clock that was wrong. `FlowRetentionReferenceTests` holds that nothing stored keeps the reference back, and that it never goes back. `FlowRetentionJobTests` holds when the work is done, and how much of it in a call. `FlowRetentionPlanTests` reads from SQLite's own program that a daily statement walks no large table but those it must. `FlowRetentionCrashTests` cuts the log at 41 points of a day's work and opens each copy, and kills a process six times while it does the jobs (§8). In each the database is whole, no row names nothing, and the next start ends where an uninterrupted one did. `FlowRetentionCompactionTests` and `FlowStoreEraseTests` read the files byte by byte. `FlowCompactionHoldTests` holds what waits for a compaction, and what gives it up, and `FlowCompactionRoomTests` what is done where the disk has no room for one.
 
 ## 16. What the person said a program is
 
