@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightPolicy
+
+/// One sample scope: whose it is, the preset it was made from and what Sight learned for it.
+struct ScopeRow {
+    /// The actor it belongs to, by its name in `SampleDay.actorRows`. An actor that has a project there has its scope
+    /// for that project; any other, its default scope.
+    let actor: String
+
+    /// The key the policy names the actor by where the bundled registry lists no such agent: the sample data's own,
+    /// made up, and no real program's. `nil` for an agent the registry lists, which has its entry's key.
+    var sampleKey: String?
+
+    /// The preset it was made from.
+    let preset: Preset
+
+    /// What it does with something new, where the person set it otherwise than the preset does.
+    var onNew: OnNew?
+
+    /// The services Sight learned for it, which the preset's own list does not cover, each a plain entry of its own.
+    let learned: [SampleService]
+
+    /// The services its actor reached before the sample day and not on it.
+    var earlier: [SampleService] = []
+
+    /// How many bytes its actor usually uploads to a new service, or `nil` where Sight has seen no such upload.
+    var usualUpload: UInt64?
+}
+
+extension SampleDay {
+    /// The scopes of the sample day, in the order the frames list their agents (B6, C4, C5). No app, no possible agent
+    /// and not macOS has one.
+    ///
+    /// The registry gives no agent's model hosts yet, so a preset's "its model provider" covers nothing, and Anthropic
+    /// is a learned entry. "The services it is connected to" covers nothing yet either, so OpenClaw's are learned.
+    ///
+    /// Codex's scope stops something new. That is why its connection to an unrecognized address was stopped the day
+    /// before (B14's card); nothing it reached in the sample day is outside its scope.
+    static let scopeRows: [ScopeRow] = [
+        ScopeRow(
+            actor: "Claude Code", preset: .codingAgent, learned: [.anthropic, .acmeStaging] + samples(1, 2, 3, 4, 5, 6),
+            usualUpload: 30000
+        ),
+        ScopeRow(
+            actor: "Cursor", preset: .codingAgent, learned: [.anthropic] + samples(1, 2, 3, 4, 6),
+            earlier: [.pypi] + samples(4, 6)
+        ),
+        ScopeRow(
+            actor: "Codex", preset: .codingAgent, onNew: .stop, learned: samples(1, 2, 3, 4, 6),
+            earlier: [.npm, .pypi] + samples(4, 6)
+        ),
+        ScopeRow(
+            actor: "OpenClaw", sampleKey: "sample-openclaw", preset: .assistantBot,
+            learned: [.gmail, .telegram] + samples(1, 2, 3, 4, 5, 6, 7)
+        ),
+    ]
+
+    private static func samples(_ numbers: Int...) -> [SampleService] {
+        numbers.map(SampleService.sample)
+    }
+}

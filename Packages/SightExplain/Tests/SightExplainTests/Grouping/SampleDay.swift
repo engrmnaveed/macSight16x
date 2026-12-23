@@ -100,7 +100,7 @@ struct SampleDay {
                 end: at(9, 26, 4),
                 first: true,
                 verdict: .note,
-                reason: .inScopeNew
+                reason: .scored
             ),
         ] + npmInstall(agent)
     }
