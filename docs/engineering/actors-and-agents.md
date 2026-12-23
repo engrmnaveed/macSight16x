@@ -191,7 +191,7 @@ Each refusal is one value of a fixed list (`RegistryRefusal`) that carries nothi
 - `sharedProgramName`: a path rule of such an entry has the file name of a listed browser's program, byte for byte. The list does not say where a browser's program is, so an agent whose program only has the same name is refused as well: it needs another rule. A listed browser whose program's name was not read is compared by its signature alone.
 - `tooManyBrowsers`, `browserTextTooLong`: the list from elsewhere holds more signatures than a registry could hold rules (2,048), or a text longer than a registry's strings may be (256 bytes). What a registry lists itself is bounded by its reader.
 
-A fifth reason, `notRefreshed`, is not about what the two name: a refreshed registry is in use, and what is offered is not one (architecture §11.1).
+Two more reasons are not about what the two name (architecture §11.1): with `notRefreshed` a refreshed registry is in use, and what is offered is not one; with `olderRecord` what is offered was chosen before the newest registry used was used.
 
 **What it cannot see:** a path rule does not say who signed the program at the path. So a listed browser's program under another file name can still be found as an agent by its path, and this check lets such a pair through. What is stored of that agent's connections is for the rule on far ends to decide (`BrowserRule`, store.md §15.9), as for every connection.
 
