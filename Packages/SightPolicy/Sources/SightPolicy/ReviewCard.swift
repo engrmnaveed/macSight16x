@@ -10,6 +10,7 @@ public struct ReviewLine: Sendable, Equatable {
         let item: ReviewItemID
         let target: AnswerTarget?
         let choices: PolicyReading.Choices
+        let pauses: [ReviewPause]
     }
 
     /// The project whose scope an action changes, or `nil` for the actor's default scope.
@@ -52,8 +53,13 @@ public struct ReviewLine: Sendable, Equatable {
     /// The live grants that Stop would end, each once, which the words beside it must name: one for the whole agent
     /// holds in its other projects too.
     public var endedByStop: [Grant] {
-        var given: Set<GrantID> = []
-        return parts.flatMap(\.choices.ends).filter { given.insert($0.id).inserted }
+        parts.flatMap(\.choices.ends).eachOnce()
+    }
+
+    /// The pauses that stop flows of these items now, each once. While there is one, no words may read as if what the
+    /// person allows here passes.
+    public var pauses: [ReviewPause] {
+        parts.flatMap(\.pauses).eachOnce()
     }
 
     /// Where an action reaches, which the words on its control must name, or nothing for one the line does not offer.
@@ -67,8 +73,7 @@ public struct ReviewLine: Sendable, Equatable {
         case .addToScope, .stop:
             return [destination]
         case .allowForSession, .allowForOneHour:
-            var given: Set<AnswerTarget> = []
-            return offered.compactMap(\.target).filter { given.insert($0).inserted }
+            return offered.compactMap(\.target).eachOnce()
         }
     }
 }
@@ -142,7 +147,12 @@ private extension ReviewLine {
         project = reach?.project
         destination = service.map(AnswerTarget.service) ?? reach?.target.answerTarget
         direction = reach?.target.direction
-        parts = [Part(item: item.id, target: reach?.target.answerTarget, choices: reading.choices(for: item))]
+        parts = [Part(
+            item: item.id,
+            target: reach?.target.answerTarget,
+            choices: reading.choices(for: item),
+            pauses: reading.pauses(of: item.record.actor)
+        )]
         flows = item.flows
         firstSeen = item.firstSeen
         lastSeen = item.lastSeen

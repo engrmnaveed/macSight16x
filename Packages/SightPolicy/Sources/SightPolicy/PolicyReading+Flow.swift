@@ -35,16 +35,31 @@ extension PolicyReading {
 
     /// A flow of an actor as it would be judged now.
     func flow(_ actor: FlowActor, to destination: FlowDestination) -> Flow {
+        let (own, around) = members(of: actor)
+        return Flow(destination: destination, own: own, around: around)
+    }
+
+    /// The pauses that stop every flow of an actor now: that of all agents first, then its own, then those of the
+    /// sessions around it.
+    func pauses(of actor: FlowActor) -> [ReviewPause] {
+        let (own, around) = members(of: actor)
+        var pauses: [ReviewPause] = policy.paused.allAgents && own.root != nil ? [.allAgents] : []
+        for actor in ([own] + around).compactMap(\.actor) where policy.paused.actors.contains(actor) {
+            pauses.append(.actor(actor))
+        }
+        return pauses.eachOnce()
+    }
+
+    private func members(of actor: FlowActor) -> (own: Member, around: [Member]) {
         guard case let .session(session) = context.current(actor) else {
-            let own = Member(actor: actor.policyOwner, root: nil, project: .none, isUnderEveryScope: false)
-            return Flow(destination: destination, own: own, around: [])
+            return (Member(actor: actor.policyOwner, root: nil, project: .none, isUnderEveryScope: false), [])
         }
         let around = session.chain.sessions.filter { $0 != session.root }.map { root in
             context.session(root).map(member) ?? Member(
                 actor: try? ActorRef.agent(key: root.agent), root: root, project: .notKnown, isUnderEveryScope: true
             )
         }
-        return Flow(destination: destination, own: member(session), around: around)
+        return (member(session), around)
     }
 
     private func member(_ session: FlowSession) -> Member {
@@ -54,6 +69,14 @@ extension PolicyReading {
             project: session.scopeProject.map(Project.known) ?? .none,
             isUnderEveryScope: !session.chain.isComplete || session.chain.leftOut > 0
         )
+    }
+}
+
+extension Sequence where Element: Hashable {
+    /// Each element once, where it came first.
+    func eachOnce() -> [Element] {
+        var given: Set<Element> = []
+        return filter { given.insert($0).inserted }
     }
 }
 

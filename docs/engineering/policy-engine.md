@@ -534,7 +534,7 @@ The rules below are built as `ReviewQueue` in `SightPolicy` (M3-03), a value wit
 | Another scope of the same agent | Add to scope | What the session was started inside is not all known, so the strictest of the agent's scopes holds (§8.2) |
 | Watch | Stop | A Never entry stops nothing in Watch |
 
-- **Pauses are set aside.** A pause says nothing of a destination and ends when the person lifts it, so an action is judged as if there were none. While the pause lasts, the flow stays stopped.
+- **Pauses are set aside.** A pause says nothing of a destination and ends when the person lifts it, so an action is judged as if there were none. Until then the flow stays stopped, so no words may read as if it passed: a line names the pauses that stop its flows (`ReviewLine.pauses`), and so does the change an action makes (`ReviewChange.pauses`). They are the pause of all agents, the actor's own, and those of the sessions around it (`ReviewPause`), and the words say that each still holds.
 - **In Watch, what lets a flow through is judged as in Guard**, since everything passes in Watch whatever the policy says.
 - **The score never counts as letting a flow through**, and neither do a scope that reaches anywhere or a scope's setting for something new: they can still hold it. So Add to scope is offered beside them.
 - **Only a Never entry or a Stop rule counts as stopping it.** Lockdown and a scope's setting stop it until the person changes them, so Stop is offered beside them.
@@ -566,7 +566,7 @@ The rules below are built as `ReviewQueue` in `SightPolicy` (M3-03), a value wit
 
 1. **Propose.** The queue says what is asked (`ReviewProposal`): the action, the items, and each one's change. It holds no policy.
 2. **Change.** When the caller is about to store, the queue works the proposal out on the policy in force (`change(_:by:)`), and refuses if nothing would do what the action says. The result (`ReviewChange`) has the changed policy, the items it decides, those it does not and why, the grants it ends, and what the filter should no longer stop.
-3. **Admit, compile, store, send** (§8.3). If the policy is refused at either of the first two, the caller drops the change: the queue and the policy in force are as they were, and the person is told. The app makes one change to the policy at a time. If it waited for anything since step 2, it asks `isCurrent(for:)` before it stores, and works the change out again if the answer is no.
+3. **Admit, compile, store, send** (§8.3), with `PolicyCompiler.admit(_:changedFrom:)` as for every change. If the policy is refused at either of the first two, the caller drops the change: the queue and the policy in force are as they were, and the person is told. The app makes one change to the policy at a time. If it waited for anything since step 2, it asks `isCurrent(for:)` before it stores, and works the change out again if the answer is no.
 4. **Tell the filter** what the person allowed, so that it no longer stops retries there (§6).
 5. **Accept.** The queue takes the items out. It refuses if another change was accepted since step 2 (`outOfDate`), and then changes nothing.
 

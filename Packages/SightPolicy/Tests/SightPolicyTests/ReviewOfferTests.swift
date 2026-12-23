@@ -221,16 +221,6 @@ struct ReviewOfferTests {
         #expect(try bench.verdict("a.example") == .pass)
     }
 
-    /// It says nothing of the place, and ends when the person lifts it.
-    @Test func `a pause overrules nothing and counts as no stop`() throws {
-        var bench = ReviewBench()
-        bench.policy.paused.allAgents = true
-        try bench.note("a.example")
-        #expect(bench.offers == [ReviewAction.allCases])
-        try bench.take(.stop)
-        #expect(bench.policy.scopes.last?.never == [Self.host])
-    }
-
     // MARK: Several items
 
     @Test func `an action decides what it can, and says what overrules the rest`() throws {

@@ -199,7 +199,7 @@ public extension ReviewQueue {
                 policy.generation &+= 1
             }
             return ReviewChange(
-                policy: policy, items: last.items.map(\.id), overruled: [:], allowed: [], ends: [],
+                policy: policy, items: last.items.map(\.id), overruled: [:], allowed: [], ends: [], pauses: [],
                 step: .undo(last.items), base: inForce, turn: turn
             )
         }
@@ -299,8 +299,9 @@ public extension ReviewQueue {
             }
             return ReviewChange(
                 policy: after.policy, items: chosen.map(\.id), overruled: overruled, allowed: allowed,
-                ends: edits.liveGrantsEnded(at: context.moment), step: .act(action, edits, view: view),
-                base: inForce, turn: turn
+                ends: edits.liveGrantsEnded(at: context.moment),
+                pauses: chosen.flatMap { after.pauses(of: $0.record.actor) }.eachOnce(),
+                step: .act(action, edits, view: view), base: inForce, turn: turn
             )
         }
         throw overruled.isEmpty ? .notOffered : .overruled(overruled)
