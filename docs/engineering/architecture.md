@@ -107,7 +107,7 @@ Synchronous, no awaits, no allocation beyond small value types.
    - **Stop**: drop.
 6. Append a `FlowStart` record to a lock-protected ring buffer. A timer flushes the ring to the app every 250 ms.
 
-Byte counts for flows that were allowed outright come from the provider's flow reports at close, and from reports of the flow while it is open where the verdict asks for them. Spike S1 found on macOS 27.2.1 that the counts are exact when they come, that some closes carry none, and that a flow whose first bytes were watched is reported while open only if the verdict that allows the rest asks again. So a close without counts is "not known", never 0 ([S1](spikes/S1-network-filter.md) §5). **Verify** on macOS 26.
+Byte counts for flows that were allowed outright come from the provider's flow reports at close, and from reports of the flow while it is open where the verdict asks for them. Spike S1 found on macOS 27.2.1 that the counts are exact when they come (checked on the lab's loopback connections only), that some closes carry none, and that a flow whose first bytes were watched is reported while open only if the verdict that allows the rest asks again. So a close without counts is "not known", never 0 ([S1](spikes/S1-network-filter.md) §5). **Verify** on macOS 26.
 
 ### 5.2 Names
 
@@ -637,7 +637,7 @@ Answers from spike S1 are for macOS 27.2.1, on one Mac ([S1](spikes/S1-network-f
 
 1. Does the flow-level filter see loopback connections? Needed for "this Mac only" entries and for agents talking to local servers. **Yes, if its settings hold a rule for IPv4 loopback and one for IPv6; with the default settings alone it is shown none** (S1 §4.5).
 2. Can two content filters coexist (ours and Little Snitch, LuLu or a corporate filter) without conflict? **Verify**: S1 never ran one beside another.
-3. How reliable is the audit token across browsers and helper processes on macOS 27, given the Firefox report on macOS 15? **Both tokens were on all 34,335 flows seen, Firefox's included. They name the process that opened the connection, which for a web page in Safari is WebKit's networking process** (S1 §4.1, §4.2).
+3. How reliable is the audit token across browsers and helper processes on macOS 27, given the Firefox report on macOS 15? **Both tokens were on all 34,334 flows seen, Firefox's included. They name the process that opened the connection, which for a web page in Safari is a WebKit process, very likely its networking process** (S1 §4.1, §4.2).
 4. Must the filter extension be sandboxed, and if so where may it keep its journal? **A sandboxed one can write to its container, the app group's container and its temporary directory, and what it kept there was whole after a restart; `/Library/Application Support` was refused** (S1 §7.5). Whether it must be sandboxed: **Verify**, since only a sandboxed one was run.
 5. More than one logged-in user: the filter is system-wide. First version supports one active user and labels the rest "other users on this Mac".
 
