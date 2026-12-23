@@ -22,8 +22,7 @@ struct SystemSensorsFeedTests {
         values: SystemValues? = nil,
         at depth: Depth = .glance
     ) async -> World {
-        var world = await World.make(table: table, sources: sources, values: values)
-        world.readsPartPower = depth >= .detail
+        let world = await World.make(table: table, sources: sources, values: values)
         await world.record(from: -60)
         world.feed.setDepth(depth)
         await world.show()
@@ -59,7 +58,8 @@ struct SystemSensorsFeedTests {
 
     // MARK: - The parts' power, from 4×
 
-    /// `docs/decisions.md` #42 D: read only while something that shows it is open.
+    /// `docs/decisions.md` #42 D: read only while something that shows it is open. The depth goes to 4× and back while
+    /// no page is seen, so a claim made then would be in the list.
     @Test func `the parts' power is claimed only while the overview shows it`() async {
         let world = await Self.shown()
         let calm = SystemPresence.overviewSources
@@ -67,7 +67,7 @@ struct SystemSensorsFeedTests {
         let steps: [@MainActor (SystemFeed) -> Void] = [
             { $0.setDepth(.detail) }, { $0.setDepth(.inspect) }, { $0.setDepth(.glance) }, { $0.setDepth(.detail) },
             { $0.setPage(.cpu) }, { $0.setDepth(.inspect) }, { $0.setPage(nil) }, { $0.setDepth(.glance) },
-            { $0.setPage(.overview) },
+            { $0.setDepth(.detail) }, { $0.setDepth(.glance) }, { $0.setPage(.overview) },
         ]
         for step in steps {
             step(world.feed)
@@ -79,17 +79,16 @@ struct SystemSensorsFeedTests {
         ])
     }
 
+    /// When each figure comes is `SystemSensorsLookTests`'.
     @Test func `going to 4 times shows the parts' power at once, and coming back lets go of it`() async throws {
-        var world = await Self.shown()
+        let world = await Self.shown()
         world.feed.setDepth(.detail)
         await world.feed.settle()
         await world.board.settle()
         let waiting = try #require(world.overview?.sensors?.power)
         #expect(Self.state(waiting.processor, in: world) == .notReadYet)
-        world.readsPartPower = true
-        for second in stride(from: 5.0, through: 40, by: 5) {
-            await world.wakeup(at: second)
-            #expect(world.overview?.sensors?.power?.averagedOver == min(second, 30), "\(second) s")
+        for second in 1 ... 40 {
+            await world.wakeup(at: TimeInterval(second))
         }
         let power = try #require(world.overview?.sensors?.power)
         for (metric, watts) in [(power.processor, 6.1), (power.memory, 1.2), (power.neuralEngine, 0)] {

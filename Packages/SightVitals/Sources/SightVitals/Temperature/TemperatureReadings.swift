@@ -8,11 +8,11 @@ enum TemperatureReadings {
     /// missing.
     typealias Values = [TemperaturePart: [Double?]]
 
-    /// The coverage of each metric on a Mac with sensors for these parts. The hottest of all is covered with any part.
+    /// The coverage of each metric on a Mac with sensors for these parts, of which there is at least one: a Mac with
+    /// none has no coverage, its source is unavailable. The hottest of all is covered with any part.
     static func coverage(of parts: some Sequence<TemperaturePart>) -> [MetricName: Coverage] {
-        var coverage: [MetricName: Coverage] = [:]
+        var coverage: [MetricName: Coverage] = [TemperatureMetric.hottest: .exact]
         for part in parts {
-            coverage[TemperatureMetric.hottest] = .exact
             for metric in metrics(of: part) {
                 coverage[metric.name] = .exact
             }
