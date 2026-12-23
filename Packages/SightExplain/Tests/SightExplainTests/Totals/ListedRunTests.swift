@@ -105,7 +105,7 @@ struct ListedRunTests {
     }
 
     /// The reading says since when the connections were counted, and the rows ask it.
-    @Test func `with connections nobody counts no row is idle or working`() throws {
+    @Test func `with connections nobody counts a quiet row is running, and none is idle`() throws {
         let made = try Self.rows.map(Self.session)
         let rows = ListedRun.listed(
             made.map(\.0),
@@ -113,7 +113,7 @@ struct ListedRunTests {
             at: Marks.watermark(at: Self.now),
             countedSince: .unknown(.notCovered)
         ).rows
-        #expect(rows.count == Self.rows.count && rows.allSatisfy { [.running, .bots].contains($0.group) })
+        #expect(rows.map(\.group) == Array(repeating: .working, count: 5) + [.running, .running, .bots, .bots])
     }
 
     @Test func `with idleness not covered every agent is in one group, before the bots`() throws {

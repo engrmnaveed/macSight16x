@@ -14,8 +14,19 @@ struct FollowedConnection {
     private(set) var isNew: Observed<Bool>
 
     /// The latest moment it opened, closed or carried more, which is what counts as activity of the session it belongs
-    /// to (actors-and-agents §4). A later sighting of a connection that carries nothing more is not activity.
+    /// to (actors-and-agents §4). A later sighting of a connection that carries nothing more is not activity. Where
+    /// when is not known it is the latest it can have been, so that no quiet is counted from too early.
     private(set) var latestActivity: Date
+
+    /// The latest of those moments that was seen, or `nil` when none was (the lead's ruling on the feed's check). Three
+    /// were not:
+    ///
+    /// - One inside a gap in the connection stream, the gap's end included: the look that ends a gap finds what is open
+    ///   and what has changed, and not when.
+    /// - The first sighting of a connection that a source told of every start found already open.
+    /// - A first count, unless the source saw the connection start and counts all it carries: it may have carried that
+    ///   long before.
+    private(set) var latestSeen: Date?
 
     /// Where the latest record is among the day's records.
     private(set) var order: Int
@@ -23,21 +34,26 @@ struct FollowedConnection {
     /// The last counts known of it, or `nil` when none were.
     private var carried: ByteCounts?
 
-    /// Follows a connection from its first record.
-    init(_ record: ConnectionActivity, order: Int) {
+    /// The connection stream's gaps, in which nothing was seen.
+    private let gaps: [ObservationGap]
+
+    /// Follows a connection from its first record, in a stream with these gaps.
+    init(_ record: ConnectionActivity, order: Int, gaps: [ObservationGap]) {
         self.record = record
         self.order = order
-        carried = if case let .known(bytes) = record.bytes {
-            bytes
-        } else {
-            nil
-        }
+        self.gaps = gaps
+        carried = nil
         isNew = record.firstContact.forActor
         latestActivity = record.firstSeen
+        // A source that looks at intervals never sees a start: the look that first finds a connection stands for it.
+        note(record.firstSeen, isSeen: record.firstSeenIsStart || record.interval != nil)
         // What a first record says it has carried moved at some moment before the record. It is taken as at the last
         // sighting, so that a session whose connection was busy unseen is never called idle.
-        if record.end == nil, record.bytes.carriesMore(than: nil) {
-            latestActivity = max(latestActivity, record.lastSeen)
+        if record.end == nil {
+            noteCarried(by: record)
+        }
+        if case let .known(bytes) = record.bytes {
+            carried = bytes
         }
         note(end: record.end)
     }
@@ -49,9 +65,7 @@ struct FollowedConnection {
         if before.subject != after.subject || before.destination != after.destination {
             isNew = next.firstContact.forActor
         }
-        if next.bytes.carriesMore(than: carried) {
-            latestActivity = max(latestActivity, next.lastSeen)
-        }
+        noteCarried(by: next)
         if case let .known(bytes) = next.bytes {
             carried = bytes
         }
@@ -60,9 +74,26 @@ struct FollowedConnection {
         self.order = order
     }
 
+    /// Notes that it had carried more by a record's last sighting than the last count known of it.
+    private mutating func noteCarried(by next: ConnectionActivity) {
+        guard next.bytes.carriesMore(than: carried) else { return }
+        note(next.lastSeen, isSeen: carried != nil || (next.firstSeenIsStart && next.coverage.bytes == .exact))
+    }
+
     private mutating func note(end: ConnectionEnd?) {
-        if let end, end.time > latestActivity {
-            latestActivity = end.time
+        if let end {
+            note(end.time)
+        }
+    }
+
+    /// Notes a moment it was active. One that is not a number is not taken.
+    private mutating func note(_ moment: Date, isSeen: Bool = true) {
+        if moment > latestActivity {
+            latestActivity = moment
+        }
+        guard isSeen, !gaps.contains(where: { $0.from < moment && moment <= $0.to }) else { return }
+        if moment > latestSeen ?? .distantPast {
+            latestSeen = moment
         }
     }
 

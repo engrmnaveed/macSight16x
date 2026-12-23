@@ -213,6 +213,10 @@ struct ActorsTodayTests {
         #expect(try Self.only(closed).latestActivity == Clock.at(120))
         // Seen for the first time when it had already carried something: it moved no later than this sighting.
         #expect(try Self.only([record(Self.bytes(5), seen: 60)]).latestActivity == Clock.at(60))
+        // All of it was seen as it happened, with no gap between.
+        for inputs in [[opened], quiet, busy, quietAgain, closed] {
+            #expect(try Self.only(inputs).latestSeen == Self.only(inputs).latestActivity)
+        }
     }
 
     @Test func `the latest gap's end is of either stream`() throws {

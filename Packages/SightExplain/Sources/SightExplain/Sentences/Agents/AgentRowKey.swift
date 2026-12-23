@@ -26,7 +26,7 @@ enum AgentRowKey: WordsKey {
     case idleActiveAtLeastToday
     /// "Idle at least 22 min · active at least 1 h 35 min today". Proposal (F6).
     case idleAtLeastActiveAtLeastToday
-    /// "Running for 50 min". Proposal (the lead's ruling Q23 on M2-12): idleness is not covered.
+    /// "Running for 50 min". Proposal (the lead's ruling Q23 on M2-12): neither working nor idle can be told.
     case runningFor
     /// "Running for at least 50 min". Proposal.
     case runningForAtLeast
