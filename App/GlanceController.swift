@@ -78,13 +78,13 @@ final class GlanceController {
         }
     }
 
-    /// Builds the first model, then shows Glance, unless it was closed in the meantime.
+    /// Builds the first model, then shows Glance, unless it was closed in the meantime: before this task ran, when the
+    /// feed is not opened at all, or while the model was being built.
     private func open() {
         // Read now, while the click that opened Glance is the current event.
         let click = Self.clickLocation(of: NSApplication.shared.currentEvent)
         Task {
-            await feed.open()
-            guard toggle.isOpen, feed.content != nil else { return }
+            guard await feed.open(while: { toggle.isOpen }) else { return }
             show(click: click)
         }
     }
