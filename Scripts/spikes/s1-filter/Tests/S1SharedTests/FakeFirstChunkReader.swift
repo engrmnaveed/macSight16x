@@ -51,9 +51,9 @@ final class DataCallbackHarness: Sendable {
         locked.withLock { body(&$0) }
     }
 
-    /// Records a new flow, watched as `plan` says.
-    func recordNewFlow(_ flow: NewFlow, watched plan: PeekPlan?) {
-        change { $0.recordNewFlow(flow, began: 0, watched: plan) }
+    /// Records a new flow, watched as `plan` says, and asked to be reported while it is open at `rate`.
+    func recordNewFlow(_ flow: NewFlow, watched plan: PeekPlan?, reporting rate: ReportRate = .never) {
+        change { $0.recordNewFlow(flow, began: 0, watched: plan, reporting: rate) }
     }
 
     /// Records a chunk as a data callback does, with `mode` set just before, or no mode in force when it is `nil`.

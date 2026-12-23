@@ -152,6 +152,22 @@ struct ReportCounters: ReportRecord {
     /// Bytes of closed flows the table held, by the remote port's class.
     var bytesInByPort = PortClassCounts()
     var bytesOutByPort = PortClassCounts()
+    /// The statistics reports that name a flow (piece E3): those with counts in either direction, and those without.
+    var statisticsWithBytes: UInt64 = 0
+    var statisticsWithoutBytes: UInt64 = 0
+    /// Of both, those of a flow the table did not hold: it started before the filter, found the table full, or had
+    /// closed.
+    var statisticsNotHeld: UInt64 = 0
+    /// Of both, those of a flow the table held that no verdict asked reports of. Expected to stay zero.
+    var statisticsNotAsked: UInt64 = 0
+    /// The closes without counts of flows the table held, in three parts that add up to them; the rest of
+    /// `closedWithoutBytes` are closes of flows it did not hold. First, those of a flow whose earlier statistics report
+    /// had given counts: what the flow had carried by then is known, and the close did not say it.
+    var closedWithoutBytesAfterStatistics: UInt64 = 0
+    /// Those of a flow whose reports were asked for, and of which none had come with counts.
+    var closedWithoutBytesNoStatistics: UInt64 = 0
+    /// Those of a flow no verdict asked reports of.
+    var closedWithoutBytesNotAsked: UInt64 = 0
 }
 
 /// The flows of one bucket (questions 5, 8 and 10).

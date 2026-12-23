@@ -15,6 +15,12 @@ import NetworkExtension
 /// the number of bytes passed counts from the start of the chunk shown, not of the flow, and whether the system waits
 /// for a whole peek before it shows a chunk (Dt1). Either could hold up a flow; hence the lab port first, and ten
 /// minutes.
+///
+/// It is also the one place that sets how often the system reports a flow while it is open (piece E3): on every verdict
+/// the filter gives, that of a flow allowed outright included (`setRate`), and with no reports asked for (`never`)
+/// written out like the rest. Were the system to hand out one verdict object twice, a rate could otherwise outlast the
+/// mode that asked for it. The rate says when the filter is told of a flow, never what becomes of the flow. It is set
+/// in the four exact spellings below and in no other, which the check holds.
 enum DataVerdicts {
     /// A new flow's verdict in a data mode: the flow goes on, and the system shows the filter, in each direction the
     /// plan watches, the first bytes of the plan's size.
@@ -31,20 +37,45 @@ enum DataVerdicts {
 
     /// A chunk's verdict, from the number of bytes the system showed (`shown`): with `passAll`, every one of them
     /// passes and the next bytes of the step's fixed size are asked for; with `allowRest`, the rest of the flow is
-    /// allowed.
+    /// allowed. Either way with the step's rate.
     static func chunk(_ shown: Int, _ step: DataStep) -> NEFilterDataVerdict {
         switch step {
         case let .passAll(peek):
             let answer = ChunkAnswer(shown: shown, peek: peek)
-            return NEFilterDataVerdict(passBytes: answer.passing, peekBytes: answer.seeing)
-        case .allowRest:
-            return allowRest()
+            let verdict = NEFilterDataVerdict(passBytes: answer.passing, peekBytes: answer.seeing)
+            setRate(step.rate, on: verdict)
+            return verdict
+        case let .allowRest(rate):
+            return allowRest(reporting: rate)
         }
     }
 
     /// Allows the rest of the flow, and watches it no more: the complete callbacks' verdict, and the one that stops
-    /// watching.
-    static func allowRest() -> NEFilterDataVerdict {
-        .allow()
+    /// watching. The system is asked to report the flow from then on at `rate`.
+    static func allowRest(reporting rate: ReportRate) -> NEFilterDataVerdict {
+        let verdict = NEFilterDataVerdict.allow()
+        setRate(rate, on: verdict)
+        return verdict
+    }
+
+    /// Sets how often the system reports a new flow while it is open. The provider calls it on each verdict it gives a
+    /// new flow, watched or allowed outright.
+    static func setRate(_ rate: ReportRate, on verdict: NEFilterNewFlowVerdict) {
+        switch rate {
+        case .never: verdict.statisticsReportFrequency = .none
+        case .low: verdict.statisticsReportFrequency = .low
+        case .medium: verdict.statisticsReportFrequency = .medium
+        case .high: verdict.statisticsReportFrequency = .high
+        }
+    }
+
+    /// The same, on a verdict about a flow's data.
+    private static func setRate(_ rate: ReportRate, on verdict: NEFilterDataVerdict) {
+        switch rate {
+        case .never: verdict.statisticsReportFrequency = .none
+        case .low: verdict.statisticsReportFrequency = .low
+        case .medium: verdict.statisticsReportFrequency = .medium
+        case .high: verdict.statisticsReportFrequency = .high
+        }
     }
 }

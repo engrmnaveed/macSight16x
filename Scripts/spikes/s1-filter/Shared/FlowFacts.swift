@@ -81,7 +81,8 @@ enum LabFixed {
     static let ownResolverName = "example.org"
     /// The port the lab tool's transfers use, so the filter can total their bytes apart from everything else.
     static let port: UInt16 = 47101
-    /// The port the lab tool connects to on the three names (HTTPS's; it sends nothing on it).
+    /// The port the lab tool connects to on the three names: HTTPS's. Its name flows send nothing on it; the lab's
+    /// remote open connection sends small requests to `systemResolverName`.
     static let remotePort: UInt16 = 443
     /// The encrypted resolver of the lab's `ownResolverName` case: Cloudflare's public resolver, 1.1.1.1. Its DNS over
     /// HTTPS address, from developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/.

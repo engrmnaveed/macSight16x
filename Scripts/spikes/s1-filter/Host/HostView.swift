@@ -61,7 +61,8 @@ struct HostView: View {
                             Text(mode.rawValue).tag(mode)
                         }
                     }
-                    .frame(maxWidth: 240)
+                    // Wide enough for the longest name: two of them differ only at their end.
+                    .frame(maxWidth: 320)
                     Picker("Scope", selection: $model.chosenScope) {
                         ForEach(DataScope.allCases, id: \.self) { scope in
                             Text(scope.rawValue).tag(scope)
@@ -111,7 +112,8 @@ struct HostView: View {
             return "At the last snapshot: none yet"
         }
         return "At the last snapshot: \(last.dataMode.rawValue) on \(last.dataScope.rawValue), "
-            + "\(last.dataModeMsLeft / 1000) s left; \(last.data.newFlowsWatched) flows watched"
+            + "\(last.dataModeMsLeft / 1000) s left; \(last.data.newFlowsWatched) flows watched; "
+            + "\(last.reports.statistics) statistics reports"
     }
 
     /// The filter's settings as its last snapshot reported them, never the host's own last request.
@@ -146,7 +148,8 @@ struct HostView: View {
             ? "A second snapshot follows \(HostWaits.secondSnapshotSeconds) s after the first; Reset counters waits "
             + "for it. "
             : ""
-        return second + "Snapshots: \(model.snapshots.count). Last: \(last.flows.flows) flows, "
+        return second + "Snapshots: \(model.snapshots.count). Last: process \(last.extensionPID), "
+            + "\(last.flows.flows) flows, "
             + "handleNewFlow p99 at most \(last.newFlowNs.p99Ns) ns, max \(last.newFlowNs.maxNs) ns; "
             + "at flow time \(last.flowTime.hits) hits, \(last.flowTime.misses) misses, "
             + "\(last.flowTime.queueFull) with the queue full; "
@@ -154,7 +157,8 @@ struct HostView: View {
             + "\(outcomes.reduce(0) { $0 &+ $1.gone }) gone, "
             + "path read max \(last.pathReadNs.maxNs) ns, flow to read max \(last.flowToReadNs.maxNs) ns; "
             + "most calls at once \(last.newFlowCalls.peakInFlight); "
-            + "data callbacks \(last.dataCallbacks), max \(last.dataCallbackNs.maxNs) ns"
+            + "data callbacks \(last.dataCallbacks), max \(last.dataCallbackNs.maxNs) ns; "
+            + "reports \(last.reportNs.count), max \(last.reportNs.maxNs) ns"
             + (model.lastSavedFile.map { ". Saved \($0)" } ?? "")
     }
 

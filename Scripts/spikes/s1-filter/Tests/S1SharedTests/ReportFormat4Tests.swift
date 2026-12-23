@@ -7,12 +7,6 @@ import Testing
 /// The fields format 4 adds to a report (piece E2), held to the schema's walk as `ReportSchemaTests` holds the rest:
 /// numbers and fixed cases, and observed text only as a program name of the `chrome` bucket, in its one place.
 struct ReportFormat4Tests {
-    @Test func `the format is 4, so that a host and a filter of format 3 do not read each other`() {
-        #expect(ReportFormat.version == 4)
-        #expect(FilterSnapshot().format == 4)
-        #expect(HostReport().format == 4)
-    }
-
     @Test func `the walk catches a program name anywhere but its one place`() {
         struct Elsewhere: ReportRecord {
             var count = 1

@@ -503,7 +503,7 @@ for folder in edits:
         print("{}: {}: a stand-in finding".format(os.path.relpath(folder, root), rule))
     # Tripwires' findings at a line of the file an edit changes, as the real check gives them there.
     for relative, rules in (("Filter/DataVerdicts.swift", ("verdict", "dynamic")),
-                            ("Filter/FilterDataProvider.swift", ("forge",)),
+                            ("Filter/FilterDataProvider.swift", ("forge", "verdict")),
                             ("Shared/DataCallbacks.swift", ("reads", "statics", "logs"))):
         for rule in rules:
             print("{}:1: {}: a stand-in finding".format(os.path.relpath(os.path.join(folder, relative), root), rule))

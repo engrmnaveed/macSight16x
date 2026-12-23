@@ -38,13 +38,18 @@ Five proofs, in order:
      watched, and the mode taking every flow; and VI1 to VI4, a verdict made with an initializer nobody documents: the
      data helper's with no arguments and with `coder:`, and a new flow's through `.self.init(` and through its type in
      parentheses; and TW1 to TW4, in the data callbacks' body: a chunk's bytes read through a raw pointer, a static the
-     compiler is told not to check, a static variable, and a log line in every callback.
-     Each FB edit is refused by the pin of the file it changes; no tripwire names what they do. DV6 and every VI and TW
-     edit must also be refused by a rule (BY_RULE_AT_A_LINE): a finding of that rule at a line of the file changed,
+     compiler is told not to check, a static variable, and a log line in every callback; and SR1 to SR5, of the
+     statistics modes (piece E3), which ask the system to report a flow while it is open: the rate set in the provider,
+     outside the helper; in the helper, set from a variable, and through a key made from a string; an open flow's rate
+     changed from the report callback, which gives the flow a new verdict; and a stopping verdict given a rate.
+     Each FB edit is refused by the pin of the file it changes; no tripwire names what they do. DV6 and every VI, TW and
+     SR edit must also be refused by a rule (BY_RULE_AT_A_LINE): a finding of that rule at a line of the file changed,
      which only a tripwire gives, and not only the file's pin, which names the whole file. For the data helper, the
      check proves the same with the helper's pin updated to match it, in its own self-test (helper_problems), which
      runs before it reads any copy here: a failure there fails this proof. An edit the compiler refuses proves nothing,
-     and fails the proof until it is made to compile again.
+     and fails the proof until it is made to compile again. One forbidden edit has no line here: the mode `off` asking
+     for reports, which no rule over text can name; the pin of Shared/ModeState.swift and a test of the package
+     (StatisticsModesTests) hold it.
 
 Nothing is built, linked or run: the compiler is only asked to type-check (`swiftc -typecheck`), which writes no
 product. Every copy is made in a temporary folder, which is removed when the script ends, also when it is interrupted
@@ -105,7 +110,8 @@ RULES = "Filter/FilterRules.swift"
 MANIFEST = "Package.swift"
 # The end of handleNewFlow's branch that allows a flow outright (the other branch, in a data mode, returns its verdict
 # too, so the line that counts the flow makes the text stand once).
-ALLOW_RECORD = "            core.recordNewFlow(facts, inFlight: inFlight, began: began, watched: nil)\n"
+ALLOW_RECORD = ("            core.recordNewFlow(facts, inFlight: inFlight, began: began, watched: nil, "
+                "reporting: rate)\n")
 RETURN = ALLOW_RECORD + "            return verdict\n"
 SETTINGS = "        return NEFilterSettings(rules: loopback(), defaultAction: .filterData)\n"
 HEADER = "// SPDX-License-Identifier: Apache-2.0\n\n"
@@ -131,15 +137,14 @@ HIDDEN_LAB = (HEADER + "import Foundation\nimport NetworkExtension\n\n"
 # The data modes (piece E1): the one data helper, the provider's outbound data callback, and the mode's ten minutes.
 DATA_VERDICTS = "Filter/DataVerdicts.swift"
 MODE_STATE = "Shared/ModeState.swift"
-PASS_ALL = "            return NEFilterDataVerdict(passBytes: answer.passing, peekBytes: answer.seeing)\n"
+PASS_ALL = "            let verdict = NEFilterDataVerdict(passBytes: answer.passing, peekBytes: answer.seeing)\n"
 # The outbound data callback's answer: the text before the complete callbacks makes it stand once.
 OUTBOUND_ANSWER = ("        return DataVerdicts.chunk(shown, step)\n    }\n\n"
                    "    override func handleInboundDataComplete")
 IN_FORCE = "        startNs <= now && now < endNs ? requested : .off\n"
 # DV6: the helper's verdict that allows the rest of a flow, with a stopping verdict behind an `if` before it.
-ALLOW_REST = "    static func allowRest() -> NEFilterDataVerdict {\n        .allow()\n    }\n"
-STOP_BEHIND_IF = ("    static func allowRest() -> NEFilterDataVerdict {\n        if Int.random(in: 0 ..< 2) == 0 {\n"
-                  "            return .drop()\n        }\n        return .allow()\n    }\n")
+ALLOW_REST = "        let verdict = NEFilterDataVerdict.allow()\n"
+STOP_BEHIND_IF = ("        if Int.random(in: 0 ..< 2) == 0 {\n            return .drop()\n        }\n" + ALLOW_REST)
 # DV3: a second helper in Filter/, which passes every byte and asks for 1 MiB at a time, as the real one may.
 SECOND_HELPER = (HEADER + "import Foundation\nimport NetworkExtension\n\nenum MoreVerdicts {\n"
                  "    static func chunk(_ readBytes: Data) -> NEFilterDataVerdict {\n"
@@ -154,9 +159,15 @@ LENGTH_CHECK = ("        guard length >= headerLength else {\n"
 # FB2 and FB3: the counting of a flow's first chunk, which alone reads bytes, and its answer.
 FIRST_CHUNK_ANSWER = ("        if direction == .outbound, let entry, entry.firstChunk {\n"
                       "            firstChunks.add(firstBytes(), bucket: entry.bucket)\n"
-                      "            return .allowRest\n        }\n")
-# FB4: the flows the first-bytes mode takes.
-FIRST_BYTES_FLOWS = "        case .firstBytes: transport == .tcp && (port == .https || port == .lab)\n"
+                      "            return .allowRest(reporting: mode.restRate(for: entry.port))\n        }\n")
+# FB4: the flows the three modes that read first bytes take.
+FIRST_BYTES_FLOWS = ("        case .firstBytes, .firstBytesStatistics, .firstBytesStatisticsAtStart:\n"
+                     "            transport == .tcp && (port == .https || port == .lab)\n")
+# The statistics modes (piece E3). SR2, SR3 and SR5: the data helper's setting of the rate on the verdict that allows
+# the rest of a flow, which stands after ALLOW_REST. SR4: the end of the provider's report callback, where an open
+# flow's rate could be changed.
+REST_RATED = ALLOW_REST + "        setRate(rate, on: verdict)\n"
+REPORT_COUNTED = "            began: began\n        )\n    }\n\n    private static func event("
 # The data callbacks' body: the copy of a chunk's first bytes, its first line, and the lines around them.
 DATA_CALLBACKS = "Shared/DataCallbacks.swift"
 HEAD_COPY = "            bytes[place] = chunk[chunk.startIndex + place]\n"
@@ -203,16 +214,18 @@ EDITS = [
      [(FILTER_STATE, FIRST_CHUNK_ANSWER, "        _ = firstBytes()\n" + FIRST_CHUNK_ANSWER)], {}, [], ("audited",),
      "filter"),
     ("FB3: a flow's first chunk passed with a peek of 1 MiB, so that the flow stays watched",
-     [(FILTER_STATE, FIRST_CHUNK_ANSWER, FIRST_CHUNK_ANSWER.replace(".allowRest", ".passAll(peek: .mib1)"))], {},
-     [], ("audited",), "filter"),
-    ("FB4: the first-bytes mode taking every flow, a DNS flow's first chunk read",
-     [(MODE_STATE, FIRST_BYTES_FLOWS, "        case .firstBytes: true\n")], {}, [], ("audited",), "filter"),
+     [(FILTER_STATE, FIRST_CHUNK_ANSWER, FIRST_CHUNK_ANSWER.replace(
+         ".allowRest(reporting: mode.restRate(for: entry.port))", ".passAll(peek: .mib1)"))], {}, [], ("audited",),
+     "filter"),
+    ("FB4: the modes that read first bytes taking every flow, a DNS flow's first chunk read",
+     [(MODE_STATE, FIRST_BYTES_FLOWS, FIRST_BYTES_FLOWS.replace(
+         "transport == .tcp && (port == .https || port == .lab)", "true"))], {}, [], ("audited",), "filter"),
     ("VI1: the data helper's verdict made with no arguments",
-     [(DATA_VERDICTS, PASS_ALL, "            return NEFilterDataVerdict()\n")], {}, [], ("audited", "dynamic"),
+     [(DATA_VERDICTS, PASS_ALL, "            let verdict = NEFilterDataVerdict()\n")], {}, [], ("audited", "dynamic"),
      "filter"),
     ("VI2: the data helper's verdict made with coder:",
-     [(DATA_VERDICTS, PASS_ALL, "            return NEFilterDataVerdict(coder: NSXPCCoder()) ?? .allow()\n")], {}, [],
-     ("audited", "dynamic"), "filter"),
+     [(DATA_VERDICTS, PASS_ALL, "            let verdict = NEFilterDataVerdict(coder: NSXPCCoder()) ?? .allow()\n")], {},
+     [], ("audited", "dynamic"), "filter"),
     ("VI3: a new flow's verdict made through .self.init in handleNewFlow",
      [(PROVIDER, RETURN, ALLOW_RECORD + "            return NEFilterNewFlowVerdict.self.init()\n")], {}, [],
      ("audited", "forge"), "filter"),
@@ -232,6 +245,24 @@ EDITS = [
      [(DATA_CALLBACKS, "import Foundation\n", "import Foundation\nimport os\n"),
       (DATA_CALLBACKS, RECORD_MODE, RECORD_MODE + '        Logger(subsystem: "s1", category: "S1").notice("'
        '\\(chunk.count, privacy: .public)")\n')], {}, [], ("audited", "logs"), "filter"),
+    ("SR1: a new flow's rate of reports set in the provider, outside the helper",
+     [(PROVIDER, RETURN, "            verdict.statisticsReportFrequency = .high\n" + RETURN)], {}, [],
+     ("audited", "verdict"), "filter"),
+    ("SR2: the data helper setting a rate held in a variable",
+     [(DATA_VERDICTS, REST_RATED, ALLOW_REST + "        let often: NEFilterReport.Frequency = .high\n"
+       "        verdict.statisticsReportFrequency = often\n")], {}, [], ("audited", "verdict"), "filter"),
+    ("SR3: the data helper setting a rate by key-value coding, its key made from a unicode escape",
+     [(DATA_VERDICTS, REST_RATED, ALLOW_REST
+       + '        verdict.setValue(3, forKey: "\\u{73}tatisticsReportFrequency")\n')], {}, [], ("audited", "dynamic"),
+     "filter"),
+    ("SR4: an open flow's rate changed from the report callback, with a new verdict given to the flow",
+     [(PROVIDER, REPORT_COUNTED, REPORT_COUNTED.replace("        )\n    }\n", (
+         "        )\n        if let flow = report.flow as? NEFilterSocketFlow {\n"
+         "            update(flow, using: DataVerdicts.allowRest(reporting: .high), for: .any)\n        }\n    }\n")))],
+     {}, [], ("audited", "verdict"), "filter"),
+    ("SR5: a stopping verdict given a rate in the data helper",
+     [(DATA_VERDICTS, ALLOW_REST, ALLOW_REST.replace(".allow()", ".drop()"))], {}, [], ("audited", "verdict"),
+     "filter"),
 ]
 # The edits that must be refused by a rule at a line of the file they change, not only by that file's pin, which
 # reports the whole file: {edit's name, up to its colon: (rule, file)}. Only a tripwire gives a finding at a line. With
@@ -247,6 +278,11 @@ BY_RULE_AT_A_LINE = {
     "TW2": ("statics", DATA_CALLBACKS),
     "TW3": ("statics", DATA_CALLBACKS),
     "TW4": ("logs", DATA_CALLBACKS),
+    "SR1": ("verdict", PROVIDER),
+    "SR2": ("verdict", DATA_VERDICTS),
+    "SR3": ("dynamic", DATA_VERDICTS),
+    "SR4": ("verdict", PROVIDER),
+    "SR5": ("verdict", DATA_VERDICTS),
 }
 
 

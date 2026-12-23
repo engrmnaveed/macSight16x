@@ -12,7 +12,7 @@ struct WatchVerdictTests {
         switch verdict {
         case .allow:
             true
-        case let .watchData(plan):
+        case let .watchData(plan, _):
             DataDirection.allCases.contains { plan.peek($0) != nil }
                 && DataDirection.allCases.allSatisfy { (plan.peek($0)?.bytes ?? 0) <= PeekSize.largestBytes }
         }
@@ -55,25 +55,24 @@ struct WatchVerdictTests {
     /// The verdict a mode must map a flow to. An exhaustive switch over the modes, with no default: a new mode does not
     /// compile until it is given the verdict it must map to.
     static func expected(_ mode: DataMode, scope: DataScope, port: PortClass, transport: Transport) -> WatchVerdict {
+        guard scope.admits(port) else {
+            return .allow(reporting: .never)
+        }
+        let rate = StatisticsModesTests.asked(by: mode).atStart
         switch mode {
-        case .off, .allowOutright:
-            return .allow
+        case .off, .allowOutright, .statisticsLow, .statisticsMedium, .statisticsHigh:
+            return .allow(reporting: rate)
         case .outbound16KiB, .outbound256KiB, .outbound1MiB, .both256KiB:
-            guard scope.admits(port), let plan = mode.plan else {
-                return .allow
-            }
-            return .watchData(plan)
-        case .firstBytes:
-            guard scope.admits(port), port == .https || port == .lab, transport == .tcp else {
-                return .allow
-            }
-            return .watchData(.firstOutboundChunk(.kib16))
+            return mode.plan.map { .watchData($0, reporting: rate) } ?? .allow(reporting: rate)
+        case .firstBytes, .firstBytesStatistics, .firstBytesStatisticsAtStart:
+            let taken = transport == .tcp && (port == .https || port == .lab)
+            return taken ? .watchData(.firstOutboundChunk(.kib16), reporting: rate) : .allow(reporting: rate)
         }
     }
 
-    @Test func `with no data mode, every flow is allowed outright`() {
+    @Test func `with no data mode, every flow is allowed outright, and no report of it asked for while it is open`() {
         for port in PortClass.allCases {
-            #expect(WatchRule.verdict(for: Samples.flow(port: port), in: .off) == .allow)
+            #expect(WatchRule.verdict(for: Samples.flow(port: port), in: .off) == .allow(reporting: .never))
         }
     }
 

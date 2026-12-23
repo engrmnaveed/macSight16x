@@ -38,6 +38,9 @@ func verdictNames() {
     _ = peekBytes // expect: verdict
     _ = peekInboundBytes // expect: verdict
     _ = peekOutboundBytes // expect: verdict
+    verdict.statisticsReportFrequency = rate // expect: verdict
+    _ = verdict.statisticsReportFrequency // expect: verdict
+    verdict.setStatisticsReportFrequency(rate) // expect: verdict
 }
 
 // Ways to reach one without naming it.

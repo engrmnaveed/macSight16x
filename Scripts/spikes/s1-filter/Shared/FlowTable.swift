@@ -9,8 +9,12 @@
 /// one removed until it finds an empty slot, or one further than `probeLimit` from the hole; it never walks more than
 /// the table, and none of this is in `handleNewFlow`, which only inserts.
 struct FlowTable: Sendable {
-    /// What the table keeps of a flow: small values only.
+    /// What the table keeps of a flow: small values only. The start is the first field, so that a slot takes 32 bytes
+    /// (a test holds it), and the filter's table 2 MiB.
     struct Entry: Sendable, Equatable {
+        /// When the filter was asked about the flow, on `uptimeNanoseconds()`: the start of its age at its close, and
+        /// of the times in a lab row's flow. In memory only.
+        var startNs: UInt64 = 0
         var port: PortClass
         var transport: Transport
         /// The bucket the flow-time cache gave the flow (`FilterState.bucketAtFlowTime`), or `nil` when it did not
@@ -19,6 +23,10 @@ struct FlowTable: Sendable {
         /// Whether the flow was watched for its first outbound chunk (the first-bytes mode) and that chunk has not
         /// come yet. Taken by the lookup that counts that chunk, so that a flow's first chunk is counted once.
         var firstChunk = false
+        /// Whether a verdict of the filter asked the system to report the flow while it is open.
+        var asked = false
+        /// Whether a statistics report of the flow has come with counts.
+        var counted = false
     }
 
     private struct Slot: Sendable {
@@ -53,6 +61,11 @@ struct FlowTable: Sendable {
         shift = UInt64(UInt64.bitWidth - clampedBits)
         self.probeLimit = min(max(probeLimit, 1), capacity - 1)
         slots = Array(repeating: Slot(), count: capacity)
+    }
+
+    /// The memory the slots take, all of it from the table's start.
+    var bytes: Int {
+        capacity * MemoryLayout<Slot>.stride
     }
 
     /// The slot a key would sit in with no collisions.
@@ -119,6 +132,27 @@ struct FlowTable: Sendable {
             slots[index].entry.firstChunk = false
         }
         return entry
+    }
+
+    /// Marks a flow the table holds as one the system was asked to report while it is open. Touches at most
+    /// `probeLimit + 1` slots, and writes one field of one.
+    mutating func markAsked(_ key: FlowKey) {
+        if let index = find(key) {
+            slots[index].entry.asked = true
+        }
+    }
+
+    /// Notes a statistics report of a flow, with counts or without, and gives what the table keeps of the flow after
+    /// it, or `nil` when it holds no such flow. The mark that a report came with counts is never taken back. Touches at
+    /// most `probeLimit + 1` slots, and writes at most one field of one.
+    mutating func noteStatistics(_ key: FlowKey, counted: Bool) -> Entry? {
+        guard let index = find(key) else {
+            return nil
+        }
+        if counted {
+            slots[index].entry.counted = true
+        }
+        return slots[index].entry
     }
 
     /// Removes a flow and gives back what the table kept of it, or `nil` when it held no such flow.
