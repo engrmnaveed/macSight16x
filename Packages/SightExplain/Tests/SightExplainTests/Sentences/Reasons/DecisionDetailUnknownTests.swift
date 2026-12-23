@@ -38,6 +38,7 @@ struct DecisionDetailUnknownTests {
         return try DecisionFacts(
             verdict: verdict,
             reason: .rule,
+            isConfirmed: true,
             outer: nil,
             actor: .agent,
             onNew: nil,
@@ -151,6 +152,7 @@ struct DecisionDetailUnknownTests {
         let facts = try DecisionFacts(
             verdict: .pass,
             reason: nil,
+            isConfirmed: true,
             outer: nil,
             actor: .notKnown,
             onNew: nil,

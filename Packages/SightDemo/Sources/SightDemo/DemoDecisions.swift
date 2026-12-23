@@ -64,6 +64,8 @@ struct DemoDecisions: Sendable {
         return try DecisionFacts(
             verdict: decided.verdict,
             reason: decided.reason,
+            // No rule and no list decides anything of the sample day's.
+            isConfirmed: true,
             outer: nil,
             actor: record.subject.kind,
             onNew: decided.reason == .scored ? onNew : nil,

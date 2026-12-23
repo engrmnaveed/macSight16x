@@ -13,7 +13,8 @@ import SightPolicy
 /// lets new destinations through, a Never entry on a name does not stop a program that avoids the name.
 ///
 /// A sentence says "new" only where its input says the history it rests on is whole, and "may be new" otherwise; and it
-/// says what a scope's setting acts on, which is newness only for `OnNew.note`.
+/// says what a scope's setting acts on, which is newness only for `OnNew.note`. It says that a rule or a list covers
+/// the connection only where that is certain, and "may" otherwise (`DecisionFacts.isConfirmed`).
 enum ReasonKey: WordsKey {
     /// "You paused this agent." The argument is the actor by its kind (`NounKey.words(for:)`): "this agent", "this
     /// bot", "this app", "macOS" or "this program". Any actor can be paused.
@@ -22,6 +23,8 @@ enum ReasonKey: WordsKey {
     case pausedAllAgents
     /// "A rule you set decided this."
     case rule
+    /// "A rule you set may cover it, and that decided this.", where nothing says for certain that it does.
+    case ruleMayCover
     /// "You allowed it for a limited time."
     case grant
     /// "Watch is on, so Sight only watched it."
@@ -34,8 +37,12 @@ enum ReasonKey: WordsKey {
     case inScopeNewUnseen
     /// "It's on the Always ask list in its scope."
     case alwaysAsk
+    /// "It may be on the Always ask list in its scope.", where nothing says for certain that it is.
+    case alwaysAskMayCover
     /// "It's on the Never list in its scope."
     case never
+    /// "It may be on the Never list in its scope.", where nothing says for certain that it is.
+    case neverMayCover
     /// "What Sight noticed about it decided this."
     case scored
     /// "It's new, and its scope says to note what's new." The setting that is about newness.
@@ -79,6 +86,11 @@ enum ReasonKey: WordsKey {
             )
         case .rule:
             LocalizedStringResource("A rule you set decided this.", comment: "Why a connection got its verdict.")
+        case .ruleMayCover:
+            LocalizedStringResource(
+                "A rule you set may cover it, and that decided this.",
+                comment: "Why a connection got its verdict, where Sight isn't certain that the rule covers it."
+            )
         case .grant:
             LocalizedStringResource(
                 "You allowed it for a limited time.",
@@ -106,10 +118,20 @@ enum ReasonKey: WordsKey {
                 "It's on the Always ask list in its scope.",
                 comment: "Why a connection was held. 'Always ask' is the name of a list in a scope."
             )
+        case .alwaysAskMayCover:
+            LocalizedStringResource(
+                "It may be on the Always ask list in its scope.",
+                comment: "Why a connection was held, where Sight isn't certain that the list has it."
+            )
         case .never:
             LocalizedStringResource(
                 "It's on the Never list in its scope.",
                 comment: "Why a connection was stopped. 'Never' is the name of a list in a scope."
+            )
+        case .neverMayCover:
+            LocalizedStringResource(
+                "It may be on the Never list in its scope.",
+                comment: "Why a connection was stopped, where Sight isn't certain that the list has it."
             )
         case .scored:
             LocalizedStringResource(

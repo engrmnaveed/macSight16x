@@ -136,7 +136,7 @@ extension HoldWording {
         guard isScopeMissing, prompt.owner != nil else { return nil }
         return switch prompt.first.reason {
         case .rule: .ruleHolds
-        case .alwaysAsk: .alwaysAskHolds
+        case .alwaysAsk: facts.decision.isConfirmed ? .alwaysAskHolds : .alwaysAskMayHold
         case .outerSession: .outerSessionHolds
         case .inScopeNew, .scored, .onNewFloor, .destinationNotKnown: nil
         // None of these holds a flow.
