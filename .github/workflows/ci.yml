@@ -26,8 +26,10 @@ permissions:
 
 concurrency:
   # A new push to a pull request cancels that pull request's run in progress.
-  # Every push to main gets a run of its own, and none is cancelled.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  # Pushes to main share one group, and a run of main that has started is never cancelled: main is built one run
+  # at a time, and while one runs only the newest push waits. So when several pull requests merge in a row, the
+  # next run builds main with all of them in it, and an older push that was still waiting is not built by itself.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
