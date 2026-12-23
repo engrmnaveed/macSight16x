@@ -297,7 +297,7 @@ Budgets are targets to validate in the M0 spikes, measured on a base-model Apple
 
 Full register in `../planning/roadmap.md` §6.
 
-1. A content filter fails closed: if the extension crashes or hangs, connections stall. Reliability of that one component is the top engineering risk.
+1. A content filter fails closed. If the extension crashes, new connections fail until the system has started it again, and open ones can be cut; if it hangs, new ones wait (spike S1, `../engineering/spikes/S1-network-filter.md` §7). Reliability of that one component is the top engineering risk.
 2. Endpoint Security needs an entitlement Apple grants case by case, with long waits reported. ACC-6 and most of the permission watch (§7.8) depend on it.
 3. Sensor and per-process metrics rely partly on undocumented interfaces that can change between macOS releases.
 4. The category is moving quickly. Outbound, Flowlight and a Little Snitch 7 beta all target parts of this. The bet is on integration and comprehension, not on any single capability.

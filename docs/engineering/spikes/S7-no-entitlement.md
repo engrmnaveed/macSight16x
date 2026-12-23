@@ -281,20 +281,20 @@ Signing identity for the 931 processes: 652 part of macOS, 259 signed with a tea
 
 **The parent chain is not enough by itself.** 68.5% of same-user processes are started directly by `launchd`. For 336 of 709 the system holds a different process responsible. The parent chain finds that process for 205. The app-bundle rule (a helper inside `Example.app` belongs to Example) finds 15 more. For the remaining 116 only the undocumented call makes the link. They are almost all helpers that are part of macOS and work for an app from outside its bundle: in a later run, 83 of 86 such processes were programs under `/System` or `/usr`.
 
-How much that matters for the network view: at the moment of measurement those 116 processes held 0 of the 67 connections to other machines. The known case where they do is an app that shows web content through the system's web engine, whose networking runs in a system helper. Five such helpers were running and idle. **Verify** with a web-view app under load. The content filter reports this link itself (§5), so the undocumented call is only a first-tier question.
+How much that matters for the network view: at the moment of measurement those 116 processes held 0 of the 67 connections to other machines. The known case where they do is an app that shows web content through the system's web engine, whose networking runs in a system helper. Five such helpers were running and idle. **Verify** with a web-view app under load. This report first said that the content filter reports the link itself. Spike S1 found that it does not for Safari's pages: both of a flow's tokens name WebKit's networking process ([S1](S1-network-filter.md) §4.2). So the link is an open question with the filter too, until Endpoint Security gives it.
 
 **Process events.** There are none without Endpoint Security. The scanner samples, with the exception in §4.4 for children of watched processes.
 
 ## 5. Compared with the content filter and Endpoint Security
 
-From Apple's public SDK headers and documentation only. Nothing was installed. Items the other spikes must confirm are marked.
+From Apple's public SDK headers and documentation only. Nothing was installed. Items the other spikes must confirm are marked. What spike S1 has since measured of the content filter, on macOS 27.2.1, is added with its section ([S1](S1-network-filter.md)).
 
 | Question | First tier (measured) | Content filter (`NEFilterDataProvider`) | Endpoint Security |
 |---|---|---|---|
-| Which connections | Sampled. Same-user processes only | Every TCP and UDP socket flow as it starts, for every process (`handleNewFlow`, `filterSockets`). Loopback: **Verify** in S1 | Not a network source. Undocumented network events are reported to exist; not used |
-| Which process | pid from the descriptor table; identity by start time | `sourceProcessAuditToken` (macOS 13) and `sourceAppAuditToken`: the process that opened the flow and the app it acted for, exact at flow start. Empty tokens have been reported for some flows: **Verify** in S1 | `es_process_t` on every event: audit token, parent and responsible audit tokens, signing identifier, team identifier, platform flag, start time |
+| Which connections | Sampled. Same-user processes only | Every TCP and UDP socket flow as it starts, for every process (`handleNewFlow`, `filterSockets`). Loopback only if the filter's settings hold a rule for it (S1 §4.5) | Not a network source. Undocumented network events are reported to exist; not used |
+| Which process | pid from the descriptor table; identity by start time | `sourceProcessAuditToken` (macOS 13) and `sourceAppAuditToken`: the process that opened the flow and the app it acted for, exact at flow start. For a page in Safari both name WebKit's process (S1 §4.2). Empty tokens have been reported for some flows; S1 met none (§4.1) | `es_process_t` on every event: audit token, parent and responsible audit tokens, signing identifier, team identifier, platform flag, start time |
 | Host name | None | `remoteHostname` (macOS 11) on many flows, `URL` on some, and the first bytes of the flow for the TLS server name | — |
-| Bytes | None per connection | `NEFilterReport`: `bytesInboundCount`, `bytesOutboundCount`, at flow close and at a set frequency. Reliable delivery: **Verify** in S1 | — |
+| Bytes | None per connection | `NEFilterReport`: `bytesInboundCount`, `bytesOutboundCount`, at flow close and at a set frequency. Exact when they come; some closes carry none (S1 §5) | — |
 | Short-lived connections | Missed in proportion to their length, except under watched sessions | All seen | — |
 | Root and system processes | Not seen | Seen | Seen |
 | Direction | Inferred | `direction` on every flow | — |
@@ -407,7 +407,7 @@ Points the sketch is meant to fix:
 3. **"First seen" is not "started".** A sampled connection has a first and last sighting. Sentences and durations must not turn those into start and end times.
 4. **Gaps are events.** A provider that stops, falls behind or is switched off says so, and the timeline shows "not observed" for that stretch. The filter's journal overflow (architecture §5.3) is the same event.
 5. **Enforcement is a capability, not a provider.** `canEnforce` is false in the first tier. Everything in M3 that holds or stops a connection checks it. The policy model, the scopes and the review of what an agent contacted can still be built and shown as "would have been held".
-6. **Providers merge by fact, not by replacement.** When the filter is on, it supplies connections. The sampling provider can stay on for what the filter does not cover (**Verify** loopback in S1). The store keeps `source` per row.
+6. **Providers merge by fact, not by replacement.** When the filter is on, it supplies connections. The sampling provider can stay on for what the filter does not cover. Loopback is not such a gap when the filter has its two loopback rules (S1 §4.5). The store keeps `source` per row.
 7. **Where it lives.** The protocols and records in `SightNet` and `SightActors` (Core). The sampling provider in the app, in a small package of its own that may use `libproc` and kqueue. The filter provider is the app-side wrapper around `FilterEvents`. The filter target is unchanged: still minimal, still our code only.
 
 The same pattern covers the other three areas with one provider each and the same capabilities report: permission grants (none now; database with Full Disk Access if S6 confirms it; Endpoint Security events later), use of the microphone (CoreAudio now), startup items (files and status now; Endpoint Security events later).
