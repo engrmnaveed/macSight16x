@@ -7,8 +7,9 @@ import SightCapture
 ///
 /// The layout is the one tcpdump.org publishes for `LINKTYPE_PKTAP`
 /// (https://www.tcpdump.org/linktypes/LINKTYPE_PKTAP.html), in its two versions; every number is little-endian. Apple's
-/// SDK declares the link type and no layout, so whether today's macOS follows that page is what sitting 1 finds out
-/// (**Verify**). Only what the tally counts is read. A name is compared with one fixed name and not kept.
+/// SDK declares the link type and no layout. Whether today's macOS follows that page is still open (**Verify**): in
+/// sitting 1 no packet that came through `tcpdump` had this header. Only what the tally counts is read. A name is
+/// compared with one fixed name and not kept.
 struct TapHeader {
     /// Which of the published layouts the header has.
     enum Version: String, ReportEnum {
