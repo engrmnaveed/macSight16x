@@ -120,7 +120,8 @@ struct PcapngMemoryBoundTests {
     static let attempts = 10
 
     /// Room for what the allocator's count is out by. That was up to 180,000 bytes on the first read of a file in a
-    /// process, and under 1,000 on the second, which is the one that counts.
+    /// process. On the second, which is the one that counts, it was under 1,000 in about 35 runs and about 16 KiB in
+    /// one.
     static let countError = 131_072
 
     /// Room for the small fixed parts of one reader the walk does not see, such as the box that holds its source, and
