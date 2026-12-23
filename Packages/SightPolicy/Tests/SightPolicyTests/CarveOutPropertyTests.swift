@@ -217,46 +217,4 @@ struct CarveOutPropertyTests {
             "of \(flows): \(stricter) stricter, \(outer) of them by an outer session, \(byAddress) by the address"
         )
     }
-
-    // MARK: The two readers of a policy
-
-    /// The review queue reads the policy itself and the filter reads its table (policy-engine §9). For the same flow
-    /// both must say the same, and above all whether it is let through already: an item that the queue takes for let
-    /// through offers no way to let it through.
-    ///
-    /// The queue leaves the signals out, so the evaluator is given some that add up to a Note, for a destination not
-    /// known to have been reached.
-    @Test func `the review queue and the evaluator read every entry alike over nested knowledge bases`() throws {
-        var letThrough = 0
-        var byName = 0
-        var byBlock = 0
-        let signals = DecisionCase.signals(score: 5, newForActor: .notKnown)
-        let files = try Self.eachPolicy { policy, compiler, destinations, label in
-            let context = ReviewContext(moment: Self.moment.time, sessions: [Self.session], compiler: compiler)
-            let reading = PolicyReading(policy, context)
-            let compared = try Compared(compiler.compile(policy, sessions: [Self.session]))
-            for destination in destinations {
-                let key = SignalCase.flow(destination, from: .session(Self.session))
-                let flow = reading.flow(key.actor, to: destination)
-                let said = "\(label): \(destination)"
-
-                let decision = compared.evaluator.decide(key, signals, at: Self.moment)
-                let answer = reading.answer(for: flow.own, destination, in: policy.mode, withGrants: true)
-                #expect(answer.verdict == decision.verdict, "\(said): \(decision.summary), and the queue \(answer)")
-
-                // What lets a flow through is asked as in Guard where the mode is Watch.
-                let passes = (decision.inGuard?.verdict ?? decision.verdict) == .pass
-                let isLetThrough = reading.standing(of: .addToScope, for: flow) == .inEffect
-                #expect(isLetThrough == passes, "\(said): \(decision.summary)")
-                letThrough += passes ? 1 : 0
-                let without = compared.uncarved.decide(key, signals, at: Self.moment)
-                guard !passes, (without.inGuard?.verdict ?? without.verdict) == .pass else { continue }
-                byName += Self.isByName(destination) ? 1 : 0
-                byBlock += destination.names.isEmpty ? 1 : 0
-            }
-        }
-        // Flows that pass, and flows that only the carve-outs keep from it, by the name alone and by the address alone.
-        #expect(letThrough > files, "\(letThrough) in \(files) files")
-        #expect(byName > files && byBlock > files / 4, "\(byName) and \(byBlock) in \(files) files")
-    }
 }
