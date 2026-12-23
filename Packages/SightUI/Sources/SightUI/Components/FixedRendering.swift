@@ -45,6 +45,7 @@ struct FixedRendering: ViewModifier {
             .environment(\.timeZone, Self.formatter.timeZone)
             .environment(\.controlActiveState, .key)
             .environment(\.isEnabled, true)
+            .environment(\.givesReadingFocus, false)
             .environment(\.sightFormatter, Self.formatter)
     }
 }

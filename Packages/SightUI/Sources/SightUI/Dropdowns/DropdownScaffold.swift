@@ -187,7 +187,7 @@ struct DropdownScaffold<Middle: View>: View {
             }
             DropdownHeaderContent(title: title, detail: detail, value: value.withoutTrend)
                 .equatable()
-                .accessibilityFocused($headerIsRead)
+                .readingFocus($headerIsRead)
         }
         .padding(.leading, onBack == nil ? SightSpacing.space3 : SightSpacing.space2)
         .padding(.trailing, SightSpacing.space3)

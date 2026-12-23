@@ -98,7 +98,7 @@ struct GlanceWiringSourceTests {
                 action: actions?.action(for: tile.kind)
             )
             .focused($focusedTile, equals: tile.kind)
-            .accessibilityFocused($readTile, equals: tile.kind)
+            .readingFocus($readTile, equals: tile.kind)
             """,
             """
             .onAppear {
@@ -142,9 +142,20 @@ struct GlanceWiringSourceTests {
             """
             DropdownHeaderContent(title: title, detail: detail, value: value.withoutTrend)
                 .equatable()
-                .accessibilityFocused($headerIsRead)
+                .readingFocus($headerIsRead)
             }
             """,
+        ]),
+        Wiring(what: "VoiceOver's focus goes through SwiftUI's own", file: "Components/ReadingFocus.swift", blocks: [
+            """
+            if isGiven {
+                focused.frameProbe("readingFocus")
+            } else {
+                content
+            }
+            """,
+            "ReadingFocus(content: self, focused: accessibilityFocused(isFocused))",
+            "ReadingFocus(content: self, focused: accessibilityFocused(focused, equals: value))",
         ]),
         Wiring(what: "a dropdown's footer opens System", file: scaffold, blocks: [
             """
