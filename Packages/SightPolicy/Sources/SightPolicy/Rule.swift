@@ -47,9 +47,9 @@ public struct Rule: Sendable, Hashable, Codable {
         self.verdict = verdict
     }
 
-    /// Whether the rule can loosen a verdict, which decides what it may match on. A rule that passes or notes comes
-    /// before the scope, so it can let through what the scope would hold or stop: it loosens. One that holds or stops
-    /// tightens.
+    /// Whether the rule lets a flow through or tightens, which decides what it may match on. Only a rule that passes
+    /// loosens. One that notes tightens, as one that holds or stops does: it may match on a claimed name or a fact that
+    /// is not known, and is then only a floor, so it never stands in place of what the scope would hold or stop.
     public var effect: EntryEffect {
         EntryEffect(verdict)
     }

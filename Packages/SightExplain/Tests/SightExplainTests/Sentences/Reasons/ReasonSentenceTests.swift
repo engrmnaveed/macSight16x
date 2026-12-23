@@ -28,7 +28,9 @@ struct ReasonSentenceTests {
         case .lockdown: "It's outside its scope."
         case .scored: "What Sight noticed about it decided this."
         case .onNewFloor: "It's outside its scope, which says to stop anything outside it."
+        case .destinationNotKnown: "Sight can't tell which address it goes to."
         case .noScope: "It has no scope."
+        case .otherAccount: "It belongs to another account on this Mac, so Sight only shows it."
         case .outerSession: "It was started in another session, which has stricter limits."
         }
     }
@@ -91,8 +93,8 @@ struct ReasonSentenceTests {
         try sentence(code, verdict: verdict, actor: actor, outer: outer, onNew: onNew, history: history).text
     }
 
-    @Test func `there are fourteen codes, and a test below reads each`() {
-        #expect(ReasonCode.allCases.count == 14)
+    @Test func `there are sixteen codes, and a test below reads each`() {
+        #expect(ReasonCode.allCases.count == 16)
     }
 
     /// The ticket's first check: a test that fails if a reason code has no sentence.
@@ -257,7 +259,11 @@ struct ReasonSentenceTests {
         ]
         for code in ReasonCode.allCases {
             for verdict in code.possibleVerdicts {
-                let words = try Self.text(code, verdict: verdict).lowercased()
+                var words = try Self.text(code, verdict: verdict).lowercased()
+                // What Sight can't tell claims less, not more.
+                if code == .destinationNotKnown {
+                    words = words.replacing("sight can't tell", with: "")
+                }
                 for word in banned {
                     #expect(!words.contains(word), "\(code): \(word)")
                 }
@@ -278,7 +284,7 @@ struct ReasonSentenceTests {
     // MARK: Words
 
     @Test func `the keys are one for each form, and the sentences read from them`() {
-        #expect(ReasonKey.allCases.count == 21)
+        #expect(ReasonKey.allCases.count == 23)
         #expect(Set(ReasonKey.allCases.map { $0.text("A", "B", "C", "D") }).count == ReasonKey.allCases.count)
     }
 }

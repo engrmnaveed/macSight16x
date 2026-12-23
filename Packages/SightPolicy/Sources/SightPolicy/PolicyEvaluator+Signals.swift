@@ -10,19 +10,14 @@ public extension PolicyEvaluator {
     func signals(for flow: FlowKey, facts: SignalFacts) -> FlowSignals {
         let destination = flow.destination
         let reading = DestinationReading(destination, table: table, index: index)
-        // What a browser reaches is kept nowhere, the Mac's own record included, so neither newness can be told.
-        let isBrowsers = flow.historyIsNotKept && flow.actor.reference?.kind.isApp == true
-        let history = isBrowsers ? .notKept : history(of: flow.actor)
+        let history = history(for: flow)
         let newForActor = newness(of: reading, in: history)
-        // What this actor has reached, an app on this Mac has reached, even where the Mac's own record was left out to
-        // fit.
-        let newForMac = newForActor == .notNew || isBrowsers
-            ? newForActor : newness(of: reading, in: .kept(TableLimits.wholeMac))
         return FlowSignals(
             autonomy: flow.actor.autonomy,
             newForActor: newForActor,
-            newForMac: newForMac,
-            historyIsWhole: !table.header.knownShed && !table.header.suffixListNotKnown,
+            newForMac: flow.isBrowsers ? newForActor : newnessForMac(of: reading, newForActor: newForActor),
+            historyIsWhole: !table.header.knownShed && !table.header.suffixListNotKnown
+                && !flow.actor.isDoubtfulSystem,
             movesDataOut: reading.movesDataOut,
             bareAddress: bareAddress(destination, reading),
             unrecognized: unrecognized(reading),
@@ -32,6 +27,30 @@ public extension PolicyEvaluator {
             localDevices: localDevices(facts.localDevicesInLastMinute),
             isAway: isAway(facts),
             lowering: lowering(reading)
+        )
+    }
+}
+
+extension PolicyEvaluator {
+    /// The signals of a flow as another agent's, in whose session the flow's own was started. The flow is the same;
+    /// what has been reached and what is usually uploaded are that agent's.
+    func signals(_ own: FlowSignals, asOf agent: ActorRef?, _ reading: DestinationReading) -> FlowSignals {
+        let history = history(of: agent)
+        let newForActor = newness(of: reading, in: history)
+        return FlowSignals(
+            autonomy: own.autonomy,
+            newForActor: newForActor,
+            newForMac: newnessForMac(of: reading, newForActor: newForActor),
+            historyIsWhole: own.historyIsWhole,
+            movesDataOut: own.movesDataOut,
+            bareAddress: own.bareAddress,
+            unrecognized: own.unrecognized,
+            sentBytes: own.sentBytes,
+            upload: upload(own.sentBytes, newForActor: newForActor, history: history),
+            unusualPort: own.unusualPort,
+            localDevices: own.localDevices,
+            isAway: own.isAway,
+            lowering: own.lowering
         )
     }
 }
@@ -59,16 +78,6 @@ extension FlowActor {
     }
 }
 
-private extension ActorRef.Kind {
-    /// Whether the actor is an app, by its signature.
-    var isApp: Bool {
-        switch self {
-        case .app: true
-        case .agent, .system: false
-        }
-    }
-}
-
 // MARK: Newness
 
 private extension PolicyEvaluator {
@@ -81,18 +90,34 @@ private extension PolicyEvaluator {
         /// The table keeps none for it, so nothing can be said (policy-engine §8.2): an app with no scope, or an actor
         /// nothing names.
         case notKept
+        /// The program is only taken to be macOS, which is at this place if the table names it. It is let off nothing
+        /// for what macOS did: all counts as new, and only macOS's usual upload is read, to compare with.
+        case guessed(UInt32?)
     }
 
-    func history(of actor: FlowActor) -> History {
-        guard let reference = actor.reference else { return .notKept }
-        let place = table.place(of: reference)
-        switch reference.kind {
+    /// The history a flow is read by. What a browser reaches is kept nowhere, the Mac's own record included.
+    func history(for flow: FlowKey) -> History {
+        guard !flow.isBrowsers else { return .notKept }
+        guard !flow.actor.isDoubtfulSystem else { return .guessed(table.place(of: .system)) }
+        return history(of: flow.actor.reference)
+    }
+
+    func history(of actor: ActorRef?) -> History {
+        guard let actor else { return .notKept }
+        let place = table.place(of: actor)
+        switch actor.kind {
         case .agent, .system:
             return place.map(History.kept) ?? .empty
         case .app:
             guard let place, table.hasScope(place) else { return .notKept }
             return .kept(place)
         }
+    }
+
+    /// Whether the destination is new for this Mac. What an actor has reached, an app on this Mac has reached, even
+    /// where the Mac's own record was left out to fit.
+    func newnessForMac(of reading: DestinationReading, newForActor: Newness) -> Newness {
+        newForActor == .notNew ? .notNew : newness(of: reading, in: .kept(TableLimits.wholeMac))
     }
 
     /// Whether the destination is new, read by its bound names alone or, with none, by its address: it is not new only
@@ -103,7 +128,7 @@ private extension PolicyEvaluator {
         guard reading.isKnown else { return .notKnown }
         switch history {
         case .notKept: return .notKnown
-        case .empty: return .new
+        case .empty, .guessed: return .new
         case let .kept(owner):
             let isReached = reading.boundNames.isEmpty
                 ? reading.address.map { hasReached($0, reading, owner) } ?? false
@@ -153,22 +178,33 @@ private extension PolicyEvaluator {
     }
 
     /// An upload counts over the size limit, wherever it goes, and over five times the actor's usual to a destination
-    /// new for it. Where the table left usual uploads out to fit, an actor with none is taken to send nothing usually.
+    /// new for it.
     func upload(_ sent: Observed<UInt64>, newForActor: Newness, history: History) -> LargeUpload? {
         guard case let .known(bytes) = sent else { return nil }
-        var isOverKnownUsual = false
-        var isOverStandIn = false
-        if newForActor == .new {
-            if case let .kept(actor) = history, let usual = table.usualUpload(of: actor) {
-                let (limit, isPastAnyUpload) = usual.multipliedReportingOverflow(by: SignalLimits.timesUsualUpload)
-                isOverKnownUsual = !isPastAnyUpload && bytes > limit
-            } else {
-                isOverStandIn = table.header.usualUploadsShed && bytes > 0
-            }
-        }
+        let usual = newForActor == .new ? usualUpload(history) : nil
+        let isOverUsual = usual.map { usual in
+            let (limit, isPastAnyUpload) = usual.bytes.multipliedReportingOverflow(by: SignalLimits.timesUsualUpload)
+            return !isPastAnyUpload && bytes > limit
+        } ?? false
         let isOverSizeLimit = bytes > SignalLimits.uploadBytes
-        guard isOverKnownUsual || isOverStandIn || isOverSizeLimit else { return nil }
-        return LargeUpload(bytes: bytes, isOverKnownUsual: isOverKnownUsual, isOverSizeLimit: isOverSizeLimit)
+        guard isOverUsual || isOverSizeLimit else { return nil }
+        return LargeUpload(
+            bytes: bytes,
+            isOverKnownUsual: isOverUsual && usual?.isKnown == true,
+            isOverSizeLimit: isOverSizeLimit
+        )
+    }
+
+    /// What an actor usually uploads, to compare with, and whether that is known of it: macOS's stands in for a program
+    /// only taken to be macOS and, where the table left usual uploads out to fit, nothing for an actor with none.
+    func usualUpload(_ history: History) -> (bytes: UInt64, isKnown: Bool)? {
+        if case let .kept(actor) = history, let bytes = table.usualUpload(of: actor) {
+            return (bytes, true)
+        }
+        if case let .guessed(system?) = history, let bytes = table.usualUpload(of: system) {
+            return (bytes, false)
+        }
+        return table.header.usualUploadsShed ? (0, false) : nil
     }
 
     /// A port other than 80, 443 and those the destination's service uses. An inbound flow's remote port is only the

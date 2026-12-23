@@ -22,10 +22,27 @@ extension DecisionTable {
         return actors.place(of: record.order, by: \.order).map { UInt32($0) }
     }
 
+    /// The scopes of an actor: its default first, if it has one, then those of its projects.
+    func scopes(of actor: UInt32) -> Range<Int> {
+        let first = TableSearch.first(in: 0 ..< scopes.count) { scopes[$0].owner < actor }
+        let end = TableSearch.first(in: first ..< scopes.count) { scopes[$0].owner == actor }
+        return first ..< end
+    }
+
     /// Whether an actor has a scope of its own.
     func hasScope(_ actor: UInt32) -> Bool {
-        let first = TableSearch.first(in: 0 ..< scopes.count) { scopes[$0].owner < actor }
-        return first < scopes.count && scopes[first].owner == actor
+        !scopes(of: actor).isEmpty
+    }
+
+    /// Whether an actor is paused.
+    func isPaused(_ actor: UInt32) -> Bool {
+        let place = TableSearch.first(in: 0 ..< paused.count) { paused[$0] < actor }
+        return place < paused.count && paused[place] == actor
+    }
+
+    /// What the app said of a session, or `nil` if the table does not hold it.
+    func session(_ root: TableRoot) -> TableSession? {
+        sessions.place(of: root.order(), by: \.order).map { sessions[$0] }
     }
 
     // MARK: Classes
@@ -61,13 +78,18 @@ extension DecisionTable {
         return nil
     }
 
+    /// The service of the class block of `length` that holds an address, if there is one.
+    func service(holding address: PolicyAddress, length: UInt8) -> UInt32? {
+        let key = TableClass(pattern: .block(TableBlock(holding: address, length: length)), service: 0).order
+        return classes.place(of: key, by: \.order).map { classes[$0].service }
+    }
+
     /// The service of the longest class block that holds an address. `lengths` are the lengths there are, longest
     /// first.
     func blockService(_ address: PolicyAddress, lengths: [UInt8]) -> UInt32? {
         for length in lengths {
-            let key = TableClass(pattern: .block(TableBlock(holding: address, length: length)), service: 0).order
-            if let found = classes.place(of: key, by: \.order) {
-                return classes[found].service
+            if let found = service(holding: address, length: length) {
+                return found
             }
         }
         return nil

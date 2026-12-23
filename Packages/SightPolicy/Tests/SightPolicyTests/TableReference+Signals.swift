@@ -139,6 +139,15 @@ extension TableReference {
         return records.contains(KnownRecord(kind: .service, text: CompileCase.text(table, service.key)))
     }
 
+    /// Whether the program is macOS only by weak evidence: then nothing was reached by it.
+    private static func isGuessed(_ actor: FlowActor) -> Bool {
+        switch actor {
+        case .system(strength: .observed): false
+        case .system: true
+        default: false
+        }
+    }
+
     private func newness(_ place: Place, _ flow: FlowKey) -> (forActor: Newness, forMac: Newness) {
         let actor = flow.actor
         if place.isThisMac {
@@ -156,7 +165,9 @@ extension TableReference {
         default: break
         }
         var forActor = Newness.notKnown
-        if let read = reads(actor), read.isKept {
+        if Self.isGuessed(actor) {
+            forActor = .new
+        } else if let read = reads(actor), read.isKept {
             forActor = isReached(place, by: read.actor) ? .notNew : .new
         }
         let isMacNew = forActor != .notNew && !isReached(place, by: nil)
@@ -220,7 +231,11 @@ extension TableReference {
         let isOverUsual = isNew && usual.map { bytes / 5 > $0 || bytes / 5 == $0 && bytes % 5 > 0 } ?? false
         let isOverNothing = isNew && usual == nil && table.header.usualUploadsShed && bytes > 0
         guard isOverUsual || isOverNothing || bytes > 10_000_000 else { return nil }
-        return LargeUpload(bytes: bytes, isOverKnownUsual: isOverUsual, isOverSizeLimit: bytes > 10_000_000)
+        return LargeUpload(
+            bytes: bytes,
+            isOverKnownUsual: isOverUsual && !Self.isGuessed(actor),
+            isOverSizeLimit: bytes > 10_000_000
+        )
     }
 
     private func isAway(_ facts: SignalFacts) -> Bool {
@@ -257,7 +272,9 @@ extension TableReference {
             newForActor: newness.forActor,
             newForMac: newness.forMac,
             // Left out to fit, or there and not read.
-            historyIsWhole: !(table.header.knownShed || table.header.suffixListNotKnown),
+            historyIsWhole: ![
+                table.header.knownShed, table.header.suffixListNotKnown, Self.isGuessed(flow.actor),
+            ].contains(true),
             movesDataOut: anything.contains { $0.scoring & 1 != 0 },
             bareAddress: bareAddress,
             unrecognized: unrecognized(place, own),

@@ -65,7 +65,8 @@ enum RandomFlow {
             ),
             transport: random.pick([.tcp, .udp]),
             // Drawn for any actor: only an app's own flow may be read by it.
-            historyIsNotKept: random.chance(4)
+            historyIsNotKept: random.chance(4),
+            isOtherAccount: false
         )
     }
 

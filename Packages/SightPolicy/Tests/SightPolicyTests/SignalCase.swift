@@ -78,7 +78,13 @@ enum SignalCase {
         from actor: FlowActor = session(),
         historyIsNotKept: Bool = false
     ) -> FlowKey {
-        FlowKey(actor: actor, destination: destination, transport: .tcp, historyIsNotKept: historyIsNotKept)
+        FlowKey(
+            actor: actor,
+            destination: destination,
+            transport: .tcp,
+            historyIsNotKept: historyIsNotKept,
+            isOtherAccount: false
+        )
     }
 
     static func signals(

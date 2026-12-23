@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: Apache-2.0
+
+public extension PolicyEvaluator {
+    /// What becomes of a flow, and why (policy-engine §2).
+    ///
+    /// `signals` are the flow's own, from `signals(for:facts:)`. The answer depends on the table and the arguments
+    /// alone, so asking twice gives the same answer; it never waits, whatever is not known of the flow.
+    func decide(_ flow: FlowKey, _ signals: FlowSignals, at moment: EvaluationMoment) -> Decision {
+        let mode = table.header.mode
+        // Another person's flow is only shown (decision #62 a): this comes before every step, a pause included.
+        guard !flow.isOtherAccount else {
+            let shown = Decision(Finding(verdict: .pass, reason: .otherAccount))
+            return mode == .watch ? shown.watched(inGuard: shown) : shown
+        }
+        let keys = DestinationKeys(flow.destination, table: table, index: index)
+        let members = table.members(of: flow.actor)
+        let question = Question(
+            destination: flow.destination,
+            keys: keys,
+            reading: members.count > 1 ? DestinationReading(flow.destination, table: table, index: index) : nil,
+            signals: signals,
+            isBrowsers: flow.isBrowsers,
+            moment: moment,
+            members: members,
+            forEveryone: matchesForEveryone(keys)
+        )
+        let decision = strictest(question, in: mode)
+        return mode == .watch ? decision.watched(inGuard: strictest(question, in: .guard)) : decision
+    }
+}
+
+extension PolicyEvaluator {
+    /// Everything one evaluation reads besides the table.
+    struct Question {
+        let destination: FlowDestination
+        let keys: DestinationKeys
+
+        /// What the signals of a session around the flow's own are read from; `nil` where there is none.
+        let reading: DestinationReading?
+        let signals: FlowSignals
+
+        /// Whether it is a browser's own flow, for which no destination is new (decision #98).
+        let isBrowsers: Bool
+        let moment: EvaluationMoment
+
+        /// The flow's own actor first, then each session around its own.
+        let members: [FlowMember]
+
+        /// What the rules for every flow say of this one.
+        let forEveryone: [RuleMatch]
+    }
+
+    /// What the steps give one member.
+    struct Outcome {
+        let finding: Finding
+
+        /// Whether a rule or a grant that names this very session answered.
+        var isSessionsOwn = false
+    }
+
+    /// The strictest of what the flow's own actor and every session around it get, the first of equals: an agent held
+    /// to a scope does not widen its reach by starting another agent (decision #50 e).
+    ///
+    /// Only a rule or a grant that names the inner session itself stands against the sessions around it, and even that
+    /// not against their pause or a Stop rule that names them.
+    private func strictest(_ question: Question, in mode: Mode) -> Decision {
+        guard let own = question.members.first else {
+            return Decision(Finding(verdict: .pass, reason: .noScope))
+        }
+        let answer = outcome(for: own, question, in: mode)
+        var strictest = answer.finding
+        var outer: Decision.Outer?
+        for member in question.members.dropFirst() {
+            let found: Finding? = answer.isSessionsOwn
+                ? stop(namedFor: member, question)
+                : outcome(for: member, question, in: mode).finding
+            if let found, found.verdict.isStricter(than: strictest.verdict), let session = member.session {
+                strictest = found
+                outer = Decision.Outer(root: session.root, reason: found.reason)
+            }
+        }
+        return Decision(strictest, outer: outer)
+    }
+
+    /// Steps 1 to 7 for one member. A rule means the same in every mode; Watch then keeps only what stops (decision
+    /// #51), so it is never stricter than Guard.
+    private func outcome(for member: FlowMember, _ question: Question, in mode: Mode) -> Outcome {
+        if let paused = pause(of: member) {
+            return Outcome(finding: paused)
+        }
+        var floors = FloorRule()
+        let ruled = ruleOrGrant(for: member, question, floors: &floors)
+        if mode == .watch {
+            guard let ruled, ruled.finding.verdict == .stop else {
+                let watched = Finding(verdict: .pass, reason: .watch)
+                return Outcome(finding: watched, isSessionsOwn: ruled?.isSessionsOwn ?? false)
+            }
+            return ruled
+        }
+        return ruled ?? Outcome(finding: scoped(member, question, floors: floors, in: mode))
+    }
+}
