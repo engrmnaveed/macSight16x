@@ -32,7 +32,7 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
         switch self {
         case .now: false
         case .activity: true
-        case .agents: false
+        case .agents: true
         case .network: false
         case .access: false
         case .scopes: false
@@ -45,8 +45,8 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
         allCases.filter(\.isBuilt)
     }
 
-    /// The section the window opens on when none was kept: System while Activity has no live source of connections
-    /// (the lead's ruling on M2-11's review: live mode would otherwise open on "Connections aren't visible yet."),
+    /// The section the window opens on when none was kept: System while Activity and Agents have no live source (the
+    /// lead's ruling on M2-11's review: live mode would otherwise open on "Connections aren't visible yet."),
     /// otherwise the first built one.
     public static var opening: MainSection {
         built.contains(.system) ? .system : (built.first ?? .system)
@@ -86,13 +86,14 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
 
     /// The depths the dial offers in the section. Activity offers 1× and 4× (B3, B4) until the piece that builds its
     /// 16× (the lead's ruling on M2-11's review: a depth that shows a blank area is something shown that does nothing);
-    /// every other section offers all three, and System's 16× adds the PID on process rows (B17; a lead's ruling on
-    /// M1-13).
+    /// Agents offers 1× alone, since its list reads the same at every depth (ruling Q18 on M2-12), until the piece that
+    /// builds a session's page at 4× (B8); every other section offers all three, and System's 16× adds the PID on
+    /// process rows (B17; a lead's ruling on M1-13).
     public var depths: [Depth] {
         switch self {
         case .now: Depth.allCases
         case .activity: [.glance, .detail]
-        case .agents: Depth.allCases
+        case .agents: [.glance]
         case .network: Depth.allCases
         case .access: Depth.allCases
         case .scopes: Depth.allCases

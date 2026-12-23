@@ -94,12 +94,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// How each section of the main window makes its feed: one field a section, so a section that joins adds one line
-    /// here.
+    /// here. In demo mode the sections that read the sample day share one (`DemoDay`).
     private static func sectionFeeds(_ demo: DemoSession?, _ wiring: VitalsWiring, _ board: AttentionBoard)
         -> SectionFeedMakers
     {
-        SectionFeedMakers(
-            activity: activityFeeds(demo, wiring.provider),
+        let day = demo.map { DemoDay(session: $0) }
+        return SectionFeedMakers(
+            activity: activityFeeds(day, wiring.provider),
+            agents: agentsFeeds(day, wiring.provider),
             system: { [wiring, board] in wiring.makeSystemFeed(board: board, range: $0) }
         )
     }
@@ -108,13 +110,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// says so, and nothing reads, hashes or parses the bundled registry and suffix list for it. Demo mode feeds it
     /// from the sample day (`DemoActivityFeeds`), which reads them the first time a window is made, and reads whether
     /// the Mac is offline from the network path the vitals provider records.
-    private static func activityFeeds(_ demo: DemoSession?, _ vitals: any VitalsProvider)
+    private static func activityFeeds(_ day: DemoDay?, _ vitals: any VitalsProvider)
         -> @MainActor () -> ActivityFeed
     {
-        guard let demo else {
+        guard let day else {
             return { ActivityFeed.unavailable() }
         }
-        let feeds = DemoActivityFeeds(session: demo, vitals: vitals)
+        let feeds = DemoActivityFeeds(day: day, vitals: vitals)
+        return { feeds.makeFeed() }
+    }
+
+    /// How the main window makes its Agents feed. Live mode has no source of sessions yet (M2-12's last piece), so
+    /// Agents says so and reads nothing. Demo mode feeds it from the sample day (`DemoAgentsFeeds`).
+    private static func agentsFeeds(_ day: DemoDay?, _ vitals: any VitalsProvider)
+        -> @MainActor () -> AgentsFeed
+    {
+        guard let day else {
+            return { AgentsFeed.unavailable() }
+        }
+        let feeds = DemoAgentsFeeds(day: day, vitals: vitals)
         return { feeds.makeFeed() }
     }
 

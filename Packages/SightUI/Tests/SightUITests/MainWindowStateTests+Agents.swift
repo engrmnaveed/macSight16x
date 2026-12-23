@@ -6,8 +6,8 @@ import SightCore
 import Testing
 
 /// The Agents section's route in the window's state (views.md §14.0): the list, and one session's page, with a back
-/// button, Escape and the resets. The section is not built yet, so every state here is made over sections that include
-/// it; a state made as the app makes it offers nothing of Agents.
+/// button, Escape and the resets. Most states here are made over the sections the rule is about; the app's own state
+/// offers Agents too, now that its list is built (§14.6).
 extension MainWindowStateTests {
     private static let session = SessionID(rawValue: UUID())
     private static let other = SessionID(rawValue: UUID())
@@ -159,42 +159,53 @@ extension MainWindowStateTests {
         #expect(state.backTitle == nil)
     }
 
-    /// Nothing about a session's page is kept between runs: the app keeps the section's name alone, and Agents, not
-    /// built, is not restored from it; the state has no way to be made on a session's page.
+    /// Nothing about a session's page is kept between runs: the app keeps the section's name alone, and Agents comes
+    /// back from it on its list; the state has no way to be made on a session's page.
     @Test func `a section kept as Agents opens on the list, and a damaged one on the opening section`() {
-        for stored in ["agents", "agents/12345", "agents.session", "Agents", "", "9"] {
+        for stored in ["agents/12345", "agents.session", "Agents", "", "9"] {
             let section = MainSection.restored(stored)
             #expect(section == MainSection.opening, "\(stored)")
             #expect(MainWindowState(section: section).agentsRoute == .list, "\(stored)")
         }
-        let state = MainWindowState(section: MainSection.restored("agents"), sections: MainSection.allCases)
+        let state = MainWindowState(section: MainSection.restored("agents"))
+        #expect(state.section == .agents)
         #expect(state.agentsRoute == .list)
     }
 
     // MARK: Depth
 
-    @Test func `the list and a session's page share Agents' depth`() {
-        let state = Self.agentsAndSystem()
-        state.setDepth(.detail)
-        state.showAgentSession(Self.session)
-        #expect(state.depth == .detail)
-        state.deepen()
-        #expect(state.depth == .inspect)
-        state.goBack()
-        #expect(state.depth == .inspect)
-        state.shallow()
-        state.showAgentSession(Self.other)
-        #expect(state.depth == .detail)
-        #expect(state.depth(of: .system) == .glance)
+    /// Agents offers 1× alone until a session's page is built at 4×, so the View menu's two items do nothing there, on
+    /// the list and on a session's page, and another section's depth stays its own.
+    @Test func `the list and a session's page stay at 1×, and both menu items are disabled`() {
+        let state = Self.agentsAndSystem(.system)
+        state.setDepth(.inspect)
+        for show in [{ state.select(.agents) }, { state.showAgentSession(Self.session) }] {
+            show()
+            #expect(state.section == .agents)
+            #expect(state.depth == .glance && !state.canDeepen && !state.canShallow)
+            state.deepen()
+            state.setDepth(.detail)
+            #expect(state.depth == .glance)
+        }
+        #expect(state.depth(of: .system) == .inspect)
     }
 
-    // MARK: Not built
+    // MARK: Built
 
-    /// Nothing about Agents is offered while it is not built: a state made as the app makes it cannot select it, show
-    /// a session or go back inside it.
-    @Test func `with Agents not built, nothing of it is offered`() {
-        #expect(!MainSection.agents.isBuilt)
+    /// The app's own state offers Agents: chosen, it shows its list, with no back button and nothing for Escape to do.
+    @Test func `the app's own state offers Agents, on its list`() {
         let state = MainWindowState()
+        state.select(.agents)
+        #expect(state.section == .agents)
+        #expect(state.agentsRoute == .list)
+        #expect(!state.goBackOnEscape())
+        #expect(state.title == "Agents")
+        #expect(state.backTitle == nil)
+    }
+
+    /// A state that does not offer Agents cannot select it, show a session or go back inside it.
+    @Test func `where Agents is not offered, nothing of it is`() {
+        let state = MainWindowState(section: nil, sections: [.activity, .system])
         state.showAgentSession(Self.session)
         #expect(state.section == .system)
         #expect(state.agentsRoute == .list)

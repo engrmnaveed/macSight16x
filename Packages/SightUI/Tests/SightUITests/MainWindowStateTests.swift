@@ -25,7 +25,7 @@ struct MainWindowStateTests {
         #expect(state.depth == .glance)
         #expect(state.systemRange == .hour)
         #expect(state.systemRoute == .overview)
-        #expect(state.sections == [.activity, .system])
+        #expect(state.sections == [.activity, .agents, .system])
         #expect(state.title == "System")
         #expect(state.backTitle == nil)
     }
@@ -33,8 +33,9 @@ struct MainWindowStateTests {
     @Test func `a kept section is used only when it is built`() {
         #expect(MainWindowState(section: .system).section == .system)
         #expect(MainWindowState(section: .activity).section == .activity)
-        #expect(MainWindowState(section: .agents).section == .system)
-        #expect(MainWindowState(section: .agents, sections: MainSection.allCases).section == .agents)
+        #expect(MainWindowState(section: .agents).section == .agents)
+        #expect(MainWindowState(section: .network).section == .system)
+        #expect(MainWindowState(section: .network, sections: MainSection.allCases).section == .network)
     }
 
     // MARK: Sections
@@ -95,8 +96,11 @@ struct MainWindowStateTests {
     @Test func `the items follow the section shown`() {
         let state = Self.everySection(.system)
         state.setDepth(.inspect)
-        state.select(.agents)
+        state.select(.network)
         #expect(state.canDeepen)
+        #expect(!state.canShallow)
+        state.select(.agents)
+        #expect(!state.canDeepen, "Agents offers 1× alone")
         #expect(!state.canShallow)
         state.select(.system)
         #expect(!state.canDeepen)

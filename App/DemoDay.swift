@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+import SightDemo
+import SightExplain
+
+/// The one sample day every section of demo mode's main window reads (docs/engineering/views.md §13.5, §14.6): its
+/// activity and what its sentences are made with, so that two sections can never disagree about it.
+///
+/// Both are made the first time a window needs a feed, not at launch, and kept for the rest of the run, so each later
+/// window reuses them. They are made on the main actor as that first window is made (loading the bundled suffix list
+/// takes about 5 ms in a release build, destinations.md §5), since a feed is made with its source and its context. The
+/// day is named with the registry the sentences reserve names from, so an agent named by its registry entry is never
+/// read as a name that passes for one.
+@MainActor
+final class DemoDay {
+    /// The day as it was read.
+    struct Reading {
+        /// The day's activity, or `nil` when a sample table was refused, which the demo's tests hold to never happen.
+        let activity: DemoActivity?
+        /// What the sentences about it are made with.
+        let sentences: SentenceContext
+    }
+
+    /// The demo session the day belongs to.
+    let session: DemoSession
+
+    /// The day, read from the bundled files and the sample tables the first time a section asks for it.
+    private(set) lazy var reading = Self.read(session)
+
+    /// Makes the day of a demo session. It reads nothing until a section asks for it.
+    init(session: DemoSession) {
+        self.session = session
+    }
+
+    /// Reads the day. A sample table that is refused leaves every section that reads the day with no source, and one
+    /// log line says so.
+    private static func read(_ session: DemoSession) -> Reading {
+        let context = ActivityContext.bundled()
+        do {
+            let activity = try DemoActivity(
+                scenario: session.scenario,
+                suffixes: context.sentences.suffixes,
+                registry: context.registry
+            )
+            return Reading(activity: activity, sentences: context.sentences)
+        } catch {
+            SightLog(.app).error("The sample day's activity was refused: Activity and Agents have no source")
+            return Reading(activity: nil, sentences: context.sentences)
+        }
+    }
+}
