@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The table of the person's answers, and every statement that names it (store.md §16). No other file may:
-/// `Scripts/check-imports.swift` holds it, so no erase, retention or scrub of another's rows can reach an answer.
+/// The tables of the person's answers, and every statement that names one (store.md §16). No other file may name them,
+/// and only `ProgramAnswerStore` may run what is here: `Scripts/check-imports.swift` holds both, so no erase,
+/// retention or scrub of another's rows can reach an answer.
 extension StoreSQL {
     /// Migration `answers-1`: what the person said each program is. Released migrations never change; a change is a
     /// new one.
@@ -10,6 +11,9 @@ extension StoreSQL {
     /// can be a path or a name. `said` has the codes of an actor's kind: 0 just an app, 1 an agent, 2 a bot. `said_at`
     /// is Unix seconds by the Mac's clock, and `build` the version of Sight that wrote the row. `GLOB` reads a text up
     /// to its first NUL, so each CHECK refuses one of its own. Every CHECK is named, so a refusal names the rule.
+    ///
+    /// `program_answer_debt` has one row while the files may still hold a copy of an answer that is gone, and none
+    /// otherwise.
     static let answers1 = """
     CREATE TABLE program_answer (
       team_id TEXT NOT NULL CONSTRAINT answer_team CHECK (length(CAST(team_id AS BLOB)) = 10
@@ -22,6 +26,9 @@ extension StoreSQL {
         AND build NOT GLOB '*[^0-9.]*' AND instr(CAST(build AS BLOB), x'00') = 0),
       CONSTRAINT answer_key PRIMARY KEY (team_id, signing_id)
     ) STRICT, WITHOUT ROWID;
+    CREATE TABLE program_answer_debt (
+      id INTEGER PRIMARY KEY CONSTRAINT answer_debt_one CHECK (id = 1)
+    ) STRICT;
     """
 
     /// Every answer.
@@ -44,4 +51,21 @@ extension StoreSQL {
     static let answerTakeBack = "DELETE FROM program_answer WHERE team_id = :team_id AND signing_id = :signing_id"
 
     static let answersErase = "DELETE FROM program_answer"
+
+    // MARK: - The debt
+
+    /// Whether the files may still hold a copy of an answer that is gone, and the row that says so, put there and
+    /// taken away.
+    static let answersDebt = "SELECT EXISTS (SELECT 1 FROM program_answer_debt)"
+    static let answersDebtOwed = "INSERT OR IGNORE INTO program_answer_debt (id) VALUES (1)"
+    static let answersDebtPaid = "DELETE FROM program_answer_debt"
+
+    /// Writes the answers' table again from its own rows, byte for byte. Emptying it overwrites every page it had
+    /// (`secure_delete`), with whatever stood in their unused parts. The copy is in memory (`temp_store`).
+    static let answersRewrite = """
+    CREATE TEMP TABLE program_answer_copy AS SELECT * FROM program_answer;
+    DELETE FROM program_answer;
+    INSERT INTO program_answer SELECT * FROM temp.program_answer_copy ORDER BY team_id, signing_id;
+    DROP TABLE temp.program_answer_copy;
+    """
 }

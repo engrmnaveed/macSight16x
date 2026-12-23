@@ -56,7 +56,7 @@ struct FlowsSchemaTypeTests {
         wrong("flow_progress", "next_rev", "a fraction in a revision", 2.5),
     ]
 
-    /// The table of the person's answers, which came after them, is STRICT too.
+    /// The tables of the person's answers, which came after them, are STRICT too.
     @Test func `every flow table is STRICT, and the metrics tables are as they were`() async throws {
         let fixture = try await FlowsDatabase.make(withGraph: false)
         let strict = try await fixture.pool.read { connection in
@@ -65,7 +65,7 @@ struct FlowsSchemaTypeTests {
               AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'grdb_%'
             """).map { ($0["name"] as String, $0["strict"] as Int) }
         }
-        let strictTables = Set(FlowRows.tables).union(["program_answer"])
+        let strictTables = Set(FlowRows.tables).union(["program_answer", "program_answer_debt"])
         #expect(Set(strict.filter { $0.1 == 1 }.map(\.0)) == strictTables)
         #expect(strict.filter { $0.1 == 0 }.allSatisfy { $0.0.hasPrefix("metric_") })
     }

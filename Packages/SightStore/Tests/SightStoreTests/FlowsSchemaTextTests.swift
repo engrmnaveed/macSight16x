@@ -157,7 +157,8 @@ struct FlowsSchemaTextTests {
         #expect(withoutRowID.filter { !$0.hasPrefix("metric_") } == [
             "contact", "flow_coverage", "flow_gap", "program_answer",
         ])
-        #expect(names(tables) { $0.contains(") STRICT") } == (FlowRows.tables + ["program_answer"]).sorted())
+        #expect(names(tables) { $0.contains(") STRICT") }
+            == (FlowRows.tables + ["program_answer", "program_answer_debt"]).sorted())
         #expect(names(indexes) { $0.contains(" WHERE ") } == [
             "flow_minute_destination", "flow_open_connection", "flow_process", "flow_session_first_seen",
         ])

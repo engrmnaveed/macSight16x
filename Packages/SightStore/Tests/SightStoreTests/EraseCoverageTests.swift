@@ -18,8 +18,9 @@ struct EraseCoverageTests {
     /// takes them for its own.
     private static let connections = Set(FlowRows.tables)
 
-    /// The person's answers, which `ProgramAnswerStore.eraseAll()` empties.
-    private static let answers: Set = ["program_answer"]
+    /// The person's answers, which `ProgramAnswerStore.eraseAll()` empties, and the mark it takes away once no copy of
+    /// one is left.
+    private static let answers: Set = ["program_answer", "program_answer_debt"]
 
     @Test func `every table is emptied by one erase, or is waiting for its own`() async throws {
         let fixture = try await AnswerFixture.make()
@@ -28,6 +29,7 @@ struct EraseCoverageTests {
             for identifier in StoreMigrations.identifiers {
                 try MigrationTests.sampleRows[identifier]?.insert(connection)
             }
+            try connection.execute(sql: StoreSQL.answersDebtOwed)
         }
         let filled = try await pool.read(MigrationTests.contents)
         let known = Self.vitals.union(Self.connections).union(Self.answers)
