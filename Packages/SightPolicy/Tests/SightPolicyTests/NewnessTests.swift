@@ -160,19 +160,20 @@ struct NewnessTests {
 
     // MARK: What is read of the flow
 
-    @Test func `with a bound name the address is not read, and every bound name must be reached`() {
+    @Test func `with a bound name the address is not read, and with a second one the name kept and the address are`() {
         let table = Case.table(agent: [Case.name("a.example"), Case.name("b.example"), .address(Case.elsewhere)])
-        func newness(_ names: [String]) -> Newness {
-            Case.signals(
-                Fixture.destination(names.map { Fixture.name($0) }, address: Case.elsewhere),
-                in: table
-            ).newForActor
+        func newness(_ names: [String], _ address: InternetAddress) -> Newness {
+            Case.signals(Fixture.destination(names.map { Fixture.name($0) }, address: address), in: table).newForActor
         }
-        #expect(newness(["a.example"]) == .notNew)
-        #expect(newness(["a.example", "b.example"]) == .notNew)
-        #expect(newness(["a.example", "c.example"]) == .new)
-        #expect(newness(["c.example"]) == .new)
-        #expect(newness([]) == .notNew)
+        let other = Address.v4("203.0.113.8")
+        #expect(newness(["a.example"], other) == .notNew)
+        #expect(newness(["c.example"], Case.elsewhere) == .new)
+        #expect(newness([], Case.elsewhere) == .notNew)
+        // Neither of two names ties the flow to its address, so the one kept vouches for nothing. It was reached, or
+        // the flow is new, and so was the address.
+        #expect(newness(["a.example", "b.example"], other) == .new)
+        #expect(newness(["c.example", "a.example"], Case.elsewhere) == .new)
+        #expect(newness(["a.example", "b.example"], Case.elsewhere) == .notNew)
     }
 
     @Test func `a claimed name is never read`() {

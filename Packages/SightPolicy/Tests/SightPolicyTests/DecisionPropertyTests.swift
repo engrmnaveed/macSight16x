@@ -48,7 +48,8 @@ struct DecisionPropertyTests {
             claimed += decision.isConfirmed ? 0 : 1
             sessionGrants += drawn.table.grants.contains { $0.kind == .session } ? 1 : 0
             flows += 1
-            labels.formUnion(asked.flow.destination.boundNames.map(\.labelCount))
+            let place = asked.flow.destination
+            labels.formUnion((place.boundNames + place.claimedNames).map(\.labelCount))
         }
         // A run chosen by hand may be too short to meet everything.
         guard flows >= 400 * Self.flowsPerTable else { return }
@@ -105,7 +106,7 @@ struct DecisionPropertyTests {
         guard flows >= 400 * Self.flowsPerTable else { return }
         let names = [
             "one project", "two projects", "a project not known", "two projects, both under every scope",
-            "a rule for one", "a grant for one", "one ended", "many names",
+            "a rule for one", "a grant for one", "one ended", "many names", "a second name",
             "keys in slots", "a list searched", "a long list read through",
         ]
         for name in names {
@@ -119,7 +120,8 @@ struct DecisionPropertyTests {
         let longest = evaluator.table.scopes.flatMap(\.lists).map { Int($0.addresses) }.max() ?? 0
         let isSearched = lengths.map { PolicyEvaluator.isSearched(longest, forLengths: $0) }
         return [
-            ("many names", destination.names.count > 24),
+            ("many names", destination.names.count > 12),
+            ("a second name", destination.secondNamesLeftOut > 0),
             ("keys in slots", evaluator.keys(of: destination).names.keys.count > KeyTable.few),
             ("a list searched", isSearched.contains(true)),
             ("a long list read through", longest > PolicyEvaluator.fewEntries && isSearched.contains(false)),

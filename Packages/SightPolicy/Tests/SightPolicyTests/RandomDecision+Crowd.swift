@@ -130,10 +130,12 @@ extension RandomDecision {
     mutating func manyNames(for other: FlowDestination) -> FlowDestination {
         let known = inputs.allNames
         guard !known.isEmpty else { return other }
-        let sources: [NameSource] = random.pick([[.flow, .dnsAnswer, .tlsClientHello], [.dnsAnswer], [.flow]])
+        let sources: [NameSource] = random.pick([
+            [.flow, .dnsAnswer, .tlsClientHello], [.dnsAnswer], [.flow, .dnsAnswer],
+        ])
         return FlowDestination(
             names: sources.flatMap { source in
-                (0 ..< FlowDestination.namesPerSource).map { _ in
+                (0 ..< FlowDestination.mostNames(from: source)).map { _ in
                     let name = random.pick(known)
                     return Fixture.name(random.chance(3) ? RandomInputs.lengthened(name, &random) : name, source)
                 }

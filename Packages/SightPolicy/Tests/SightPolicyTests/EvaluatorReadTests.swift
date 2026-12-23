@@ -43,13 +43,13 @@
 
         /// What deciding 1,000 flows reads of the stated large policy in Guard.
         static let inGuard: Reads = [
-            .strings: 4289, .actors: 16858, .services: 876, .classes: 28352, .scopes: 22872, .nameEntries: 22747,
-            .addressEntries: 94956, .groupEntries: 45354, .rules: 4769, .grants: 62274, .sessions: 9750,
-            .knownNames: 14777, .knownAddresses: 17248, .usualUpload: 6950, .paused: 2926,
+            .strings: 4160, .actors: 15761, .services: 990, .classes: 30368, .scopes: 20871, .nameEntries: 22497,
+            .addressEntries: 93315, .groupEntries: 44165, .rules: 4477, .grants: 57380, .sessions: 9115,
+            .knownNames: 16946, .knownAddresses: 14549, .usualUpload: 6569, .paused: 2733,
         ]
 
         /// And in Watch, which goes through the same once and then says of the rules that matched what Guard would do.
-        static let inWatch = inGuard.merging([.rules: 4891]) { $1 }
+        static let inWatch = inGuard.merging([.rules: 4610]) { $1 }
 
         /// The stated large policy of §8.5 holds about 96,000 entries, 1,000 rules, 1,000 grants and 320 scopes. Of the
         /// flows about one in six is inside other sessions, in five at the most.
@@ -89,13 +89,16 @@
                     + rules(10, .agentInProject(agent: Fixture.agent, project: project))
                     + roots.flatMap { try rules(2, .session(root: $0)) }
                     + rules(1, .everyone),
-                grants: EvaluatorCostTests.grants(100)
+                grants: (0 ..< 100).map {
+                    DecisionCase.grant("reached\($0).example", id: $0, for: .actor(Fixture.agentActor))
+                }
             )
             let table = try TableFixture.compiler.compile(policy, sessions: sessions)
             let moment = EvaluationMoment(time: DecisionCase.now)
+            let elsewhere = Fixture.destination([Fixture.name("new.example")], address: SignalCase.elsewhere)
             for (session, members) in [(sessions[4], 1), (sessions[0], 5)] {
                 let counter = Counter()
-                let flow = SignalCase.flow(EvaluatorCostTests.elsewhere, from: .session(session))
+                let flow = SignalCase.flow(elsewhere, from: .session(session))
                 _ = counter.evaluator(table).evaluate(flow, facts: SignalCase.quiet, at: moment)
                 #expect(counter.reads[.addressEntries] == 111 + 6 * members, "\(members)")
                 // Finding where the agent's 100 begin and end takes 13 more, and that a session has none takes 14.

@@ -6,52 +6,22 @@ import SightNet
 @testable import SightPolicy
 import Testing
 
-/// What deciding a flow costs near the caps of the table and of the flow itself. They are the longest walks found so
-/// far; nothing shows that there is none longer.
+/// What deciding a flow costs at the caps of a policy, of the knowledge base and of the flow itself (`LongestWalk`).
+/// They are the longest walks found, each of them under a policy that the app would save.
 extension EvaluatorCostTests {
-    /// A policy near the caps, and where the flow goes that it takes longest over.
-    struct NearCap {
+    /// A flow, and all that is read to decide it.
+    struct Longest {
         let name: String
-        let policy: (Mode) -> Policy
-        var destination = hidden
-    }
+        let policy: Policy
+        let destination: FlowDestination
+        var classes = DestinationClasses.none
+        var history = DestinationHistory.none
+        var actor = FlowActor.session(LongestWalk.nineAgents.key)
+        var record = LongestWalk.nineAgents.record
 
-    /// Nobody knows its address, so any entry on one may be where it goes.
-    static let hidden = Fixture.destination([Fixture.name("a.b.c.never-seen.example")], address: nil)
-    static let elsewhere = Fixture.destination(
-        [Fixture.name("a.b.c.never-seen.example")],
-        address: SignalCase.elsewhere,
-        port: 65000
-    )
-
-    /// Known by as many names as a flow can have, on a port that none of the entries on them is for.
-    static let wellKnown = Fixture.destination(
-        [NameSource.flow, .dnsAnswer, .tlsClientHello].enumerated().flatMap { place, source in
-            (0 ..< FlowDestination.namesPerSource).map {
-                Fixture.name("n\(place * FlowDestination.namesPerSource + $0).example", source)
-            }
-        },
-        address: SignalCase.elsewhere,
-        port: 65000
-    )
-
-    /// A session the table does not know, so that its bounds are not fully known.
-    static let alone = DecisionCase.session(TableFixture.root(pid: 900), project: nil)
-
-    /// One with four others around it in the flow's key and four more in the table's record, all the same agent's: the
-    /// most a flow can have.
-    static let nested = (
-        key: DecisionCase.session(TableFixture.root(pid: 700), inside: roots(710), project: nil),
-        record: DecisionCase.session(
-            TableFixture.root(pid: 700),
-            inside: roots(720),
-            project: nil,
-            isComplete: false
-        )
-    )
-
-    static func roots(_ first: Int32) -> [SessionRoot] {
-        (first ..< first + 4).map { TableFixture.root(pid: $0) }
+        /// What gives the verdict in Guard, for the flow's own actor or for a session around it. It is the last thing
+        /// asked, after every list, rule and grant: none of those ended the walk early.
+        var reason = ReasonCode.scored
     }
 
     /// An address no flow here goes to.
@@ -59,141 +29,103 @@ extension EvaluatorCostTests {
         .address(.ipv6(high: 0x2001_0DB8 << 32, low: UInt64(0x10000 + index)))
     }
 
-    static func rules(_ count: Int, for subject: RuleSubject) -> [Rule] {
-        (0 ..< count).map { index in
-            Rule(
-                id: RuleID(rawValue: Fixture.id(0x200000 + index)),
-                subject: subject,
-                destination: ScopeEntry(address(index)),
-                verdict: .hold
-            )
-        }
-    }
-
-    /// Scopes of one agent, each for a project of its own, with an entry of another kind on each list.
-    static func scopes(_ count: Int) -> [Scope] {
-        (0 ..< count).map { index in
-            Scope(
-                id: ScopeID(rawValue: Fixture.id(0x300000 + index)),
-                owner: Fixture.agentActor,
-                project: ProjectID(rawValue: Fixture.id(0x400000 + index)),
-                mayReach: [ScopeEntry(address(index))],
-                alwaysAsk: [ScopeEntry(.anywhere, ports: PortRange(22))],
-                never: [ScopeEntry(DecisionCase.host("x\(index).example"))],
-                onNew: .scored,
-                preset: .custom
-            )
-        }
-    }
-
-    /// Grants of one agent, none of which covers the flow.
-    static func grants(_ count: Int) -> [Grant] {
-        (0 ..< count).map { index in
-            try! Grant(
-                id: GrantID(rawValue: Fixture.id(0x500000 + index)),
-                subject: .actor(Fixture.agentActor),
-                destination: .address(.ipv6(high: 0x2001_0DB8 << 32, low: UInt64(0x10000 + index))),
-                kind: .untilTime,
-                issued: TableFixture.issued,
-                expires: TableFixture.issued.adding(microseconds: 3600 * PolicyTime.microsecondsPerSecond)
-            )
-        }
-    }
-
-    /// A scope that reaches anywhere on many ranges of ports, and on none that the flow goes to.
-    static func ports(_ count: Int) -> Scope {
-        let ranges = (1 ... 512).flatMap { low in
-            (512 ..< 768).map { high in try! PortRange(UInt16(low), UInt16(high)) }
-        }
-        return Scope(
-            id: TableFixture.scopeID(1),
-            owner: Fixture.agentActor,
-            project: nil,
-            mayReach: ranges.prefix(count).map { ScopeEntry(.anywhere, ports: $0) },
-            alwaysAsk: [],
-            never: [],
-            onNew: .note,
-            preset: .custom
+    /// Everything at once: a flow with all the names it can have, in the policy, in the knowledge base and in every
+    /// agent's history, and each agent with all it may have.
+    static func everything(
+        _ around: LongestWalk.Around = LongestWalk.nineAgents,
+        scopes: Int = TableBudget.scopesOfOneAgent,
+        on kind: LongestWalk.Kind = .names,
+        names: LongestWalk.Names = LongestWalk.longNames
+    ) throws -> Longest {
+        let actors = try around.agents.map(ActorRef.agent(key:))
+        return try Longest(
+            name: "\(around.name), \(scopes) scopes each on \(kind), \(names.shape)",
+            policy: DecisionCase.policy(
+                scopes: LongestWalk.scopes(scopes, around.agents, kind, names) + [LongestWalk.everyLength],
+                rules: LongestWalk.rules(actors.map(RuleSubject.actor), kind, names),
+                grants: LongestWalk.grants(actors, names)
+            ),
+            destination: names.destination(),
+            classes: LongestWalk.classes(names),
+            history: LongestWalk.history(names, of: actors),
+            actor: .session(around.key),
+            record: around.record
         )
     }
 
-    /// `rules`, `scopes` and `grants` are the most of each that admission takes in one policy (`TableShares`).
-    static func nearCaps(rules most: Int, scopes: Int, grants: Int) -> [NearCap] {
-        let agents = RuleSubject.actor(Fixture.agentActor)
-        return [
-            NearCap(name: "\(most) Hold rules for everyone") {
-                DecisionCase.policy($0, rules: Self.rules(most, for: .everyone))
-            },
-            NearCap(name: "\(most) Hold rules for one agent") {
-                DecisionCase.policy($0, rules: Self.rules(most, for: agents))
-            },
-            NearCap(name: "\(scopes) scopes of one agent") {
-                DecisionCase.policy($0, scopes: Self.scopes(scopes))
-            },
-            NearCap(name: "\(scopes) scopes of one agent on 33 names each, 48 names", policy: { mode in
-                DecisionCase.policy(mode, scopes: Self.scopes(scopes).map { scope in
-                    var scope = scope
-                    scope.never = (0 ..< 33).map {
-                        ScopeEntry(DecisionCase.host("n\($0).example"), ports: PortRange(22))
-                    }
-                    return scope
-                })
-            }, destination: Self.wellKnown),
-            NearCap(name: "\(grants) grants of one agent") {
-                DecisionCase.policy($0, grants: Self.grants(grants))
-            },
-            NearCap(name: "100,000 ranges of ports of anywhere", policy: {
-                DecisionCase.policy($0, scopes: [Self.ports(100_000)])
-            }, destination: Self.elsewhere),
-            NearCap(name: "the rules for one agent, its scopes and its grants together") {
-                DecisionCase.policy(
-                    $0,
-                    scopes: Self.scopes(scopes),
-                    rules: Self.rules(most, for: agents),
-                    grants: Self.grants(grants)
-                )
-            },
+    /// An app has one scope and no session around it, so its lists may be as long as the policy's shares.
+    static func app(_ kind: LongestWalk.Kind, entries: Int) throws -> Longest {
+        let names = LongestWalk.longNames
+        let app = ActorRef.app(signature: LongestWalk.app)
+        return try Longest(
+            name: "an app with one list of \(entries) on \(kind)",
+            policy: DecisionCase.policy(scopes: [
+                CompileCase.scope(1, owner: app, never: (0 ..< entries).map { kind.entry($0, names) }),
+            ]),
+            destination: names.destination(),
+            classes: LongestWalk.classes(names),
+            history: LongestWalk.history(names, of: [app]),
+            actor: .app(signature: LongestWalk.app)
+        )
+    }
+
+    /// Nobody knows the address, so any entry on one may be where the flow goes.
+    static func withoutAddress(_ subjects: [RuleSubject]) -> Longest {
+        let names = LongestWalk.longNames
+        return Longest(
+            name: "4,096 rules on addresses for \(subjects.count) subjects, address not known",
+            policy: DecisionCase.policy(rules: LongestWalk.rules(subjects, .addresses, names)),
+            destination: names.destination(nil),
+            reason: .destinationNotKnown
+        )
+    }
+
+    static func longest() throws -> [Longest] {
+        let agents = try LongestWalk.agents.map { try RuleSubject.actor(.agent(key: $0)) }
+        var all = try [
+            everything(names: LongestWalk.Names(labels: 4, of: "abcdefghijklmnop")),
+            everything(names: LongestWalk.Names(labels: 16, of: "a")),
+            everything(names: LongestWalk.Names(labels: 127, of: "a")),
+            everything(),
+            everything(LongestWalk.oneAgent),
+            everything(scopes: 3),
+            everything(scopes: 1),
+        ]
+        for kind in LongestWalk.Kind.allCases where kind != .names {
+            all += try [everything(on: kind), everything(scopes: 3, on: kind)]
+        }
+        return try all + [
+            withoutAddress([.everyone]),
+            withoutAddress(agents),
+            app(.names, entries: 120_000),
+            app(.ports, entries: 100_000),
         ]
     }
 
-    @Test func `deciding a flow under policies near the caps`() throws {
-        for item in Self.nearCaps(rules: 4096, scopes: 3840, grants: 4096) {
+    /// The filter may take 1 ms for a flow (`handleNewFlow`). Only here is a time compared with it, in a run that is
+    /// asked for: only a Mac with nothing else to do can hold the evaluator to it.
+    @Test func `the longest decisions within the caps`() throws {
+        for item in try Self.longest() {
+            _ = try AdmittedPolicy(item.policy)
+            let compiler = PolicyCompiler(
+                registry: LongestWalk.registry,
+                classes: item.classes,
+                suffixes: TableFixture.suffixes
+            )
+            let table = try compiler.compile(item.policy, sessions: [item.record], history: item.history)
+            let flow = SignalCase.flow(item.destination, from: item.actor)
+            let asked = Array(repeating: Asked(flow: flow, facts: SignalCase.quiet), count: 200)
             for mode in [Mode.guard, .watch] {
-                let policy = item.policy(mode)
-                // The app would take each of them.
-                _ = try AdmittedPolicy(policy)
-                let evaluator = try PolicyEvaluator(TableFixture.compiler.compile(
-                    policy,
-                    sessions: [Self.nested.record]
-                ))
-                for (place, session) in [("one session", Self.alone), ("in eight others", Self.nested.key)] {
-                    let flow = SignalCase.flow(item.destination, from: .session(session))
-                    let asked = Array(repeating: Asked(flow: flow, facts: SignalCase.quiet), count: 40)
-                    Self.report(
-                        "\(item.name), \(mode), \(place)",
-                        Self.times(evaluator, asked, DecisionCase.now)
-                    )
+                let evaluator = PolicyEvaluator(table.with(header: table.header.with(mode: mode)))
+                if mode == .guard {
+                    let moment = EvaluationMoment(time: DecisionCase.now)
+                    let decision = evaluator.evaluate(flow, facts: SignalCase.quiet, at: moment).decision
+                    #expect((decision.outer?.reason ?? decision.reason) == item.reason, "\(item.name)")
                 }
-            }
-        }
-    }
-
-    /// The flow's own caps: 16 names of each source, each as long and with as many parts as a name can have.
-    @Test func `deciding a flow with as many names as one can have`() throws {
-        let evaluator = try PolicyEvaluator(Self.large())
-        let sources: [NameSource] = [.flow, .dnsAnswer, .tlsClientHello]
-        let last = "abcdefghijklmnop".map(String.init)
-        for parts in [4, 127] {
-            let first = String(repeating: "a.", count: parts - 1)
-            let names = sources.flatMap { source in
-                last.map { Fixture.name(first + $0, source) }
-            }
-            let destination = Fixture.destination(names, address: SignalCase.elsewhere)
-            #expect(destination.names.count == 48)
-            for (place, session) in [("one session", Self.alone), ("in eight others", Self.nested.key)] {
-                let flow = SignalCase.flow(destination, from: .session(session))
-                let asked = Array(repeating: Asked(flow: flow, facts: SignalCase.quiet), count: 200)
-                Self.report("48 names of \(parts) parts, \(place)", Self.times(evaluator, asked, DecisionCase.now))
+                let times = Self.times(evaluator, asked, DecisionCase.now)
+                Self.report("\(item.name), \(mode)", times)
+                let slow = times.processor[times.processor.count * 99 / 100]
+                #expect(slow < 1000, "\(item.name), \(mode): \(slow) us at the 99th percentile")
             }
         }
     }

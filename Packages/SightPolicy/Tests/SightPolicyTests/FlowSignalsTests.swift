@@ -39,7 +39,7 @@ struct FlowSignalsTests {
         #expect(Case.signals(Fixture.named("eu.paste.example")).movesDataOut)
         #expect(Case.signals(Fixture.destination([Self.claimed("paste.example")])).movesDataOut)
         // One such name among others is enough.
-        #expect(Case.signals(Fixture.destination([Fixture.name("docs.example"), Fixture.name("paste.example")]))
+        #expect(Case.signals(Fixture.destination([Fixture.name("docs.example"), Self.claimed("paste.example")]))
             .movesDataOut)
         #expect(!Case.signals(Fixture.named("docs.example")).movesDataOut)
         #expect(!Case.signals(Fixture.named("notpaste.example")).movesDataOut)
@@ -83,18 +83,18 @@ struct FlowSignalsTests {
         #expect(Case.signals(Fixture.named("api.code.example")).lowering == nil)
     }
 
-    @Test func `a claimed name, a shared domain or a mixed set of names never lowers the score`() {
+    @Test func `a claimed name, a shared domain or a second name never lowers the score`() {
         #expect(Case.signals(Fixture.destination([Self.claimed("code.example")])).lowering == nil)
         #expect(Case.signals(Fixture.destination([Fixture.name("code.example", .dnsAnswer)])).lowering == nil)
         #expect(Case.signals(Fixture.named("someone.pages.example")).lowering == nil)
-        #expect(Case.signals(Fixture.destination([Fixture.name("code.example"), Fixture.name("else.example")]))
+        #expect(Case.signals(Fixture.destination([Fixture.name("code.example"), Self.claimed("registry.example")]))
+            .lowering == nil)
+        // A flow given two names of its own goes by neither, though a service that lowers the score has each.
+        #expect(Case.signals(Fixture.destination([Fixture.name("code.example"), Fixture.name("registry.example")]))
             .lowering == nil)
         // A bound name is what is read, so the address does not lower it.
         let named = Fixture.destination([Fixture.name("else.example")], address: Case.atCodeHost)
         #expect(Case.signals(named).lowering == nil)
-        // Two services that both lower it do.
-        #expect(Case.signals(Fixture.destination([Fixture.name("code.example"), Fixture.name("registry.example")]))
-            .lowering == .codeHosting)
     }
 
     @Test func `while the suffix list is not known no class lowers, recognizes or excuses a port`() {
