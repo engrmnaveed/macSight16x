@@ -45,6 +45,17 @@ struct SessionFoldTests {
         }
     }
 
+    /// So that no row moves when another connection of the same size comes: the order is the place's own, and not when
+    /// it was first reached.
+    @Test func `places that carried the same are in one order, whichever was reached first`() throws {
+        for names in [["B", "C", "A"], ["C", "A", "B"], ["A", "B", "C"]] {
+            let records = try names.enumerated().map { number, name in
+                try Sessions.service(name).with { $0.firstSeen = Double(number) }
+            }
+            #expect(try Self.titles(Self.fold(records).all) == ["A", "B", "C"])
+        }
+    }
+
     /// The page names a category once, where it starts.
     @Test func `rows of one group follow each other, a place of a listed browser's among those not kept`() throws {
         let fold = try Self.fold([Sessions.record(.ofBrowser), Sessions.record(.notKept), Sessions.service("GitHub")])
