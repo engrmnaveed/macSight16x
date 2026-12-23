@@ -56,7 +56,20 @@ extension Runbook {
         Held(place: "3.7", part: .yours, words: ", the ladder, from rung 1."),
         Held(place: "3.8", part: .yours, words: "2. Open a web page. If it does not"),
         Held(place: "3.8", part: .yours, words: "within a minute, the ladder, from rung 1."),
-        // The removal: never with the filter still on, by the list and not by the host, and always with an end.
+        // The removal: never with the filter still on, by the list and not by the host, and always with an end. The app
+        // goes to the Trash on the word of `filteron`, so the line that reads it is held, and the host opened again
+        // before it, which makes the word a new one.
+        Held(place: "The numbers that decide", part: .neither, words: #"""
+
+        filteron()  { jq '[.events[] | select(.kind == "filterStatus" or .kind == "filterConfigurationChanged")][-1] \#
+        | .code * .detail' "$(newest)"; }
+
+        """#),
+        Held(place: "3.9", part: .agent, words: """
+        Then quits the host and opens it again, which makes it ask the system anew (`filterStatus`), and presses \
+        **Save report**. Two numbers must be right before the app is touched: `filteron` prints `0`, and `net` prints \
+        `200`.
+        """),
         Held(place: "3.9", part: .agent, words: """
         3. **Only if `filteron` printed `0` and `net` printed `200`:** in Finder, moves `/Applications/16x Sight.app`
         """),
