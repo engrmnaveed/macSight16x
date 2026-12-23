@@ -234,6 +234,7 @@ extension SessionEngine {
     /// it again.
     mutating func forget(_ key: ProcessKey, touched: inout Set<SessionRoot>) {
         memory.forget(key)
+        droppedPrograms[key] = nil
         if let member = tracked.removeValue(forKey: key)?.member {
             membership[member]?.running.remove(key)
             membership[member]?.runningTheAgent.remove(key)

@@ -20,7 +20,9 @@ extension SessionEngine {
     }
 
     /// The program for an answer that names this session: the session's own while the engine keeps it, else what the
-    /// process's answer before this one held, else what the table still has of the root process.
+    /// process's answer before this one held, else what the session had when it was dropped, and never worked out again
+    /// for a session that was kept: the recognizer may have changed since. A session never kept has only what the table
+    /// still has of the root process.
     func rootProgram(of root: SessionRoot, heldBy before: Tracked?) -> SessionRootProgram {
         if let index = sessions.index(forKey: root) {
             return sessions.values[index].rootProgram
@@ -28,9 +30,12 @@ extension SessionEngine {
         if let before, before.answer.session == root, let program = before.rootProgram, program.isKnown {
             return program
         }
+        if let dropped = droppedPrograms[root.process]?.first(where: { $0.session == root }) {
+            return dropped.program
+        }
         guard let record = table.process(root.process) else { return .notKnown }
         // The record is the latest. If the process left a program that this session could have been recognized by too,
-        // or more programs than are kept, nothing says which of them it was, and other answers may give the first.
+        // or more programs than are kept, nothing says which of them it was.
         let past = table.past(of: root.process)
         let leftOne = past.programs.contains { left in
             var earlier = record

@@ -46,6 +46,9 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     var membership: [SessionRoot: Membership] = [:]
     /// The kept sessions each process is root of.
     var rootedAt: [ProcessKey: [SessionRoot]] = [:]
+    /// The program each session dropped was recognized by, under its root process, as long as the table holds that
+    /// process's record: a process reported late can still name the session.
+    var droppedPrograms: [ProcessKey: [(session: SessionRoot, program: SessionRootProgram)]] = [:]
     /// For each session a process stopped holding open at the moment being resolved, its root or a member that runs its
     /// agent, the latest time one did. Empty between moments: a process that left while another held the session open
     /// never gives the session's end.

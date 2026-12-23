@@ -51,9 +51,28 @@ enum ToldFixture {
 
     /// The engine's fixture file with one more agent, which is two programs: the helper and the search tool.
     static func matcherOfTwo() -> AgentMatcher {
-        let rules = #"{"kind":"codeSignature","teamId":"EXAMPLETM9","signingId":"com.example.helper"},"# +
-            #"{"kind":"codeSignature","teamId":"EXAMPLETM4","signingId":"com.example.search"}"#
-        return EngineRegistry.matcher(adding: entry("agent", startsSessions: true, rules))
+        matcher(.both)
+    }
+
+    /// Which of that agent's two programs a file knows it by: the helper, the first, or the search tool.
+    enum Signed: CaseIterable {
+        case neither, theFirst, theSecond, both
+    }
+
+    static func matcher(_ signed: Signed, sequence: Int = 1, agentPath: Bool = false) -> AgentMatcher {
+        let helper = #"{"kind":"codeSignature","teamId":"EXAMPLETM9","signingId":"com.example.helper"}"#
+        let search = #"{"kind":"codeSignature","teamId":"EXAMPLETM4","signingId":"com.example.search"}"#
+        let rules: String? = switch signed {
+        case .neither: nil
+        case .theFirst: helper
+        case .theSecond: search
+        case .both: helper + "," + search
+        }
+        return EngineRegistry.matcher(
+            sequence: sequence,
+            agentPath: agentPath,
+            adding: rules.map { entry("agent", startsSessions: true, $0) }
+        )
     }
 
     static func entry(_ listing: Listing) -> String? {
