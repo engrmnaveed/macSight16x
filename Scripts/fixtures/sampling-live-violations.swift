@@ -68,13 +68,18 @@ let opener = Darwin.open // expect: refused
 let bare = open // expect: refused
 let runner = Darwin.system // expect: refused
 let check = AppleAnchorCheck.validity // expect: refused
+let whole = AppleAnchorCheck.check // expect: refused
 // swiftformat:disable:next redundantParens
 let reopened = (open)("/opt/example/data", O_RDONLY) // expect: refused
 
 // The validity check is given a call of its own only in tests; the product uses the system's.
 let checked = AppleAnchorCheck.validity(of: guest, checkValidity: { _, _, _ in 0 }) // expect: refused
 let trailing = AppleAnchorCheck.validity(of: guest) { _, _, _ in 0 } // expect: refused
-let plain = AppleAnchorCheck.validity(of: guest)
+let named = AppleAnchorCheck.check(pid: 1, checkValidity: { _, _, _ in 0 }) // expect: refused
+let after = AppleAnchorCheck.check(pid: 1) { _, _, _ in 0 } // expect: refused
+let checkValidity: ValidityCall = { _, _, _ in 0 } // expect: refused
+let plain = AppleAnchorCheck.check(pid: 1)
+let handedDown = validity(of: guest, against: .applesOwn, checkValidity: checkValidity)
 let socket = proc_pidfdinfo(1, 3, PROC_PIDFDSOCKETINFO, &info, size)
 let record = reader.socket(of: 1, descriptor: 3)
 let kept = info.validity

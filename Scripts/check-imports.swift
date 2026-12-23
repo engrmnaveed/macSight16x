@@ -36,7 +36,8 @@
 //   (`posix_spawn`, `popen`, `Process`, `system`) or opens a file (`fopen`, `open`, `opendir`, `fts_open`, `readlink`,
 //   `creat`, `shm_open`, `FileHandle`, `Bundle`, any type's `contentsOf:`), each a way round the seams to what hard
 //   rule 5 forbids, makes a connection (`URLSession`, `connect(`), or gives the validity check a call of its own, which
-//   only a test may do (`validity(of:checkValidity:)`, or the check taken as a value) (`SamplingCheck.liveNeverReads`);
+//   only a test may do (`checkValidity:` with anything but the call handed down, or the check taken as a value)
+//   (`SamplingCheck.liveNeverReads`);
 //   it calls `sysctl` only in its one wrapper, `KernelValue.swift`, which takes an enumeration of the allowed names,
 //   writes no number but zero, and names no other `CTL_` or `KERN_` constant.
 // First the rule runs on three fixtures of deliberate mistakes that are never built, read as the pure target, as the
@@ -1212,7 +1213,8 @@ enum SamplingCheck {
             needed: [
                 "KERN_PROCARGS2", "getenv", "@_silgen_name", "dlsym", "task_read_for_pid", "task_name_for_pid",
                 "sysctlbyname", "sysctl", "posix_spawn", "popen", "Process", "fopen", "open", "FileHandle",
-                "validity(of:guest,checkValidity:", "NSDictionary(contentsOf:", "NSArray(contentsOfFile:",
+                "validity(of:guest,checkValidity:", "check(pid:1,checkValidity:", "check(pid:1){", "letcheckValidity",
+                "NSDictionary(contentsOf:", "NSArray(contentsOfFile:", "AppleAnchorCheck.check",
                 "XMLParser(contentsOf:", ".init(contentsOf:", "Bundle", "opendir", "fts_open", "readlink", "creat",
                 "shm_open", "URLSession", "connect(", "Darwin.open", "Darwin.system", "AppleAnchorCheck.validity",
             ]
@@ -1439,10 +1441,11 @@ extension SamplingCheck {
     /// up by their name, whose name a reader of the code cannot check, `sysctl` by name, whose string would hide what
     /// it reads, a program started or a file opened, either a way round the seams to what hard rule 5 forbids (a tool's
     /// output, a file under a process's folder), a connection made (hard rule 6), and the validity check given a call
-    /// of its own (`AppleAnchorCheck.validity(of:checkValidity:)` with that argument, or a closure after it, or the
-    /// check taken as a value): the product uses the system's call, its default, and only a test hands it another. A
-    /// refused function taken as a value is refused where its spelling shows its name; see the script's header for what
-    /// it cannot see.
+    /// of its own (`AppleAnchorCheck.check(pid:checkValidity:)` or `validity(of:against:checkValidity:)` with that
+    /// argument, or a closure after it, or either taken as a value, or a value of that name): the product uses the
+    /// system's call, the default of `check(pid:checkValidity:)`, which hands it on under its own name, and only a test
+    /// hands over another. A refused function taken as a value is refused where its spelling shows its name; see the
+    /// script's header for what it cannot see.
     static let liveNeverReads: [(what: String, pattern: String)] = [
         (
             "arguments or environment values (hard rule 5)",
@@ -1482,9 +1485,11 @@ extension SamplingCheck {
         ),
         (
             "the validity check given a call of its own, which only a test may do",
-            #"\bvalidity\s*\(\s*of\s*:[^()]*(?:\([^()]*\)[^()]*)*\bcheckValidity\s*:|"#
-                + #"\bvalidity\s*\(\s*of\s*:[^()]*(?:\([^()]*\)[^()]*)*\)\s*\{|"#
-                + #"\bAppleAnchorCheck\s*\.\s*validity\b(?!\s*\()"#
+            #"\b(?:validity\s*\(\s*of|check\s*\(\s*pid)\s*:[^()]*(?:\([^()]*\)[^()]*)*\bcheckValidity\s*:"#
+                + #"(?!\s*(?:checkValidity|ValidityCall)\b)|"#
+                + #"\b(?:validity\s*\(\s*of|check\s*\(\s*pid)\s*:[^()]*(?:\([^()]*\)[^()]*)*\)\s*\{|"#
+                + #"\b(?:let|var)\s+checkValidity\b|"#
+                + #"\bAppleAnchorCheck\s*\.\s*(?:validity|check)\b(?!\s*\()"#
         ),
     ]
 }

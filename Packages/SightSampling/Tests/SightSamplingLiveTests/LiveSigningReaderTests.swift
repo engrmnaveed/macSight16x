@@ -51,27 +51,29 @@ struct LiveSigningReaderTests {
         expectQuietly(reading.identity.signingIdentifier.untrusted.isEmpty == false, "it names an identifier")
     }
 
-    /// The program a child runs carries the flag, and only the answer to the second question says whose it is.
+    /// The program a child runs carries the flag and satisfies both requirements, so only a stand-in for the system's
+    /// call shows which of them the whole check rests the flag on.
     @Test func `the flag on a program of macOS stands only while the system says it is Apple's own`() async throws {
         let child = try ChildProcess("/bin/sleep", ["30"])
         defer { child.stop() }
         let sleep = Observed<ObservedString>.known(ObservedString("/bin/sleep"))
         let running = await eventually { Self.facts(child.pid)?.executablePath == sleep }
         expectQuietly(running, "the child runs its program")
-        let guest = try AppleAnchorCheck.guest(pid: child.pid).get()
-        let anchor = AppleAnchorCheck.validity(of: guest, against: .appleIssued)
-        expectQuietly(anchor == .success(.anchoredToApple), "it is anchored to Apple")
-        let read = try AppleAnchorCheck.information(of: guest, validity: .anchoredToApple).get()
-        expectQuietly(read.isPlatformBinary, "its signature carries the flag")
-        let own = AppleAnchorCheck.confirmingFlag(of: read) {
-            AppleAnchorCheck.validity(of: guest, against: .applesOwn)
-        }
-        expectQuietly((try? own.get())?.isPlatformBinary == true, "it satisfies the requirement for Apple's own")
+        let own = try AppleAnchorCheck.check(pid: child.pid).get()
+        expectQuietly(own.validity == .anchoredToApple, "it is anchored to Apple")
+        expectQuietly(own.isPlatformBinary, "it carries the flag and is Apple's own")
+
         // As the system would answer for a program signed with a Developer ID that sets the flag.
-        let another = AppleAnchorCheck.confirmingFlag(of: read) {
-            AppleAnchorCheck.validity(status: errSecCSReqFailed)
-        }
-        expectQuietly((try? another.get())?.isPlatformBinary == false, "without that, the flag does not stand")
+        var asked: [String?] = []
+        let another = try AppleAnchorCheck.check(pid: child.pid) { _, _, requirement in
+            var text: CFString?
+            _ = SecRequirementCopyString(requirement, [], &text)
+            asked.append(text as String?)
+            return text as String? == "anchor apple generic" ? errSecSuccess : errSecCSReqFailed
+        }.get()
+        expectQuietly(asked == ["anchor apple generic", "anchor apple"], "the system is asked both, once each")
+        expectQuietly(another.validity == .anchoredToApple, "it is still anchored to Apple")
+        expectQuietly(!another.isPlatformBinary, "without the second answer, the flag does not stand")
     }
 
     @Test func `the test process is not part of macOS, whatever signed it`() {
