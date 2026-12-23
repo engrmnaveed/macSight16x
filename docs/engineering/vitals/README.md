@@ -16,7 +16,7 @@ Each source in `Packages/SightVitals` reads one part of the Mac through the samp
 | `component.power` | M1-07 | The power that the processor, the Neural Engine and the memory use | [component-power.md](component-power.md) |
 | — (`ProcessSampler`) | M1-08 | CPU, memory, disk and energy of each of the person's own processes, grouped by app; not a source (decision #28) | [processes.md](processes.md) |
 
-**`gpu`, `thermal`, `temperature`, `fans` and `component.power` are built and tested, and the app does not read them yet.** They join its list of sources (`VitalsWiring`), and demo mode, in a later part of M1-07.
+**`gpu`, `thermal`, `temperature`, `fans` and `component.power` are built and tested, and the app does not read them yet.** System has its panels for them ([views.md](../views.md) §9 and §11), which stay hidden until they join the app's list of sources (`VitalsWiring`), and demo mode, in a later part of M1-07.
 
 Demo mode serves the metrics of the sources the app reads from fixtures, and no others: its table for each source is the live table on an Apple silicon laptop on battery, and a test compares the two (`../architecture.md` §15.1). A ticket that adds or removes a metric of a source changes demo mode too.
 
@@ -67,6 +67,19 @@ Decision #42 (`../../decisions.md`) allows four undocumented, read-only interfac
 | Disk health | The NVMe S.M.A.R.T. header ships in the SDK but has no documentation page, and needs a small C module target | [disk.md](disk.md) |
 | Temperatures of the processor, of the GPU, of the enclosure, or of one core | Spike S2: no sensor is named for them | [temperature.md](temperature.md) §6 |
 | GPU time per process, the GPU's power | Spike S2 | [gpu.md](gpu.md) §6 |
+
+## Where the screens depart from the frames
+
+The frames were drawn before the sensors were read. Where a frame shows a figure no source can give, or a name no source knows, the screen shows what is known. Each of these is one place in the code, so a different choice is a small change. The words are in `SystemText+Sensors.swift` (`Packages/SightUI`).
+
+| Frame | What it draws | What the screen shows | Why |
+|---|---|---|---|
+| B16; and A7f, B1, B2 and C6 when they are built | "CPU temperature", "CPU 58 °C" | "58 °C", "hottest": the hottest of the sensors Sight can read (`temperature.hottest`) | No sensor is named for the processor, and macOS does not say where the numbered ones sit. "The hottest sensor" is true wherever they are ([temperature.md](temperature.md) §1) |
+| B16, A7f | Temperatures of the GPU, the enclosure and the CPU's performance cores | No row and no dash. The rows are SSD, Battery and Other sensors | No source can fill them, and a dash would promise a figure that never comes |
+| A7f | "Left" and "Right" fans | "Fan 1" and "Fan 2", from 4×; "Fan" on a Mac with one | A fan has a number, and nothing says which side it is on ([fans.md](fans.md)) |
+| The sample data | Fans at 1,450 rpm | Fans at 2,350 rpm | On the one Mac measured a fan turns at about 2,300 or more, or not at all, so 1,450 is a speed it only passes through |
+| B16 | No power of the chip's parts, which A7f draws | Three rows in the Sensors panel from 4×: Processor, Memory, Neural Engine, each an average over 30 seconds | Nothing opens A7f yet, and System at 4× is the place for figures of parts. The average is there because one figure can lie a quarter off ([component-power.md](component-power.md) §4) |
+| B16 over 24 hours and longer | A temperature line over the whole range | A line only for the times System was on screen, and under it "Read only while on screen." | The temperatures are read only while someone looks (rule 18). Whether to read them once a minute at other times is a later decision |
 
 ## What the platform does that the headers do not say
 

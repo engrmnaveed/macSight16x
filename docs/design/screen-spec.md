@@ -382,6 +382,8 @@ Per-core bars split into performance and efficiency groups (they update once a s
 
 **What the build follows for B16 and B17** (`../decisions.md` #57, #58). The range control also offers 30 d, as PRD VIT-8 asks. System at 1× shows the panels only; 4× adds the table of top users, whose rows open to their processes. The energy column reads "Power", in watts: "energy impact" is Activity Monitor's undocumented score.
 
+**What the build follows for Sensors and GPU**, here and wherever else they are drawn (A7f, B1, B2, C6). No source gives the temperature of the processor, the GPU or the enclosure, or says which side a fan is on. So the value is the hottest sensor Sight can read, "58 °C, hottest"; the rows are SSD, Battery and Other sensors; and the fans are numbered. System shows the fans' rows and the power of the processor, the memory and the Neural Engine from 4×. A figure that cannot be read is left out, not called unavailable (`../decisions.md` #42), and one line under the grid says that these figures come from parts of macOS that Apple doesn't document. Each departure from the frames has its reason in `../engineering/vitals/README.md`.
+
 ### B18 — Permission detail (L/D)
 
 One app and everything it has been given, answering three questions: what it was given, what it did with it, where it talks. Header: back to Access; app icon, name, kind, and "Set a scope". Summary sentence: "Zoom can use your microphone, camera and screen. This week it used the microphone for 3 h 10 min and talked to 9 services."
