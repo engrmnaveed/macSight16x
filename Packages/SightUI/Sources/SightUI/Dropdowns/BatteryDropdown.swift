@@ -7,10 +7,10 @@ import SightCore
 /// time where one is valid, the battery's maximum capacity and condition where it publishes them, and the top users
 /// by power.
 ///
-/// Left out by ruling, so nothing here holds them: cycles, power draw and voltage (they wait for the sensor sources,
-/// M1-07), Bluetooth devices (decision #31) and "Unplugged 08:40". The initializer keeps rules that decoding keeps
-/// too: the time is the one that belongs to the state, a share is always a share, and a row the battery does not
-/// publish is not held at all. "Now" is given, never read from a clock here.
+/// Left out by ruling, so nothing here holds them: cycles, power draw and voltage (the sources give them, and they are
+/// for the battery's detail, views.md §6.9), Bluetooth devices (decision #31) and "Unplugged 08:40". The initializer
+/// keeps rules that decoding keeps too: the time is the one that belongs to the state, a share is always a share, and
+/// a row the battery does not publish is not held at all. "Now" is given, never read from a clock here.
 public struct BatteryDropdown: Sendable, Codable, Hashable {
     /// The battery's state as the dropdown shows it: one of the system's four, or the state that stands in its place.
     ///

@@ -249,8 +249,8 @@ struct SystemModelTests {
         #expect(model.headerSpoken.value == (shown.map { "78%, " + $0 } ?? "78%"))
     }
 
-    /// Power draw is left out because no source gives it (decision #41), and "energy impact" is never used
-    /// (decision #58).
+    /// Power draw is left out, since it is for the battery's detail (docs/engineering/views.md §6.9), and "energy
+    /// impact" is never used (decision #58).
     @Test func `the battery says nothing of power draw`() throws {
         let model = try panel(.battery, SystemSamples.overview())
         #expect(model.detail == "5 h 12 min left")
