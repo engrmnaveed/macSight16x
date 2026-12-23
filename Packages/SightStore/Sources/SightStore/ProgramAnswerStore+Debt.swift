@@ -7,12 +7,13 @@ import SightFlows
 /// Leaving nothing behind of an answer that is gone (store.md §16).
 ///
 /// A row that is deleted can leave a copy of itself in the unused part of a page, and in the database's log. So a
-/// take-back and an erase owe a clean-up, and say so in the same transaction, by a row in a table of its own. The row
-/// goes once neither the file nor its log can hold a copy. Whatever happens in between, a crash included, it is there,
-/// and the next write of an answer or the next opening pays.
+/// take-back, a changed answer and an erase owe a clean-up, and say so in the same transaction, by a row in a table of
+/// its own. The row goes once neither the file nor its log can hold a copy. Whatever happens in between, a crash
+/// included, it is there, and the next write of an answer or the next opening pays.
 ///
 /// It is not the mark of §15.8, which asks for the whole file to be rebuilt and is taken back by whoever rebuilds it.
-/// The answers are few, so writing their one table again is enough.
+/// The answers are few, so writing their one table again is enough. That works only with `secure_delete` on for the
+/// writer, as `StoreSQL.connectionPragmas` sets it: it is what overwrites the pages the table had.
 extension ProgramAnswerStore {
     /// Copies the database's log into its file and empties it, and says whether it could (`SightDatabase.truncateWAL`).
     typealias EmptyLog = @Sendable (Database) throws -> Bool

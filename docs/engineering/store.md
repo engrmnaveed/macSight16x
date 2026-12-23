@@ -654,27 +654,31 @@ Migration `answers-1` (M2-28) adds two tables to the same file, after `flows-1`:
 
 **Nothing else reaches the tables.** An answer is a setting and no activity, so no age and no size cap deletes it. It has no reference to another table and none has one to it. `Scripts/check-imports.swift` lets no other file of the store's package name either table, in any case, and none but the store's own run one of the statements by its name; the migrations may run the one that makes the tables. The script reads text, so it stops a slip and not somebody who hides the name, as an escape inside it would. Tests hold what it is for: the vitals' retention and erase, the clearing of a browser and a compaction leave every answer.
 
-**Taking one back, and erasing them all** (`takeBack(_:)`, `eraseAll()`) delete rows, and a deleted row can leave copies of itself behind: in the log, and, as §15.8 says of rows that move, in the unused part of a page. So whatever deletes an answer owes a clean-up:
+**Taking one back, changing one, and erasing them all** (`takeBack(_:)`, `keep(_:for:)`, `eraseAll()`) delete rows, and a deleted row can leave copies of itself behind: in the log, and, as §15.8 says of rows that move, in the unused part of a page. To change an answer is to take the earlier one back: its row is deleted and a new one written, since a copy of it would hold what the person no longer says. A first answer about a program deletes nothing. Whatever deletes an answer owes a clean-up:
 
 1. *The mark.* The transaction that deletes also puts the one row into `program_answer_debt`. The two are kept or lost together, so there is no moment at which an answer is gone, a copy may be left, and nothing says so.
 2. *The clean-up.* The store empties `program_answer` and writes the same rows into it again, in one transaction. Emptying it overwrites every page it had, unused parts included (`secure_delete`), and the new pages hold only answers that are kept. There are at most 256.
 3. *The log* is emptied into the file (`wal_checkpoint(TRUNCATE)`).
 4. Only then is the mark taken away.
 
-It runs right after the deletion, in a task of its own, so a caller that is cancelled does not stop it. When it cannot finish, because the disk is full, another process is reading the file or Sight is killed, the mark stays. The next write of an answer pays, and so does the next opening of the database, before anything is read or written. Nothing tries again on a timer. A take-back whose clean-up failed is still a take-back, so its caller is told of no error; Sight's own log says it. `eraseAll()` returns it: `done`, `notOwed` where there was nothing to erase or clean, or `failed` with the reason. The table is empty in each case.
+**The clean-up depends on `secure_delete=ON`** (§6), and nobody may change one without the other. Step 2 overwrites nothing by itself: the setting does it, on the pages that become free. With the system's own setting (`FAST`) those keep what they held, and the clean-up would take the mark away with copies still in the file. The tests of the erase and of the random changes fail then. The rebuild of §15.8 is not part of it.
+
+It runs right after the deletion, in a task of its own, so a caller that is cancelled does not stop it. When it cannot finish, because the disk is full, another process is reading the file or Sight is killed, the mark stays. The next write of an answer pays, and so does the next opening of the database, before anything is read or written. Nothing tries again on a timer. A take-back or a change whose clean-up failed was still made, so its caller is told of no error; Sight's own log says it. `eraseAll()` returns it: `done`, `notOwed` where there was nothing to erase or clean, or `failed` with the reason. The table is empty in each case.
 
 *Why a row, and not the mark of §15.8.* `PRAGMA user_version` asks for the whole file to be rebuilt, which would write a year of history again for one answer, and whoever pays one debt would strike out the other's. A column would have nowhere to stand: the row to mark is the one that is deleted.
 
-*Measured* with 14,400 random changes to answers about 300 made-up programs, half of them with the clean-up and half with the deletion alone, the log emptied after both (`SIGHT_MEASURE=answers`; the system's SQLite, 3.54):
+*Measured* with 14,400 random steps on answers about 300 made-up programs, half of them with the clean-up and half with the deletion alone, the log emptied after both (`SIGHT_MEASURE=answers`; the system's SQLite, 3.54):
 
 | | Deletion alone | With the clean-up |
 |---|---|---|
-| Answers taken back | 2,442 | 2,442 |
-| Left a copy of that answer | 3 | 0 |
-| After it, the files had a copy of some answer that was gone | 80 | 0 |
-| Median time, on a busy Mac | 1.5 ms | 3.3 ms |
+| Answers taken back, and changed | 2,442 and 1,213 | 2,442 and 1,213 |
+| Left a copy of the row that went | 3 | 0 |
+| After it, the files had a copy of some answer that was gone | 277 | 0 |
+| Median time, on a busy Mac | 1.6 ms | 2.6 ms |
 
-What it does not do: an answer that is *changed* owes nothing, so until some answer is next taken back an old copy of that row, with the earlier answer in it, can stay in a page or in the log. The program still has an answer then. And two processes that write the same file could take away each other's mark between steps 3 and 4; Sight has one. What §15.8 says of SSDs and backups holds here too.
+A copy that was written over in part counts as one. Of an answer that is kept there can be a second copy, with the clean-up too (after 27 of the 3,655); it goes when that answer does.
+
+What it does not do: two processes that write the same file could take away each other's mark between steps 3 and 4; Sight has one. What §15.8 says of SSDs and backups holds here too.
 
 "Delete everything" in Settings (E5) must call `eraseAll()` beside the vitals' and the connections' erase, and then give the recognizer no answers: this store changes what is kept, not what runs.
 

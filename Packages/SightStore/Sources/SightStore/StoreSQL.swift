@@ -15,7 +15,7 @@ enum StoreSQL {
     /// - the WAL is cut back to 8 MiB after a checkpoint;
     /// - sorts happen in memory rather than in a temporary file (about 12% fewer bytes written by a seal);
     /// - what is deleted is overwritten with zeros, on pages that become free too, which the system's own setting
-    ///   leaves as they were (§15.8).
+    ///   leaves as they were (§15.8). The clean-up after an answer that is gone depends on it (§16).
     static let connectionPragmas = """
     PRAGMA synchronous = FULL; PRAGMA fullfsync = OFF; PRAGMA checkpoint_fullfsync = ON;
     PRAGMA journal_size_limit = 8388608; PRAGMA temp_store = MEMORY; PRAGMA secure_delete = ON

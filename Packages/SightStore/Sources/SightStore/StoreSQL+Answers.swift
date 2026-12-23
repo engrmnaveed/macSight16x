@@ -40,12 +40,10 @@ extension StoreSQL {
     WHERE NOT (team_id = :team_id AND signing_id = :signing_id)
     """
 
-    /// One answer, in place of the one before it.
+    /// One answer, about a program that has none: the one before it is taken back first.
     static let answerKeep = """
     INSERT INTO program_answer (team_id, signing_id, said, said_at, build)
     VALUES (:team_id, :signing_id, :said, :said_at, :build)
-    ON CONFLICT (team_id, signing_id) DO UPDATE SET said = excluded.said, said_at = excluded.said_at,
-      build = excluded.build
     """
 
     static let answerTakeBack = "DELETE FROM program_answer WHERE team_id = :team_id AND signing_id = :signing_id"

@@ -9,8 +9,8 @@ import SightFlows
 import Synchronization
 import Testing
 
-/// The clean-up that a take-back and an erase owe: when it is marked, when it is paid, and that an answer which is gone
-/// never has a copy in the files with nothing saying so (store.md §16).
+/// The clean-up that a take-back, a changed answer and an erase owe: when it is marked, when it is paid, and that an
+/// answer which is gone never has a copy in the files with nothing saying so (store.md §16).
 struct ProgramAnswerDebtTests {
     private static let gone = "com.example.helper-7"
 
@@ -50,15 +50,53 @@ struct ProgramAnswerDebtTests {
     @Test func `what deletes nothing owes nothing`() async throws {
         let emptyings = Rebuilds(by: SightDatabase.truncateWAL)
         let fixture = try await Self.answered(emptyings.run)
-        try await fixture.store.keep(.app, for: AnswerFixture.program(7))
         try await fixture.store.takeBack(AnswerFixture.program(10))
-        #expect(emptyings.runs == 0)
+        #expect(emptyings.runs == 0, "nine first answers, and a take-back of none")
         #expect(try await !fixture.owes())
 
         try await fixture.store.takeBack(AnswerFixture.program(7))
         #expect(emptyings.runs == 1)
         #expect(try await !fixture.owes())
         #expect(try Self.copies(fixture) == 0)
+    }
+
+    /// To change an answer is to take the earlier one back. Its row is known here by a build nothing else has.
+    @Test(arguments: PersonsAnswer.allCases)
+    func `a changed answer leaves no copy of the earlier one, or says that a clean-up is owed`(
+        answer: PersonsAnswer
+    ) async throws {
+        let emptyings = Rebuilds(by: SightDatabase.truncateWAL)
+        let fixture = try await Self.answered(emptyings.run)
+        let url = fixture.flows.database.url
+        let build = "31415926535"
+        let earlier = try #require(ProgramAnswerStore(database: fixture.flows.database, build: build))
+        try await earlier.keep(.agent, for: AnswerFixture.program(10))
+        let before = try AnswerFixture.copies(of: build, in: url)
+        #expect(before.file + before.log > 0 && emptyings.runs == 0)
+
+        try await fixture.store.keep(answer, for: AnswerFixture.program(10))
+        #expect(emptyings.runs == 1)
+        #expect(try await !fixture.owes())
+        #expect(try AnswerFixture.copies(of: build, in: url) == (0, 0))
+
+        emptyings.fail(.SQLITE_IOERR)
+        try await fixture.store.keep(.bot, for: AnswerFixture.program(10))
+        #expect(try await fixture.store.answers()[AnswerFixture.program(10)] == .bot, "it was changed all the same")
+        #expect(try await fixture.owes())
+    }
+
+    /// Nothing went, so nothing is owed, and what was owed before stays so.
+    @Test func `a refused change owes nothing`() async throws {
+        let fixture = try await AnswerFixture.make()
+        try await fixture.fill(0 ..< AnswerLimits.agentsAndBots, .agent)
+        try await fixture.store.keep(.app, for: AnswerFixture.program(100))
+        let kept = try await fixture.rows()
+        let refusal = await AnswerFixture.refusal {
+            try await fixture.store.keep(.agent, for: AnswerFixture.program(100))
+        }
+        #expect(refusal == .tooManyAgentsAndBots)
+        #expect(try await !fixture.owes())
+        #expect(try await fixture.rows() == kept)
     }
 
     // MARK: - What stops the payment
@@ -173,19 +211,21 @@ struct ProgramAnswerDebtTests {
 
     // MARK: - No copy, whatever the pages
 
-    /// Most short runs leave no copy even without the clean-up. These three do, after 9, 12 and 26 of their take-backs
-    /// (macOS 27.2; how pages are packed is SQLite's to change). `SIGHT_MEASURE=answers` runs many more.
-    @Test(arguments: [UInt64(9), 17, 27])
-    func `no take-back leaves a copy of any answer that is gone, however the pages were packed`(
+    /// Without the clean-up most short runs leave no copy: of the first 51 seeds, 13 do. These three do, after 33, 31
+    /// and 14 of their steps, and in the last a changed answer leaves the first one (macOS 27.2; how pages are packed
+    /// is SQLite's to change). `SIGHT_MEASURE=answers` runs many more.
+    @Test(arguments: [UInt64(1), 12, 40])
+    func `nothing leaves a copy of any answer that is gone, however the pages were packed`(
         seed: UInt64
     ) async throws {
         let fixture = try await AnswerFixture.make()
-        var takenBack = 0
-        try await ManyAnswers(seed: seed, steps: 400).play(on: fixture, takingBack: fixture.store.takeBack) { left in
-            takenBack += 1
-            #expect(left.gone == 0 && left.spare >= 0, "take-back \(takenBack): \(left)")
+        var (takenBack, changed) = (0, 0)
+        try await ManyAnswers(seed: seed, steps: 400).play(on: fixture) { left in
+            takenBack += left.isTakeBack ? 1 : 0
+            changed += left.isTakeBack ? 0 : 1
+            #expect(left.gone == 0 && left.spare >= 0, "\(left)")
         }
-        #expect(takenBack > 50, "\(takenBack)")
+        #expect(takenBack > 50 && changed > 25, "\(takenBack) taken back, \(changed) changed")
         #expect(try await !fixture.owes())
     }
 }
