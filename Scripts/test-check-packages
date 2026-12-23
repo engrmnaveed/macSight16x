@@ -11,14 +11,17 @@ swift in front of the real one on the path. The stand-in builds and tests nothin
 when it started and ended, in which build folder, and how many stand-ins were running then. So this covers what the
 script itself does: the order of what it prints, that a package's lines are printed whole and marked with its name, the
 exit status (of a swift killed by a signal too) and the list of failures, how many packages are under way at once, that
-no two share a build folder, and the order they start in. Building and testing for real are covered by Scripts/check,
-which runs the script on every package.
+no two share a build folder, and the order they start in, whose list of the longest packages must name packages of this
+repository. Building and testing for real are covered by Scripts/check, which runs the script on every package.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
 Uses only the Python 3 standard library.
 """
 
+import glob
+import importlib.machinery
+import importlib.util
 import os
 import signal
 import stat
@@ -26,7 +29,9 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 
+sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.realpath(__file__))
 SCRIPT = os.path.join(HERE, "check-packages")
 
@@ -147,6 +152,14 @@ def owners(out):
         if head in ("A", "B", "C", "D", "E"):
             names.append(head)
     return names
+
+
+def script():
+    """Scripts/check-packages as a module, to ask its functions directly."""
+    loader = importlib.machinery.SourceFileLoader("check_packages", SCRIPT)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("check_packages", loader))
+    loader.exec_module(module)
+    return module
 
 
 def contiguous(names):
@@ -302,9 +315,51 @@ def case_start_order():
         started = [event[1] for event in box.events() if event[0] == "start" and event[2] == "build"]
         names = owners(out)
         printed = [name for index, name in enumerate(names) if index == 0 or names[index - 1] != name]
-        expect("the packages with the most local dependencies start first, ties in the order given",
-               started == ["D", "B", "A", "C"], str(started))
+        expect("of packages the list of the longest does not name, the ones with the most local dependencies start "
+               "first, ties in the order given", started == ["D", "B", "A", "C"], str(started))
         expect("they are still printed in the order given", printed == ["A", "B", "C", "D"], out)
+
+
+def case_longest_first():
+    listed = list(script().LONGEST_FIRST)
+    expect("the list of the longest packages names each one once", len(listed) > 1 and len(set(listed)) == len(listed),
+           str(listed))
+    top = os.path.dirname(HERE)
+    folders = glob.glob(os.path.join(top, "Packages", "*")) + [
+        os.path.join(HERE, "probe"), os.path.join(HERE, "spikes", "s3-capture")]
+    present = {os.path.basename(folder) for folder in folders if os.path.isfile(os.path.join(folder, "Package.swift"))}
+    gone = [name for name in listed if name not in present]
+    expect("every name in it is a package Scripts/check tests", not gone, "no such package: {}".format(gone))
+
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        # Given in the opposite order, and the last of the list depends on every other one: only the list decides.
+        given = [box.package(name) for name in reversed(listed[:-1])]
+        given.insert(0, box.package(listed[-1], depends_on=listed[:-1]))
+        given += [box.package("A"), box.package("B", depends_on=["A"])]
+        code, out, err = box.run(given, ["--jobs", "1"])
+        started = [event[1] for event in box.events() if event[0] == "start" and event[2] == "build"]
+        expect("the longest package starts first, after the ones the list does not name",
+               code == 0 and started == ["B", "A"] + listed, "exit {}: {}".format(code, started))
+
+
+def case_order_by_times():
+    # Times made up here, not taken: how long a stand-in takes says how busy this Mac is.
+    times = [types.SimpleNamespace(name=name, started=started, ended=ended)
+             for name, started, ended in (("A", 0, 10), ("B", 5, 45), ("C", 30, 50), ("D", 45, 55))]
+    expect("packages are listed by the time each took, the longest first, ties in the order given",
+           script().by_time(times) == ["B", "C", "A", "D"], str(script().by_time(times)))
+    line = "Longest first, by this run's times: "
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        code, out, err = box.run([box.package(name) for name in "ABC"], ["--jobs", "3"])
+        last = out.splitlines()[-1]
+        expect("a run ends with that list of its packages", code == 0 and last.startswith(line) and
+               sorted(last[len(line):].rstrip(".").split(", ")) == ["A", "B", "C"], out)
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        code, out, err = box.run([box.package("A"), box.package("B", test="fail")])
+        expect("a run with a failure does not", code == 1 and line not in out, out)
 
 
 def case_no_swift():
@@ -415,6 +470,8 @@ def main():
     case_jobs_and_lanes()
     case_jobs_variable()
     case_start_order()
+    case_longest_first()
+    case_order_by_times()
     case_no_swift()
     case_stopped(signal.SIGTERM, "SIGTERM")
     case_stopped(signal.SIGHUP, "SIGHUP")
