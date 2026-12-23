@@ -82,7 +82,7 @@ extension Destination {
 
     /// Whether a host is a name a person could tell an owner by: it has a registrable domain, or, when the suffix list
     /// was not read, it has more than one label.
-    private static func ownsAName(_ host: HostName, _ context: SentenceContext) -> Bool {
+    static func ownsAName(_ host: HostName, _ context: SentenceContext) -> Bool {
         switch context.suffixes.registrableDomain(of: host, in: .icannAndPrivate) {
         case .domain: true
         case .none: false

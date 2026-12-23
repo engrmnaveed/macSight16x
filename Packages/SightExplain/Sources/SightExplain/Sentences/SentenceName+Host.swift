@@ -23,6 +23,12 @@ public extension SentenceName {
 }
 
 extension SentenceName {
+    /// A host name that is never cut, for a line it has to itself, where the part a cut takes away can matter: 253
+    /// ASCII characters at most.
+    init(wholeHost host: HostName) {
+        self.init(shown: host.untrusted, readsAsAnother: false, isObserved: true)
+    }
+
     /// The host as a sentence shows it.
     static func shown(_ host: HostName, suffixes: PublicSuffixList) -> String {
         let whole = host.untrusted

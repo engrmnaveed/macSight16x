@@ -68,6 +68,12 @@ public struct HoldPrompt: Sendable, Equatable {
         flows.count
     }
 
+    /// Who a pause given on the prompt covers, and whose scope an entry joins, or `nil` for an actor the policy cannot
+    /// name: a program with no signature of its own, or macOS on an attribution that is in doubt.
+    public var owner: ActorRef? {
+        first.reach.owner
+    }
+
     /// Where a choice reaches, which the words on its control must name, or `nil` for one the prompt does not offer.
     ///
     /// Add to scope reaches the whole service where the host is on a domain of the service's own. Every other choice

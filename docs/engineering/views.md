@@ -1438,6 +1438,101 @@ Where a browser connected, outside an agent's or a bot's session, is shown live 
 
 **Tests.** `DestinationNotKeptTests` (the input and each refusal), `BurstGrouperNotKeptTests`, `ConnectionNotKeptTests` (every form at every depth, with no word for a gap; held and stopped lines of one connection, two, three and many, none said to share a place), `ConnectionRowTests+NotKept`, the grouper's property tests, whose streams have such a destination among theirs, and in `SightDemo` `DemoActivityNotKeptTests`.
 
+### 12.11 The hold prompt in words (M3-10)
+
+Everything C1 says, made once for the view to draw as it is (`HoldText`). No view exists yet: the panel's view and the panel come after it.
+
+- **What it takes and gives.**
+  - `HoldPromptFacts` joins the queue's prompt (`HoldPrompt`), who opened the flows (`Subject`), the tool, the project's name as observed, and the decision about the first flow (`DecisionFacts`). It refuses parts that are not of one hold (`HoldTextRefusal`): another account's, for which there is never a prompt; a subject with a session for a flow with none, or the reverse, or the registry's name for another agent; a decision that is not a hold's, or gives another reason.
+  - `HoldText(_:compiler:knowledgeBase:context:)` gives the strip's word, who, the sentence, the lines about what waits, the place, the reasons, the answers with what each does, the step for the scope, the line for a missing answer, the pause and the details. `Sentence.holdCountdown(_:at:formatter:)` is the countdown and `HoldNotice` what is said after an answer that did not do what it said.
+- **The place is read from the prompt, as an answer reads it** (`HoldPrompt.reach`), and cannot be given apart from it. So what is read and what is answered are one destination, and a name that only the program gave is nowhere on the prompt, the details included (`../decisions.md` #51). The services' names come from the knowledge base the compiler was made from; a service the base given does not list is refused, never named by its key.
+- **Only what is known is said.**
+  - The sentence is the held line's (`HeldKey`): with an amount where one is known, "data" where a flow was held on its way and the amount is not known, and "tried to reach" for a flow held at its start. The amount is the largest of all that wait, and never zero.
+  - Where it is not known that this Mac opened the connection, no word says that the actor reached out (`NeutralKey`, §12.2); what the other side opened reads "… tried to connect to Claude Code."
+  - "Nothing leaves." only where nothing had left and no other hold shares the prompt; else "Nothing more leaves.", and what had left already has a line.
+  - "No app on this Mac other than a browser has contacted it before." comes from the decision's own signal, and only where the history is whole.
+- **What the controls name is what they reach.** Allow for this session is for one host, so where the sentence names a service the answer names the host. It is always the host the Where row names: no answer reaches wider than its destination (policy-engine §6). For a host the policy cannot name, neither answer that lasts is there, and one line says why. Add to scope covers a whole service where the host is on a domain of the service's own, and its step says so. An entry for a session whose project the policy does not know joins the actor's default scope, and the step says whose projects that covers.
+- **A missing answer** is left out, never drawn grey, and one line says why (`HoldWording.limit`, `HoldLimitKey`). Nothing is said of Allow for this session where there is no session. Where the program gave up, nothing tells the person that they can only allow it once.
+- **"The program may give up and retry"** is not said beforehand. Once every flow of the hold has closed, one line says that it did (`HoldWording.gaveUp`).
+- **The step for the scope** (`HoldText.ScopeStep`) stands in place of the answers after "Add to scope…": what would be added, "Add to scope" and "Back". For a browser it also says that Sight keeps the entry, since it keeps no other place a browser went (`../decisions.md` #98).
+- **Names** follow §12.2, each in a span. A long host keeps its end in the lines, never less than its registrable domain, and the details have it whole; the line that counts ports has at most three, and the details have them all.
+- **What the view must do** (C1's next pull request): draw the styled reading with every span in its own style; speak the plain one; join name, project and tool with " · "; drop the text when the hold ends, and put none of it in a log, a window title or saved state, since it can name where a browser connected.
+- **Tests.** `CopyGuideHoldTests` the guide's sample hold and C1's words, read from the two documents, and the whole prompt line for line; `HoldTextTests` each sentence, actor and place; `HoldTextWaitingTests` the counts, the ports, the program that gave up and the countdown; `HoldTextRefusalTests` the parts refused; `HoldAnswerWordsTests` every actor, destination, direction and reason with a flow waiting and with none, which reach all eight combinations of answers, and why one is missing; `HoldScopeStepTests` the step's words against the entry the answer adds; `HoldNameRuleTests` the properties of §12.2 for hostile names in each of its slots; `SentenceSourcesTests` the table below.
+- **Every key of the words, and where its sentence comes from**, as in §12.9, with one source more: `C1` where only the screen spec's description of C1 has it. The words the prompt shares with other lines are in §12.7 and §12.9.
+
+  | Key | Words | Source |
+  |---|---|---|
+  | `HoldPromptKey.stopsIn` | Stops by itself in {countdown} | guide |
+  | `HoldPromptKey.goesThroughIn` | Goes through by itself in {countdown} | proposal |
+  | `HoldPromptKey.throughTool` | through {tool} | guide |
+  | `HoldPromptKey.triedToConnect` | {place} tried to connect to {actor}. | proposal |
+  | `HoldPromptKey.waiting` | {n} connections are waiting. | proposal |
+  | `HoldPromptKey.waitingOnPort` | {n} connections are waiting, on port {port}. | proposal |
+  | `HoldPromptKey.waitingOnPorts` | {n} connections are waiting, on ports {ports}. | proposal |
+  | `HoldPromptKey.amountsNotKnown` | Sight doesn't know how much all of them would send. | proposal |
+  | `HoldPromptKey.alreadySent` | {amount} had already been sent. | proposal |
+  | `HoldPromptKey.atLeastAlreadySent` | At least {amount} had already been sent. | proposal |
+  | `HoldPromptKey.oneMoreHold` | {n} more hold for the same place is waiting. Keep stopped covers it too. | proposal |
+  | `HoldPromptKey.moreHolds` | {n} more holds for the same place are waiting. Keep stopped covers them too. | proposal |
+  | `HoldPromptKey.gaveUp` | {program} gave up waiting. Your answer still counts if it tries again. | proposal |
+  | `HoldPromptKey.noContactBefore` | No app on this Mac other than a browser has contacted it before. | guide |
+  | `HoldPromptKey.placeNotSeen` | Sight can't see where this goes. | proposal |
+  | `HoldPromptKey.atMostADay` | At most 24 hours. | proposal |
+  | `HoldPromptKey.firstConnections` | The first connection's. | proposal |
+  | `HoldPromptKey.everyPort` | Ports {ports}. | proposal |
+  | `HoldPhrase.notRecognized` | an address Sight doesn't recognize | guide |
+  | `HoldPhrase.notRecognizedAtStart` | An address Sight doesn't recognize | proposal |
+  | `HoldPhrase.notSeen` | an address Sight can't see | proposal |
+  | `HoldPhrase.notSeenAtStart` | An address Sight can't see | proposal |
+  | `HoldPhrase.programOnThisMacAtStart` | A program on this Mac | proposal |
+  | `HoldPhrase.morePorts` | {n} more | guide |
+  | `HoldPhrase.portsNotKnown` | others Sight can't tell | proposal |
+  | `HoldPhrase.wholeService` | {service}, with every address of its own, | proposal |
+  | `HoldPhrase.portOnThisMac` | port {port} on this Mac | proposal |
+  | `HoldPhrase.thisMac` | this Mac | proposal |
+  | `HoldPhrase.connectionsFrom` | connections from {place} | proposal |
+  | `HoldPhrase.scopeOf` | {actor}'s scope | proposal |
+  | `HoldPhrase.itsScope` | its scope | proposal |
+  | `HoldAnswerKey.keepStopped` | Keep stopped | guide |
+  | `HoldAnswerKey.allowOnce` | Allow once | guide |
+  | `HoldAnswerKey.allowForSession` | Allow for this session | guide |
+  | `HoldAnswerKey.addToScopeStep` | Add to scope… | C1 |
+  | `HoldAnswerKey.addToScope` | Add to scope | guide |
+  | `HoldAnswerKey.back` | Back | guide |
+  | `HoldAnswerKey.pause` | Pause {actor} | C1 |
+  | `HoldAnswerKey.showDetails` | Show details | guide |
+  | `HoldAnswerKey.hideDetails` | Hide details | proposal |
+  | `HoldAnswerKey.nothingLeaves` | Nothing leaves. {actor} keeps working. | guide |
+  | `HoldAnswerKey.nothingMoreLeaves` | Nothing more leaves. {actor} keeps working. | proposal |
+  | `HoldAnswerKey.uploadGoesThrough` | This upload goes through. The next one is held again. | guide |
+  | `HoldAnswerKey.connectionGoesThrough` | This connection goes through. The next one is held again. | proposal |
+  | `HoldAnswerKey.connectionsGoThrough` | These {n} connections go through. The next one is held again. | proposal |
+  | `HoldAnswerKey.untilItStops` | Allowed until {actor} stops working in {project}. | guide |
+  | `HoldAnswerKey.untilSessionEnds` | Allowed until this session of {actor} ends. | proposal |
+  | `HoldAnswerKey.forWhatIsLeft` | Allowed for what its session left running, for at most 24 hours. | proposal |
+  | `HoldAnswerKey.hostUntilItStops` | Allows {host} until {actor} stops working in {project}. | proposal |
+  | `HoldAnswerKey.hostUntilSessionEnds` | Allows {host} until this session of {actor} ends. | proposal |
+  | `HoldAnswerKey.hostForWhatIsLeft` | Allows {host} for what its session left running, for at most 24 hours. | proposal |
+  | `HoldAnswerKey.addsForProject` | Adds {place} to {scope} for {project}. | proposal |
+  | `HoldAnswerKey.addsForThisProject` | Adds {place} to {scope} for this project. | proposal |
+  | `HoldAnswerKey.addsForEveryProject` | Adds {place} to {scope}, for every project without a scope of its own. | proposal |
+  | `HoldAnswerKey.adds` | Adds {place} to {scope}. | proposal |
+  | `HoldAnswerKey.addsAndKeeps` | Adds {place} to {scope}. Sight keeps it there as your rule until you remove it. | proposal |
+  | `HoldLimitKey.everythingAtAddress` | A lasting answer would cover everything at this address, so Sight can only allow it once. | proposal |
+  | `HoldLimitKey.nameNotUsable` | Sight can't make a lasting answer for this name, so it can only allow it once. | proposal |
+  | `HoldLimitKey.placeNotSeen` | Sight can't see where this goes, so it can only allow it once. | proposal |
+  | `HoldLimitKey.sideNotKnown` | Sight can't tell which side opened this, so it can only allow it once. | proposal |
+  | `HoldLimitKey.programNotSure` | Sight can't be sure which program this is, so it can only allow it once. | proposal |
+  | `HoldLimitKey.portForSession` | Sight can't allow one port of this Mac for a session, but you can add it to the scope. | proposal |
+  | `HoldLimitKey.incomingForSession` | Sight can't allow incoming connections for a session, but you can add this to the scope. | proposal |
+  | `HoldLimitKey.ruleHolds` | A rule you set holds this, so adding it to the scope wouldn't change that. | proposal |
+  | `HoldLimitKey.alwaysAskHolds` | It's on the Always ask list, so adding it to the scope wouldn't change that. | proposal |
+  | `HoldLimitKey.outerSessionHolds` | It was started in a session whose limits apply too, so adding it to the scope wouldn't change that. | proposal |
+  | `HoldNoticeKey.alreadyStopped` | It had already stopped by itself. Nothing was allowed. | proposal |
+  | `HoldNoticeKey.alreadyWentThrough` | It had already gone through by itself. | proposal |
+  | `HoldNoticeKey.changeRefused` | Sight couldn't make that change, so it's still held. You can allow it once or keep it stopped. | proposal |
+  | `HoldNoticeKey.changeRefusedNothingWaits` | Sight couldn't make that change, so it's still held. You can keep it stopped. | proposal |
+
 ## 13. Activity (M2-11)
 
 The activity timeline: B3 at 1×, B4 at 4× and the B5 table at 16×, with the depth keys and the chips. It is built in ten pieces (P1 to P10), each of which adds here what it built, the sizes that are not tokens, where it departs from the frames, the words it proposes and what is still to verify. P1 builds the timeline's inputs and has no view.
