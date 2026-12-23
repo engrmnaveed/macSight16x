@@ -6,6 +6,10 @@ extension EnvironmentValues {
     /// Whether the Network page scrolls. It does in the app; previews and frame checks turn it off, since a region
     /// that scrolls draws nothing into an image (views.md §5.1).
     @Entry var networkPageScrolls = true
+
+    /// How often the Network page asks for a newer one while it is shown: once a minute, as the other sections do.
+    /// Only a test gives another time, so that it need not wait a minute to see the page ask.
+    @Entry var networkRefreshInterval = Duration.seconds(60)
 }
 
 /// The Network section's content at 1× (B9, F4; views.md §15.5): the day's sentences over the destinations card, in the
@@ -16,14 +20,12 @@ extension EnvironmentValues {
 /// not drawn. While it is given `onRefresh`, which the app passes only while Network can be seen, it asks for a newer
 /// page once a minute, as Activity and Agents do. Nothing animates.
 public struct NetworkPageView: View {
-    /// How often the section asks for a newer page while it is shown: once a minute, as the other sections do.
-    static let refreshInterval = Duration.seconds(60)
-
     private let page: NetworkPage?
     private let showAll: (() -> Void)?
     private let onRefresh: (@MainActor () -> Void)?
 
     @Environment(\.networkPageScrolls) private var scrolls
+    @Environment(\.networkRefreshInterval) private var refreshInterval
 
     /// Makes the content from the feed's page, or `nil` before its first, what choosing "Show all" does, and what to
     /// call once a minute while it is shown.
@@ -39,7 +41,7 @@ public struct NetworkPageView: View {
         state
             .task(id: onRefresh != nil) {
                 guard let onRefresh else { return }
-                await SystemRefresh.every(Self.refreshInterval, perform: onRefresh)
+                await SystemRefresh.every(refreshInterval, perform: onRefresh)
             }
     }
 
