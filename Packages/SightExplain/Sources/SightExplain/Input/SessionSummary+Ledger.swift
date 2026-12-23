@@ -29,8 +29,8 @@ public extension SessionSummary {
             newServices: places.newServices,
             addresses: places.addresses,
             connections: places.connections,
-            sent: Figure(bytes.sent),
-            received: Figure(bytes.received),
+            sent: Figure(bytes.sent, seen: day.seen),
+            received: Figure(bytes.received, seen: day.seen),
             commands: commands,
             period: life.start.isBefore(day.start) ? .today : .session
         )
@@ -45,8 +45,7 @@ private struct Places {
     let connections: Figure<Int>?
 
     init(_ day: LedgerDay) {
-        let seen = day.coverage.existence.union(day.coverage.processes)
-            .reduce(day.coverage.mayHaveMissed ? Coverage.sampled : .exact) { $0.weaker($1) }
+        let seen = day.seen
         let kept = day.entries.filter { !$0.place.isNotKept }
         guard !kept.isEmpty else {
             services = Figure(notKnown: .notCovered)
@@ -93,24 +92,23 @@ private extension LedgerContact {
     }
 }
 
-private extension Figure<UInt64> {
-    /// An amount of a ledger as a figure: the least there may have been is one from sampling.
-    init(_ amount: LedgerAmount) {
-        self = switch amount {
-        case let .exact(bytes): Figure(exactly: bytes)
-        case let .atLeast(bytes): Figure(counting: bytes, weakest: .sampled)
-        case let .notKnown(reason): Figure(notKnown: reason)
-        }
+private extension LedgerDay {
+    /// How surely its connections are told of: the weakest coverage of that one happened and of whose it was, and no
+    /// better than sampled when one may have been missed.
+    var seen: Coverage {
+        coverage.existence.union(coverage.processes)
+            .reduce(coverage.mayHaveMissed ? .sampled : .exact) { $0.weaker($1) }
     }
 }
 
-private extension AgentRun.Start {
-    /// Whether the session was running before `moment`. One that Sight first saw already running at that very moment
-    /// was.
-    func isBefore(_ moment: Date) -> Bool {
-        switch self {
-        case let .began(date): date < moment
-        case let .seenSince(date): date <= moment
+private extension Figure<UInt64> {
+    /// An amount of a ledger as a figure: the least there may have been is one from sampling. With a connection among
+    /// them that was only worked out, it is worked out too, as the count of services is, and no line says it.
+    init(_ amount: LedgerAmount, seen: Coverage) {
+        self = switch amount {
+        case let .exact(bytes): Figure(exactly: bytes)
+        case let .atLeast(bytes): Figure(counting: bytes, weakest: seen.weaker(.sampled))
+        case let .notKnown(reason): Figure(notKnown: reason)
         }
     }
 }

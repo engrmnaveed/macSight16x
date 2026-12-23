@@ -93,6 +93,40 @@ struct AgentTotalsSentenceTests {
         #expect(try Self.totals(none, new: none, sent: Self.bytes(0)) == "0 services · sent 0 bytes")
     }
 
+    // MARK: A session that began before today
+
+    /// Its figures are of today's part of it, beside a state such as "Always on · 19 days", so the line says so first:
+    /// "9 services · sent 640 KB today" could be read as all the services it ever reached.
+    @Test func `figures of today's part of a session say so before the first of them`() throws {
+        func words(
+            _ services: Figure<Int>,
+            new: Int = 0,
+            connections: Figure<Int>? = nil,
+            sent: Figure<UInt64>
+        ) throws -> [String?] {
+            let totals = try ServiceTotals(
+                services: services, newServices: Self.count(new), connections: connections, sent: sent,
+                isTodaysPart: true
+            )
+            return [
+                Sentence.serviceTotals(totals, context: AgentsWords.context)?.text,
+                Sentence.sentToday(totals, context: AgentsWords.context)?.text,
+            ]
+        }
+        let size = try Self.bytes(640_000)
+        let notKnown = try Agents.notKnown(Int.self)
+        #expect(try words(Self.count(9), sent: size) == ["Today: 9 services · sent 640 KB", "sent 640 KB today"])
+        #expect(try words(Self.count(2), new: 1, sent: size)
+            == ["Today: 2 services, 1 new · sent 640 KB", "sent 640 KB today"])
+        #expect(try words(Agents.atLeast(9), sent: Agents.atLeast(640_000))
+            == ["Today: at least 9 services · sent at least 640 KB", "sent at least 640 KB today"])
+        #expect(try words(Self.count(9), sent: Agents.notKnown(UInt64.self)) == ["Today: 9 services", nil])
+        #expect(try words(notKnown, sent: size) == ["Today: sent 640 KB", "sent 640 KB today"])
+        #expect(try words(notKnown, connections: Agents.atLeast(3), sent: size)
+            == ["Today: at least 3 connections · sent 640 KB", "sent 640 KB today"])
+        #expect(try words(notKnown, sent: Agents.notKnown(UInt64.self)) == [nil, nil])
+    }
+
     // MARK: Addresses and connections
 
     /// The lead's ruling on the feed's review: addresses with no name are said beside the services, and never as some.

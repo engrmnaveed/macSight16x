@@ -14,10 +14,15 @@ public extension Sentence {
     /// which says nothing. No new service leaves the count of new ones out, never ", 0 new", and a count of new ones is
     /// said only beside the count of services. A size above `Int64.max` bytes, which the formatter cannot take, is left
     /// out. Counts and sizes come only from the formatter.
+    ///
+    /// The figures of a session that began before today are of today's part of it, and the line says so before the
+    /// first of them, so that none can be read as the whole session's: "Today: 9 services · sent 640 KB", "Today: sent
+    /// 640 KB".
     static func serviceTotals(_ totals: ServiceTotals, context: SentenceContext) -> Sentence? {
-        let places = placesPart(totals, withNew: true, leading: true, context.formatter)
-        return totalsPart(places: places, sent: sentPart(totals, context.formatter), leading: true)
-            .map { Sentence(body: $0) }
+        let leads = !totals.isTodaysPart
+        let places = placesPart(totals, withNew: true, leading: leads, context.formatter)
+        return totalsPart(places: places, sent: sentPart(totals, context.formatter), leading: leads)
+            .map { Sentence(body: leads ? $0 : AgentsListKey.todaysPart.text($0)) }
     }
 
     /// The Apps row's title (B6): "Apps (12)", "Apps (at least 12)" (a proposal) where Sight saw only part of them, or

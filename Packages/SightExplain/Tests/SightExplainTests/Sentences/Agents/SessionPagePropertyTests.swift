@@ -307,44 +307,75 @@ extension SessionPagePropertyTests {
         }
     }
 
-    /// The page opened from a row of the Agents list says of the session what the row did, within the ledger's limits.
-    ///
-    /// They may differ in two things, never so that one denies the other. A connection open since before the day
-    /// counts whole in the list, and as new if it was. And of a connection whose last record gives no count, or one
-    /// less sure than an earlier record's, the ledger keeps the least it carried, where the list has the last record's
-    /// word alone: so the list's amount is never more than the page's, but where it was worked out from other facts,
-    /// and then the list does not say it.
-    @Test func `the page and the session's row in the Agents list count the same places`() throws {
-        var (compared, older) = (0, 0)
+    /// Whether a connection of the session was open before the day, and whether one of those was then a first contact.
+    static func beforeTheDay(_ session: Generated, _ inputs: [BurstGrouper.Input]) -> (isOpen: Bool, isNew: Bool) {
+        var (isOpen, isNew) = (false, false)
+        for case let .connection(record) in inputs where record.firstSeen < session.day.start {
+            guard BurstKey.Subject(record.subject) == BurstKey.Subject(session.subject) else { continue }
+            isOpen = true
+            isNew = isNew || record.firstContact.forActor == .known(true)
+        }
+        return (isOpen, isNew)
+    }
+
+    /// The page opened from a row of the Agents list says of the session what the row did, figure by figure and as
+    /// surely, within the ledger's limits. So it is for a session that ran over midnight too: both are of today's part
+    /// of it, and each says so.
+    @Test func `the page and the session's row in the Agents list say the same figures`() throws {
+        var (compared, open, new, parts) = (0, 0, 0, 0)
         for session in try Self.sessions(limits: .standard) {
             let inputs = Self.inputsOfTheDay(session.inputs, start: session.day.start)
-            let isOlder = inputs.contains { input in
-                guard case let .connection(record) = input else { return false }
-                return record.firstSeen < session.day.start
-            }
             let today = ActorsToday(inputs, dayStart: session.day.start)
             let row = try #require(today.totals(of: session.subject, during: session.life), "seed \(session.seed)")
             let page = try SessionSummary(session.day, of: session.subject, commands: Figure(exactly: 0))
             let seed = "seed \(session.seed)"
             #expect(page.services == row.services, "\(seed)")
+            #expect(page.newServices == row.newServices, "\(seed)")
             #expect(page.addresses == row.addresses, "\(seed)")
             #expect(page.connections == row.connections, "\(seed)")
-            if !isOlder {
-                #expect(page.newServices == row.newServices, "\(seed)")
-                switch (page.sent.said, row.sent.said) {
-                case let (mine?, theirs?):
-                    #expect(theirs.isWhole ? mine.number == theirs.number : mine.number >= theirs.number, "\(seed)")
-                    #expect(theirs.isWhole || !mine.isWhole, "\(seed)")
-                case let (nil, theirs): #expect(theirs == nil, "\(seed)")
-                case (_?, nil): break
-                }
-                compared += 1
-            } else {
-                older += 1
-            }
+            #expect(page.sent == row.sent, "\(seed)")
+
+            let isPart = page.period == .today
+            #expect(row.isTodaysPart == isPart, "\(seed)")
+            let words = Sentence.serviceTotals(row, context: Sessions.context)?.text
+            #expect(words?.hasPrefix("Today: ") ?? isPart == isPart, "\(seed): \(words ?? "nothing")")
+
+            let before = Self.beforeTheDay(session, inputs)
+            compared += 1
+            open += before.isOpen ? 1 : 0
+            new += before.isNew ? 1 : 0
+            parts += isPart ? 1 : 0
         }
         if BurstGrouperPropertyTests.count >= 100 {
-            #expect(compared > 0 && older > 0, "the sessions reach only one of a day whole and one begun inside it")
+            #expect(open > 0 && open < compared, "no session has a connection from before the day, or each has")
+            #expect(new > 0, "none of those was a first contact")
+            #expect(parts > 0 && parts < compared, "every session is of today alone, or none is")
         }
+    }
+
+    /// An agent left running overnight: one service first contacted yesterday, its connection still open, and one
+    /// contacted today that is not new.
+    @Test func `a session that ran over midnight says of today the same in its row and on its page`() throws {
+        let known = try Record.contact(forActor: .known(false), forMac: .known(false))
+        let old = try Sessions.service("GitHub").with {
+            $0.firstSeen = -50
+            $0.firstContact = try Record.contact(forActor: .known(true), forMac: .known(true))
+        }
+        let records = try [
+            old.open(at: 0).with { $0.bytes = Record.carrying(100, 200) },
+            old.open(at: 90).with { $0.bytes = Record.carrying(140, 500) },
+            Sessions.service("npm").with { $0.firstContact = known },
+        ]
+        let start = AgentRun.Start.began(Clock.at(-60))
+        let page = try SessionPageWordsTests.words(Sessions.summary(records, start: start))
+        #expect(page == [
+            "Today in this session Claude Code talked to 2 services, sent 140 bytes, and received 500 bytes.",
+            "2 services, grouped by what they are", "2 services",
+        ])
+        let totals = try ActorsToday(records.map { try $0.input })
+            .totals(of: Sessions.claudeCode(), during: LedgerScope.Life(start: start))
+        let row = try #require(totals)
+        #expect(Sentence.serviceTotals(row, context: Sessions.context)?.text == "Today: 2 services · sent 140 bytes")
+        #expect(Sentence.sentToday(row, context: Sessions.context)?.text == "sent 140 bytes today")
     }
 }

@@ -75,6 +75,43 @@ struct ActorsTodayTests {
         #expect(actor.totals.newServices.exact == 1)
     }
 
+    /// A connection open when the day began shows that the place was reached before it, whatever its records say.
+    @Test func `a place first contacted before the day is not new today`() throws {
+        let app = try Subjects.observed("app-a")
+        func new(from start: Double, _ answer: Observed<Bool>) throws -> Observed<Int> {
+            let id = ConnectionID()
+            let (first, second) = try (Places.service("svc-a"), Places.service("svc-b"))
+            return try Self.only([
+                .connection(Flow.record(
+                    id, subject: app, destination: first, firstSeen: start, lastSeen: 0,
+                    firstContact: Self.contact(answer)
+                )),
+                // Named again in the day, by a record that says whether that place was new.
+                .connection(Flow.record(
+                    id, subject: app, destination: second, firstSeen: start, end: 9,
+                    firstContact: Self.contact(answer)
+                )),
+            ]).totals.newServices.value
+        }
+        #expect(try new(from: 0, .known(true)) == .known(1))
+        #expect(try new(from: -1, .known(true)) == .known(0))
+        #expect(try new(from: -1, .unknown(.notReported)) == .known(0))
+    }
+
+    /// Why the port is not known is no part of where a connection went, as with an address that has no name.
+    @Test func `a port of this Mac that is not known is one place, whatever the reason`() throws {
+        let app = try Subjects.observed("app-a")
+        let places = [UnknownReason.notReported, .notCovered].map { reason in
+            Destination(
+                naming: .thisMac(name: nil, port: .unknown(reason)), claim: nil, category: nil, ownerKnown: false
+            )
+        }
+        let one = try Self.only(places.map { try Flow.ended(app, $0, from: 0, to: 1) })
+        #expect(one.connections.exact == 2 && one.totals.services.exact == 1)
+        let two = try Self.only((places + [Places.thisMac(5432)]).map { try Flow.ended(app, $0, from: 0, to: 1) })
+        #expect(two.totals.services.exact == 2)
+    }
+
     @Test func `whether a place was new, once not known, leaves the count of new ones a lower bound`() throws {
         let app = try Subjects.observed("app-a")
         let known = try Flow.record(

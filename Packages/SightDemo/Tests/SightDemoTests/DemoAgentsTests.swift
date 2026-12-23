@@ -65,12 +65,13 @@ struct DemoAgentsTests {
 
     /// The guide's "Actors today" (§8). OpenClaw's 03:10 connections were seen by the sampling provider, which counts
     /// no bytes, so what it reached and sent is at least the guide's 9 services and 640 KB, and the words say so.
+    /// It has run for 19 days, and its figures are today's.
     @Test func `each row's totals are the guide's, and the bot's are at least the guide's`() throws {
         let rows = try Self.rows()
         let totals = rows.map { $0.totals.flatMap { Sentence.serviceTotals($0, context: Activity.context)?.text } }
         #expect(totals == [
             "14 services, 2 new · sent 3.4 MB", "6 services · sent 1.1 MB", "4 services · sent 210 KB",
-            "At least 9 services · sent at least 640 KB",
+            "Today: at least 9 services · sent at least 640 KB",
         ])
         let bot = try #require(rows.last?.totals)
         #expect(bot.services.value == .known(9) && bot.services.coverage == .sampled)

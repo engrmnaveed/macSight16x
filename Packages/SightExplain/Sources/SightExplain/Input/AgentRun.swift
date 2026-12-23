@@ -128,6 +128,15 @@ public extension AgentRun {
         case began(Date)
         /// When Sight first saw it. It began earlier, at a time Sight does not know.
         case seenSince(Date)
+
+        /// Whether the run was going before `moment`, such as the day's start: the totals of the day are then of a part
+        /// of it, which its row and its page both say. One first seen already running at that very moment was.
+        func isBefore(_ moment: Date) -> Bool {
+            switch self {
+            case let .began(date): date < moment
+            case let .seenSince(date): date <= moment
+            }
+        }
     }
 
     /// What is known of whether a run is working (`IdleRule`, `SessionIdleness`).

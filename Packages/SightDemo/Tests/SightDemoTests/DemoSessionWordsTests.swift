@@ -40,7 +40,7 @@ struct DemoSessionWordsTests {
     }
 
     /// Each session's page opens from its row in the Agents list, and says of the session what the row did. The bot
-    /// has run for 19 days, so its sentence is of today.
+    /// has run for 19 days, so its row and its sentence are of today, and say so.
     @Test func `every session's page agrees with its row in the list`() throws {
         let context = Activity.context
         let inputs = try Activity.make().inputs(through: Day.now)
@@ -50,7 +50,11 @@ struct DemoSessionWordsTests {
             let summary = try SessionSummary(session, of: row.run.subject, commands: Figure(notKnown: .notCovered))
             let services = try #require(Sentence.sessionNetwork(summary, context: context)).text
             let totals = try #require(row.totals.flatMap { Sentence.serviceTotals($0, context: context) }).text
-            #expect(totals.hasPrefix("\(services) · sent "), "the row says \(totals), and the page \(services)")
+            let said = summary.period == .today ? "today: \(services)" : services
+            #expect(
+                totals.lowercased().hasPrefix("\(said.lowercased()) · sent "),
+                "the row says \(totals), and the page \(services)"
+            )
             return Sentence.sessionSummary(summary, depth: .glance, context: context)?.text
         }
         #expect(sentences == [

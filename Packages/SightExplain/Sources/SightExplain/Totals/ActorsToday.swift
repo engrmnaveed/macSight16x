@@ -114,12 +114,14 @@ public struct ActorsToday: Sendable {
 
     /// What a session's connections add up to over the part of the day it has run for, or `nil` when it made none. They
     /// are lower bounds where Sight may have missed something in that time (`CoveredTime`): a session that began after
-    /// the day's gaps, or was found gone before them, was seen whole.
+    /// the day's gaps, or was found gone before them, was seen whole. Of a session that began before the day they are
+    /// today's part, and say so (`ServiceTotals.isTodaysPart`), as its page does.
     public func totals(of subject: Subject, during life: LedgerScope.Life) -> ServiceTotals? {
         actor(subject).map { actor in
             ServiceTotals(
                 actor.sum.missingSome(mayHaveMissed(during: life)),
-                isSession: actor.subject.session != nil
+                isSession: actor.subject.session != nil,
+                isTodaysPart: life.start.isBefore(dayStart)
             )
         }
     }

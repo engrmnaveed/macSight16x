@@ -28,6 +28,10 @@ public struct ServiceTotals: Sendable, Equatable {
     /// How many bytes it sent.
     public let sent: Figure<UInt64>
 
+    /// Whether these are of today's part of a session that began before today, and not of all of it. The words then
+    /// say so ("Today: 9 services · sent 640 KB"), since a row also says how long the session has run.
+    public let isTodaysPart: Bool
+
     /// Makes totals, or refuses a known count below zero, or more new services than services when both counts are
     /// exact (a lower bound or a guess may be either side of the other).
     public init(
@@ -35,7 +39,8 @@ public struct ServiceTotals: Sendable, Equatable {
         newServices: Figure<Int>,
         addresses: Figure<Int> = Figure(exactly: 0),
         connections: Figure<Int>? = nil,
-        sent: Figure<UInt64>
+        sent: Figure<UInt64>,
+        isTodaysPart: Bool = false
     ) throws(AgentsInputRefusal) {
         for count in [services, newServices, addresses] + (connections.map { [$0] } ?? []) {
             if case let .known(number) = count.value, number < 0 {
@@ -50,12 +55,14 @@ public struct ServiceTotals: Sendable, Equatable {
         self.addresses = addresses
         self.connections = connections
         self.sent = sent
+        self.isTodaysPart = isTodaysPart
     }
 }
 
 extension ServiceTotals: Hashable {
-    /// Hashes every figure's value and coverage, which is all `==` compares.
+    /// Hashes every figure's value and coverage, and what they are of, which is all `==` compares.
     public func hash(into hasher: inout Hasher) {
+        hasher.combine(isTodaysPart)
         for count in [services, newServices, addresses, connections] {
             hasher.combine(count?.value)
             hasher.combine(count?.coverage)

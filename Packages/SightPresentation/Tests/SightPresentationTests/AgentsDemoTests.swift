@@ -46,8 +46,9 @@ struct AgentsDemoTests {
 
     // MARK: - B6 at 10:02
 
-    /// B6 but for OpenClaw's "at least": three of its connections, at 03:10, were only sampled, with no count of what
-    /// they carried, so its figures are lower bounds, and are never said as if they were the whole (views.md §14.5).
+    /// B6 but for OpenClaw's "Today: at least": three of its connections, at 03:10, were only sampled, with no count of
+    /// what they carried, so its figures are lower bounds, and are never said as if they were the whole; and they are
+    /// today's, of a session that has run for 19 days (views.md §14.5).
     @Test func `at 10:02 the list is the frame's`() async throws {
         let list = try await AgentsDay.list(AgentsDay.page())
         #expect(list.status == "2 agents are working. 1 is idle, and 1 bot is always on.")
@@ -71,7 +72,7 @@ struct AgentsDemoTests {
         #expect(list.bots.map(Row.init) == [
             Row(
                 "OpenClaw", "Always on · 19 days",
-                totals: "At least 9 services · sent at least 640 KB", sent: "sent at least 640 KB",
+                totals: "Today: at least 9 services · sent at least 640 KB", sent: "sent at least 640 KB today",
                 exposure: "Reachable from your network"
             ),
         ])
