@@ -43,6 +43,14 @@ extension ReferenceLedger {
             records.map(\.moment).max() ?? last.moment
         }
 
+        /// Whether any record says it was open at some moment from `start` on: a sighting, or an end that was seen.
+        /// One it was only found gone at says nothing of when it was open.
+        func wasKnownOpen(since start: Date) -> Bool {
+            records.contains { record in
+                record.lastSeen >= start || record.end.map { $0.isExact && $0.time >= start } == true
+            }
+        }
+
         /// When it was first seen, and which it is: the order of connections.
         var sighting: Sighting {
             Sighting(time: first.firstSeen, id: first.id.rawValue.uuidString)
@@ -53,7 +61,7 @@ extension ReferenceLedger {
         }
 
         func isIn(_ scope: LedgerScope, since start: Date) -> Bool {
-            guard isOpen || lastActivity >= start else { return false }
+            guard isOpen || wasKnownOpen(since: start) else { return false }
             let subject = last.subject
             return switch scope {
             case .wholeDay: true

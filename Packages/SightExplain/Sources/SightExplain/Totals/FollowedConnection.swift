@@ -40,6 +40,9 @@ struct FollowedConnection {
     /// The connection stream's gaps, in which nothing was seen.
     private let gaps: [ObservationGap]
 
+    /// The latest moment any record knew it to be open.
+    private var lastKnownOpen: Date
+
     /// Follows a connection from its first record, in the day that began at `dayStart` and a stream with these gaps.
     init(_ record: ConnectionActivity, order: Int, dayStart: Date, gaps: [ObservationGap]) {
         self.record = record
@@ -47,6 +50,7 @@ struct FollowedConnection {
         self.gaps = gaps
         count = LedgerCount(record, start: dayStart)
         carried = nil
+        lastKnownOpen = record.lastKnownOpen
         isNew = record.firstContact.forActor
         latestActivity = record.firstSeen
         // A source that looks at intervals never sees a start: the look that first finds a connection stands for it.
@@ -75,6 +79,7 @@ struct FollowedConnection {
         }
         note(end: next.end)
         count.note(next)
+        lastKnownOpen = max(lastKnownOpen, next.lastKnownOpen)
         record = next
         self.order = order
     }
@@ -100,6 +105,12 @@ struct FollowedConnection {
         if moment > latestSeen ?? .distantPast {
             latestSeen = moment
         }
+    }
+
+    /// Whether it is in the day that began at `start`, by the rule the day's ledger has: still open, or last known to
+    /// be open since (`ConnectionActivity.lastKnownOpen`).
+    func isInDay(from start: Date) -> Bool {
+        record.end == nil || lastKnownOpen >= start
     }
 
     /// Whether something may move on it unseen: it has not been said to end, and its latest record does not know

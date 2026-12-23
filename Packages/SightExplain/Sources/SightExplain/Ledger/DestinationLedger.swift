@@ -8,10 +8,11 @@ import SightNet
 /// from (`BurstGrouper.Input`): the one roll-up by destination in the product, for the whole day, one actor or one
 /// session.
 ///
-/// **What it counts.** Each connection of its scope that was open at any moment from `start` on, once, as its latest
-/// record gives it. Of one that was open when the day began, what it carried since. The day has no end here: whoever
-/// keeps a ledger starts a new one at midnight, and also when inputs already given are to be taken back, as when the
-/// list of browsers changes, since nothing is ever taken out of a ledger.
+/// **What it counts.** Each connection of its scope that was known to be open at any moment from `start` on, once, as
+/// its latest record gives it: one still open, or last known to be open since (`ConnectionActivity.lastKnownOpen`), so
+/// none that was only found gone in the day. Of one that was open when the day began, what it carried since. The day
+/// has no end here: whoever keeps a ledger starts a new one at midnight, and also when inputs already given are to be
+/// taken back, as when the list of browsers changes, since nothing is ever taken out of a ledger.
 ///
 /// **What its totals claim.** They are of the time the ledger covers: the day from `start` on, or for a session the
 /// part of it the session ran for (`LedgerScope`). Where something may have been missed in that time, by the rule the
@@ -156,7 +157,7 @@ public struct DestinationLedger: Sendable {
             } else if scope.holds(connection.user) {
                 notFollowed += 1
             }
-        } else if connection.lastActivity >= start, scope.holds(connection.user) {
+        } else if connection.lastKnownOpen >= start, scope.holds(connection.user) {
             ended.count(connection, carried: connection.carried.bytes, start: start)
             coverage.count(connection)
         }

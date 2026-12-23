@@ -271,6 +271,7 @@ extension GeneratedDay {
                     received: chance(30) ? count.received : UInt64.random(in: 0 ... most, using: &random)
                 ))
             }
+            let seenBefore = record.lastSeen
             record.lastSeen = time
             record.end = nil
             record.direction = chance(85) ? .known(.outbound) : .unknown(.notReported)
@@ -278,6 +279,10 @@ extension GeneratedDay {
             if ends {
                 given.end = time + (chance(30) ? 0.25 : 0)
                 given.endIsExact = chance(85) || seesAll
+                if !given.endIsExact, let seenBefore {
+                    // It was only found gone, so it was last seen when its record before this one says.
+                    given.lastSeen = seenBefore
+                }
             } else {
                 live.append(record)
             }

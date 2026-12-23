@@ -92,6 +92,7 @@ struct DestinationLedgerPropertyTests {
         let expected = try reference.day
         reached.note(expected, limits: run.limits)
         let all = reference.inputs
+        reached.note(all, start: run.start)
         var batch = run.ledger
         batch.apply(all.shuffled(using: &random))
         if let difference = difference(batch.day, expected) {
