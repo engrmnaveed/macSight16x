@@ -96,6 +96,18 @@
 // is not seen here: the package's `PinnedCodeTests` compare that file, `DeviceRegistry.swift` and those that talk to
 // the System Management Controller whole with a copy.
 //
+// What the person said a program is, is kept by the program's checked signature (docs/engineering/actors-and-agents.md
+// §5, docs/engineering/store.md §16; `AnswerCheck`). `ProgramSignature` can also be made from two stored texts, which
+// checks how they are written and not that a program ever ran with them. So outside tests:
+// - `storedTeam`, the label of that initializer, is named in two files only: the type's own, and the store of the
+//   answers, which reads them back. Nor is `ProgramSignature.init` taken as a value, which would show no label;
+// - in SightStore, the answers' table is named in one file only, the one that holds the answers' statements. So no
+//   statement of the vitals' or the connections' history, their retention and their erases among them, reaches it.
+// The rule is proved on its own fixture (Scripts/fixtures/answers-violations.swift), line for line, and fails if one of
+// the files it names does not exist or does not hold what it may. What spelling cannot catch: the initializer taken as
+// a value where only its type says which it is (`.init`), and a table's name put together at run time, which
+// Scripts/check-sql.swift refuses.
+//
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
 // Outside SightDemo and SightSampling, system modules other than the interface frameworks are not restricted here.
@@ -1986,10 +1998,148 @@ enum RegistryCheck {
     }
 }
 
+/// What the person said a program is, is kept by the program's checked signature and nothing else
+/// (docs/engineering/actors-and-agents.md §5). Two things hold that beyond the types: only the store of the answers may
+/// make a signature from stored text, and only its statements may name its table.
+enum AnswerCheck {
+    /// The type, the store that reads it back, and the store's statements.
+    static let signature = "Packages/SightActors/Sources/SightActorsCore/ProgramSignature.swift"
+    static let store = "Packages/SightStore/Sources/SightStore/ProgramAnswerStore.swift"
+    static let statements = "Packages/SightStore/Sources/SightStore/StoreSQL+Answers.swift"
+
+    /// Where the repository's code is, and what in it is not the product's or a tool's: what is built, what others
+    /// wrote, the fixtures of these checks, and tests, which make signatures of their own.
+    static let folders = ["App", "Extensions", "Helper", "Packages", "Scripts"]
+    static let skipped: Set<String> = [".build", "DerivedData", "fixtures", "Tests"]
+
+    /// The label that shows the initializer for stored text, and the initializers taken as a value, which show none.
+    static let storedLabel = #"\bstoredTeam\b"#
+    static let initializerValue = #"\bProgramSignature\s*\.\s*init\b(?!\s*\()"#
+
+    /// The answers' table, and the one package that runs SQL.
+    static let table = #"\bprogram_answer\b"#
+    static let storeSources = "Packages/SightStore/Sources/"
+
+    static let fixture = "Scripts/fixtures/answers-violations.swift"
+
+    /// How a file is held to the rule: by where it is.
+    struct Place {
+        let mayReadBack: Bool
+        let mayNameTable: Bool
+
+        init(path: String) {
+            mayReadBack = path == signature || path == store
+            mayNameTable = path == statements || !path.hasPrefix(storeSources)
+        }
+
+        init(mayReadBack: Bool, mayNameTable: Bool) {
+            self.mayReadBack = mayReadBack
+            self.mayNameTable = mayNameTable
+        }
+    }
+
+    static func run(root: URL) -> [Violation] {
+        var violations = selfTest(root: root) + placeViolations(root: root)
+        for folder in folders {
+            for file in swiftFiles(in: root.appending(path: folder)) {
+                let path = ImportCheck.relativePath(of: file, root: root)
+                guard let text = try? String(contentsOf: file, encoding: .utf8) else {
+                    violations.append(Violation(location: path, message: "could not read the file"))
+                    continue
+                }
+                violations += refused(in: text, at: Place(path: path)).map { line in
+                    Violation(location: "\(path):\(line.number)", message: line.message)
+                }
+            }
+        }
+        return violations
+    }
+
+    static let storedMessage = "only the store of the person's answers may make a program's signature from stored "
+        + "text: anyone else has a process, and `ProgramSignature(of:)`"
+    static let valueMessage = "`ProgramSignature.init` may not be taken as a value, which does not show whether it is "
+        + "the one for stored text"
+    static let tableMessage = "only \(statements) may name the table of the person's answers: no other statement "
+        + "reads, changes or deletes one"
+
+    /// Everything the rule refuses in a file's text. Few files hold a word of it, and only those are cleaned.
+    static func refused(in text: String, at place: Place) -> [(number: Int, message: String)] {
+        var found: [(number: Int, message: String)] = []
+        if !place.mayReadBack, text.contains("storedTeam") || text.contains("ProgramSignature") {
+            let code = SourceCleaner.clean(text, keepingStrings: false)
+            found += SamplingCheck.matches(of: storedLabel, in: code).map { ($0.number, storedMessage) }
+            found += SamplingCheck.matches(of: initializerValue, in: code).map { ($0.number, valueMessage) }
+        }
+        if !place.mayNameTable, text.contains("program_answer") {
+            let code = SourceCleaner.clean(text, keepingStrings: true)
+            found += SamplingCheck.matches(of: table, in: code).map { ($0.number, tableMessage) }
+        }
+        return found
+    }
+
+    /// A violation for each file the rule names that does not exist or does not hold what it alone may: the rule would
+    /// then guard nothing.
+    static func placeViolations(root: URL) -> [Violation] {
+        let held = [(signature, storedLabel, false), (store, storedLabel, false), (statements, table, true)]
+        return held.flatMap { file, pattern, inStrings -> [Violation] in
+            let missing = SamplingCheck.missingFile(file, root: root, rule: "answers")
+            guard missing.isEmpty else { return missing }
+            let text = (try? String(contentsOf: root.appending(path: file), encoding: .utf8)) ?? ""
+            let code = SourceCleaner.clean(text, keepingStrings: inStrings)
+            guard SamplingCheck.matches(of: pattern, in: code).isEmpty else { return [] }
+            return [Violation(location: file, message: "the answers rule looks for \(pattern) here and finds none")]
+        }
+    }
+
+    /// Every Swift file under a folder, but for what the rule skips.
+    static func swiftFiles(in folder: URL) -> [URL] {
+        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else {
+            return []
+        }
+        var files: [URL] = []
+        for case let url as URL in enumerator {
+            if skipped.contains(url.lastPathComponent) {
+                enumerator.skipDescendants()
+            } else if url.pathExtension == "swift" {
+                files.append(url)
+            }
+        }
+        return files.sorted { $0.path < $1.path }
+    }
+
+    /// Checks that the rule refuses exactly the fixture's marked lines, and none of them where they are allowed.
+    static func selfTest(root: URL) -> [Violation] {
+        guard let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8) else {
+            return [Violation(location: fixture, message: "could not read the fixture")]
+        }
+        let marked = Set(text.components(separatedBy: "\n").enumerated().compactMap { offset, line in
+            line.contains(SamplingCheck.mark) ? offset + 1 : nil
+        })
+        let lines = Set(refused(in: text, at: Place(mayReadBack: false, mayNameTable: false)).map(\.number))
+        var problems = marked.subtracting(lines).sorted().map { line in
+            Violation(location: "\(fixture):\(line)", message: "the answers rule missed this refused line")
+        }
+        problems += lines.subtracting(marked).sorted().map { line in
+            Violation(location: "\(fixture):\(line)", message: "the answers rule refused a line with no mark")
+        }
+        if !refused(in: text, at: Place(mayReadBack: true, mayNameTable: true)).isEmpty {
+            problems.append(Violation(location: fixture, message: "the answers rule refused what a place may hold"))
+        }
+        if marked.isEmpty {
+            problems.append(Violation(location: fixture, message: "the fixture has no refused line"))
+        }
+        if problems.isEmpty {
+            print("Refused all \(marked.count) deliberate lines in \(fixture).")
+        }
+        return problems
+    }
+}
+
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let violations = (
     ImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
         + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root) + RegistryCheck.run(root: root)
+        + AnswerCheck.run(root: root)
 ).sorted()
 for violation in violations {
     print("\(violation.location): error: \(violation.message)")
@@ -1999,7 +2149,7 @@ if violations.isEmpty {
     print("Import rules hold.")
 } else {
     print("\(violations.count) import rule violation(s). The rules are in docs/engineering/architecture.md "
-        + "§3, §15.1, §16.9 (SightFlows and SightPolicy: §3), and for the I/O registry in "
-        + "docs/engineering/vitals/README.md rule 9.")
+        + "§3, §15.1, §16.9 (SightFlows and SightPolicy: §3), for the I/O registry in "
+        + "docs/engineering/vitals/README.md rule 9, and for the person's answers in docs/engineering/store.md §16.")
     exit(1)
 }
