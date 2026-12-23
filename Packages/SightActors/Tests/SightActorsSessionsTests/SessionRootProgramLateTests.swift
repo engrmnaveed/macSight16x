@@ -55,26 +55,37 @@ struct SessionRootProgramLateTests {
         #expect(run.program(late) == .some(.notKnown))
     }
 
-    /// What the root runs when its own answer first names its session, and the program the session has then.
-    static let foundLate: [(program: EngineProgram?, expected: SessionRootProgram)] = [
-        (nil, EngineProgram.agent.ofASession),
-        (.tmux, .notKnown),
-        (.shell, .notKnown),
+    /// What a root ran when a walk found its session, and by which kind of rule; what it runs in its place when its own
+    /// answer first names the session; and the program the session has then.
+    struct FoundLate {
+        var found = EngineProgram.agent
+        var rule = MatchRule.codeSignature
+        var then: EngineProgram?
+        var expected = SessionRootProgram.notKnown
+    }
+
+    static let foundLate = [
+        FoundLate(expected: EngineProgram.agent.ofASession),
+        FoundLate(then: .tmux),
+        FoundLate(then: .shell),
+        // The agent by its path, then the agent by its signature: the session was found by its path, so the program its
+        // root runs now is not the one it was recognized by.
+        FoundLate(found: SessionDroppedProgramTests.unsignedThere, rule: .executablePath, then: .agentElsewhere),
     ]
 
     @Test(arguments: foundLate)
     func `a session first named by its root's own answer after the root ran something else has no program`(
-        row: (program: EngineProgram?, expected: SessionRootProgram)
+        row: FoundLate
     ) throws {
         // The inner agent joins the outer one's session. The memory, too small for all of them, then drops it, and the
         // walk of an agent below it finds another agent above it by now, so takes it for the root of a session of its
         // own. No answer names that session until the inner agent is resolved again.
         var limits = SessionEngineLimits()
         limits.memoryCapacity = 4
-        var run = FirstFile.whole(limits: limits)
+        var run = FirstFile(EngineRegistry.matcher(agentPath: true), limits: limits)
         let outer = run.world.start(700, .agent)
         let middle = run.world.start(701, .node, parent: outer)
-        let inner = run.world.start(702, .agent, parent: middle)
+        let inner = run.world.start(702, row.found, parent: middle)
         run.run()
         #expect(run.engine.answer(for: inner)?.attribution.session == engineRoot(outer))
         run.exec(middle, [.bot])
@@ -85,17 +96,17 @@ struct SessionRootProgramLateTests {
         #expect(run.engine.memory.evictions > 0)
         run.world.start(703, .otherAgent, parent: inner)
         run.run()
-        #expect(run.engine.session(inner) == nil)
+        #expect(run.engine.session(inner, rule: row.rule) == nil)
         #expect(run.engine.answer(for: inner)?.attribution.session == engineRoot(outer))
 
-        if let program = row.program {
+        if let program = row.then {
             run.exec(inner, [program])
         } else {
             run.world.start(704, .curl, parent: inner)
             run.run()
         }
 
-        let session = try #require(run.engine.session(inner))
+        let session = try #require(run.engine.session(inner, rule: row.rule))
         #expect(session.rootProgram == row.expected)
     }
 
