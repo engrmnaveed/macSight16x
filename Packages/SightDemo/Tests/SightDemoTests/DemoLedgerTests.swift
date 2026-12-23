@@ -35,6 +35,7 @@ struct DemoLedgerTests {
         case .address: "An address"
         case let .thisMac(port): "This Mac:\(port)"
         case .thisMacPortNotKnown: "This Mac"
+        case .browsers: "Browsers"
         case .notKept: "Not kept"
         }
     }
@@ -42,8 +43,9 @@ struct DemoLedgerTests {
     /// What `DemoTrafficTotalsTests` calls a destination, where that is not the host itself.
     static let titles = [
         "Acme staging": "staging.acme-api.example", "Anthropic": "anthropic", "GitHub": "github", "Gmail": "gmail",
-        "Not recognized": "files.drop.example", "npm": "npm", "Postgres on this Mac": "This Mac:5432", "PyPI": "pypi",
-        "Telegram": "telegram", "Toolchain telemetry": "toolchain-telemetry",
+        "Not kept": "Browsers", "Not recognized": "files.drop.example", "npm": "npm",
+        "Postgres on this Mac": "This Mac:5432", "PyPI": "pypi", "Telegram": "telegram",
+        "Toolchain telemetry": "toolchain-telemetry",
     ]
 
     /// The number an amount gives, whole or at least, and 0 where it is not known: the held upload's alone, which its
@@ -174,8 +176,9 @@ struct DemoLedgerTests {
 
     /// Decision 98: the browser's connections are one entry that says nothing of where they went.
     @Test func `where the browser connected is one entry with no place in it`() throws {
-        let entry = try entry("Not kept")
-        #expect(entry.destination == .notKept)
+        let entry = try entry("Browsers")
+        #expect(entry.destination == .ofBrowser)
+        #expect(!day.entries.map(\.place.site).contains(.notKept))
         #expect(entry.kept == nil)
         #expect(entry.connections == .atLeast(8))
         #expect(entry.users.named.map(\.connections) == [8])

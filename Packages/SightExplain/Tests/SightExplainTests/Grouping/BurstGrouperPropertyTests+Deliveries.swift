@@ -125,7 +125,7 @@ extension BurstGrouperPropertyTests {
             if item.gapInside {
                 reached.gapInside += 1
             }
-            if item.destination == .notKept, item.members.count > 1 {
+            if item.destination.naming == .notKept, item.members.count > 1 {
                 reached.notKept += 1
             }
             reached.acrossGap += item.members.count { reference.acrossGap.contains($0) }

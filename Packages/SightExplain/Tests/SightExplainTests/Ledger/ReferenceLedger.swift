@@ -75,7 +75,7 @@ struct ReferenceLedger {
 
     /// The most places the day lists of a place's kind, or `nil` when it lists them all.
     private func most(of place: LedgerPlace) -> Int? {
-        if place.site == .notKept {
+        if isNotKept(place) {
             nil
         } else if place.account == .another {
             limits.anotherAccountsPlaces
@@ -85,14 +85,18 @@ struct ReferenceLedger {
     }
 
     private func areOneKind(_ one: LedgerPlace, _ two: LedgerPlace) -> Bool {
-        guard one.site != .notKept, two.site != .notKept, one.account == two.account else { return false }
+        guard !isNotKept(one), !isNotKept(two), one.account == two.account else { return false }
         return one.account == .another || isThisMac(one) == isThisMac(two)
+    }
+
+    private func isNotKept(_ place: LedgerPlace) -> Bool {
+        place.site == .notKept || place.site == .browsers
     }
 
     private func isThisMac(_ place: LedgerPlace) -> Bool {
         switch place.site {
         case .thisMac, .thisMacPortNotKnown: true
-        case .notKept, .service, .host, .address: false
+        case .browsers, .notKept, .service, .host, .address: false
         }
     }
 
@@ -104,7 +108,9 @@ struct ReferenceLedger {
               let active = members.map(\.lastActivity).max()
         else { throw Refused.empty }
         return try LedgerEntry(
-            destination: destination(first.last.destination, members),
+            destination: isNotKept(place)
+                ? (place.site == .browsers ? .ofBrowser : .notKept)
+                : destination(first.last.destination, members),
             account: place.account,
             users: users(place, members),
             connections: areAll(members) ? .exact(members.count) : .atLeast(members.count),
@@ -114,7 +120,7 @@ struct ReferenceLedger {
             lastActivity: max(active, start),
             notKnownOutbound: members.count { !$0.records.allSatisfy(\.isKnownOutbound) },
             decisions: decisions(members),
-            kept: place.site == .notKept ? nil : LedgerEntry.Kept(
+            kept: isNotKept(place) ? nil : LedgerEntry.Kept(
                 hosts: hosts(members),
                 firstContact: firstContact(members)
             )
@@ -131,7 +137,7 @@ struct ReferenceLedger {
             openConnections: members.count { $0.isOpen },
             bytes: LedgerBytes(sent: sum(\.sent, members), received: sum(\.received, members)),
             decisions: decisions(members),
-            noted: firstContact(members.filter { $0.place.site != .notKept }).noted
+            noted: firstContact(members.filter { !isNotKept($0.place) }).noted
         )
     }
 

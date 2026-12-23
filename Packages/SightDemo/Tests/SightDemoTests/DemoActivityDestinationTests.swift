@@ -52,7 +52,7 @@ struct DemoActivityDestinationTests {
                 #expect(record.destination.category == nil)
                 #expect(!record.destination.ownerKnown)
             case (.notKept, .notKept):
-                #expect(record.destination == .notKept)
+                #expect(record.destination == .ofBrowser)
             case let (.thisMacOnly, .thisMac(name, port)):
                 #expect(name == nil)
                 #expect(port == .known(5432))

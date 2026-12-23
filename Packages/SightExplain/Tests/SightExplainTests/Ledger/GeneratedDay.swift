@@ -233,7 +233,8 @@ extension GeneratedDay {
                     record.destination = destinations.randomElement(using: &random) ?? record.destination
                     place(&record)
                 } else if chance(5) {
-                    record.destination = .notKept
+                    // Its program turns out to be a browser, or can no longer be told from one.
+                    record.destination = chance(50) ? .ofBrowser : .notKept
                     place(&record)
                 } else if chance(15), record.destination.naming != .notKept {
                     // A later record that repeats neither the far end nor the first contact.

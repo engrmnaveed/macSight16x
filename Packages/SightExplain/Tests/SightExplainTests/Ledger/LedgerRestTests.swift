@@ -23,6 +23,7 @@ struct LedgerRestTests {
         case .address: "address"
         case let .thisMac(port): "port \(port)"
         case .thisMacPortNotKnown: "this Mac"
+        case .browsers: "browsers"
         case .notKept: "not kept"
         }
     }
@@ -64,13 +65,14 @@ struct LedgerRestTests {
     @Test func `a scan takes no place from what is not kept, another account or this Mac's ports`() throws {
         let another = try Actors.otherAccount()
         let known: [Record] = try [
-            Record(app, .notKept), Record(another, .notKept), Record(app, Places.thisMac(5432)),
-            Record(another, Places.address(.ipv4(203, 0, 113, 1))), Record(another, Places.thisMac(5432)),
+            Record(app, .notKept), Record(app, .ofBrowser), Record(another, .notKept),
+            Record(app, Places.thisMac(5432)), Record(another, Places.address(.ipv4(203, 0, 113, 1))),
+            Record(another, Places.thisMac(5432)),
         ]
         let limits = Ledgers.limits(places: 2, thisMacPorts: 1, anotherAccountsPlaces: 2)
         for records in try [known + scan(by: app), scan(by: app) + known] {
             let day = try Ledgers.day(of: records, limits: limits)
-            #expect(day.entries.count == 7)
+            #expect(day.entries.count == 8)
             #expect(Set(known.map { LedgerPlace($0.destination, account: $0.subject.account) })
                 .isSubset(of: day.entries.map(\.place)))
             #expect(day.rest.map(\.account) == [.person])
@@ -104,11 +106,11 @@ struct LedgerRestTests {
     @Test func `limits of zero list no place but what is not kept`() throws {
         let limits = Ledgers.limits(places: 0, thisMacPorts: -1, anotherAccountsPlaces: 0, countedPlaces: 0)
         let records: [Record] = try [
-            Record(app, .notKept), Record(app, Places.host("a.example")), Record(app, Places.thisMac(5432)),
-            Record(Actors.otherAccount(), Places.address(.ipv4(192, 0, 2, 1))),
+            Record(app, .notKept), Record(app, .ofBrowser), Record(app, Places.host("a.example")),
+            Record(app, Places.thisMac(5432)), Record(Actors.otherAccount(), Places.address(.ipv4(192, 0, 2, 1))),
         ]
         let day = try Ledgers.day(of: records, limits: limits)
-        #expect(day.entries.map(Self.title) == ["not kept"])
+        #expect(day.entries.map(Self.title) == ["browsers", "not kept"])
         #expect(day.rest.map(\.places) == [.atLeast(1), .exact(1)])
     }
 

@@ -238,12 +238,13 @@ struct DemoInspectionsTests {
         let browsers = Set(day.records.filter(day.isBrowsers).map(\.id))
         #expect(!browsers.isEmpty)
         let notKept = day.inspections.connections(
-            to: .notKept,
+            to: .ofBrowser,
             through: Day.now,
             limit: DemoInspections.mostConnections
         )
         #expect(Set(notKept.map(\.id)) == browsers)
-        for record in day.records where record.destination != .notKept {
+        #expect(day.inspections.connections(to: .notKept, through: Day.now, limit: 1).isEmpty)
+        for record in day.records where record.destination != .ofBrowser {
             let listed = day.inspections.connections(
                 to: record.destination,
                 of: record.subject.account,

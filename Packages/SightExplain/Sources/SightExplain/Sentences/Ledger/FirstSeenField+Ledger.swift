@@ -4,7 +4,7 @@ import SightCore
 
 public extension FirstSeenField {
     /// The First seen cell of a place's row (B9): "New today, 9:26 AM", "Seen before", "Not known", or "Not kept" for
-    /// the browsers' row.
+    /// the browsers' row and for the other whose places are not kept.
     ///
     /// "New" is an actor's first contact, as in the timeline and in the Status column, so a place one agent has used
     /// for weeks reads "New today" when another reaches it for the first time. Where the actor's answer is not known,

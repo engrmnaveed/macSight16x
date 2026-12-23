@@ -3,11 +3,12 @@
 import SightPolicy
 
 /// The group a place's row is in, which B9's Category column names: the knowledge base's categories, this Mac, the
-/// browsers, whose places are not kept, and what the knowledge base does not recognize.
+/// browsers, whose places are not kept, the other places that are not kept, and what the knowledge base does not
+/// recognize.
 ///
 /// The cases are in the order the page shows them in, which is the copy guide's (§5, "Destination categories") with
-/// "This Mac" and "Browsers" before "Unrecognized". The guide's "Your own services" has no case: no destination says it
-/// is one of the person's own yet.
+/// "This Mac", "Browsers" and "Not kept" before "Unrecognized". The guide's "Your own services" has no case: no
+/// destination says it is one of the person's own yet.
 public enum LedgerGroup: Sendable, Hashable, CaseIterable {
     case modelProviders
     case codeHosting
@@ -21,8 +22,11 @@ public enum LedgerGroup: Sendable, Hashable, CaseIterable {
     case otherServices
     /// This Mac itself: a class of address, not a category (copy guide §5).
     case thisMac
-    /// Where browsers connected, which Sight does not keep (`../decisions.md` #98).
+    /// Where the programs Sight knows to be browsers connected, which it does not keep (`../decisions.md` #98).
     case browsers
+    /// Where programs connected that could not be told from a browser in time, which is not kept either. Its words name
+    /// no browser, since none of them is known to be one.
+    case notKept
     /// A host or an address the knowledge base does not recognize, and every place of another account's, whose
     /// connections are shown with their address alone (`../decisions.md` #62 a).
     case unrecognized
@@ -36,7 +40,7 @@ public enum LedgerGroup: Sendable, Hashable, CaseIterable {
         self = switch entry.destination.naming {
         case .service: entry.destination.category.flatMap { Self.byCategory[$0] } ?? .otherServices
         case .thisMac: .thisMac
-        case .notKept: .browsers
+        case .notKept: entry.destination.isOfBrowser ? .browsers : .notKept
         case .host, .address: .unrecognized
         }
     }
@@ -54,6 +58,7 @@ public enum LedgerGroup: Sendable, Hashable, CaseIterable {
         case .otherServices: LedgerGroupKey.otherServices.text()
         case .thisMac: RowKey.thisMac.text()
         case .browsers: LedgerGroupKey.browsers.text()
+        case .notKept: RowKey.notKept.text()
         case .unrecognized: CategoryWord.unrecognized.text()
         }
     }

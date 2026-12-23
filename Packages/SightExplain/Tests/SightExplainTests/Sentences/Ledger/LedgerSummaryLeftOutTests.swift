@@ -32,7 +32,7 @@ struct LedgerSummaryLeftOutTests {
 
     /// Decision 98: a browser's places are not kept, so no sentence counts them, and one says so.
     @Test func `a day with a browser says what Sight saw, and why the browser's places are not in it`() throws {
-        let safari = try Record(Actors.app("Safari"), .notKept)
+        let safari = try Record(Actors.app("Safari"), .ofBrowser)
         let beside = try LedgerWords.summary([safari] + Self.services(2))
         #expect(beside.headline?.text == "Sight saw this Mac talk to 2 services today.")
         #expect(beside.notes.map(\.text)
@@ -42,13 +42,35 @@ struct LedgerSummaryLeftOutTests {
         #expect(alone.notes.count == 1)
     }
 
+    /// The same of a program that is not known to be a browser, an agent's among them: no word names one. On a day with
+    /// both, one line names both.
+    @Test func `a day with other places not kept says so, and names browsers only beside a known one`() throws {
+        let slack = try Record(Actors.app("Slack"), .notKept)
+        let agents = try Record(LedgerWords.claudeCode(), .notKept)
+        for records in [[slack], [agents], [slack, agents]] {
+            let beside = try LedgerWords.summary(records + Self.services(2))
+            #expect(beside.headline?.text == "Sight saw this Mac talk to 2 services today.")
+            #expect(beside.notes.map(\.text)
+                == ["Sight couldn't keep where some connections went, so those places aren't counted."])
+            let alone = try LedgerWords.summary(records)
+            #expect(alone.headline == nil && alone.closing == nil && alone.notes.count == 1)
+        }
+        let both = try LedgerWords.summary([slack, Record(Actors.app("Safari"), .ofBrowser)] + Self.services(1))
+        #expect(both.headline?.text == "Sight saw this Mac talk to 1 service today." && both.closing == nil)
+        #expect(both.notes.map(\.text) == [
+            "Sight doesn't keep where browsers connect and couldn't keep where some other connections went, "
+                + "so those places aren't counted.",
+        ])
+    }
+
     /// Of another account nothing says that it was a browser's.
-    @Test func `another account's browser is another account's`() throws {
-        let theirs = try Record(Actors.otherAccount(), .notKept)
+    @Test(arguments: [Destination.notKept, .ofBrowser])
+    func `another account's browser is another account's`(_ destination: Destination) throws {
+        let theirs = try Record(Actors.otherAccount(), destination)
         let another = try LedgerWords.summary([theirs] + Self.services(2))
         #expect(another.headline?.text == "Sight saw this Mac talk to 2 services today.")
         #expect(another.notes.map(\.text) == ["Another account's places aren't counted."])
-        let both = try LedgerWords.summary([Record(Actors.app("Safari"), .notKept), theirs] + Self.services(2))
+        let both = try LedgerWords.summary([Record(Actors.app("Safari"), .ofBrowser), theirs] + Self.services(2))
         #expect(both.notes.map(\.text) == [
             "Sight doesn't keep where browsers connect, so those places aren't counted.",
             "Another account's places aren't counted.",

@@ -84,16 +84,28 @@ struct DestinationRowTests {
 
     /// Decision 98: nothing says where a browser was, or that it was somewhere new.
     @Test func `what a browser reached reads Not kept, even when the policy noted it`() throws {
-        let row = try LedgerWords.row([Record(Actors.app("Safari"), .notKept).with { $0.verdict = .note }])
+        let row = try LedgerWords.row([Record(Actors.app("Safari"), .ofBrowser).with { $0.verdict = .note }])
         #expect(row.group == .browsers && row.group.title == "Browsers")
         #expect(row.service() == "Not kept / Sight doesn't keep where browsers connect.")
         #expect(row.firstSeen == FirstSeenField(kind: .notKept, text: "Not kept"))
         #expect(row.status == .noted)
         #expect(row.data.text == "300 bytes")
         #expect(try DestinationRow.lines(
-            LedgerWords.entry([Record(Actors.app("Safari"), .notKept)]),
+            LedgerWords.entry([Record(Actors.app("Safari"), .ofBrowser)]),
             context: Self.context
         ).isEmpty)
+    }
+
+    /// An app that could not be told from a browser in time, or a program that an agent's session was found to have run
+    /// only later: neither is known to be a browser, and no word of the row says that one connected.
+    @Test func `what is not kept of any other program is in a group of its own, which names no browser`() throws {
+        for subject in try [Actors.app("Slack"), LedgerWords.claudeCode()] {
+            let row = try LedgerWords.row([Record(subject, .notKept)])
+            #expect(row.group == .notKept && row.group.title == "Not kept")
+            #expect(row.service() == "Not kept / Sight couldn't keep where this went.")
+            #expect(row.firstSeen == FirstSeenField(kind: .notKept, text: "Not kept"))
+            #expect(row.data.text == "300 bytes")
+        }
     }
 
     /// Decision 62 a: another account's place shows its address alone, whatever the person's programs know of it.
@@ -106,9 +118,11 @@ struct DestinationRowTests {
         #expect(row.users.text.text == "Not known")
         let entry = try LedgerWords.entry([Record(Actors.otherAccount(), LedgerWords.address(77))])
         #expect(DestinationRow.lines(entry, context: Self.context).map(\.host) == [nil])
-        let notKept = try LedgerWords.row([Record(Actors.otherAccount(), .notKept)])
-        #expect(notKept.group == .unrecognized)
-        #expect(notKept.service() == "Another account on this Mac / Not kept")
+        for destination in [Destination.notKept, .ofBrowser] {
+            let notKept = try LedgerWords.row([Record(Actors.otherAccount(), destination)])
+            #expect(notKept.group == .unrecognized)
+            #expect(notKept.service() == "Another account on this Mac / Not kept")
+        }
     }
 
     @Test func `every category of the knowledge base has a group of its own, in the guide's order`() throws {

@@ -16,8 +16,8 @@ enum LedgerSummaryKey: WordsKey {
     case talkedToday
     /// "This Mac has talked to 1 service so far." (F4, Very little).
     case talkedSoFar
-    /// "Sight saw this Mac talk to 26 services today.": where something may have been missed, or a browser's places or
-    /// another account's are not counted. Proposal (the lead's ruling Q7 on M2-13).
+    /// "Sight saw this Mac talk to 26 services today.": where something may have been missed, or places that are not
+    /// kept or are another account's are not counted. Proposal (the lead's ruling Q7 on M2-13).
     case sawToday
     /// "Nothing yet." (F4, Empty).
     case nothingYet
@@ -56,6 +56,12 @@ enum LedgerSummaryKey: WordsKey {
     case notFollowed
     /// "Sight doesn't keep where browsers connect, so those places aren't counted." Proposal (`../decisions.md` #98).
     case browsersNotCounted
+    /// "Sight couldn't keep where some connections went, so those places aren't counted.": those of programs that could
+    /// not be told from a browser in time, none of which is known to be one. Proposal (`../decisions.md` #98).
+    case placesNotCounted
+    /// "Sight doesn't keep where browsers connect and couldn't keep where some other connections went, so those places
+    /// aren't counted.": both on one day. Proposal (`../decisions.md` #98).
+    case browsersAndPlacesNotCounted
     /// "Another account's places aren't counted." Proposal (`../decisions.md` #62 a).
     case anotherAccountsNotCounted
 
@@ -153,6 +159,19 @@ enum LedgerSummaryKey: WordsKey {
             LocalizedStringResource(
                 "Sight doesn't keep where browsers connect, so those places aren't counted.",
                 comment: "Under the day's summary, on a day a browser went online."
+            )
+        case .placesNotCounted:
+            LocalizedStringResource(
+                "Sight couldn't keep where some connections went, so those places aren't counted.",
+                comment: "Under the day's summary: connections of programs that aren't known to be browsers."
+            )
+        case .browsersAndPlacesNotCounted:
+            LocalizedStringResource(
+                """
+                Sight doesn't keep where browsers connect and couldn't keep where some other connections went, \
+                so those places aren't counted.
+                """,
+                comment: "Under the day's summary, on a day with both a browser's connections and such others."
             )
         case .anotherAccountsNotCounted:
             LocalizedStringResource(

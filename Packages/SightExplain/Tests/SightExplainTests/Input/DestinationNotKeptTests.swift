@@ -103,6 +103,19 @@ struct DestinationNotKeptTests {
         }
     }
 
+    /// Only `ofBrowser` says that a browser connected: no other destination does, and it is held to the same rules.
+    @Test func `that a browser connected is said of one destination alone, which keeps no place either`() throws {
+        #expect(Destination.ofBrowser.isOfBrowser && Destination.ofBrowser.naming == .notKept)
+        #expect(Destination.ofBrowser != .notKept)
+        let others = try GeneratedStream.Maker.destinations().filter { $0 != .ofBrowser }
+            + [Destination(naming: .notKept, claim: nil, category: nil, ownerKnown: false)]
+        #expect(others.contains(.notKept) && others.allSatisfy { !$0.isOfBrowser })
+        #expect(try Self.activity(.ofBrowser).destination == .ofBrowser)
+        #expect(throws: InputRefusal.factGivenForDestinationNotKept) {
+            try Self.activity(.ofBrowser, remote: Self.farEnd)
+        }
+    }
+
     @Test func `printing it shows the placeholders`() throws {
         #expect("\(Destination.notKept)" == "<destination>")
         #expect("\(Destination.Naming.notKept)" == "<destination naming>")

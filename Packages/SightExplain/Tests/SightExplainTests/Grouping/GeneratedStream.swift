@@ -14,14 +14,15 @@ import Testing
 /// It keeps the stream contract (architecture §16.2) but for two things a stream may still do: a watermark behind
 /// moments already delivered (`hasWatermarkBehind`), and connections reported late, up to a little more than M after
 /// they were first seen. It has four subjects (one actor's two sessions, one with two bases; an app; an agent named
-/// by two registry entries, by a signature and by a path), thirteen destinations (one service by three hosts and by
+/// by two registry entries, by a signature and by a path), fourteen destinations (one service by three hosts and by
 /// none, another service by the same host, two bound hosts, one address by both reasons, its IPv4-mapped form and
-/// another address with a claim, two ports of this Mac, and what is not kept, whose records give no first contact),
-/// eight tools (two of them the same text in other bytes), and two holds for each subject and destination, which is how
-/// the policy engine joins connections to a hold (policy-engine §6). Connections change subject or destination while
-/// they hold no hold, are held, held again and stopped, holds end, gaps start (one at the very start, some long), ends
-/// come after the last sighting, and some watermarks have not read the connection stream. Its limits are small, so
-/// that every limit is reached, but one stream in ten has the standard ones.
+/// another address with a claim, two ports of this Mac, and what is not kept, a browser's and not known to be one's,
+/// whose records give no first contact), eight tools (two of them the same text in other bytes), and two holds for each
+/// subject and destination, which is how the policy engine joins connections to a hold (policy-engine §6). Connections
+/// change subject or destination while they hold no hold, are held, held again and stopped, holds end, gaps start (one
+/// at the very start, some long), ends come after the last sighting, and some watermarks have not read the connection
+/// stream. In one stream in four every record counts its bytes, so that sums with none missing are reached. Its limits
+/// are small, so that every limit is reached, but one stream in ten has the standard ones.
 struct GeneratedStream {
     let seed: UInt64
     let configuration: BurstGrouper.Configuration
@@ -108,12 +109,15 @@ extension GeneratedStream {
         var watermark: Double?
         /// Whether this stream's watermarks may come behind: one stream in three.
         let behind: Bool
+        /// Whether every record of this stream counts its bytes: one stream in four.
+        let countsAll: Bool
         /// The subject and destination of the latest new connection, which some late connections take.
         var latest: (subject: Int, destination: Destination)?
 
         init(random seeded: SplitMix, span: Int) throws {
             var random = seeded
             behind = Int.random(in: 0 ..< 3, using: &random) == 0
+            countsAll = Int.random(in: 0 ..< 4, using: &random) == 0
             let actor = ActorID(rawValue: Self.uuid(&random))
             let app = ActorID(rawValue: Self.uuid(&random))
             let agent = ActorID(rawValue: Self.uuid(&random))
@@ -187,6 +191,7 @@ extension GeneratedStream {
                     ownerKnown: false
                 ),
                 .notKept,
+                .ofBrowser,
             ]
         }
 

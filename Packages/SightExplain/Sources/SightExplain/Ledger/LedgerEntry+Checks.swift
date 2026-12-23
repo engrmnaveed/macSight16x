@@ -27,12 +27,16 @@ extension LedgerEntry {
         if case .service(_, _, .known) = destination.naming {
             throw .hostGivenWithService
         }
-        // `Destination.notKept` has no category and no owner: either would say what kind of place it was.
-        guard kept == nil ? destination == .notKept : destination.naming != .notKept else {
+        // Neither of the two that are not kept has a category or an owner: either would say what kind of place it was.
+        let isNotKept = destination == .notKept || destination == .ofBrowser
+        guard kept == nil ? isNotKept : destination.naming != .notKept else {
             throw .keptDisagreesWithDestination
         }
-        // `namesNoSite` is the rule a connection of another account's is held to when it is made.
-        guard account == .person || destination.namesNoSite else { throw .namedForAnotherAccount }
+        // `namesNoSite` is the rule a connection of another account's is held to when it is made. That a browser made
+        // it is not said of another account's either.
+        guard account == .person || destination.namesNoSite && !destination.isOfBrowser else {
+            throw .namedForAnotherAccount
+        }
     }
 
     private func checkUsers() throws(LedgerRefusal) {

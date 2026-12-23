@@ -20,18 +20,49 @@ struct DestinationLedgerPrivacyTests {
 
     // MARK: What is not kept
 
-    @Test func `every connection whose destination is not kept is in one entry, which holds no place`() throws {
+    /// The browsers' connections are in one entry, and those of programs that could not be told from one in another.
+    @Test(arguments: [(Destination.ofBrowser, LedgerPlace.Site.browsers), (.notKept, .notKept)])
+    func `every connection whose destination is not kept is in one entry, which holds no place`(
+        _ destination: Destination,
+        _ site: LedgerPlace.Site
+    ) throws {
         let other = try Actors.app("browser-b")
         let day = try Ledgers.day(of: [
-            Record(browser, .notKept), Record(browser, .notKept).with { $0.firstSeen = 12 }, Record(other, .notKept),
+            Record(browser, destination), Record(browser, destination).with { $0.firstSeen = 12 },
+            Record(other, destination),
         ])
         let entry = try Ledgers.only(day)
-        #expect(entry.place.site == .notKept)
-        #expect(entry.destination == .notKept)
+        #expect(entry.place.site == site)
+        #expect(entry.destination == destination)
         #expect(entry.kept == nil)
         #expect(entry.connections == .exact(3))
         #expect(entry.bytes == LedgerBytes(sent: .exact(300), received: .exact(600)))
         #expect(entry.users.named.map(\.connections).sorted() == [1, 2])
+    }
+
+    /// A program that is not known to be a browser never stands with those that are, in either order.
+    @Test func `a program that could not be told from a browser is not counted with the browsers`() throws {
+        let records = [Record(browser, .ofBrowser), Record(app, .notKept)]
+        for records in [records, records.reversed()] {
+            let day = try Ledgers.day(of: records)
+            #expect(day.entries.map(\.place.site) == [.browsers, .notKept])
+            #expect(day.entries.map { $0.users.named.map(\.subject.id) } == [[browser.id], [app.id]])
+        }
+    }
+
+    /// A later answer still says who made the connection: it is then the browsers', or no longer is, and counted once.
+    @Test(arguments: [(Destination.notKept, Destination.ofBrowser), (.ofBrowser, .notKept)])
+    func `a connection stands where its latest record says`(_ first: Destination, _ last: Destination) throws {
+        let record = Record(app, first).open(at: 12)
+        let later = record.open(at: 14).with { $0.destination = last }
+        for calls in try [[[record.input, later.input]], [[record.input], [later.input]]] {
+            var ledger = DestinationLedger(start: Clock.start)
+            for call in calls {
+                ledger.apply(call)
+            }
+            let entry = try Ledgers.only(ledger.day)
+            #expect(entry.destination == last && entry.connections == .exact(1))
+        }
     }
 
     /// A connection recorded with its destination and then without it, as when a program is found to be a browser: the
@@ -42,7 +73,7 @@ struct DestinationLedgerPrivacyTests {
             $0.verdict = .note
         }
         let hidden = known.with {
-            $0.destination = .notKept
+            $0.destination = .ofBrowser
             $0.firstContact = nil
         }
         let elsewhere = try Record(app, Places.host("news.example"))
@@ -54,22 +85,24 @@ struct DestinationLedgerPrivacyTests {
             let never = try Ledgers.day(of: [hidden.open(at: 12), last, elsewhere])
             #expect(ledger.day == never)
         }
-        // Nor in what it keeps: the places it has are the other program's and the one that stands for what is not kept.
+        // Nor in what it keeps: the places it has are the other program's and the one that stands for the browsers'.
         #expect(ledger.followed.isEmpty)
         let kept = try LedgerPlace(Places.host("news.example"), account: .person)
-        #expect(Set(ledger.ended.listed.map(\.place)) == [LedgerPlace(.notKept, account: .person), kept])
+        #expect(Set(ledger.ended.listed.map(\.place)) == [LedgerPlace(.ofBrowser, account: .person), kept])
         #expect(ledger.ended.listed.first { $0.place == kept }?.tally.connections == 1)
     }
 
     @Test func `where a browser was while its record named it is gone from an open connection too`() throws {
         let known = try Record(browser, Places.service("svc-a", host: "api.a.example")).open(at: 12)
-        let hidden = known.open(at: 14).with { $0.destination = .notKept }
-        var ledger = DestinationLedger(start: Clock.start)
-        try ledger.apply([known.input, hidden.input])
-        let followed = try #require(ledger.followed[known.id])
-        #expect(followed.host == nil && followed.remote == nil)
-        #expect(followed.destination == .notKept)
-        #expect(ledger.ended.listed.isEmpty)
+        for destination in [Destination.ofBrowser, .notKept] {
+            let hidden = known.open(at: 14).with { $0.destination = destination }
+            var ledger = DestinationLedger(start: Clock.start)
+            try ledger.apply([known.input, hidden.input])
+            let followed = try #require(ledger.followed[known.id])
+            #expect(followed.host == nil && followed.remote == nil)
+            #expect(followed.destination == destination)
+            #expect(ledger.ended.listed.isEmpty)
+        }
     }
 
     // MARK: Another account
@@ -99,5 +132,13 @@ struct DestinationLedgerPrivacyTests {
         let day = try Ledgers.day(of: [Record(browser, .notKept), Record(Actors.otherAccount(), .notKept)])
         #expect(day.entries.map(\.account) == [.person, .another])
         #expect(day.entries.allSatisfy { $0.kept == nil && $0.connections == .exact(1) })
+    }
+
+    /// Of another account's programs nothing is said, so not that one is a browser either.
+    @Test func `another account's browser is one of its connections that are not kept`() throws {
+        let another = try Actors.otherAccount()
+        let entry = try Ledgers.only(Ledgers.day(of: [Record(another, .ofBrowser), Record(another, .notKept)]))
+        #expect(entry.place.site == .notKept && entry.destination == .notKept)
+        #expect(entry.connections == .exact(2))
     }
 }

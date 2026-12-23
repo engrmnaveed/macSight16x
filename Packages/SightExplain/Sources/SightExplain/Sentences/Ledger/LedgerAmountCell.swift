@@ -4,7 +4,7 @@ import SightCore
 
 /// The Data today cell of a place's row (B9), as words and as what they say of the amount.
 ///
-/// - **A recognized service, this Mac and the browsers' row** show both directions together ("13 MB").
+/// - **A recognized service, this Mac and the rows of what is not kept** show both directions together ("13 MB").
 /// - **A place Sight does not recognize** shows what was sent to it, since what left this Mac is the question there. It
 ///   says so ("120 KB sent"): the column's title alone would make it read as all the data there was.
 ///

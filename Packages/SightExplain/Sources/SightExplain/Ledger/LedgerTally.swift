@@ -31,7 +31,7 @@ struct LedgerTally: Sendable {
     init(_ place: LedgerPlace, limits: DestinationLedger.Limits) {
         self.limits = limits
         users = LedgerNames(limit: place.account == .person ? limits.users : 0)
-        kept = place.site == .notKept ? nil : LedgerKeptTally(limits: limits)
+        kept = place.isNotKept ? nil : LedgerKeptTally(limits: limits)
     }
 
     /// Counts a connection that carried `bytes` in a day that began at `start`.
