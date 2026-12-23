@@ -4,7 +4,7 @@ import SightCore
 import SightDemo
 import SightExplain
 
-/// The one sample day every section of demo mode's main window reads (docs/engineering/views.md §13.5, §14.6): its
+/// The one sample day every section of demo mode's main window reads (docs/engineering/views.md §13.5, §14.7): its
 /// activity and what its sentences are made with, so that two sections can never disagree about it.
 ///
 /// Both are made the first time a window needs a feed, not at launch, and kept for the rest of the run, so each later

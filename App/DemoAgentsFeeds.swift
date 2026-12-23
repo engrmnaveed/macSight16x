@@ -5,7 +5,7 @@ import SightDemo
 import SightPresentation
 import SightVitals
 
-/// Makes demo mode's Agents feeds from the sample day (docs/engineering/views.md §14.6), over the same activity and the
+/// Makes demo mode's Agents feeds from the sample day (docs/engineering/views.md §14.7), over the same activity and the
 /// same sentence context as Activity's (`DemoDay`), so the list and the timeline tell one day.
 ///
 /// The day's agents are made with the first feed and kept for the rest of the run. The list itself is read by the feed,
