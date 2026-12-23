@@ -73,14 +73,26 @@ struct PlatformFlagTests {
         ),
     ]
 
+    /// Every real program with the flag satisfies both requirements, so only made-up answers show which one the flag
+    /// rests on.
     @Test(arguments: rows)
     func `a program is part of macOS only with the flag on a signature of Apple's own`(_ row: Row) throws {
-        var timesAsked = 0
-        let checked = AppleAnchorCheck.confirmingFlag(of: row.signature) {
-            timesAsked += 1
-            return AppleAnchorCheck.validity(status: row.applesOwn ?? errSecSuccess)
-        }
-        #expect(timesAsked == (row.applesOwn == nil ? 0 : 1), "asked only of a program that claims the flag")
+        var asked: [AppleAnchorCheck.Requirement] = []
+        let checked = AppleAnchorCheck.signature(
+            asking: { requirement in
+                asked.append(requirement)
+                switch requirement {
+                case .appleIssued: return .success(row.signature.validity)
+                case .applesOwn: return AppleAnchorCheck.validity(status: row.applesOwn ?? errSecSuccess)
+                }
+            },
+            reading: { validity in
+                var read = row.signature
+                read.validity = validity
+                return .success(read)
+            }
+        )
+        #expect(asked == (row.applesOwn == nil ? [.appleIssued] : [.appleIssued, .applesOwn]), "each asked once")
         var expected = row.signature
         expected.isPlatformBinary = row.isPartOfMacOS
         #expect(checked == .success(expected), "nothing but the flag changes")

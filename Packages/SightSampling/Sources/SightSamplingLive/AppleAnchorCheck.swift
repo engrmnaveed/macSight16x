@@ -79,11 +79,21 @@ enum AppleAnchorCheck {
     /// The signature of the program the process on `pid` runs, checked, with the platform flag only if it stands.
     static func check(pid: pid_t) -> Result<Signature, Failure> {
         guest(pid: pid).flatMap { guest in
-            validity(of: guest, against: .appleIssued)
-                .flatMap { validity in information(of: guest, validity: validity) }
-                .flatMap { read in
-                    confirmingFlag(of: read) { validity(of: guest, against: .applesOwn) }
-                }
+            signature(
+                asking: { requirement in validity(of: guest, against: requirement) },
+                reading: { validity in information(of: guest, validity: validity) }
+            )
+        }
+    }
+
+    /// The signature `reading` gives for a validity, from what `asking` answers for each requirement: first who signed
+    /// it, then, for the platform flag, whether it is Apple's own.
+    static func signature(
+        asking: (Requirement) -> Result<Validity, Failure>,
+        reading: (Validity) -> Result<Signature, Failure>
+    ) -> Result<Signature, Failure> {
+        asking(.appleIssued).flatMap(reading).flatMap { read in
+            confirmingFlag(of: read) { asking(.applesOwn) }
         }
     }
 
