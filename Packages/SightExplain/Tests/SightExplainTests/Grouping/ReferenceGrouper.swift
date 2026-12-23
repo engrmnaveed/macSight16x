@@ -106,6 +106,8 @@ struct ReferenceGrouper {
                 }
             case .watermark:
                 sweep(moment, readThrough: true)
+            case .lookedOnly:
+                break
             }
         }
     }
@@ -150,6 +152,8 @@ struct ReferenceGrouper {
                 return time
             }
             return nil
+        case .lookedOnly:
+            return nil
         }
     }
 
@@ -158,6 +162,7 @@ struct ReferenceGrouper {
         case .connection: 0
         case .gap: 1
         case .watermark: 2
+        case .lookedOnly: 3
         }
     }
 

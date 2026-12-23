@@ -2,6 +2,7 @@
 
 import Foundation
 import SightCore
+import SightNet
 
 /// The time some totals speak of, and the one rule for whether Sight may have missed a connection in it. The day's
 /// ledger (`DestinationLedger`) and the Agents list's totals (`ActorsToday`) both ask it, so that one never calls a
@@ -10,9 +11,13 @@ import SightCore
 /// **Which time.** A day's totals speak of the day from its start on. A session's speak of the part of that day it has
 /// run for: from its start, if that is later, and until it was found gone, if it was.
 ///
-/// **What makes them the least there may have been.** A gap in the connection stream in that time in which something
-/// may have been missed (`GapReason.mayHaveMissed`). And a session Sight first saw already running, when that was in
-/// the day: what it did before is not known. One first seen on an earlier day has been watched since the day began.
+/// **What makes them the least there may have been**, each when it lies in that time or a part of it does:
+///
+/// - A gap in the connection stream in which something may have been missed (`GapReason.mayHaveMissed`).
+/// - A stretch in which connections were learned of only at looks (`LookedOnly`), and the life of any connection told
+///   of at looks, which proves such a stretch from its first sighting to its last though none was given.
+/// - The start of a session that Sight first saw already running, when that was in the day: what it did before is not
+///   known. One first seen on an earlier day has been watched since the day began.
 public struct CoveredTime: Sendable, Equatable {
     /// From when.
     public let from: Date
@@ -46,9 +51,40 @@ public struct CoveredTime: Sendable, Equatable {
         gap.to > from && to.map { gap.from < $0 } ?? true
     }
 
-    /// Whether a connection may have been made in this time that Sight did not see, by the gaps there were in the
-    /// connection stream, in this time or not.
-    func mayHaveMissed(gaps: some Sequence<ObservationGap>) -> Bool {
-        !startWasSeen || gaps.contains { $0.reason.mayHaveMissed && holds($0) }
+    /// Whether a stretch seen only at looks lies in this time, or a part of it does.
+    func holds(_ stretch: LookedOnly) -> Bool {
+        stretch.to.map { $0 > from } ?? true && to.map { stretch.from < $0 } ?? true
+    }
+
+    /// Whether the sightings of a connection reach into this time, its first moment and its last included: a session
+    /// can begin with the very look that found its connection.
+    func holds(_ sightings: ClosedRange<Date>) -> Bool {
+        sightings.upperBound >= from && to.map { sightings.lowerBound <= $0 } ?? true
+    }
+
+    /// From when to when a connection was seen, if it was told of at looks, or `nil` when the system told of it.
+    /// Whether its provider looks is in every record (`ConnectionCoverage.existence`), so a stretch that no input
+    /// gives is still known of from here.
+    static func sightings(of record: ConnectionActivity) -> ClosedRange<Date>? {
+        record.coverage.existence == .exact ? nil : record.firstSeen ... record.lastSeen
+    }
+
+    /// Whether a connection may have been made in this time that Sight did not see. It is given what there was, in
+    /// this time or not: the gaps in the connection stream, the stretches seen only at looks, and the sightings of the
+    /// connections told of at looks.
+    func mayHaveMissed(
+        gaps: some Sequence<ObservationGap>,
+        looks: some Sequence<LookedOnly>,
+        sightings: some Sequence<ClosedRange<Date>>
+    ) -> Bool {
+        !startWasSeen
+            || gaps.contains { $0.reason.mayHaveMissed && holds($0) }
+            || looks.contains { holds($0) }
+            || sightings.contains { holds($0) }
+    }
+
+    /// The same, of a day's inputs read whole.
+    func mayHaveMissed(_ unseen: UnseenTime) -> Bool {
+        mayHaveMissed(gaps: unseen.gaps, looks: unseen.looks, sightings: unseen.sightings)
     }
 }

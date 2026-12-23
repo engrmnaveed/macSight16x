@@ -17,6 +17,12 @@ public extension BurstGrouper {
         /// without process coverage, which a burst carries at its weakest.
         case gap(StreamGap)
 
+        /// A stretch in which connections were learned of only at looks. The grouper passes over it: the connections
+        /// seen in it are grouped as any other, and each says how it was seen. What a day's or a session's totals may
+        /// claim depends on it (`CoveredTime`). The same stretch comes again when it is over, and its place among the
+        /// inputs says nothing.
+        case lookedOnly(LookedOnly)
+
         /// How far the streams have been read. Only the connection stream's moment counts: a burst is sealed for
         /// being quiet, or for its span, only once that stream has been read past the time it would be sealed. A
         /// watermark that reads it to before a moment already applied changes nothing.
@@ -30,8 +36,9 @@ extension BurstGrouper.Input: PlaceholderPrinting {
 }
 
 extension BurstGrouper.Input {
-    /// The moment the input reports in the connection stream's time, or `nil` for one that says nothing about that
-    /// stream: a gap of the process stream, or a watermark that has not read the connection stream.
+    /// The moment the input reports in the connection stream's time, or `nil` for one that says nothing the grouper
+    /// reads of that stream: a gap of the process stream, a watermark that has not read the connection stream, or a
+    /// stretch seen only at looks.
     var moment: Date? {
         switch self {
         case let .connection(record):
@@ -44,6 +51,8 @@ extension BurstGrouper.Input {
             } else {
                 nil
             }
+        case .lookedOnly:
+            nil
         }
     }
 
@@ -54,6 +63,8 @@ extension BurstGrouper.Input {
         case .connection: 0
         case .gap: 1
         case .watermark: 2
+        // It has no moment, so it is never sorted.
+        case .lookedOnly: 3
         }
     }
 }

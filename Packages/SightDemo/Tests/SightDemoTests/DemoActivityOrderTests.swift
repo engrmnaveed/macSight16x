@@ -45,8 +45,29 @@ struct DemoActivityOrderTests {
             #expect(Activity.watermarks(inputs).count == 1)
             #expect(
                 inputs.count == records.count + Activity.otherAccountRecords(inputs).count
-                    + Activity.gaps(inputs).count + 1
+                    + Activity.gaps(inputs).count + Activity.looks(inputs).count + 1
             )
+        }
+    }
+
+    /// From 03:00 until Sight stopped running at 03:25 it only looked: the inputs hold that stretch from its start on,
+    /// and once more when it was over. Every connection told of at looks falls in it, and none told of exactly does.
+    @Test func `the stretch seen only at looks holds the connections told of at looks and no other`() throws {
+        let activity = try Activity.make()
+        let (from, to) = (Day.at(3, 0), Day.at(3, 25))
+        let goesOn = try #require(LookedOnly(from: from, to: nil, interval: .seconds(5)))
+        let over = try #require(LookedOnly(from: from, to: to, interval: .seconds(5)))
+        for (moment, given) in [(from - 0.5, []), (from, [goesOn]), (to - 0.5, [goesOn]), (to, [goesOn, over])] {
+            #expect(Activity.looks(activity.inputs(through: moment)) == given, "at \(moment)")
+        }
+        let records = Activity.everyRecord(activity.inputs(through: Day.now))
+        #expect(!records.isEmpty)
+        for record in records {
+            if record.coverage.existence == .exact {
+                #expect(Activity.moment(record) < from || record.firstSeen > to, "told of exactly between two looks")
+            } else {
+                #expect(record.firstSeen > from && Activity.moment(record) < to, "told of at a look outside of them")
+            }
         }
     }
 

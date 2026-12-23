@@ -177,17 +177,20 @@ struct DestinationLedgerCoverageTests {
 
     // MARK: The providers
 
-    /// How a provider learned of one of a place's connections or of whose it was, and whether the totals of the place
-    /// are then all there was. How it learns names or amounts says nothing of how many there were.
+    /// How a provider learned of one of a place's connections or of whose it was, whether the totals of the place are
+    /// then all there was, and whether those of a place whose connections were all told of are. One told of at a look
+    /// proves that others may have been missed, wherever they went; whose it was says nothing of another place. How
+    /// a provider learns names or amounts says nothing of how many there were.
     @Test(arguments: [
-        (Record.coverage(), true),
-        (Record.coverage(existence: .sampled), false),
-        (Record.coverage(processes: .sampled), false),
-        (Record.coverage(processes: .inferred), false),
-        (Record.coverage(names: .inferred), true),
+        (Record.coverage(), true, true),
+        (Record.coverage(existence: .sampled), false, false),
+        (Record.coverage(existence: .inferred), false, false),
+        (Record.coverage(processes: .sampled), false, true),
+        (Record.coverage(processes: .inferred), false, true),
+        (Record.coverage(names: .inferred), true, true),
     ])
-    func `a place's totals are lower bounds when a connection to it was learned of at looks`(
-        _ coverage: ConnectionCoverage, _ isAll: Bool
+    func `totals are lower bounds when a connection was learned of at looks`(
+        _ coverage: ConnectionCoverage, _ isAll: Bool, _ isAllElsewhere: Bool
     ) throws {
         let looked = Record(app, service).with {
             $0.bytes = Record.carrying(0, 0)
@@ -199,11 +202,51 @@ struct DestinationLedgerCoverageTests {
         let entry = try #require(day.entries.first { $0.connections.number == 2 })
         #expect(entry.connections == LedgerCounted(2, isExact: isAll))
         #expect(entry.bytes.sent == (isAll ? .exact(100) : .atLeast(100)))
-        // Only that place: every connection to the other was told of.
         let other = try #require(day.entries.first { $0.connections.number == 1 })
-        #expect(Totals(other) == Self.all)
+        #expect(Totals(other) == (isAllElsewhere ? Self.all : Self.least))
         #expect(day.coverage.countsEveryConnection == isAll)
-        #expect(!day.coverage.mayHaveMissed)
+        #expect(day.coverage.mayHaveMissed == !isAllElsewhere)
+    }
+
+    /// A morning of looks and then a source that tells of every connection: what the place first seen in the afternoon
+    /// adds up to is the least there may have been, as it may have been reached between two looks.
+    @Test func `a place first seen after a morning of looks has no exact total`() throws {
+        let morning = try BurstGrouper.Input.lookedOnly(Marks.looks(0, 40))
+        let afternoon = Record(app, service).with { ($0.firstSeen, $0.end) = (50, 60) }
+        let day = try Ledgers.day(of: [afternoon], and: [morning])
+        #expect(try Totals(Ledgers.only(day)) == Self.least)
+        #expect(try day.coverage.looks == [Marks.looks(0, 40)])
+        #expect(day.coverage.existence == [.exact] && !day.coverage.countsEveryConnection)
+    }
+
+    /// One given while it goes on is given again when it is over, and the two may come in either order.
+    @Test func `a stretch of looks is listed once, over when a later account says so`() throws {
+        let accounts = try [Marks.looks(10, nil, every: nil), Marks.looks(10, 40), Marks.looks(10, 30)]
+        for order in [accounts, accounts.reversed()] {
+            let day = Ledgers.day(order.map { .lookedOnly($0) })
+            #expect(try day.coverage.looks == [Marks.looks(10, 40)] && day.coverage.looksLeftOut == 0)
+        }
+        // It was over before the session began, though it went on when it was first given.
+        let scope = LedgerScope(agent, life: LedgerScope.Life(start: .began(Clock.at(45))))
+        let inputs = accounts.map { BurstGrouper.Input.lookedOnly($0) }
+        #expect(try Ledgers.day(of: [Record(agent, service)], and: inputs, scope: scope).coverage.countsEveryConnection)
+    }
+
+    @Test func `past the most stretches of looks a day lists the rest are counted, and make its totals the least`(
+    ) throws {
+        let stretches = try (0 ..< 4).map { index in
+            try BurstGrouper.Input.lookedOnly(Marks.looks(100 + 10 * Double(index), 105 + 10 * Double(index)))
+        }
+        let four = try Ledgers.day(of: [], and: stretches.reversed(), limits: Ledgers.limits(gaps: 3))
+        #expect(four.coverage.looks.map(\.from) == [100, 110, 120].map(Clock.at) && four.coverage.looksLeftOut == 1)
+        // A session that was over before any of them: one that is not listed is still taken to hide some.
+        let scope = LedgerScope(agent, life: LedgerScope.Life(start: .began(Clock.at(5)), foundGone: Clock.at(50)))
+        for (limit, isAll) in [(4, true), (3, false)] {
+            let day = try Ledgers.day(
+                of: [Record(agent, service)], and: stretches, scope: scope, limits: Ledgers.limits(gaps: limit)
+            )
+            #expect(day.coverage.looks.isEmpty && day.coverage.mayHaveMissed == !isAll)
+        }
     }
 
     @Test func `the day has every coverage its connections came with, and the longest time between looks`() throws {

@@ -7,8 +7,9 @@ import SightNet
 import Testing
 
 extension BurstGrouperPropertyTests {
-    /// The four other deliveries: one batch in a random order, one input a call in time order, time order cut at
-    /// random points with each piece shuffled, and one call a moment with each shuffled.
+    /// The five other deliveries: one batch in a random order, one input a call in time order, time order cut at
+    /// random points with each piece shuffled, one call a moment with each shuffled, and the last again with stretches
+    /// seen only at looks among them.
     static func deliveries(_ stream: GeneratedStream, byCalls: [Burst], batch: [Burst]) -> String? {
         let configuration = stream.configuration
         var random = SplitMix(seed: stream.seed ^ 0x5EED)
@@ -44,7 +45,20 @@ extension BurstGrouperPropertyTests {
         if let difference = difference(run(stream.calls, configuration, &random), byCalls) {
             return "each moment shuffled: \(difference)"
         }
+        // A stretch seen only at looks changes no burst, wherever it comes.
+        let looked = stream.calls.map { call in
+            call + stretch(from: call.compactMap(\.moment).first ?? Clock.start, &random)
+        }
+        if let difference = difference(run(looked, configuration, &random), byCalls) {
+            return "with stretches seen only at looks: \(difference)"
+        }
         return nil
+    }
+
+    /// A stretch seen only at looks that began at a moment, over by some later one or not.
+    static func stretch(from: Date, _ random: inout SplitMix) -> [BurstGrouper.Input] {
+        let to = Bool.random(using: &random) ? from + Double.random(in: 0 ... 60, using: &random) : nil
+        return LookedOnly(from: from, to: to, interval: .seconds(5)).map { [.lookedOnly($0)] } ?? []
     }
 
     /// Every burst from calls each shuffled.

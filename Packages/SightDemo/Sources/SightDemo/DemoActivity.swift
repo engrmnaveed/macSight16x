@@ -84,6 +84,9 @@ public struct DemoActivity: Sendable {
         if let absence = Self.absence(from: scenario.dayStart) {
             changes.append(Timed(time: absence.to, event: .gap(StreamGap(stream: .connections, gap: absence))))
         }
+        for stretch in Self.looks(from: scenario.dayStart) {
+            changes.append(Timed(time: stretch.to ?? stretch.from, event: .lookedOnly(stretch)))
+        }
         for connection in SampleDay.otherAccountConnections.indices {
             changes += try Self.otherAccount(connection, scenario)
         }
@@ -134,6 +137,17 @@ public struct DemoActivity: Sendable {
             to: dayStart.addingTimeInterval(TimeInterval(DemoHistory.absence.to)),
             reason: .notRunning
         )
+    }
+
+    /// The stretch of the sample night in which connections were learned of only at looks, 03:00 until Sight stopped
+    /// running at 03:25, twice, as a store gives it: while it goes on, and once it was over. OpenClaw's at 03:10 fall
+    /// in it, which the sampling provider saw (`TrafficRow.isSampled`), and no connection told of exactly does.
+    static func looks(from dayStart: Date) -> [LookedOnly] {
+        let from = dayStart.addingTimeInterval(TimeInterval(SampleDay.at(3, 0)))
+        let end = dayStart.addingTimeInterval(TimeInterval(DemoHistory.absence.from))
+        return [nil, end].compactMap { to in
+            LookedOnly(from: from, to: to, interval: ProviderCapabilities.sampling.interval)
+        }
     }
 
     /// One record of the stream as a connection input, `ended` when the stream reported its end.

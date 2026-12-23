@@ -32,7 +32,7 @@ public extension DestinationLedger {
         /// The most addresses and ports a host lists, and the connections with no host.
         public let endpoints: Int
 
-        /// The most gaps a day lists.
+        /// The most gaps a day lists, and apart from them the most stretches seen only at looks.
         public let gaps: Int
 
         /// The most open connections a ledger follows.

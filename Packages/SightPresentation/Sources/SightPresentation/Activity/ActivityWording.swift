@@ -254,6 +254,9 @@ actor ActivityWording {
                 changes.append(input)
             case .connection:
                 changes.append(input)
+            case .lookedOnly:
+                // The grouper passes over it, and a stretch seen at looks is no gap: the timeline has no line for it.
+                break
             }
         }
         if changes.count < applied {

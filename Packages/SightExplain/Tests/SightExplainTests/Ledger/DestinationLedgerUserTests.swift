@@ -162,7 +162,8 @@ struct DestinationLedgerUserTests {
         #expect(try Ledgers.only(other).decisions.holds.map(\.outcome) == [.waiting])
     }
 
-    /// Which gaps a session's ledger has is in `DestinationLedgerCoverageTests`.
+    /// Which gaps a session's ledger has is in `DestinationLedgerCoverageTests`. What another program's connection does
+    /// say is that Sight was only looking while the session ran, so its totals are the least there may have been.
     @Test func `a session's ledger has only its own connections' coverage`() throws {
         let one = try Actors.agent(agent, session: first)
         let sampled = try Record(Actors.app("app-a"), service).with {
@@ -173,6 +174,7 @@ struct DestinationLedgerUserTests {
         let day = try Ledgers.day(of: [Record(one, service), sampled], scope: LedgerScope(one, life: life))
         #expect(day.coverage.existence == [.exact])
         #expect(day.coverage.longestInterval == nil)
-        #expect(try Ledgers.only(day).connections == .exact(1))
+        #expect(day.coverage.hasSightings)
+        #expect(try Ledgers.only(day).connections == .atLeast(1))
     }
 }

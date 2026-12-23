@@ -152,7 +152,7 @@ struct LedgerRestTests {
     }
 
     /// One way connections can have been made that the day does not count, or not all told of.
-    @Test(arguments: ["a gap", "one not followed", "a look"])
+    @Test(arguments: ["a gap", "one not followed", "a look", "whose it was, worked out"])
     func `the rest's totals are the least there may have been wherever an entry's would be`(_ way: String) throws {
         let limits = Ledgers.limits(places: 1, openConnections: 0)
         var records = try [Record(app, Places.host("a.example")), Record(app, Places.host("b.example"))]
@@ -166,11 +166,14 @@ struct LedgerRestTests {
             records[1].coverage = Record.coverage(existence: .sampled)
             records[1].interval = .seconds(5)
         }
+        if way == "whose it was, worked out" {
+            records[1].coverage = Record.coverage(processes: .inferred)
+        }
         let day = try Ledgers.day(of: records, and: way == "a gap" ? [Marks.gap(30, 40)] : [], limits: limits)
         let rest = try #require(day.rest.first)
         #expect(rest.places == .atLeast(1) && rest.connections == .atLeast(1) && rest.bytes.sent == .atLeast(100))
         // The one listed place is short only where the whole day is.
-        #expect(day.entries.first?.connections == (way == "a look" ? .exact(1) : .atLeast(1)))
+        #expect(day.entries.first?.connections == (way == "whose it was, worked out" ? .exact(1) : .atLeast(1)))
     }
 
     @Test func `places past the most told apart are at least that many`() throws {
