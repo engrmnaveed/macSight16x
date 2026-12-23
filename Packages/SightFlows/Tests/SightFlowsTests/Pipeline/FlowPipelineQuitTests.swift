@@ -17,8 +17,11 @@ struct FlowPipelineQuitTests {
         rig.provider.send(.appeared(MadeFlow(1, app).record()), .lookedAt(CoreBench.streamTime(0)))
         try await rig.pass(31, until: "Its write is under way") { await rig.sink.inside == 1 }
         #expect(await !rig.sink.isToldOfQuit)
-        await rig.pipeline.stop()
-        #expect(await rig.sink.isToldOfQuit)
+        let quit = Task { await rig.pipeline.stop() }
+        // Told any later, the quit would wait for the write and the write for the quit. This fails instead.
+        try? await rig.eventually("The store is told of the quit") { await rig.sink.isToldOfQuit }
+        await rig.sink.release()
+        _ = await quit.value
         #expect(await rig.rows().count == 1)
     }
 
