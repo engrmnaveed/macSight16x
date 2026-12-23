@@ -51,7 +51,9 @@ struct RunbookTests {
         #expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
     }
 
-    @Test(arguments: RunbookFault.shape + RunbookFault.safety)
+    /// One fault after another. Tests share one pool of threads, one a core, and a case computes to its end: side by
+    /// side, these held every thread of a machine with three cores until the last was done, and no other test went on.
+    @Test(.serialized, arguments: RunbookFault.shape + RunbookFault.safety)
     func `a fault in the runbook is noticed`(_ fault: RunbookFault) throws {
         let readme = try Self.file("README.md")
         // In the session's own text: an earlier session may hold the same words.
