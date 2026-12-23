@@ -38,7 +38,7 @@ extension PolicyEvaluator {
 
     /// The strongest match between entries and the keys of a destination, both in the pool's order. The fewer of the
     /// two are gone through and looked up among the others. `place` reads the key of an entry, and nothing else of an
-    /// entry is read before its key is one of the destination's: a test counts what is looked at by it.
+    /// entry is read before its key is one of the destination's.
     func strongest(
         in range: Range<Int>,
         _ keys: [DestinationKeys.Key],
@@ -67,7 +67,7 @@ extension PolicyEvaluator {
     }
 
     /// The strongest match of entries on addresses, in the table's order, with a block that holds the address. `entry`
-    /// reads one of them: a test counts what is looked at by it.
+    /// reads one of them.
     func matchBlocks(
         _ range: Range<Int>,
         holding address: PolicyAddress,

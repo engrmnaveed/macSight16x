@@ -14,8 +14,7 @@ import Testing
 ///         --package-path Packages/SightPolicy --filter EvaluatorCostTests
 ///
 /// The results are printed and compared with nothing, since a busy Mac takes longer: the figures in
-/// docs/engineering/policy-engine.md §8.6 come from this test. What every run holds a decision to is how much of the
-/// table it looks at (`EvaluatorVisitTests`).
+/// docs/engineering/policy-engine.md §8.6 come from this test. No other run holds a decision to any cost.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "policy"))
 struct EvaluatorCostTests {
     struct Asked {
