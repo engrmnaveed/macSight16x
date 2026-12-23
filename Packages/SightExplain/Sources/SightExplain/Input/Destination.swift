@@ -44,7 +44,8 @@ public struct Destination: Sendable, Equatable {
     public static let notKept = Destination(naming: .notKept, claim: nil, category: nil, ownerKnown: false)
 
     /// The same, where Sight knows that a browser made the connection. Whoever makes the inputs says so, and only of a
-    /// program on the list of browsers, outside an agent's or a bot's session; `notKept` is for every other.
+    /// program on the list of browsers, outside an agent's or a bot's session; `notKept` is for every other. Of a
+    /// subject with a session, or of another account's, a connection does not take it (`ConnectionActivity`).
     public static let ofBrowser = Destination(
         naming: .notKept,
         claim: nil,

@@ -116,6 +116,29 @@ struct DestinationNotKeptTests {
         }
     }
 
+    /// A connection inside a session is the agent's or the bot's, a browser it drives included, and of another
+    /// account's programs nothing is said. A source that calls one a browser's anyway is not believed, and the
+    /// connection still counts, as one whose destination is not kept.
+    @Test func `a browser's connection is said to be one only of the person's own app, outside a session`() throws {
+        let actor = ActorID()
+        for (subject, expected) in try [
+            (Actors.app("app-a"), Destination.ofBrowser),
+            (Actors.agent(actor, session: SessionID()), .notKept),
+            (Actors.otherAccount(actor), .notKept),
+        ] {
+            let record = Record(subject, .ofBrowser)
+            #expect(try record.activity().destination == expected)
+            #expect(try Ledgers.only(Ledgers.day(of: [record])).destination == expected)
+            // It is counted all the same.
+            let today = try ActorsToday([record.input])
+            #expect(today.actor(subject)?.connections.exact == 1 && today.actor(subject)?.sum.notKept == 1)
+            // And it is held to the same rules: nothing of the place may come with it.
+            #expect(throws: InputRefusal.factGivenForDestinationNotKept) {
+                try record.with { $0.remote = Self.farEnd }.activity()
+            }
+        }
+    }
+
     @Test func `printing it shows the placeholders`() throws {
         #expect("\(Destination.notKept)" == "<destination>")
         #expect("\(Destination.Naming.notKept)" == "<destination naming>")

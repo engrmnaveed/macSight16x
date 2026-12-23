@@ -21,6 +21,11 @@ import SightPolicy
 /// the address a destination that is an address alone names (`Destination.agrees(with:)`); and a connection whose
 /// destination is not kept carries nothing else that is not kept (`Destination.keepsNothing(remote:firstContact:)`).
 ///
+/// One disagreement is put right and not refused: a connection given as a browser's (`Destination.ofBrowser`) inside an
+/// agent's or a bot's session, or by another account's program, is read as one whose destination is not kept, for no
+/// reason given (`Destination.notKept`). Refused, it would be missing from every list and total with nothing to say
+/// so; read so, it still counts, and what is said of it is true.
+///
 /// It is not `Codable`: it is made again from each ticket's own records and is neither stored nor sent.
 public struct ConnectionActivity: Sendable, Equatable {
     /// The connection. The same identifier across the events that report it.
@@ -113,7 +118,7 @@ public struct ConnectionActivity: Sendable, Equatable {
         self.id = id
         self.subject = subject
         self.tool = tool
-        self.destination = destination
+        self.destination = destination.isOfBrowser && !subject.canBeBrowser ? .notKept : destination
         self.direction = direction
         self.bytes = bytes
         self.firstSeen = firstSeen
@@ -133,6 +138,15 @@ public struct ConnectionActivity: Sendable, Equatable {
 extension ConnectionActivity: PlaceholderPrinting {
     /// A fixed placeholder. The names and the address are never printed.
     public static let placeholder = "<connection>"
+}
+
+private extension Subject {
+    /// Whether it may be called a browser: a program of the person's own, outside a session. Inside one, what a browser
+    /// does is the agent's or the bot's, and nothing is said of what another account's programs are
+    /// (`../decisions.md` #62 a, #98).
+    var canBeBrowser: Bool {
+        session == nil && account == .person
+    }
 }
 
 extension Destination {
