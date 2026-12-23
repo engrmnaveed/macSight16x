@@ -99,6 +99,30 @@ extension DecisionOuterTests {
         #expect(apart.scope == TableFixture.scopeID(1))
     }
 
+    /// The outer session may be under any of three scopes: two that hold the flow, and the session's own, which stops
+    /// it. Only the one stops it, so changing that one is enough, and two milder scopes that agree say nothing of it.
+    @Test func `an outer session of the same agent that only milder scopes agree on is not named`() {
+        let outer = TableFixture.root(pid: 53)
+        // The table keeps its scopes in the order of their projects, so in one of the two the Stop comes last.
+        let projects = [Fixture.project, TableFixture.otherProject]
+        for (own, other) in zip(projects, projects.reversed()) {
+            let scopes = [
+                Case.scope(1, alwaysAsk: [.anywhere]),
+                Case.scope(2, project: other, alwaysAsk: [.anywhere]),
+                Case.scope(3, project: own, never: [.anywhere]),
+            ]
+            let session = Case.session(inside: [outer], project: own)
+            let decision = Case.decide(
+                Fixture.named("new.example"),
+                from: .session(session),
+                under: Case.policy(scopes: scopes),
+                sessions: [session]
+            )
+            #expect(decision.answer == Answer(verdict: .stop, reason: .never) && decision.outer == nil)
+            #expect(decision.scope == TableFixture.scopeID(3))
+        }
+    }
+
     /// The outer session may be under the scope that holds the flow or under another that holds it too, so changing
     /// the one would not let the next flow through.
     @Test func `an outer session of the same agent that another of its scopes may hold as well is named`() {
