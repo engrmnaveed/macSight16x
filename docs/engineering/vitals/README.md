@@ -16,7 +16,7 @@ Each source in `Packages/SightVitals` reads one part of the Mac through the samp
 | `component.power` | M1-07 | The power that the processor, the Neural Engine and the memory use | [component-power.md](component-power.md) |
 | — (`ProcessSampler`) | M1-08 | CPU, memory, disk and energy of each of the person's own processes, grouped by app; not a source (decision #28) | [processes.md](processes.md) |
 
-**`gpu`, `thermal`, `temperature`, `fans` and `component.power` are built and tested, and the app does not read them yet.** System has its panels for them ([views.md](../views.md) §9 and §11), which stay hidden until they join the app's list of sources (`VitalsWiring`), and demo mode, in a later part of M1-07.
+**The app reads all of them** (`VitalsWiring.liveSources()`). `gpu`, `temperature`, `fans` and `component.power` are shown by System's Sensors and GPU panels ([views.md](../views.md) §9 and §11); `thermal` is read and recorded, and no screen draws it yet. `temperature` and `component.power` are read only while System shows them, so history has nothing of them from any other time.
 
 Demo mode serves the metrics of the sources the app reads from fixtures, and no others: its table for each source is the live table on an Apple silicon laptop on battery, and a test compares the two (`../architecture.md` §15.1). A ticket that adds or removes a metric of a source changes demo mode too.
 
@@ -78,7 +78,8 @@ The frames were drawn before the sensors were read. Where a frame shows a figure
 | B16, A7f | Temperatures of the GPU, the enclosure and the CPU's performance cores | No row and no dash. The rows are SSD, Battery and Other sensors | No source can fill them, and a dash would promise a figure that never comes |
 | A7f | "Left" and "Right" fans | "Fan 1" and "Fan 2", from 4×; "Fan" on a Mac with one | A fan has a number, and nothing says which side it is on ([fans.md](fans.md)) |
 | The sample data | Fans at 1,450 rpm | Fans at 2,350 rpm | On the one Mac measured a fan turns at about 2,300 or more, or not at all, so 1,450 is a speed it only passes through |
-| B16 | No power of the chip's parts, which A7f draws | Three rows in the Sensors panel from 4×: Processor, Memory, Neural Engine, each an average over 30 seconds | Nothing opens A7f yet, and System at 4× is the place for figures of parts. The average is there because one figure can lie a quarter off ([component-power.md](component-power.md) §4) |
+| B16 | No power of the chip's parts, which A7f draws | Three rows in the Sensors panel from 4×: Processor, Memory, Neural Engine, each an average over up to 30 seconds that says how long it covers so far ("over 5 seconds" at first) | Nothing opens A7f yet, and System at 4× is the place for figures of parts. The average is there because one figure can lie a quarter off ([component-power.md](component-power.md) §4) |
+| B16 at 4× in the first window | Every panel and the table in one view | With two fans the Sensors panel has eight rows, so the view scrolls to the table. At 1× it does not | The fans' and the powers' five rows are figures of parts, which belong at 4×, and none of them is worth leaving out for the table ([views.md](../views.md) §9) |
 | B16 over 24 hours and longer | A temperature line over the whole range | A line only for the times System was on screen, and under it "Read only while on screen." | The temperatures are read only while someone looks (rule 18). Whether to read them once a minute at other times is a later decision |
 
 ## What the platform does that the headers do not say

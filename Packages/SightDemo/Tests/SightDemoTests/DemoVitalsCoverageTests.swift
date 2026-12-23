@@ -65,8 +65,24 @@ struct DemoVitalsCoverageTests {
             "disk.io": SourceCapabilities(coverage: DiskIOMetrics.coverage),
             "battery": BatterySource(reads: reads).capabilities(),
             "power": PowerSource(reads: reads).capabilities(),
+            "gpu": SourceCapabilities(coverage: GPUReadings.coverage(of: driver)),
+            "thermal": ThermalSource(read: { .nominal }).capabilities(),
+            "temperature": SourceCapabilities(
+                coverage: TemperatureReadings.coverage(of: mac == .laptop ? [.unplaced, .battery, .ssd] : [
+                    .unplaced, .ssd,
+                ]),
+                rule: TemperatureSource.rule
+            ),
+            "fans": SourceCapabilities(coverage: [FanMetric.speed: .exact]),
+            "component.power": SourceCapabilities(
+                coverage: Dictionary(uniqueKeysWithValues: PowerComponent.allCases.map { ($0.metric, .exact) }),
+                rule: ComponentPowerSource.rule
+            ),
         ]
     }
+
+    /// A GPU's driver that publishes both of the figures the project reads. Which there are decides the table.
+    static let driver = GPUStatistics(deviceUtilization: 1, memoryInUse: 1)
 
     @Test(arguments: DemoMac.allCases)
     func `demo covers what the live sources cover on each sample Mac`(mac: DemoMac) async {
@@ -78,12 +94,12 @@ struct DemoVitalsCoverageTests {
         }
     }
 
-    /// What only a Mac with a battery gives: everything the battery source reads, and the power drawn, which the power
-    /// source reads from the battery's registry entry.
+    /// What only a Mac with a battery gives: everything the battery source reads, the power drawn, which the power
+    /// source reads from the battery's registry entry, and the battery's temperature.
     static let batteryFigures: [MetricName] = [
         BatteryMetric.charge, BatteryMetric.state, BatteryMetric.timeToEmpty, BatteryMetric.timeToFull,
         BatteryMetric.health, BatteryMetric.maximumCapacity, BatteryMetric.cycles, BatteryMetric.current,
-        BatteryMetric.voltage, PowerMetric.draw,
+        BatteryMetric.voltage, PowerMetric.draw, TemperatureMetric.battery,
     ]
 
     private static func covered(in tables: [MetricSourceID: SourceCapabilities]) -> [MetricName] {
@@ -113,6 +129,7 @@ struct DemoVitalsCoverageTests {
         #expect(await provider.facts(NetworkFacts.self).isKnown)
         #expect(await provider.facts(DiskSpaceFacts.self).isKnown)
         #expect(await provider.facts(DiskIOFacts.self).isKnown)
+        #expect(await provider.facts(FanFacts.self).isKnown)
         #expect(await provider.facts(PowerFacts.self) == .known(PowerFacts(Self.power(of: mac))))
     }
 

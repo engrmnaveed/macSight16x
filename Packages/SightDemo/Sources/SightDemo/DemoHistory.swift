@@ -19,7 +19,8 @@ import SightVitals
 /// - **What was read.** The last hour is the sample hour's own readings, on each source's grid, so a minute of it is
 ///   exactly what the store would hold had it recorded the hour as the sampler read it. Before it, a minute is four
 ///   readings, a quarter of a minute apart, of the same series carried back (`HistoryShape`, `BatteryHistory`,
-///   `CounterHistory`): the history was recorded while nobody watched.
+///   `CounterHistory`): the history was recorded while nobody watched. A source that is read only while watched, as the
+///   temperatures and the power of the chip's parts are, was not read then, so none of its minutes was recorded.
 /// - **The absence.** Once, Sight was not running from 03:25 to 07:41 on the sample day (the Mac slept after the
 ///   bot's check at 03:10, and woke when its person opened it). Every source has a `notRunning` gap there and no
 ///   minute was recorded in it, so its minutes and the buckets it wholly covers are unknown and the two it cuts are
@@ -157,9 +158,11 @@ extension DemoHistory {
         }
     }
 
-    /// One series as the history reads it: its grid, and what it reads past the hour.
+    /// One series as the history reads it: its grid, whether it is read while nobody watches, and what it reads past
+    /// the hour.
     struct SeriesReader: Sendable {
         let interval: Int
+        let isReadUnwatched: Bool
         let series: DemoSeries
         let counter: CounterHistory?
 
@@ -184,6 +187,7 @@ extension DemoHistory {
     func reader(of source: DemoSourceVitals, _ series: DemoSeries) -> SeriesReader {
         SeriesReader(
             interval: source.interval,
+            isReadUnwatched: source.capabilities.rule.otherwise != nil,
             series: series,
             counter: series.counter.map {
                 CounterHistory(counter: $0, uptime: Int(SampleVitals.uptime), reach: Self.counterReach)
@@ -216,8 +220,10 @@ extension DemoHistory {
     func minute(_ reader: SeriesReader, startingAt start: Double, _ window: Window) -> MinuteCell? {
         guard window.recorded(minute: start) else { return nil }
         let ago = window.now - start
+        let isInHour = ago <= Double(DemoVitals.hourSeconds)
+        guard isInHour || reader.isReadUnwatched else { return nil }
         var tally = MinuteCell.Tally()
-        if ago <= Double(DemoVitals.hourSeconds) {
+        if isInHour {
             // The hour's own grid: every read of the source that falls in the minute.
             let newest = Int(ago.rounded(.down))
             let oldest = max(0, Int((ago - 60).rounded(.down)) + 1)

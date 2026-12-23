@@ -7,7 +7,7 @@ import SightUI
 import SightVitals
 import Testing
 
-/// Measures the menu bar meter against NFR-1, as the app runs it: the live wiring's sampler with its seven sources,
+/// Measures the menu bar meter against NFR-1, as the app runs it: the live wiring's sampler with all its sources,
 /// the meter's sources watched, and the feed, quantizer and presenter, with a counting display in place of the status
 /// item. It reads this Mac's vitals and records only costs and counts. It takes about twenty minutes, so it runs only
 /// when asked for, in a release build:
@@ -27,7 +27,8 @@ struct MeterCostTests {
         let seconds = MeterCostRun.seconds
         let idle = try await MeterCostRun.measure(seconds: seconds, busy: false)
         let busy = try await MeterCostRun.measure(seconds: seconds, busy: true)
-        print("Meter cost: seven live sources, the meter's watched; \(seconds) s per run")
+        let sources = VitalsWiring.liveSources().count
+        print("Meter cost: \(sources) live sources, the meter's watched; \(seconds) s per run")
         print("| Run | Share of one core | Interrupt wakeups per second | Pictures worked out per minute |"
             + " Item updates per minute (CPU, memory, network rows) | Item's share at S5's 3.5–8.9 ms | Total |")
         print("|---|---|---|---|---|---|---|")

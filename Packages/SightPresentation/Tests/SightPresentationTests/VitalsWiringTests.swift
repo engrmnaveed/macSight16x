@@ -124,9 +124,8 @@ struct VitalsWiringTests {
         let session = Self.session()
         let wiring = Self.demoWiring(session, factory: CallCount(), store: CallCount())
         #expect(await wiring.sources() == Set(session.vitals.capabilities().keys))
-        // The sources macOS does not document are wired next, live and in demo mode together.
-        let undocumented: Set = [TemperatureMetric.source, FanMetric.source, GPUMetric.source]
-        #expect(await wiring.sources().isSuperset(of: SystemPresence.overviewSources.subtracting(undocumented)))
+        #expect(await wiring.sources().isSuperset(of: SystemPresence.overviewSources))
+        #expect(await wiring.sources() == Set(VitalsWiring.liveSources().map(\.id)))
         #expect(wiring.processes == nil)
         if case .closed = wiring.history.current.state {} else {
             Issue.record("Demo mode without history fixtures has no history")
@@ -174,12 +173,21 @@ struct VitalsWiringTests {
         #expect(location.lastPathComponent == SightProduct.shortName + ".sqlite")
     }
 
-    @Test func `live reads the seven sources`() {
+    /// Their names alone are read here: asking one what it can tell would read this Mac.
+    @Test func `live reads the twelve sources`() {
         let ids = VitalsWiring.liveSources().map(\.id)
         let expected: [MetricSourceID] = [
             MeterSources.cpu, MeterSources.memory, MeterSources.network, DiskSpaceMetrics.source,
-            DiskIOMetrics.source, BatteryMetric.source, PowerMetric.source,
+            DiskIOMetrics.source, BatteryMetric.source, PowerMetric.source, GPUMetric.source, ThermalMetric.source,
+            TemperatureMetric.source, FanMetric.source, ComponentPowerMetric.source,
         ]
         #expect(ids == expected)
+    }
+
+    /// The two whose first use might make macOS ask the person for something, or that decision #42 allows only while a
+    /// view shows them, are left alone until then; the claim that opens them is System's alone.
+    @Test func `the temperatures and the parts' power are used only while watched`() {
+        let onlyWatched = VitalsWiring.liveSources().filter(\.isUsedOnlyWhileWatched).map(\.id)
+        #expect(onlyWatched == [TemperatureMetric.source, ComponentPowerMetric.source])
     }
 }

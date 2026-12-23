@@ -53,6 +53,12 @@ struct DemoVitalsNoMacTests {
         Pin(BatteryMetric.timeToEmpty, at: 2865, 20640),
         Pin(BatteryMetric.voltage, at: 2865, 12.314),
         Pin(PowerMetric.draw, at: 1800, 14.402),
+        Pin(GPUMetric.usage, at: 2700, 0.14),
+        Pin(TemperatureMetric.hottest, at: 1800, 56.1),
+        Pin(TemperatureMetric.sensorsAverage, at: 2700, 60.6),
+        Pin(FanMetric.speed, .index(1), at: 1800, 2312),
+        Pin(ComponentPowerMetric.cpu, at: 2700, 6.373),
+        Pin(ComponentPowerMetric.memory, at: 1800, 0.985),
     ]
 
     /// The sum of every known value each source serves in the hour, in a fixed order.
@@ -64,6 +70,12 @@ struct DemoVitalsNoMacTests {
         "disk.io": 1.5130845085335734e16,
         "battery": 14_708_571.331999982,
         "power": 10395.053999999991,
+        "gpu": 4_224_402_571_651.2563,
+        // Within normal limits all hour, which is level 0.
+        "thermal": 0,
+        "temperature": 428_600.4000000012,
+        "fans": 17_450_357,
+        "component.power": 4800.6010000000015,
     ]
 
     @Test(arguments: pins)

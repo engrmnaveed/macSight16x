@@ -6,13 +6,12 @@ import SightDemo
 import SightVitals
 import Testing
 
-/// The sample Macs differ in what the battery and power sources tell, and in nothing else. That each one tells what the
-/// live sources would on such a Mac is `DemoVitalsCoverageTests`'s.
+/// The sample Macs differ in what the battery and power sources tell and in the battery's own temperature, and in
+/// nothing else. That each one tells what the live sources would on such a Mac is `DemoVitalsCoverageTests`'s.
 struct DemoMacTests {
     /// The sources a sample Mac's hardware does not change.
-    static let same: [MetricSourceID] = Hour.intervals.keys.filter {
-        $0 != BatteryMetric.source && $0 != PowerMetric.source
-    }
+    static let same = Set(Hour.intervals.keys)
+        .subtracting([BatteryMetric.source, PowerMetric.source, TemperatureMetric.source])
 
     static func session(_ mac: DemoMac) -> DemoSession {
         let session = DemoSession(scenario: Day.scenario, mac: mac)
@@ -46,7 +45,7 @@ struct DemoMacTests {
     @Test func `the other sources read the same without a battery, in the hour and before it`() async throws {
         let laptop = Self.session(.laptop)
         let other = Self.session(.withoutBattery)
-        #expect(Self.same.count == 5)
+        #expect(Self.same.count == 9)
         let from = Day.now.addingTimeInterval(-300)
         for source in Self.same {
             let metrics = await laptop.vitals.metrics(of: source)
@@ -62,6 +61,20 @@ struct DemoMacTests {
         #expect(charted.count == 6)
         #expect(try await other.history.history(of: charted, in: twoDays, resolution: .quarterHour)
             == laptop.history.history(of: charted, in: twoDays, resolution: .quarterHour))
+    }
+
+    /// The hottest is another part's than the battery's on both.
+    @Test func `the temperatures are the same without a battery, but for the battery's`() async {
+        let laptop = Self.session(.laptop).vitals
+        let other = Self.session(.withoutBattery).vitals
+        let metrics = await laptop.metrics(of: TemperatureMetric.source)
+        let battery = MetricID(TemperatureMetric.battery)
+        #expect(metrics.contains(battery))
+        #expect(await Set(other.metrics(of: TemperatureMetric.source)) == Set(metrics).subtracting([battery]))
+        for metric in metrics where metric != battery {
+            #expect(await other.points(of: metric, since: .distantPast)
+                == laptop.points(of: metric, since: .distantPast))
+        }
     }
 
     /// The battery source says the hardware is not there, so nothing of it is read, reported or recorded.

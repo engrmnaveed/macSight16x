@@ -67,7 +67,7 @@ public typealias VitalsStoreSession = @Sendable (any VitalsProvider, VitalsHisto
 /// Makes the app's vitals provider, its "now", the per-process provider and the history handle in one place, and runs
 /// what goes with them.
 ///
-/// **Live**, the seven sources (`liveSources()`) on a `VitalsSampler` on the continuous clock, whose loop goes in a
+/// **Live**, the twelve sources (`liveSources()`) on a `VitalsSampler` on the continuous clock, whose loop goes in a
 /// task cancelled at `stop`; the per-process sampler (`liveProcesses()`), whose loop runs only while the main window's
 /// System feed (`makeSystemFeed(board:range:)`) or Glance (`makeGlanceFeed(board:meter:)`) is open, each counted as
 /// an owner, and stops when the last lets it go; "now" is the Mac's clock; and the history store, opened off
@@ -149,7 +149,11 @@ public final class VitalsWiring {
         }
     }
 
-    /// The seven live sources: CPU, memory, network, disk space, disk I/O, battery and power.
+    /// The twelve live sources: CPU, memory, network, disk space, disk I/O, battery, power, and the five of the Mac's
+    /// sensors: the GPU, the thermal state, the temperatures, the fans and the power of the parts of the chip.
+    ///
+    /// Making them asks macOS for nothing. The sampler first asks each of them when it runs, and the temperatures and
+    /// the parts' power only once something that shows them can be seen (`MetricSource.isUsedOnlyWhileWatched`).
     public nonisolated static func liveSources() -> [any MetricSource] {
         [
             CPUSource(),
@@ -159,6 +163,11 @@ public final class VitalsWiring {
             DiskIOSource(),
             BatterySource(),
             PowerSource(),
+            GPUSource(),
+            ThermalSource(),
+            TemperatureSource(),
+            FanSource(),
+            ComponentPowerSource(),
         ]
     }
 

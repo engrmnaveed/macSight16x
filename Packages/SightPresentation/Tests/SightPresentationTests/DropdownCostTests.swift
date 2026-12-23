@@ -7,7 +7,7 @@ import SightUI
 import SightVitals
 import Testing
 
-/// Measures Glance's dropdowns against NFR-1, as the app runs them: the live wiring's sampler with its seven sources,
+/// Measures Glance's dropdowns against NFR-1, as the app runs them: the live wiring's sampler with all its sources,
 /// the meter's feed with a counting display, and Glance's feed building the route shown once a second, with the
 /// per-process sampler running while Glance is open. One run with Glance closed (the meter alone), one on the strip,
 /// and one on each dropdown. It reads this Mac's vitals and records only costs, counts and times. It runs only when
@@ -33,7 +33,9 @@ struct DropdownCostTests {
         for kind in DropdownKind.allCases {
             try await dropdowns.append((kind, DropdownCostRun.measure(seconds: seconds, route: .dropdown(kind))))
         }
-        print("Dropdown cost: seven live sources, the meter's watched, the per-process stand-in; \(seconds) s per run")
+        let sources = VitalsWiring.liveSources().count
+        print("Dropdown cost: \(sources) live sources, the meter's watched, the per-process stand-in; "
+            + "\(seconds) s per run")
         print("| Run | Share of one core | Interrupt wakeups per second | Models built per minute |"
             + " Models published per minute | Build time, mean | Build time, 99th percentile | Build time, longest |")
         print("|---|---|---|---|---|---|---|---|")

@@ -366,7 +366,7 @@ To move to another release: read what changed since, and whether GRDB has other 
 - A sleep longer than the sampler's hour is stored as `fellBehind`, the word the sampler uses for skipped slots. No `GapReason` says the Mac was asleep; that question is in the backlog.
 - Opening checks the whole file: 1.27 s at full size (§11). The app opens it off the main actor and the meter shows without waiting for it, so this does not hold the launch; how long launch takes with a full file is M1-17's to measure.
 - Erasing cannot reach blocks an SSD keeps after they are freed (§6).
-- The size figures assume 250 series always awake; a real Mac with dozens of temperature sensors (M1-07, not built) scales them by the per-series figure.
+- The size figures assume 250 series always awake; M1-07's five sources add eleven and one for each fan, since the dozens of numbered temperature sensors are recorded as their hottest and their average, not one by one.
 - The store does not judge a counter's increase per bucket; a reader works it out from `last` (§4).
 
 ## 15. Flows

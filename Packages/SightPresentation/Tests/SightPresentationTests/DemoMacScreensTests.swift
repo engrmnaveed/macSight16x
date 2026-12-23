@@ -26,14 +26,14 @@ struct DemoMacScreensTests {
             tiles: [.cpu, .memory, .network, .battery],
             figures: ["23%", "61%", "4.2 MB/s", "310 KB/s", "78%"],
             dropdowns: [.cpu, .memory, .network, .battery],
-            panels: [.cpu, .memory, .network, .disk, .battery]
+            panels: [.cpu, .memory, .network, .disk, .battery, .sensors, .gpu]
         ),
         Expected(
             mac: .withoutBattery,
             tiles: [.cpu, .memory, .network, .disk],
             figures: ["23%", "61%", "4.2 MB/s", "310 KB/s", "412 GB"],
             dropdowns: [.cpu, .memory, .network, .disk],
-            panels: [.cpu, .memory, .network, .disk]
+            panels: [.cpu, .memory, .network, .disk, .sensors, .gpu]
         ),
     ]
 

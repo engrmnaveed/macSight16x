@@ -1,6 +1,6 @@
 # GPU source
 
-Ticket M1-07, requirement VIT-7 in [`PRD.md`](../../product/PRD.md). The code is in [`Packages/SightVitals/Sources/SightVitals/GPU/`](../../../Packages/SightVitals/Sources/SightVitals/GPU/), the tests in `Packages/SightVitals/Tests/SightVitalsTests/GPU/`. The source plugs into the sampler framework of [`architecture.md`](../architecture.md) §6. It is not in the app's list of sources yet ([README.md](README.md)).
+Ticket M1-07, requirement VIT-7 in [`PRD.md`](../../product/PRD.md). The code is in [`Packages/SightVitals/Sources/SightVitals/GPU/`](../../../Packages/SightVitals/Sources/SightVitals/GPU/), the tests in `Packages/SightVitals/Tests/SightVitalsTests/GPU/`. The source plugs into the sampler framework of [`architecture.md`](../architecture.md) §6. It is in the app's list of sources ([README.md](README.md)).
 
 **`GPUSource`**, id `gpu`, reads how busy the Mac's GPU is and how much memory it is using. No documented interface gives either, so both come from **undocumented keys of a registry entry** (§2), which decision #42 (group A) in [`../../decisions.md`](../../decisions.md) allows, after spike S2 ([`../spikes/S2-sensors.md`](../spikes/S2-sensors.md) §4.5).
 
@@ -88,7 +88,7 @@ It runs the load of §4 too. Metal makes the load and reads nothing.
 
 | Figure | Source | Why it is left out |
 |---|---|---|
-| GPU time per process | Children of the same entry | Decision #42 allows it only while it is on screen, and no screen shows it yet. It comes with the GPU panel of the System view (B16) |
+| GPU time per process | Children of the same entry | Decision #42 allows it only while it is on screen, and no screen shows it: System's GPU panel (B16) has the GPU's use and nothing of its processes |
 | The GPU's power | IOReport (decision #42 D) | Two channels carry the GPU's name and disagreed in S2 (1.82 W and 0.82 W). It waits for a load that shows which is right |
 | Renderer and tiler use, allocated memory, number of cores | The same entry | No requirement asks for them |
 

@@ -7,12 +7,13 @@ import SightUI
 import SightVitals
 import Testing
 
-/// Measures the System section's feed against NFR-1, as the app runs it: the live wiring's sampler with its seven
+/// Measures the System section's feed against NFR-1, as the app runs it: the live wiring's sampler with all its
 /// sources, the meter's feed with a counting display, and System's feed shown, which watches the page's sources (the
-/// overview's six, the CPU detail's CPU) and the process list. One run with the window closed (the meter alone, and no
-/// per-process sampler), then the overview shown at 1 h and at 30 d, then the CPU detail shown at each range, the
-/// longer ranges with a store fixture read once a minute, each with the per-process sampler the window runs. It reads
-/// this Mac's vitals and records only costs, counts and times. It runs only when asked for, in a release build:
+/// overview's nine and from 4× the parts' power, the CPU detail's CPU) and the process list. One run with the window
+/// closed (the meter alone, and no per-process sampler), then the overview shown at 1 h, without the sources macOS does
+/// not document, with them, and at 4×, then at 30 d, then the CPU detail shown at each range, the longer ranges with a
+/// store fixture read once a minute, each with the per-process sampler the window runs. It reads this Mac's vitals and
+/// records only costs, counts and times. It runs only when asked for, in a release build:
 ///
 ///     SIGHT_MEASURE=system swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightPresentation --filter SystemCostTests
@@ -28,24 +29,25 @@ import Testing
 struct SystemCostTests {
     @Test func `the System section shown with the live sampler stays within NFR-1`() async throws {
         let seconds = SystemCostRun.seconds
-        let closed = try await SystemCostRun.measure(seconds: seconds, page: nil, range: .hour)
-        let hour = try await SystemCostRun.measure(seconds: seconds, page: .overview, range: .hour)
-        let month = try await SystemCostRun.measure(seconds: seconds, page: .overview, range: .month)
-        var details: [(range: SystemRange, result: SystemCostRun.Result)] = []
-        for range in SystemRange.allCases {
-            try await details.append((range, SystemCostRun.measure(seconds: seconds, page: .cpu, range: range)))
+        let runs = [
+            SystemCostRun.Run("Window closed (the meter alone)", page: nil),
+            SystemCostRun.Run("Overview shown, 1 h, without the undocumented sources", isDocumentedOnly: true),
+            SystemCostRun.Run("Overview shown, 1 h"),
+            SystemCostRun.Run("Overview shown, 1 h, at 4×", depth: .detail),
+            SystemCostRun.Run("Overview shown, 30 d, a store read once a minute", range: .month),
+        ] + SystemRange.allCases.map {
+            SystemCostRun.Run("CPU detail shown, \($0.shown)", page: .cpu, range: $0)
         }
-        print("System cost: seven live sources, the meter's watched; \(seconds) s per run")
+        let sources = VitalsWiring.liveSources().count
+        print("System cost: \(sources) live sources, the meter's watched; \(seconds) s per run")
         print("| Run | Share of one core | Interrupt wakeups per second | Models built per minute |"
             + " Models published per minute | Charts worked out per minute | Store reads per minute |")
         print("|---|---|---|---|---|---|---|")
-        print(closed.row("Window closed (the meter alone)"))
-        print(hour.row("Overview shown, 1 h"))
-        print(month.row("Overview shown, 30 d, a store read once a minute"))
-        for (range, result) in details {
-            print(result.row("CPU detail shown, \(range.shown)"))
+        for run in runs {
+            let result = try await SystemCostRun.measure(seconds: seconds, run)
+            print(result.row(run.label))
+            #expect(result.coreShare > 0)
         }
-        #expect(hour.coreShare > 0)
     }
 
     /// The feed's own work, timed without the live sampler: an hour of one-second readings of every source in a
@@ -56,7 +58,7 @@ struct SystemCostTests {
         let (detailWakeups, detailWorkings) = await SystemCostRun.timings(of: .cpu)
         print("System feed, release build, scripted provider (recording and the test's own calls included)")
         print(SystemCostRun.timing(
-            "A wakeup at 1 h: what is new read, seven lines drawn on, the overview built",
+            "A wakeup at 1 h: what is new read, nine lines drawn on, the overview built",
             wakeups
         ))
         print(SystemCostRun.timing("The charts worked out at 7 d or 30 d: the hour and the store read", workings))
@@ -83,6 +85,38 @@ enum SystemCostRun {
 
     static var rounds: Int {
         ProcessInfo.processInfo.environment["SIGHT_MEASURE_ROUNDS"].flatMap(Int.init) ?? 300
+    }
+
+    /// What one run shows: a page at a range and a depth, or no window for `nil`, and whether the sampler has the
+    /// sources macOS does not document.
+    struct Run {
+        let label: String
+        let page: SystemRoute?
+        let range: SystemRange
+        let depth: Depth
+        let isDocumentedOnly: Bool
+
+        init(
+            _ label: String,
+            page: SystemRoute? = .overview,
+            range: SystemRange = .hour,
+            depth: Depth = .glance,
+            isDocumentedOnly: Bool = false
+        ) {
+            self.label = label
+            self.page = page
+            self.range = range
+            self.depth = depth
+            self.isDocumentedOnly = isDocumentedOnly
+        }
+
+        /// The live sources this run's sampler has.
+        func sources() -> [any MetricSource] {
+            let undocumented: Set = [
+                GPUMetric.source, TemperatureMetric.source, FanMetric.source, ComponentPowerMetric.source,
+            ]
+            return VitalsWiring.liveSources().filter { !isDocumentedOnly || !undocumented.contains($0.id) }
+        }
     }
 
     struct Result {
@@ -174,11 +208,12 @@ enum SystemCostRun {
 
     /// The live wiring with the stand-in per-process sampler, and a store fixture known up to an hour ago.
     @MainActor
-    static func liveWiring() -> VitalsWiring {
+    static func liveWiring(_ sources: [any MetricSource] = VitalsWiring.liveSources()) -> VitalsWiring {
         let processes = SyntheticProcesses()
         let store = FixtureHistory.known(0.4, through: Date.now.addingTimeInterval(-3600))
         return VitalsWiring(
             demo: nil,
+            makeLiveSources: { sources },
             makeLiveProcesses: {
                 LiveProcesses(provider: processes, run: { await processes.run() }, forget: {})
             },
@@ -191,19 +226,20 @@ enum SystemCostRun {
         )
     }
 
-    /// Runs the live wiring, the meter and, unless `page` is `nil`, the main window with System's feed showing that
-    /// page at a range, for `seconds` after ten seconds to settle, and measures this process.
+    /// Runs the live wiring, the meter and, unless the run has no page, the main window with System's feed showing that
+    /// page, for `seconds` after ten seconds to settle, and measures this process.
     @MainActor
-    static func measure(seconds: Int, page: SystemRoute?, range: SystemRange) async throws -> Result {
-        let wiring = liveWiring()
+    static func measure(seconds: Int, _ run: Run) async throws -> Result {
+        let wiring = liveWiring(run.sources())
         let presenter = MeterPresenter(display: CountingDisplay(), isDemo: false, increasedContrast: false)
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         let meter = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter, board: board)
         wiring.start()
         meter.start()
         // The window open: its feed runs the per-process sampler until it closes.
-        let feed = page.map { _ in wiring.makeSystemFeed(board: board, range: range) }
-        feed?.setPage(page)
+        let feed = run.page.map { _ in wiring.makeSystemFeed(board: board, range: run.range) }
+        feed?.setDepth(run.depth)
+        feed?.setPage(run.page)
         // The view asks once a minute while shown; this stands in for it.
         let refresh = Task { @MainActor in
             while !Task.isCancelled {

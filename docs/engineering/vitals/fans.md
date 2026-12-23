@@ -1,6 +1,6 @@
 # Fan source
 
-Ticket M1-07, requirement VIT-6 in [`PRD.md`](../../product/PRD.md). The code is in [`Packages/SightVitals/Sources/SightVitals/Fans/`](../../../Packages/SightVitals/Sources/SightVitals/Fans/), the tests in `Packages/SightVitals/Tests/SightVitalsTests/Fans/`. The source plugs into the sampler framework of [`architecture.md`](../architecture.md) §6. It is not in the app's list of sources yet ([README.md](README.md)).
+Ticket M1-07, requirement VIT-6 in [`PRD.md`](../../product/PRD.md). The code is in [`Packages/SightVitals/Sources/SightVitals/Fans/`](../../../Packages/SightVitals/Sources/SightVitals/Fans/), the tests in `Packages/SightVitals/Tests/SightVitalsTests/Fans/`. The source plugs into the sampler framework of [`architecture.md`](../architecture.md) §6. It is in the app's list of sources ([README.md](README.md)).
 
 **`FanSource`**, id `fans`, reads how fast each of the Mac's fans turns. No documented interface gives that. It comes from the System Management Controller (SMC), **an undocumented interface**, which decision #42 (group C) in [`../../decisions.md`](../../decisions.md) allows, after spike S2 ([`../spikes/S2-sensors.md`](../spikes/S2-sensors.md) §4.3): four patterns of key, read and never written.
 

@@ -54,7 +54,11 @@ enum Hour {
     /// The seconds between two reads of each source demo mode serves: its rule's interval while watched.
     static let intervals: [MetricSourceID: Int] = [
         "cpu": 1, "memory": 1, "network": 1, "disk.space": 10, "disk.io": 1, "battery": 5, "power": 5,
+        "gpu": 1, "thermal": 1, "temperature": 2, "fans": 1, "component.power": 5,
     ]
+
+    /// The sources that are read only while someone looks, so history has nothing of them from before the hour.
+    static let readOnlyWhileWatched: Set<MetricSourceID> = ["temperature", "component.power"]
 
     /// The seconds in the hour.
     static let seconds = 3600
