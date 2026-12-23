@@ -183,6 +183,14 @@ There is no bundle-identifier kind: under a signature anchored to Apple the bund
 
 Each refusal is one value of a fixed list (`RegistryRefusal`) that carries nothing from the file, and a person is told one of three things: the file is too large, it needs a newer Sight, or it could not be checked. The words belong to the copy guide, never come from the file, and never say the file was tampered with or that every agent is recognized. M2-19's validation in CI is meant to call this same code, so CI and the app read a file one way.
 
+**Beside the list of browsers.** No program is both an agent that starts sessions and a listed browser (`../decisions.md` #98). Inside one file the reader sees to it: an entry of surface `browser` starts no session, and no two entries have one signature. Between the registry and a list of browsers' signatures from anywhere else, `AgentsAndBrowsers` in `SightFlows` does, which is the first package that knows both. It refuses the two together (`AgentsAndBrowsersRefusal`) for one of four reasons:
+
+- `sharedSignature`: a signature rule of an entry that starts sessions has the team and the signing identifier of a listed browser, byte for byte. A listed browser with no team is a part of macOS, which no rule names.
+- `sharedProgramName`: a path rule of such an entry has the file name of a listed browser's program, byte for byte. The list does not say where a browser's program is, so an agent whose program only has the same name is refused as well: it needs another rule. A listed browser whose program's name was not read is compared by its signature alone.
+- `tooManyBrowsers`, `browserTextTooLong`: the list holds more signatures than a registry could hold rules (2,048), or a text longer than a registry's strings may be (256 bytes).
+
+An entry that starts no session may share anything with the list, since the registry is one place where a browser is listed. What happens to a new file that is refused here is in architecture §11.1. The apps macOS lists as able to open web links are no part of this check: they are read on each Mac, come from no file, and any app can be among them by its own doing. No bundled file lists a browser yet, since none has been read with the probe. `BundledListsTests` reads the bundled files at each run, so it compares them from the first entry on.
+
 **The matcher.** `AgentMatcher` is an immutable value that conforms to `SessionRootRecognizer`. It reads a process's signature and the path of its program, and nothing else: not its name (anyone can name a file anything), its working folder, its parent (lineage is the resolver's) or its arguments. It builds nothing from observed text.
 
 - Signature rules are looked up first, then path rules, and the first hit is the answer, so a weaker kind never outranks a stronger one.
@@ -252,6 +260,7 @@ Each of these is assumed by the matcher or its fixtures, and is checked on the t
 - A provider reports a program's path in the form the rules use: symlinks and firmlinks resolved, and, on a volume that ignores letter case, in the letter case of the folders on disk.
 - Signing and team identifiers stay the same across an agent's versions and install methods (M2-03).
 - Team identifiers are ten upper-case letters and digits.
+- Whether the program of any agent in the bundled file lies inside an app that macOS lists as able to open web links. Nobody has read it. It would say how often the two parts of the list of browsers disagree about an agent.
 - macOS 26's Unicode tables are at least version 15.0, so that every character a name may use has an age there (`Unicode.Scalar.Properties.age`) and a file that reads on one supported macOS reads on all. The development Mac (macOS 27.2) has 17.0.
 
 ## 4. Sessions
