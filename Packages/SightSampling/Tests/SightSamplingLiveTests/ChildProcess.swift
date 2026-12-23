@@ -18,6 +18,10 @@ final class ChildProcess {
         case pipe
     }
 
+    /// How many seconds a `/bin/sleep` that only has to be there sleeps: longer than a test may run, so that a slow
+    /// test never finds it gone. The test stops it.
+    static let outlastingTheTest = "900"
+
     let pid: pid_t
     private var input: Int32
     private var output: Int32 = -1
@@ -122,13 +126,10 @@ final class ChildProcess {
         return false
     }
 
-    /// Waits until the child has exited, and leaves it a zombie: not reaped. Gives whether it has: not once it has
-    /// looked `tries` times, 10 ms apart, when told how many, nor once the test's time limit has cancelled the test,
-    /// which must have one.
-    func waitUntilExitedNotReaped(tries: Int = .max) async -> Bool {
-        for _ in 0 ..< tries {
-            // A loop that only passed over the rest once cancelled would never end.
-            guard !Task.isCancelled else { return false }
+    /// Waits until the child has exited, and leaves it a zombie: not reaped. Gives whether it has: not once the test's
+    /// time limit has cancelled the test, which must have one.
+    func waitUntilExitedNotReaped() async -> Bool {
+        while !Task.isCancelled {
             var info = siginfo_t()
             if waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT | WNOHANG) == 0, info.si_pid == pid {
                 return true

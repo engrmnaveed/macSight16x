@@ -193,7 +193,7 @@ struct LiveSocketReaderTests {
     @Test func `a socket a child holds too is read in both, with one handle (Verify: soi_so)`() throws {
         let pair = try Pair()
         defer { pair.close() }
-        let child = try ChildProcess("/bin/sleep", ["30"], standardInput: pair.client)
+        let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest], standardInput: pair.client)
         defer { child.stop() }
         guard let own = Self.key(getpid()), let mine = Self.sockets(of: own),
               let childKey = Self.key(child.pid), let theirs = Self.sockets(of: childKey)
@@ -210,7 +210,7 @@ struct LiveSocketReaderTests {
     }
 
     @Test func `a process that has exited reads gone, and another account's process refused`() async throws {
-        let child = try ChildProcess("/bin/sleep", ["30"])
+        let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         guard let childKey = Self.key(child.pid) else {
             Issue.record("The child could not be read")
             return

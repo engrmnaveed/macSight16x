@@ -50,7 +50,7 @@ struct LiveSamplingProviderTests {
     func `a loopback pair is reported once each way, carried by its other holder, ended when closed`() async throws {
         let tree = OwnTree()
         let pair = try LiveSocketReaderTests.Pair()
-        let child = try ChildProcess("/bin/sleep", ["30"], standardInput: pair.client)
+        let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest], standardInput: pair.client)
         defer { child.stop() }
         tree.add(child.pid)
         let provider = Self.provider(over: tree)
@@ -104,7 +104,7 @@ struct LiveSamplingProviderTests {
     @Test(.timeLimit(.minutes(10)))
     func `the provider reads who signed the programs it sees, and passes it on`() async throws {
         let tree = OwnTree()
-        let child = try ChildProcess("/bin/sleep", ["30"])
+        let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         defer { child.stop() }
         tree.add(child.pid)
         let provider = Self.provider(over: tree)
