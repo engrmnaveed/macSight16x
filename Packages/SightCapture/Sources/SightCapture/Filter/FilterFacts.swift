@@ -3,8 +3,8 @@
 import SightCore
 import SightNet
 
-/// What a filter reads of a record, one fact for each key: `FilterConnection` gives a connection's, and a decoded
-/// packet will give its own (filter-language.md §11).
+/// What a filter reads of a record, one fact for each key: `FilterConnection` gives a connection's, and `FilterPacket`
+/// a decoded packet's (filter-language.md §11).
 ///
 /// A fact that may not be known is `Observed`, and why it is not makes no difference to a filter. An `Optional` inside
 /// one says there is none: a connection known to have no session is not one whose session is not known.
