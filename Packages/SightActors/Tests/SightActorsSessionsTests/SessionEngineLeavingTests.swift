@@ -140,4 +140,44 @@ struct SessionEngineLeavingTests {
         // How far the end may lie past it is for the rules of a resync.
         #expect(engine.session(root)?.end?.lastSeen == later)
     }
+
+    /// The agent exits at one lost moment, and its shell runs the agent at the next. The session ended at the first,
+    /// and the shell's run is a session of its own. A resync shows both at once, so the shell counts as holding the
+    /// session open, and the end is when the shell leaves, inside the gap or long after it (actors-and-agents §4, "A
+    /// resync"). One lost moment cannot do it: what leaves and what joins at one moment is one session.
+    @Test(arguments: [true, false])
+    func `after two lost moments an end can be exact and wrong`(shellLeavesInsideTheGap: Bool) throws {
+        var world = EngineWorld()
+        var live = Engine.fixture()
+        var applied = 0
+        let root = world.start(700, .agent)
+        let shell = world.start(701, .shell, parent: root)
+        live.run(world, from: &applied)
+        var given = live
+        let from = world.time
+        world.tick()
+        world.exit(root)
+        live.run(world, from: &applied)
+        let ended = world.time
+        world.tick()
+        world.exec(shell, .agent)
+        if shellLeavesInsideTheGap {
+            world.exit(shell)
+        }
+        live.run(world, from: &applied)
+        let shown = try #require(world.records[shell])
+        try SessionEngineResyncTests.resync(&given, &world, since: from, restating: [
+            .exited(#require(world.records[root])), shellLeavesInsideTheGap ? .exited(shown) : .appeared(shown),
+        ])
+        if !shellLeavesInsideTheGap {
+            world.tick()
+            world.exit(shell)
+            given.run(world, from: &applied)
+        }
+        #expect(live.session(root)?.end == AgentSession.End(lastSeen: ended, foundGone: ended, isExact: true))
+        let end = try #require(given.session(root)?.end)
+        withKnownIssue("Nothing yet marks a process that came to hold a session open inside a gap.") {
+            #expect(!end.isExact && end.lastSeen <= ended && ended <= end.foundGone)
+        }
+    }
 }
