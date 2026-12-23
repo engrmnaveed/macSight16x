@@ -11,7 +11,9 @@ import SightVitals
 /// - **Demo mode covers what the live sources cover on the Mac the guide describes**, an Apple silicon laptop on
 ///   battery, and nothing more (docs/engineering/architecture.md §15.1). Each source's table is the live source's
 ///   table on that Mac; a test builds the live tables and compares. A figure no live source gives (usage by kind of
-///   core, the Wi-Fi network's name, temperatures, fans, the GPU) is not served, even where the guide shows one.
+///   core, the Wi-Fi network's name, temperatures, fans, the GPU) is not served, even where the guide shows one. The
+///   same holds for the sample Mac without a battery (`DemoMac`), whose battery and power sources are the live ones'
+///   on such a Mac.
 /// - **Every figure in the guide's two vitals lines is the value at "now".** The guide's "Vitals" line gives the
 ///   first, and its "Vitals in detail" line the figures it takes from the dropdown frames (A7a to A7d).
 /// - **The hour before "now" is made up**: straight lines between fixed points that follow the guide's timeline
@@ -33,9 +35,14 @@ enum SampleVitals {
     /// The size of a file system block. Space figures are whole blocks.
     static let block = 4096.0
 
-    /// Every source of the demo hour, in the order the stream reports one second's reads.
-    static func sources(now: Date) -> [DemoSourceVitals] {
-        [cpu(now: now), memory(), network(), diskSpace(), diskIO(), battery(), power()]
+    /// Every source of the demo hour on a sample Mac, in the order the stream reports one second's reads. The Macs
+    /// differ in the last two alone.
+    static func sources(now: Date, mac: DemoMac = .laptop) -> [DemoSourceVitals] {
+        let same = [cpu(now: now), memory(), network(), diskSpace(), diskIO()]
+        return switch mac {
+        case .laptop: same + [battery(), power()]
+        case .withoutBattery: same + [noBattery(), mainsPower()]
+        }
     }
 
     /// A clock time of the sample day, as seconds from midnight.

@@ -34,8 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var demo: DemoSession?
 
     func applicationDidFinishLaunching(_: Notification) {
-        if DemoMode.isRequested(in: ProcessInfo.processInfo.arguments) {
-            let session = DemoSession(scenario: DemoScenario(now: DemoScenario.sampleNow(in: .current)))
+        if let mac = DemoMode.mac(in: ProcessInfo.processInfo.arguments) {
+            let session = DemoSession(scenario: DemoScenario(now: DemoScenario.sampleNow(in: .current)), mac: mac)
             // Played to 10:02 before anything subscribes, so the meter reads the hour as it stands at "now".
             session.start()
             demo = session

@@ -43,9 +43,9 @@ final class Written<Value: Sendable>: Sendable {
 struct VitalsWiringTests {
     static let now = DemoScenario.sampleNow(in: .gmt)
 
-    /// A demo session played to 10:02, as the app starts it.
-    static func session() -> DemoSession {
-        let session = DemoSession(scenario: DemoScenario(now: now))
+    /// A demo session played to 10:02, as the app starts it, on the laptop or on another sample Mac.
+    static func session(on mac: DemoMac = .laptop) -> DemoSession {
+        let session = DemoSession(scenario: DemoScenario(now: now), mac: mac)
         session.start()
         return session
     }

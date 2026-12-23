@@ -28,15 +28,16 @@ public struct DemoSession: Sendable {
     /// The sample day's per-process figures at its "now": the apps that use the most, with their processes.
     public let processUsage: DemoProcessUsageProvider
 
-    /// Makes a session that plays `scenario`, waiting at the start of its day.
-    public init(scenario: DemoScenario) {
+    /// Makes a session that plays `scenario` on a sample Mac, the copy guide's laptop unless told otherwise, waiting at
+    /// the start of its day. Only `vitals` and `history` are told which Mac it is.
+    public init(scenario: DemoScenario, mac: DemoMac = .laptop) {
         let clock = DemoClock(start: scenario.dayStart)
         self.scenario = scenario
         self.clock = clock
         connections = DemoConnectionProvider(scenario: scenario, clock: clock)
         processes = DemoProcessProvider(scenario: scenario, clock: clock)
         // One table of sample vitals for both, so the history's last hour is the hour.
-        let sampleVitals = DemoVitals(now: scenario.now)
+        let sampleVitals = DemoVitals(now: scenario.now, mac: mac)
         vitals = DemoVitalsProvider(vitals: sampleVitals, clock: clock)
         history = DemoHistoryProvider(vitals: sampleVitals, clock: clock)
         processUsage = DemoProcessUsageProvider(scenario: scenario, clock: clock)

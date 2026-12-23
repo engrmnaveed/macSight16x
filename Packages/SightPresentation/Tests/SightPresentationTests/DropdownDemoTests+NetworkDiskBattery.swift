@@ -2,13 +2,15 @@
 
 import Foundation
 import SightCore
+import SightDemo
 @testable import SightPresentation
 import SightUI
 import SightVitals
 import Testing
 
-/// The network, disk and battery dropdowns in demo mode at 10:02: A7c's, A7d's and A7e's figures. The sample Mac is a
-/// laptop, so its strip has no disk tile and the disk dropdown is shown here by asking the feed for it.
+/// The network, disk and battery dropdowns in demo mode at 10:02: A7c's, A7d's and A7e's figures. The sample laptop's
+/// strip has no disk tile, so there the disk dropdown is shown by asking the feed for it; on the sample Mac without a
+/// battery its tile opens it (`DemoMacScreensTests`), with the same figures.
 extension DropdownDemoTests {
     /// Whether a line draws the sample hour, from the window's start to now or the last read before it.
     private static func drawsTheHour(_ line: VitalMetric, _ window: DateInterval) -> Bool {
@@ -45,8 +47,9 @@ extension DropdownDemoTests {
         await Self.end(shown)
     }
 
-    @Test func `the disk dropdown at 10:02 reads A7d's figures`() async throws {
-        let shown = await Self.shown(.disk)
+    @Test(arguments: DemoMac.allCases)
+    func `the disk dropdown at 10:02 reads A7d's figures`(mac: DemoMac) async throws {
+        let shown = await Self.shown(.disk, on: mac)
         let model = try #require(DropdownFeedTests.disk(shown.glance))
         let now = VitalsWiringTests.now
         #expect(SystemDemoTests.reads(model.read, 18_000_000, at: now, digits: 2))
