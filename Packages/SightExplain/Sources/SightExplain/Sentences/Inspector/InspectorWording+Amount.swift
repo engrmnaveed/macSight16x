@@ -16,8 +16,10 @@ extension InspectorWording {
     /// or not known (`ConnectionForm.Amount`). "0 bytes of 1.2 MB" is said only where the summary says "Nothing was
     /// sent.", the hold ended in a stop and the connection tried to send something; otherwise the two amounts are two
     /// facts, since what a connection sent may count what went out before it was held or after it was let through.
+    ///
+    /// It begins with the count alone, never with the row's cell, which may name the held amount itself.
     private var sent: InspectorField.Line {
-        let cell = AmountCell.sent(burst, formatter: context.formatter)
+        let cell = AmountCell.sentCount(burst, formatter: context.formatter)
         guard case let .held(held) = ConnectionForm(burst, at: watermark, formatter: context.formatter) else {
             return line(cell)
         }

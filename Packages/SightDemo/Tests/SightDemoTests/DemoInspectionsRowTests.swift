@@ -48,7 +48,17 @@ struct DemoInspectionsRowTests {
             let row = try #require(ConnectionRow(burst, session: nil, context: Activity.context))
             #expect(content.path.verdict == row.verdict)
             let sent = try DemoInspectionsTests.lines(content, .sent)
-            #expect(sent.count == 1 && sent.allSatisfy { $0.hasPrefix(row.sent.text) })
+            if record.hold == nil {
+                #expect(sent == [row.sent.text])
+            } else if moment == Day.now {
+                // The held upload, over: the row and the inspector say the one fact, each in its own words.
+                #expect(row.sent.text == "0 of 1.2 MB")
+                #expect(sent == ["0 bytes of 1.2 MB / The upload never left this Mac."])
+            } else {
+                // While the hold waits the connection is open, and its count is still to come.
+                #expect(row.sent.text == "Not known yet")
+                #expect(sent == ["Not known yet / It tried to send 1.2 MB."])
+            }
             #expect(try DemoInspectionsTests.lines(content, .received) == [row.received.text])
             // Another account's connection has a summary of its own (`../decisions.md` #62 a).
             if record.subject.account == .person {

@@ -159,7 +159,8 @@ enum ConnectionForm: Equatable {
         return .sentAndReceived(sent: sent, received: received)
     }
 
-    private static func held(_ burst: Burst, _ hold: Burst.Hold, formatter: SightFormatter) -> Held {
+    /// What a held line says. The 4× row's Sent cell reads it too, so that the cell and the sentence follow one rule.
+    static func held(_ burst: Burst, _ hold: Burst.Hold, formatter: SightFormatter) -> Held {
         var amount = Amount.unknown
         // "At least 0 bytes" says nothing and reads as zero, so it is no amount.
         if case let .known(bytes) = hold.attempted, burst.untracked == 0, burst.connections > 0,

@@ -52,7 +52,8 @@ struct ConnectionRowTests {
                 + "Who Cursor · storefront-web | Tool - | Host github.com | Seen before",
             // B4 has "Stopped"; the guide's §5 has "Stopped by you" for a hold the person kept stopped. The host is the
             // guide's (B4: files.drop-example.net), and the tool the guide's "through curl" (§8, the hold in full).
-            "09:40 Not recognized / files.drop.example | 0 bytes | 0 bytes | Stopped by you | "
+            // What was kept back is the design's later sample data ("0 of 1.2 MB", design-outcome §10; B4: "0").
+            "09:40 Not recognized / files.drop.example | 0 of 1.2 MB | 0 bytes | Stopped by you | "
                 + "Who Claude Code · acme-api | Tool curl | Host files.drop.example | "
                 + "New · first seen \(Self.clock(9, 40))",
             // B4: In scope, 2.1 MB, 38 KB. The fixture's host is api.github.com, B4's github.com.
@@ -136,7 +137,7 @@ struct ConnectionRowTests {
         #expect(none.map(\.text) == ["Not known", "Not known"])
         #expect(none.map(\.kind) == [.notKnown, .notKnown])
         let whole = try cells(gapInside: false, 0)
-        #expect(whole.map(\.text) == ["0 bytes", "0 bytes"])
+        #expect(whole.map(\.text) == ["0 of 1.2 MB", "0 bytes"])
         #expect(whole.map(\.bytes) == [0, 0])
     }
 
