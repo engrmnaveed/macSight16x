@@ -64,6 +64,12 @@ extension SessionReferenceModel {
             || held.responsible != record.responsible
     }
 
+    /// What a session's root ran when it was found, unless its record tells of another program by then.
+    func program(of root: SessionRoot, _ record: ObservedProcess) -> SessionRootProgram {
+        resolver.recognizer.sessionRoot(record) == AgentMatch(agent: root.agent, rule: root.rule)
+            ? SessionRootProgram(path: record.executablePath, signing: record.signing) : .notKnown
+    }
+
     /// A session first named, as the answer that names it found it. It began then only if its root was seen to start or
     /// to run another program; a root of which more became known had begun before.
     func found(_ named: SessionRoot, by key: ProcessKey, answer: Attribution, report: Report, left: SessionRoot?)
@@ -75,6 +81,7 @@ extension SessionReferenceModel {
             firstSeen: rootRecord.lastSeen,
             firstSeenIsStart: startsAreExact && own && report.live && (report.started || report.ranAnother),
             host: HostApp.find(above: named.process, in: table),
+            rootProgram: program(of: named, rootRecord),
             chain: answer.enclosing ?? .notKnown,
             replaced: own && left != named ? left : nil
         )
