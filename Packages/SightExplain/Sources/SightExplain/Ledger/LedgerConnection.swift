@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightNet
+import SightPolicy
+
+/// One connection as its records so far say it is: what an entry counts of it, and nothing its latest record took
+/// back.
+///
+/// Where it went and who made it are its latest record's. A record that names another place replaces all that was held
+/// of the one before, so a connection whose destination is no longer kept holds nothing of where it went.
+struct LedgerConnection: Sendable {
+    let id: ConnectionID
+    let firstSeen: Date
+    let firstSeenIsStart: Bool
+    private(set) var lastActivity: Date
+    private(set) var end: ConnectionEnd?
+
+    /// The part of the subject that tells one from another, and the subject with the weakest basis its records gave.
+    private(set) var user: BurstKey.Subject
+    private(set) var subject: BurstSubject
+
+    private(set) var place: LedgerPlace
+    /// The destination as an entry gives it: no claimed name, and no host of a service.
+    private(set) var destination: Destination
+    private(set) var host: HostName?
+    private(set) var remote: Endpoint?
+    /// Given by the first record with this subject and this place. A later one need not repeat it.
+    private(set) var firstContact: ConnectionActivity.FirstContact
+
+    private(set) var verdict: Verdict?
+    private(set) var reason: ReasonCode?
+    private(set) var hold: HoldFacts.Outcome?
+    private(set) var isNotKnownOutbound: Bool
+    private(set) var carried = LedgerCount()
+    private(set) var coverage: ConnectionCoverage
+    private(set) var interval: Duration?
+
+    /// The connection of its first record, for a day that began at `start`.
+    init(_ record: ConnectionActivity, start: Date) {
+        id = record.id
+        firstSeen = record.firstSeen
+        firstSeenIsStart = record.firstSeenIsStart
+        lastActivity = record.latestActivity
+        end = record.end
+        user = BurstKey.Subject(record.subject)
+        subject = BurstSubject(record.subject)
+        place = LedgerPlace(record.destination, account: record.subject.account)
+        destination = record.destination.asLedgerShows
+        host = record.destination.naming.boundHost
+        remote = record.remote.ledgerEndpoint
+        firstContact = record.firstContact
+        verdict = record.verdict
+        reason = record.reason
+        hold = record.hold?.outcome
+        isNotKnownOutbound = !record.isKnownOutbound
+        coverage = record.coverage
+        interval = record.interval
+        carried.note(record, start: start)
+    }
+
+    var isOpen: Bool {
+        end == nil
+    }
+
+    var sighting: LedgerSighting {
+        LedgerSighting(time: firstSeen, connection: id)
+    }
+
+    /// Takes in a later record. One older than those before it says nothing new, unless it ends the connection.
+    mutating func note(_ record: ConnectionActivity, start: Date) {
+        guard record.latestActivity >= lastActivity || record.end != nil else { return }
+        lastActivity = max(lastActivity, record.latestActivity)
+        end = record.end
+        let nextUser = BurstKey.Subject(record.subject)
+        let nextPlace = LedgerPlace(record.destination, account: record.subject.account)
+        if nextUser != user || nextPlace != place {
+            firstContact = record.firstContact
+        }
+        if nextUser == user {
+            subject.note(record.subject)
+        } else {
+            user = nextUser
+            subject = BurstSubject(record.subject)
+        }
+        let isSamePlace = nextPlace == place
+        place = nextPlace
+        destination = record.destination.asLedgerShows
+        host = record.destination.naming.boundHost ?? (isSamePlace ? host : nil)
+        remote = record.remote.ledgerEndpoint ?? (isSamePlace ? remote : nil)
+        verdict = record.verdict
+        reason = record.reason
+        hold = record.hold?.outcome ?? hold
+        isNotKnownOutbound = isNotKnownOutbound || !record.isKnownOutbound
+        coverage = record.coverage
+        interval = record.interval
+        carried.note(record, start: start)
+    }
+}
+
+private extension Destination {
+    /// The destination as an entry gives it: without a name the program only claimed, without the one host of a
+    /// service, and with an IPv4-mapped IPv6 address as the IPv4 address it carries.
+    var asLedgerShows: Destination {
+        let naming: Naming = switch naming {
+        case let .service(key, name, _): .service(key, name: name, host: .unknown(.notReported))
+        case let .address(address, reason): .address(address.ipv4MappedAsIPv4, nameUnknown: reason)
+        case .host, .thisMac, .notKept: naming
+        }
+        return Destination(naming: naming, claim: nil, category: category, ownerKnown: ownerKnown)
+    }
+}
+
+private extension Observed<Endpoint> {
+    /// The far end, with an IPv4-mapped IPv6 address as the IPv4 address it carries, or `nil` when it is not known.
+    var ledgerEndpoint: Endpoint? {
+        guard case let .known(endpoint) = self else { return nil }
+        return Endpoint(address: endpoint.address.ipv4MappedAsIPv4, port: endpoint.port)
+    }
+}

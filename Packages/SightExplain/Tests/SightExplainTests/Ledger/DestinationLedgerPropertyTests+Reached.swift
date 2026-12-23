@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+@testable import SightExplain
+
+extension DestinationLedgerPropertyTests {
+    /// Where two days first differ, by fact, with nothing observed in the message.
+    static func difference(_ mine: LedgerDay, _ theirs: LedgerDay) -> String? {
+        guard mine != theirs else { return nil }
+        guard mine.coverage == theirs.coverage else { return "the day's coverage" }
+        guard mine.entries.count == theirs.entries.count else {
+            return "\(mine.entries.count) entries for \(theirs.entries.count)"
+        }
+        for (number, (one, two)) in zip(mine.entries, theirs.entries).enumerated() where one != two {
+            let facts: [(String, Bool)] = [
+                ("place", one.place == two.place), ("destination", one.destination == two.destination),
+                ("users", one.users == two.users), ("connections", one.connections == two.connections),
+                ("open", one.openConnections == two.openConnections),
+                ("sent \(one.bytes.sent) for \(two.bytes.sent)", one.bytes.sent == two.bytes.sent),
+                ("received \(one.bytes.received) for \(two.bytes.received)", one.bytes.received == two.bytes.received),
+                ("first seen", one.firstSeen == two.firstSeen), ("last activity", one.lastActivity == two.lastActivity),
+                ("direction", one.notKnownOutbound == two.notKnownOutbound),
+                ("decisions", one.decisions == two.decisions), ("hosts", one.kept?.hosts == two.kept?.hosts),
+                ("first contact", one.kept?.firstContact == two.kept?.firstContact),
+            ]
+            return "entry \(number): \(facts.filter { !$0.1 }.map(\.0).joined(separator: ", "))"
+        }
+        return "the start or the scope"
+    }
+
+    /// What the days reached, to show that the test exercises each rule.
+    struct Reached: CustomStringConvertible {
+        private var counts: [String: Int] = [:]
+
+        /// Every thing worth reaching, and whether an entry reached it.
+        private static func things(_ entry: LedgerEntry) -> [(String, Bool)] {
+            let contact = entry.kept?.firstContact
+            let hosts = entry.kept?.hosts
+            return [
+                ("exact", entry.bytes.sent.isExact), ("at least", entry.bytes.sent.isAtLeast),
+                ("not known", !entry.bytes.sent.isExact && !entry.bytes.sent.isAtLeast),
+                ("too large", entry.bytes.total == .atLeast(.max)),
+                ("not kept", entry.kept == nil), ("another account", entry.account == .another),
+                ("several users", entry.users.named.count > 1), ("users left out", entry.users.leftOut > 0),
+                ("several hosts", (hosts?.named.count ?? 0) > 1), ("hosts left out", (hosts?.leftOut ?? 0) > 0),
+                ("addresses left out", hosts?.named.contains { $0.endpoints.leftOut > 0 } == true),
+                ("open", entry.openConnections > 0), ("holds", !entry.decisions.holds.isEmpty),
+                ("a noted first contact", (contact?.noted ?? 0) > 0),
+                (
+                    "an actor's first contact after the entry's",
+                    contact?.forActor.isFirst(after: entry.firstSeen) == true
+                ),
+                ("a first contact not known", contact?.forActor == .notKnown(.notCovered)),
+                (
+                    "this Mac's first contact alone",
+                    contact?.forActor.isFirst(after: .distantPast) == false
+                        && contact?.forMac.isFirst(after: .distantPast) == true
+                ),
+                ("an unknown direction", entry.notKnownOutbound > 0),
+            ]
+        }
+
+        mutating func note(_ day: LedgerDay, limits _: DestinationLedger.Limits) {
+            for entry in day.entries {
+                for (thing, isReached) in Self.things(entry) {
+                    counts[thing, default: 0] += isReached ? 1 : 0
+                }
+            }
+            counts["gaps", default: 0] += day.coverage.gaps.count
+            counts["gaps left out", default: 0] += day.coverage.gapsLeftOut
+            counts["open when the day began", default: 0] += day.entries.count { $0.firstSeen == day.start }
+            counts["one subject", default: 0] += day.scope != .wholeDay && !day.entries.isEmpty ? 1 : 0
+        }
+
+        /// What no day reached.
+        var missing: [String] {
+            counts.filter { $0.value == 0 }.map(\.key).sorted()
+        }
+
+        var description: String {
+            counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
+        }
+    }
+}
+
+private extension LedgerAmount {
+    var isExact: Bool {
+        if case .exact = self {
+            true
+        } else {
+            false
+        }
+    }
+
+    var isAtLeast: Bool {
+        if case .atLeast = self {
+            true
+        } else {
+            false
+        }
+    }
+}
+
+private extension LedgerContact {
+    func isFirst(after time: Date) -> Bool {
+        if case let .first(first) = self {
+            first > time
+        } else {
+            false
+        }
+    }
+}
