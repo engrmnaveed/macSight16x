@@ -7,11 +7,16 @@ import Testing
 
 /// The lab's transfers on the loopback interface, for real: 127.0.0.1 and ::1 only, on a port the system picks (0), so
 /// that tests running at once do not meet. No traffic leaves the Mac.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(3)))
 struct LoopbackTests {
+    /// This asks whether every byte moved, not how soon: the lab's own half a second for an echo runs out when a busy
+    /// machine wakes a thread late. A datagram that is lost or cut short is never made good, so it still fails here.
     @Test(arguments: [Transport.tcp, .udp], [Family.ipv4, .ipv6])
     func `a transfer moves exactly the planned bytes both ways`(transport: Transport, family: Family) async {
-        let record = await Loopback.transfer(family, transport, port: 0)
+        let record = await Loopback.transfer(
+            family, transport, port: 0,
+            echoWithinNs: 10 * Nanoseconds.second, doneWithinNs: 120 * Nanoseconds.second
+        )
         #expect(record.outcome == .completed)
         #expect(record.outSentBytes == record.outPlannedBytes && record.outReceivedBytes == record.outPlannedBytes)
         #expect(record.inSentBytes == record.inPlannedBytes && record.inReceivedBytes == record.inPlannedBytes)

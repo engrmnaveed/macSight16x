@@ -29,12 +29,17 @@ enum Loopback {
         return LoopbackRecord(port: Int(port), transfers: transfers)
     }
 
-    static func transfer(_ family: Family, _ transport: Transport, port: UInt16) async -> TransferRecord {
+    /// One transfer, to `port`. The lab measures with the two limits above; a test that asks what moved, and not how
+    /// fast, gives a slow machine longer ones.
+    static func transfer(
+        _ family: Family, _ transport: Transport, port: UInt16,
+        echoWithinNs: UInt64 = udpEchoTimeoutNs, doneWithinNs: UInt64 = transferTimeoutNs
+    ) async -> TransferRecord {
         var record = TransferRecord(family: family, transport: transport, outcome: .setupFailed)
         guard let server = LoopbackSocket.bound(family, transport, port: port) else {
             return record
         }
-        let deadline = uptimeNanoseconds() + transferTimeoutNs
+        let deadline = uptimeNanoseconds() + doneWithinNs
         let began = uptimeNanoseconds()
         if transport == .tcp {
             record.outPlannedBytes = tcpOutBytes
@@ -52,7 +57,9 @@ enum Loopback {
             record.outPlannedBytes = UInt64(udpDatagrams * udpDatagramBytes)
             record.inPlannedBytes = record.outPlannedBytes
             async let served = onThread { echoUDP(server.descriptor, untilNs: deadline) }
-            let client = await onThread { sendUDP(family, port: server.port, untilNs: deadline) }
+            let client = await onThread {
+                sendUDP(family, port: server.port, echoWithinNs: echoWithinNs, untilNs: deadline)
+            }
             let (outReceived, inSent) = await served
             record.outSentBytes = client.sent
             record.inReceivedBytes = client.received
@@ -146,7 +153,10 @@ enum Loopback {
         return (received, sent)
     }
 
-    static func sendUDP(_ family: Family, port: UInt16, untilNs deadline: UInt64) -> ClientSide {
+    /// The client's side of a UDP transfer: sends each datagram and waits for its echo, `echoWithinNs` at most.
+    static func sendUDP(
+        _ family: Family, port: UInt16, echoWithinNs: UInt64, untilNs deadline: UInt64
+    ) -> ClientSide {
         var side = ClientSide()
         let socket = LoopbackSocket.connect(family, .udp, port: port, untilNs: deadline)
         guard socket >= 0 else {
@@ -157,7 +167,7 @@ enum Loopback {
         for _ in 0 ..< udpDatagrams where uptimeNanoseconds() < deadline {
             let sent = LoopbackSocket.send(socket, count: UInt64(udpDatagramBytes), untilNs: deadline)
             side.sent += sent
-            let echo = min(deadline, uptimeNanoseconds() + udpEchoTimeoutNs)
+            let echo = min(deadline, uptimeNanoseconds() + echoWithinNs)
             let received = LoopbackSocket.receive(socket, count: UInt64(udpDatagramBytes), untilNs: echo)
             side.received += received
             if received == UInt64(udpDatagramBytes) {
