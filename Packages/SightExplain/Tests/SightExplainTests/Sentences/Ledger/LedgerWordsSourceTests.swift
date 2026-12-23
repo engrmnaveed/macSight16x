@@ -39,6 +39,8 @@ struct LedgerWordsSourceTests {
             "addressesStopped": ["2"], "addressStopped": ["1"], "gapNotRunning": ["03:25", "07:41"],
             "gap": ["03:25", "07:41"], "gapAround": ["03:25"], "manyGaps": ["5"], "shortMissed": ["5 seconds"],
             "looked": ["5 seconds", "03:00", "03:25"], "lookedAtIntervals": ["03:00", "03:25"],
+            "talkedSince": ["26 services", "14:00"], "sawSince": ["26 services", "14:00"],
+            "nothingSince": ["14:00"], "nothingSeenSince": ["14:00"], "erased": ["14:00"],
             // LedgerFoldKey
             "moreServices": ["29"], "moreService": ["1"], "moreAddresses": ["202"], "moreAddress": ["1"],
             "moreCalm": ["29 more services"], "oneMoreCalm": ["1 more service"],
@@ -57,6 +59,7 @@ struct LedgerWordsSourceTests {
             LedgerSummaryKey.allCases.map { Key(key: $0, file: "LedgerSummaryKey.swift") },
             LedgerFoldKey.allCases.map { Key(key: $0, file: "LedgerFoldKey.swift") },
             LedgerRestKey.allCases.map { Key(key: $0, file: "LedgerRestKey.swift") },
+            LedgerNoticeKey.allCases.map { Key(key: $0, file: "LedgerNoticeKey.swift") },
         ].flatMap(\.self)
     }
 

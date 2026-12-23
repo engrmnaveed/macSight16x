@@ -275,7 +275,12 @@ struct LedgerSummaryTests {
         let life = LedgerScope.Life(start: .began(Clock.at(0)))
         for scope in [LedgerScope(subject, life: life), .actor(subject.id, account: .person)] {
             let day = try Ledgers.day(of: Self.services(2), scope: scope)
-            #expect(LedgerSummary(day, source: .exact, context: LedgerWords.context) == nil)
+            for beganAtErase in [false, true] {
+                let summary = LedgerSummary(
+                    day, source: .exact, beganAtErase: beganAtErase, context: LedgerWords.context
+                )
+                #expect(summary == nil)
+            }
         }
     }
 }

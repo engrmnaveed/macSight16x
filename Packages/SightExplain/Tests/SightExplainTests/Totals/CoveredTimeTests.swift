@@ -279,8 +279,8 @@ struct CoveredTimeTests {
         }
     }
 
-    /// Erasing is the person's own act: the day then speaks of the time since, and says nothing of what was before it,
-    /// not even that something may have been missed.
+    /// Erasing is the person's own act: the day then speaks of the time since, and says nothing of what was before it
+    /// but that it was erased, not even that something may have been missed.
     @Test func `a day after an erase says nothing of the time before it`() throws {
         let agent = try Actors.agent(ActorID(), session: SessionID())
         let start = CoveredTime.dayStart(midnight: Clock.start, erased: Clock.at(100))
@@ -299,8 +299,9 @@ struct CoveredTimeTests {
             #expect(ledger.day.coverage.countsEveryConnection && ledger.day.coverage.gaps.isEmpty)
             #expect(try Ledgers.only(ledger.day).connections == .exact(1))
             guard scope == .wholeDay else { continue }
-            let summary = try #require(LedgerSummary(ledger.day, source: .exact, context: LedgerWords.context))
-            #expect(summary.notes.isEmpty)
+            let summary = LedgerSummary(ledger.day, source: .exact, beganAtErase: true, context: LedgerWords.context)
+            #expect(summary?.notes.map(\.text)
+                == ["You erased the activity at 12:01\u{202F}AM, so nothing from before then is here."])
         }
         let today = ActorsToday(before.filter(\.isGap) + after, dayStart: start)
         #expect(today.actor(agent)?.totals.sent.exact == 100)

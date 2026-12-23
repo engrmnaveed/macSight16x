@@ -24,6 +24,21 @@ enum LedgerSummaryKey: WordsKey {
     /// "Sight has seen nothing go online today.": where something may have been missed. Proposal.
     case nothingSeen
 
+    // The same on a day that began when the person erased the activity, not at midnight: "today" would speak of
+    // connections that are gone.
+
+    /// "This Mac has talked to 26 services since 14:00." Proposal.
+    case talkedSince
+    /// "Sight has seen this Mac talk to 26 services since 14:00." Proposal.
+    case sawSince
+    /// "Nothing since 14:00." Proposal.
+    case nothingSince
+    /// "Sight has seen nothing go online since 14:00." Proposal.
+    case nothingSeenSince
+    /// "You erased the activity at 14:00, so nothing from before then is here.": the first line under each of them.
+    /// Proposal.
+    case erased
+
     // The second.
 
     /// "2 addresses Sight doesn't recognize were stopped."
@@ -99,6 +114,31 @@ enum LedgerSummaryKey: WordsKey {
             LocalizedStringResource(
                 "Sight has seen nothing go online today.",
                 comment: "The destinations list is empty, and Sight may have missed something."
+            )
+        case .talkedSince:
+            LocalizedStringResource(
+                "This Mac has talked to \(first) since \(second).",
+                comment: "The day's summary after the activity was erased. Such as '26 services', and a time."
+            )
+        case .sawSince:
+            LocalizedStringResource(
+                "Sight has seen this Mac talk to \(first) since \(second).",
+                comment: "The same when some may have been missed. Such as '26 services', and a time."
+            )
+        case .nothingSince:
+            LocalizedStringResource(
+                "Nothing since \(first).",
+                comment: "Nothing went online since the activity was erased. The argument is a time."
+            )
+        case .nothingSeenSince:
+            LocalizedStringResource(
+                "Sight has seen nothing go online since \(first).",
+                comment: "The same when Sight may have missed something. The argument is a time."
+            )
+        case .erased:
+            LocalizedStringResource(
+                "You erased the activity at \(first), so nothing from before then is here.",
+                comment: "Under the day's summary on the day the activity was erased. The argument is a time."
             )
         case .addressesStopped:
             LocalizedStringResource(
