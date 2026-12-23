@@ -39,7 +39,8 @@ struct FlowJoiner: Sendable {
             return try notKnown(.notReported, process: Self.unread(key), joinFlags: joinFlags)
         }
         var joinFlags = circumstances.joinFlags
-        if !answer.isFinal {
+        // A revision is the last word, though an answer that names a browser may come before the final one.
+        if !answer.isFinal, !joinFlags.contains(.revised) {
             joinFlags.insert(.provisional)
         }
         if given.mayHaveLostSession, given.attribution.session == nil {

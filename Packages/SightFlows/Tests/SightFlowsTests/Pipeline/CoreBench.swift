@@ -30,6 +30,8 @@ struct CoreBench {
     /// Whether the store answers. While it does not, a step stays under way.
     var storeAnswers = true
     private(set) var stepUnderWay: FlowStep?
+    /// The processes the core was told the signature of, when it names a browser.
+    private var shown: Set<ProcessKey> = []
 
     init(
         _ sources: [ProviderCapabilities] = [.sampling],
@@ -138,7 +140,11 @@ struct CoreBench {
         core.settle(at: moment)
         checkCaps()
         while let process = core.takeAsk(at: moment) {
-            core.take(processes[process]?.answer(at: now) ?? .notYet, of: process, at: moment)
+            let answer = processes[process]?.answer(at: now) ?? .notYet
+            if processes[process]?.isRenamed == true, answer.records.first?.signing.isKnown == true {
+                shown.insert(process)
+            }
+            core.take(answer, of: process, at: moment)
             checkCaps()
         }
         if core.isPollDue {
@@ -170,6 +176,7 @@ struct CoreBench {
     mutating func takeSteps() {
         while stepUnderWay == nil, let step = core.nextStep(at: moment) {
             checkCaps()
+            checkOpenings(step)
             if storeAnswers {
                 finish(step)
             } else {
@@ -187,6 +194,7 @@ struct CoreBench {
     mutating func quit() {
         core.quit(at: moment)
         takeSteps()
+        core.countUnsettled()
     }
 
     /// Sight stops with no notice and starts again after a while, on the same store.
@@ -208,8 +216,11 @@ struct CoreBench {
     /// The ticket's caps, held to after every step.
     func checkCaps(_ location: SourceLocation = #_sourceLocation) {
         let limits = core.limits
-        #expect(core.queue.items.count <= limits.queue, sourceLocation: location)
-        #expect(core.room >= 0, sourceLocation: location)
+        // Only what takes a far end back may be over the limit: it never waits, and each connection has one at most.
+        let over = core.room >= 0 ? 0 : core.queue.items.filter(\.takesBackFarEnd).count
+        #expect(core.queue.items.count <= limits.queue + over, sourceLocation: location)
+        #expect(core.room + over >= 0, sourceLocation: location)
+        #expect(core.ended.count <= limits.ended, sourceLocation: location)
         #expect(core.waiting.count <= limits.held, sourceLocation: location)
         #expect(core.exitChecks.count <= limits.held, sourceLocation: location)
         #expect(core.tail.endedCount <= limits.recentFarEnds, sourceLocation: location)
@@ -218,6 +229,17 @@ struct CoreBench {
             #expect(lane.erased.count <= ProviderStream.openRecordLimit, sourceLocation: location)
             #expect(lane.coverage.count <= limits.coverageMinutes, sourceLocation: location)
         }
+    }
+
+    /// No first record handed to the store says where a renamed copy of a browser went, from the moment the core was
+    /// told whose it is.
+    private func checkOpenings(_ step: FlowStep) {
+        guard case let .write(batch) = step, core.browsers.signatures == MadeProcess.browsers.signatures else { return }
+        let late = batch.changes.filter { change in
+            guard case let .opened(opening) = change, !opening.facts.isFarEndNotKept else { return false }
+            return opening.facts.process.value.map(shown.contains) == true
+        }
+        #expect(late.isEmpty, "a browser's far end was handed to the store")
     }
 
     // MARK: - What the store holds

@@ -18,7 +18,7 @@ public struct JoinFlags: OptionSet, Sendable, Hashable {
     public static let afterWait = JoinFlags(rawValue: 1 << 2)
     /// The answer names no session while the attribution memory may have lost sessions.
     public static let mayHaveLostSession = JoinFlags(rawValue: 1 << 3)
-    /// A provisional answer was replaced, once, by the final one.
+    /// A provisional answer was replaced, once: by the final one, or by an earlier one that names a browser.
     public static let revised = JoinFlags(rawValue: 1 << 4)
 
     /// Every flag.

@@ -236,6 +236,8 @@ actor RigSink: FlowSink {
         if isHeld {
             await withCheckedContinuation { waiting.append($0) }
         }
+        // As the database does: a write whose task is cancelled stores nothing.
+        guard !Task.isCancelled else { throw .writeFailed }
         let result = work(&model)
         if case let .failed(error) = result {
             throw error

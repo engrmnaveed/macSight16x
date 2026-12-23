@@ -24,6 +24,40 @@ enum FlowItem: Sendable, Hashable {
         case let .revised(revision): return revision.connection
         }
     }
+
+    /// Whether it is a connection's first record and says where it goes.
+    var opensWithFarEnd: Bool {
+        guard case let .change(.opened(opening), _) = self else { return false }
+        return !opening.facts.isFarEndNotKept
+    }
+
+    /// Whether it is a revision that does not keep the far end.
+    var takesBackFarEnd: Bool {
+        guard case let .change(.revised(revision), _) = self else { return false }
+        return !revision.keepsFarEnd
+    }
+
+    /// The same item with nothing in it of where its connection goes.
+    func farEndNotKept() -> FlowItem {
+        guard case let .change(change, actor) = self else { return self }
+        switch change {
+        case let .opened(opening):
+            let facts = opening.facts.farEndNotKept()
+            let cleared = try? FlowOpening(
+                run: opening.run, facts: facts, attribution: opening.attribution, destination: facts.destination
+            )
+            return cleared.map { .change(.opened($0), actor: actor) } ?? self
+        case let .updated(facts):
+            return .change(.updated(facts.farEndNotKept()), actor: actor)
+        case let .revised(revision):
+            let cleared = try? FlowRevision(
+                connection: revision.connection, attribution: revision.attribution, keepsFarEnd: false
+            )
+            return cleared.map { .change(.revised($0), actor: actor) } ?? self
+        case .endedInsideGap:
+            return self
+        }
+    }
 }
 
 extension FlowItem: RedactedPrinting {
@@ -95,6 +129,26 @@ struct FlowQueue: Sendable {
     /// Leaves out every change of a connection the store does not have.
     mutating func removeChanges(of connection: ConnectionID) {
         items.removeAll { $0.connection == connection }
+    }
+
+    /// Takes where a connection goes out of its first record, and of its later ones, when a revision that also waits
+    /// here does not keep it: what is known to be a browser's is never handed to the store. What is being written stays
+    /// as it is, and with it the later records of its connections, which must say what their row says; if the store
+    /// does not take it, this is called again. Gives how many connections it was done for.
+    mutating func takeBackFarEnds() -> Int {
+        let revised = Set(items[inFlight...].lazy.filter(\.takesBackFarEnd).compactMap(\.connection))
+        guard !revised.isEmpty else { return 0 }
+        var takenBack: Set<ConnectionID> = []
+        for index in inFlight ..< items.count {
+            guard let connection = items[index].connection, revised.contains(connection) else { continue }
+            if items[index].opensWithFarEnd {
+                takenBack.insert(connection)
+            }
+            if takenBack.contains(connection) {
+                items[index] = items[index].farEndNotKept()
+            }
+        }
+        return takenBack.count
     }
 
     /// Changes items in place, in order. Only while nothing is being written.

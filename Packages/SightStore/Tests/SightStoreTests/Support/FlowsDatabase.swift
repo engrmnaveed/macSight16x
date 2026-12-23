@@ -32,6 +32,22 @@ final class FlowsDatabase: Sendable {
         database.close()
     }
 
+    /// How often the host only a browser reaches stands in the database's file and in its log, read as bytes.
+    func copiesOfBrowsersHost() throws -> Int {
+        let host = Data(PipelineFlow.browsersHost.utf8)
+        let path = database.url.path(percentEncoded: false)
+        return try [path, path + "-wal"].reduce(0) { total, file in
+            let data = try Data(contentsOf: URL(filePath: file))
+            var copies = 0
+            var from = data.startIndex
+            while let found = data.range(of: host, in: from ..< data.endIndex) {
+                copies += 1
+                from = found.upperBound
+            }
+            return total + copies
+        }
+    }
+
     /// What refused a write: SQLite's extended result code and its message, which names the constraint.
     static func refusal(of write: () throws -> Void) -> (code: ResultCode, message: String)? {
         do {

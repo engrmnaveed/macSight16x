@@ -81,17 +81,13 @@ public actor FlowPipeline {
 
     /// Stops for good, as when Sight quits: hands over what is held, writes what waits, and rebuilds the store's files
     /// if that is owed. What a failing store does not take is lost, and the next start's gap says so.
+    ///
+    /// It runs to its end though the caller is cancelled, since a cancelled write stores nothing. It waits for the
+    /// store and for each provider and session seam to come back from what they were asked: one that never does hangs
+    /// it, so a caller that quits within a time limit goes on without it when that is over.
     @discardableResult
     public func stop() async -> FlowCompaction {
-        await close()
-        defer { reopen() }
-        guard !isStopped else { return await sink.compaction }
-        isStopped = true
-        timer?.cancel()
-        core.quit(at: clock.moment)
-        await takeSteps()
-        logCounts()
-        return await sink.compactIfOwed()
+        await Task { await writeAndClose() }.value
     }
 
     /// Changes the list of browsers. What was stored of where each connected is cleared, and nothing more is written
@@ -109,6 +105,9 @@ public actor FlowPipeline {
     /// Erases what the store has by the work given, and everything held here with it. Nothing from before comes back:
     /// the providers are read again from then on, under a new run, and a connection first seen earlier is passed over.
     /// If the work throws, nothing here is forgotten, and reading goes on as after a stream that ended.
+    ///
+    /// So the work may throw only if it erased nothing. Were the runs gone and it threw, the store would refuse what
+    /// comes after them until the next start. It waits for what `stop()` waits for.
     public func erase(by work: @Sendable () async throws -> Void) async throws {
         await close()
         defer {
@@ -132,6 +131,20 @@ public actor FlowPipeline {
     }
 
     // MARK: - Turns
+
+    /// The work of `stop()`.
+    private func writeAndClose() async -> FlowCompaction {
+        await close()
+        defer { reopen() }
+        guard !isStopped else { return await sink.compaction }
+        isStopped = true
+        timer?.cancel()
+        core.quit(at: clock.moment)
+        await takeSteps()
+        core.countUnsettled()
+        logCounts()
+        return await sink.compactIfOwed()
+    }
 
     /// Waits for an erase or a stop under way, then ends the reading and the writing.
     private func close() async {
@@ -348,11 +361,18 @@ private extension FlowPipeline {
     func logCounts() {
         let kept = core.counts.farEndsKept
         let notKept = core.counts.farEndsNotKept
+        let takenBack = core.counts.farEndsTakenBack
+        let unsettled = core.counts.farEndsUnsettled
         Self.log.notice("""
         Stopped. Far ends kept: \(kept.inSession, privacy: .public) in sessions, \
         \(kept.bySignature, privacy: .public) by signature, \(kept.byPath, privacy: .public) by path. \
         Not kept: \(notKept.browser, privacy: .public) of browsers, \
-        \(notKept.lost, privacy: .public) not settled
+        \(notKept.lost, privacy: .public) not settled. \
+        Taken back: \(takenBack.beforeStored, privacy: .public) before they were stored, \
+        \(takenBack.afterStored, privacy: .public) after. Kept with no signature: \
+        \(unsettled.unsigned, privacy: .public) that will have none, \
+        \(unsettled.timeLimit, privacy: .public) after the longest wait, \
+        \(unsettled.roomLimit, privacy: .public) for want of room, \(unsettled.quitting, privacy: .public) at the end
         """)
     }
 }

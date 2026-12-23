@@ -104,6 +104,14 @@ struct BrowserTail: Sendable {
         close(id, closed, at: moment)
     }
 
+    /// Forgets one connection, which the store does not have.
+    mutating func forget(_ id: ConnectionID) {
+        open[id] = nil
+        if ended.removeValue(forKey: id) != nil {
+            order.removeAll { $0 == id }
+        }
+    }
+
     /// Drops every ended connection whose ten minutes are over.
     mutating func expire(at elapsed: Duration) {
         guard let nextExpiry, nextExpiry <= elapsed else { return }

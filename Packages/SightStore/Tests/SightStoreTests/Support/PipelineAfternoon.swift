@@ -23,6 +23,8 @@ struct PipelineAfternoon {
     private var again = 0
     private(set) var refused = 0
     private(set) var failed = 0
+    /// The far ends stored that no signature settled, those of a crash included.
+    private(set) var unsettled = 0
     private var now = 0.0
     private var browsers = PipelineProgram.browsers
 
@@ -56,6 +58,7 @@ struct PipelineAfternoon {
                 pid: pid, path: "/opt/example/bin/child", bundle: PipelineProgram.browserBundle
             )
             program.takenFor = .program(path: ObservedString("/opt/example/bin/child"))
+        case 5: program = .renamed(pid)
         default: program = .app(pid, "Example \(number)")
         }
         program.knownAt = Double.random(in: 0 ... 300, using: &random)
@@ -144,8 +147,13 @@ struct PipelineAfternoon {
         return next
     }
 
-    private mutating func count(_ bench: StoreBench) {
-        refused += bench.core.counts.changesRefused
-        failed += bench.core.counts.writesFailed
+    private mutating func count(_ stopped: StoreBench) {
+        var core = stopped.core
+        // After a quit nothing is left of them. After a crash nothing would count them, but here.
+        core.countUnsettled()
+        refused += core.counts.changesRefused
+        failed += core.counts.writesFailed
+        let left = core.counts.farEndsUnsettled
+        unsettled += left.unsigned + left.timeLimit + left.roomLimit + left.quitting
     }
 }

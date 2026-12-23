@@ -78,12 +78,11 @@ extension FlowCore {
             wrote(batch, at: moment)
         case let (.write(batch), .failed(.refused)):
             refused(batch)
+            takeBackWhatWaits()
         case (.scrub, .failed), (_, .failed(.browsersNotNamed)):
-            queue.finishFailed()
             owesScrub = true
             fail(at: moment)
         case (_, .failed):
-            queue.finishFailed()
             fail(at: moment)
         default:
             break
@@ -94,7 +93,10 @@ extension FlowCore {
         }
     }
 
+    /// What was being written waits again. An answer may have come meanwhile that a program is a browser's.
     private mutating func fail(at moment: FlowMoment) {
+        queue.finishFailed()
+        takeBackWhatWaits()
         counts.writesFailed += 1
         retryAt = moment.elapsed + limits.commitEvery
     }
@@ -183,12 +185,15 @@ extension FlowCore {
     }
 
     /// Leaves out an item the store refused. Without its first record the store has nothing of a connection, so its
-    /// later ones go too.
+    /// later ones go too, and so does what is remembered of it.
     private mutating func leaveOut(_ item: FlowItem) {
         counts.changesRefused += 1
         guard case let .change(.opened(opening), _) = item else { return }
-        queue.removeChanges(of: opening.facts.connection)
-        open.close(opening.facts.connection)
+        let connection = opening.facts.connection
+        queue.removeChanges(of: connection)
+        open.close(connection)
+        ended.remove { $0.connection == connection }
+        tail.forget(connection)
     }
 
     // MARK: - Coverage

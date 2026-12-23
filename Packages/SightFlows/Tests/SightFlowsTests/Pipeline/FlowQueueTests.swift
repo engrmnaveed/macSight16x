@@ -77,7 +77,86 @@ struct FlowQueueTests {
     /// The ticket's bound for the queue is 16 MB: its items' own size, and what they point to for the largest usual
     /// one, an opening with a path and a name of each kind.
     @Test func `an item is small enough for a full queue to stay within its bound`() {
-        #expect(MemoryLayout<FlowItem>.stride * FlowLimits().queue <= 16 * 1024 * 1024)
+        let limits = FlowLimits()
+        #expect(MemoryLayout<FlowItem>.stride * limits.queue <= 16 * 1024 * 1024)
+        // Also with a revision over the limit for every connection a provider may have open and every one remembered,
+        // were they all to turn out a browser's while the queue is full.
+        let most = limits.queue + ProviderStream.openRecordLimit + limits.ended
+        #expect(MemoryLayout<FlowItem>.stride * most <= 16 * 1024 * 1024)
+    }
+
+    // MARK: - Far ends taken back
+
+    private struct Waiting {
+        let opened: FlowItem
+        let updated: FlowItem
+        let takenBack: FlowItem
+
+        init(_ number: Int, keepsFarEnd: Bool = false) throws {
+            let process = MadeProcess(pid: Int32(number), signedAt: nil)
+            let facts = try FlowFacts(MadeFlow(number, process).record(), sighted: true) { $0 }
+            let joiner = FlowJoiner(personUserID: 501, agents: .none)
+            let answer = process.answer(at: 0)
+            let given = try joiner.attribution(of: .known(process.key), answer, .init(joinFlags: []))
+            opened = try .change(.opened(FlowOpening(
+                run: FlowRunID(rawValue: 1), facts: facts, attribution: given, destination: facts.destination
+            )), actor: given.actor.key)
+            updated = .change(.updated(facts), actor: given.actor.key)
+            takenBack = try .change(.revised(FlowRevision(
+                connection: facts.connection,
+                attribution: joiner.attribution(of: .known(process.key), answer, .init(joinFlags: .revised)),
+                keepsFarEnd: keepsFarEnd
+            )), actor: given.actor.key)
+        }
+    }
+
+    /// Whether each change that waits says where its connection goes.
+    private static func farEnds(_ queue: FlowQueue) -> [Bool] {
+        queue.items.compactMap { item in
+            switch item {
+            case let .change(.opened(opening), _): !opening.facts.isFarEndNotKept
+            case let .change(.updated(facts), _): !facts.isFarEndNotKept
+            default: nil
+            }
+        }
+    }
+
+    /// The first is taken back, the second is only revised, and nothing is said of the third.
+    @Test func `what is taken back leaves the queue without its far end, and nothing else does`() throws {
+        let flows = try [Waiting(1), Waiting(2, keepsFarEnd: true), Waiting(3)]
+        var queue = FlowQueue(limit: 100, batch: 3)
+        for flow in flows {
+            queue.append(flow.opened)
+        }
+        for flow in flows {
+            queue.append(flow.updated)
+        }
+        queue.append(flows[0].takenBack)
+        queue.append(flows[1].takenBack)
+        #expect(queue.takeBackFarEnds() == 1)
+        #expect(Self.farEnds(queue) == [false, true, true, false, true, true])
+        #expect(queue.takeBackFarEnds() == 0, "it was done")
+    }
+
+    /// The later records of a connection say what its row says, or the store would refuse them.
+    @Test func `what is being written stays, and its later records with it`() throws {
+        let flow = try Waiting(1)
+        var queue = FlowQueue(limit: 100, batch: 1)
+        queue.append(flow.opened)
+        queue.append(flow.updated)
+        #expect(queue.take().count == 1)
+        queue.append(flow.takenBack)
+        #expect(queue.takeBackFarEnds() == 0)
+        #expect(Self.farEnds(queue) == [true, true])
+        queue.finishFailed()
+        #expect(queue.takeBackFarEnds() == 1)
+        #expect(Self.farEnds(queue) == [false, false])
+        // Were it written instead, its later record would wait as it is.
+        queue = FlowQueue(limit: 100, batch: 1)
+        queue.append(flow.updated)
+        queue.append(flow.takenBack)
+        #expect(queue.takeBackFarEnds() == 0)
+        #expect(Self.farEnds(queue) == [true])
     }
 
     @Test func `an item prints nothing observed`() throws {

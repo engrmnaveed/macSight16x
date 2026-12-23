@@ -83,17 +83,24 @@ extension FlowWorld {
         for id in past where isOpened {
             #expect(bench.sink.rows[id]?.isOpen == false, "seed \(seed): \(id) was left open by a crash")
         }
-        var unexplained = 0
+        var (unexplained, remaining) = (0, 0)
         for (id, entry) in entries {
             let row = try #require(bench.sink.rows[id], "seed \(seed)")
             try check(row, entry)
             unexplained += try checkFarEnd(row, entry)
+            remaining += remains(row, isSettled: isSettled) ? 1 : 0
             if isSettled {
                 checkActor(row, entry)
             }
         }
         let notKept = bench.core.counts.farEndsNotKept
         #expect(unexplained <= lostToRoom + notKept.roomLimit + notKept.quitting, "seed \(seed)")
+        let unsettled = bench.core.counts.farEndsUnsettled
+        #expect(unsettled.timeLimit == 0, "seed \(seed): no world lasts that long")
+        #expect(
+            remaining <= unsettled.roomLimit + (isSettled ? 0 : unsettled.unsigned + unsettled.quitting),
+            "seed \(seed): a browser's far end remains and is not counted"
+        )
         checkGaps()
         checkExits()
         if isSettled {
@@ -133,10 +140,21 @@ extension FlowWorld {
             #expect(row.facts.isFarEndNotKept, "seed \(seed): a browser's far end is stored")
             return 0
         }
-        guard row.facts.isFarEndNotKept, !(process.kind == .app && hasNewBrowsers) else { return 0 }
+        guard row.facts.isFarEndNotKept, !(process.kind == .app && hasNewBrowsers),
+              !(process.kind == .renamed && process.isSignatureRead)
+        else { return 0 }
         // It is asked about every second, the first time after four tenths of one, for fifteen.
         let isInTime = process.settles.map { $0 <= entry.taken + 13 } ?? false
         return isInTime ? 1 : 0
+    }
+
+    /// Whether a row has the far end of a renamed copy of a browser though something should have cleared it: once
+    /// everything came to rest its signature must have been read, and at a quit it need not have been.
+    private func remains(_ row: SinkModel.Row, isSettled: Bool) -> Bool {
+        guard let process = row.facts.process.value.flatMap({ processes[$0] }), process.kind == .renamed else {
+            return false
+        }
+        return !row.facts.isFarEndNotKept && (process.isSignatureRead || !isSettled)
     }
 
     /// A connection that is still open is stored under whom it truly is, once that is known.

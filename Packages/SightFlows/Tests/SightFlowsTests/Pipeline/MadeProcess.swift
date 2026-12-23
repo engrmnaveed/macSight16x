@@ -72,6 +72,11 @@ struct MadeProcess {
         )
     }
 
+    /// A copy of that program under another name: only its signature shows whose it is.
+    static func renamed(_ pid: Int32, signedAt: Double? = 0) -> MadeProcess {
+        MadeProcess(pid: pid, path: "/opt/copy/renamed", signing: helper(pid).signing, signedAt: signedAt)
+    }
+
     /// A tool that the example agent's session runs.
     static func tool(_ pid: Int32, in session: SessionRoot = Fixture.root) -> MadeProcess {
         MadeProcess(pid: pid, session: session)
@@ -90,6 +95,11 @@ struct MadeProcess {
     /// Whether its connections are a listed browser's outside a session.
     var isBrowser: Bool {
         session == nil && (path.hasPrefix("/Applications/Example Browser.app/") || signing == Self.helper(1).signing)
+    }
+
+    /// Whether only its signature shows that it is a browser's.
+    var isRenamed: Bool {
+        path == Self.renamed(pid).path && isBrowser
     }
 
     /// What the seam says of it at a moment, given in seconds of the pipeline's clock.
@@ -112,7 +122,8 @@ struct MadeProcess {
 
     /// Its record at a moment, on the stream's clock.
     func record(at elapsed: Double) -> ObservedProcess {
-        let isSigned = signedAt.map { $0 <= elapsed } ?? false
+        // A process that is gone is not read again, so a signature that would come after its exit never does.
+        let isSigned = signedAt.map { $0 <= min(elapsed, exitAt ?? elapsed) } ?? false
         let exit = exitAt.flatMap { $0 <= elapsed ? ProcessExit(time: CoreBench.streamTime($0), isExact: false) : nil }
         return ObservedProcess(
             key: key,

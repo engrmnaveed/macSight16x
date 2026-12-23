@@ -118,7 +118,9 @@ extension FlowCore {
 
     /// A connection handed over is over. Its process may be gone too, which is looked for once.
     private mutating func ended(_ connection: ConnectionID, _ process: ProcessKey?, at moment: FlowMoment) {
-        open.close(connection)
+        if let flow = open.close(connection), flow.farEnd != nil {
+            remember(ended: connection, of: process, flow.actor, flow.joinFlags, at: moment)
+        }
         checkExit(of: process, at: moment)
     }
 
@@ -164,12 +166,20 @@ extension FlowCore {
             destination: facts.destination
         ) else { return counts.recordsRefused += 1 }
         count(decision)
+        if !attribution.joinFlags.contains(.provisional) {
+            noteUnsigned(attribution, decision)
+        }
         let actor = attribution.actor.key
         queue.append(.change(.opened(opening), actor: actor))
         if !decision.isKept {
             noteRecent(flow.facts, at: moment)
         }
-        guard facts.end == nil else { return checkExit(of: flow.process, at: moment) }
+        guard facts.end == nil else {
+            if decision.isKept {
+                remember(ended: connection, of: flow.process, actor, attribution.joinFlags, at: moment)
+            }
+            return checkExit(of: flow.process, at: moment)
+        }
         open.open(connection, OpenFlow(
             source: facts.source,
             farEnd: decision.isKept ? facts.farEnd : nil,

@@ -14,7 +14,8 @@ public enum FlowChange: Sendable, Hashable {
     case updated(FlowFacts)
     /// An open connection the store ends inside a gap: one a resync neither restated nor ended, or one a run left open.
     case endedInsideGap(FlowEndInsideGap)
-    /// The one revision of a provisional attribution, while the connection is open.
+    /// The one revision of a provisional attribution: while the connection is open, and after its end only to take back
+    /// where it went.
     case revised(FlowRevision)
 }
 
@@ -88,12 +89,12 @@ public struct FlowRevision: Sendable, Hashable {
     /// The connection.
     public let connection: ConnectionID
 
-    /// The final answer.
+    /// The answer that replaces it: the final one, or an earlier one that names a browser.
     public let attribution: FlowAttribution
 
     /// Whether Sight keeps where this connection goes, now that it is known who made it. `false` for a browser outside
-    /// a session: what the store has of the far end is then cleared by the write that changes the actor. `true` never
-    /// brings back a far end that was not kept before.
+    /// a session, and for a program that may be one: what the store has of the far end is then cleared by the write
+    /// that changes the actor. `true` never brings back a far end that was not kept before.
     public let keepsFarEnd: Bool
 
     /// Makes a revision, or refuses an answer not marked revised. It is never still provisional: `FlowAttribution`
