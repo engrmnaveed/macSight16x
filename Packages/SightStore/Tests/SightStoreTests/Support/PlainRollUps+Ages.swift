@@ -17,30 +17,27 @@ extension PlainRollUps {
         return Double(start - Made.minute) < reference - kept
     }
 
-    /// How far ages may be measured from at once: nothing is too old by then, and neither the day last done nor the
-    /// newest connection is before it. `nil` where nothing says so. What the plain model does not hold, a contact say,
-    /// may keep the store from moving as far.
-    private func furthestFree(lastDay: Double?) -> Double? {
-        guard let lastDay, let newest = connections.values.map(\.firstSeen).max() else { return nil }
-        let ended = connections.values.filter(\.hasEnded).map { $0.firstSeen + 30 * Self.day }
-        let rolled = Self.tiers.flatMap { tier in
-            (stored[tier] ?? [:]).keys.map { Double($0 - Made.minute) + (Self.kept[tier] ?? 0) }
+    /// The latest time that Sight's own runs vouch for, by the clock of these worlds, which is always right: from the
+    /// last run that began four weeks before on, up to the first pause of more than eight days.
+    private func vouched(at time: Double) -> Double? {
+        guard var last = runs.lastIndex(where: { $0.lowerBound <= time - 28 * Self.day }) else { return nil }
+        while last + 1 < runs.count, runs[last + 1].lowerBound <= runs[last].upperBound + 8 * Self.day {
+            last += 1
         }
-        return (ended + rolled + [lastDay, newest]).min()
+        let read = runs[last].upperBound
+        return time <= read + 8 * Self.day ? time : read
     }
 
     /// A day's work was done, in calls at the times given: ages are measured from one of them, but for how far that may
-    /// move in a day. What was too old by then is gone. The roll-ups were made before it. The start of the day whose
-    /// work was done before it is given as well.
-    mutating func retain(from new: Double, asked times: [Double], lastDay: Double?) throws {
+    /// move in a day. What was too old by then is gone. The roll-ups were made before it.
+    mutating func retain(from new: Double, asked times: [Double]) throws {
         let allowed = times.map { time in
-            reference.map { max($0, min(time, $0 + 2 * Self.day)) } ?? time
+            guard let reference else { return time }
+            return max(reference, min(time, max(reference, vouched(at: time) ?? reference) + 2 * Self.day))
         }
-        if let furthest = furthestFree(lastDay: lastDay), let slow = allowed.max(), new > slow + 1 {
-            try #require(new < furthest + 1 && new < (times.max() ?? 0) + 1, "ages are measured from \(new)")
+        try #require(allowed.contains { abs($0 - new) < 1 }, "ages are measured from \(new)")
+        if let reference, new > reference + 2 * Self.day + 1 {
             note("moved by more than two days")
-        } else {
-            try #require(allowed.contains { abs($0 - new) < 1 }, "ages are measured from \(new)")
         }
         if new < (times.first ?? new) - 3 * Self.day {
             note("it had been off for days")

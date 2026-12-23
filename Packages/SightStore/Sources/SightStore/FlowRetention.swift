@@ -22,7 +22,7 @@ struct FlowRetention {
         }
     }
 
-    /// The furthest one day's work moves the reference where that deletes anything, so that a wrong clock cannot delete
+    /// How far one day's work moves the reference on the word of the clock alone, so that a wrong clock cannot delete
     /// much at once.
     static let furthestMove: Double = 2 * 86400
 
@@ -60,36 +60,39 @@ struct FlowRetention {
         return try FlowRow.fetchOne(statement, [:])?.optional("retained_on")
     }
 
-    /// Moves the reference to a time: never back, and by two days at the most, or as far as deletes nothing. The first
-    /// takes the time as it is.
+    /// Moves the reference to where a day's work at a time measures ages from.
     func save(reference time: Double) throws {
-        var next = time
-        if let reference {
-            next = reference + Self.furthestMove
-            if next < time {
-                next = try max(next, furthestFree() ?? next)
-            }
-            next = max(reference, min(time, next))
-        }
+        let next = try Self.reference(after: reference, at: time, runs: runs)
         try connection.cachedStatement(sql: StoreSQL.retentionBegin).execute(arguments: ["reference": next])
     }
 
-    /// How far the reference may move at once, or `nil` when nothing says so. A first day's work under a clock far
-    /// behind would otherwise leave it behind for as many days, and nothing would be deleted until then.
+    /// From when a day's work measures ages: never before the last one did, and at most two days after that, or after
+    /// the time that Sight's own runs vouch for if that is later. The first takes the time as it is.
     ///
-    /// Three things hold it back. Nothing that is stored may be past its time by it. And should the clock be far ahead
-    /// today, neither the day whose work was last done nor the newest connection says so as well: a reference that is
-    /// ahead never comes back, and would take what is stored later as soon as it ended.
-    private func furthestFree() throws -> Double? {
-        guard let last = try Self.lastDay(connection) else { return nil }
-        let ages: FlowColumns = [
-            "month": Expiring.connections.kept, "minutes": Expiring.minutes.kept, "year": Expiring.hours.kept,
-        ]
-        guard let row = try FlowRow.fetchOne(connection.cachedStatement(sql: StoreSQL.retentionFree), ages),
-              let newest: Double = try row.optional("newest")
-        else { return nil }
-        let free: Double? = try row.optional("free")
-        return min(free ?? newest, newest, Double(last))
+    /// With two days alone it would stay behind for as long as a clock had been behind when Sight first ran, and would
+    /// fall further behind each time on a Mac on which Sight runs less than every other day.
+    static func reference(
+        after last: Double?,
+        at time: Double,
+        runs: () throws -> [FlowRunTimes]
+    ) rethrows -> Double {
+        guard let last else { return time }
+        var next = last + furthestMove
+        if next < time, let vouched = try FlowRunTimes.vouchedTime(by: runs(), at: time) {
+            next = max(next, vouched + furthestMove)
+        }
+        return max(last, min(time, next))
+    }
+
+    private func runs() throws -> [FlowRunTimes] {
+        let statement = try connection.cachedStatement(sql: StoreSQL.retentionRuns)
+        return try FlowRow.fetchAll(statement, [:]).map { row in
+            try FlowRunTimes(
+                source: row.value("source"),
+                started: row.value("started"),
+                readThrough: row.value("read_through")
+            )
+        }
     }
 
     /// Saves that a day's work is done. In the first of every thirty days it makes a compaction owed, if anything is
