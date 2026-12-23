@@ -64,6 +64,9 @@ struct PossibleAgentRuleTests {
         Row(name: "in a recognized agent's session", expected: .notProposed(.inASession)) {
             $0.attribution = Fixture.answer(session)
         },
+        Row(name: "said to be an agent", expected: .notProposed(.answered)) { $0.personsAnswer = .known(.agent) },
+        Row(name: "said to be a bot", expected: .notProposed(.answered)) { $0.personsAnswer = .known(.bot) },
+        Row(name: "said to be just an app", expected: .notProposed(.answered)) { $0.personsAnswer = .known(.app) },
         Row(name: "in the registry", expected: .notProposed(.inTheRegistry)) { $0.isInRegistry = .known(true) },
     ]
 
@@ -148,6 +151,9 @@ struct PossibleAgentRuleTests {
             $0.inAgentsSessions = .unknown(.notReported)
         },
         Row(name: "no registry", expected: .notKnown(.registry)) { $0.isInRegistry = .unknown(.notReported) },
+        Row(name: "what the person said", expected: .notKnown(.answers)) {
+            $0.personsAnswer = .unknown(.notReported)
+        },
         Row(name: "which program", expected: .notKnown(.program)) {
             $0.candidate.executablePath = .unknown(.notReported)
         },
@@ -240,6 +246,22 @@ struct PossibleAgentRuleTests {
         Identity("a cut team", .helper.with { $0.teamIdentifier = cut }, .noTrustedSignature),
         Identity("no identifier", .helper.with { $0.signingIdentifier = ObservedString("") }, .noTrustedSignature),
         Identity("a cut identifier", .helper.with { $0.signingIdentifier = cut }, .noTrustedSignature),
+        // The registry could not list these either: an answer is kept by what a rule of its own could name.
+        Identity(
+            "an identifier with a space",
+            .helper.with { $0.signingIdentifier = ObservedString("com.example helper") },
+            .noTrustedSignature
+        ),
+        Identity(
+            "an identifier longer than the registry reads",
+            .helper.with { $0.signingIdentifier = ObservedString(String(repeating: "a", count: 257)) },
+            .noTrustedSignature
+        ),
+        Identity(
+            "a team in small letters",
+            .helper.with { $0.teamIdentifier = ObservedString("exampletm9") },
+            .noTrustedSignature
+        ),
         Identity("no Apple anchor", .helper.with { $0.validity = .validWithoutAppleAnchor }, .noTrustedSignature),
         Identity("not checked", .helper.with { $0.validity = .notChecked }, .noTrustedSignature),
         Identity("not valid", .helper.with { $0.validity = .invalid }, .noTrustedSignature),
@@ -250,7 +272,26 @@ struct PossibleAgentRuleTests {
     ]
 
     @Test(arguments: identities)
-    func `a proposal says what the program could be known by`(_ identity: Identity) {
-        #expect(Fixture.proposal(Fixture.activity(identity.program))?.knownBy == identity.expected)
+    func `a proposal says what the program could be known by, with the signature where that is it`(
+        _ identity: Identity
+    ) throws {
+        let activity = Fixture.activity(identity.program)
+        let proposal = try #require(Fixture.proposal(activity))
+        #expect(proposal.knownBy == identity.expected)
+        #expect(proposal.signature == ProgramSignature(of: activity.candidate))
+        #expect((proposal.signature != nil) == (identity.expected == .signature))
+    }
+
+    /// The loop the person closes: what a proposal is kept by is what the recognizer finds the answer with.
+    @Test(arguments: PersonsAnswer.allCases)
+    func `an answer kept by a proposal's signature is found for the program, and it is not proposed again`(
+        _ answer: PersonsAnswer
+    ) throws {
+        var activity = Fixture.activity()
+        let signature = try #require(Fixture.proposal(activity)?.signature)
+        let recognizer = ToldRecognizer(.empty, answers: [signature: answer])
+
+        activity.personsAnswer = .known(recognizer.answer(about: activity.candidate))
+        #expect(PossibleAgentRule.finding(for: activity) == .notProposed(.answered))
     }
 }

@@ -6,7 +6,7 @@ import SightCore
 /// A program the rule proposes as a possible agent, with what the proposal rests on (`PossibleAgentRule`).
 ///
 /// Only the rule makes one. It says what was observed and what Sight could know the program by, and offers no answer:
-/// what a person may say of it is for the words (C5), and what an answer is kept by for the store (M2-28).
+/// what a person may say of it is for the words (C5). An answer is kept by `signature`, and by nothing else.
 public struct PossibleAgentProposal: Sendable, Hashable {
     /// What Sight could know the program by, the next time it runs.
     public enum KnownBy: Sendable, Hashable, CaseIterable {
@@ -16,6 +16,25 @@ public struct PossibleAgentProposal: Sendable, Hashable {
         case sharedInterpreter
         /// Nothing Sight can trust: no signature says who made it.
         case noTrustedSignature
+    }
+
+    /// What Sight could know the program by, with the signature where that is it: the one value behind `knownBy` and
+    /// `signature`, so that a program is never said to be known by a signature that is not there.
+    enum Identity: Sendable, Hashable {
+        case signature(ProgramSignature)
+        case sharedInterpreter
+        case noTrustedSignature
+
+        /// What a program could be known by.
+        init(of candidate: ObservedProcess) {
+            if let signature = ProgramSignature(of: candidate) {
+                self = .signature(signature)
+            } else if case let .known(path) = candidate.executablePath, ScriptRunner(programAt: path) != nil {
+                self = .sharedInterpreter
+            } else {
+                self = .noTrustedSignature
+            }
+        }
     }
 
     /// A model provider it reached.
@@ -41,8 +60,24 @@ public struct PossibleAgentProposal: Sendable, Hashable {
     /// resolver names, which for a program started in a terminal is the terminal.
     public let program: AttributedActor
 
+    /// What Sight could know it by, with the signature.
+    let identity: Identity
+
     /// What Sight could know it by.
-    public let knownBy: KnownBy
+    public var knownBy: KnownBy {
+        switch identity {
+        case .signature: .signature
+        case .sharedInterpreter: .sharedInterpreter
+        case .noTrustedSignature: .noTrustedSignature
+        }
+    }
+
+    /// What the person's answer would be kept by, or `nil` if there is nothing: exactly when `knownBy` is not
+    /// `signature`, and then no answer is kept.
+    public var signature: ProgramSignature? {
+        guard case let .signature(signature) = identity else { return nil }
+        return signature
+    }
 
     /// The model providers it reached itself, each once, in the order of their first contacts. At least one.
     public let providers: [Provider]

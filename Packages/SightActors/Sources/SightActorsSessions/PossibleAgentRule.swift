@@ -14,11 +14,11 @@ import SightCore
 /// launcher stands alone, and is never the app that ships it: it runs whatever it is given.
 ///
 /// What is never judged is said first, whatever the evidence: another person's program, a browser, a part of macOS, a
-/// program in an agent's session, and one the registry knows. Then any fact that is missing: the rule never proposes on
-/// a guess, and never reads a missing fact as "not one".
+/// program in an agent's session, one the person said what it is, and one the registry knows. Then any fact that is
+/// missing: the rule never proposes on a guess, and never reads a missing fact as "not one".
 ///
-/// It is pure: it reads no clock, keeps nothing and remembers no answer. The four constants are starting values, to
-/// check on real installs.
+/// It is pure: it reads no clock, keeps nothing and remembers no answer (the person's is given to it). The four
+/// constants are starting values, to check on real installs.
 public enum PossibleAgentRule {
     /// How long the window is, in seconds, that the contact and the tools must share. Exactly this long still counts.
     public static let window: TimeInterval = 10 * 60
@@ -48,7 +48,7 @@ public enum PossibleAgentRule {
         return .possibleAgent(PossibleAgentProposal(
             process: activity.candidate.key,
             program: OwnProgram.actor(of: activity.candidate),
-            knownBy: knownBy(activity.candidate),
+            identity: PossibleAgentProposal.Identity(of: activity.candidate),
             providers: work.providers,
             tools: Array(work.tools.prefix(toolsKept)),
             toolsLeftOut: max(0, work.tools.count - toolsKept)
@@ -69,6 +69,9 @@ public enum PossibleAgentRule {
         }
         if answer(in: activity)?.attribution.session != nil {
             return .inASession
+        }
+        if case .known(.some) = activity.personsAnswer {
+            return .answered
         }
         if activity.isInRegistry == .known(true) {
             return .inTheRegistry
@@ -95,6 +98,10 @@ public enum PossibleAgentRule {
         if !activity.isInRegistry.isKnown {
             return .registry
         }
+        // It may have been asked about before, and nobody is asked twice.
+        if !activity.personsAnswer.isKnown {
+            return .answers
+        }
         guard case let .known(path) = activity.candidate.executablePath, !path.isTruncated else { return .program }
         return nil
     }
@@ -105,23 +112,5 @@ public enum PossibleAgentRule {
               answer.attribution.process == activity.candidate.key
         else { return nil }
         return answer
-    }
-
-    /// What Sight could know the program by the next time. A signature counts as it does for the registry
-    /// (`AgentMatcher`): anchored to Apple, not ad hoc, with a team; and only whole, since a cut one names nobody.
-    private static func knownBy(_ candidate: ObservedProcess) -> PossibleAgentProposal.KnownBy {
-        if case let .known(path) = candidate.executablePath, ScriptRunner(programAt: path) != nil {
-            return .sharedInterpreter
-        }
-        guard case let .known(signing) = candidate.signing,
-              signing.validity == .anchoredToApple, !signing.isAdHoc,
-              let team = signing.teamIdentifier, isWhole(team), isWhole(signing.signingIdentifier)
-        else { return .noTrustedSignature }
-        return .signature
-    }
-
-    /// Whether an identifier is there and was not cut.
-    private static func isWhole(_ text: ObservedString) -> Bool {
-        !text.isTruncated && !text.untrusted.isEmpty
     }
 }

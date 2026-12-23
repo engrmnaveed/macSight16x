@@ -80,6 +80,7 @@ struct PossibleAgentProposalTests {
             isAnotherPersons: .known(false),
             browser: .known(.notABrowser),
             isInRegistry: .known(false),
+            personsAnswer: .known(nil),
             contacts: .known(destinations.compactMap {
                 ModelProviderContact(by: candidate, to: $0, firstSeen: start, lastSeen: start)
             })
