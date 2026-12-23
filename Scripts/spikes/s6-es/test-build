@@ -31,7 +31,8 @@ after the redaction none of the names may stand in the log. It is all made up, a
 
 No case depends on how fast the Mac is: a case that interrupts the script first waits until the stand-in says it runs,
 and every wait has a limit (LIMIT) that is there only so that a hang ends. A case that reaches it leaves nothing
-running: it ends the script (give_up), and a stand-in told to stay goes when its case's folder does.
+running: it ends the script (give_up), and a stand-in told to stay goes when its case's folder does. It says how far the
+script had got (how_far), so that the tool it waited for is named.
 
 The check reads this file for the names of system tools, and of the interfaces that load code (a property list's keys
 look like some), and refuses them. So the names of the tools stood in for, and of those keys, are taken from the build
@@ -71,6 +72,8 @@ SPIKE = "Scripts/spikes/s6-es"
 # timed against either.
 LIMIT = 300
 GRACE = 30
+# How much of a line is shown of a script that did not end in time (how_far).
+LONGEST_LINE = 160
 
 # Made-up values (EXAMPLE... is no team; Scripts/check-signing-material accepts it).
 TEAM = "EXAMPLETM1"
@@ -559,14 +562,16 @@ class Sandbox:
 
     def run(self, arguments, script=None, isolated=True):
         process = self.start(arguments, script, isolated)
-        output = finish(process)
+        output = finish(process, self)
         return process.returncode, output
 
+    def has_calls(self):
+        return os.path.exists(os.path.join(self.base, "calls"))
+
     def calls(self):
-        try:
-            return [json.loads(line) for line in read(os.path.join(self.base, "calls")).splitlines()]
-        except FileNotFoundError:
+        if not self.has_calls():
             return []
+        return [json.loads(line) for line in read(os.path.join(self.base, "calls")).splitlines()]
 
     def logs(self):
         folder = os.path.join(self.own, "logs")
@@ -577,13 +582,53 @@ class Sandbox:
         return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
 
 
-def finish(process, limit=LIMIT):
-    """What a script printed, once it has ended. One that does not end in time is ended, and the case fails."""
+class TooLong(Exception):
+    """A script did not end in time. Its text is how_far's."""
+
+
+def how_far(sandbox, printed):
+    """How far a script had got that did not end in time, on one line, so that the case names the tool it waited for:
+    the end of what it had `printed` (bytes); the last tools that started (each stand-in records itself first); and from
+    the script's log, to which it adds a tool once that has ended, the last such tools and the log's last lines. When
+    the last to start is also the last that ended, the one after it never came to its first line. The case's own folder
+    is not named."""
+
+    def end_of(text, lines):
+        kept = [line.rstrip()[:LONGEST_LINE] for line in text.splitlines() if line.strip()][-lines:]
+        return " | ".join(kept) or "nothing"
+
+    started = []
+    for call in read(os.path.join(sandbox.base, "calls")).splitlines()[-3:] if sandbox.has_calls() else []:
+        try:
+            entry = json.loads(call)
+            started.append("{} {}".format(entry["role"], " ".join(entry["arguments"])))
+        except (ValueError, KeyError, TypeError):
+            started.append("a call that cannot be read")
+    logs = sandbox.logs()
+    log = read(logs[-1]).decode("utf-8", errors="replace") if logs else ""
+    ended = "\n".join(line for line in log.splitlines() if line.startswith("$ "))
+    text = ("it did not end in time. It had printed: {}. The last tools that started: {}. The last tools that ended: "
+            "{}. The log ends with: {}".format(end_of((printed or b"").decode("utf-8", errors="replace"), 3),
+                                               end_of("\n".join(started), 3), end_of(ended, 2), end_of(log, 4)))
+    return text.replace(sandbox.base, "<the case's folder>")
+
+
+def finish(process, sandbox, limit=LIMIT):
+    """What a script printed, once it has ended. One that does not end in time is ended, and the case fails and says how
+    far the script had got."""
     try:
         return process.communicate(timeout=limit)[0].decode("utf-8", errors="replace")
-    except BaseException:
-        give_up(process)
-        raise
+    except BaseException as error:
+        far = None
+        try:
+            if isinstance(error, subprocess.TimeoutExpired):
+                # Read before the script is ended: its own end adds to the log.
+                far = how_far(sandbox, error.output)
+        finally:
+            give_up(process)
+        if far is None:
+            raise
+        raise TooLong(far) from error
 
 
 def give_up(process):
@@ -1324,14 +1369,16 @@ def free(path):
 def runs_and_stays(sandbox, process):
     """Waits until the stand-in that stays, and its child, both run, or the script has ended."""
     ready = [os.path.join(sandbox.base, name) for name in ("tool.ready", "child.ready")]
-    return waits_for("the stand-in never ran", lambda: process.poll() is not None
-                     or all(os.path.exists(path) for path in ready))
+    problems = waits_for("the stand-in never ran", lambda: process.poll() is not None
+                         or all(os.path.exists(path) for path in ready))
+    return problems + [how_far(sandbox, b"") for _ in problems]
 
 
 def test_given_up():
     """A case that waits too long leaves nothing running. First: a script still at work when its case's time is over is
-    ended, with the stand-in and its child, and removes its copy. Then: a script that could end nothing (it was killed
-    outright) leaves a stand-in and its child, and both go when the case's folder does."""
+    ended, with the stand-in and its child, and removes its copy; and the case says which tool it was. Then: a script
+    that could end nothing (it was killed outright) leaves a stand-in and its child, and both go when the case's folder
+    does."""
     problems = []
     asked = dict(usual("compile-only"), stays="builder")
     with tempfile.TemporaryDirectory(prefix="s6-test-build-") as folder:
@@ -1339,10 +1386,16 @@ def test_given_up():
         process = sandbox.start(["--compile-only"])
         problems.extend(runs_and_stays(sandbox, process))
         try:
-            finish(process, limit=0.1)
+            finish(process, sandbox, limit=0.1)
             problems.append("the script ended by itself")
-        except subprocess.TimeoutExpired:
-            pass
+        except TooLong as error:
+            far = str(error)
+            said = re.search(r"The last tools that started: (.*?)\. The last tools that ended: (.*?)\. "
+                             r"The log ends with: (.*)", far, re.DOTALL)
+            if not said or not said.group(1).split(" | ")[-1].startswith("builder ") or "\n" in far:
+                problems.append("it does not name the tool the script waited for: " + far)
+            elif not said.group(2).startswith("$ ") or said.group(3) == "nothing" or sandbox.base in far:
+                problems.append("it does not give the log's end, or names the case's folder: " + far)
         if process.poll() is None or os.path.lexists(os.path.join(sandbox.own, "work")):
             problems.append("the script still runs, or its copy is left")
         for name in ("tool.lock", "child.lock"):
@@ -1377,7 +1430,7 @@ def interrupted(role, number, again=False):
             process.send_signal(number)
             if again:
                 process.send_signal(number)
-            output = finish(process)
+            output = finish(process, sandbox)
             problems.extend(usual_problems(sandbox, output))
             if process.returncode != 1 or not output.endswith("FAILED: interrupted\n"):
                 problems.append("ended with {}: {}".format(process.returncode, output.replace("\n", " | ")))
@@ -1455,6 +1508,8 @@ def test_terminal():
                 shown += block
             elif process.poll() is not None:
                 break
+        else:
+            problems.append(how_far(sandbox, shown))
         # Closing the terminal tells what still runs on it to hang up, and the script then ends its tools.
         os.close(ours)
         try:
@@ -1503,6 +1558,8 @@ def report(name, result):
     """Prints one case's line. An error in the test itself is a failure of the case."""
     try:
         problems = result()
+    except TooLong as error:
+        problems = [str(error)]
     except Exception as error:
         problems = ["the test itself stopped: {!r}".format(error)]
     print("{} {}{}".format("FAIL" if problems else "ok  ", name, "  [" + "; ".join(problems) + "]" if problems else ""),
