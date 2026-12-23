@@ -113,7 +113,15 @@ enum DecisionCase {
         sessions: [FlowSession] = [session()],
         history: DestinationHistory = .none
     ) -> PolicyEvaluator {
-        try! PolicyEvaluator(TableFixture.compiler.compile(policy, sessions: sessions, history: history))
+        PolicyEvaluator(table(policy, sessions: sessions, history: history))
+    }
+
+    static func table(
+        _ policy: Policy,
+        sessions: [FlowSession],
+        history: DestinationHistory = .none
+    ) -> DecisionTable {
+        try! TableFixture.compiler.compile(policy, sessions: sessions, history: history)
     }
 
     /// The decision on a flow of the fixture's session, unless another actor is given, with the signals it has.

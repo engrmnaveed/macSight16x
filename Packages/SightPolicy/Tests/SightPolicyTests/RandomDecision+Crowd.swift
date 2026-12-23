@@ -71,6 +71,13 @@ extension RandomInputs {
     }
 }
 
+extension PolicyEvaluator {
+    /// What the table's entries can match a destination by, as a decision looks it up.
+    func keys(of destination: FlowDestination) -> DestinationKeys {
+        DestinationKeys(destination, DestinationPlaces(destination, in: table.pool), table: table, index: index)
+    }
+}
+
 extension RandomDecision {
     /// As many names as a flow can have, all of them known to the table or under one that is, so that most lists are
     /// shorter than they are.

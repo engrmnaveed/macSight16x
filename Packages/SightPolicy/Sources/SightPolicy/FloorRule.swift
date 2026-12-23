@@ -16,10 +16,15 @@ struct FloorRule {
         case .decides:
             return settle(finding)
         case .floor:
-            if floor.map({ finding.verdict.isStricter(than: $0.verdict) }) ?? true {
-                floor = finding
-            }
+            keep(finding)
             return nil
+        }
+    }
+
+    /// Takes a match that is a floor.
+    mutating func keep(_ finding: Finding) {
+        if floor.map({ finding.verdict.isStricter(than: $0.verdict) }) ?? true {
+            floor = finding
         }
     }
 

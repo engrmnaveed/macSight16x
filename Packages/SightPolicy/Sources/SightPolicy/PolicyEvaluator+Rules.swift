@@ -3,12 +3,58 @@
 import SightCore
 import SightNet
 
-/// Steps 1 to 3 of policy-engine §2 for one member: the pause, the rules and the grants.
+/// Steps 1 to 3 of policy-engine §2: the pause, the rules and the grants. They are read once for a flow; each member's
+/// answer is then put together from what was read, with floors of its own.
 extension PolicyEvaluator {
+    /// What the pauses, the rules and the grants say of each member. Of several sessions of one agent the first is
+    /// read whole, and each other one only for what is its own.
+    func rules(for question: Question) -> [MemberRules] {
+        let members = question.members
+        var all: [MemberRules] = []
+        all.reserveCapacity(members.count)
+        for (place, member) in members.enumerated() {
+            let paused = pause(of: member)
+            var rules = MemberRules(pause: paused)
+            if paused == nil {
+                // An earlier session of the same actor is at the same place in the table, and not paused either.
+                if let twin = Self.sameActor(as: place, in: members) {
+                    rules.ofActor = all[twin].ofActor
+                    rules.actorGrant = all[twin].actorGrant
+                } else {
+                    rules.ofActor = matches(self.rules(ofActor: member), question.keys)
+                    rules.actorGrant = actorGrant(for: member, question)
+                }
+                if let session = member.session {
+                    rules.ofProject = Self.sameProject(as: place, in: members).map { all[$0].ofProject }
+                        ?? matches(self.rules(ofProject: member), question.keys)
+                    rules.ofSession = matches(self.rules(ofSession: member), question.keys)
+                    rules.sessionGrant = sessionGrant(for: session, question)
+                }
+            }
+            all.append(rules)
+        }
+        return all
+    }
+
+    /// The first member before one that has the same actor. What the actor's own rules and grants say is the same for
+    /// both.
+    static func sameActor(as place: Int, in members: [FlowMember]) -> Int? {
+        members[..<place].firstIndex { $0.actor == members[place].actor }
+    }
+
+    /// The first member before one that is a session of the same agent in the same project, or in one that is not known
+    /// either. What the agent's rules there say is the same for both.
+    static func sameProject(as place: Int, in members: [FlowMember]) -> Int? {
+        let member = members[place]
+        return members[..<place].firstIndex {
+            $0.actor == member.actor && $0.session?.project == member.session?.project
+        }
+    }
+
     // MARK: 1. The pause
 
     /// The pause of an actor, or of all agents, which covers agents and bots.
-    func pause(of member: FlowMember) -> Finding? {
+    private func pause(of member: FlowMember) -> Finding? {
         if let place = member.place, table.isPaused(place) {
             return Finding(verdict: .stop, reason: .pausedActor)
         }
@@ -16,136 +62,132 @@ extension PolicyEvaluator {
         return Finding(verdict: .stop, reason: .pausedAllAgents)
     }
 
-    // MARK: 2. The rules, and 3. the grants
+    // MARK: 2. The rules
 
-    /// The answer of the first rule that decides or, with none, of a live grant.
-    ///
-    /// A live grant answers every Hold on the way, whether it would decide or is only a floor: it is the person's own,
-    /// newer answer to that hold. A Stop still stops, and a Note stands.
-    func ruleOrGrant(for member: FlowMember, _ question: Question, floors: inout FloorRule) -> Outcome? {
-        let grant = liveGrant(for: member, question)
-        for group in rules(naming: member) {
-            for place in group.places {
-                if let match = match(rule: place, isDoubtful: group.isDoubtful, question.keys),
-                   let answer = answer(match, namesSession: group.namesSession, grant: grant, floors: &floors)
-                {
-                    return answer
-                }
-            }
-        }
-        for match in question.forEveryone {
-            if let answer = answer(match, namesSession: false, grant: grant, floors: &floors) {
-                return answer
-            }
-        }
-        return grant.map { Outcome(finding: floors.settle($0.finding), isSessionsOwn: $0.isSessionsOwn) }
-    }
-
-    /// The Stop of the first rule that decides among those that name a session, its agent or its agent in a project;
-    /// or its pause. Nothing else of an outer session holds against a rule or a grant that names the inner one.
-    func stop(namedFor member: FlowMember, _ question: Question) -> Finding? {
-        if let paused = pause(of: member) {
-            return paused
-        }
-        for group in rules(naming: member) {
-            for place in group.places {
-                if let match = match(rule: place, isDoubtful: group.isDoubtful, question.keys), match.use == .decides {
-                    return match.finding.verdict == .stop ? match.finding : nil
-                }
-            }
-        }
-        return nil
-    }
-
-    /// The rules for every flow that match one, in order, up to the first that decides: none after it is ever reached.
-    /// They say the same to each of its members, so they are matched once for all of them.
-    func matchesForEveryone(_ keys: DestinationKeys) -> [RuleMatch] {
-        var matches: [RuleMatch] = []
-        for place in index.rules.everyone(knownBy: keys.names) {
-            guard let match = match(rule: place, isDoubtful: false, keys) else { continue }
-            matches.append(match)
-            if match.use == .decides {
-                break
-            }
-        }
-        return matches
-    }
-
-    /// A rule that matches a flow: what it says, and how its match counts.
-    struct RuleMatch {
-        let finding: Finding
-        let use: MatchUse
-    }
-
-    /// What a matching rule answers, or `nil` where the next rule is asked. A live grant that names the session stands
-    /// whichever rule answers before it, so that a rule that lets the flow through never leaves it held to more.
-    private func answer(
-        _ match: RuleMatch,
-        namesSession: Bool,
-        grant: Outcome?,
-        floors: inout FloorRule
-    ) -> Outcome? {
-        let isSessionsOwn = namesSession || grant?.isSessionsOwn == true
-        if match.finding.verdict == .hold, let grant {
-            guard match.use == .decides else { return nil }
-            return Outcome(finding: floors.settle(grant.finding), isSessionsOwn: isSessionsOwn)
-        }
-        return floors.meet(match.finding, as: match.use).map { Outcome(finding: $0, isSessionsOwn: isSessionsOwn) }
-    }
-
-    /// Rules that name a member in one way, in the order they are applied in.
+    /// Rules that cover a member in one way, in the order they are applied in.
     struct RuleGroup {
-        let places: [UInt32]
-
-        /// Whether they name the member's own session.
-        var namesSession = false
+        var places: [UInt32] = []
 
         /// Whether it is not certain that they cover the member: then they only tighten.
         var isDoubtful = false
     }
 
-    /// The rules that name a member: its session's, its agent's in its project, then its actor's. That is the table's
-    /// own order, since a rule's subject comes first in it, and those for everyone come after them all.
-    func rules(naming member: FlowMember) -> [RuleGroup] {
-        guard let place = member.place else { return [] }
-        var groups: [RuleGroup] = []
-        if let session = member.session {
-            if let root = session.inTable {
-                groups.append(RuleGroup(places: index.rules.rules(for: .session(root)), namesSession: true))
-            }
-            switch session.project {
-            case .none: break
-            case let .known(project):
-                let subject = TableSubject.agentInProject(agent: place, project: project)
-                groups.append(RuleGroup(places: index.rules.rules(for: subject)))
-            case .notKnown:
-                groups.append(RuleGroup(places: index.rules.rules(inAnyProjectOf: place), isDoubtful: true))
-            }
-        }
-        groups.append(RuleGroup(places: index.rules.rules(for: .actor(place)), isDoubtful: member.isDoubtful))
-        return groups
+    /// The rules that name the member's session.
+    func rules(ofSession member: FlowMember) -> RuleGroup {
+        guard let root = member.session?.inTable else { return RuleGroup() }
+        return RuleGroup(places: index.rules.rules(for: .session(root)))
     }
 
-    /// What a rule says of the flow, or `nil` if its match does not count.
-    private func match(rule place: UInt32, isDoubtful: Bool, _ keys: DestinationKeys) -> RuleMatch? {
-        let place = Int(place)
-        guard var basis = match(index.lists.place(ofRule: place), keys) else { return nil }
-        if isDoubtful {
-            basis = .unconfirmed
+    /// The rules for the member's agent in the project its session works in. Where nobody can say which that is, those
+    /// for any of its projects may cover it.
+    func rules(ofProject member: FlowMember) -> RuleGroup {
+        guard let agent = member.place, let project = member.session?.project else { return RuleGroup() }
+        switch project {
+        case .none:
+            return RuleGroup()
+        case let .known(project):
+            return RuleGroup(places: index.rules.rules(for: .agentInProject(agent: agent, project: project)))
+        case .notKnown:
+            return RuleGroup(places: index.rules.rules(inAnyProjectOf: agent), isDoubtful: true)
         }
-        let rule = table.rules[place]
-        guard let use = MatchUse(verdict: rule.verdict, basis: basis) else { return nil }
-        let finding = Finding(
+    }
+
+    /// The rules for the member's actor.
+    func rules(ofActor member: FlowMember) -> RuleGroup {
+        guard let place = member.place else { return RuleGroup() }
+        return RuleGroup(places: index.rules.rules(for: .actor(place)), isDoubtful: member.isDoubtful)
+    }
+
+    /// The rules for every flow, which say the same to each of its members. One on a single host or domain matches only
+    /// a flow known by its name, so most are never looked at. Each of these is in order, and not all of them together.
+    func rulesForEveryone(_ keys: DestinationKeys) -> [RuleGroup] {
+        ([index.rules.everyoneElse] + keys.names.map { index.rules.everyone(on: $0.place) })
+            .map { RuleGroup(places: $0) }
+    }
+
+    func matchesForEveryone(_ keys: DestinationKeys) -> RuleMatches {
+        var matches = RuleMatches()
+        for group in rulesForEveryone(keys) {
+            take(group, keys, into: &matches)
+        }
+        return matches
+    }
+
+    private func matches(_ group: RuleGroup, _ keys: DestinationKeys) -> RuleMatches {
+        var matches = RuleMatches()
+        take(group, keys, into: &matches)
+        return matches
+    }
+
+    /// Goes through rules in the table's order, up to the first that decides.
+    private func take(_ group: RuleGroup, _ keys: DestinationKeys, into matches: inout RuleMatches) {
+        for rule in group.places {
+            guard matches.isReached(rule) else { return }
+            guard let found = match(index.lists.place(ofRule: Int(rule)), keys) else { continue }
+            let basis = group.isDoubtful ? .unconfirmed : found
+            let verdict = table.rules[Int(rule)].verdict
+            guard let use = MatchUse(verdict: verdict, basis: basis) else { continue }
+            matches.take(RuleMatches.Match(rule: rule, isConfirmed: basis == .confirmed), verdict, as: use)
+        }
+    }
+
+    private func finding(_ match: RuleMatches.Match) -> Finding {
+        let rule = table.rules[Int(match.rule)]
+        return Finding(
             verdict: rule.verdict,
             reason: .rule,
-            isConfirmed: basis == .confirmed,
+            isConfirmed: match.isConfirmed,
             rule: RuleID(rawValue: rule.id)
         )
-        return RuleMatch(finding: finding, use: use)
+    }
+
+    // MARK: The answer
+
+    /// The answer of the first rule that decides or, with none, of a live grant. The rules that name a member's session
+    /// come first, then its agent's in its project, its actor's and those for everyone, as in the table's own order.
+    ///
+    /// A live grant answers every Hold on the way, whether it would decide or is only a floor: it is the person's own,
+    /// newer answer to that hold. A Stop still stops, and a Note stands.
+    func ruleOrGrant(_ rules: MemberRules, _ forEveryone: RuleMatches, floors: inout FloorRule) -> Outcome? {
+        let grant = rules.grant
+        return answer(rules.ofSession, namesSession: true, grant, &floors)
+            ?? answer(rules.ofProject, namesSession: false, grant, &floors)
+            ?? answer(rules.ofActor, namesSession: false, grant, &floors)
+            ?? answer(forEveryone, namesSession: false, grant, &floors)
+            ?? grant.map { Outcome(finding: floors.settle($0.finding), isSessionsOwn: $0.isSessionsOwn) }
+    }
+
+    /// What rules of one kind of subject answer, or `nil` where the next kind is asked. A live grant that names the
+    /// session stands whichever rule answers before it, so that a rule that lets the flow through never leaves it held
+    /// to more.
+    private func answer(
+        _ matches: RuleMatches,
+        namesSession: Bool,
+        _ grant: Outcome?,
+        _ floors: inout FloorRule
+    ) -> Outcome? {
+        if let note = matches.noteFloor {
+            floors.keep(finding(note))
+        }
+        if grant == nil, let hold = matches.holdFloor {
+            floors.keep(finding(hold))
+        }
+        guard let found = matches.deciding.map(finding) else { return nil }
+        let answer = found.verdict == .hold ? grant?.finding ?? found : found
+        return Outcome(
+            finding: floors.settle(answer),
+            isSessionsOwn: namesSession || grant?.isSessionsOwn == true
+        )
+    }
+
+    /// The Stop of the first rule that decides among those that name a session, its agent or its agent in a project;
+    /// or its pause. Nothing else of an outer session holds against a rule or a grant that names the inner one.
+    func stop(named rules: MemberRules) -> Finding? {
+        rules.pause ?? rules.naming.map(finding).flatMap { $0.verdict == .stop ? $0 : nil }
     }
 }
 
-// MARK: Grants
+// MARK: 3. The grants
 
 extension PolicyEvaluator {
     /// Where the table's grants for a subject stand. The others are never looked at.
@@ -157,26 +199,30 @@ extension PolicyEvaluator {
     }
 }
 
+/// The first live grant that covers the flow: the table's before one that waits to reach it.
 private extension PolicyEvaluator {
-    /// The first live grant that covers the flow: one for the session before one for its actor, and the table's before
-    /// one that waits to reach it. macOS on doubtful ground gets none, since a grant only loosens.
-    func liveGrant(for member: FlowMember, _ question: Question) -> Outcome? {
-        guard !member.isDoubtful else { return nil }
-        let waiting = question.moment.waitingGrants.prefix(EvaluationMoment.waitingGrantsRead)
-        if let session = member.session {
-            let id = session.inTable.flatMap { grant(for: .session($0), question) } ?? waiting.first {
-                guard case let .session(root) = $0.subject.kind, root == session.root else { return false }
-                return $0.isLive(at: question.moment.time) && $0.matches(question.destination)
-            }?.id
-            if let id, !question.moment.hasEnded(session.root) {
-                return Outcome(finding: Finding(verdict: .pass, reason: .grant, grant: id), isSessionsOwn: true)
-            }
+    func sessionGrant(for session: FlowMember.Session, _ question: Question) -> GrantID? {
+        let id = session.inTable.flatMap { grant(for: .session($0), question) } ?? waiting(question) {
+            guard case let .session(root) = $0 else { return false }
+            return root == session.root
         }
-        let id = member.place.flatMap { grant(for: .actor($0), question) } ?? waiting.first {
-            guard case let .actor(actor) = $0.subject.kind, actor == member.actor else { return false }
-            return $0.isLive(at: question.moment.time) && $0.matches(question.destination)
+        guard let id, !question.moment.hasEnded(session.root) else { return nil }
+        return id
+    }
+
+    /// macOS on doubtful ground gets none, since a grant only loosens.
+    func actorGrant(for member: FlowMember, _ question: Question) -> GrantID? {
+        guard !member.isDoubtful else { return nil }
+        return member.place.flatMap { grant(for: .actor($0), question) } ?? waiting(question) {
+            guard case let .actor(actor) = $0 else { return false }
+            return actor == member.actor
+        }
+    }
+
+    func waiting(_ question: Question, for isSubject: (Grant.Subject.Kind) -> Bool) -> GrantID? {
+        question.moment.waitingGrants.prefix(EvaluationMoment.waitingGrantsRead).first {
+            isSubject($0.subject.kind) && $0.isLive(at: question.moment.time) && $0.matches(question.destination)
         }?.id
-        return id.map { Outcome(finding: Finding(verdict: .pass, reason: .grant, grant: $0)) }
     }
 
     /// The first live grant of the table for a subject that covers the flow.

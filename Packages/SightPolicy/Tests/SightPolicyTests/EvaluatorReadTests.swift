@@ -43,16 +43,13 @@
 
         /// What deciding 1,000 flows reads of the stated large policy in Guard.
         static let inGuard: Reads = [
-            .strings: 4289, .actors: 16858, .services: 876, .classes: 28352, .scopes: 22872, .nameEntries: 22711,
-            .addressEntries: 94749, .groupEntries: 45231, .rules: 4632, .grants: 61670, .sessions: 9750,
-            .knownNames: 14777, .knownAddresses: 17248, .usualUpload: 6950, .paused: 2879,
+            .strings: 4289, .actors: 16858, .services: 876, .classes: 28352, .scopes: 22872, .nameEntries: 22747,
+            .addressEntries: 94956, .groupEntries: 45354, .rules: 4769, .grants: 62274, .sessions: 9750,
+            .knownNames: 14777, .knownAddresses: 17248, .usualUpload: 6950, .paused: 2926,
         ]
 
-        /// And in Watch, where what says what Guard would do is read a second time.
-        static let inWatch = inGuard.merging([
-            .nameEntries: 28677, .addressEntries: 97963, .groupEntries: 46861, .rules: 4785, .grants: 123_725,
-            .paused: 5777,
-        ]) { $1 }
+        /// And in Watch, which goes through the same once and then says of the rules that matched what Guard would do.
+        static let inWatch = inGuard.merging([.rules: 4891]) { $1 }
 
         /// The stated large policy of §8.5 holds about 96,000 entries, 1,000 rules, 1,000 grants and 320 scopes. Of the
         /// flows about one in six is inside other sessions, in five at the most.
@@ -72,9 +69,9 @@
         }
 
         /// One session inside four others of its agent, against one that is alone. Every rule is on one address, which
-        /// is what is read of a rule that does not match: 100 for the agent, 10 for its project, two for the session
-        /// and one for everyone. The scope the registry gives the agent has four more to read.
-        @Test func `an agent's rules and grants are read again for each of its sessions`() throws {
+        /// is what is read of a rule that does not match: 100 for the agent, 10 for its project, two for each session
+        /// and one for everyone. The scope the registry gives the agent has four more to read for each session.
+        @Test func `an agent's rules and grants are read once for all its sessions`() throws {
             let project = Fixture.project
             let roots = (0 ..< 5).map { TableFixture.root(pid: 800 + $0) }
             let sessions = roots.enumerated().map { place, root in
@@ -100,9 +97,9 @@
                 let counter = Counter()
                 let flow = SignalCase.flow(EvaluatorCostTests.elsewhere, from: .session(session))
                 _ = counter.evaluator(table).evaluate(flow, facts: SignalCase.quiet, at: moment)
-                #expect(counter.reads[.addressEntries] == 116 * members + 1, "\(members)")
-                // Finding where the agent's 100 begin and end takes a few more.
-                #expect(counter.reads[.grants] == 127 * members, "\(members)")
+                #expect(counter.reads[.addressEntries] == 111 + 6 * members, "\(members)")
+                // Finding where the agent's 100 begin and end takes 13 more, and that a session has none takes 14.
+                #expect(counter.reads[.grants] == 113 + 14 * members, "\(members)")
             }
         }
 
