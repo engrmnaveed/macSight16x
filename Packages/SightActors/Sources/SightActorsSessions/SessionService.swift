@@ -145,6 +145,10 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
 
     /// Changes the recognizer, as when the registry file is refreshed, or the person says what a program is or takes
     /// that back. It applies once the moment under way is settled: at once if the stream stays quiet.
+    ///
+    /// Call it after every answer and every taking back, without comparing the two recognizers first. One whose
+    /// `fullIdentity` is the same can still know another kind of an agent, and a call left out loses that. The service
+    /// finds out by itself whether anything it recognizes changed.
     public func replaceRecognizer(_ recognizer: Recognizer) async {
         seam.replaceRecognizer(recognizer)
         afterChange()

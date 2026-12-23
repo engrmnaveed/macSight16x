@@ -15,12 +15,13 @@ import SightActorsCore
 /// (`facts(of:)`) may differ between them: the engine asks for it when a session starts, and takes every recognizer it
 /// is given into use.
 public protocol SessionAgentRecognizer: SessionRootRecognizer {
-    /// Which registry file it reads. Two that read one file may still differ by what the person said: to tell whether
-    /// a recognizer changed, compare `fullIdentity`.
+    /// Which registry file it reads. Two that read one file may still differ by what the person said.
     var identity: RegistryIdentity { get }
 
     /// Everything that decides which agents it recognizes. There is no default: one that reads more than a registry
-    /// file and forgot to say so would change with nobody told.
+    /// file and forgot to say so would change with nobody told. It is for the engine and the seam to compare, and does
+    /// not tell whether two recognizers are the same: `facts(of:)` may differ. So whoever has a new one hands it over
+    /// (`SessionService.replaceRecognizer(_:)`), whatever this says.
     var fullIdentity: RecognizerIdentity { get }
 
     /// What is known of an agent that starts sessions, or `nil` if nothing is.

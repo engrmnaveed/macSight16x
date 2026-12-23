@@ -402,7 +402,7 @@ Built (M2-28): the answer and the recognizer that reads it. What keeps answers o
 - An answer counts only once the program's signature was read. Until then the program is what the registry says of its path, or nothing.
 - What an identifier names is up to the team that signs: a team that gives two programs one identifier has them answered for as one, and a program whose identifier changes is asked about again.
 
-This part is held by tables (`ToldRecognizerTests`), by the engine and the seam (`SessionEngineToldTests`), and by the seeded streams of §9: the same knowledge given by a file and by the person gives the same sessions, chains and doubts (`SessionEngineToldPropertyTests`). One thing differs, on purpose: a file that lists an agent no more says nothing of it, while the file beside "Just an app" still says its kind, which shows when a session of that agent is found again from the memory.
+This part is held by tables (`ToldRecognizerTests`), by the engine and the seam (`SessionEngineToldTests`), and by the seeded streams of §9: the same knowledge given by a file and by the person gives the same sessions, chains and doubts (`SessionEngineToldPropertyTests`). Two things differ, on purpose. A file that lists an agent no more says nothing of it, while the file beside "Just an app" still says its kind, which shows when a session of that agent is found again from the memory. And a new file that changes only an agent's kind says, as every new file does, that the chain of what runs may be incomplete, while the person's answer that changes only the kind puts nothing in doubt.
 
 ### Verify
 
