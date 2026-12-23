@@ -74,16 +74,17 @@ struct FlowQueueTests {
         #expect(queue.items.map(\.connection) == [flows[1].id])
     }
 
-    /// The ticket's bound for the queue is 16 MB: its items' own size, and what they point to for the largest usual
-    /// one, an opening with a path and a name of each kind.
-    @Test func `an item is small enough for a full queue to stay within its bound`() {
+    /// What store.md §15.9 says the queue takes at the most: 16 MB with one provider and 20 MB with two. That is the
+    /// items' own size, without the text they point to.
+    @Test(arguments: [(1, 16_000_000), (2, 20_000_000)])
+    func `an item is small enough for the queue to stay within its bound`(providers: Int, bound: Int) {
         let limits = FlowLimits()
-        #expect(MemoryLayout<FlowItem>.stride * limits.queue <= 16 * 1024 * 1024)
-        // Also with a revision over the limit for every connection a provider may have open, every one remembered and
-        // every one being written, were they all to turn out a browser's while the queue is full. One whose first
-        // record waits is put right there and takes no more room.
-        let most = limits.queue + ProviderStream.openRecordLimit + limits.ended + limits.batch
-        #expect(MemoryLayout<FlowItem>.stride * most <= 16 * 1024 * 1024)
+        // A full queue, and over its limit a revision for every connection a provider may have open, every one
+        // remembered and every one being written, were they all to turn out a browser's. One whose first record waits
+        // is put right there and takes no more room.
+        let open = providers * ProviderStream.openRecordLimit
+        let most = limits.queue + open + limits.ended + limits.batch
+        #expect(MemoryLayout<FlowItem>.stride * most <= bound)
     }
 
     // MARK: - Far ends taken back
