@@ -78,6 +78,33 @@ extension PolicyEvaluator {
     }
 }
 
+extension RandomInputs {
+    /// Makes a list of some scopes long, by addresses in one of three, and in one table of four by names in one scope.
+    static func lengthen(_ scopes: inout [Scope], _ random: inout TableRandom) {
+        let lists: [WritableKeyPath<Scope, [ScopeEntry]>] = [\.never, \.alwaysAsk, \.mayReach]
+        for place in scopes.indices where random.chance(3) {
+            scopes[place][keyPath: random.pick(lists)] += manyAddresses(&random)
+        }
+        if !scopes.isEmpty, random.chance(4) {
+            scopes[random.below(scopes.count)][keyPath: random.pick(lists)] += deepNames(&random)
+        }
+    }
+
+    /// Entries on two long names and on the domains above them, at many depths: a flow known by such a name has more
+    /// keys than are only searched.
+    static func deepNames(_ random: inout TableRandom) -> [ScopeEntry] {
+        (0 ..< 60 + random.below(60)).map { _ in
+            let label = random.pick(["a.", "b."])
+            let name = Fixture.domain(String(repeating: label, count: 1 + random.below(60)) + "deep.example")
+            return ScopeEntry(
+                random.chance(3) ? .host(name) : .domain(name),
+                ports: random.pick([nil, PortRange(443), PortRange(22)]),
+                direction: random.chance(4) ? .inbound : .outbound
+            )
+        }
+    }
+}
+
 extension RandomDecision {
     /// As many names as a flow can have, all of them known to the table or under one that is, so that most lists are
     /// shorter than they are.

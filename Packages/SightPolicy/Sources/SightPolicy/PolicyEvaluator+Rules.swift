@@ -101,8 +101,10 @@ extension PolicyEvaluator {
     /// The rules for every flow, which say the same to each of its members. One on a single host or domain matches only
     /// a flow known by its name, so most are never looked at. Each of these is in order, and not all of them together.
     func rulesForEveryone(_ keys: DestinationKeys) -> [RuleGroup] {
-        ([index.rules.everyoneElse] + keys.names.map { index.rules.everyone(on: $0.place) })
-            .map { RuleGroup(places: $0) }
+        [RuleGroup(places: index.rules.everyoneElse)] + keys.names.keys.compactMap { name in
+            let places = index.rules.everyone(on: name.place)
+            return places.isEmpty ? nil : RuleGroup(places: places)
+        }
     }
 
     func matchesForEveryone(_ keys: DestinationKeys) -> RuleMatches {
@@ -241,7 +243,7 @@ private extension PolicyEvaluator {
     func covers(_ grant: TableGrant, _ keys: DestinationKeys) -> Bool {
         guard keys.direction == .outbound else { return false }
         return switch grant.destination {
-        case let .host(host): keys.names.contains { $0.place == host && $0.exact == .confirmed }
+        case let .host(host): keys.names.key(at: host)?.exact == .confirmed
         case let .address(address): keys.address == address
         }
     }
