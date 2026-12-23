@@ -101,6 +101,23 @@ struct SessionEngineEndTests {
         #expect(held.session?.end == AgentSession.End(lastSeen: time, foundGone: time, isExact: true))
     }
 
+    /// The child neither exits nor runs another program: the file alone ends the session. Whatever event comes next,
+    /// one about the child too, no process was seen to leave at that moment.
+    @Test(arguments: [true, false])
+    func `a file without its agent ends the session, and no moment is the exact end`(childIsSeenAgain: Bool) {
+        var held = HeldByChild()
+        held.engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2, agent: false))
+        if childIsSeenAgain {
+            held.world.chdir(held.child, "/Users/example/dev/elsewhere")
+        } else {
+            held.world.start(702, .shell)
+        }
+        held.run()
+        let time = held.world.time
+        #expect(held.session?.life == .ended(stillRunning: 1))
+        #expect(held.session?.end == AgentSession.End(lastSeen: time, foundGone: time, isExact: false))
+    }
+
     @Test func `a root brought back after its exit, against the contract, ends unknown, and it says so`() throws {
         // The contract allows nothing about a process after its exit. A table that let go of the exit cannot tell, and
         // the engine has forgotten that the process was the root when it goes for good.

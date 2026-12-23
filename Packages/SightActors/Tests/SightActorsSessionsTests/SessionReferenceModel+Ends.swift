@@ -18,7 +18,8 @@ extension SessionReferenceModel {
     /// - One that exited left the sessions it was root of, and the one it ran the agent of, at its exit.
     /// - One that held a session open as a member and does not now, by its program, its answer or the file in use, left
     ///   it: at this moment if it was seen, or at some time since it was last seen if only a resync or its final record
-    ///   shows it; and no later than its exit.
+    ///   shows it; and no later than its exit. That moment is exact only if it was seen to change its program or exit:
+    ///   by its answer or the file alone, it did nothing then.
     mutating func noteHolders(_ record: ObservedProcess, in session: SessionRoot?, report: Report) {
         let key = record.key
         let holds = session.flatMap { sessions[$0] != nil && runsAgent(record, $0) ? $0 : nil }
@@ -33,7 +34,7 @@ extension SessionReferenceModel {
             var window = AgentSession.End(
                 lastSeen: report.since ?? report.time,
                 foundGone: report.time,
-                isExact: startsAreExact && report.live && report.since == nil
+                isExact: startsAreExact && report.live && report.since == nil && (report.replaced || report.exited)
             )
             if let exit = record.exit {
                 window = AgentSession.End(
