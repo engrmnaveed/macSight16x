@@ -175,7 +175,7 @@ import SwiftUI
                 id: 14, actor: .agent, secondsAgo: 1313, notice: .stopped, who: "Claude Code",
                 what: [.words("Tried to send 1.2 MB, kept stopped by you")],
                 destination: [.words("Not recognized")], host: [.name("files.drop.example")],
-                sent: size("0 bytes", 0), received: size("0 bytes", 0),
+                sent: size("0 of 1.2 MB", 0), received: size("0 bytes", 0),
                 verdict: .stoppedByYou, verdictText: "Stopped by you",
                 sentence: [
                     .lead("Stopped:", .stopped), .name("Claude Code"), .words(" tried to send 1.2 MB to "),

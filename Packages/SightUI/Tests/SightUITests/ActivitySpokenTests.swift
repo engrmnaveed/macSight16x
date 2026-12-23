@@ -61,7 +61,7 @@ struct ActivitySpokenTests {
         let spoken = ActivitySpoken.tableRow(stopped, now: now, formatter: formatter)
         #expect(spoken.label == [
             "9:40:07\u{202F}AM", "Claude Code", "Tried to send 1.2 MB, kept stopped by you", "Not recognized",
-            "files.drop.example", "Sent 0 bytes", "Received 0 bytes", "Stopped by you",
+            "files.drop.example", "Sent 0 of 1.2 MB", "Received 0 bytes", "Stopped by you",
         ].joined(separator: ", "))
         #expect(spoken.value.isEmpty && spoken.hint == nil)
     }

@@ -96,6 +96,19 @@ struct ActivitySortTests {
         #expect(Self.ids(largest.choosing(column).sorted(rows)) == [3, 4, 6, 2, 1, 5])
     }
 
+    /// "0 of 1.2 MB" is nothing sent, whatever the words say was kept back: the held row sorts with the zeros, under a
+    /// row that sent one byte and above those not known.
+    @Test func `a held upload sorts by what was sent, not by what was kept back`() throws {
+        let held = try #require(ActivityTableSamples.rows.first { $0.sent.text == "0 of 1.2 MB" })
+        let rows = Self.newestFirst([
+            held, Self.row(1, secondsAgo: 10, sent: 0), Self.row(2, secondsAgo: 20, sent: 1),
+            Self.row(3, secondsAgo: 5000, sent: 0), Self.row(4, secondsAgo: 30), Self.row(5, secondsAgo: 40, sent: 2),
+        ])
+        let largest = ActivitySort(column: .sent, isAscending: false)
+        #expect(Self.ids(largest.sorted(rows)) == [5, 2, 1, held.id.rawValue, 3, 4])
+        #expect(Self.ids(largest.choosing(.sent).sorted(rows)) == [1, held.id.rawValue, 3, 2, 5, 4])
+    }
+
     /// Verdicts by strictness: a stop, a hold, a note, then the passes, "Seen only" and "Not a connection"; verdicts of
     /// one strictness by time.
     @Test func `verdicts by strictness, ties by time`() {

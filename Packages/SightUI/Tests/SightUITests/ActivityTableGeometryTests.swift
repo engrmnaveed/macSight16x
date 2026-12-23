@@ -114,7 +114,8 @@ struct ActivityTableGeometryTests {
     /// "In scope" (the reason for the widened columns).
     @Test func `the widest cell words fit their columns`() throws {
         let amounts = ["Not known yet", "Not known", "At least 1.2 MB", "At least 999 KB"]
-        let sizes = ["999 bytes", "1.2 MB", "38 MB", "999 KB"]
+        // A held upload's, from 1 KB up; under it, `a size wider than its column takes the words' type`.
+        let sizes = ["999 bytes", "1.2 MB", "38 MB", "999 KB", "0 of 1.2 MB", "0 of 999 KB", "0 of 999 MB"]
         let chips: [(ActivityTableRow.Verdict, String)] = [
             (.inScope, "In scope"), (.allowed, "Allowed"), (.new, "New"), (.noted, "Noted"), (.held, "Held"),
             (.stopped, "Stopped"), (.stoppedByYou, "Stopped by you"), (.notDecided, "Seen only"),
@@ -145,6 +146,31 @@ struct ActivityTableGeometryTests {
         #expect(widest > ActivityLayout.verdictColumn - 16, "the column is no wider than it needs: \(widest)")
         let amount = try #require(rects["amount.At least 1.2 MB"]).width
         #expect(amount > ActivityLayout.amountColumn - 12, "the amount column is no wider than it needs: \(amount)")
+    }
+
+    /// A held upload of less than 1 KB is the one size wider than its column in `data`. It is drawn whole in `caption`,
+    /// not cut, and every other size stays in `data`.
+    @Test(arguments: [
+        ("0 of 999 bytes", TypeStyle.caption), ("0 of 10 bytes", .caption), ("0 of 1 byte", .data),
+        ("0 of 1.2 MB", .data), ("0 of 999 KB", .data), ("999 bytes", .data),
+    ])
+    func `a size wider than its column takes the words' type`(text: String, type: TypeStyle) throws {
+        func pixels(_ view: some View) throws -> [UInt8] {
+            try WindowCheck.pixels(
+                of: view.frame(width: ActivityLayout.amountColumn, height: ActivityLayout.chipHeight),
+                scheme: .light,
+                drawing: .coreGraphics
+            ).bytes
+        }
+        let rects = WindowCheck.rects(of: Text(verbatim: text).sightType(type).fixedSize().frameProbe("whole"))
+        let width = try #require(rects["whole"]).width
+        #expect(width <= ActivityLayout.amountColumn, "\(text) is \(width) wide")
+        let cell = try pixels(ActivityAmountCell(amount: ActivityAmount(kind: .exact, text: text, bytes: 0)))
+        let whole = try pixels(
+            Text(verbatim: text).sightType(type).monospacedDigit().foregroundStyle(SightColor.ink).fixedSize()
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        )
+        #expect(cell == whole)
     }
 
     /// A gap is a row across the table: its time in the Time column, its sentence across the rest.
