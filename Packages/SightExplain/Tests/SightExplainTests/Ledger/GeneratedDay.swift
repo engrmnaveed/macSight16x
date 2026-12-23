@@ -16,7 +16,8 @@ import Testing
 /// one host, and a relaunch after which the clock reads earlier. Its limits are small, so that every one is reached
 /// but the one on open connections. Half the days have no gap, half have no stretch seen only at looks, and half have
 /// only providers that miss no connection, so that some totals are exact, and on a third every start, end and count
-/// is seen. A session's life begins and ends at any moment of the day, whatever its connections do.
+/// is seen. A quarter are one busy session's. A session's life begins and ends at any moment of the day, whatever its
+/// connections do.
 struct GeneratedDay {
     let start: Double
     let limits: DestinationLedger.Limits
@@ -26,6 +27,7 @@ struct GeneratedDay {
     init(seed: UInt64) throws {
         var maker = try Maker(random: SplitMix(seed: seed))
         maker.seesAll = seed.isMultiple(of: 3)
+        maker.isOneSessions = seed.isMultiple(of: 4)
         let moments = Int.random(in: 10 ... 45, using: &maker.random)
         calls = try maker.calls(moments: moments)
         // Half the days begin with the first record, and the rest at some call's moment or between two.
@@ -61,6 +63,9 @@ extension GeneratedDay {
         /// Whether every start, end and count of a connection is seen, as on a third of the days, so that what was sent
         /// can be exact over a whole day. It changes no draw, so the other days are what they would be without it.
         var seesAll = false
+        /// Whether every connection begins as the first subject's, as on a quarter of the days, so that one session has
+        /// more places than its page shows at once.
+        var isOneSessions = false
         /// When the stretches given so far began.
         var stretches: [Double] = []
         var live: [Record] = []
@@ -85,9 +90,10 @@ extension GeneratedDay {
                 Actors.otherAccount(ids[2]),
                 Actors.otherAccount(ActorID(rawValue: GeneratedStream.Maker.uuid(&random))),
             ]
+            // Several hosts of one service, and enough places that a session can have more than its page shows at once.
             destinations = try GeneratedStream.Maker.destinations() + ["b", "c", "d", "e"].map {
                 try Places.service("svc-a", host: "\($0).a.example")
-            }
+            } + ["svc-c", "svc-d", "svc-e"].map { try Places.service($0) }
             gaps = Bool.random(using: &random) ? 10 : 0
             missed = Bool.random(using: &random) ? 30 : 0
             looks = Bool.random(using: &random) ? 15 : 0
@@ -169,6 +175,9 @@ extension GeneratedDay {
                 subjects.randomElement(using: &random) ?? subjects[0],
                 destinations.randomElement(using: &random) ?? .notKept
             )
+            if isOneSessions {
+                record.subject = subjects[0]
+            }
             record.id = ConnectionID(rawValue: GeneratedStream.Maker.uuid(&random))
             record.firstSeen = chance(15) ? time - Double(Int.random(in: 1 ... 30, using: &random)) : time
             record.firstSeenIsStart = chance(85) || seesAll
