@@ -134,6 +134,9 @@ extension SessionEngine {
     /// A session first seen no later than the end of the latest gap, at the resync that follows it or at the moment it
     /// ended, may have begun inside it unseen: the gap is counted against it, and its chain may be incomplete, since
     /// its root may have run other agents in its place while nothing was observed.
+    ///
+    /// Its first sighting is its start only if the root was seen to start then, or to run this program in place of
+    /// another. One whose signature was read late ran the agent before.
     mutating func start(_ root: SessionRoot, from answer: Attribution, news item: News, left: SessionRoot?) {
         guard let record = table.process(root.process) else { return }
         let ownAnswer = answer.process == root.process
@@ -154,7 +157,7 @@ extension SessionEngine {
             rootNowIn: nil,
             strength: answer.strength,
             firstSeen: record.lastSeen,
-            firstSeenIsStart: startsAreExact && ownAnswer && item.isLive && (item.started || item.replacedProgram),
+            firstSeenIsStart: startsAreExact && ownAnswer && item.isLive && (item.started || item.leftItsProgram),
             host: HostApp.find(above: root.process, in: table),
             project: project,
             projectID: nil,

@@ -64,7 +64,8 @@ extension SessionReferenceModel {
             || held.responsible != record.responsible
     }
 
-    /// A session first named, as the answer that names it found it.
+    /// A session first named, as the answer that names it found it. It began then only if its root was seen to start or
+    /// to run another program; a root of which more became known had begun before.
     func found(_ named: SessionRoot, by key: ProcessKey, answer: Attribution, report: Report, left: SessionRoot?)
         -> Expected?
     {
@@ -72,7 +73,7 @@ extension SessionReferenceModel {
         let own = named.process == key
         var expected = Expected(
             firstSeen: rootRecord.lastSeen,
-            firstSeenIsStart: startsAreExact && own && report.live && (report.started || report.replaced),
+            firstSeenIsStart: startsAreExact && own && report.live && (report.started || report.ranAnother),
             host: HostApp.find(above: named.process, in: table),
             chain: answer.enclosing ?? .notKnown,
             replaced: own && left != named ? left : nil
