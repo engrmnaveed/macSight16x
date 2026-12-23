@@ -74,7 +74,7 @@ struct FilterAcceptanceTests {
         Record(.port, ["443", "65536"], 103, 103, 0x0341_D725_81ED_22CB),
         Record(.dir, ["out", "IN"], 87, 87, 0xE687_BA6A_98F7_CA2B),
         Record(.protocol, ["tcp", "DNS"], 87, 87, 0xE687_BA6A_98F7_CA2B),
-        Record(.tls, ["1.3", "none"], 95, 79, 0x9C4A_8486_A993_CE1B),
+        Record(.tls, ["1.3", "none", "\"none\""], 99, 83, 0xECC7_4BC6_57AE_1CB3),
         Record(.verdict, ["held", "in-scope"], 87, 79, 0x834E_9FD6_9E35_150B),
         Record(.rule, ["new", "\"a b\"", "n*"], 117, 71, 0xD97A_582A_4BAB_BE1B),
         Record(.sent, ["1MB", "1.5", "1.5kb"], 130, 91, 0x92B6_1D6F_E651_B05E),
