@@ -36,6 +36,20 @@ struct WatermarkTests {
         #expect(StreamKind.allCases.count == 2)
     }
 
+    /// What a length of time that ends "now" ends at: nothing past it was seen.
+    @Test func `everything was read through the earliest of now and the streams that were read`() {
+        let (early, late, now) = (SampleTime.at(9, 0), SampleTime.at(9, 30), SampleTime.at(10, 2))
+        let unread = Observed<Date>.unknown(.notCovered)
+        for (connections, processes, expected) in [
+            (Observed.known(early), Observed.known(late), early), (.known(late), .known(early), early),
+            (.known(now), .known(now), now), (unread, .known(late), late), (.known(late), unread, late),
+            (unread, unread, now), (.known(SampleTime.at(10, 5)), .known(SampleTime.at(10, 5)), now),
+        ] {
+            let mark = Watermark(connections: connections, processes: processes, now: now)
+            #expect(mark.readThrough == expected)
+        }
+    }
+
     // MARK: Unknown stays unknown
 
     @Test(arguments: [UnknownReason.notCovered, .notReported])

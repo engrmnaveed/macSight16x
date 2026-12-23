@@ -25,6 +25,19 @@ public struct Watermark: Sendable, Equatable {
         self.now = now
     }
 
+    /// The moment through which everything that has been read was read: the earliest of now and of how far each stream
+    /// was. A length of time that ends "now" ends here, since nothing past it was seen. A stream that has not been read
+    /// has no part in it.
+    public var readThrough: Date {
+        [connections, processes].reduce(now) { earliest, through in
+            if case let .known(moment) = through {
+                min(earliest, moment)
+            } else {
+                earliest
+            }
+        }
+    }
+
     /// The moment through which a stream has been read, or why it has not.
     public func observedThrough(_ stream: StreamKind) -> Observed<Date> {
         switch stream {

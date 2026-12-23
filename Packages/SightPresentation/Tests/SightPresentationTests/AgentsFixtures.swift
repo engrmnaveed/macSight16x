@@ -21,18 +21,41 @@ enum AgentsDay {
         try DemoAgents(scenario: ActivityDemoTests.scenario, activity: ActivityDemoTests.activity())
     }
 
-    /// A feed of a source, with the guide's words and a clock a test moves.
+    /// A feed of a source, with the guide's words and a clock a test moves. The limit of a read never passes unless a
+    /// test gives `limit` and lets it through, so that no test depends on how long a read takes.
     static func feed(
         clock: ActivityFeedTests.Clock = .init(now),
         connectivity: ActivityConnectivity? = nil,
+        limit: Gate? = nil,
         _ reading: @escaping @Sendable (Date) async -> AgentsReading
     ) -> AgentsFeed {
         AgentsFeed(
             source: AgentsSource(reading: reading),
             context: ActivityDemoTests.context,
             connectivity: connectivity,
-            now: { clock.now }
+            now: { clock.now },
+            waitForLimit: {
+                if let limit {
+                    await limit.pass()
+                } else {
+                    await untilCancelled()
+                }
+            }
         )
+    }
+
+    /// Returns when its task is cancelled.
+    nonisolated static func untilCancelled() async {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        for await _ in stream {}
+        continuation.finish()
+    }
+
+    /// Returns once something is so, or when the test's own limit ends it.
+    static func waits(until condition: () -> Bool) async {
+        while !condition(), !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
     }
 
     /// The page the feed makes of a reading.
@@ -124,16 +147,19 @@ enum AgentsDay {
         }
     }
 
-    /// A reading of sessions with no connection today, whose streams have been read through 10:02.
+    /// A reading of sessions with no connection today, whose streams have been read through 10:02 (`watermark`, or
+    /// `nil` for one that does not say), by a source that has counted every connection all along.
     static func reading(
         _ sessions: [OngoingSession] = [],
         possible: [PossibleAgentEvidence] = [],
         inputs: [BurstGrouper.Input] = [],
+        watermark: Watermark? = DemoActivity.watermark(at: now),
         recognizesBots: Bool = true,
         notices: Set<AgentsNotice> = []
     ) -> AgentsReading {
         AgentsReading(
-            inputs: inputs + [.watermark(DemoActivity.watermark(at: now))],
+            inputs: inputs + (watermark.map { [.watermark($0)] } ?? []),
+            connectionsCountedSince: .known(.distantPast),
             sessions: sessions,
             possibleAgents: possible,
             recognizesBots: recognizesBots,
@@ -150,6 +176,23 @@ enum AgentsDay {
                 false
             }
         }
+    }
+}
+
+extension ConnectionActivity {
+    /// The same connection, made by a program another account runs.
+    func madeByAnotherAccount() throws -> ConnectionActivity {
+        try ConnectionActivity(
+            id: id,
+            subject: Subject(
+                id: subject.id, session: nil, kind: subject.kind, name: subject.name, basis: subject.basis,
+                account: .another
+            ),
+            tool: tool, destination: destination, remote: remote, direction: direction, bytes: bytes,
+            firstSeen: firstSeen, firstSeenIsStart: firstSeenIsStart, lastSeen: lastSeen, end: end,
+            firstContact: firstContact, verdict: verdict, reason: reason, hold: hold, coverage: coverage,
+            interval: interval
+        )
     }
 }
 

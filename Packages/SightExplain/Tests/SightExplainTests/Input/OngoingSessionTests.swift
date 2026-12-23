@@ -117,6 +117,92 @@ struct OngoingSessionTests {
         #expect(own.activity == .idle(since: Clock.at(1000), activeToday: notKnown))
     }
 
+    // MARK: Whether Sight would know that something moved
+
+    /// The lead's ruling on the feed's review: an agent may be streaming an answer over a connection whose bytes no
+    /// one counts, so with one open nothing is said of working or idle.
+    @Test func `an open connection with no byte count says nothing about idleness`() throws {
+        let agent = try Subjects.registered("Claude Code")
+        let place = try Places.service("svc-a")
+        for sampled in [false, true] {
+            let blind = try SampleDay.record(
+                agent, place, bytes: .unknown(sampled ? .notCovered : .notReported), from: Clock.at(5),
+                seen: Clock.at(1320), sampled: sampled
+            )
+            let today = ActorsToday([blind, Marks.watermark(1320)])
+            #expect(today.actor(agent)?.isOnlineNow == true && today.actor(agent)?.movesUncounted == true)
+            for moment in [100.0, 1320] {
+                let run = try Self.session(agent).run(today: today, at: Marks.watermark(at: moment))
+                #expect(run.activity == .notCovered)
+            }
+            // One more of its own, counted and closed, does not say what the open one carries.
+            let more = try ActorsToday([blind, Flow.ended(agent, place, from: 10, to: 20)])
+            #expect(try Self.session(agent).run(today: more, at: Marks.watermark(at: 1320)).activity == .notCovered)
+            let words = try Self.session(agent).run(today: today, at: Marks.watermark(at: 1320))
+            #expect(Sentence.agentState(words, now: Clock.at(1320), context: AgentsWords.context).text
+                == "Running for 22 min")
+        }
+    }
+
+    @Test func `an open connection whose count stands still is quiet, and one closed with no count is over`() throws {
+        let agent = try Subjects.registered("Codex")
+        let place = try Places.service("svc-a")
+        let still = try Flow.record(subject: agent, destination: place, firstSeen: 5, lastSeen: 200)
+        let closed = try Flow.record(
+            subject: agent, destination: place, bytes: .unknown(.notReported), firstSeen: 5, end: 200
+        )
+        for record in [still, closed] {
+            let today = ActorsToday([.connection(record)])
+            #expect(today.actor(agent)?.movesUncounted == false)
+            let run = try Self.session(agent).run(today: today, at: Marks.watermark(at: 600))
+            #expect(run.activity == .idle(since: Clock.at(200), activeToday: Figure(notKnown: .notReported)))
+        }
+    }
+
+    /// A count that is only a lower bound may be behind what the connection carries.
+    @Test func `a byte count not exact is no count here`() throws {
+        let agent = try Subjects.registered("Codex")
+        let place = try Places.service("svc-a")
+        var coverage = ConnectionActivityTests.exactCoverage
+        coverage.bytes = .sampled
+        let record = try ConnectionActivity(
+            id: ConnectionID(), subject: agent, tool: .subjectItself, destination: place,
+            remote: Flow.remote(of: place), direction: .known(.outbound),
+            bytes: .known(ByteCounts(sent: 100, received: 200)),
+            firstSeen: Clock.at(5), firstSeenIsStart: true, lastSeen: Clock.at(200), end: nil,
+            firstContact: Flow.firstContact(with: place), verdict: nil, reason: nil, hold: nil,
+            coverage: coverage, interval: nil
+        )
+        #expect(ActorsToday([.connection(record)]).actor(agent)?.movesUncounted == true)
+    }
+
+    /// The sampling source counts no byte, so with it no session is ever called idle, one with no connection included.
+    @Test func `with a source that counts nothing, no session is idle and none is working`() throws {
+        let agent = try Subjects.registered("Codex")
+        for today in try [ActorsToday([]), Self.today(agent, from: 100, to: 200)] {
+            for moment in [250.0, 5000] {
+                let run = try Self.session(agent).run(
+                    today: today, at: Marks.watermark(at: moment), countedSince: .unknown(.notCovered)
+                )
+                #expect(run.activity == .notCovered)
+            }
+        }
+    }
+
+    /// Before the source counted, something may have moved unseen: as with a gap, the quiet begins after it.
+    @Test func `quiet is not counted from before the connections were counted`() throws {
+        let agent = try Subjects.registered("Codex")
+        let today = try Self.today(agent, from: 100, to: 200)
+        func activity(at moment: Double) throws -> AgentRun.Activity {
+            try Self.session(agent).run(
+                today: today, at: Marks.watermark(at: moment), countedSince: .known(Clock.at(1000))
+            ).activity
+        }
+        #expect(try activity(at: 1200) == .working)
+        #expect(try activity(at: 1400)
+            == .idle(since: Clock.at(1000), activeToday: Figure(notKnown: .notReported)))
+    }
+
     @Test func `nothing noted of a watched session is not a time it was last active`() throws {
         let agent = try Subjects.registered("Codex")
         let run = try Self.session(agent, active: nil).run(today: ActorsToday([]), at: Marks.watermark(at: 100))
@@ -144,7 +230,9 @@ struct OngoingSessionTests {
 
     @Test func `nothing of a session or a reading is printed`() throws {
         let session = try Self.session(Subjects.bot("do-not-print"))
-        let reading = AgentsReading(inputs: [], sessions: [session], recognizesBots: true)
+        let reading = AgentsReading(
+            inputs: [], connectionsCountedSince: .unknown(.notCovered), sessions: [session], recognizesBots: true
+        )
         var dumped = ""
         dump(session, to: &dumped)
         dump(reading, to: &dumped)

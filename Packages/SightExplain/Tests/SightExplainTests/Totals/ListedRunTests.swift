@@ -89,6 +89,33 @@ struct ListedRunTests {
         }
     }
 
+    /// A lower bound is what a row says of what it sent ("sent at least 900 bytes"), so the rows are in its order:
+    /// after a gap in the day they do not fall back to when each began.
+    @Test func `a lower bound of what a row sent has its place among the others`() throws {
+        let made = try [
+            Row(name: "not known", start: 1, active: 990, sent: .unknown(.notReported)),
+            Row(name: "at least 300", start: 2, active: 990, sent: .known(300)),
+            Row(name: "at least 900", start: 3, active: 990, sent: .known(900)),
+            Row(name: "exactly 500", start: 600, active: 990, sent: .known(500)),
+        ].map(Self.session)
+        let today = try ActorsToday(made.flatMap(\.1) + [Marks.gap(100, 200)])
+        let rows = ListedRun.listed(made.map(\.0), today: today, at: Marks.watermark(at: Self.now)).rows
+        #expect(rows.map { $0.totals?.sent.exact } == [nil, 500, nil, nil])
+        #expect(rows.map { $0.totals?.sent.value } == [.known(900), .known(500), .known(300), .unknown(.notReported)])
+    }
+
+    /// The reading says since when the connections were counted, and the rows ask it.
+    @Test func `with connections nobody counts no row is idle or working`() throws {
+        let made = try Self.rows.map(Self.session)
+        let rows = ListedRun.listed(
+            made.map(\.0),
+            today: ActorsToday(made.flatMap(\.1)),
+            at: Marks.watermark(at: Self.now),
+            countedSince: .unknown(.notCovered)
+        ).rows
+        #expect(rows.count == Self.rows.count && rows.allSatisfy { [.running, .bots].contains($0.group) })
+    }
+
     @Test func `with idleness not covered every agent is in one group, before the bots`() throws {
         let notRead = Watermark(
             connections: .unknown(.notCovered), processes: .known(Clock.at(Self.now)), now: Clock.at(Self.now)

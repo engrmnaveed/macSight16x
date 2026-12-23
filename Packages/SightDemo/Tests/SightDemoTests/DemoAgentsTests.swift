@@ -31,7 +31,12 @@ struct DemoAgentsTests {
     static func rows(at moment: Date = Day.now) throws -> [ListedRun] {
         let reading = try reading(at: moment)
         let today = ActorsToday(reading.inputs)
-        let listed = ListedRun.listed(reading.sessions, today: today, at: DemoActivity.watermark(at: moment))
+        let listed = ListedRun.listed(
+            reading.sessions,
+            today: today,
+            at: DemoActivity.watermark(at: moment),
+            countedSince: reading.connectionsCountedSince
+        )
         #expect(listed.refused == 0)
         return listed.rows
     }
@@ -124,20 +129,57 @@ struct DemoAgentsTests {
 
     // MARK: - Everything else
 
-    @Test func `apps and macOS are the guide's figures, and no app is online at 10:02`() throws {
+    /// The guide's figures, each said with "at least": these rows are of the whole day, and Sight was not running from
+    /// 03:25 to 07:41 (the lead's ruling on the feed's review). How many are online is of this moment, and exact.
+    @Test func `apps and macOS are at least the guide's figures, and no app is online at 10:02`() throws {
         let today = try ActorsToday(Self.reading().inputs)
+        let context = Activity.context
+        let apps = try #require(today.appsSummary)
+        #expect(Sentence.appsTitle(apps, context: context).text == "Apps (at least 5)")
+        #expect(Sentence.appsTotals(apps, context: context)?.text
+            == "0 online now · at least 9 services · sent at least 5.2 MB")
+        #expect(try Sentence.macOSTotals(#require(today.macOS), context: context)?.text
+            == "At least 12 services · sent at least 1.4 MB")
+        #expect(today.apps.map { Sentence.appName($0, context: context).text }
+            == ["Safari", "Slack", "Mail", "Xcode", "Spotify"])
+        #expect(today.apps.map { Sentence.appDetail($0, context: context).text } == [
+            "At least 8 connections · sent at least 2.0 MB", "At least 2 services · sent at least 1.5 MB",
+            "At least 2 services · sent at least 1.0 MB", "At least 3 services · sent at least 500 KB",
+            "At least 2 services · sent at least 200 KB",
+        ])
+    }
+
+    /// Without that one gap the same day reads as the guide has it, exact.
+    @Test func `the day's gap alone is what makes the guide's figures lower bounds`() throws {
+        let gap = try #require(DemoActivity.absence(from: Day.scenario.dayStart))
+        #expect(gap.reason == .notRunning)
+        let inputs = try Self.reading().inputs.filter { input in
+            if case .gap = input {
+                false
+            } else {
+                true
+            }
+        }
+        let today = ActorsToday(inputs)
         let context = Activity.context
         let apps = try #require(today.appsSummary)
         #expect(Sentence.appsTitle(apps, context: context).text == "Apps (5)")
         #expect(Sentence.appsTotals(apps, context: context)?.text == "0 online now · 9 services · sent 5.2 MB")
         #expect(try Sentence.macOSTotals(#require(today.macOS), context: context)?.text
             == "12 services · sent 1.4 MB")
-        #expect(today.apps.map { Sentence.appName($0, context: context).text }
-            == ["Safari", "Slack", "Mail", "Xcode", "Spotify"])
-        #expect(today.apps.map { Sentence.appDetail($0, context: context).text } == [
-            "8 connections · sent 2.0 MB", "2 services · sent 1.5 MB", "2 services · sent 1.0 MB",
-            "3 services · sent 500 KB", "2 services · sent 200 KB",
-        ])
+    }
+
+    /// Two rows of the night, OpenClaw's at 03:10, are as the sampling provider sees them, which counts no byte.
+    @Test func `the connections are counted from when Sight started again`() throws {
+        let gap = try #require(DemoActivity.absence(from: Day.scenario.dayStart))
+        for (moment, since) in [
+            (gap.from, Observed<Date>.unknown(.notCovered)), (gap.to, .known(gap.to)), (Day.now, .known(gap.to)),
+        ] {
+            #expect(try Self.reading(at: moment).connectionsCountedSince == since)
+        }
+        let blind = try Activity.records(Self.reading().inputs)
+            .filter { !$0.bytes.isKnown || $0.coverage.bytes != .exact }
+        #expect(!blind.isEmpty && blind.allSatisfy { $0.firstSeen < gap.from })
     }
 
     /// `../decisions.md` #62 a.
@@ -146,7 +188,7 @@ struct DemoAgentsTests {
         #expect(today.otherAccounts.map { Self.name($0.subject) } == ["sync-helper"])
         #expect(!today.apps.contains { $0.subject.account == .another })
         #expect(today.otherAccounts.map { Sentence.appDetail($0, context: Activity.context).text }
-            == ["Another account on this Mac · 1 connection · sent 12 KB"])
+            == ["Another account on this Mac · at least 1 connection · sent at least 12 KB"])
     }
 
     // MARK: - One day

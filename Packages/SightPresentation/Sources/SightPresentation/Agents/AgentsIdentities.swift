@@ -7,8 +7,9 @@ import SightExplain
 /// keeps its place, its focus and its open state from one read to the next.
 ///
 /// A number is never given to anything else: what leaves the list and comes back has a new one. Only what the last read
-/// listed is kept, so it never grows past the list.
-struct AgentsIdentities {
+/// listed is kept, so it never grows past the list. It is a value: a read works on a copy, and the feed keeps the copy
+/// of a read it publishes, so a read that was dropped takes no number and gives none away.
+struct AgentsIdentities: Sendable {
     /// What a row stands for: an actor, in its session if it has one, under an account. It is what the timeline has as
     /// one actor (`BurstKey.Subject`).
     struct Key: Hashable {

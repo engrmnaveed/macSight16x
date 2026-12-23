@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightExplain
+import SightNet
+import Testing
+
+/// What a figure of the day claims (the lead's rulings on the feed's review): exact only where nothing it counts could
+/// have been missed, a service only where a place has a name, and nothing of a place that is not kept.
+struct ActorsTodayClaimsTests {
+    static let context = AgentsWords.context
+
+    /// A connection that ended, with what its provider knows changed by the test.
+    static func seen(
+        _ subject: Subject,
+        _ destination: Destination,
+        at second: Double,
+        _ change: (inout ConnectionCoverage) -> Void
+    ) throws -> BurstGrouper.Input {
+        var coverage = ConnectionActivityTests.exactCoverage
+        change(&coverage)
+        return try .connection(ConnectionActivity(
+            id: ConnectionID(), subject: subject, tool: .subjectItself, destination: destination,
+            remote: Flow.remote(of: destination), direction: .known(.outbound),
+            bytes: .known(ByteCounts(sent: 100, received: 200)),
+            firstSeen: Clock.at(second), firstSeenIsStart: true, lastSeen: Clock.at(second),
+            end: ConnectionEnd(time: Clock.at(second), isExact: true),
+            firstContact: Flow.firstContact(with: destination), verdict: nil, reason: nil, hold: nil,
+            coverage: coverage, interval: nil
+        ))
+    }
+
+    /// Whether each figure of an actor is exact: its connections, its services, its new ones, and what it sent.
+    static func exact(_ actor: ActorToday?) throws -> [Bool] {
+        let actor = try #require(actor)
+        return [
+            actor.connections.exact != nil, actor.totals.services.exact != nil,
+            actor.totals.newServices.exact != nil, actor.totals.sent.exact != nil,
+        ]
+    }
+
+    // MARK: How well a connection was seen
+
+    /// That a connection was the actor's is as much a part of its figures as that it happened.
+    @Test func `with whose a connection was only sampled, no figure that counts it is exact`() throws {
+        let app = try Subjects.observed("app-a")
+        let place = try Places.service("svc-a")
+        for change in [\ConnectionCoverage.process, \.existence] {
+            let input = try Self.seen(app, place, at: 1) { $0[keyPath: change] = .sampled }
+            let today = try ActorsToday([Flow.ended(app, place, from: 0, to: 0), input, Marks.watermark(9)])
+            #expect(try Self.exact(today.actor(app)) == [false, false, false, false])
+            #expect(today.actor(app)?.connections.value == .known(2))
+            #expect(today.appsSummary?.apps.exact == nil && today.appsSummary?.apps.value == .known(1))
+        }
+    }
+
+    @Test func `with bytes only sampled, what was sent is a lower bound and the counts are exact`() throws {
+        let app = try Subjects.observed("app-a")
+        let place = try Places.service("svc-a")
+        let sampled = try Self.seen(app, place, at: 1) { $0.bytes = .sampled }
+        let today = try ActorsToday([Flow.ended(app, place, from: 0, to: 0), sampled])
+        #expect(try Self.exact(today.actor(app)) == [true, true, true, false])
+        #expect(today.actor(app)?.totals.sent.value == .known(200))
+    }
+
+    // MARK: Time Sight was not observing
+
+    /// The day's rows span the whole day, so a gap in it leaves each of their totals a lower bound.
+    @Test(arguments: GapReason.allCases)
+    func `a gap in the day makes the day's totals lower bounds, for every reason there is`(reason: GapReason) throws {
+        let app = try Subjects.observed("app-a")
+        let system = try Subjects.system()
+        let place = try Places.service("svc-a")
+        let connections = try [
+            Flow.ended(app, place, from: 0, to: 1), Flow.ended(system, place, from: 0, to: 1),
+            Flow.ended(app, Places.service("svc-b"), from: 5010, to: 5011),
+        ]
+        let whole = ActorsToday(connections + [Marks.watermark(5020)])
+        #expect(try Self.exact(whole.actor(app)) == [true, true, true, true])
+        let broken = try ActorsToday(connections + [Marks.gap(10, 5000, reason), Marks.watermark(5020)])
+        #expect(try Self.exact(broken.actor(app)) == [false, false, false, false])
+        #expect(broken.macOS?.services.value == .known(1) && broken.macOS?.services.exact == nil)
+        let apps = try #require(broken.appsSummary)
+        #expect(Sentence.appsTitle(apps, context: Self.context).text == "Apps (at least 1)")
+        #expect(Sentence.appsTotals(apps, context: Self.context)?.text
+            == "0 online now · at least 2 services · sent at least 200 bytes")
+    }
+
+    /// What was missed earlier in the day does not touch how many are online at this moment.
+    @Test func `how many apps are online now is exact after a gap`() throws {
+        let app = try Subjects.observed("app-a")
+        let open = try BurstGrouper.Input.connection(Flow.record(
+            subject: app, destination: Places.service("svc-a"), firstSeen: 60
+        ))
+        let today = try ActorsToday([Marks.gap(10, 50), open, Marks.watermark(70)])
+        #expect(today.appsSummary?.onlineNow.exact == 1 && today.appsSummary?.apps.exact == nil)
+    }
+
+    @Test func `a gap in the process stream alone hides no connection`() throws {
+        let app = try Subjects.observed("app-a")
+        let today = try ActorsToday([
+            Flow.ended(app, Places.service("svc-a"), from: 0, to: 1), Marks.gap(10, 50, stream: .processes),
+        ])
+        #expect(try Self.exact(today.actor(app)) == [true, true, true, true])
+        #expect(today.latestGapEnd == Clock.at(50) && today.latestMissedEnd == nil)
+    }
+
+    /// Each total by its own span: the session's is the time it has run.
+    @Test func `a session begun after the gap is exact, and one that ran through it is not`() throws {
+        let agent = try Subjects.registered("Codex")
+        let place = try Places.service("svc-a")
+        let today = try ActorsToday([
+            Marks.gap(100, 200), Marks.gap(10, 20), Flow.ended(agent, place, from: 300, to: 301),
+        ])
+        for (start, isExact) in [
+            (AgentRun.Start.began(Clock.at(200)), true), (.began(Clock.at(250)), true), (.began(Clock.at(199)), false),
+            (.began(Clock.at(0)), false), (.seenSince(Clock.at(250)), false),
+        ] {
+            let totals = try #require(today.totals(of: agent, since: start))
+            #expect((totals.services.exact != nil) == isExact && (totals.sent.exact != nil) == isExact)
+            #expect(totals.sent.value == .known(100))
+        }
+        let words = try #require(today.totals(of: agent, since: .began(Clock.at(0))))
+        #expect(Sentence.serviceTotals(words, context: Self.context)?.text
+            == "At least 1 service · sent at least 100 bytes")
+        #expect(try today.totals(of: Subjects.registered("Codex"), since: .began(Clock.at(0))) == nil)
+    }
+
+    /// Sight saw it only once it was running, so it may have connected before, gap or none.
+    @Test func `a session first seen when it was already running has lower bounds`() throws {
+        let agent = try Subjects.registered("Codex")
+        let today = try ActorsToday([Flow.ended(agent, Places.service("svc-a"), from: 300, to: 301)])
+        #expect(today.totals(of: agent, since: .began(Clock.at(250)))?.sent.exact == 100)
+        #expect(today.totals(of: agent, since: .seenSince(Clock.at(250)))?.sent.exact == nil)
+    }
+
+    // MARK: Addresses with no name
+
+    /// Three addresses may be one service: they are counted as addresses, and never "at least 3 services".
+    @Test func `addresses with no name are counted apart from the services`() throws {
+        let app = try Subjects.observed("app-a")
+        let addresses = try (1 ... 3).map { last in
+            try SampleDay.record(
+                app, Places.address(.ipv4(203, 0, 113, UInt8(last)), .notCovered), bytes: .unknown(.notCovered),
+                from: Clock.at(Double(last)), seen: Clock.at(Double(last)), sampled: true
+            )
+        }
+        let alone = try #require(ActorsToday(addresses).actor(app))
+        #expect(alone.totals.services.value == .known(0) && alone.totals.addresses.value == .known(3))
+        #expect(Sentence.appDetail(alone, context: Self.context).text == "At least 3 addresses")
+        let services = try ["svc-a", "svc-b"].map { try Flow.ended(app, Places.service($0), from: 9, to: 9) }
+        let both = try #require(ActorsToday(addresses + services).actor(app))
+        #expect(Sentence.appDetail(both, context: Self.context).text
+            == "At least 2 services and at least 3 addresses · sent at least 200 bytes")
+    }
+
+    @Test func `one address is one, whatever the reason it has no name, in one app and over all`() throws {
+        let address = InternetAddress.ipv4(203, 0, 113, 1)
+        let apps = try [Subjects.observed("app-a"), Subjects.observed("app-b")]
+        let inputs = try apps.enumerated().flatMap { index, app in
+            try [
+                Flow.ended(app, Places.address(address, .notReported), from: Double(index), to: Double(index)),
+                Flow.ended(app, Places.address(address, .notCovered, claim: "api.a.example"), from: 5, to: 5),
+            ]
+        }
+        let today = ActorsToday(inputs + [Marks.watermark(9)])
+        for app in apps {
+            #expect(today.actor(app)?.totals.addresses.exact == 1 && today.actor(app)?.totals.services.exact == 0)
+        }
+        let row = try #require(today.appsSummary)
+        #expect(row.totals.addresses.exact == 1 && row.totals.services.exact == 0)
+        #expect(Sentence.appsTotals(row, context: Self.context)?.text
+            == "0 online now · 1 address · sent 400 bytes")
+    }
+
+    // MARK: Places not kept
+
+    /// Decision 98: how many services there were is not known, so macOS is told by its connections, and no two counts
+    /// on the page differ by the places that are not kept.
+    @Test func `macOS with a place not kept is told by its connections and by no service`() throws {
+        let system = try Subjects.system()
+        let kept = try [
+            Flow.ended(system, Places.service("svc-a"), from: 0, to: 1),
+            Flow.ended(system, Places.service("svc-b"), from: 0, to: 1),
+            Flow.ended(system, Places.address(.ipv4(203, 0, 113, 1)), from: 0, to: 1),
+        ]
+        let whole = try #require(ActorsToday(kept).macOS)
+        #expect(whole.connections == nil)
+        #expect(Sentence.macOSTotals(whole, context: Self.context)?.text
+            == "2 services and 1 address · sent 300 bytes")
+        let part = try #require(ActorsToday(kept + [Flow.ended(system, .notKept, from: 0, to: 1)]).macOS)
+        #expect(part.connections?.exact == 4)
+        for figure in [part.services, part.newServices, part.addresses] {
+            #expect(figure.value == .unknown(.notCovered))
+        }
+        #expect(Sentence.macOSTotals(part, context: Self.context)?.text == "4 connections · sent 400 bytes")
+    }
+
+    // MARK: Another account
+
+    /// `../decisions.md` #62 a: another account's system program is another account's, and not the person's macOS.
+    @Test func `another account's system program is not in the macOS row`() throws {
+        let system = try Subjects.system()
+        let other = try Subject(
+            id: system.id, session: nil, kind: .system, name: system.name, basis: system.basis, account: .another
+        )
+        // Another account's connection never names a site: it is an address alone.
+        let place = try Places.address(.ipv4(203, 0, 113, 1))
+        let both = try ActorsToday([
+            Flow.ended(system, place, from: 0, to: 1), Flow.ended(other, place, from: 2, to: 3),
+        ])
+        #expect(both.macOS?.sent.exact == 100)
+        #expect(both.otherAccounts.map(\.subject) == [other])
+        #expect(try ActorsToday([Flow.ended(other, place, from: 2, to: 3)]).macOS == nil)
+    }
+}

@@ -15,7 +15,10 @@ struct ActorsTodayPropertyTests {
     /// What one actor's bursts say of its connections.
     struct Told: Equatable {
         var connections = 0
-        var destinations: Set<BurstKey.Destination> = []
+        /// The places with a name, and those that are an address alone.
+        var services: Set<BurstKey.Destination> = []
+        var addresses: Set<InternetAddress> = []
+        /// Of the services, those new for the actor.
         var new: Set<BurstKey.Destination> = []
         var notKept = 0
         var isOnlineNow = false
@@ -30,10 +33,13 @@ struct ActorsTodayPropertyTests {
             let destination = BurstKey.Destination(burst.destination.naming)
             var told = all[BurstKey.Subject(burst.subject)] ?? Told()
             told.connections += burst.connections
-            if destination == .notKept {
+            switch destination {
+            case .notKept:
                 told.notKept += burst.connections
-            } else {
-                told.destinations.insert(destination)
+            case let .address(address, _):
+                told.addresses.insert(address)
+            case .service, .host, .thisMac:
+                told.services.insert(destination)
                 if burst.firstContact.forActor == .known(true) {
                     told.new.insert(destination)
                 }
@@ -54,8 +60,9 @@ struct ActorsTodayPropertyTests {
     static func told(by actor: ActorToday, sentIsKnown: Bool) -> Told {
         Told(
             connections: actor.sum.connections,
-            destinations: Set(actor.sum.destinations.keys),
-            new: Set(actor.sum.destinations.filter { $0.value.value == .known(true) }.keys),
+            services: Set(actor.sum.named.keys),
+            addresses: actor.sum.addresses,
+            new: Set(actor.sum.named.filter { $0.value.value == .known(true) }.keys),
             notKept: actor.sum.notKept,
             isOnlineNow: actor.isOnlineNow,
             sent: sentIsKnown ? actor.sum.sent.total : nil
@@ -108,6 +115,8 @@ struct ActorsTodayPropertyTests {
                 _ = try ServiceTotals(
                     services: Figure(total.services.value, coverage: total.services.coverage),
                     newServices: Figure(total.newServices.value, coverage: total.newServices.coverage),
+                    addresses: Figure(total.addresses.value, coverage: total.addresses.coverage),
+                    connections: total.connections.map { try Figure($0.value, coverage: $0.coverage) },
                     sent: Figure(total.sent.value, coverage: total.sent.coverage)
                 )
             }

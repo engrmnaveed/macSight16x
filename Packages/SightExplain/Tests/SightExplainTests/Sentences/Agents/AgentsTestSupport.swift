@@ -102,6 +102,30 @@ enum Agents {
     }
 }
 
+/// A source that has told of every connection and counted what each carries since long before the test's day began: the
+/// one the tests about anything else read with.
+extension AgentsReading {
+    static let countedAllAlong = Observed<Date>.known(.distantPast)
+}
+
+extension OngoingSession {
+    /// The run, of a source that counted all along.
+    func run(today: ActorsToday, at watermark: Watermark) throws(AgentsInputRefusal) -> AgentRun {
+        try run(today: today, at: watermark, countedSince: AgentsReading.countedAllAlong)
+    }
+}
+
+extension ListedRun {
+    /// The rows, of a source that counted all along.
+    static func listed(
+        _ sessions: [OngoingSession],
+        today: ActorsToday,
+        at watermark: Watermark
+    ) -> (rows: [ListedRun], refused: Int) {
+        listed(sessions, today: today, at: watermark, countedSince: AgentsReading.countedAllAlong)
+    }
+}
+
 /// The design frames, read from this checkout, so that an expected string is checked against the frame it comes from.
 enum Frames {
     static let folder = "docs/design/handoff/"

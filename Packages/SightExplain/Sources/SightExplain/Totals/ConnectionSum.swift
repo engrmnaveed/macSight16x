@@ -6,9 +6,9 @@ import SightNet
 /// What a set of connections adds up to: how many there were, where they went and how much they sent, each with what is
 /// not known of it.
 ///
-/// A destination is told apart as the timeline tells it (`BurstKey.Destination`), so the Agents list and Activity count
-/// one place as one. A destination that is not kept is counted as a connection and never as a place
-/// (`../decisions.md` #98).
+/// What is a service, and what is only an address, is `Destination.Naming.counted`. A service is told apart as the
+/// timeline tells it (`BurstKey.Destination`), so the Agents list and Activity count one place as one. A destination
+/// that is not kept is counted as a connection and never as a place (`../decisions.md` #98).
 struct ConnectionSum: Equatable {
     /// How many connections there were.
     private(set) var connections = 0
@@ -16,8 +16,11 @@ struct ConnectionSum: Equatable {
     /// How many of them went somewhere that is not kept.
     private(set) var notKept = 0
 
-    /// Each kept destination, with what is known of whether it was new for the actor that contacted it.
-    private(set) var destinations: [BurstKey.Destination: BurstTally.Fact] = [:]
+    /// Each service, with what is known of whether it was new for the actor that contacted it.
+    private(set) var named: [BurstKey.Destination: BurstTally.Fact] = [:]
+
+    /// Each address with no name, once whatever the reason it has none.
+    private(set) var addresses: Set<InternetAddress> = []
 
     /// What the connections with a known count sent, and why any count is not known.
     private(set) var sent = BurstTally.Sum()
@@ -36,11 +39,14 @@ struct ConnectionSum: Equatable {
         let record = connection.record
         connections += 1
         existence = existence.weaker(record.coverage.existence).weaker(record.coverage.process)
-        switch BurstKey.Destination(record.destination.naming) {
+        let naming = record.destination.naming
+        switch naming.counted {
+        case .service:
+            named[BurstKey.Destination(naming), default: BurstTally.Fact()].count(connection.isNew, 1)
+        case let .address(address):
+            addresses.insert(address)
         case .notKept:
             notKept += 1
-        case let destination:
-            destinations[destination, default: BurstTally.Fact()].count(connection.isNew, 1)
         }
         sent.count(record.bytes.map(\.sent), 1)
         if record.bytes.isKnown {
@@ -49,15 +55,26 @@ struct ConnectionSum: Equatable {
         }
     }
 
-    /// Adds what another set adds up to. A destination in both is one.
+    /// Adds what another set adds up to. A place in both is one.
     mutating func add(_ other: ConnectionSum) {
         connections += other.connections
         notKept += other.notKept
-        destinations.merge(other.destinations) { $0.adding($1) }
+        named.merge(other.named) { $0.adding($1) }
+        addresses.formUnion(other.addresses)
         sent.add(other.sent)
         counted += other.counted
         existence = existence.weaker(other.existence)
         bytes = bytes.weaker(other.bytes)
+    }
+
+    /// The same connections where others may have been missed, so that each figure is the least it can be. With
+    /// `missed` false it is as it was.
+    func missingSome(_ missed: Bool) -> ConnectionSum {
+        var sum = self
+        if missed {
+            sum.existence = existence.weaker(.sampled)
+        }
+        return sum
     }
 }
 
@@ -67,21 +84,28 @@ extension ConnectionSum {
         Figure(counting: connections, weakest: existence)
     }
 
-    /// How many places they went to, of those that are kept. Not known when none is kept: that is no count of zero.
+    /// How many services they went to, of the places that are kept. Not known when none is kept: that is no count of
+    /// zero.
     var services: Figure<Int> {
-        guard !destinations.isEmpty else { return Figure(notKnown: .notCovered) }
-        return Figure(counting: destinations.count, weakest: existence)
+        guard connections > notKept else { return Figure(notKnown: .notCovered) }
+        return Figure(counting: named.count, weakest: existence)
     }
 
-    /// How many of those places were new for the actor that contacted them.
+    /// How many addresses with no name they went to, of the places that are kept.
+    var addressCount: Figure<Int> {
+        guard connections > notKept else { return Figure(notKnown: .notCovered) }
+        return Figure(counting: addresses.count, weakest: existence)
+    }
+
+    /// How many of the services were new for the actor that contacted them: with no service, none.
     var newServices: Figure<Int> {
-        let facts = destinations.values.map(\.value)
+        guard connections > notKept else { return Figure(notKnown: .notCovered) }
+        let facts = named.values.map(\.value)
         let known = facts.count(where: \.isKnown)
         var missing = BurstTally.Unknown()
         for case let .unknown(reason) in facts {
             missing.count(reason, 1)
         }
-        guard known > 0 || missing.reason != nil else { return Figure(notKnown: .notCovered) }
         return Figure(
             counting: facts.count { $0 == .known(true) },
             hasKnownPart: known > 0,
@@ -102,10 +126,25 @@ extension ConnectionSum {
 }
 
 extension ServiceTotals {
-    /// The totals of a set of connections. They agree as they are made: the new places are among the places.
+    /// One actor's totals. Where a place it reached is not kept, how many places there were is not known, and it is
+    /// told by its connections (the owner's ruling of 16 December 2026 on browsers; for macOS, the lead's on the
+    /// feed's review).
     init(_ sum: ConnectionSum) {
+        let isWhole = sum.notKept == 0
+        services = isWhole ? sum.services : Figure(notKnown: .notCovered)
+        newServices = isWhole ? sum.newServices : Figure(notKnown: .notCovered)
+        addresses = isWhole ? sum.addressCount : Figure(notKnown: .notCovered)
+        connections = isWhole ? nil : sum.connectionCount
+        sent = sum.bytesSent
+    }
+
+    /// Several apps' totals: the places of those whose places are kept, and what all of them sent. That a browser's
+    /// are not among them is a line of its own on the page (`Sentence.browsersNotKept`).
+    init(ofKept sum: ConnectionSum) {
         services = sum.services
         newServices = sum.newServices
+        addresses = sum.addressCount
+        connections = nil
         sent = sum.bytesSent
     }
 }

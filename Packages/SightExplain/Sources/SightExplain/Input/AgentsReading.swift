@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
+import SightCore
+
 /// Everything the Agents list reads, at one moment: the day's connections, the sessions going on, the programs that may
 /// be agents and what Sight could not read. One value, so that a page is never made from two moments.
 ///
@@ -8,6 +11,11 @@
 public struct AgentsReading: Sendable {
     /// The day's connections, as the timeline's own inputs (`BurstGrouper.Input`), ending with the watermark.
     public let inputs: [BurstGrouper.Input]
+
+    /// Since when the source of the connections has told of every one of them and counted what each carries, or why it
+    /// does not: `notCovered` for a source that looks at intervals, which counts no bytes. No session is called idle
+    /// for a time before it, and none at all where it is not known (the lead's ruling on the feed's review).
+    public let connectionsCountedSince: Observed<Date>
 
     /// The agents' and bots' sessions going on, each once. None that has ended (the lead's ruling Q17 on M2-12), and
     /// none of another account (`../decisions.md` #62 a).
@@ -27,12 +35,14 @@ public struct AgentsReading: Sendable {
     /// Makes a reading.
     public init(
         inputs: [BurstGrouper.Input],
+        connectionsCountedSince: Observed<Date>,
         sessions: [OngoingSession],
         possibleAgents: [PossibleAgentEvidence] = [],
         recognizesBots: Bool,
         notices: Set<AgentsNotice> = []
     ) {
         self.inputs = inputs
+        self.connectionsCountedSince = connectionsCountedSince
         self.sessions = sessions
         self.possibleAgents = possibleAgents
         self.recognizesBots = recognizesBots

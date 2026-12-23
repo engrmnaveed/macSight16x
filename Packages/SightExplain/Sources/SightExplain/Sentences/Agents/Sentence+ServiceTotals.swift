@@ -4,7 +4,8 @@ import SightCore
 
 public extension Sentence {
     /// A run's totals beside its project (B6): "14 services, 2 new · sent 3.4 MB", "6 services · sent 1.1 MB", and the
-    /// singulars ("1 service, 1 new"). `nil` when no figure is known.
+    /// singulars ("1 service, 1 new"). `nil` when no figure is known. What is a service is
+    /// `Destination.Naming.counted`; addresses with no name are counted beside them (`placesPart`).
     ///
     /// A figure is said as it is only when it is exact, zero included. One that is only a lower bound, where Sight saw
     /// part of what it counts, is said with "at least", each for itself: "At least 9 services · sent at least 640 KB"
@@ -14,8 +15,8 @@ public extension Sentence {
     /// said only beside the count of services. A size above `Int64.max` bytes, which the formatter cannot take, is left
     /// out. Counts and sizes come only from the formatter.
     static func serviceTotals(_ totals: ServiceTotals, context: SentenceContext) -> Sentence? {
-        let services = servicesPart(totals, withNew: true, leading: true, context.formatter)
-        return totalsPart(services: services, sent: sentPart(totals, context.formatter), leading: true)
+        let places = placesPart(totals, withNew: true, leading: true, context.formatter)
+        return totalsPart(places: places, sent: sentPart(totals, context.formatter), leading: true)
             .map { Sentence(body: $0) }
     }
 
@@ -38,7 +39,7 @@ public extension Sentence {
         }
         let leads = online == nil
         let rest = totalsPart(
-            services: servicesPart(apps.totals, withNew: false, leading: leads, formatter),
+            places: placesPart(apps.totals, withNew: false, leading: leads, formatter),
             sent: sentPart(apps.totals, formatter),
             leading: leads
         )
@@ -53,10 +54,11 @@ public extension Sentence {
     }
 
     /// The macOS row's line (B6): "12 services · sent 1.4 MB", as `serviceTotals(_:context:)` says them, with no count
-    /// of new services. `nil` when none is known.
+    /// of new services, or "4 connections · sent 400 bytes" where one of its places is not kept. `nil` when none is
+    /// known.
     static func macOSTotals(_ totals: ServiceTotals, context: SentenceContext) -> Sentence? {
-        let services = servicesPart(totals, withNew: false, leading: true, context.formatter)
-        return totalsPart(services: services, sent: sentPart(totals, context.formatter), leading: true)
+        let places = placesPart(totals, withNew: false, leading: true, context.formatter)
+        return totalsPart(places: places, sent: sentPart(totals, context.formatter), leading: true)
             .map { Sentence(body: $0) }
     }
 }
@@ -64,23 +66,65 @@ public extension Sentence {
 /// The parts of a totals line, which an app's own line shares (`appDetail(_:context:)`). `leading` says whether the
 /// part starts its line.
 extension Sentence {
-    /// "14 services, 2 new", "1 service", "at least 9 services, at least 2 new", or `nil` when there is no count to say
-    /// (`Figure.said`). The count of new ones only with `withNew`, and only above zero.
-    static func servicesPart(
+    /// Where something connected: its services, then the addresses with no name, counted apart since they may be of one
+    /// service or of one already counted ("3 services and 2 addresses"; the lead's ruling on the feed's review). With
+    /// addresses and no service, "2 addresses" alone: "0 services" would claim that none of them is one. Where a place
+    /// is not kept, its connections instead ("4 connections"). `nil` when there is no count to say.
+    static func placesPart(
         _ totals: ServiceTotals,
         withNew: Bool,
         leading: Bool,
         _ formatter: SightFormatter
     ) -> String? {
-        guard let services = totals.services.said else { return nil }
+        if let connections = totals.connections {
+            return connectionsPart(connections, leading: leading, formatter)
+        }
+        let addresses = totals.addresses.said.flatMap { $0.number > 0 ? $0 : nil }
+        let services = totals.services.said.flatMap { addresses == nil || $0.number > 0 ? $0 : nil }
+        let new = withNew ? totals.newServices.said.flatMap { $0.number > 0 ? $0 : nil } : nil
+        let named = services.map { servicesPart($0, new: new, leading: leading, formatter) }
+        let unnamed = addresses.map { addresses in
+            let key = Plural.key(for: addresses.number, one: AgentRowKey.address, other: .addresses)
+            return part(
+                key.text(formatter.count(addresses.number)),
+                isWhole: addresses.isWhole,
+                leading: leading && services == nil
+            )
+        }
+        return switch (named, unnamed) {
+        case let (named?, unnamed?) where new != nil: AgentRowKey.newAndAddresses.text(named, unnamed)
+        case let (named?, unnamed?): JoinPhrase.twoNames.text(named, unnamed)
+        case let (one?, nil), let (nil, one?): one
+        case (nil, nil): nil
+        }
+    }
+
+    /// "14 services, 2 new", "1 service", "at least 9 services, at least 2 new". `new` is above zero, or `nil`.
+    private static func servicesPart(
+        _ services: (number: Int, isWhole: Bool),
+        new: (number: Int, isWhole: Bool)?,
+        leading: Bool,
+        _ formatter: SightFormatter
+    ) -> String {
         let count = formatter.count(services.number)
-        let text = if withNew, let new = totals.newServices.said, new.number > 0 {
+        let text = if let new {
             Plural.key(for: services.number, one: AgentRowKey.serviceNew, other: .servicesNew)
                 .text(count, part(formatter.count(new.number), isWhole: new.isWhole, leading: false))
         } else {
             Plural.key(for: services.number, one: AgentRowKey.service, other: .services).text(count)
         }
         return part(text, isWhole: services.isWhole, leading: leading)
+    }
+
+    /// "8 connections", "1 connection", "at least 1 connection", or `nil` when there is no count to say.
+    static func connectionsPart(_ connections: Figure<Int>, leading: Bool, _ formatter: SightFormatter) -> String? {
+        connections.said.map { count in
+            let number = formatter.count(count.number)
+            let text = count.number == 1
+                ? AgentsListKey.connection.text(number)
+                : CountPhrase.connections.text(number)
+            return part(text, isWhole: count.isWhole, leading: leading)
+        }
     }
 
     /// The size sent, "at least 640 KB" for a lower bound, or `nil` when there is none to say (`Figure.said`) or it is
@@ -90,12 +134,13 @@ extension Sentence {
         return part(formatter.byteSize(bytes), isWhole: sent.isWhole, leading: false)
     }
 
-    /// The services and the size sent as one part of a line: "6 services · sent 1.1 MB", "6 services", and the size
-    /// alone, "Sent 1.1 MB" where it leads the line and "sent 1.1 MB" after another part. `nil` when neither is known.
-    static func totalsPart(services: String?, sent: String?, leading: Bool) -> String? {
-        switch (services, sent) {
-        case let (services?, sent?): AgentRowKey.withSent.text(services, sent)
-        case let (services?, nil): services
+    /// Where something connected and the size sent as one part of a line: "6 services · sent 1.1 MB", "6 services", and
+    /// the size alone, "Sent 1.1 MB" where it leads the line and "sent 1.1 MB" after another part. `nil` when neither
+    /// is known.
+    static func totalsPart(places: String?, sent: String?, leading: Bool) -> String? {
+        switch (places, sent) {
+        case let (places?, sent?): AgentRowKey.withSent.text(places, sent)
+        case let (places?, nil): places
         case let (nil, sent?) where leading: AgentRowKey.sentAlone.text(sent)
         case let (nil, sent?): SummaryKey.sent.text(sent)
         case (nil, nil): nil

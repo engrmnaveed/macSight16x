@@ -9,31 +9,29 @@ import SightUI
 /// drawn text of each cell is built here too (`AgentWords`), so the main actor only compares and publishes a page.
 ///
 /// Every read is worded whole. The list is of what runs now, a few rows on most Macs, and every row reads against the
-/// time, so there is nothing a cache would spare.
-actor AgentsWording {
-    private static var log: SightLog {
-        SightLog(.presentation)
-    }
+/// time, so there is nothing a cache would spare. It keeps nothing: what one read leaves for the next is in the `Read`
+/// it gives, and the feed keeps it only of a read it publishes, so one that is dropped leaves no trace.
+struct AgentsWording: Sendable {
+    let source: AgentsSource
+    let context: SentenceContext
 
-    private let source: AgentsSource
-    private let context: SentenceContext
-    private var identities = AgentsIdentities()
-    private var lastRefused = 0
-
-    /// One read: the page, and the session behind each of its rows that has one.
+    /// One read: the page, and what the feed keeps of it once it is published.
     struct Read: Sendable {
         let page: AgentsPage
+        /// The session behind each of its rows that has one.
         let sessions: [AgentRow.Identity: SessionID]
+        /// The number of everything it lists.
+        let identities: AgentsIdentities
+        /// How many sessions were left out because their parts cannot be right.
+        let refused: Int
     }
 
-    init(source: AgentsSource, context: SentenceContext) {
-        self.source = source
-        self.context = context
-    }
-
-    /// The page at a moment, with whether the Mac was offline then.
-    func read(at moment: Date, isOffline: Bool) async -> Read {
+    /// The page at a moment, with whether the Mac was offline then. `identities` are those of the read published last,
+    /// so that a row on both pages is one row.
+    @concurrent
+    func read(at moment: Date, isOffline: Bool, identities: AgentsIdentities) async -> Read {
         let reading = await source.reading(moment)
+        var identities = identities
         let today = ActorsToday(reading.inputs)
         // With no watermark nothing says how far the streams were read, so no connection is taken as evidence.
         let watermark = today.watermark ?? Watermark(
@@ -41,8 +39,12 @@ actor AgentsWording {
             processes: .unknown(.notReported),
             now: moment
         )
-        let listed = ListedRun.listed(reading.sessions, today: today, at: watermark)
-        note(refused: listed.refused)
+        let listed = ListedRun.listed(
+            reading.sessions,
+            today: today,
+            at: watermark,
+            countedSince: reading.connectionsCountedSince
+        )
         var sessions: [AgentRow.Identity: SessionID] = [:]
         let rows = listed.rows.map { run in
             let id = AgentRow.Identity(identities.number(of: run.run.subject))
@@ -67,17 +69,11 @@ actor AgentsWording {
             notices: reading.notices,
             recognizesBots: reading.recognizesBots,
             leftOut: listed.refused,
-            now: moment,
+            // The moment the idle rule had: a length of time the streams were not read through is not said.
+            now: watermark.readThrough,
             isOffline: isOffline,
             context: context
         )
-        return Read(page: maker.page(), sessions: sessions)
-    }
-
-    /// Logs how many sessions were left out because their parts cannot be right, when that changes.
-    private func note(refused: Int) {
-        guard refused != lastRefused else { return }
-        lastRefused = refused
-        Self.log.error("Agents list: \(refused, privacy: .public) sessions left out, their parts cannot be right")
+        return Read(page: maker.page(), sessions: sessions, identities: identities, refused: listed.refused)
     }
 }

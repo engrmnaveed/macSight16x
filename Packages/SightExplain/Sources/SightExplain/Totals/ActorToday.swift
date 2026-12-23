@@ -12,11 +12,11 @@ public struct ActorToday: Sendable, Equatable {
     /// Who, as its latest connection names it.
     public let subject: Subject
 
-    /// How many connections it made.
+    /// How many connections it made in the day.
     public let connections: Figure<Int>
 
-    /// The services it reached and what it sent. Services count the places that are kept: a browser's are not
-    /// (`../decisions.md` #98), so its count is not known, never zero.
+    /// The services it reached and what it sent, over the day. A session's own row says them over the session
+    /// (`ActorsToday.totals(of:since:)`).
     public let totals: ServiceTotals
 
     /// Whether every place it connected to is kept. A browser's are not, and it is then told by its connections and
@@ -29,17 +29,31 @@ public struct ActorToday: Sendable, Equatable {
     /// The latest moment a connection of it opened, closed or carried more: what counts as activity of a session.
     public let latestActivity: Date
 
-    /// What the figures are made of, to add several actors up.
+    /// Whether something may move unseen on a connection of it that has not ended, because nothing counts what that
+    /// one carries (`FollowedConnection.movesUncounted`). It is then not known to be quiet.
+    public let movesUncounted: Bool
+
+    /// What the figures are made of, to add several actors up, with nothing said of what was missed.
     let sum: ConnectionSum
 
-    /// The actor's connections, of which there is at least one. `subject` is the one its latest record names.
-    init(subject: Subject, sum: ConnectionSum, isOnlineNow: Bool, latestActivity: Date) {
+    /// The actor's connections, of which there is at least one. `subject` is the one its latest record names, and
+    /// `missed` says whether others may have been made in the day that Sight did not see.
+    init(
+        subject: Subject,
+        sum: ConnectionSum,
+        missed: Bool,
+        isOnlineNow: Bool,
+        latestActivity: Date,
+        movesUncounted: Bool
+    ) {
         self.subject = subject
         self.sum = sum
         self.isOnlineNow = isOnlineNow
         self.latestActivity = latestActivity
-        connections = sum.connectionCount
-        totals = ServiceTotals(sum)
+        self.movesUncounted = movesUncounted
+        let seen = sum.missingSome(missed)
+        connections = seen.connectionCount
+        totals = ServiceTotals(seen)
         keepsDestinations = sum.notKept == 0
     }
 }

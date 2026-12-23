@@ -36,6 +36,26 @@ struct AgentsPageMakerTests {
         #expect(list.others.map(\.kind) == [.apps] && list.agents.isEmpty)
     }
 
+    /// The line about browsers is for the person's own. A browser another account runs is listed as that account's,
+    /// by its connections, and the line would say something of an app that is not listed.
+    @Test func `another account's browser brings no line about browsers`() async throws {
+        func apps(of account: Subject.Account) async throws -> AgentsGroup {
+            let inputs = try AgentsDay.connections { $0.kind == .app }.map { input -> BurstGrouper.Input in
+                guard case let .connection(record) = input, record.destination.naming == .notKept,
+                      account == .another
+                else { return input }
+                return try .connection(record.madeByAnotherAccount())
+            }
+            let list = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(inputs: inputs)))
+            return try #require(list.others.first)
+        }
+        #expect(try await apps(of: .person).note == "Sight doesn't keep where browsers connect.")
+        let another = try await apps(of: .another)
+        #expect(another.note == nil)
+        let safari = try #require(another.entries.first { AgentsDay.drawn($0.name) == "Safari" })
+        #expect(AgentsDay.drawn(safari.detail)?.hasPrefix("Another account on this Mac · ") == true)
+    }
+
     /// F3's Unavailable card stands only where there is nothing to list at all: with apps, its words stand over them.
     @Test(arguments: [
         (AgentsNotice.notVisibleYet, "Agents aren't visible yet."),
@@ -102,6 +122,32 @@ struct AgentsPageMakerTests {
         // Nothing is recognized, which says the bots too.
         let refused = try await list(false, [.registryRefused])
         #expect(refused.footnote == nil && refused.notice == Self.refused)
+    }
+
+    /// F3's Very little is a list of one row, whatever kind it is: two rows are not very little.
+    @Test func `the line for a list of one row counts the possible agents`() async throws {
+        let agent = try AgentsDay.sessions(1, like: "Codex")
+        let words = "Bots and other agents appear here when they run."
+        for (sessions, possible, line) in [(agent, 0, words), ([], 1, words), (agent, 1, nil), ([], 2, nil)] {
+            let reading = try AgentsDay.reading(sessions, possible: AgentsDay.possible(possible))
+            let list = try await AgentsDay.list(AgentsDay.page(reading))
+            #expect(list.footnote == line, "\(sessions.count) sessions and \(possible) possible agents")
+        }
+    }
+
+    /// Nothing says how far such a reading's streams were read, so no quiet is known, and no row says that one is idle
+    /// or working. The clock is never taken for it.
+    @Test func `a reading that does not say how far it was read calls no session idle or working`() async throws {
+        let sessions = try AgentsDay.sessions(1, like: "Codex") + AgentsDay.sessions(1, like: "Claude Code")
+        func states(_ watermark: Watermark?) async throws -> [String?] {
+            let list = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(sessions, watermark: watermark)))
+            return list.agents.map { AgentsDay.drawn($0.state) }
+        }
+        let read = try await states(DemoActivity.watermark(at: AgentsDay.now))
+        #expect(read.count == 2 && read.first == "Working for 50 min", "\(read)")
+        #expect(read.last??.hasPrefix("Idle ") == true, "\(read)")
+        let unread = try await states(nil)
+        #expect(unread.count == 2 && unread.allSatisfy { $0?.hasPrefix("Running for ") == true }, "\(unread)")
     }
 
     @Test func `possible agents alone are never called agents`() async throws {

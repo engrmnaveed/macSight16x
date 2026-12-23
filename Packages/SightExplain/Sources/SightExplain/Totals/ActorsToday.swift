@@ -13,9 +13,10 @@ import SightNet
 ///
 /// **What a figure claims.** A figure is exact when every connection it counts was: that it happened, whose it was and,
 /// for a sum, how much it carried (`ConnectionCoverage`). One connection only sampled, or one with no count, makes it a
-/// lower bound, which the list's words say with "at least" (`Sentence.serviceTotals`). A gap in the connection stream
-/// is not counted in any figure: it is a time of its own, which the timeline has a line for. **Today** is what the
-/// caller's inputs cover, which begin with the day.
+/// lower bound, which the list's words say with "at least" (`Sentence.serviceTotals`). So does a gap in the connection
+/// stream in the time the figure is over, since connections may have been made in it that Sight did not see
+/// (`GapReason.mayHaveMissed`; the lead's ruling on the feed's review): the day, or for a session the time it has run
+/// (`totals(of:since:)`). **Today** is what the caller's inputs cover, which begin with the day.
 ///
 /// The inputs are read whole each time, since a source gives the day whole each time: so a clock set back or a new day
 /// needs nothing done here.
@@ -29,6 +30,10 @@ public struct ActorsToday: Sendable {
     /// The end of the latest gap in either stream, or `nil` when there was none: quiet is never counted from before it
     /// (`IdleRule`).
     public let latestGapEnd: Date?
+
+    /// The end of the latest stretch of the day in which connections may have been made that Sight did not see, or
+    /// `nil` when there was none.
+    let latestMissedEnd: Date?
 
     /// Where each actor is among `actors`.
     private let places: [BurstKey.Subject: Int]
@@ -65,21 +70,12 @@ public struct ActorsToday: Sendable {
                 break
             }
         }
-        var watermark: Watermark?
-        var latestGapEnd: Date?
-        for input in inputs {
-            switch input {
-            case .connection:
-                break
-            case let .gap(gap):
-                latestGapEnd = max(latestGapEnd ?? gap.gap.to, gap.gap.to)
-            case let .watermark(mark):
-                watermark = mark
-            }
-        }
+        let watermark = inputs.reversed().lazy.compactMap(\.watermark).first
+        let gaps = inputs.compactMap(\.gap)
         self.watermark = watermark
-        self.latestGapEnd = latestGapEnd
-        actors = Self.actors(of: followed) { connection in
+        latestGapEnd = gaps.map(\.gap.to).max()
+        latestMissedEnd = gaps.filter { $0.stream == .connections && $0.gap.reason.mayHaveMissed }.map(\.gap.to).max()
+        actors = Self.actors(of: followed, missed: latestMissedEnd != nil) { connection in
             watermark.map {
                 connection.isOpenNow(at: $0, latestGap: latestGap, allowance: configuration.talkingAllowance)
             } ?? false
@@ -95,6 +91,17 @@ public struct ActorsToday: Sendable {
         places[BurstKey.Subject(subject)].map { actors[$0] }
     }
 
+    /// What a session's connections add up to over the time it has run, or `nil` when it made none. They are lower
+    /// bounds where Sight was not observing for part of that time: a gap ends after the session began, or Sight first
+    /// saw the session when it was already running. A session that began after the day's gaps was seen whole.
+    public func totals(of subject: Subject, since start: AgentRun.Start) -> ServiceTotals? {
+        let missed = switch start {
+        case let .began(date): latestMissedEnd.map { $0 > date } ?? false
+        case .seenSince: true
+        }
+        return actor(subject).map { ServiceTotals($0.sum.missingSome(missed)) }
+    }
+
     /// One actor's connections, as they are added up.
     private struct Share {
         /// The actor as the latest record names it, and where that record is among the records.
@@ -103,10 +110,12 @@ public struct ActorsToday: Sendable {
         var sum = ConnectionSum()
         var isOnlineNow = false
         var latestActivity: Date
+        var movesUncounted = false
     }
 
     private static func actors(
         of followed: [FollowedConnection],
+        missed: Bool,
         isOpenNow: (FollowedConnection) -> Bool
     ) -> [ActorToday] {
         var shares: [Share] = []
@@ -129,14 +138,40 @@ public struct ActorsToday: Sendable {
                 shares[place].subject = subject
             }
             shares[place].isOnlineNow = shares[place].isOnlineNow || isOpenNow(connection)
+            shares[place].movesUncounted = shares[place].movesUncounted || connection.movesUncounted
         }
         return shares.map {
             ActorToday(
                 subject: $0.subject,
                 sum: $0.sum,
+                missed: missed,
                 isOnlineNow: $0.isOnlineNow,
-                latestActivity: $0.latestActivity
+                latestActivity: $0.latestActivity,
+                movesUncounted: $0.movesUncounted
             )
+        }
+    }
+}
+
+private extension BurstGrouper.Input {
+    var gap: StreamGap? {
+        guard case let .gap(gap) = self else { return nil }
+        return gap
+    }
+
+    var watermark: Watermark? {
+        guard case let .watermark(mark) = self else { return nil }
+        return mark
+    }
+}
+
+extension GapReason {
+    /// Whether connections may have been made, or more carried, while observing had stopped for this reason. Every
+    /// reason there is today says only that Sight was not observing, a Mac that slept through it included
+    /// (architecture §6.2), so none tells of a time in which nothing could move. A reason that does says `false` here.
+    var mayHaveMissed: Bool {
+        switch self {
+        case .notRunning, .switchedOff, .fellBehind, .sourceFailed, .subscriberFellBehind: true
         }
     }
 }
