@@ -79,6 +79,11 @@
 // `DeviceRegistry` itself, is for the package's tests (`DeviceRegistryTests`): the text of a string is not read here.
 // The rule covers the sources of the SightVitals target and nothing else: not another target or package, nor what a
 // system tool would read for a source that ran one. What spelling cannot catch is as above.
+// The same rule holds the HID event system, an undocumented interface that also carries keys and pointers, to one file
+// and one use (decision #42 B). `Temperature/HIDEventSystem.swift` alone may look a function up by its name, and there,
+// where the names are strings, the strings are read too: only the six functions that read a temperature may be named.
+// In every other file any name that starts with `IOHID` is refused, in a string or out of one. Its fixture is
+// Scripts/fixtures/vitals-hid-violations.swift.
 //
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
@@ -1735,17 +1740,24 @@ enum FlowsCheck {
 /// over one key at a time, and the reader of drives, which walks their drivers and reads documented keys (M1-05).
 /// Every other file may use IOKit's documented power sources interface and none of its other functions.
 ///
+/// The HID event system is held the same way (decision #42 B). It carries what the keyboard and the pointer do beside
+/// the temperatures, and no header declares its functions, so they are looked up by name, in one file, and only the six
+/// that read a temperature may be named there. None of them asks to be told of events.
+///
 /// It is a list of what is allowed, so a call that copies an entry whole, writes to it or connects to its driver is
-/// refused with every other function not on the list. The rule is proved on a fixture for each of the three readings,
-/// which it must refuse line for line. It fails if the sources' folder or one of the two files does not exist.
+/// refused with every other function not on the list. The rule is proved on a fixture for each of the four readings,
+/// which it must refuse line for line. It fails if the sources' folder or one of the three files does not exist.
 enum RegistryCheck {
     static let sources = "Packages/SightVitals/Sources/SightVitals"
     /// The one file that reads undocumented keys, and names none itself: its callers do, where the tests see them.
     static let oneKeyFile = sources + "/DeviceRegistry.swift"
     /// The reader of drives.
     static let drivesFile = sources + "/Disk/DriveReader.swift"
+    /// The one file that uses the HID event system, by functions it looks up by their names.
+    static let hidFile = sources + "/Temperature/HIDEventSystem.swift"
 
-    /// The IOKit functions each of the two files may use. Any other file may use none of these.
+    /// The IOKit functions each of the three files may use, and the two that look one up. Any other file may use none
+    /// of these.
     static let allowedCalls: [String: Set<String>] = [
         oneKeyFile: [
             "IOServiceMatching", "IOServiceGetMatchingService", "IORegistryEntryCreateCFProperty", "IOObjectRelease",
@@ -1755,11 +1767,18 @@ enum RegistryCheck {
             "IOIteratorReset", "IOObjectConformsTo", "IOObjectRelease", "IORegistryEntryGetRegistryEntryID",
             "IORegistryEntryGetChildIterator", "IORegistryEntryGetParentEntry", "IORegistryEntryCreateCFProperty",
         ],
+        hidFile: [
+            "dlopen", "dlsym", "IOHIDEventSystemClientCreate", "IOHIDEventSystemClientSetMatching",
+            "IOHIDEventSystemClientCopyServices", "IOHIDServiceClientCopyProperty", "IOHIDServiceClientCopyEvent",
+            "IOHIDEventGetFloatValue",
+        ],
     ]
 
-    /// Any name of IOKit's but the module's own, its constants' (`kIO…`), its types' (`io_…`) and the documented power
-    /// sources functions' (`IOPS…`).
-    static let ioKitName = #"\bIO(?!Kit\b|PS[A-Z])[A-Z]\w*"#
+    /// Any name of IOKit's but the module's own, its constants' (`kIO…`), its types' (`io_…`), the documented power
+    /// sources functions' (`IOPS…`), and the HID system's, which `hidName` has.
+    static let ioKitName = #"\bIO(?!Kit\b|PS[A-Z]|HID)[A-Z]\w*"#
+    /// Any name of the HID system's functions and types. Looked for in strings too, where a name to look up would be.
+    static let hidName = #"\bIOHID\w*"#
     /// A function reached by a name that only the running program sees, or that is declared by hand.
     static let byName = #"@_silgen_name\b|@_cdecl\b|@_extern\b|\bdl(?:sym|open)\b|\bCFBundleGetFunctionPointer\w*"#
 
@@ -1777,7 +1796,7 @@ enum RegistryCheck {
             needed: [
                 "IOServiceMatching", "IOServiceGetMatchingService", "IORegistryEntryCreateCFProperty",
                 "IORegistryEntryCreateCFProperties", "IORegistryEntryFromPath", "IOPMCopyBatteryInfo", "dlsym",
-                "dlopen", "@_silgen_name",
+                "dlopen", "@_silgen_name", "IOHIDEventSystemClientCreate", "IOHIDManagerCreate",
             ]
         ),
         Fixture(
@@ -1792,6 +1811,14 @@ enum RegistryCheck {
             path: "Scripts/fixtures/vitals-registry-drives-violations.swift",
             readAs: drivesFile,
             needed: ["IORegistryEntryCreateCFProperties", "IORegistryEntrySetCFProperty", "IOServiceOpen"]
+        ),
+        Fixture(
+            path: "Scripts/fixtures/vitals-hid-violations.swift",
+            readAs: hidFile,
+            needed: [
+                "IOHIDEventSystemClientRegisterEventCallback", "IOHIDServiceClientSetProperty", "IOHIDManagerCreate",
+                "IORegistryEntryCreateCFProperties", "IOServiceOpen", "@_silgen_name",
+            ]
         ),
     ]
 
@@ -1811,7 +1838,8 @@ enum RegistryCheck {
                 Violation(
                     location: "\(path):\(line.number)",
                     message: "this file may not use \(line.what) (\(line.written)): SightVitals reads the I/O registry "
-                        + "one key at a time, through DeviceRegistry.swift (docs/engineering/vitals/README.md rule 9)"
+                        + "one key at a time, through DeviceRegistry.swift, and the HID event system only for "
+                        + "temperatures, through HIDEventSystem.swift (docs/engineering/vitals/README.md rule 9)"
                 )
             }
         }
@@ -1821,9 +1849,13 @@ enum RegistryCheck {
     /// Everything the rule refuses in the text of the file at this path.
     static func refused(in text: String, readAs path: String) -> [SamplingCheck.RefusedLine] {
         let code = SourceCleaner.clean(text, keepingStrings: false)
+        // The one file that looks functions up names them in strings.
+        let codeAndStrings = SourceCleaner.clean(text, keepingStrings: true)
+        let names = SamplingCheck.matches(of: ioKitName, in: path == hidFile ? codeAndStrings : code)
+            + SamplingCheck.matches(of: hidName, in: codeAndStrings)
         let allowed = allowedCalls[path] ?? []
-        let calls = SamplingCheck.matches(of: ioKitName, in: code).filter { !allowed.contains($0.written) }
-        let hidden = SamplingCheck.matches(of: byName, in: code)
+        let calls = names.filter { !allowed.contains($0.written) }
+        let hidden = SamplingCheck.matches(of: byName, in: code).filter { !allowed.contains($0.written) }
         return calls.map { found in
             SamplingCheck.RefusedLine(
                 number: found.number, module: nil, what: what(found.written), written: found.written
@@ -1847,6 +1879,8 @@ enum RegistryCheck {
             "a write to the registry"
         case _ where name.hasPrefix("IOServiceOpen") || name.hasPrefix("IOConnect"):
             "a connection to a driver"
+        case _ where name.hasPrefix("IOHID"):
+            "a name of the HID system that is not on its list (`RegistryCheck.allowedCalls`)"
         default:
             "an IOKit function that is not on its list (`RegistryCheck.allowedCalls`)"
         }
