@@ -14,18 +14,28 @@ public extension FlowStore {
     /// a listed browser's programs that are stored for another actor, as macOS. If anything was cleared, the files are
     /// then rebuilt, so that they keep none of it either; the result says whether they were.
     ///
-    /// From then on a far end of theirs is refused, until the next call, which gives the whole list again: the store
-    /// does not remember it when the app quits, and takes no run and no batch after a start until it is given. Safe to
-    /// run again. An agent's session is that agent's activity, a browser it runs included, and is not touched.
+    /// From the call on, a far end of theirs is refused, and so is every read that can say where something connected,
+    /// until this has succeeded (`FlowReadError.clearing`). It is not begun where the disk has too little room for it.
+    /// Whoever calls it tries again until it succeeds, and waits longer each time.
+    ///
+    /// The next call gives the whole list again: the store does not remember it when the app quits, and takes no run
+    /// and no batch, and gives no far end, after a start until it is given. Safe to run again. An agent's session is
+    /// that agent's activity, a browser it runs included, and is not touched.
     ///
     /// What is cleared cannot be brought back, so the list must be right.
     @discardableResult
     func scrubFarEnds(of browsers: BrowserList) async throws(FlowSinkError) -> FlowScrubResult {
-        var cleared = try await clear("scrub the browsers", naming: browsers) { try $0.run($1) }
-        if let programs = try await clearPrograms() {
+        // Before the work, so that both hold though the work may fail and must be asked for again.
+        let turn = farEnds.withLock { $0.close(for: .list) }
+        memory.withLock { $0.browsers = browsers }
+        var cleared = try await clear(turn, "scrub the browsers") { try $0.run($1) }
+        if try await hasPrograms(turn) {
+            let programs = try await clear(turn, "clear browsers' programs") { try $0.runPrograms($1) }
             cleared.connections += programs.connections
             cleared.isAnything = cleared.isAnything || programs.isAnything
         }
+        // A read need not wait for the files: what it reads is in the tables.
+        farEnds.withLock { $0.cleared(turn) }
         if cleared.isAnything {
             let outcome = await compact()
             // One that a revision had asked for may have come first, and cleared what this scrub left too.
@@ -36,6 +46,11 @@ public extension FlowStore {
         }
         await database.emptyLog()
         return FlowScrubResult(connections: cleared.connections, compaction: compaction)
+    }
+
+    /// Why nothing that says where anything connected can be read now, or `nil` when it can.
+    nonisolated var clearing: FlowClearing? {
+        farEnds.withLock(\.clearing)
     }
 }
 
@@ -49,36 +64,59 @@ extension FlowStore {
     }
 
     /// Looks for connections of a listed browser's programs that still have their far ends, whoever they are stored
-    /// for, and clears them. The search is made while the writer is free, and where it finds nothing, nothing is
-    /// written and `nil` is returned. Where it finds something, one transaction looks again and clears all there is.
+    /// for, and clears them. Where it finds none, nothing is written and `nil` is returned. Where it finds some, no far
+    /// end is read any more until one transaction has looked again and cleared all there is.
+    ///
+    /// While the list that was named last is still to be cleared by, it does nothing: that clears these too.
     func clearPrograms() async throws(FlowSinkError) -> Cleared? {
-        guard let browsers = memory.withLock({ $0.browsers }) else { return nil }
-        let isThere = try await look("look for browsers' programs") { connection in
-            try !FlowBrowserPrograms.processes(of: browsers, in: connection).isEmpty
+        guard farEnds.withLock({ !$0.isListOwed }) else { return nil }
+        guard try await hasPrograms() else {
+            farEnds.withLock { $0.foundNoPrograms() }
+            return nil
         }
-        guard isThere else { return nil }
-        return try await clear("clear browsers' programs") { try $0.runPrograms($1) }
+        let turn = farEnds.withLock { $0.close(for: .programs) }
+        let cleared = try await clear(turn, "clear browsers' programs") { try $0.runPrograms($1) }
+        farEnds.withLock { $0.cleared(turn) }
+        return cleared
     }
 
-    /// Does some clearing by the list in one transaction, after naming a new list if there is one.
+    /// Whether there are such connections. The search is made while the writer is free.
+    private func hasPrograms(_ turn: FarEndGate.Turn? = nil) async throws(FlowSinkError) -> Bool {
+        guard let browsers = memory.withLock({ $0.browsers }) else { return false }
+        do {
+            return try await look("look for browsers' programs") { connection in
+                try !FlowBrowserPrograms.processes(of: browsers, in: connection).isEmpty
+            }
+        } catch {
+            if let turn {
+                farEnds.withLock { $0.failed(turn, .databaseFailed) }
+            }
+            throw error
+        }
+    }
+
+    /// Does some clearing by the list in one transaction, for a closing of the gate. When it fails, the gate says why,
+    /// and the log gives back the room it took.
     private func clear(
+        _ turn: FarEndGate.Turn,
         _ job: StaticString,
-        naming named: BrowserList? = nil,
         _ work: @escaping @Sendable (inout FlowScrub, BrowserList) throws -> Int
     ) async throws(FlowSinkError) -> Cleared {
-        try await transaction(job) { [self] connection in
-            // Before the work, so that the list holds even if the work then fails and must be asked for again.
-            let browsers = memory.withLock { memory in
-                memory.browsers = named ?? memory.browsers
-                return memory.browsers
-            }
-            guard let browsers else { return Cleared() }
-            var scrub = try FlowScrub(connection, classifier: classifier)
-            let connections = try work(&scrub, browsers)
-            if scrub.hasCleared {
-                database.debt.withLock { $0.owe(.cleared) }
-            }
-            return Cleared(connections: connections, isAnything: scrub.hasCleared)
+        do {
+            return try await transaction(job, failing: { [self] error in
+                farEnds.withLock { $0.failed(turn, FlowClearingFailure(error)) }
+            }, { [self] connection in
+                guard let browsers = memory.withLock({ $0.browsers }) else { return Cleared() }
+                var scrub = try FlowScrub(connection, classifier: classifier, room: room)
+                let connections = try work(&scrub, browsers)
+                if scrub.hasCleared {
+                    database.debt.withLock { $0.owe(.cleared) }
+                }
+                return Cleared(connections: connections, isAnything: scrub.hasCleared)
+            })
+        } catch {
+            await database.emptyLog()
+            throw error
         }
     }
 }

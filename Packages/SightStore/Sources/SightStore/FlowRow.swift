@@ -30,6 +30,32 @@ struct FlowRow {
         return try Row.fetchAll(statement, arguments: columns.arguments).map { FlowRow(row: $0, columns: index) }
     }
 
+    /// Goes through the rows a statement gives, one at a time, so that none is held in memory. A row is not to be kept
+    /// past its call.
+    static func forEach(_ statement: Statement, _ columns: FlowColumns, _ use: (FlowRow) throws -> Void) throws {
+        let index = index(of: statement)
+        let rows = try Row.fetchCursor(statement, arguments: columns.arguments)
+        while let row = try rows.next() {
+            try use(FlowRow(row: row, columns: index))
+        }
+    }
+
+    /// What is read of every row a statement gives: that alone is held in memory, and nothing for a row that gives
+    /// `nil`.
+    static func read<Value>(
+        _ statement: Statement,
+        _ columns: FlowColumns,
+        _ value: (FlowRow) throws -> Value?
+    ) throws -> [Value] {
+        var values: [Value] = []
+        try forEach(statement, columns) { row in
+            if let value = try value(row) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
     private static func index(of statement: Statement) -> [String: Int] {
         Dictionary(zip(statement.columnNames, 0...), uniquingKeysWith: { first, _ in first })
     }

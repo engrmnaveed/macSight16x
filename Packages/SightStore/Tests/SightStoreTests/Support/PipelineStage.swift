@@ -150,3 +150,16 @@ struct PipelineStage {
             && core.nextDue > clock.now.offset
     }
 }
+
+extension FlowStore {
+    /// The connections stored, or `nil` while none may be read. The pipeline names the browsers at its start and after
+    /// an erase, and none is given until the store has cleared by them.
+    func recordsOnceCleared() async throws(FlowReadError) -> [FlowRecord]? {
+        do {
+            return try await changes(after: 0, limit: 100).records
+        } catch {
+            guard case .clearing = error else { throw error }
+            return nil
+        }
+    }
+}

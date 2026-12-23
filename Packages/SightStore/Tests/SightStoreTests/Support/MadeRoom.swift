@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
+import GRDB
 @testable import SightStore
 import Synchronization
 
@@ -26,5 +28,22 @@ final class MadeRoom: Sendable {
                 return state.free
             }
         }
+    }
+}
+
+/// Rebuilds a database's files as the store does, and notes first how large the log is that the clearing left.
+final class LogBeforeRebuild: Sendable {
+    private let bytes = Mutex<Int64?>(nil)
+
+    /// Its size at the last rebuild, or `nil` before any.
+    var size: Int64? {
+        bytes.withLock(\.self)
+    }
+
+    func run(_ connection: Database) throws {
+        let file = try String.fetchOne(connection, sql: "SELECT file FROM pragma_database_list WHERE name = 'main'")
+        let log = try FileManager.default.attributesOfItem(atPath: (file ?? "") + "-wal")
+        bytes.withLock { $0 = (log[.size] as? NSNumber)?.int64Value }
+        try SightDatabase.rebuild(connection)
     }
 }

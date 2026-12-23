@@ -65,8 +65,9 @@ extension FlowCore {
     mutating func finish(_ step: FlowStep, _ result: FlowStepResult, at moment: FlowMoment) {
         isStepUnderWay = false
         switch (step, result) {
-        case let (.scrub(browsers), .done):
-            cleared(browsers)
+        case let (.scrub(list), .done):
+            scrubsFailed = 0
+            cleared(list)
         case let (.readLeftovers, .leftovers(found)):
             take(found, at: moment)
         case let (.openRun(source, run), .opened(id)):
@@ -79,11 +80,14 @@ extension FlowCore {
         case let (.write(batch), .failed(.refused)):
             refused(batch)
             takeBackWhatWaits()
-        case (.scrub, .failed), (_, .failed(.browsersNotNamed)):
+        case let (.scrub(list), .failed):
             owesScrub = true
-            fail(at: moment)
-        case (_, .failed):
-            fail(at: moment)
+            // A list that was named meanwhile is not the one that failed, and does not wait.
+            scrubsFailed = list == browsers ? scrubsFailed + 1 : 0
+            fail(at: moment, for: limits.scrubWait(after: scrubsFailed))
+        case let (_, .failed(error)):
+            owesScrub = owesScrub || error == .browsersNotNamed
+            fail(at: moment, for: limits.commitEvery)
         default:
             break
         }
@@ -94,12 +98,13 @@ extension FlowCore {
         }
     }
 
-    /// What was being written waits again. An answer may have come meanwhile that a program is a browser's.
-    private mutating func fail(at moment: FlowMoment) {
+    /// What was being written waits again, and no step is taken for a while. An answer may have come meanwhile that a
+    /// program is a browser's.
+    private mutating func fail(at moment: FlowMoment, for wait: Duration) {
         queue.finishFailed()
         takeBackWhatWaits()
         counts.writesFailed += 1
-        retryAt = moment.elapsed + limits.commitEvery
+        retryAt = moment.elapsed + wait
     }
 
     /// Takes in what the last run of Sight left. A provider that is no longer read has no opening to end its runs, so

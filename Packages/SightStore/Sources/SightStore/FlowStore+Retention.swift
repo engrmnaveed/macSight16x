@@ -35,14 +35,6 @@ extension FlowStore {
     /// Takes a step, or some of one that is long. Returns whether it held the writer.
     private func take(_ step: FlowRetentionDay.Step, at time: Date) async throws(FlowSinkError) -> Bool {
         switch step {
-        case .browsers:
-            let cleared = try await clearPrograms()
-            jobs.retention?.stepDone()
-            if cleared?.isAnything == true {
-                startTimerIfOwed()
-                await database.emptyLog()
-            }
-            return cleared != nil
         case .reference:
             try await retention("save the time ages are measured from") { try $0.save(reference: time.stored) }
             jobs.retention?.stepDone()

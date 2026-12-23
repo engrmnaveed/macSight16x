@@ -123,7 +123,7 @@ struct FlowPipelineOverStoreTests {
         let old = PipelineFlow(1, .app(20), at: stage.now, host: "www.example.org")
         stage.send(.appeared(old.record()))
         try await stage.pass(40, until: "It is stored") {
-            try await store.changes(after: 0, limit: 10).records.count == 1
+            try await store.recordsOnceCleared()?.count == 1
         }
         let waiting = PipelineFlow(2, .app(20), at: stage.now, host: "www.example.org")
         stage.send(.appeared(waiting.record()))
@@ -136,7 +136,7 @@ struct FlowPipelineOverStoreTests {
             let outcome = try await store.eraseActivity(at: Made.time(erased))
             #expect(outcome == .done)
         }
-        #expect(try await store.changes(after: 0, limit: 10).records.isEmpty)
+        try await stage.reach("Nothing is left") { try await store.recordsOnceCleared()?.isEmpty == true }
 
         try await stage.reach("The provider is read again") {
             await stage.pipeline.core.lanes[.contentFilter]?.phase == .live
@@ -148,7 +148,7 @@ struct FlowPipelineOverStoreTests {
         let new = PipelineFlow(3, .app(20), at: stage.now, host: "www.example.org")
         stage.send(.appeared(new.record()))
         try await stage.pass(40, until: "The new one is stored") {
-            try await !store.changes(after: 0, limit: 10).records.isEmpty
+            try await store.recordsOnceCleared()?.isEmpty == false
         }
         #expect(try await stage.stop() == .notOwed)
         let records = try await store.changes(after: 0, limit: 10).records

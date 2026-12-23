@@ -9,11 +9,14 @@ extension FlowCore {
     // MARK: - The browsers
 
     /// Takes a new list of browsers. Every connection decided from now on is decided by it. What was handed over by the
-    /// list before is put right, in the store and then in memory, before anything more is written.
+    /// list before is put right, in the store and then in memory, before anything more is written. The store is told at
+    /// once, whatever failed before: from then on it gives none of these browsers' far ends either.
     mutating func use(_ browsers: BrowserList) {
         guard browsers != self.browsers else { return }
         self.browsers = browsers
         owesScrub = true
+        scrubsFailed = 0
+        retryAt = nil
     }
 
     /// The store has cleared what it had of these browsers, and refuses a first record that still has a far end of
@@ -76,6 +79,7 @@ extension FlowCore {
         leftovers = FlowLeftovers.none
         // The store is told the browsers again: whatever the erase did with its files, it must know them.
         owesScrub = true
+        scrubsFailed = 0
         retryAt = nil
         isCommitDue = false
         isSeekingRefused = false

@@ -30,6 +30,7 @@ public extension FlowStore {
             throw Self.sinkError(error, "erase the connection history")
         }
         jobs.erased()
+        farEnds.withLock { $0.foundNoPrograms() }
         danglingReferences = 0
         // One that a revision had asked for may have come first, and cleared what this left too.
         let outcome = await compact()

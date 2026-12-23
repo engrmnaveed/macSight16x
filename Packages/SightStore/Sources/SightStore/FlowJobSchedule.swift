@@ -14,6 +14,9 @@ struct FlowJobSchedule {
     /// Whether a run is going on. A call that comes meanwhile does nothing.
     var isRunning = false
 
+    /// When what browsers' programs left is next looked for.
+    var clearing = FlowClearingSchedule()
+
     /// The day whose deletions are under way, until they are done.
     var retention: FlowRetentionDay?
 

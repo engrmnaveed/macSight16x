@@ -121,6 +121,11 @@ struct FlowStoreProgramTests {
         )
         try await fixture.store.scrubFarEnds(of: MadeProgram.browsers)
         #expect(try await Self.cleared(fixture) == [read.id, same.id])
+        // Once a copy was read at each, both are a browser's.
+        let again = try MadeFlow.seen(4, at: 9, to: 4, process(5004, composed, .copy))
+        let another = try MadeFlow.seen(5, at: 9, to: 5, process(5005, apart, .copy))
+        try await fixture.write(again.opened(fixture.looks), another.opened(fixture.looks))
+        #expect(try await fixture.store.scrubFarEnds(of: MadeProgram.browsers).connections == 3)
     }
 
     // MARK: - When
@@ -169,6 +174,86 @@ struct FlowStoreProgramTests {
         try await fixture.flows.pool.write { try $0.execute(sql: "DROP TRIGGER made_up") }
         #expect(try await fixture.store.scrubFarEnds(of: MadeProgram.browsers).connections == 4)
         #expect(try await Self.cleared(fixture) == Set(flows.filter(\.key.isBrowsers).map(\.value.id)))
+    }
+
+    // MARK: - Who was there first
+
+    /// The browser came second, and nothing is left of who came before it but what its own row says.
+    @Test func `a place that was not new to the browser is not new to who came after it`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.ageContactHistory()
+        let first = try MadeFlow.seen(1, at: 5, to: 1, Made.app(named: "Other", 6000))
+        let second = try MadeFlow.seen(2, at: 6, to: 1, MadeProgram.helper.forSystem(5001))
+        let third = try MadeFlow.seen(3, at: 7, to: 1, MadeProgram.tool.forSystem(5002))
+        try await fixture.open([first, second, third])
+        try await fixture.forget([first])
+        try await fixture.flows.pool.write { connection in
+            try connection.execute(
+                sql: "DELETE FROM contact WHERE first_seen = ?",
+                arguments: [Made.time(5).stored]
+            )
+            #expect(connection.changesCount == 1)
+        }
+        try await fixture.store.scrubFarEnds(of: MadeProgram.browsers)
+        let contact = try await fixture.record(third).firstContact
+        #expect(contact.forActor == .known(true) && contact.forMac == .known(false))
+    }
+
+    /// The browser's own older connection has gone by its age, and its contact still says so.
+    @Test func `a place that only the browser had been to before is new to who came after it`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.ageContactHistory()
+        let flows = try [MadeProgram.helper, .helper, .tool].enumerated().map { index, program in
+            try MadeFlow.seen(UInt8(index + 1), at: Double(index + 5), to: 1, program.forSystem(5000 + Int32(index)))
+        }
+        try await fixture.open(flows)
+        try await fixture.forget([flows[0]])
+        try await fixture.store.scrubFarEnds(of: MadeProgram.browsers)
+        let contact = try await fixture.record(flows[2]).firstContact
+        #expect(contact.forActor == .known(true) && contact.forMac == .known(true))
+    }
+
+    /// The browser came while the history was too young to say whether the place was new. That says nothing of who else
+    /// had been there.
+    @Test(arguments: [true, false])
+    func `a place the browser had reached too early to tell is new to who came after it`(isApp: Bool) async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let browser = try isApp ? Made.app("/Applications/Browser.app", process: Made.process(5001))
+            : MadeProgram.helper.forSystem(5001)
+        let first = try MadeFlow.seen(1, at: 5, to: 1, browser)
+        let after = try MadeFlow.seen(2, at: 6, to: 1, MadeProgram.tool.forSystem(5002))
+        try await fixture.open([first])
+        #expect(try await fixture.record(first).firstContact.forMac == .unknown(.notReported))
+        try await fixture.ageContactHistory()
+        try await fixture.open([after])
+        #expect(try await fixture.record(after).firstContact.forMac == .known(false))
+        try await fixture.store.scrubFarEnds(of: MadeProgram.browsers)
+        let contact = try await fixture.record(after).firstContact
+        #expect(contact.forActor == .known(true) && contact.forMac == .known(true))
+    }
+
+    /// Of an app's two, the one written first was seen later, and was another's at first: so the other is the app's
+    /// first. Without the browser the one written first is this Mac's first, and so the app's. The other is neither.
+    @Test func `an actor has one first connection at a place the browser had been to`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.ageContactHistory()
+        let written = try MadeFlow.seen(2, at: 20, to: 1, Made.app(named: "Mail", 6000, .provisional))
+        let earlier = try MadeFlow.seen(3, at: 10, to: 1, Made.app(named: "Other", 6001))
+        try await fixture.open([
+            MadeFlow.seen(1, at: 5, to: 1, MadeProgram.helper.forSystem(5001)), written, earlier,
+        ])
+        try await fixture.write(written.revised(Made.app(named: "Other", 6000, .revised)))
+        func isFirst() async throws -> [FlowFact<Bool>] {
+            var answers: [FlowFact<Bool>] = []
+            for flow in [written, earlier] {
+                let contact = try await fixture.record(flow).firstContact
+                answers += [contact.forActor, contact.forMac]
+            }
+            return answers
+        }
+        #expect(try await isFirst() == [.known(false), .known(false), .known(true), .known(false)])
+        try await fixture.store.scrubFarEnds(of: MadeProgram.browsers)
+        #expect(try await isFirst() == [.known(true), .known(true), .known(false), .known(false)])
     }
 
     // MARK: - Later records

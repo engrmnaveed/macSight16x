@@ -87,8 +87,9 @@ struct FlowCoreStepsTests {
         #expect(bench.core.queue.items.isEmpty)
     }
 
-    @Test(arguments: ["scrub", "readLeftovers", "openRun"])
-    func `every other step that fails is tried again too, before anything after it`(step: String) {
+    /// Each with the seconds until it is.
+    @Test(arguments: [("scrub", 60.0), ("readLeftovers", 15), ("openRun", 15)])
+    func `every other step that fails is tried again too, before anything after it`(step: String, wait: Double) {
         var bench = CoreBench()
         bench.add(Self.process)
         let earlier = ["scrub", "readLeftovers", "openRun"].prefix { $0 != step }
@@ -96,8 +97,9 @@ struct FlowCoreStepsTests {
         bench.tick()
         bench.subscribe(.sampling, [MadeFlow(1, Self.process).record()])
         #expect(bench.sink.steps == earlier + [step])
-        bench.pass(15)
-        bench.pass(1)
+        bench.pass(wait - 0.001)
+        #expect(bench.sink.steps == earlier + [step])
+        bench.pass(1.001)
         bench.commit()
         #expect(bench.sink.steps.filter { $0 == step }.count == 2)
         #expect(bench.sink.rows.count == 1)

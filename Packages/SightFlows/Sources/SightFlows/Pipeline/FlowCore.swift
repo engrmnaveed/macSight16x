@@ -53,6 +53,8 @@ struct FlowCore: Sendable {
 
     /// Whether the store has yet to be told the list of browsers in use. Nothing is written before it has.
     var owesScrub = true
+    /// How often in a row the store could not clear by the list in use.
+    var scrubsFailed = 0
     /// What the last run of Sight left, once the store has said.
     var leftovers: FlowLeftovers?
     /// The step the store is working on.

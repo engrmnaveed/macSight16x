@@ -7,7 +7,7 @@ import SightFlows
 import SightNet
 
 /// Reads the roll-ups, none of them stale: what changed since the job last ran is made again in the same snapshot.
-extension FlowReader {
+extension FarEndReader {
     /// The minutes that begin in a span.
     func minutes(in span: Range<Date>, classifier: DestinationClassifier) throws -> FlowRollUpPage<FlowMinute> {
         var names = RollUpNames(connection)
@@ -53,19 +53,11 @@ extension FlowReader {
         var entries: [Entry] = []
         var unreadable = 0
         for (start, rows) in try rollUps.current(tier, in: tier.starts(in: span)).sorted(by: { $0.key < $1.key }) {
-            let read = try readable(rows) { try entry(start, $0.key, $0.value, &names) }
+            let read = try reader.readable(rows) { try entry(start, $0.key, $0.value, &names) }
             entries += read.values
             unreadable += read.unreadable
         }
         return FlowRollUpPage(entries: entries, actors: names.actors, unreadable: unreadable)
-    }
-
-    /// The hours of a span that counted more connections than are still stored, each with how many are missing.
-    func missingConnections(in span: Range<Date>) throws -> [Int64: Int] {
-        let starts = RollUpTier.hour.starts(in: span)
-        let statement = try connection.cachedStatement(sql: StoreSQL.hoursShort)
-        let rows = try FlowRow.fetchAll(statement, ["from": starts.lowerBound, "to": starts.upperBound])
-        return try Dictionary(uniqueKeysWithValues: rows.map { try ($0.value("hour"), $0.value("missing")) })
     }
 }
 

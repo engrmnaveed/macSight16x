@@ -119,6 +119,23 @@ struct FlowStoreProgramRollUpTests {
         #expect(contact.forActor == .known(true) && contact.forMac == .known(true))
     }
 
+    /// Neither a connection nor a contact names it any more. Nothing else would take it away before the minute goes.
+    @Test func `a place only a minute still names goes when that minute stops saying where`() async throws {
+        let gone = try MadeFlow.seen(1, at: 5, to: 1, MadeProgram.helper.forSystem(5001))
+        let left = try MadeFlow.seen(2, at: 7300, to: 2, MadeProgram.helper.forSystem(5001))
+        let fixture = try await Self.made([gone, left], gone: [gone])
+        try await fixture.flows.pool.write { connection in
+            try connection.execute(
+                sql: "DELETE FROM contact WHERE first_seen = ?",
+                arguments: [Made.time(5).stored]
+            )
+            #expect(connection.changesCount == 1)
+        }
+        #expect(try await fixture.rows(Self.places) == [["01"], ["02"]])
+        try await fixture.store.scrubFarEnds(of: MadeProgram.browsers)
+        #expect(try await fixture.rows(Self.places).isEmpty)
+    }
+
     /// The writer that settled it was not told that the program is a browser's, and the job had not run since. The
     /// minute still counts the connection under the actor it had at first.
     @Test func `a place the browser had under another actor leaves that actor's rows`() async throws {
@@ -152,7 +169,7 @@ struct FlowStoreProgramRollUpTests {
     }
 }
 
-private extension FlowStoreFixture {
+extension FlowStoreFixture {
     /// Takes connections out of the store and leaves what was made of them, as the retention does.
     func forget(_ gone: [MadeFlow]) async throws {
         let ids = gone.map(\.number)

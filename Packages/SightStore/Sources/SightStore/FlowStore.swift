@@ -10,8 +10,9 @@ import Synchronization
 ///
 /// It is the single writer of the flow tables. Each batch is one transaction, all or nothing. A batch that breaks a
 /// rule of the tables, one a CHECK holds or one only a writer can, is refused, which is told apart from a write that
-/// failed: the same batch would be refused again. Reads never wait for a write: each takes its own snapshot. How it all
-/// works is in docs/engineering/store.md §15.
+/// failed: the same batch would be refused again. Reads never wait for a write: each takes its own snapshot. But while
+/// where a browser connected is still to be cleared, one that could tell of it is refused. How it all works is in
+/// docs/engineering/store.md §15.
 public actor FlowStore: FlowSink {
     static let log = SightLog(.store)
 
@@ -20,6 +21,9 @@ public actor FlowStore: FlowSink {
 
     /// What one write leaves the next. A batch that is refused leaves nothing.
     nonisolated let memory: Mutex<FlowMemory>
+
+    /// Whether what is stored of where things connected may be read.
+    nonisolated let farEnds = Mutex(FarEndGate())
 
     /// Says what kind of destination the hours' connections went to.
     nonisolated let classifier: DestinationClassifier
@@ -109,14 +113,15 @@ public actor FlowStore: FlowSink {
             return writer.hasCleared
         }
         if hasCleared {
-            startTimerIfOwed()
-            await database.emptyLog()
+            await followClearing()
         }
     }
 
-    /// Runs one write transaction and says why it kept nothing, if it did not.
+    /// Runs one write transaction and says why it kept nothing, if it did not. A caller that needs to know more than
+    /// the pipeline does is told the error itself.
     func transaction<Value: Sendable>(
         _ job: StaticString,
+        failing: (any Error) -> Void = { _ in },
         _ work: @escaping @Sendable (Database) throws -> Value
     ) async throws(FlowSinkError) -> Value {
         guard !database.isClosed else { throw .notOpen }
@@ -124,6 +129,7 @@ public actor FlowStore: FlowSink {
         do {
             return try await database.pool.write(work)
         } catch {
+            failing(error)
             throw Self.sinkError(error, job)
         }
     }
@@ -135,6 +141,10 @@ public actor FlowStore: FlowSink {
         if let refusal = error as? FlowRefusal {
             log.error("Refused to \(job, privacy: .public): \(refusal, privacy: .public)")
             return refusal == .browsersNotNamed ? .browsersNotNamed : .refused
+        }
+        if error is NoRoom {
+            log.error("There is too little room on the disk to \(job, privacy: .public)")
+            return .writeFailed
         }
         let code = (error as? DatabaseError)?.extendedResultCode.rawValue ?? -1
         if error is FlowValueRefusal || SightDatabase.resultCode(error) == ResultCode.SQLITE_CONSTRAINT.rawValue {
