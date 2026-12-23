@@ -1277,7 +1277,24 @@ Measured on 11 December 2026 on one Mac (Apple silicon, macOS 27.2, release buil
 
   A quarter to a third fewer, 29 percent over the six runs. What is left is one a wakeup, and one for each time the store answers or the view asks. The runs before with fewer than 90 had fewer passes, late on the busy Mac; now the count does not depend on the passes. A minute has one or two more workings-out of the charts, a few milliseconds in all, since a wakeup that asks the store no longer waits for it.
 
-- To reproduce (about 17 minutes with `SIGHT_MEASURE_SECONDS=120`, about an hour and a quarter at the default 600; `SIGHT_MEASURE_ROUNDS` sets the timed wakeups): `SIGHT_MEASURE=system swift test -c release -Xswiftc -enable-testing --package-path Packages/SightPresentation --filter SystemCostTests`.
+- **With the sensors and the GPU (M1-07), twelve sources.** On 23 December 2026 the same test again, on one Mac (Apple silicon, macOS 27.2.1), 120 seconds a run, one after the other in one session, while the Mac was very busy with other work. Every figure is a single run, so compare the runs with each other and not with the table above:
+
+| Run | Share of one core | Interrupt wakeups per second | Models built per minute | Charts worked out per minute | Store reads per minute |
+|---|---|---|---|---|---|
+| Window closed (the meter alone) | 0.141% | 1.05 | 0 | 0 | 0 |
+| Overview shown, 1 h, without the four sources macOS does not document | 0.374% | 1.48 | 61.5 | 2.00 | 1.50 |
+| Overview shown, 1 h | 0.518% | 1.44 | 61.5 | 2.00 | 1.50 |
+| Overview shown, 1 h, at 4× | 0.651% | 1.59 | 61.5 | 2.00 | 1.50 |
+| Overview shown, 30 d | 0.560% | 1.47 | 62.0 | 3.00 | 2.00 |
+| CPU detail shown, 1 h | 0.183% | 1.37 | 61.5 | 2.00 | 1.50 |
+| CPU detail shown, 24 h | 0.196% | 1.46 | 62.0 | 3.00 | 2.00 |
+| CPU detail shown, 7 d | 0.174% | 1.47 | 61.0 | 2.00 | 1.50 |
+| CPU detail shown, 30 d | 0.199% | 1.44 | 62.0 | 3.00 | 2.00 |
+
+  - **The temperatures, the fans and the GPU add about 0.14% of a core while the overview is shown, and the power of the chip's parts another 0.13% from 4×.** The sources' own measurements come to about 0.11% and 0.10% ([vitals/temperature.md](vitals/temperature.md) §5, [fans.md](vitals/fans.md), [gpu.md](vitals/gpu.md), [component-power.md](vitals/component-power.md) §6); the rest is their lines and rows, and the noise of single runs. They add no models, and no wakeups that stand out from the noise.
+  - **With the per-process sampler's own pass** (0.27 to 0.38%) the overview shown comes to 0.79 to 0.90% of a core before drawing, and to 0.92 to 1.03% at 4×. NFR-1's 1% is for the app when idle, with the window closed: 0.14% here. So the temperatures stay at every two seconds. At every five they would cost about 0.05% less.
+  - The scripted timings are left out: on so busy a Mac they said more of its load than of the feed.
+- To reproduce (about 22 minutes with `SIGHT_MEASURE_SECONDS=120`, about an hour and a half at the default 600; `SIGHT_MEASURE_ROUNDS` sets the timed wakeups): `SIGHT_MEASURE=system swift test -c release -Xswiftc -enable-testing -Xswiftc -DDEBUG --package-path Packages/SightPresentation --filter SystemCostTests`. `DEBUG` is set for the samples that other tests of the package use, which a release build leaves out.
 
 ### 11.9 Where this departs from the plan
 

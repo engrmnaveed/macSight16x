@@ -13,9 +13,10 @@ import Testing
 /// closed (the meter alone, and no per-process sampler), then the overview shown at 1 h, without the sources macOS does
 /// not document, with them, and at 4×, then at 30 d, then the CPU detail shown at each range, the longer ranges with a
 /// store fixture read once a minute, each with the per-process sampler the window runs. It reads this Mac's vitals and
-/// records only costs, counts and times. It runs only when asked for, in a release build:
+/// records only costs, counts and times. It runs only when asked for, in a release build, with `DEBUG` set for the
+/// samples that other tests of this package use:
 ///
-///     SIGHT_MEASURE=system swift test -c release -Xswiftc -enable-testing \
+///     SIGHT_MEASURE=system swift test -c release -Xswiftc -enable-testing -Xswiftc -DDEBUG \
 ///         --package-path Packages/SightPresentation --filter SystemCostTests
 ///
 /// `SIGHT_MEASURE_SECONDS` sets the length of each run (600 by default). The per-process sampler is stood in for by a
