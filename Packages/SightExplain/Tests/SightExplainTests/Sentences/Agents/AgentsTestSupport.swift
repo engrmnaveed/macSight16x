@@ -61,6 +61,11 @@ enum Agents {
         try Figure(.known(value), coverage: .exact)
     }
 
+    /// A figure Sight counted only in part: a lower bound.
+    static func atLeast<Value>(_ value: Value) throws -> Figure<Value> {
+        try Figure(.known(value), coverage: .sampled)
+    }
+
     /// A figure Sight does not know.
     static func notKnown<Value>(_: Value.Type) throws -> Figure<Value> {
         try Figure(.unknown(.notReported), coverage: .exact)

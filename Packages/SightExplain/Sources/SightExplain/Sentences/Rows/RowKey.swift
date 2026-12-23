@@ -148,7 +148,7 @@ enum RowKey: WordsKey {
         case .atLeast:
             LocalizedStringResource(
                 "At least \(first)",
-                comment: "Sent or Received (4×), an amount that may be short of the whole. The argument is a size."
+                comment: "An amount that may be short of the whole. The argument is '1.2 MB', '9 services' or a count."
             )
         case .notKnown:
             LocalizedStringResource("Not known", comment: "A cell (4×) whose value Sight does not know.")

@@ -13,9 +13,9 @@ import SightNet
 ///
 /// **What a figure claims.** A figure is exact when every connection it counts was: that it happened, whose it was and,
 /// for a sum, how much it carried (`ConnectionCoverage`). One connection only sampled, or one with no count, makes it a
-/// lower bound, which the list's words leave out (`Sentence.serviceTotals`). A gap in the connection stream is not
-/// counted in any figure: it is a time of its own, which the timeline has a line for. **Today** is what the caller's
-/// inputs cover, which begin with the day.
+/// lower bound, which the list's words say with "at least" (`Sentence.serviceTotals`). A gap in the connection stream
+/// is not counted in any figure: it is a time of its own, which the timeline has a line for. **Today** is what the
+/// caller's inputs cover, which begin with the day.
 ///
 /// The inputs are read whole each time, since a source gives the day whole each time: so a clock set back or a new day
 /// needs nothing done here.

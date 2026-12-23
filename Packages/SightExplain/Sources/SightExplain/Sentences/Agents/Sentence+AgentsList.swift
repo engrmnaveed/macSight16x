@@ -9,8 +9,9 @@ public extension Sentence {
         Sentence(body: actor.subject.actorPhrase(atStart: true, tool: nil, context: context))
     }
 
-    /// What an app did today, beside its name: "2 services · sent 1.5 MB", each figure said only when known and exact
-    /// (`serviceTotals(_:context:)`), with no count of new services, as the Apps row has none.
+    /// What an app did today, beside its name: "2 services · sent 1.5 MB", each figure said as
+    /// `serviceTotals(_:context:)` says it ("At least 2 services" where Sight saw only part), with no count of new
+    /// services, as the Apps row has none.
     ///
     /// - A browser, whose places are not kept: "8 connections · sent 2.0 MB", never a count of services (the owner's
     ///   ruling of 16 December 2026).
@@ -22,12 +23,14 @@ public extension Sentence {
         let sent = sentPart(actor.totals, formatter)
         let isPersons = actor.subject.account == .person
         guard isPersons, actor.keepsDestinations else {
-            let connections = actor.connections.exact.map { count in
-                count == 1
-                    ? AgentsListKey.connection.text(formatter.count(count))
-                    : CountPhrase.connections.text(formatter.count(count))
+            // They stand in the middle of another account's line and lead a browser's.
+            let connections = actor.connections.said.map { count in
+                let number = formatter.count(count.number)
+                let text = count.number == 1
+                    ? AgentsListKey.connection.text(number)
+                    : CountPhrase.connections.text(number)
+                return part(text, isWhole: count.isWhole, leading: isPersons)
             }
-            // "sent" stands in the middle of another account's line and leads a browser's.
             let did = totalsPart(services: connections, sent: sent, leading: isPersons)
             guard isPersons else {
                 let said = did.map { AgentsListKey.anotherAccountAnd.text($0) }
@@ -35,11 +38,11 @@ public extension Sentence {
             }
             return did.map { Sentence(body: $0) } ?? onlineToday
         }
-        let services = servicesPart(actor.totals, withNew: false, formatter)
+        let services = servicesPart(actor.totals, withNew: false, leading: true, formatter)
         return totalsPart(services: services, sent: sent, leading: true).map { Sentence(body: $0) } ?? onlineToday
     }
 
-    /// "Online today": the line of something that connected today with no figure known exactly.
+    /// "Online today": the line of something that connected today with no figure to say.
     static var onlineToday: Sentence {
         Sentence(body: AgentsListKey.onlineToday.text())
     }
@@ -49,8 +52,8 @@ public extension Sentence {
         Sentence(body: AgentsListKey.browsersNotKept.text())
     }
 
-    /// What a row sent today, for the long form of the list, which has room for no more (F3, Very much): "sent 3.4 MB".
-    /// `nil` when it is not known exactly.
+    /// What a row sent today, for the long form of the list, which has room for no more (F3, Very much): "sent 3.4 MB",
+    /// or "sent at least 640 KB". `nil` when there is no figure to say.
     static func sentToday(_ totals: ServiceTotals, context: SentenceContext) -> Sentence? {
         sentPart(totals, context.formatter).map { Sentence(body: SummaryKey.sent.text($0)) }
     }

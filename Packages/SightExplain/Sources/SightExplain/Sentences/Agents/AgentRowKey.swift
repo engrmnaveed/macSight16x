@@ -163,7 +163,7 @@ enum AgentRowKey: WordsKey {
         case .servicesNew:
             LocalizedStringResource(
                 "\(first) services, \(second) new",
-                comment: "What a row talked to today. Args: how many services, how many of them new."
+                comment: "What a row talked to today. Args: how many services, how many of them new (or 'at least 2')."
             )
         case .serviceNew:
             LocalizedStringResource(
@@ -183,27 +183,27 @@ enum AgentRowKey: WordsKey {
         case .withSent:
             LocalizedStringResource(
                 "\(first) · sent \(second)",
-                comment: "A row's totals. Args: what it talked to, such as '6 services', then a size."
+                comment: "A row's totals. Args: what it talked to ('6 services'), then '1 MB' or 'at least 1 MB'."
             )
         case .sentAlone:
             LocalizedStringResource(
                 "Sent \(first)",
-                comment: "A row's totals: what it sent, with no count of services. The argument is a size."
+                comment: "A row's totals with no services counted: what it sent, '1 MB' or 'at least 1 MB'."
             )
         case .onlineNow:
             LocalizedStringResource(
                 "\(first) online now",
-                comment: "The Apps row: how many apps are online now. The argument is the count."
+                comment: "The Apps row: how many apps are online now. The argument is the count, or 'At least 5'."
             )
         case .onlineNowAnd:
             LocalizedStringResource(
                 "\(first) online now · \(second)",
-                comment: "The Apps row. Args: how many apps are online now, then their totals."
+                comment: "The Apps row. Args: how many apps are online now (or 'At least 5'), then their totals."
             )
         case .appsCount:
             LocalizedStringResource(
                 "Apps (\(first))",
-                comment: "The Apps row's title. The argument is how many apps were online today."
+                comment: "The Apps row's title. The argument is how many apps were online today, or 'at least 12'."
             )
         case .apps:
             LocalizedStringResource("Apps", comment: "The Apps row's title, with no count known.")
