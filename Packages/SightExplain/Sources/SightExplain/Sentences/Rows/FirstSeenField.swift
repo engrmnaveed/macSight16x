@@ -2,8 +2,8 @@
 
 import SightCore
 
-/// The detail strip's First seen field (B4): whether the line is the actor's first contact, as a kind and as the words
-/// that say it, so that a table never reads the text to tell them apart.
+/// The detail strip's First seen field (B4) and the destinations list's First seen cell (B9): whether it is the actor's
+/// first contact, as a kind and as the words that say it, so that a table never reads the text to tell them apart.
 public struct FirstSeenField: Sendable, Hashable {
     /// What the field says.
     public enum Kind: Sendable, Hashable, CaseIterable {
@@ -42,5 +42,11 @@ public struct FirstSeenField: Sendable, Hashable {
             kind = .notKnown
             text = RowKey.notKnown.text()
         }
+    }
+
+    /// Makes a field of its parts, for the forms that say it otherwise (`init(_:formatter:)` of a `LedgerEntry`).
+    init(kind: Kind, text: String) {
+        self.kind = kind
+        self.text = text
     }
 }

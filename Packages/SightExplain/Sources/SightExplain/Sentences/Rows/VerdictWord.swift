@@ -71,8 +71,9 @@ public enum VerdictWord: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// A held line's word: its hold's, or the stricter word a connection's latest record earns.
-    private static func held(
+    /// A held line's word: its hold's, or the stricter word a connection's latest record earns. Also the word of the
+    /// connections of a place that were in a hold with this outcome (`VerdictWord.init(_:)` of a `LedgerEntry`).
+    static func held(
         _ outcome: HoldFacts.Outcome,
         closed: Bool,
         decisions: Burst.Decisions
@@ -104,7 +105,8 @@ public enum VerdictWord: Sendable, Hashable, CaseIterable {
         }
     }
 
-    private static func flowing(_ decisions: Burst.Decisions, firstContact: Observed<Bool>) -> VerdictWord {
+    /// The word of connections that were in no hold.
+    static func flowing(_ decisions: Burst.Decisions, firstContact: Observed<Bool>) -> VerdictWord {
         if decisions.stopped > 0 {
             return .stopped
         }
