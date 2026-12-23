@@ -32,7 +32,8 @@ struct TemperatureSamplerTests {
 
     @Test func `from launch to quit with nobody looking, nothing at all is asked of the HID event system`() async {
         let sensors = ScriptedSensors(TemperatureFixtures.all)
-        var run = await SamplerRun.start([CountingSource("cpu"), TemperatureSource(find: sensors.find)])
+        let reader = OffPoolReader(label: "test")
+        var run = await SamplerRun.start([CountingSource("cpu"), TemperatureSource(find: sensors.find, reads: reader)])
         #expect(await run.next(2).last == run.sampled("cpu", at: 0, value: 1))
         await Self.settled(run)
         #expect(sensors.asked.isNothing)
@@ -45,11 +46,78 @@ struct TemperatureSamplerTests {
         await run.clock.waitForSleepers(until: [125])
         run.clock.advance(to: 3720)
         await run.clock.waitForSleepers(until: [3725])
+        // A screen asks what the sources can tell, and Sight is stopped and started again.
+        #expect(await run.sampler.capabilities(of: Self.id) == nil)
         await Self.settled(run)
         await run.stop()
+        run.start()
+        await run.clock.waitForSleepers(until: [3725])
+        await Self.settled(run)
+        await run.stop()
+        await reader.drained()
         #expect(sensors.asked.isNothing)
         #expect(await run.sampler.capabilities(of: Self.id) == nil)
     }
+
+    /// A run that knows the source from the run before has more to go by.
+    @Test func `a run with nobody looking asks for nothing when the run before it did`() async {
+        let sensors = ScriptedSensors(TemperatureFixtures.all)
+        let reader = OffPoolReader(label: "test")
+        let source = TemperatureSource(find: sensors.find, reads: reader)
+        var run = await SamplerRun.start([source], watched: [Self.id])
+        #expect(await run.next(2) == [.capabilitiesChanged(Self.id, Self.every), Self.sampled(run, at: 0)])
+        await run.stop()
+        await run.sampler.setAttention(.background)
+        await reader.drained()
+        #expect(sensors.asked.matching.count == 1)
+        #expect(sensors.held == 0)
+
+        run.start()
+        await run.clock.waitForSleepers(until: [3600])
+        run.clock.advance(to: 3600)
+        await run.clock.waitForSleepers(until: [7200])
+        await Self.settled(run)
+        await run.stop()
+        await reader.drained()
+        #expect(sensors.asked.matching.count == 1)
+    }
+
+    /// A look made when the source is, in a task of its own, could come after any test has stopped looking. And no
+    /// ordinary test may make the source as the app does, since that one asks this Mac. So the code of both
+    /// initializers is compared whole, with what the source holds from the start: it keeps what it is given and does
+    /// nothing.
+    @Test func `making the source, as the app does or as a test does, asks for nothing`() throws {
+        let file = DeviceRegistryTests.sources.appending(path: "Temperature/TemperatureSource.swift")
+        let code = try DeviceRegistryTests.code(of: file)
+        let start = try #require(code.range(of: "    private let find: HIDEventSystem.Finder"))
+        let end = try #require(code.range(of: "    public func connect("))
+        #expect(code[start.lowerBound ..< end.lowerBound] == Self.making)
+    }
+
+    private static let making = """
+        private let find: HIDEventSystem.Finder
+        private let pause: Duration
+        private let reads: OffPoolReader
+        private var latest = LatestCapabilities()
+        private var requests: SourceRequests?
+        private var sensors = CountedSensors()
+        private var beginnings = 0
+        private var readsSinceTrouble = readsBetweenRequests
+        private var readsSinceLook = 0
+        public init() {
+            self.init(find: { HIDEventSystem.services(matching: $0) }, pause: .milliseconds(250))
+        }
+        init(
+            find: @escaping HIDEventSystem.Finder,
+            pause: Duration = .zero,
+            reads: OffPoolReader = OffPoolReader(label: SightProduct.bundleIdentifierPrefix + ".vitals.temperature")
+        ) {
+            self.find = find
+            self.pause = pause
+            self.reads = reads
+        }
+
+    """
 
     @Test func `it looks when first watched, reads every two seconds, and lets go ten seconds after`() async {
         let sensors = ScriptedSensors(TemperatureFixtures.all)
