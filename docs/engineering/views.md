@@ -2144,6 +2144,60 @@ In the sample day that gives the four numbers B6 draws (`DemoPolicy.servicesAllo
 
 The Network section: B9, the destinations by service, at 1× and 4×, and B10, the connection inspector at 16×, built in pieces (N1 to N9), each of which adds here what it built, the sizes that are not tokens, where it departs from the frame, the words it proposes and what is still to verify. §15.1 and §15.2 are the ledger and its words (N1, N2); §15.3 is the first piece that draws, N3: B9's rows at 1×, drawn from samples; §15.7 is N7, what the inspector shows as values and words, and §15.8 is N8, the list and the pane that draw them. Nothing feeds the card or the inspector yet, and no window shows them: Network is not built (`MainSection.isBuilt`) until N4 wires it.
 
+### 15.1 The day's ledger by destination (N1)
+
+`SightExplain/Ledger/`: the day's connections rolled up by the places they went, as facts and never as words. **It is the one roll-up by destination in the product.** Network reads the whole day's; an agent's session page (B7, B8) reads the same roll-up for one session, so the two cannot disagree. No sentence, no order of rows, no fold and no group is decided here: those are the words' (§15.2).
+
+**What it takes and gives.** `DestinationLedger(start:scope:limits:)` takes the timeline's own inputs (`BurstGrouper.Input`: connections, gaps, watermarks) through `apply`, as they come, and gives `day`, a `LedgerDay`: one `LedgerEntry` a place, in the order the places were first seen, and a `LedgerCoverage`. The scope (`LedgerScope`) is the whole day, one actor of one account, or one session.
+
+**What one entry is** (`LedgerPlace`): a service by its key, a host tied to an address, an address with no name, a port of this Mac, or the one place that stands for every destination that is not kept, each **with whose account made the connections**.
+
+| An entry holds | How it reads |
+|---|---|
+| `destination` | the naming, category and owner its first connection gives. Never a name a program only claimed, and no one host for a service |
+| `users` | who connected, in the order first seen, each with its connections; the weakest attribution of any of them. None is listed for another account's |
+| `connections`, `openConnections` | each connection once, in the place its latest record gives |
+| `bytes` | sent and received, each on its own `exact`, `atLeast` or `notKnown` |
+| `firstSeen`, `lastActivity` | in the day; its start for a connection that was open when the day began |
+| `notKnownOutbound` | connections not known to have been opened from this Mac. With any, no sentence says that something reached out |
+| `decisions` | the policy's decisions, counted as the timeline counts them, with the connections that were held apart, by how each hold ended |
+| `kept` | the hosts, addresses and ports, and the first contacts: `nil` for what is not kept |
+
+**What it never holds.**
+
+- **Where a browser connected** (`../decisions.md` #98). Every connection whose destination is not kept is in one entry of its account, whose `kept` is `nil`: no host, address, port, count of hosts or first contact. It is a fact of the type, so no sentence or count made later can reveal one. A connection that was named by an earlier record and is not kept by a later one leaves nothing of the place behind.
+- **Anything of another account's connection but its address** (#62 a). It is an entry of its own even at an address the person's programs reached. No user is listed: they are counted.
+- **A claimed name.** A connection whose program only claimed a name is at its address.
+
+**Amounts.** A sum is exact only when every part is. A count that is missing, sampled, from a connection whose start or end was not seen, or from one that was open when a gap began makes it "at least". A count worked out from other facts is no count. "At least nothing" says nothing, so it is not known, and not known is never 0. A sum too large for its type is at least that. A connection open at the day's start counts what it carried since: exact when the counts around the start agree, otherwise at least what it grew by after its first count of the day.
+
+**First contact.** Only a connection first seen in the day can be one. The actor's and this Mac's are apart (`LedgerFirstContact`), since Sight can know that no program here had reached a place and hold no history of the actor. `noted` counts the actor's first contacts the policy noted, which is what "New" may be said of.
+
+**The order inputs come in** changes nothing, in one call or across calls, while each connection's records come in time order and a gap comes before the end of a connection that was open when it began. The store's order gives both, with one exception: after its clock was moved back, a gap can be written after an end that reads later than the gap's start, and that connection's amount reads exact where it should read at least.
+
+**The day has no end in the ledger, and nothing is ever taken out of one.** Whoever keeps it starts a new one at midnight, and when inputs already given are to be read again, as when the browsers' list changes.
+
+**Limits** (`DestinationLedger.Limits.standard`): 32 users and 32 hosts an entry, 16 addresses and ports a host, 1,024 gaps, and as many open connections as the stream contract lets one stream hold (`ProviderStream.openRecordLimit`). What is past a limit is counted as connections, never dropped without a word: `leftOut`, `gapsLeftOut`, `notFollowed`. While a gap or an open connection is left out, no amount of the day is exact. Which names are listed goes by their bytes and never by arrival, so two readings of a day list the same ones. **There is no limit on places**: a scan of many addresses makes an entry for each.
+
+**The sample day at 10:02** has 28 entries: 26 destinations and the one entry for Safari's eight connections that are not kept, all with the totals `DemoTrafficTotalsTests` pins, and one of another account's. Gmail and Telegram are at least, from three connections a provider saw at looks. Sight was not running from 3:25 to 7:41 AM, so no count of the day may be said as whole.
+
+**Tests.** `DestinationLedgerPropertyTests` holds the ledger to a plain reading of the same inputs (`ReferenceLedger`), which uses nothing of how the ledger keeps a day but shares the key of a place, the ranks of attribution rules and the counting of decisions, held by the suites by rule; over generated days for the whole day and for one subject, applied in one call, in batches, one at a time and in other orders the contract allows, and over the grouper's own generated streams; it fails if the days stop reaching any rule it lists. The rest are by rule: `LedgerAmountTests`, `LedgerEntryTests`, `DestinationLedgerTests` and its `Amount`, `Coverage`, `Decision`, `Limit`, `Privacy` and `User` suites, and `DemoLedgerTests` in `SightDemo`.
+
+**Cost**, measured on 23 December 2026 on one Mac (Apple silicon, release build, on a machine other work kept busy, one run), with connections from 20 apps:
+
+| Places | Connections | Held | Apply them all | Read the day |
+|---|---|---|---|---|
+| 100 | 10,000 | 0.9 MB | 44 ms | 0.7 ms |
+| 100 | 100,000 | 0.9 MB | 1.1 s | 0.7 ms |
+| 100 | 10,000, all open | 8.5 MB | 38 ms | 28 ms |
+| 2,000 | 10,000 | 8.5 MB | 119 ms | 33 ms |
+| 10,000 | 10,000 | 14.5 MB | 94 ms | 108 ms |
+| 50,000 | 50,000 | 99 MB | 615 ms | 642 ms |
+
+One more connection takes about 0.03 ms at any size. Reading the day is what grows, so a feed keeps one ledger, applies only what is new, and reads the day when it publishes, off the main thread. To reproduce: `SIGHT_MEASURE=ledger swift test -c release -Xswiftc -enable-testing --package-path Packages/SightExplain --filter DestinationLedgerCostTests`.
+
+**Verify**: the limits, against recorded days (§12.6 takes 2,000 destinations for a busy one); and whether a day with very many places needs a limit of its own before the store's roll-up answers a page at a time.
+
 ### 15.3 B9: the destinations card at 1× (N3)
 
 `SightUI/Network/`: the card of B9 with its header and its rows, from a value, with no sentence of its own, no fold and no chevron. The summary sentence, the "N more services" line and the states of F4 are N5's; the chevron and the open row are N6's (the lead's ruling Q8: no chevron at 1×).
