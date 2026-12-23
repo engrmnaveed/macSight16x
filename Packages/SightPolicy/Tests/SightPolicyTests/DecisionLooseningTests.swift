@@ -203,7 +203,10 @@ struct DecisionLooseningTests {
     @Test func `another grant never makes a verdict stricter`() throws {
         var loosened = 0
         try Properties.eachDecision(200) { drawn, asked, signals, decision in
-            guard case let .session(session) = asked.flow.actor, let to = Self.grantable(asked.flow.destination)
+            // With as many waiting as are read, one more would take the place of another, which may be the one that
+            // lets the flow through.
+            guard case let .session(session) = asked.flow.actor, let to = Self.grantable(asked.flow.destination),
+                  asked.moment.waitingGrants.count < EvaluationMoment.waitingGrantsRead
             else { return }
             let roots = [session.root] + session.chain.sessions
             let root = drawn.random.pick(roots)
