@@ -120,8 +120,12 @@ struct HeapWalk {
     }
 }
 
-/// The bytes of this process's heap in use now, by the allocator's own count. On some machines that is out by as much
-/// as 81,920 bytes (`PcapngMemoryBoundTests.readers`).
+/// The bytes of this process's heap in use now, by the allocator's own count.
+///
+/// In an ordinary process that is not exact: once many small blocks have come and gone it is out by tens of kilobytes,
+/// by another amount in each process. It is exact in a process started with `MallocNanoZone=0` in its environment. The
+/// `malloc` manual page does not list that variable, so no test sets it. Run a test that uses this count both ways: a
+/// program may set the variable for all it starts, a shell included.
 func heapInUse() -> Int {
     var statistics = malloc_statistics_t()
     malloc_zone_statistics(nil, &statistics)

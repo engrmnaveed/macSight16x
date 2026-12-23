@@ -19,7 +19,7 @@ struct PcapngPeakMemoryTests {
 
     /// Room for what the peak has besides the reader's buffers and the block: the process's own small needs, and pages
     /// the allocator has not given back. Options are many small blocks of many sizes, and the allocator takes pages for
-    /// each size, more of them on some machines than on others.
+    /// each size, more of them in an ordinary process than in one whose heap it counts exactly (`heapInUse`).
     static func otherBytes(for file: WorstFile) -> Int {
         file.holdsOnlyData ? 196_608 : 327_680
     }
@@ -28,8 +28,8 @@ struct PcapngPeakMemoryTests {
     /// the other memory tests hold them to; and `otherBytes`.
     ///
     /// For packets that each grow past the one before, the file on which the reader gives back its buffer and takes a
-    /// larger one for every block, that is 2,662,048 bytes. A read in a debug build took 2,506,776, and 2,539,568 with
-    /// the allocator as it is on the machines where it takes more.
+    /// larger one for every block, that is 2,662,048 bytes. A read in a debug build took 2,539,568 in an ordinary
+    /// process, and 2,506,776 in one whose heap is counted exactly.
     static func ceiling(for file: WorstFile, longestBlock: Int) -> Int {
         let page = PcapngLimits.allocationRounding
         let blockBuffer = (longestBlock + page - 1) / page * page
