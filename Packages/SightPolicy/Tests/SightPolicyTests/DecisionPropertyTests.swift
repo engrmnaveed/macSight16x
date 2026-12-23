@@ -33,6 +33,7 @@ struct DecisionPropertyTests {
         var outer: [ReasonCode: Int] = [:]
         var claimed = 0
         var sessionGrants = 0
+        var searched = 0
         var flows = 0
         try Self.eachDecision(400) { drawn, asked, signals, decision in
             let plain = TableReference(drawn.evaluator.table).decide(asked.flow, signals, at: asked.moment)
@@ -46,6 +47,9 @@ struct DecisionPropertyTests {
             }
             claimed += decision.isConfirmed ? 0 : 1
             sessionGrants += drawn.evaluator.table.grants.contains { $0.kind == .session } ? 1 : 0
+            searched += drawn.evaluator.table.scopes.contains { scope in
+                scope.lists.contains { Int($0.addresses) > PolicyEvaluator.fewEntries }
+            } ? 1 : 0
             flows += 1
         }
         // A run chosen by hand may be too short to meet everything.
@@ -58,6 +62,8 @@ struct DecisionPropertyTests {
         }
         #expect(claimed > flows / 100)
         #expect(sessionGrants > flows / 4)
+        // Lists long enough to be searched rather than gone through.
+        #expect(searched > flows / 4)
     }
 
     @Test func `a reason stands only beside a verdict it can go with, and the parts agree`() throws {
