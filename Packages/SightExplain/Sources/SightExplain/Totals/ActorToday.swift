@@ -65,7 +65,7 @@ public struct ActorToday: Sendable, Equatable {
         self.movesUncounted = movesUncounted
         let seen = sum.missingSome(missed)
         connections = seen.connectionCount
-        totals = ServiceTotals(seen)
+        totals = ServiceTotals(seen, isSession: subject.session != nil)
         keepsDestinations = sum.notKept == 0
         isBrowser = sum.ofBrowser > 0 && subject.account == .person && subject.session == nil
     }

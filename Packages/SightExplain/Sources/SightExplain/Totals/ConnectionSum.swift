@@ -118,25 +118,35 @@ extension ConnectionSum {
 }
 
 extension ServiceTotals {
-    /// One actor's totals. Where a place it reached is not kept, how many places there were is not known, and it is
-    /// told by its connections (the owner's ruling of 16 December 2026 on browsers; for macOS, the lead's on the
-    /// feed's review).
-    init(_ sum: ConnectionSum) {
-        let isWhole = sum.notKept == 0
-        services = isWhole ? sum.services : Figure(notKnown: .notCovered)
-        newServices = isWhole ? sum.newServices : Figure(notKnown: .notCovered)
-        addresses = isWhole ? sum.addressCount : Figure(notKnown: .notCovered)
-        connections = isWhole ? nil : sum.connectionCount
-        sent = sum.bytesSent
+    /// One actor's totals.
+    ///
+    /// Where a place it reached is not kept, how many places there were is not known. An app or macOS is then told by
+    /// its connections (the owner's ruling of 16 December 2026 on browsers; for macOS, the lead's on the feed's
+    /// review). An agent's or a bot's session is told by the places that are kept, as the least there were, which is
+    /// what its page says of it (`SessionSummary`); and by its connections only when none is kept.
+    init(_ sum: ConnectionSum, isSession: Bool = false) {
+        if sum.notKept == 0 {
+            self.init(places: sum, of: sum)
+        } else if isSession, sum.connections > sum.notKept {
+            self.init(places: sum.missingSome(true), of: sum)
+        } else {
+            self.init(places: nil, of: sum)
+        }
     }
 
     /// Several apps' totals: the places of those whose places are kept, and what all of them sent. That a browser's
-    /// are not among them is a line of its own on the page (`Sentence.browsersNotKept`).
+    /// are not among them is a line of its own on the page (`Sentence.browsersNotKept`). Nothing on it says so of
+    /// another app's that are not kept, so with one the places are the least there were.
     init(ofKept sum: ConnectionSum) {
-        services = sum.services
-        newServices = sum.newServices
-        addresses = sum.addressCount
-        connections = nil
+        self.init(places: sum.missingSome(sum.notKept > sum.ofBrowser), of: sum)
+    }
+
+    /// What `sum` sent, told by the places of `places`, or with none by its connections.
+    private init(places: ConnectionSum?, of sum: ConnectionSum) {
+        services = places?.services ?? Figure(notKnown: .notCovered)
+        newServices = places?.newServices ?? Figure(notKnown: .notCovered)
+        addresses = places?.addressCount ?? Figure(notKnown: .notCovered)
+        connections = places == nil ? sum.connectionCount : nil
         sent = sum.bytesSent
     }
 }

@@ -20,8 +20,9 @@ public struct ServiceTotals: Sendable, Equatable {
     /// How many addresses with no name it talked to: no services, and said apart from them.
     public let addresses: Figure<Int>
 
-    /// How many connections it made, where some of the places it reached are not kept (`../decisions.md` #98), or `nil`
-    /// where all are. A line then says them in place of the services, of which it could count only a part.
+    /// How many connections it made, where a line says them in place of the services: for an app or macOS, where a
+    /// place it reached is not kept (`../decisions.md` #98), since only a part of the services could be counted; for
+    /// an agent's or a bot's session, where no place is. `nil` otherwise.
     public let connections: Figure<Int>?
 
     /// How many bytes it sent.
