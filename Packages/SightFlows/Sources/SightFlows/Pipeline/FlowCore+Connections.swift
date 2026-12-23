@@ -119,10 +119,7 @@ extension FlowCore {
     /// A connection handed over is over. Its process may be gone too, which is looked for once.
     private mutating func ended(_ connection: ConnectionID, _ process: ProcessKey?, at moment: FlowMoment) {
         open.close(connection)
-        if let process, exitChecks.count < limits.held {
-            exitChecks.insert(process)
-            asks.ask(process, at: moment.elapsed + limits.firstAsk)
-        }
+        checkExit(of: process, at: moment)
     }
 
     // MARK: - Writing one
@@ -187,6 +184,7 @@ extension FlowCore {
         }
     }
 
+    /// Asks once more about the process of a connection that is over, for its exit.
     private mutating func checkExit(of process: ProcessKey?, at moment: FlowMoment) {
         guard let process, exitChecks.count < limits.held else { return }
         exitChecks.insert(process)

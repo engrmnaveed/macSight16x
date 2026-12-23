@@ -136,6 +136,7 @@ struct FlowCoreHoldTests {
         #expect(row.attribution.actor.key == ActorKey(of: MadeProcess(pid: 10).actor))
         #expect(row.attribution.joinFlags == .revised)
         #expect(row.facts.isFarEndNotKept)
+        #expect(Self.revisions(bench).map(\.keepsFarEnd) == [false])
         #expect(bench.core.counts.revisions == 1)
         #expect(bench.core.counts.farEndsTakenBack == 0)
     }
@@ -237,11 +238,7 @@ struct FlowCoreHoldTests {
         #expect(bench.row(flow)?.attribution.joinFlags == .revised)
         #expect(bench.core.counts.revisions == 1)
         #expect(bench.core.counts.farEndsTakenBack == 1)
-        let revisions = bench.sink.batches.flatMap(\.changes).compactMap { change -> FlowRevision? in
-            guard case let .revised(revision) = change else { return nil }
-            return revision
-        }
-        #expect(revisions.map(\.keepsFarEnd) == [false])
+        #expect(Self.revisions(bench).map(\.keepsFarEnd) == [false])
         // Its later records carry none, and the memory has it from the next one on.
         bench.look(.ended(flow.record(lastSeen: 108, end: 110.4)))
         bench.commit()
@@ -261,5 +258,13 @@ struct FlowCoreHoldTests {
         #expect(bench.row(flow)?.attribution.process?.signing.isKnown == true)
         #expect(bench.isFarEndKept(flow) == true)
         #expect(bench.core.counts.revisions == 1)
+    }
+
+    /// The revisions the store was given, in order.
+    private static func revisions(_ bench: CoreBench) -> [FlowRevision] {
+        bench.sink.batches.flatMap(\.changes).compactMap { change in
+            guard case let .revised(revision) = change else { return nil }
+            return revision
+        }
     }
 }
