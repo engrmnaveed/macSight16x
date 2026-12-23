@@ -149,17 +149,16 @@ struct SamplingProviderForkWatchTests {
             )
         }
 
-        /// Turns the provider on with the shell as its focus, takes the opening and the first look, and waits until the
-        /// round after that look has started watching the shell.
+        /// Takes the opening, before the first look so that it is the marker alone, turns the provider on with the
+        /// shell as its focus, takes the first look, and waits until the round after it has started watching the shell.
         func start(_ iterator: inout AsyncStream<ProcessEvent>.Iterator) async -> Bool {
             await provider.setProcessAttention(Attention(
                 isWatched: false,
                 focus: [SamplingProviderForkWatchTests.shell]
             ))
+            guard await iterator.next() == .resynchronized else { return false }
             await provider.switchOn()
-            guard await iterator.next() == .resynchronized, await iterator.next()?.summary == "appeared 10" else {
-                return false
-            }
+            guard await iterator.next()?.summary == "appeared 10" else { return false }
             // A round begins only after the look's own time: the round that starts watching the shell comes once the
             // clock moves.
             clock.advance(to: SamplingProviderForkWatchTests.origin + .milliseconds(1))
@@ -202,7 +201,7 @@ struct SamplingProviderForkWatchTests {
         #expect(await setup.provider.forkWatchCounts.childrenRead == 1)
         // The look's timer still waits for its slot; the poll timer for the child's next read.
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(302)))
-        #expect(setup.clock.waiting.contains(Self.origin + .seconds(5)))
+        #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(5)))
         await setup.provider.switchOff()
     }
 
@@ -313,8 +312,10 @@ struct SamplingProviderForkWatchTests {
         #expect(Set(setup.watch.stopped) == [Self.shell, Self.child])
         #expect(setup.watch.watched.isEmpty)
         #expect(setup.clock.waiting.isEmpty)
-        // A notice after that starts nothing.
+        // A notice after that starts nothing and stays with the watch, at a time when a round could begin were it on.
+        setup.clock.advance(to: Self.origin + .milliseconds(400))
         await setup.postAndServe(.forked(Self.shell))
+        #expect(setup.watch.waiting == 1)
         #expect(await setup.provider.forkWatchCounts.rounds == 2)
         #expect(await setup.provider.pollDeadline == nil)
     }
