@@ -2617,7 +2617,7 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 
 - **A lower bound is said with "at least", each figure for itself**, in every line that carries it: "talked to at least 13 services (2 new)", "At least 13 services, grouped by what they are", "received at least 8.0 KB". The sentence left such figures out before; a session with one gap in it would then have said almost nothing. A figure worked out from other facts is still left out, as are the counts and sizes a connection only worked out is part of, and so is a lower bound of zero. "received 0 bytes" is said only beside what was sent: with that not known, it would read as if nothing had moved.
 - **An amount for which nothing was counted, and which may be short of the whole, is "not known"**, never "at least 0 bytes" and never nothing. "nothing was sent" is said only where every connection's count is known to be zero and none can have been missed.
-- **The page agrees with the session's row in the Agents list** (§14.5): the same services, new ones, addresses, connections and size sent, each as sure as there, in the same words. Both are of today alone where the session began before it, and both say so: the row "Today: " before its figures, the page "Today in this session".
+- **The page agrees with the session's row in the Agents list** (§14.5): the same services, new ones, addresses, connections and size sent, each as sure as there, in the same words. Both are of today alone where the session began before it, and both say so: the row "Today: " before its figures, the page "Today in this session". They do not agree yet while the connections are behind (§15.1): the page then says "at least" and the row does not, until the list's totals ask how far the connections were read too.
 - **The time is the ledger's.** It counts from the start of the day, so the sentence of a session that began before it says "Today in this session OpenClaw talked to …", since "In this session" would claim more than was counted. That is the bot that is always on, and an agent left running overnight. A bot started today reads "In this session", as an agent does.
 - **The sentence always says that it is of one session.** Its ledger holds no other, and the sentence is also read alone, by VoiceOver or in a copy of the line. "Today OpenClaw talked to …" would then read as all that OpenClaw did, and with a second session that day it would say less than that.
 - **Addresses with no name are no services**, and are counted beside them, as in the list: "talked to 3 services (1 new) and 2 addresses".
@@ -3087,7 +3087,7 @@ Network is in the sidebar, between Agents and System: in demo mode the sample da
 - **One day.** `DemoNetworkFeeds` (`App/`) is given the same `DemoDay` as Activity's and Agents' feeds, so the destinations, the timeline and the list of agents cannot tell different days.
 - **Only while it can be seen.** `NetworkSectionController` makes the feed with the window, passes on what System's controller hears (`SystemPresence.canBeSeen(.network)`), and closes the feed and lets it go with the window. While Network is not selected, or the window is minimized, covered or closed, or the app hidden, nothing of it is read or worded, and no timer runs.
 - **Another section chosen** folds a list that was opened with "Show all" (`NetworkFeed.fold()`). A window that is only minimized or covered leaves it open.
-- **The day begins again** (§15.4) when the system says that the calendar's day has changed (`NSCalendarDayChanged`: at midnight, on waking after one, and when the clock or the time zone is set to another day). **Nothing in the app erases the activity yet: what comes to do so calls `NetworkSectionController.dayBeganAgain()` once the erase is done.**
+- **The day begins again** (§15.4) when the system says that the calendar's day has changed (`NSCalendarDayChanged`: at midnight, or on waking after one; the list below has what else is to be seen of it). **Nothing in the app erases the activity yet: what comes to do so calls `NetworkSectionController.dayBeganAgain()` once the erase is done.**
 - **Once a minute** while it is seen the view asks for a newer page (`NetworkPageView.refreshInterval`). With no source it never asks (`NetworkFeed.isRefreshing`). In demo mode the clock stands at 10:02, so each newer page is the one shown.
 - **Live mode** reads nothing for it: no connection, no registry, no suffix list. The window still opens on System when no section was kept (`MainSection.opening`), and on Network when that was the last one shown. Demo mode opens on System and keeps nothing.
 - **Depth.** Network offers 1× alone (the lead's ruling on M2-13), until the pieces that open a row in its place at 4× (B9) and show the inspector at 16× (B10). The toolbar shows no dial there, and both of the View menu's depth items are dimmed.
@@ -3098,7 +3098,7 @@ Network is in the sidebar, between Agents and System: in demo mode the sample da
 
 **Tests.** `MainSectionTests`, `MainWindowStateTests`, `WindowEntryTests` and `MainWindowToolbarTests` in `SightUI`: the section offered, kept and restored, its one depth, every entry point from it, and no dial. `NetworkFeedAgainTests` and `NetworkFeedOpenTests` hold the feed's part. The app's own few lines have no test.
 
-**Verify**, with a person at a Mac (`--demo`, but for the last two):
+**Verify**, with a person at a Mac (`--demo`, but for the last three):
 
 - The page at 10:02 against B9, with the departures of §15.3, §15.5 and above, at the first window's size and at the smallest.
 - "Show all 28" by a click, by the keyboard and by VoiceOver's press; then another section and back: the list is folded. The window minimized and brought back: it is open still.
@@ -3106,6 +3106,7 @@ Network is in the sidebar, between Agents and System: in demo mode the sample da
 - The toolbar with no dial in Network, and both back in Activity and System at the depth each had. Activity, Agents, System and the CPU detail as they were.
 - Live: Network shows the Unavailable card alone, and the app quit there opens its window on Network the next time.
 - Midnight passed with the window open on a live source: the list begins again by itself (P7).
+- The clock, and then the time zone, set to another day with the window open on a live source: whether the notification comes, and how soon (P7). Apple's header says that it is posted whenever the calendar day of the system changes, as the system's calendar, locale and time zone determine it; on waking when the Mac slept through the change, and then once however many days went by; and with no promise of when it is received. It does not name a clock or a time zone that is set.
 
 ### 15.7 B10: what the inspector shows without capture (N7)
 
