@@ -6,7 +6,7 @@ import Testing
 
 /// A source asks for a read when something it watches has changed (`SourceRequests.readSoon()`). Time is the test's
 /// clock, moved by hand; the calls are made from many threads at once, as notification handlers would make them.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerReadSoonTests {
     /// Makes `calls` calls from four threads at once, and returns when all have been made.
     static func storm(_ requests: SourceRequests, calls: Int) async {

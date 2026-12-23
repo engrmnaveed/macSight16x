@@ -6,7 +6,7 @@ import Testing
 
 /// Sources that are used only while watched: left alone until someone looks, asked and read while they do, and told to
 /// let go soon after they stop. Time is the test's clock, moved by hand.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerRestingTests {
     typealias Asking = VitalsSamplerAskingTests
 

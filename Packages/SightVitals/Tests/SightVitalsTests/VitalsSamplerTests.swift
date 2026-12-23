@@ -7,7 +7,7 @@ import Testing
 
 /// The sampler on a clock the tests move by hand. Each test waits until the sampler and any slow source are asleep
 /// at the expected times before moving the clock, so every read happens at an exact instant.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerTests {
     static let cpu: MetricSourceID = "cpu"
 

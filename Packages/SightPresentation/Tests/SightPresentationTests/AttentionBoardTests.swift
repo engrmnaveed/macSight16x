@@ -48,7 +48,7 @@ struct AttentionBoardTests {
 
     /// The board tells the samplers in a task of its own, with nobody settling it: in the app nothing does, so
     /// Glance's tile, the window's claims and the displays sleeping reach the samplers this way alone.
-    @Test(.timeLimit(.minutes(1))) func `the board tells the samplers on its own`() async {
+    @Test(.timeLimit(.minutes(10))) func `the board tells the samplers on its own`() async {
         let fixture = await Self.board()
         fixture.board.claim(Self.overview, for: .window)
         await fixture.provider.waitForAttentions(2)

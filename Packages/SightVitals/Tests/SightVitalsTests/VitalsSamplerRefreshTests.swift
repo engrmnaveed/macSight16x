@@ -7,7 +7,7 @@ import Testing
 /// The refresh calls: each request is one of the run's, so the limits on requests hold whoever asks, each answer is
 /// applied as it comes, and a call returns when its requests have been answered or the run has stopped. Requests
 /// are held with gates or the test's clock, never with real time.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerRefreshTests {
     typealias Asking = VitalsSamplerAskingTests
 

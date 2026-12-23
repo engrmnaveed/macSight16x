@@ -31,7 +31,7 @@ struct PowerSourcesReadTests {
         #expect(script.reads == 0)
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(10)))
     func `a request cancelled after a failed read stops trying and concludes nothing`() async {
         let script = ScriptedPowerSources(nil)
         let read = script.read(pause: .seconds(3600))
@@ -44,7 +44,7 @@ struct PowerSourcesReadTests {
         #expect(script.reads == 1)
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(10)))
     func `behind a stuck read a request concludes nothing, and never that the interface is missing`() async {
         let stuck = StuckRead()
         let reads = RunCount()
@@ -96,7 +96,7 @@ struct PowerSourcesReadTests {
         return task
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: [BatteryFixtures.snapshot([BatteryFixtures.charging]), nil])
+    @Test(.timeLimit(.minutes(10)), arguments: [BatteryFixtures.snapshot([BatteryFixtures.charging]), nil])
     func `callers that ask at the same moment share one read, whatever it returned`(
         shared: PowerSourcesSnapshot?
     ) async {

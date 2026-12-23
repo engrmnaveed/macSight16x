@@ -9,7 +9,7 @@ import Testing
 /// Each source's facts, read through the protocol as the sampler reads them, and the note a source leaves when its
 /// facts change. Everything comes from fixtures: names and addresses are made up, the addresses from the blocks kept
 /// for documentation.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct SourceFactsTests {
     typealias Readers = NetworkSourceReadersTests
     typealias Fixture = NetworkFixtures

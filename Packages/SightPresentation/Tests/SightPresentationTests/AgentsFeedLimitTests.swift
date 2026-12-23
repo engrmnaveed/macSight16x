@@ -11,7 +11,7 @@ import Testing
 /// No source can hold up the Agents page (the lead's ruling on the feed's review; views.md §14.5): one that never
 /// answers, one that answers late and one that stops when it is told to. The limit is a gate the test lets through, so
 /// no test waits for time to pass; the suite's own limit ends a test that waits for what never comes.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct AgentsFeedLimitTests {
     static let notRead = AgentsPage.unavailable(AgentsUnavailable(

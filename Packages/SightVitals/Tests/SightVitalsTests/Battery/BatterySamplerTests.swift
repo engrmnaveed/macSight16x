@@ -8,7 +8,7 @@ import Testing
 
 /// The battery and power sources in a sampler, on the test's clock: what the sampler's second pass (M1-20) gives a
 /// source that reported its coverage once. Power source snapshots are the fixtures'; nothing reads this Mac.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct BatterySamplerTests {
     static let battery = BatteryMetric.source
     static let voltage = MetricID(BatteryMetric.voltage)

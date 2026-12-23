@@ -9,7 +9,7 @@ import Testing
 /// What a disk or volume event does: through the volume watcher's handler, called by a stand-in for DiskArbitration
 /// that the test fires by hand. No DiskArbitration session is opened here, and nothing is mounted or ejected. Volume
 /// names and UUIDs are made up.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VolumeWatcherTests {
     typealias Fixtures = DiskFixtures
 

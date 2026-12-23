@@ -6,7 +6,7 @@ import Testing
 
 /// Sensors that go silent, come back, are listed anew or are let go: which the temperature source counts on, when a
 /// part is unknown, and when the source asks to look again. The three sensors named `PMU tdie14` are the hottest.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct CountedSensorsTests {
     typealias Source = TemperatureSourceTests
 

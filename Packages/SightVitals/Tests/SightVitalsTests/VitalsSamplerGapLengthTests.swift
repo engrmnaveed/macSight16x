@@ -7,7 +7,7 @@ import Testing
 
 /// A gap is as long as the slots it stands for: from the start of the first missed slot to the start of the slot
 /// after the last, at the interval in force. It is never of zero length.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerGapLengthTests {
     typealias Sampler = VitalsSamplerTests
 

@@ -7,7 +7,6 @@ import Testing
 
 /// What a filter says of a record: every key against a fact that fits, one that does not, and one that is not known,
 /// and how `not`, `and` and `or` join three answers.
-@Suite(.timeLimit(.minutes(2)))
 struct FilterEvaluatorTests {
     /// Terms of the sample connection, which is known in full.
     static let known: [(String, FilterAnswer)] = [

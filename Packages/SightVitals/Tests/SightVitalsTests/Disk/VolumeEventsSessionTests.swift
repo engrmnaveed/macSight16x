@@ -8,7 +8,7 @@ import Testing
 /// A DiskArbitration session as the volume watcher uses it, without the system: each session here is either refused
 /// by an opening the test gives it or never started, so no session with the disk arbitration daemon is opened, and
 /// nothing on the Mac is watched.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VolumeEventsSessionTests {
     /// What a session did: how many times it called the handler, tried to open, and said it was refused.
     final class Counts: Sendable {

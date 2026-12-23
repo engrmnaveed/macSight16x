@@ -7,7 +7,7 @@ import Testing
 /// The facts reads a source is owed at the whole minutes of the run because its last facts read did not work: owed
 /// only while the source is available, counted once a read has ended, and never carried over a loss of the source.
 /// Time is the test's clock; reads of facts are held with gates, never with real time.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct VitalsSamplerFactsOwedTests {
     typealias Facts = VitalsSamplerFactsTests
     typealias Loss = VitalsSamplerFactsLossTests

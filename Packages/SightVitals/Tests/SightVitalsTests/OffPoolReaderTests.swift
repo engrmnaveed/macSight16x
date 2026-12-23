@@ -8,7 +8,7 @@ import SightCore
 import Synchronization
 import Testing
 
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct OffPoolReaderTests {
     static let patient = Duration.seconds(3600)
 

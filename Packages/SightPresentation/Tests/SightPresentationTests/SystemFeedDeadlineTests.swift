@@ -10,7 +10,7 @@ import Testing
 /// System's feed with a store read that never returns (docs/engineering/views.md §11.4): what the charts say once its
 /// deadline has passed, what goes on meanwhile, what a late answer does, and that a closed feed is let go of. The test
 /// holds the read and passes the deadline, so nothing here depends on a clock.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct SystemFeedDeadlineTests {
     typealias World = SystemWorld

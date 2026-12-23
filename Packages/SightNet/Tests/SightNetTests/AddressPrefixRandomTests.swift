@@ -7,7 +7,7 @@ import Testing
 /// Seeded random text against the address reader. It never traps or hangs; whatever it reads is written back as text
 /// that reads the same; and on text with no prefix length it agrees with the system's own reader of address text,
 /// `inet_pton`, byte for byte.
-@Suite(.timeLimit(.minutes(2)))
+@Suite(.timeLimit(.minutes(2))) // limit: it only computes, so past this an input ran away
 struct AddressPrefixRandomTests {
     static let seeds: Range<UInt64> = 0 ..< 20000
 

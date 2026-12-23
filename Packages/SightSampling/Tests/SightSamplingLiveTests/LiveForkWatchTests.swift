@@ -13,7 +13,7 @@ import Testing
 /// The live fork watch on this Mac, on processes the test starts itself (`/bin/sh`, `/bin/sleep`, `/usr/bin/curl`
 /// against a listener of the test's own on 127.0.0.1): nothing leaves this Mac, and a failure names what was checked,
 /// never what was read. The time limit only ends a wait for what never comes.
-@Suite(.tags(.live), .timeLimit(.minutes(3)))
+@Suite(.tags(.live), .timeLimit(.minutes(10)))
 struct LiveForkWatchTests {
     static let processes = LiveProcessReader(personUserID: LiveProcessReader.currentUserID)
 

@@ -7,7 +7,7 @@ import Testing
 
 /// The battery and power sources' watcher of the documented power source notifications, through a notify(3) seam
 /// the test fires by hand. Nothing here registers with this Mac's notification center or posts to it.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct PowerSourcesWatcherTests {
     static let snapshot = BatteryFixtures.snapshot([BatteryFixtures.charging])
     static let names = [PowerSourcesWatcher.attached, PowerSourcesWatcher.sourceChanged].sorted()

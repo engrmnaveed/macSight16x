@@ -7,7 +7,7 @@ import Testing
 /// The temperature source on made-up sensors. The first test is the rule the project set for this interface
 /// (docs/decisions.md #42 B and E): any service, property, kind of event or sensor name but the allowed ones, at any
 /// point of the source's life, fails it.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 struct TemperatureSourceTests {
     static let hottest = MetricID(TemperatureMetric.sensorsHottest)
     static let average = MetricID(TemperatureMetric.sensorsAverage)

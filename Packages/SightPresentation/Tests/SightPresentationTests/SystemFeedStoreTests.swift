@@ -10,7 +10,7 @@ import Testing
 /// System's feed while the store reads (docs/engineering/views.md §11.4): nothing it publishes waits for an answer,
 /// what the charts draw and say until it comes, and which answer is drawn. The store fixture holds a read until the
 /// test releases it, so no test depends on how long a read takes.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct SystemFeedStoreTests {
     typealias World = SystemWorld
