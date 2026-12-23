@@ -86,6 +86,11 @@ struct HoldWording {
     /// The prompt's one sentence. It gives an amount only where one is known. Where it is not known that this Mac
     /// opened the connection, no word says that the actor reached out (`NeutralKey`).
     var sentence: Sentence {
+        sentence(amount: amount)
+    }
+
+    /// The sentence with `amount` where it gives one.
+    func sentence(amount: String) -> Sentence {
         let actor = actor(atStart: true)
         let there = place.phrase(atStart: false, context)
         let words = switch (direction, isUnderWay) {
@@ -109,7 +114,7 @@ struct HoldWording {
 
     /// Whether the actor is known to have tried to send something as it opened the hold: the first flow was let through
     /// and held later. It stays what it was, whatever joins, so that the sentence does.
-    private var isUnderWay: Bool {
+    var isUnderWay: Bool {
         if case .midFlow = prompt.first.amount {
             return true
         }

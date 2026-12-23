@@ -9,6 +9,9 @@ import SightNet
 /// It can name the site a browser's hold is about, for as long as the hold waits, so that the person can decide. It is
 /// not `Codable`: nothing of it is stored.
 public struct HoldPrompt: Sendable, Equatable {
+    /// The most flows that wait on the hold it asks about.
+    public static let mostFlows = WaitingHold.mostFlows
+
     /// The hold it asks about. An allowing answer covers this hold's session and no other.
     public let hold: HoldID
 

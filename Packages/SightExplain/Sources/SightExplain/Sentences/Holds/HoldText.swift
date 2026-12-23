@@ -122,6 +122,9 @@ public struct HoldText: Sendable, Hashable {
     /// The answers drawn at full width, in the order they are listed.
     public let choices: [Choice]
 
+    /// What `sentence` and `choices` can come to say while the hold waits. A view keeps room for the largest of each.
+    public let forms: Forms
+
     /// The step for adding to the scope, or `nil` where that would not change the outcome.
     public let scopeStep: ScopeStep?
 
@@ -157,6 +160,7 @@ public struct HoldText: Sendable, Hashable {
         place = wording.placeRow
         why = detail.strongest(Self.mostReasons)
         choices = wording.choices
+        forms = wording.forms
         scopeStep = try wording.scopeStep()
         limit = wording.limit
         pause = wording.pause

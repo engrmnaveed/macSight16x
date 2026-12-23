@@ -247,4 +247,26 @@ struct HoldAnswerWordsTests {
         }
         #expect(Grant.longest == 24 * 60 * 60 * PolicyTime.microsecondsPerSecond)
     }
+
+    /// Who tried what is told as it was when the hold began. What an answer does is told as it is now.
+    @Test func `once the agent has exited the answers speak of what it left, and the rest stays`() throws {
+        let left = "What its session left running keeps working."
+        let lasting = "Allowed for what its session left running, for at most 24 hours."
+        for root in [Observed<Bool>.known(true), .unknown(.notReported), .known(false)] {
+            var words = try HoldWords(.agent(rootRunning: root))
+            words.hold(HeldPlaces.drop)
+            let before = try words.text()
+            let after = try words.text(hasSinceExited: true)
+            #expect(after.consequence(.keepStopped) == "Nothing leaves. \(left)")
+            #expect(after.consequence(.allowForSession) == lasting)
+            #expect(after.choices.last?.detail == nil)
+            #expect(after.consequence(.allowOnce) == before.consequence(.allowOnce))
+            #expect(after.who == before.who && after.sentence == before.sentence && after.pause == before.pause)
+            #expect((after == before) == (root == .known(false)))
+        }
+        // Nothing of it is said of a program that has no session.
+        var app = try HoldWords(.app())
+        app.hold(HeldPlaces.drop)
+        #expect(try app.text(hasSinceExited: true) == app.text())
+    }
 }

@@ -46,7 +46,12 @@ extension HoldWording {
     /// answer stops, of whose bytes the prompt says nothing.
     private var keepStopped: String {
         let nothingLeft = prompt.amounts.isBeforeAnyData && prompt.alsoWaiting.isEmpty
-        return (nothingLeft ? HoldAnswerKey.nothingLeaves : .nothingMoreLeaves).text(actor(atStart: true))
+        return (nothingLeft ? HoldAnswerKey.nothingLeaves : .nothingMoreLeaves).text(whoKeepsWorking)
+    }
+
+    /// The actor, or what its session left running once the session's root is known to have exited.
+    var whoKeepsWorking: String {
+        hasExited ? HoldPhrase.whatIsLeftAtStart.text() : actor(atStart: true)
     }
 
     private var allowOnce: String {
@@ -59,7 +64,7 @@ extension HoldWording {
 
     /// How long the grant lasts, by what is known of the session. It is for the one host the Where row names, so where
     /// the sentence names a whole service the answer says which host.
-    private var allowForSession: String {
+    var allowForSession: String {
         var host: String?
         if case .service = place {
             host = place.name(context)
@@ -76,9 +81,10 @@ extension HoldWording {
             ?? HoldAnswerKey.untilItStops.text(working, project)
     }
 
-    /// Whether the session's root is known to have exited.
+    /// Whether the session's root is known to have exited, before the first flow was held or since.
     private var hasExited: Bool {
-        subject.basis.sessionRootRunning == .known(false)
+        guard subject.session != nil else { return false }
+        return facts.hasSinceExited || subject.basis.sessionRootRunning == .known(false)
     }
 
     /// The actor itself, whether or not its session's root still runs: whose session it is, and who a pause covers.
