@@ -88,6 +88,8 @@ struct DHCPSecretsTests {
         ("made:up@example.com", ["hidden 19"]),
         ("/a;token=made-up/b", ["/a;token=", "hidden 9"]),
         ("password=made-up", ["password=", "hidden 7"]),
+        ("password \r\n=made-up", ["password \r\n=", "hidden 7"]),
+        ("password \u{1B}\u{7F}=made-up", ["password \u{1B}\u{7F}=", "hidden 7"]),
         ("/http%3A%2F%2Fmade%3Aup%40example.com", ["/http%3A%2F%2F", "hidden 23"]),
         // No slash that is written as one ends what may be a user name.
         ("http%3A%2F%2Fmade%3Aup%40example.com", ["hidden 36"]),

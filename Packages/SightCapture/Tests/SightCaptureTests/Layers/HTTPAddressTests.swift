@@ -123,7 +123,12 @@ struct HTTPAddressTests {
         ("/a;%73ession=made-up", ["/a;%73ession=", "parameterValue 7"]),
         ("/a;%74%4F%6b%65%6E=made-up", ["/a;%74%4F%6b%65%6E=", "parameterValue 7"]),
         ("/a;token%20=made-up", ["/a;token%20=", "parameterValue 7"]),
+        // Neither white space nor a control character, in a name or after it, keeps it from being known.
         ("/a;to%0Aken=made-up", ["/a;to%0Aken=", "parameterValue 7"]),
+        ("/a;to%01ken=made-up", ["/a;to%01ken=", "parameterValue 7"]),
+        ("/a;token%20%0A=made-up", ["/a;token%20%0A=", "parameterValue 7"]),
+        ("/a;token%0D%0A%09%00%7F%20=made-up", ["/a;token%0D%0A%09%00%7F%20=", "parameterValue 7"]),
+        ("/a;token%20%0Ab=c", ["/a;token%20%0Ab=c"]),
         ("/a%2Ftoken%2Fb=c", ["/a%2Ftoken%2Fb=c"]),
         ("/a%3Fb%3Dmade-up", ["/a", "query 14"]),
         ("/a%23made-up", ["/a", "query 10"]),

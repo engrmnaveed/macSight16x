@@ -36,7 +36,8 @@ struct SecretSearch {
     private var found: Secret?
     /// Where the name starts that an equals sign would give a value.
     private var nameStart: Int
-    /// Whether white space came after that name. Another character than an equals sign then starts a new one.
+    /// Whether white space came after that name. The next character that may be in a name then starts a new one, unless
+    /// it is an equals sign.
     private var isNameOver = false
     private var previous: UInt8 = 0
 
@@ -81,7 +82,7 @@ struct SecretSearch {
         defer { previous = character }
         // An escape is longer than a byte.
         let isWritten = place.count == 1
-        if isNameOver, character != UInt8(ascii: "="), !HTTPSyntax.isWhiteSpace(character) {
+        if isNameOver, character != UInt8(ascii: "="), Self.isInName(character) {
             startName(at: place.lowerBound)
         }
         switch character {
@@ -140,18 +141,24 @@ struct SecretSearch {
         return found
     }
 
-    /// Whether the name from `nameStart` up to `end` says that its value may be a credential. The white space in it is
-    /// left out, and so is the end of a line.
+    /// Whether the name from `nameStart` up to `end` says that its value may be a credential. What may not be in a name
+    /// is left out of it.
     private func isNameSecret(until end: Int) -> Bool {
         var name: [UInt8] = []
         var index = nameStart
         while index < end, name.count <= SecretNames.limit {
             let character = character(at: &index, before: end)
-            if !HTTPSyntax.isWhiteSpace(character), !HTTPSyntax.endsLine(character) {
+            if Self.isInName(character) {
                 name.append(character)
             }
         }
         return SecretNames.isSecret(name)
+    }
+
+    /// Whether a character may be in a name: any but white space, which ends one, and the control characters, which are
+    /// passed over in a name and after it. Those that end a line are among them.
+    private static func isInName(_ character: UInt8) -> Bool {
+        character > HTTPSyntax.space && character != 0x7F
     }
 
     /// The character at `index`, which moves past it: a byte, or what a percent sign and two digits stand for. When

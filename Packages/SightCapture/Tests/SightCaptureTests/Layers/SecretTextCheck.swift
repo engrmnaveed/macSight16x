@@ -28,6 +28,11 @@ struct SecretTextCheck {
         var endsUserName: Bool {
             !isEscape && isOne(of: "/?# \t\"<>")
         }
+
+        /// Whether it is a control character other than a tab, which counts as white space.
+        var isControl: Bool {
+            (0 ... 8).contains(byte) || (10 ... 31).contains(byte) || byte == 127
+        }
     }
 
     private var text: [Character] = []
@@ -123,7 +128,7 @@ struct SecretTextCheck {
         for index in text.indices where text[index].isOne(of: "/;,&=") {
             defer { start = index + 1 }
             guard text[index].isOne(of: "=") else { continue }
-            let words = text[start ..< index].filter { !$0.isOne(of: "\r\n") }.split { $0.isOne(of: " \t") }
+            let words = text[start ..< index].filter { !$0.isControl }.split { $0.isOne(of: " \t") }
             let name = (words.last ?? []).map { Swift.Character(UnicodeScalar($0.byte)) }
             if Self.isSecret(String(name)) {
                 return Secret(start: place(index + 1), name: .parameterValue)

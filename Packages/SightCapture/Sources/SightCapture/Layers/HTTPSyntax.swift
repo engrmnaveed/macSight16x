@@ -42,11 +42,6 @@ enum HTTPSyntax {
         byte == space || byte == tab
     }
 
-    /// Whether a character is one of the two that end a line.
-    static func endsLine(_ byte: UInt8) -> Bool {
-        byte == lineFeed || byte == carriageReturn
-    }
-
     /// Whether a line's text has none of the characters a value may never have (RFC 9110 §5.5). Of the control
     /// characters that is the carriage return and the zero; a reader may keep the others.
     static func isText(_ bytes: ArraySlice<UInt8>) -> Bool {
