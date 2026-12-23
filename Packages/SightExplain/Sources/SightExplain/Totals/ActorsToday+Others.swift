@@ -20,20 +20,26 @@ public extension ActorsToday {
     }
 
     /// The programs of other accounts on this Mac that connected today, in the order of `apps`. They are told as
-    /// another account's and by their connections alone, are never counted among the person's apps, and nothing of them
-    /// is judged or offered for classification (`../decisions.md` #62 a).
+    /// another account's and by their connections alone, and nothing of them is judged or offered for classification
+    /// (`../decisions.md` #62 a).
     var otherAccounts: [ActorToday] {
         Self.mostSentFirst(actors.filter { $0.subject.account == .another })
     }
 
-    /// The Apps row's figures, over `apps`, or `nil` when no app connected. A place two apps reached is one service,
-    /// and places that are not kept, a browser's for the most part, are not counted (the owner's ruling of 16 December
+    /// Every program the Apps row opens to, in its order: the person's apps, then other accounts' programs. The row's
+    /// title and its line are of these and no others (`appsSummary`), so that they agree with the rows under them.
+    var appsRow: [ActorToday] {
+        apps + otherAccounts
+    }
+
+    /// The Apps row's figures, over `appsRow`, or `nil` when it lists nothing. A place two programs reached is one, and
+    /// places that are not kept, a browser's for the most part, are not counted (the owner's ruling of 16 December
     /// 2026).
     var appsSummary: AppsSummary? {
-        let apps = apps
-        guard !apps.isEmpty else { return nil }
+        let programs = appsRow
+        guard !programs.isEmpty else { return nil }
         return AppsSummary(
-            apps,
+            programs,
             missed: mayHaveMissed,
             isReadThrough: watermark?.connections.isKnown ?? false
         )
@@ -61,11 +67,15 @@ public extension ActorsToday {
 }
 
 private extension AppsSummary {
-    /// The figures of the apps that connected, which agree as they are made: those online now are among the apps. An
+    /// The figures of the programs that connected, which agree as they are made: those online now are among them. An
     /// actor Sight knows nothing about may stand for several apps, so with one the count of apps is a lower bound; so
     /// is it where an app may have connected unseen (`missed`), and so are the totals. How many are online now is of
     /// this moment and not over the day, by the timeline's own reading, which does not call a connection open that was
     /// last heard of before a gap (a limit, views.md §14.5). With the connection stream not read it is not known.
+    ///
+    /// That a browser's places are not among the places counted is a line of its own on the page
+    /// (`Sentence.browsersNotKept`), for the person's own browsers. Nothing on it says so of any other program's that
+    /// are not kept, so with one the places are the least there were.
     init(_ actors: [ActorToday], missed: Bool, isReadThrough: Bool) {
         let sum = ConnectionSum(actors)
         let seen = sum.missingSome(missed)
@@ -74,7 +84,8 @@ private extension AppsSummary {
         onlineNow = isReadThrough
             ? Figure(counting: actors.count(where: \.isOnlineNow), missing: missing, weakest: sum.existence)
             : Figure(notKnown: .notReported)
-        totals = ServiceTotals(ofKept: seen)
+        let leavesOut = actors.contains { $0.sum.notKept > ($0.isBrowser ? $0.sum.ofBrowser : 0) }
+        totals = ServiceTotals(ofKept: seen, leavesOut: leavesOut)
     }
 }
 

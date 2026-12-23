@@ -21,8 +21,7 @@ public extension Sentence {
     }
 
     /// The Apps row's title (B6): "Apps (12)", "Apps (at least 12)" (a proposal) where Sight saw only part of them, or
-    /// "Apps" (a proposal) when how many apps were online today is not known, or when none of the person's was and the
-    /// row holds only another account's program (`nil`).
+    /// "Apps" (a proposal) when how many apps were online today is not known.
     static func appsTitle(_ apps: AppsSummary?, context: SentenceContext) -> Sentence {
         guard let count = apps?.apps.said else { return Sentence(body: AgentRowKey.apps.text()) }
         let number = part(context.formatter.count(count.number), isWhole: count.isWhole, leading: false)

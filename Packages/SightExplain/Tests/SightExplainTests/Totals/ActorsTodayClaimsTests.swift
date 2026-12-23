@@ -229,19 +229,27 @@ struct ActorsTodayClaimsTests {
     }
 
     /// The line about browsers says why a browser's places are not among the services. Nothing says it of another app
-    /// with a place that is not kept, so the count of services is then the least there may have been.
+    /// with a place that is not kept, nor of any program of another account, which is never called a browser: the count
+    /// of services is then the least there may have been.
     @Test func `the Apps row counts services at least where an app that is no browser has a place not kept`() throws {
         let app = try Subjects.observed("app-a")
         let other = try Subjects.observed("app-b")
-        func services(_ destination: Destination) throws -> Figure<Int>? {
+        let another = try Subject(
+            id: other.id, session: nil, kind: .app, name: other.name, basis: other.basis, account: .another
+        )
+        func services(_ destination: Destination, of subject: Subject) throws -> Figure<Int>? {
             try ActorsToday([
                 Flow.ended(app, Places.service("svc-a"), from: 0, to: 1),
-                Flow.ended(other, destination, from: 0, to: 1),
+                Flow.ended(subject, destination, from: 0, to: 1),
             ]).appsSummary?.totals.services
         }
-        #expect(try services(.ofBrowser)?.exact == 1)
-        let least = try #require(try services(.notKept))
-        #expect(least.exact == nil && least.value == .known(1))
+        #expect(try services(.ofBrowser, of: other)?.exact == 1)
+        for (destination, subject) in [
+            (Destination.notKept, other), (.notKept, another), (.ofBrowser, another),
+        ] {
+            let least = try #require(try services(destination, of: subject))
+            #expect(least.exact == nil && least.value == .known(1))
+        }
     }
 
     // MARK: Another account

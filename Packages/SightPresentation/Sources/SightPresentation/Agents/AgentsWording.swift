@@ -56,7 +56,7 @@ struct AgentsWording: Sendable {
             let id = AgentRow.Identity(identities.number(of: evidence.program))
             return programs.insert(id).inserted ? AgentsPageMaker.Program(evidence: evidence, id: id) : nil
         }
-        let apps = (today.apps + today.otherAccounts).map { actor in
+        let apps = today.appsRow.map { actor in
             AgentsPageMaker.App(actor: actor, id: identities.number(of: actor.subject))
         }
         identities.endRead()
