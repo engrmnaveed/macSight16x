@@ -50,8 +50,14 @@ struct GPUMeasurementTests {
 
     // MARK: - What the figures mean
 
-    /// The memory figure should rise by about what this test gives the GPU, and fall back when it lets go: that settles
-    /// that the figure is in bytes and is memory in use. The usage should rise while the GPU works.
+    /// The memory figure should rise by about what this test gives the GPU, and fall by about as much when it lets go:
+    /// that settles that the figure is in bytes and is memory in use. The usage should rise while the GPU works.
+    ///
+    /// Both figures cover every app's use of the GPU, so other apps' use moves them too. Each comparison is therefore
+    /// between two neighboring sets of reads, seconds apart, and never between the first and the last. The limits are
+    /// wide: they show a figure in another unit, or one that does not follow the GPU, and not how exact it is. If
+    /// another app takes or lets go of more than half the test's memory in those seconds, or keeps the GPU at its limit
+    /// before the load begins, the test fails with the source right: run it again when the GPU is quieter.
     @Test func `both figures follow a load this test makes`() async throws {
         let source = GPUSource()
         let capabilities = await source.capabilities()
@@ -66,20 +72,17 @@ struct GPUMeasurementTests {
         let after = try await Self.figures(source)
 
         let given = Double(load.bytes)
-        print("| Figure | Before | During | After |")
-        print("|---|---|---|---|")
+        let taken = (busy.memory - idle.memory) / given
+        let letGo = (busy.memory - after.memory) / given
+        print("| Usage before | during | after | Memory taken, over the load's | let go, over the load's |")
+        print("|---|---|---|---|---|")
         print(String(
-            format: "| Usage, median | %.0f%% | %.0f%% | %.0f%% |",
-            idle.usage * 100, busy.usage * 100, after.usage * 100
+            format: "| %.0f%% | %.0f%% | %.0f%% | %.2f | %.2f |",
+            idle.usage * 100, busy.usage * 100, after.usage * 100, taken, letGo
         ))
-        print(String(
-            format: "| Memory in use, change over the size of the load's memory | — | %+.2f | %+.2f |",
-            (busy.memory - idle.memory) / given, (after.memory - idle.memory) / given
-        ))
-        // Wide, because every other app's use of the GPU is in both figures. Another unit would be out by far more.
         #expect(busy.usage > idle.usage)
-        #expect((0.5 ... 1.5).contains((busy.memory - idle.memory) / given))
-        #expect(abs(after.memory - idle.memory) / given < 0.5)
+        #expect((0.5 ... 1.5).contains(taken))
+        #expect((0.5 ... 1.5).contains(letGo))
     }
 
     /// The median of each figure over nine reads, a third of a second apart, with some work done before each.
