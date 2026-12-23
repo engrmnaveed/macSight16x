@@ -10,15 +10,15 @@ import SightVitals
 /// store and the per-process sampler, in live mode and in demo mode (docs/engineering/views.md §11).
 ///
 /// **When it works.** Only for the System page that can be seen (`setPage(_:)`, from `SystemPresence`), and only for
-/// that page: it then claims the page's sources and the process list on the attention board, reads the hour of the
-/// page's chart lines and the store, and publishes the page's first model (`overview` or `cpuDetail`); then a new one
-/// once per sampler wakeup of the sources the page shows, when the range changes, when the store has answered, and when
-/// the view asks (`refresh()`, once a minute, so "now" and the words move on when nothing is read). A pass of the
-/// per-process sampler goes into the next wakeup's model, and has one of its own only when it should not wait
-/// (`take(_:)`). Moving to the other page starts again for that page, as coming into sight does: the page left builds
-/// nothing more and its model is let go, so coming back to it shows the empty content area until its first new model.
-/// Hidden, it withdraws its claim, stops listening and builds nothing, and keeps the model of the page last seen to
-/// show again, unless the hour was erased since it was made (`hourErased()`); closed (`close()`), it lets go of all.
+/// that page: it then claims the sources the page shows at its depth (`setDepth(_:)`) and the process list on the
+/// attention board, reads the hour of the page's chart lines and the store, and publishes the page's first model
+/// (`overview` or `cpuDetail`); then a new one once per sampler wakeup of those sources, when the range or the sources
+/// change, when the store has answered, and when the view asks (`refresh()`, once a minute, so "now" and the words move
+/// on when nothing is read). A pass of the per-process sampler goes into the next wakeup's model, and has one of its
+/// own only when it should not wait (`take(_:)`). Moving to the other page starts again for that page: the page left
+/// builds nothing more and its model is let go, so coming back to it shows the empty content area until its first new
+/// model. Hidden, it withdraws its claim, stops listening and builds nothing, and keeps the model of the page last seen
+/// to show again, unless the hour was erased since it was made (`hourErased()`); closed (`close()`), it lets go of all.
 ///
 /// **What it reads when.** The sampler's hour of each of the page's chart lines once when shown and whenever the
 /// charts are due, and what is new at each wakeup in between. The charts (`SystemChart`) are due, and the store asked
@@ -51,6 +51,7 @@ public final class SystemFeed {
     @ObservationIgnored private let onClose: @MainActor () -> Void
 
     @ObservationIgnored private var range: SystemRange
+    @ObservationIgnored private(set) var depth = Depth.glance
     @ObservationIgnored private(set) var page: SystemRoute?
     /// The page last seen, kept while none can be: the one whose model the feed holds.
     @ObservationIgnored private var lastSeen: SystemRoute?
@@ -123,7 +124,7 @@ public final class SystemFeed {
     public func setPage(_ page: SystemRoute?) {
         let previous = self.page
         self.page = page
-        board.claim(SystemPresence.claim(for: page), for: .window)
+        board.claim(SystemPresence.claim(for: page, at: depth), for: .window)
         if let page, let left = lastSeen, left != page {
             letGo(of: left)
         }
@@ -145,9 +146,17 @@ public final class SystemFeed {
         request(.charts)
     }
 
-    /// Works the charts out again and publishes with a newer "now": the view asks once a minute while it is shown
-    /// (`SystemOverviewView.onRefresh`, `CPUDetailView.onRefresh`), so its words move on and no chart's note grows
-    /// older than a minute, whether or not the sampler wakes.
+    /// Takes System's depth, which both pages share: from 4× the overview claims the power of the chip's parts too.
+    public func setDepth(_ depth: Depth) {
+        let previous = self.depth
+        self.depth = depth
+        guard let page, page.sources(at: depth) != page.sources(at: previous) else { return }
+        board.claim(SystemPresence.claim(for: page, at: depth), for: .window)
+        request(.newReadings)
+    }
+
+    /// Works the charts out again and publishes with a newer "now": the view asks once a minute while it is shown, so
+    /// its words move on and no chart's note grows older than a minute, whether or not the sampler wakes.
     public func refresh() {
         request(.charts)
     }
@@ -219,10 +228,8 @@ public final class SystemFeed {
         guard current == session else { return nil }
         sourceList = list
         snapshot = newest ?? snapshot
-        wakeups = MeterWakeups(
-            sources: page.wakeupSources,
-            available: Set(capabilities.filter(\.value.isAvailable).keys)
-        )
+        let available = Set(capabilities.filter(\.value.isAvailable).keys)
+        wakeups = MeterWakeups(sources: page.wakeupSources, available: available)
         if let snapshots {
             lists = lists ?? .notReadYet
             tasks.append(Task {
@@ -346,8 +353,9 @@ extension SystemFeed {
             range: range,
             sources: sourceList,
             capabilities: capabilities,
-            watches: Dictionary(uniqueKeysWithValues: page.sources.map { ($0, board.watch(of: [$0])) }),
-            lists: lists?.shown(at: time)
+            watches: Dictionary(uniqueKeysWithValues: page.sources(at: depth).map { ($0, board.watch(of: [$0])) }),
+            lists: lists?.shown(at: time),
+            showsPartPower: page.showsPartPower(at: depth)
         )
         let publishes = await charts.bringUpToDate(
             readings,

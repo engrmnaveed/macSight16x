@@ -148,10 +148,12 @@ struct SystemFeedTimingTests {
     /// The hour's tail stops reaching the window's start between two workings-out (nothing was read for a while an
     /// hour ago, and no gap says so): a working-out now takes the store's minutes for that stretch, so the charts are
     /// worked out again at that wakeup rather than drawn on from the last time, which took none, and once more when the
-    /// store has given them.
+    /// store has given them. Without the temperatures, which are read at other seconds: their tail stops a second
+    /// before the others', and the charts would be worked out for each.
     @Test func `when the hour's tail stops reaching the window's start, the charts are worked out again`() async {
         let store = FixtureHistory.known(0.4, through: Self.base)
-        let world = await World.make(history: .open(store))
+        let table = SystemTable.laptop.filter { $0.key != TemperatureMetric.source }
+        let world = await World.make(table: table, history: .open(store))
         await world.record(from: -3599, through: -3595)
         await world.record(from: -3400)
         await world.show()

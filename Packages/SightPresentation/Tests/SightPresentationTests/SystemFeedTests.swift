@@ -91,7 +91,7 @@ struct SystemFeedTests {
 
     // MARK: - What the view is handed
 
-    /// The copy guide's sample values, read through the provider: five panels, each value from the sampler's own
+    /// The copy guide's sample values, read through the provider: seven panels, each value from the sampler's own
     /// readings, the lists not read yet before the first pass.
     @Test func `the first overview is built as System is shown, from the sampler's readings`() async throws {
         let world = await Self.shown()
@@ -99,7 +99,7 @@ struct SystemFeedTests {
         let now = World.start
         #expect(overview.now == now)
         #expect(overview.range == .lastHour)
-        #expect(overview.panels == [.cpu, .memory, .network, .disk, .battery])
+        #expect(overview.panels == SystemPanelKind.allCases)
         #expect(overview.cpu?.usage.now.state(at: now) == .value(0.23))
         #expect(overview.cpu?.load.state(at: now) == .value(2.41))
         #expect(overview.memory?.usage.now.state(at: now) == .value(0.61))
@@ -143,7 +143,7 @@ struct SystemFeedTests {
     }
 
     /// Each panel is absent when the provider does not have its source; disk activity alone missing leaves the disk
-    /// panel, whose lines cannot read.
+    /// panel, whose lines cannot read. The Sensors panel has two sources (`SystemSensorsFeedTests`).
     @Test(arguments: SystemPresence.overviewSources.sorted { $0.text < $1.text })
     func `a panel whose source the provider does not have is absent`(missing: MetricSourceID) async throws {
         var table = SystemTable.laptop
@@ -158,6 +158,7 @@ struct SystemFeedTests {
             NetworkMetrics.source: overview.network != nil,
             DiskSpaceMetrics.source: overview.disk != nil,
             BatteryMetric.source: overview.battery != nil,
+            GPUMetric.source: overview.gpu != nil,
         ]
         for (source, isPresent) in present {
             #expect(isPresent == (source != missing), "\(source)")
@@ -187,7 +188,7 @@ struct SystemFeedTests {
         let desktop = await World.make(table: table)
         await desktop.show()
         #expect(desktop.overview?.battery?.charge.now.availability == .unavailable(.notOnThisMac))
-        #expect(desktop.overview?.panels == [.cpu, .memory, .network, .disk])
+        #expect(desktop.overview?.panels == [.cpu, .memory, .network, .disk, .sensors, .gpu])
 
         table[BatteryMetric.source] = .unavailable(.interfaceMissing)
         let missing = await World.make(table: table)

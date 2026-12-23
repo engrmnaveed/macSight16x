@@ -65,22 +65,23 @@ public struct SystemPresence: Sendable, Equatable {
             && visibility.canBeSeen
     }
 
-    /// The sources System's overview shows (B16): CPU, memory, network, disk activity, disk space and the battery.
+    /// The sources System's overview shows at every depth (B16): CPU, memory, network, disk activity, disk space, the
+    /// battery, the temperatures, the fans and the GPU.
     public static let overviewSources: Set<MetricSourceID> = [
         CPUFacts.source, MemoryFacts.source, NetworkMetrics.source, DiskIOMetrics.source, DiskSpaceMetrics.source,
-        BatteryMetric.source,
+        BatteryMetric.source, TemperatureMetric.source, FanMetric.source, GPUMetric.source,
     ]
+
+    /// The source the overview shows from 4× only: the power of the parts of the chip, which is read only while
+    /// something that shows it is open (`docs/decisions.md` #42).
+    public static let partPowerSource = ComponentPowerMetric.source
 
     /// The sources the CPU detail shows (B17).
     public static let cpuDetailSources: Set<MetricSourceID> = [CPUFacts.source]
 
-    /// What a page claims while it can be seen: its sources and the process list, which both pages show; nothing
-    /// when no page can be seen.
-    public static func claim(for page: SystemRoute?) -> AttentionBoard.Claim {
-        switch page {
-        case .overview: AttentionBoard.Claim(sources: overviewSources, processes: true)
-        case .cpu: AttentionBoard.Claim(sources: cpuDetailSources, processes: true)
-        case nil: .none
-        }
+    /// What a page claims while it can be seen at a depth: the sources it shows there and the process list, which both
+    /// pages show; nothing when no page can be seen.
+    public static func claim(for page: SystemRoute?, at depth: Depth) -> AttentionBoard.Claim {
+        page.map { AttentionBoard.Claim(sources: $0.sources(at: depth), processes: true) } ?? .none
     }
 }

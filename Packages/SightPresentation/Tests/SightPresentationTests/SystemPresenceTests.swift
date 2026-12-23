@@ -46,7 +46,7 @@ struct SystemPresenceTests {
         var presence = Self.open
         hider.apply(true, to: &presence)
         #expect(presence.page == nil)
-        #expect(SystemPresence.claim(for: presence.page) == .none)
+        #expect(SystemPresence.claim(for: presence.page, at: .inspect) == .none)
         hider.apply(false, to: &presence)
         #expect(presence.page == .overview)
     }
@@ -59,12 +59,18 @@ struct SystemPresenceTests {
         }
     }
 
-    @Test func `each page claims its sources and processes, and no page claims nothing`() {
-        #expect(SystemPresence.claim(for: nil) == .none)
-        #expect(SystemPresence.claim(for: .overview) == AttentionBoard.Claim(
-            sources: ["cpu", "memory", "network", "disk.io", "disk.space", "battery"],
-            processes: true
-        ))
-        #expect(SystemPresence.claim(for: .cpu) == AttentionBoard.Claim(sources: ["cpu"], processes: true))
+    /// The parts' power is claimed only where it is shown: by the overview, from 4× (`docs/decisions.md` #42).
+    @Test(arguments: Depth.allCases)
+    func `each page claims the sources it shows at a depth and processes, and no page claims nothing`(depth: Depth) {
+        #expect(SystemPresence.claim(for: nil, at: depth) == .none)
+        var overview: Set<MetricSourceID> = [
+            "cpu", "memory", "network", "disk.io", "disk.space", "battery", "temperature", "fans", "gpu",
+        ]
+        if depth >= .detail {
+            overview.insert("component.power")
+        }
+        let claim = SystemPresence.claim(for: .overview, at: depth)
+        #expect(claim == AttentionBoard.Claim(sources: overview, processes: true))
+        #expect(SystemPresence.claim(for: .cpu, at: depth) == AttentionBoard.Claim(sources: ["cpu"], processes: true))
     }
 }

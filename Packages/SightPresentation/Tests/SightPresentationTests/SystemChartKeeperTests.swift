@@ -20,10 +20,11 @@ struct SystemChartKeeperTests {
             provider: world.provider,
             now: World.start,
             range: range,
-            sources: SystemRoute.cpu.sources,
+            sources: SystemRoute.cpu.sources(at: .glance),
             capabilities: world.provider.capabilities(),
             watches: [:],
-            lists: nil
+            lists: nil,
+            showsPartPower: false
         )
         let tails = await SystemTails.hour(of: SystemRoute.cpu.lines, from: world.provider, now: World.start)
         return (readings, tails)
