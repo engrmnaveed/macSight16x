@@ -15,9 +15,10 @@ import SightNet
 /// **What a figure claims.** A figure is exact when every connection it counts was: that it happened, whose it was and,
 /// for a sum, how much it carried (`ConnectionCoverage`). One connection only sampled, or one with no count, makes it a
 /// lower bound, which the list's words say with "at least" (`Sentence.serviceTotals`). So does anything Sight may have
-/// missed in the time the figure is over, by the rule the day's ledger has too (`CoveredTime`; the lead's ruling on
-/// the feed's review): the day, or for a session the time it has run (`totals(of:during:)`). **Today** is the day the
-/// caller gives the start of: a connection that was over before it, or only found gone in it, counts nowhere here.
+/// missed in the time the figure is over, or has not read yet, by the rule the day's ledger has too (`CoveredTime`;
+/// the lead's ruling on the feed's review): the day, or for a session the time it has run (`totals(of:during:)`), each
+/// until the moment the day is asked for. **Today** is the day the caller gives the start of: a connection that was
+/// over before it, or only found gone in it, counts nowhere here.
 ///
 /// The inputs are read whole each time, since a source gives the day whole each time: so a clock set back or a new day
 /// needs nothing done here.
@@ -36,11 +37,22 @@ public struct ActorsToday: Sendable {
     /// exited unseen. A gap in the connection stream alone hides no process.
     let processGapEnds: Set<Date>
 
-    /// Whether connections may have been made in the day that Sight did not see.
+    /// Whether connections may have been made in the day that Sight did not see, or has not read yet.
     let mayHaveMissed: Bool
 
+    /// How far the connection stream was read, as the day's ledger has it of the same inputs (`LedgerReading`): the
+    /// latest moment a watermark gave, since what was read once stays read, or why none did.
+    let readThrough: Observed<Date>
+
+    /// Whether the connections were read less far than the moment the day is asked for (`CoveredTime.isBehind`), so
+    /// that some made since may not be in any figure here.
+    let isBehind: Bool
+
     /// When the day began.
-    private let dayStart: Date
+    let dayStart: Date
+
+    /// The moment the day is asked for, by the reader's own clock.
+    private let moment: Date
 
     /// When a connection could have been missed, in the day or not.
     private let unseen: UnseenTime
@@ -49,19 +61,59 @@ public struct ActorsToday: Sendable {
     private let places: [BurstKey.Subject: Int]
 
     /// Adds up the inputs of the day that began at `dayStart` (`AgentsReading.dayStart`), which may come in any order.
-    public init(_ inputs: some Sequence<BurstGrouper.Input>, dayStart: Date) {
-        self.init(inputs, dayStart: dayStart, configuration: .standard)
+    ///
+    /// `moment` is the one the reader asks at, by its own clock, as a ledger's day is asked for
+    /// (`DestinationLedger.day(at:)`). It is never a watermark's now: that is the source's, and a source that has
+    /// stopped says nothing more.
+    public init(_ inputs: some Sequence<BurstGrouper.Input>, dayStart: Date, at moment: Date) {
+        self.init(inputs, dayStart: dayStart, at: moment, configuration: .standard)
     }
 
     /// Adds up a day's inputs as a grouper with this configuration reads them: only its allowance is used.
     init(
         _ inputs: some Sequence<BurstGrouper.Input>,
         dayStart: Date,
+        at moment: Date,
         configuration: BurstGrouper.Configuration
     ) {
         let inputs = Array(inputs)
-        let streamGaps = inputs.compactMap(\.gap)
-        let gaps = streamGaps.filter { $0.stream == .connections }.map(\.gap)
+        let gaps = inputs.compactMap(\.gap)
+        let watermarks = inputs.compactMap(\.watermark)
+        let watermark = watermarks.last
+        let readThrough = LedgerReading(watermarks).value
+        let unseen = UnseenTime(inputs)
+        let time = CoveredTime(dayStart: dayStart)
+        let isBehind = time.isBehind(readThrough: readThrough, at: moment)
+        let mayHaveMissed = time.mayHaveMissed(unseen) || isBehind
+        self.watermark = watermark
+        self.dayStart = dayStart
+        self.moment = moment
+        self.readThrough = readThrough
+        self.isBehind = isBehind
+        self.unseen = unseen
+        self.mayHaveMissed = mayHaveMissed
+        processGapEnds = Set(gaps.filter { $0.stream == .processes }.map(\.gap.to))
+        latestGapEnd = gaps.map(\.gap.to).max()
+        let (followed, latestGap) = Self.follow(inputs, dayStart: dayStart)
+        let today = followed.filter { $0.isInDay(from: dayStart) }
+        actors = Self.actors(of: today, missed: mayHaveMissed) { connection in
+            watermark.map {
+                connection.isOpenNow(at: $0, latestGap: latestGap, allowance: configuration.talkingAllowance)
+            } ?? false
+        }
+        places = Dictionary(
+            actors.enumerated().map { (BurstKey.Subject($0.element.subject), $0.offset) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
+    /// Follows every connection through its records, in the order the grouper reads them, and finds the latest gap in
+    /// the connection stream.
+    private static func follow(
+        _ inputs: [BurstGrouper.Input],
+        dayStart: Date
+    ) -> (connections: [FollowedConnection], latestGap: ObservationGap?) {
+        let gaps = inputs.compactMap(\.gap).filter { $0.stream == .connections }.map(\.gap)
         var followed: [FollowedConnection] = []
         var places: [ConnectionID: Int] = [:]
         var latestGap: ObservationGap?
@@ -86,25 +138,7 @@ public struct ActorsToday: Sendable {
                 break
             }
         }
-        let watermark = inputs.reversed().lazy.compactMap(\.watermark).first
-        let unseen = UnseenTime(inputs)
-        let mayHaveMissed = CoveredTime(dayStart: dayStart).mayHaveMissed(unseen)
-        self.watermark = watermark
-        self.dayStart = dayStart
-        self.unseen = unseen
-        self.mayHaveMissed = mayHaveMissed
-        processGapEnds = Set(streamGaps.filter { $0.stream == .processes }.map(\.gap.to))
-        latestGapEnd = streamGaps.map(\.gap.to).max()
-        let today = followed.filter { $0.isInDay(from: dayStart) }
-        actors = Self.actors(of: today, missed: mayHaveMissed) { connection in
-            watermark.map {
-                connection.isOpenNow(at: $0, latestGap: latestGap, allowance: configuration.talkingAllowance)
-            } ?? false
-        }
-        self.places = Dictionary(
-            actors.enumerated().map { (BurstKey.Subject($0.element.subject), $0.offset) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        return (followed, latestGap)
     }
 
     /// An actor's connections today, of the same session and account, or `nil` when it made none.
@@ -126,9 +160,11 @@ public struct ActorsToday: Sendable {
         }
     }
 
-    /// Whether connections may have been made in the part of the day a session has run for that Sight did not see.
+    /// Whether connections may have been made in the part of the day a session has run for that Sight did not see, or
+    /// has not read yet.
     func mayHaveMissed(during life: LedgerScope.Life) -> Bool {
-        CoveredTime(dayStart: dayStart, life: life).mayHaveMissed(unseen)
+        let time = CoveredTime(dayStart: dayStart, life: life)
+        return time.mayHaveMissed(unseen) || time.isBehind(readThrough: readThrough, at: moment)
     }
 
     /// One actor's connections, as they are added up.

@@ -59,7 +59,8 @@ enum LedgerSummaryKey: WordsKey {
     /// "Sight may have missed connections at 5 times today." Proposal.
     case manyGaps
     /// "Sight has read connections only through 08:00, so any made since then may not be counted.": they were read less
-    /// far than now. It promises no later count, since a source that has stopped never gives one. Proposal.
+    /// far than now. It promises no later count, since a source that has stopped never gives one. The Agents list and a
+    /// session's page say it too (`Sentence.connectionsBehind(_:context:)`). Proposal.
     case readOnlyThrough
     /// "Sight hasn't read the latest connections, so some may not be counted.": the same, where they were never read,
     /// or only through a time before the day began. Proposal.
@@ -179,12 +180,12 @@ enum LedgerSummaryKey: WordsKey {
         case .readOnlyThrough:
             LocalizedStringResource(
                 "Sight has read connections only through \(first), so any made since then may not be counted.",
-                comment: "Under the day's summary, while Sight is behind. The argument is a time, such as 08:00."
+                comment: "Under a page's figures, while Sight is behind. The argument is a time, such as 08:00."
             )
         case .latestNotRead:
             LocalizedStringResource(
                 "Sight hasn't read the latest connections, so some may not be counted.",
-                comment: "Under the day's summary, before Sight has read any of the day's connections."
+                comment: "Under a page's figures, before Sight has read any of the day's connections."
             )
         case .looked:
             LocalizedStringResource(

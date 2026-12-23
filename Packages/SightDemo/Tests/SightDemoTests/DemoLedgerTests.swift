@@ -21,10 +21,14 @@ struct DemoLedgerTests {
         day = Self.day(of: inputs)
     }
 
-    static func day(of inputs: [BurstGrouper.Input], scope: LedgerScope = .wholeDay) -> LedgerDay {
+    static func day(
+        of inputs: [BurstGrouper.Input],
+        scope: LedgerScope = .wholeDay,
+        at moment: Date = Day.now
+    ) -> LedgerDay {
         var ledger = DestinationLedger(start: Day.scenario.dayStart, scope: scope)
         ledger.apply(inputs)
-        return ledger.day(at: Day.now)
+        return ledger.day(at: moment)
     }
 
     /// The place of an entry as these tests name it: a service by its key, a host as it is.

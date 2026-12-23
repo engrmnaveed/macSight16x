@@ -25,8 +25,8 @@ enum LedgerNotes {
         let coverage = day.coverage
         var lines = erased.map { [LedgerSummaryKey.erased.text($0)] } ?? []
         lines += times(day, context.formatter)
-        if let behind = behind(day, context.formatter) {
-            lines.append(behind)
+        if let behind = Sentence.connectionsBehind(day, context: context) {
+            lines.append(behind.body)
         }
         if let looking = looking(coverage, isSampled: isSampled, context.formatter) {
             lines.append(looking)
@@ -71,17 +71,6 @@ enum LedgerNotes {
                 .map { $0.line(since: day.start, formatter) }
         }
         return [LedgerSummaryKey.manyGaps.text(formatter.count(count))]
-    }
-
-    /// The line that the connections were read less far than now (`LedgerCoverage.isBehind`), or `nil` when they were
-    /// read up to it. It says through when only for a time of this day: of one before it the page says nothing. A
-    /// connection made since may have come all the same, so it says no more than that some may not be counted.
-    private static func behind(_ day: LedgerDay, _ formatter: SightFormatter) -> String? {
-        guard day.coverage.isBehind else { return nil }
-        guard case let .known(through) = day.coverage.readThrough, through > day.start else {
-            return LedgerSummaryKey.latestNotRead.text()
-        }
-        return LedgerSummaryKey.readOnlyThrough.text(formatter.clockTime(through))
     }
 
     /// The line that Sight looks at intervals, or `nil` when nothing says that it does now: a stretch of looks that

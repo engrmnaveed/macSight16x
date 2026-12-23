@@ -37,6 +37,9 @@ struct AgentsPageMaker {
     let recognizesBots: Bool
     /// How many sessions were left out because their parts cannot be right. With any, no words claim a whole list.
     let leftOut: Int
+    /// Why the figures are the least there may have been, while the connections were read less far than the page's
+    /// moment (`Sentence.connectionsBehind(_:context:)`), or `nil`.
+    let behind: Sentence?
     /// The moment every length of time ends at: how far the source's streams were read, which may be behind the clock
     /// (`Watermark.readThrough`).
     let now: Date
@@ -57,27 +60,35 @@ struct AgentsPageMaker {
         let bots = rows.filter(\.isBot)
         let status = Sentence.agentsStatus(rows.map(\.run.run), context: context)
             ?? Sentence.possibleAgentsStatus(possible.count, context: context)
+        let others = others()
         return AgentsList(
             status: status?.text ?? "",
             agents: agents.map(row),
             possibleAgents: possible.map(row),
             bots: bots.map(row),
-            others: others(),
+            others: others,
             footnote: closingLine()?.text,
-            notice: Sentence.agentsNotices(noticesUnderRows)?.text,
+            notice: Sentence.agentsNotices(noticesUnderRows, behind: behindLine(others))?.text,
             rest: rest(agents: agents, bots: bots)?.text,
             isOffline: isOffline
         )
     }
 
     /// The line that closes the list. With no bot in the list of agents it says so, in place of an empty Bots group
-    /// (ruling Q23). With one row and nothing that could not be read, it says that the list is whole (F3, Very little).
-    /// Neither where the list of agents could not be read: its notice says that nothing is recognized.
+    /// (ruling Q23). With one row and nothing that could not be read, it says that the list is whole (F3, Very little):
+    /// not while the connections are behind, since a possible agent is found by one. Neither where the list of agents
+    /// could not be read: its notice says that nothing is recognized.
     private func closingLine() -> Sentence? {
         guard !notices.contains(.registryRefused) else { return nil }
         guard recognizesBots else { return .noBotsRecognized }
-        let isWhole = notices.isEmpty && leftOut == 0
+        let isWhole = notices.isEmpty && leftOut == 0 && behind == nil
         return isWhole && rows.count + possible.count == 1 ? .agentsListComplete : nil
+    }
+
+    /// Why the figures are the least there may have been, on a page that lists something whose connections are counted:
+    /// a session, an app or macOS. A possible agent's row has no figure, and nor has a page with nothing on it.
+    private func behindLine(_ others: [AgentsGroup]) -> Sentence? {
+        rows.isEmpty && others.isEmpty ? nil : behind
     }
 
     /// The words for the rows the view does not draw: it draws the agents, then the possible agents, then the bots, to
@@ -105,6 +116,7 @@ struct AgentsPageMaker {
             groups: groups + [crowdGroup(.possibleAgentsTitle, possible.map(row))],
             notice: Sentence.agentsNotices(
                 noticesUnderRows,
+                behind: behind,
                 recognizesBots: recognizesBots || notices.contains(.registryRefused)
             )?.text,
             isOffline: isOffline
@@ -137,7 +149,7 @@ struct AgentsPageMaker {
             others: others,
             // With nothing at all the view draws F3's Empty, which has both sentences.
             footnote: others.isEmpty ? nil : notice.detail?.text,
-            notice: Sentence.agentsNotices(Array(shown.dropFirst()))?.text,
+            notice: Sentence.agentsNotices(Array(shown.dropFirst()), behind: behindLine(others))?.text,
             isOffline: isOffline
         ))
     }

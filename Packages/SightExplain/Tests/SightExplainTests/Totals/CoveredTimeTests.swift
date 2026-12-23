@@ -182,32 +182,39 @@ struct CoveredTimeTests {
 
     /// The same over generated days, whose sessions began, were first seen and were found gone at any moment: whether
     /// something may have been missed, how many connections are the day's, and how much was sent, to the byte and as
-    /// exactly.
+    /// exactly. Each day is asked for as it ends, and up to an hour later, when what was read of it is behind.
     @Test func `the two models agree on every session of a generated day`() throws {
         var answers: Set<Bool> = []
         var amounts: Set<Bool> = []
+        var behind: Set<Bool> = []
         for offset in 0 ..< BurstGrouperPropertyTests.count {
             let seed = BurstGrouperPropertyTests.firstSeed &+ UInt64(offset)
             let day = try GeneratedDay(seed: seed)
             let inputs = day.calls.flatMap(\.self)
             let start = Clock.at(day.start)
-            let today = ActorsToday(inputs, dayStart: start)
+            let end = inputs.compactMap(\.moment).max() ?? start
+            let moment = end.addingTimeInterval([0, 60, 119, 120, 121, 3600][Int(seed % 6)])
+            let today = ActorsToday(inputs, dayStart: start, at: moment)
             for scope in [.wholeDay] + day.scopes {
                 var ledger = DestinationLedger(start: start, scope: scope)
                 ledger.apply(inputs)
-                let mine = ledger.day.coverage.mayHaveMissed
+                let given = ledger.day(at: moment)
+                let mine = given.coverage.mayHaveMissed
                 let theirs = scope.life.map { today.mayHaveMissed(during: $0) } ?? today.mayHaveMissed
                 #expect(mine == theirs, "seed \(seed)")
                 answers.insert(mine)
-                let sent = Sent(ledger.day)
+                let sent = Sent(given)
                 #expect(sent == Sent(today, in: scope, missed: theirs), "seed \(seed)")
                 if scope == .wholeDay {
                     amounts.insert(sent.isExact)
+                    #expect(given.coverage.isBehind == today.isBehind, "seed \(seed)")
+                    behind.insert(today.isBehind)
                 }
             }
         }
         if BurstGrouperPropertyTests.count >= 100 {
             #expect(answers == [true, false] && amounts == [true, false], "the days reach only one of two answers")
+            #expect(behind == [true, false], "every day is behind, or none is")
         }
     }
 

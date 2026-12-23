@@ -173,24 +173,37 @@ struct AgentsListSentenceTests {
     }
 
     @Test func `the notices under the rows are one line, each with its detail, in the order given`() {
-        #expect(Sentence.agentsNotices([]) == nil)
+        #expect(Sentence.agentsNotices([], behind: nil) == nil)
         #expect(
-            Sentence.agentsNotices([.registryRefused])?.text
+            Sentence.agentsNotices([.registryRefused], behind: nil)?.text
                 == "Sight couldn't read its list of agents, so it recognizes none."
         )
         #expect(
-            Sentence.agentsNotices([.registryRefused, .possibleAgentsNeedNetworkVisibility])?.text
+            Sentence.agentsNotices([.registryRefused, .possibleAgentsNeedNetworkVisibility], behind: nil)?.text
                 == "Sight couldn't read its list of agents, so it recognizes none. Network visibility is off. "
                 + "Sight finds possible agents by seeing which programs talk to model providers. "
                 + "Turn on network visibility to see them."
         )
     }
 
+    /// What the figures above it may lack is said before what the page cannot show at all.
+    @Test func `why the figures are at least comes first in the line under the rows`() throws {
+        let today = ActorsToday([], dayStart: Clock.start, at: Clock.at(60))
+        let behind = try #require(Sentence.connectionsBehind(today, context: Self.context))
+        #expect(behind.text == "Sight hasn't read the latest connections, so some may not be counted.")
+        #expect(Sentence.agentsNotices([], behind: behind) == behind)
+        #expect(Sentence.agentsNotices([.registryRefused], behind: behind, recognizesBots: false)?.text
+            == "Sight hasn't read the latest connections, so some may not be counted. "
+            + "Sight couldn't read its list of agents, so it recognizes none. "
+            + "Sight's list of agents has no bots yet, so it recognizes none.")
+    }
+
     /// The long form of the list has no closing line, so the notice says it (ruling Q23).
     @Test func `with no bot recognized, the notices end with that`() {
         let none = "Sight's list of agents has no bots yet, so it recognizes none."
-        #expect(Sentence.agentsNotices([], recognizesBots: false)?.text == none)
-        #expect(Sentence.agentsNotices([.possibleAgentsNeedNetworkVisibility], recognizesBots: false)?.text
+        #expect(Sentence.agentsNotices([], behind: nil, recognizesBots: false)?.text == none)
+        let notices: [AgentsNotice] = [.possibleAgentsNeedNetworkVisibility]
+        #expect(Sentence.agentsNotices(notices, behind: nil, recognizesBots: false)?.text
             .hasSuffix("Turn on network visibility to see them. " + none) == true)
     }
 
