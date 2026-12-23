@@ -188,9 +188,10 @@ extension FlowWriter {
         try connection.cachedStatement(sql: StoreSQL.flowFirstForActor)
             .execute(arguments: ["id": row.id, "new_for_actor": isFirst])
         if isFirst {
-            try takeRevision {
-                try place.endFirst(of: actor, after: row.id, firstSeen: row.firstSeen, revision: $0)
-            }
+            // Nothing was written here before this Mac's first, so the actor's others come after it whenever they were
+            // first seen.
+            let since = row.isFirstForMac == true ? .distantPast : row.firstSeen
+            try takeRevision { try place.endFirst(of: actor, after: row.id, firstSeen: since, revision: $0) }
         }
         try place.contacted(by: actor, firstSeen: row.firstSeen, lastSeen: row.lastSeen)
         try leave(row, place)
