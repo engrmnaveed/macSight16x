@@ -163,8 +163,8 @@ struct AgentsCrowdView: View {
 /// group's name in `caption` and `ink-3` and how many of the whole it holds, with a hairline above it but for the
 /// first. It is opaque, so rows scroll under it where it sticks. The button is the element: it reads the group's
 /// title, its count and whether it is open, it is a heading, and pressing it closes and opens the group (the lead's
-/// ruling G2: the element and its traits are on the button itself, as `AgentsDisclosureRow` has them, so VoiceOver
-/// can press it).
+/// ruling G2: the reading and the heading trait are on the button itself and no other element is put in its place, as
+/// in `AgentsDisclosureRow`, so VoiceOver can press it).
 struct AgentsCrowdHeader: View {
     let group: AgentsCrowd.Group
     let place: Int
@@ -200,7 +200,6 @@ struct AgentsCrowdHeader: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
             .spoken(AgentsSpoken.groupHeader(group, isOpen: isOpen))
             .accessibilityAddTraits(.isHeader)
             .frameProbe("group.\(place)")

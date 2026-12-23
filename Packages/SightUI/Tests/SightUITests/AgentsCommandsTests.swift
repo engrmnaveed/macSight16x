@@ -90,9 +90,9 @@ struct AgentsCommandsTests {
         return Mirror(reflecting: value).children.contains { contains($0.value, depth: depth + 1, where: test) }
     }
 
-    /// The element, its reading and its heading trait are on the header's button itself, as the Apps row's are, so that
-    /// VoiceOver can press it: nothing wraps the hairline and the button together (the lead's ruling G2).
-    @Test func `a crowd group's header carries its element on the button, not around the hairline`() {
+    /// The reading and the heading trait are on the header's button itself: nothing wraps the hairline and the button
+    /// together (the lead's ruling G2). That VoiceOver can press the button is held by `AgentsDisclosureTests`.
+    @Test func `a crowd group's header carries its reading on the button, not around the hairline`() {
         let group = AgentsCrowd.Group(title: "Working", count: "6 of 9", rows: [AgentsSamples.claudeCode])
         for place in [0, 1] {
             let header = AgentsCrowdHeader(group: group, place: place, isOpen: true) {}
@@ -102,7 +102,7 @@ struct AgentsCommandsTests {
                 name.hasPrefix("SwiftUI.ModifiedContent<") && name.contains("SwiftUI.Button<")
                     && name.contains("AccessibilityAttachmentModifier")
             }
-            #expect(onButton, "the element's modifier is on the button, place \(place)")
+            #expect(onButton, "the reading's modifier is on the button, place \(place)")
         }
     }
 
