@@ -6,9 +6,8 @@ import Testing
 /// Three files ask the system on behalf of others: `DeviceRegistry.swift` the I/O registry, `HIDEventSystem.swift` the
 /// HID event system, which also carries keys and pointers, and `SMCConnection.swift` the System Management Controller,
 /// which can also be written to. No test can stand in for them and note what they ask for by themselves, and a test
-/// that
-/// looks for the names of calls misses the next way to write one. So their code is compared, whole, with the copy
-/// below, and so are the two files that say what can be sent to the controller. Comments and empty lines do not count.
+/// that looks for the names of calls misses the next way to write one. So their code is compared, whole, with the copy
+/// below, and so are the two files that say what is asked of the controller. Comments and empty lines do not count.
 ///
 /// A test that fails here is not mended by copying the new code over the old. Read the change first: each call must be
 /// one that docs/decisions.md #42 allows, must ask for what its caller names and nothing else, and must be made in this
@@ -152,8 +151,18 @@ enum SMCConnection {
         var connection: io_connect_t = 0
         let status = IOServiceOpen(service, mach_task_self_, 0, &connection)
         guard status == KERN_SUCCESS else { throw .refused(status) }
+        return sender(on: connection)
+    }
+    static func sender(on connection: io_connect_t) -> Sender {
         let handle = Handle(connection)
         return { block throws(SMCFailure) in try handle.send(block) }
+    }
+    private static let questions = Set(
+        ([FanKey.count] + FanKey.fans.flatMap { [$0.speed, $0.minimum, $0.maximum] })
+            .flatMap { [SMCBlock.layout(of: $0).bytes, SMCBlock.value(of: $0).bytes] }
+    )
+    private static func isQuestion(_ bytes: [UInt8]) -> Bool {
+        bytes.count == SMCBlock.size && [5, 9].contains(bytes[42]) && questions.contains(bytes)
     }
     private final class Handle: Sendable {
         private let connection: io_connect_t
@@ -164,9 +173,11 @@ enum SMCConnection {
             IOServiceClose(connection)
         }
         func send(_ block: SMCBlock) throws(SMCFailure) -> [UInt8] {
+            let bytes = block.bytes
+            guard isQuestion(bytes) else { throw .notAQuestion }
             var answer = [UInt8](repeating: 0, count: SMCBlock.size)
             var size = answer.count
-            let status = IOConnectCallStructMethod(connection, 2, block.bytes, block.bytes.count, &answer, &size)
+            let status = IOConnectCallStructMethod(connection, 2, bytes, bytes.count, &answer, &size)
             guard status == KERN_SUCCESS else { throw .refused(status) }
             return Array(answer.prefix(size))
         }

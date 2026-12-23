@@ -6,4 +6,6 @@ enum SMCFailure: Error, Equatable {
     case noDriver
     /// macOS refused to open the driver, or a call to it, with this status.
     case refused(Int32)
+    /// The block is not one of the project's questions, so it was not sent. Only a fault in this package makes one.
+    case notAQuestion
 }

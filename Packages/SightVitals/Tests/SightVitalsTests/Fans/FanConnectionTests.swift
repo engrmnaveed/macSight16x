@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+@testable import SightVitals
+import Testing
+
+/// How long the fan source keeps its connection to the controller: for as long as a run lasts, watched or not, and no
+/// longer. Time is the test's clock, and the controller is made up.
+@Suite(.timeLimit(.minutes(1)))
+struct FanConnectionTests {
+    static let id = FanMetric.source
+
+    static func sampled(_ run: SamplerRun, at seconds: Double) -> VitalsUpdate {
+        .sampled(MetricSample(source: id, time: run.clock.date(seconds), readings: FanSourceTests.readings))
+    }
+
+    @Test func `with nobody looking the fans are read every five seconds, over one connection for each run`() async {
+        let controller = ScriptedController(FanFixtures.turning)
+        var run = await SamplerRun.start([FanSource(open: controller.open)])
+        #expect(await run.next(2) == [.capabilitiesChanged(Self.id, FanSourceTests.covered), Self.sampled(run, at: 0)])
+        for second in [5.0, 10, 15] {
+            await run.clock.waitForSleepers(until: [second])
+            run.clock.advance(to: second)
+            #expect(await run.next(1) == [Self.sampled(run, at: second)])
+        }
+        await controller.untilOpen(1)
+        #expect(controller.asked.classes.count == 1)
+
+        // Sight stops reading, and starts again.
+        await run.stop()
+        await controller.untilOpen(0)
+        run.start()
+        #expect(await run.next(1) == [Self.sampled(run, at: 15)])
+        await controller.untilOpen(1)
+        #expect(controller.asked.classes.count == 2)
+        await run.stop()
+        await controller.untilOpen(0)
+    }
+
+    @Test func `a connection opened by a look that ends after the source let go is closed`() async {
+        let controller = ScriptedController(FanFixtures.turning)
+        let stuck = StuckRead()
+        let open: SMCConnection.Opener = { name throws(SMCFailure) in
+            stuck.block()
+            return try controller.open(name)
+        }
+        let reader = OffPoolReader(label: "test")
+        let source = FanSource(open: open, reads: reader)
+        let request = BackgroundCall { _ = await source.capabilities() }
+        await stuck.untilStarted()
+        await source.letGo()
+        stuck.release()
+        await request.wait()
+        await reader.drained()
+        #expect(controller.asked.classes.count == 1)
+        await controller.untilOpen(0)
+    }
+
+    @Test func `a connection in use when the source let go is closed once the read has ended`() async throws {
+        let controller = ScriptedController(FanFixtures.turning)
+        let stuck = StuckRead()
+        let reader = OffPoolReader(label: "test")
+        let source = FanSource(open: controller.open, reads: reader)
+        #expect(await source.capabilities() == FanSourceTests.covered)
+        await controller.untilOpen(1)
+
+        // The read waits behind this one, with the connection in its hands.
+        let ahead = BackgroundCall { _ = try? await reader.run { () throws(SampleFailure) in stuck.block() } }
+        await stuck.untilStarted()
+        let read = BackgroundCall { _ = try? await FanSourceTests.sample(source) }
+        for _ in 0 ..< 1000 {
+            await Task.yield()
+        }
+        await source.letGo()
+        stuck.release()
+        await ahead.wait()
+        await read.wait()
+        await reader.drained()
+        await controller.untilOpen(0)
+
+        // Read again, it opens another.
+        #expect(try await FanSourceTests.sample(source) == FanSourceTests.readings)
+        await controller.untilOpen(1)
+    }
+}

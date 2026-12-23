@@ -259,14 +259,24 @@ struct VitalsSamplerRestingTests {
         await run.stop()
     }
 
-    @Test func `a run that ends has it let go, watched or not`() async {
+    // MARK: - The run ends
+
+    @Test func `a run that ends has every source it used let go, of either kind, once nothing is under way`() async {
         let source = Self.source()
         let other = TableSource("cpu")
-        var run = await SamplerRun.start([source, other], watched: ["sensors", "cpu"])
+        let unwatched = TableSource("unwatched", isUsedOnlyWhileWatched: true)
+        var run = await SamplerRun.start([source, other, unwatched], watched: ["sensors"])
         _ = await run.next(4)
-        await run.stop()
-        #expect(await source.letGos == 1)
-        // A source of the usual kind is never told.
+        await run.clock.waitForSleepers(until: [2])
+        // One of the usual kind is not told for want of someone looking: it is read all the time.
+        await run.sampler.setAttention(.background)
+        run.clock.advance(to: 10)
+        await Self.untilLetGo(source, times: 1)
         #expect(await other.letGos == 0)
+        await run.stop()
+        #expect(await (source.letGos, other.letGos) == (2, 1))
+        #expect(await other.steps.suffix(2) == [.toldToLetGo, .hasLetGo])
+        // What the run never used holds nothing.
+        #expect(await unwatched.calls == 0)
     }
 }

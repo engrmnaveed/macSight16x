@@ -71,10 +71,11 @@ extension VitalsSampler {
         capabilityAsks.isResting(id) && letGoAt[id] == nil
     }
 
-    /// At the end of a run: tells every source of this kind that the run used to let go, watched or not.
+    /// At the end of a run: tells every source the run used to let go, watched or not, and of this kind or not. So
+    /// nothing stays open in the system while the sampler is stopped.
     func letGoOfAll() async {
         letGoAt = [:]
-        for id in usedOnlyWhileWatched where connected.contains(id) {
+        for id in order where connected.contains(id) {
             await sources[id]?.letGo()
         }
     }

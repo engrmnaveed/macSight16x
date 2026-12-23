@@ -43,6 +43,7 @@ struct FanSourceTests {
             await source.connect(SourceRequests(of: FanMetric.source, on: SourceRequestLine()))
             for state in FanFixtures.everyState + [FanFixtures.turning] {
                 if isNewRunForEach {
+                    await source.letGo()
                     await source.connect(SourceRequests(of: FanMetric.source, on: SourceRequestLine()))
                 }
                 controller.replace(with: state)

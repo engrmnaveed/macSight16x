@@ -3,9 +3,10 @@
 /// What is sent to the System Management Controller: 80 bytes that ask one thing about one fan key.
 ///
 /// The controller can also be written to, which is how fans are set. This project only reads (docs/decisions.md #42 C).
-/// So a block can be made in two ways and no other, each of them a question, and nothing else can be sent
-/// (`SMCConnection`). The layout is not documented; it is the one spike S2 used
-/// (docs/engineering/spikes/S2-sensors.md §10).
+/// So this type makes a block in two ways, each of them a question, and the compiler lets no other file add a third. A
+/// cast gets past the compiler, but not past `SMCConnection`, which sends nothing that is not one of these questions.
+///
+/// The layout is not documented; it is the one spike S2 used (docs/engineering/spikes/S2-sensors.md §10).
 struct SMCBlock: Sendable {
     /// The size of a block, and of the answer to it.
     static let size = 80
