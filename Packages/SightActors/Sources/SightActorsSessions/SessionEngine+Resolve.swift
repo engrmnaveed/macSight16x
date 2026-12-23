@@ -107,8 +107,9 @@ extension SessionEngine {
         }
         guard let before = heldBefore, before.runsTheAgent, let left = before.member, left != held else { return }
         // One that neither exited nor changed its program did not leave: what changed is what the engine makes of it,
-        // as when another file, or an answer taken back, no longer knows its agent. No moment is then the exact end.
-        let didLeave = item.replacedProgram || record.exit != nil
+        // as when another file, or an answer taken back, no longer knows its agent, or when its signature was read
+        // late. No moment is then the exact end.
+        let didLeave = item.leftItsProgram || record.exit != nil
         var window = AgentSession.End.window(
             lastSeen: item.sightedBefore ?? (record.exit == nil ? item.moment : record.lastSeen),
             foundGone: record.exit?.time ?? item.moment,
