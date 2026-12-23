@@ -66,4 +66,52 @@ struct SystemFixturesTests {
         }
         #expect(recording.points[usage] == kept)
     }
+
+    /// The seconds in which the live source is read and has a figure, as its own test in a sampler holds them
+    /// (`ComponentPowerSamplerTests`): looked at from 100.5 to 119.5 seconds and again from 199.5, when it has let go.
+    /// Looked away from for four seconds, it has not, and its next figure is over the time between.
+    @Test func `the parts' power is read, and has a figure, when the live source's has`() {
+        let looks = [101 ... 119, 200 ... 213, 218 ... 226]
+        let reads = SensorReads()
+        var figures: [Int: Bool] = [:]
+        for second in 1 ... 226 {
+            let isWatched = looks.contains { $0.contains(second) }
+            let samples = reads.samples(
+                at: second,
+                watched: isWatched ? [ComponentPowerMetric.source] : [],
+                time: History.base,
+                values: SystemValues()
+            )
+            for sample in samples where sample.source == ComponentPowerMetric.source {
+                figures[second] = sample.readings[MetricID(ComponentPowerMetric.cpu)] == .known(6.1)
+            }
+        }
+        #expect(figures == [
+            101: false, 105: false, 110: true, 115: true, 200: false, 205: true, 210: true, 220: true, 225: true,
+        ])
+    }
+
+    /// The temperatures are read at the next second after a look begins, or in their own when it goes on from the one
+    /// before; the fans and the GPU every five seconds with nobody looking.
+    @Test func `the other sensors are read when the live sources are`() {
+        let reads = SensorReads()
+        var seconds: [MetricSourceID: [Int]] = [:]
+        for second in 1 ... 42 {
+            let isWatched = (13 ... 16).contains(second) || (21 ... 24).contains(second) || second > 40
+            let samples = reads.samples(
+                at: second,
+                watched: isWatched ? SystemPresence.overviewSources : [],
+                time: History.base,
+                values: SystemValues()
+            )
+            for sample in samples {
+                seconds[sample.source, default: []].append(second)
+            }
+        }
+        #expect(seconds == [
+            TemperatureMetric.source: [13, 14, 16, 22, 24, 41, 42],
+            FanMetric.source: [5, 10, 13, 14, 15, 16, 20, 21, 22, 23, 24, 25, 30, 35, 40, 41, 42],
+            GPUMetric.source: [5, 10, 13, 14, 15, 16, 20, 21, 22, 23, 24, 25, 30, 35, 40, 41, 42],
+        ])
+    }
 }

@@ -219,8 +219,8 @@ struct SystemWorld {
     /// Sources that stopped being read, with no gap recorded, after a second from the start.
     var stopped: [MetricSourceID: TimeInterval] = [:]
 
-    /// Whether the parts' power is read, every five seconds, as while someone looks at 4×.
-    var readsPartPower = false
+    /// When the four sources macOS does not document are read at a wakeup, by what is watched.
+    let sensors = SensorReads()
 
     /// The whole hour up to now at the copy guide's sample values, every source read: what most tests record, made once
     /// for every world. A provider that takes it holds what recording each of its samples in order would give.
@@ -283,10 +283,10 @@ struct SystemWorld {
     }
 
     /// Records the sampler's readings from `from` to `through` seconds before now, each source as often as it is read
-    /// while watched, as if someone had watched them. The whole hour at the sample values, into a provider that holds
-    /// nothing yet, is `sampleHour`, made once.
+    /// while watched, as if someone had watched them at 1×. The whole hour at the sample values, into a provider that
+    /// holds nothing yet, is `sampleHour`, made once.
     func record(from: TimeInterval, through: TimeInterval = 0) async {
-        let isSampleHour = readsTheSampleValues && stopped.isEmpty && !readsPartPower && from == -3599 && through == 0
+        let isSampleHour = readsTheSampleValues && stopped.isEmpty && from == -3599 && through == 0
         if isSampleHour, await provider.adopt(Self.sampleHour) {
             return
         }
@@ -299,18 +299,17 @@ struct SystemWorld {
         await provider.record(all)
     }
 
-    /// What the sources read at a second from the start: six of them every second, the temperatures every two, the
-    /// battery every five, the parts' power too when it is read, and disk space every ten, less the sources that have
+    /// What the sources read at a second from the start while the overview is watched at 1×: six of them every second,
+    /// the temperatures every two, the battery every five, and disk space every ten, less the sources that have
     /// stopped.
     func samples(at second: TimeInterval) -> [MetricSample] {
-        Self.samples(at: second, values: values, stopped: stopped, readsPartPower: readsPartPower)
+        Self.samples(at: second, values: values, stopped: stopped)
     }
 
     nonisolated static func samples(
         at second: TimeInterval,
         values: SystemValues,
-        stopped: [MetricSourceID: TimeInterval],
-        readsPartPower: Bool = false
+        stopped: [MetricSourceID: TimeInterval]
     ) -> [MetricSample] {
         let time = start.addingTimeInterval(second - 0.5)
         var samples = SystemSample.wakeup(at: time, values) + SystemSample.undocumented(at: time, values)
@@ -319,9 +318,6 @@ struct SystemWorld {
         }
         if Int(second).isMultiple(of: 5) {
             samples.append(SystemSample.battery(at: time, values))
-            if readsPartPower {
-                samples.append(SystemSample.partPower(at: time, values))
-            }
         }
         if Int(second).isMultiple(of: 10) {
             samples.append(SystemSample.disk(at: time))
@@ -338,10 +334,18 @@ struct SystemWorld {
         await board.settle()
     }
 
-    /// One wakeup `seconds` after the start: what the sources read at that second (`samples(at:)`) is recorded, the
-    /// clock moves just past it, and the feed takes the updates.
+    /// One wakeup `seconds` after the start: what the sources read at that second is recorded, the clock moves just
+    /// past it, and the feed takes the updates. The four sources macOS does not document are read as what is watched
+    /// has it (`SensorReads`), and the others as `samples(at:)` says.
     func wakeup(at seconds: TimeInterval, awaitingHistory: Bool = true) async {
-        let updates = await provider.record(samples(at: seconds))
+        let sensors = await sensors.samples(
+            at: Int(seconds),
+            watched: provider.attentions.last?.watched ?? [],
+            time: Self.start.addingTimeInterval(seconds - 0.5),
+            values: values
+        ).filter { stopped[$0.source].map { seconds <= $0 } ?? true }
+        let others = samples(at: seconds).filter { !SensorReads.sources.contains($0.source) }
+        let updates = await provider.record(others + sensors)
         clock.set(Self.start.addingTimeInterval(seconds))
         for update in updates {
             feed.take(update)

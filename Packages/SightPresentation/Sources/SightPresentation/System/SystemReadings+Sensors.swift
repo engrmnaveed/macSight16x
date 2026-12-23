@@ -7,10 +7,11 @@ import SightVitals
 
 /// The overview's Sensors and GPU panels (B16), whose sources macOS does not document (`docs/decisions.md` #42).
 ///
-/// - **Each figure is judged by `UndocumentedFigure`**: watched for a minute without one that can be right, it is
-///   unavailable, which hides its row, and its panel when nothing else is left.
-/// - **The fans** are said to be none only when their source says that this Mac has none. Before it has answered, or
-///   with no such source, nothing is said of them.
+/// - **Each figure is judged by `UndocumentedFigure`**: on its way for 31 seconds, then without a reading, and after a
+///   minute watched without one that can be right unavailable, which hides its row, and its panel when nothing else is
+///   left.
+/// - **The fans** are said to be none only when their source says that this Mac has none: a source that has found fans
+///   has the facts of one at least. Before it has answered, or with no such source, nothing is said of them.
 /// - **The power of the parts** is read, and so shown, only at a depth that shows it (`SystemRoute.showsPartPower`).
 extension SystemReadings {
     /// The Sensors panel, from its line as the chart draws it; `nil` when the provider reads neither temperatures nor
@@ -50,7 +51,6 @@ extension SystemReadings {
         case .unknown(.notReported): return .notReadYet
         case .unknown(.notCovered): return .notReported
         case let .known(facts):
-            guard !facts.fans.isEmpty else { return .noFans }
             var speeds: [VitalMetric] = []
             for fan in facts.fans {
                 let speed = MetricID(FanMetric.speed, instance: .index(fan.index))
@@ -60,16 +60,20 @@ extension SystemReadings {
         }
     }
 
-    /// The power of the three parts, each a mean of its last figures; `nil` at a depth that does not show it.
+    /// The power of the three parts, each a mean of its last figures and judged as one figure is; `nil` at a depth that
+    /// does not show it.
     private func partPower() async -> SystemPartPower? {
         let source = ComponentPowerMetric.source
         guard showsPartPower, sources.contains(source) else { return nil }
-        return await PartPowerAverage.made(
-            processor: undocumented(MetricID(ComponentPowerMetric.cpu), .watts, of: source),
-            memory: undocumented(MetricID(ComponentPowerMetric.memory), .watts, of: source),
-            neuralEngine: undocumented(MetricID(ComponentPowerMetric.neural), .watts, of: source),
+        let average = PartPowerAverage(
             interval: capabilities[source].map { $0.rule.whileWatched / .seconds(1) } ?? 5,
-            at: now
+            watchedSince: watches[source]?.since,
+            now: now
+        )
+        return await average.made(
+            processor: asRead(MetricID(ComponentPowerMetric.cpu), .watts, of: source),
+            memory: asRead(MetricID(ComponentPowerMetric.memory), .watts, of: source),
+            neuralEngine: asRead(MetricID(ComponentPowerMetric.neural), .watts, of: source)
         )
     }
 
@@ -80,17 +84,20 @@ extension SystemReadings {
         guard sources.contains(source) else {
             return VitalMetric(unit: unit, availability: .unavailable(nil), series: .empty)
         }
-        let reader = reader(source)
-        return await judged(self.metric(reader, metric, unit, gaps: gaps(reader)), of: source)
+        return await judged(asRead(metric, unit, of: source), of: source)
     }
 
-    /// A line whose value now is judged: its chart goes with it.
+    private func asRead(_ metric: MetricID, _ unit: VitalUnit, of source: MetricSourceID) async -> VitalMetric {
+        let reader = reader(source)
+        return await self.metric(reader, metric, unit, gaps: gaps(reader))
+    }
+
+    /// A line whose value now is judged. Its chart hides with it, and otherwise keeps every reading it has.
     private func judged(_ line: SystemMetricLine, of source: MetricSourceID) -> SystemMetricLine {
         SystemMetricLine(now: judged(line.now, of: source), history: line.history, note: line.note)
     }
 
     private func judged(_ metric: VitalMetric, of source: MetricSourceID) -> VitalMetric {
-        let watch = watches[source] ?? .background
-        return UndocumentedFigure.judged(metric, watchedSince: watch.isWatched ? watch.since : nil, at: now)
+        UndocumentedFigure.judged(metric, watchedSince: watches[source]?.since, at: now)
     }
 }
