@@ -102,6 +102,20 @@ struct FlowRollUps {
         return progress
     }
 
+    /// Makes the minutes and the hours of what changed since they were last made again, now, where it was first seen
+    /// before a time or in the same hour. Connections first seen before then may be deleted after it: every change up
+    /// to this moment is counted.
+    mutating func renew(firstSeenBefore time: Double) throws {
+        guard let hour = RollUpTier.hour.start(of: time) else { return }
+        let statement = try connection.cachedStatement(sql: StoreSQL.rollUpChangedIn)
+        let changed = try Double.fetchAll(statement, arguments: [
+            "after": through, "from": Int64.min, "to": hour + RollUpTier.hour.seconds,
+        ])
+        for tier in RollUpTier.allCases {
+            try renew(tier, Set(changed.compactMap(tier.start)))
+        }
+    }
+
     /// Makes some minutes or hours again and writes what differs. One that cannot be made again stays as it is.
     private mutating func renew(_ tier: RollUpTier, _ starts: Set<Int64>) throws {
         for start in starts.sorted() {

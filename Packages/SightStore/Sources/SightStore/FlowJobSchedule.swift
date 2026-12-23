@@ -2,8 +2,8 @@
 
 import Foundation
 
-/// When the flow store's jobs are next due, by store time. It is kept in memory only: after a start they are due at
-/// once.
+/// When the flow store's jobs are next due, by store time, and how far the day's deletions got. It is kept in memory
+/// only: after a start the roll-ups are due at once, and the database says which day's deletions were last done.
 struct FlowJobSchedule {
     /// How long after the roll-ups were last made up to date they are made again.
     static let rollUpInterval: TimeInterval = 15 * 60
@@ -14,13 +14,24 @@ struct FlowJobSchedule {
     /// Whether a run is going on. A call that comes meanwhile does nothing.
     var isRunning = false
 
+    /// The day whose deletions are under way, until they are done.
+    var retention: FlowRetentionDay?
+
+    /// The day whose deletions were last done, or `nil` when none ever were, once the database was asked.
+    private(set) var lastRetained: Int64?
+    private(set) var knowsLastRetained = false
+
     private var rolledUp: Date?
     private var failed: Date?
 
+    /// Whether the jobs may run at a time: not while a run is going on, nor for a while after one failed.
+    func mayRun(at time: Date) -> Bool {
+        !isRunning && Self.hasPassed(Self.retryInterval, since: failed, at: time)
+    }
+
     /// Whether the roll-ups are to be made at a time.
     func isRollUpDue(at time: Date) -> Bool {
-        !isRunning && Self.hasPassed(Self.retryInterval, since: failed, at: time)
-            && Self.hasPassed(Self.rollUpInterval, since: rolledUp, at: time)
+        mayRun(at: time) && Self.hasPassed(Self.rollUpInterval, since: rolledUp, at: time)
     }
 
     /// Notes that the roll-ups were up to date at a time.
@@ -31,6 +42,13 @@ struct FlowJobSchedule {
     /// Notes that a job failed at a time.
     mutating func failed(at time: Date) {
         failed = time
+    }
+
+    /// Notes which day's deletions were last done.
+    mutating func retained(_ day: Int64?) {
+        lastRetained = day
+        knowsLastRetained = true
+        retention = nil
     }
 
     /// Whether an interval has passed. Store time may be set back, and then nothing says how much did: the work, which

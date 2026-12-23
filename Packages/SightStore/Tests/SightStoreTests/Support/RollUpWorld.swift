@@ -8,9 +8,9 @@ import SightNet
 @testable import SightStore
 import Testing
 
-/// A made-up stretch of some hours, played one step at a time into a store and into `PlainRollUps`: connections that
-/// come late, that are seen again, revised and ended, some inside a gap; a clock set back; a browser that is named part
-/// of the way through; connections deleted, as those too old will be; and the job, now and then.
+/// A made-up stretch of some hours or months, played one step at a time into a store and into `PlainRollUps`:
+/// connections that come late, that are seen again, revised and ended, some inside a gap; a clock set back; a browser
+/// that is named part of the way through; connections deleted; and the job, now and then.
 struct RollUpWorld {
     /// Who a connection may be from.
     private enum Who: CaseIterable {
@@ -32,6 +32,7 @@ struct RollUpWorld {
     static let browser = Made.appKey("/Applications/Browser.app")
 
     let fixture: FlowStoreFixture
+    let pace: Pace
     var random: SeededGenerator
     var plain = PlainRollUps()
 
@@ -41,6 +42,9 @@ struct RollUpWorld {
     /// When it is, in seconds after the hour the world starts on, and when the job is told it is.
     private(set) var now = 0.0
     private var jobTime = 0.0
+
+    /// The day whose deletions were last done.
+    private var retained: Int64?
 
     private var browserIsNamed = false
 
@@ -52,24 +56,56 @@ struct RollUpWorld {
         plain.met
     }
 
-    init(seed: UInt64) async throws {
+    /// How a world passes.
+    enum Pace {
+        /// Some hours, in which nothing grows old: connections are deleted at the world's own choice.
+        case hours
+
+        /// Some months, with a while in which much happens and then hours or days in which nothing does. What is
+        /// deleted is what the job finds too old.
+        case months
+    }
+
+    init(seed: UInt64, pace: Pace = .hours) async throws {
+        self.pace = pace
         random = SeededGenerator(state: seed)
         fixture = try await FlowStoreFixture.make()
     }
 
     // MARK: - One step
 
-    mutating func step() async throws {
+    /// Lets some time pass.
+    private mutating func wait() async throws {
         now += Double(Int.random(in: 0 ... 80, using: &random)) / 2
-        now += Int.random(in: 0 ..< 25, using: &random) == 0 ? 3600 : 0
+        switch pace {
+        case .hours: now += Int.random(in: 0 ..< 25, using: &random) == 0 ? 3600 : 0
+        case .months where Int.random(in: 0 ..< 8, using: &random) == 0: try await beQuiet()
+        case .months: break
+        }
+    }
+
+    /// Some days in which nothing connects. The job runs in them, or Sight is off.
+    private mutating func beQuiet() async throws {
+        let isOff = Int.random(in: 0 ..< 5, using: &random) == 0
+        for _ in 0 ..< Int.random(in: 1 ... 12, using: &random) {
+            // Not a whole day, so that the hour of the day changes too.
+            now += 74000
+            if !isOff {
+                try await runJob()
+            }
+        }
+    }
+
+    mutating func step() async throws {
+        try await wait()
         switch Int.random(in: 0 ..< 100, using: &random) {
         case ..<36: try await open()
         case ..<54: try await seeAgain()
         case ..<68: try await revise()
         case ..<72: try await endInsideGap()
         case ..<76: try await takeBack()
-        case ..<83: try await delete()
-        case ..<85: try await nameBrowser()
+        case ..<83 where pace == .hours: try await delete()
+        case 83 ..< 85: try await nameBrowser()
         default: try await job()
         }
         if Int.random(in: 0 ..< 4, using: &random) == 0 {
@@ -79,12 +115,27 @@ struct RollUpWorld {
 
     /// The job, run to its end, and what it leaves.
     mutating func job() async throws {
-        jobTime += 900
-        try await fixture.store.runJobs(at: Made.time(jobTime))
-        plain.roll()
+        try await runJob()
         let marks = try await fixture.rows("SELECT ifnull(rolled_through_rev, 0) = next_rev - 1 FROM flow_progress")
         try #require(marks == [["1"]], "the job took every change")
         try await compare("after the job")
+    }
+
+    private mutating func runJob() async throws {
+        jobTime += 900
+        if pace == .months {
+            jobTime = max(jobTime, now)
+        }
+        let day = FlowRetentionDay.day(of: Made.time(jobTime).stored)
+        let calls = try await fixture.runDay(at: jobTime)
+        plain.roll()
+        if pace == .months, day != retained {
+            retained = day
+            let reference = try await Double(fixture.number("SELECT retention_reference FROM flow_progress"))
+            try plain.retain(from: reference - FlowRows.start, asked: (0 ..< calls).map { jobTime + Double($0) * 60 })
+            try await compareWhatIsLeft()
+        }
+        jobTime += Double(calls - 1) * 60
     }
 
     // MARK: - Connections
@@ -167,7 +218,7 @@ struct RollUpWorld {
         flows[number] = flow
         plain.change(number) { connection in
             connection.bytes = flow.bytes.value
-            connection.hasEnded = flow.end != nil
+            connection.end = flow.end == nil ? nil : flow.lastSeen
         }
     }
 
@@ -180,7 +231,7 @@ struct RollUpWorld {
         ))
         plain.change(number) { connection in
             connection.bytes = nil
-            connection.hasEnded = true
+            connection.end = flow.lastSeen + 60
         }
     }
 

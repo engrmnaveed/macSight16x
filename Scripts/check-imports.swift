@@ -146,7 +146,7 @@ enum ImportRules {
         "SightVitals": ["SightCore"],
         "SightStore": modelModules.union(["SightCore"]),
         // Test only: the process the store's crash test kills (Packages/SightStore/Tests/SightStoreCrashWriter).
-        "SightStoreCrashWriter": ["SightCore", "SightVitals", "SightStore"],
+        "SightStoreCrashWriter": ["SightCore", "SightNet", "SightVitals", "SightStore"],
         "SightExplain": modelModules.union(["SightCore"]),
         "SightCapture": ["SightCore", "SightNet"],
         "SightUI": ["SightCore"],

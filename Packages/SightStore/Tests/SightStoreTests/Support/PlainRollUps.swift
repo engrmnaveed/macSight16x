@@ -18,9 +18,13 @@ struct PlainRollUps {
         var session: SessionRoot?
         var destination: DestinationKey?
         var startIsExact: Bool
-        var hasEnded = false
+        var end: Double?
         var bytes: ByteCounts?
         var wasRevised = false
+
+        var hasEnded: Bool {
+            end != nil
+        }
     }
 
     /// Where connections went: a minute's destination, or an hour's class.
@@ -51,13 +55,16 @@ struct PlainRollUps {
     var connections: [UInt8: Connection] = [:]
 
     /// How many connections were ever first seen in each minute, those deleted since included.
-    private(set) var everOpened: [Int64: Int] = [:]
+    var everOpened: [Int64: Int] = [:]
 
     /// The connections changed since the job last ran.
     private(set) var changed: Set<UInt8> = []
 
     /// What the job left, by tier and start.
-    private var stored: [Int64: [Int64: Rows]] = [60: [:], 3600: [:]]
+    var stored: [Int64: [Int64: Rows]] = [60: [:], 3600: [:]]
+
+    /// The time ages are measured from, in seconds after the hour, once the job deleted what was too old.
+    var reference: Double?
 
     /// How often each case that is rare was met.
     private(set) var met: [String: Int] = [:]
@@ -84,14 +91,15 @@ struct PlainRollUps {
 
     /// The job ran to its end.
     mutating func roll() {
-        for (number, connection) in connections where changed.contains(number) {
-            let start = Self.start(of: connection.firstSeen, 60)
-            if let before = stored[60]?[start] {
-                let isWhole = Self.count(made(60, start)) >= Self.count(before)
-                note(isWhole ? "made again by the job" : "left by the job")
-            }
-        }
         for tier in Self.tiers {
+            for number in changed {
+                guard let connection = connections[number] else { continue }
+                let start = Self.start(of: connection.firstSeen, tier)
+                if let before = stored[tier]?[start] {
+                    let isWhole = Self.count(made(tier, start)) >= Self.count(before)
+                    note(isWhole ? "made again by the job" : "left by the job")
+                }
+            }
             stored[tier] = current(tier)
         }
         changed = []
@@ -159,10 +167,12 @@ struct PlainRollUps {
 
     // MARK: - What there is to read
 
-    /// Every minute or hour as it should read now: made from the connections there are, unless it counted more.
+    /// Every minute or hour as it should read now: made from the connections there are, unless it counted more. One
+    /// past its time is not made again for a connection that is still there.
     func current(_ tier: Int64) -> [Int64: Rows] {
         let before = stored[tier] ?? [:]
-        let starts = Set(before.keys).union(connections.values.map { Self.start(of: $0.firstSeen, tier) })
+        let there = connections.values.map { Self.start(of: $0.firstSeen, tier) }.filter { !isPast($0, tier) }
+        let starts = Set(before.keys).union(there)
         return Dictionary(uniqueKeysWithValues: starts.map { start in
             let made = made(tier, start)
             let kept = before[start] ?? [:]

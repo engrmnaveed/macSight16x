@@ -45,6 +45,7 @@ let package = Package(
                 "SightStore",
                 .product(name: "SightCore", package: "SightCore"),
                 .product(name: "SightVitals", package: "SightVitals"),
+                .product(name: "SightNet", package: "SightNet"),
             ],
             path: "Tests/SightStoreCrashWriter",
             swiftSettings: strictSettings

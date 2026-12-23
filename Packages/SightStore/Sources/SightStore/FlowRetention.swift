@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import GRDB
+
+/// Deletes what is past the time it is kept for, some of it at a time, inside a transaction or a snapshot the caller
+/// holds (store.md §15.11).
+///
+/// Every age is measured from the reference that the day's first step saves, never from a clock. Each piece of work is
+/// found in the tables themselves, so one that was cut off is simply done again.
+struct FlowRetention {
+    /// What goes by its age alone.
+    enum Expiring: CaseIterable {
+        case connections, minutes, hours, coverage, gaps, sessionDetails
+
+        /// How long it is kept, in seconds.
+        var kept: Double {
+            switch self {
+            case .connections, .sessionDetails: 30 * 86400
+            case .minutes: Double(RollUpTier.minute.kept)
+            case .hours, .coverage, .gaps: Double(RollUpTier.hour.kept)
+            }
+        }
+    }
+
+    /// The furthest one day's work moves the reference, so that a wrong clock cannot delete much at once.
+    static let furthestMove: Double = 2 * 86400
+
+    /// The most rows one transaction deletes. A connection costs the most: seven indexes name it.
+    static let connectionsAtOnce = 2500
+    static let rowsAtOnce = 5000
+
+    let connection: Database
+    private let classifier: DestinationClassifier
+
+    /// The time ages are measured from, or `nil` before the first day's work.
+    let reference: Double?
+
+    /// Every change up to this revision is in the stored roll-ups.
+    private let through: Int64
+
+    init(_ connection: Database, classifier: DestinationClassifier) throws {
+        self.connection = connection
+        self.classifier = classifier
+        let statement = try connection.cachedStatement(sql: StoreSQL.rollUpMarks)
+        guard let marks = try FlowRow.fetchOne(statement, [:]) else { throw FlowRowRefusal.missing }
+        reference = try marks.optional("retention_reference")
+        through = try marks.value("through")
+    }
+
+    // MARK: - The marks
+
+    /// The UTC day whose work was last done, by its first second, or `nil` before the first.
+    static func lastDay(_ connection: Database) throws -> Int64? {
+        let statement = try connection.cachedStatement(sql: StoreSQL.retentionDay)
+        return try FlowRow.fetchOne(statement, [:])?.optional("retained_on")
+    }
+
+    /// Moves the reference to a time: never back, and by two days at the most.
+    func save(reference time: Double) throws {
+        let next = reference.map { max($0, min(time, $0 + Self.furthestMove)) } ?? time
+        try connection.cachedStatement(sql: StoreSQL.retentionBegin).execute(arguments: ["reference": next])
+    }
+
+    /// Saves that a day's work is done.
+    func save(day: Int64) throws {
+        try connection.cachedStatement(sql: StoreSQL.retentionEnd).execute(arguments: ["day": day])
+    }
+
+    // MARK: - By age
+
+    /// Deletes some of what is past its time. Returns whether none of it is left.
+    func expire(_ kind: Expiring) throws -> Bool {
+        guard let reference else { return true }
+        let cut = reference - kind.kept
+        switch kind {
+        case .connections: return try expireConnections(before: cut)
+        case .minutes: return try expireRollUps(.minute, before: cut)
+        case .hours: return try expireRollUps(.hour, before: cut)
+        case .coverage:
+            let statement = try connection.cachedStatement(sql: StoreSQL.expiredCoverage)
+            try statement.execute(arguments: ["cut": cut, "limit": Self.rowsAtOnce])
+            return connection.changesCount < Self.rowsAtOnce
+        case .gaps:
+            try connection.cachedStatement(sql: StoreSQL.expiredGaps).execute(arguments: ["cut": cut])
+            return true
+        case .sessionDetails:
+            try connection.cachedStatement(sql: StoreSQL.expiredSessionDetails).execute(arguments: ["cut": cut])
+            return true
+        }
+    }
+
+    /// What changed since the roll-ups were last made is counted first, where it was first seen as early as these: once
+    /// a connection of a minute is gone, neither that minute nor its hour is made again.
+    private func expireConnections(before cut: Double) throws -> Bool {
+        var rollUps = try FlowRollUps(connection, classifier: classifier)
+        try rollUps.renew(firstSeenBefore: cut)
+        try connection.cachedStatement(sql: StoreSQL.expiredFlows)
+            .execute(arguments: ["cut": cut, "through": through, "limit": Self.connectionsAtOnce])
+        return connection.changesCount < Self.connectionsAtOnce
+    }
+
+    /// The oldest first, each minute and each hour whole.
+    private func expireRollUps(_ tier: RollUpTier, before cut: Double) throws -> Bool {
+        let (delete, left) = switch tier {
+        case .minute: try (
+                connection.cachedStatement(sql: StoreSQL.expiredMinutes),
+                connection.cachedStatement(sql: StoreSQL.expiredMinutesLeft)
+            )
+        case .hour: try (
+                connection.cachedStatement(sql: StoreSQL.expiredHours),
+                connection.cachedStatement(sql: StoreSQL.expiredHoursLeft)
+            )
+        }
+        try delete.execute(arguments: ["cut": cut, "limit": Self.rowsAtOnce])
+        return try Bool.fetchOne(left, arguments: ["cut": cut]) != true
+    }
+}
