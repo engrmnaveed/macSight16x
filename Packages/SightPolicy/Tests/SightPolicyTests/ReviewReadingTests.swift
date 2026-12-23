@@ -61,14 +61,20 @@ struct ReviewReadingTests {
     @Test func `a stop by another project's scope does not count as one by the session's own`() throws {
         var other = ReviewActionTests.scope(2, project: TableFixture.otherProject)
         other.never = [ReviewOfferTests.host]
-        var bench = ReviewBench(scopes: [ReviewActionTests.scope(1), other])
-        bench.chains = [Holder.root(): .notKnown]
-        try bench.note("a.example")
-        #expect(bench.offers == [[.allowForSession, .allowForOneHour, .stop]])
-        #expect(bench.cards[0].lines[0].overruler(of: .addToScope) == .otherScope)
-        try bench.take(.stop)
-        bench.chains = [:]
-        #expect(try bench.verdict("a.example") == .stop)
+        let bench = ReviewBench(scopes: [ReviewActionTests.scope(1), other])
+        var (inChain, inNoProject) = (bench, bench)
+        inChain.chains = [Holder.root(): .notKnown]
+        inNoProject.projects = [Holder.root(): .unknown(.notReported)]
+        for start in [inChain, inNoProject] {
+            var bench = start
+            try bench.note("a.example")
+            #expect(try bench.verdict("a.example") == .stop)
+            #expect(bench.offers == [[.allowForSession, .allowForOneHour, .stop]])
+            #expect(bench.cards[0].lines[0].overruler(of: .addToScope) == .otherScope)
+            try bench.take(.stop)
+            (bench.chains, bench.projects) = ([:], [:])
+            #expect(try bench.verdict("a.example") == .stop)
+        }
     }
 
     @Test func `of several enclosing sessions that refuse, the strictest is named, and the nearest of equals`() throws {

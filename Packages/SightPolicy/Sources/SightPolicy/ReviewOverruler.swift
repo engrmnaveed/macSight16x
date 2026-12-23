@@ -12,8 +12,8 @@ public enum ReviewOverruler: Sendable, Hashable {
     case list(ScopeList)
     /// The limits of a session this one was started inside, which hold whatever this one's scope says.
     case enclosingSession(SessionRoot)
-    /// Another scope of the same agent. What the session was started inside is not all known, so the strictest of the
-    /// agent's scopes holds.
+    /// Another scope of the same agent. The session's project, or what it was started inside, is not all known, so the
+    /// strictest of the agent's scopes holds.
     case otherScope
     /// The mode is Watch, in which only a pause and the person's own Stop rules stop anything.
     case watch

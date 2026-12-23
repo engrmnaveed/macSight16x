@@ -83,8 +83,6 @@ extension PolicyEvaluator {
     func rules(ofProject member: FlowMember) -> RuleGroup {
         guard let agent = member.place, let project = member.session?.project else { return RuleGroup() }
         switch project {
-        case .none:
-            return RuleGroup()
         case let .known(project):
             return RuleGroup(places: index.rules.rules(for: .agentInProject(agent: agent, project: project)))
         case .notKnown:

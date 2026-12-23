@@ -111,6 +111,7 @@ struct DecisionNotKnownTests {
             Doubt(what: "the table does not know the session", session: known),
             Doubt(what: "they name different projects", session: Case.session(project: elsewhere), recorded: known),
             Doubt(what: "only the key names a project", session: known, recorded: Case.session(project: nil)),
+            Doubt(what: "nothing names one", session: Case.session(project: nil), recorded: Case.session(project: nil)),
             Doubt(what: "the flow's chain is not complete", session: Case.session(isComplete: false), recorded: known),
             Doubt(what: "the flow's chain left sessions out", session: Case.session(leftOut: 1), recorded: known),
             Doubt(what: "the table's chain is not complete", session: known, recorded: Case.session(isComplete: false)),
@@ -122,6 +123,55 @@ struct DecisionNotKnownTests {
         }
     }
 
+    /// A scope that gives a flow to `some.example` this verdict, by a list that names it or, for a Note, by its setting
+    /// for something new.
+    static func scope(_ verdict: Verdict, _ id: Int, project: ProjectID? = nil) -> Scope {
+        let host = Case.host("some.example")
+        return Case.scope(
+            id,
+            project: project,
+            never: verdict == .stop ? [host] : [],
+            alwaysAsk: verdict == .hold ? [host] : [],
+            mayReach: verdict == .note ? [.anywhere] : [host],
+            onNew: .note
+        )
+    }
+
+    /// Two scopes that disagree: the default one and a project's, or those of two projects beside a default that lets
+    /// everything here through.
+    static func disagreeing(_ one: Verdict, _ other: Verdict) -> [[Scope]] {
+        let second = scope(other, 2, project: Fixture.project)
+        return [
+            [scope(one, 1), second],
+            [scope(.pass, 3), scope(one, 1, project: TableFixture.otherProject), second],
+        ]
+    }
+
+    /// The table can only say that it does not know a session's project, never that the session works in none. The
+    /// fault: a session it lists without one is held to the agent's default scope alone.
+    @Test func `a session with no known project gets the stricter of two scopes, whether the table lists it or not`() {
+        let session = Case.session(project: nil)
+        let inner = Case.session(TableFixture.root(pid: 3, agent: Case.unlisted), inside: [session.root])
+        let open = Case.scope(4, owner: Case.unlistedActor, mayReach: [Case.host("some.example")])
+        for one in Verdict.allCases {
+            for other in Verdict.allCases where other != one {
+                let verdict = Verdict.stricter(one, other)
+                let named = TableFixture.scopeID(verdict == one ? 1 : 2)
+                for scopes in Self.disagreeing(one, other) {
+                    for recorded in [[session], []] {
+                        let what = "\(one), \(other) of \(scopes.count), listed: \(!recorded.isEmpty)"
+                        let own = Self.decide(session, recorded: recorded, scopes: scopes)
+                        #expect(own.verdict == verdict && own.scope == named, "\(what): \(own.summary)")
+                        // The same around another agent's session, which its own scope lets through.
+                        let around = Self.decide(inner, recorded: recorded + [inner], scopes: scopes + [open])
+                        #expect(around.verdict == verdict && around.scope == named, "\(what): \(around.summary)")
+                        #expect(around.outer?.root == session.root, "\(what): \(around.summary)")
+                    }
+                }
+            }
+        }
+    }
+
     @Test func `an agent with no default scope may be under none, and is then scored`() {
         let unlisted = TableFixture.root(pid: 3, agent: Case.unlisted)
         let owner = Case.unlistedActor
@@ -129,8 +179,11 @@ struct DecisionNotKnownTests {
         let recorded = Case.session(unlisted)
         #expect(Self.decide(recorded, recorded: [recorded], scopes: [open]).verdict == .note)
         // It may be at work in a project with no scope, where the score holds it.
-        let decision = Self.decide(recorded, recorded: [], scopes: [open])
-        #expect(decision.answer == Answer(verdict: .hold, reason: .scored) && decision.scope == nil)
+        let nowhere = Case.session(unlisted, project: nil)
+        for (session, table) in [(recorded, []), (nowhere, []), (nowhere, [nowhere])] {
+            let decision = Self.decide(session, recorded: table, scopes: [open])
+            #expect(decision.answer == Answer(verdict: .hold, reason: .scored) && decision.scope == nil)
+        }
     }
 
     @Test func `a rule for the agent in a project only tightens where the project is not known`() throws {
@@ -141,11 +194,14 @@ struct DecisionNotKnownTests {
         ]
         for (verdict, answer) in rows {
             let policy = Case.policy(rules: [Case.rule(Case.host("docs.example"), verdict, for: subject)])
-            func decide(_ recorded: [FlowSession]) -> Decision {
-                Case.decide(Fixture.named("docs.example"), under: policy, sessions: recorded)
+            func decide(_ recorded: [FlowSession], from session: FlowSession = Case.session()) -> Decision {
+                Case.decide(Fixture.named("docs.example"), from: .session(session), under: policy, sessions: recorded)
             }
-            #expect(decide([]).answer == answer, "\(verdict)")
-            #expect(decide([]).isConfirmed == (verdict == .pass), "\(verdict)")
+            let nowhere = Case.session(project: nil)
+            for decision in [decide([]), decide([nowhere]), decide([nowhere], from: nowhere)] {
+                #expect(decision.answer == answer, "\(verdict)")
+                #expect(decision.isConfirmed == (verdict == .pass), "\(verdict)")
+            }
             // In its own project, the rule is another project's.
             #expect(decide([Case.session()]).reason == .inScope, "\(verdict)")
         }
