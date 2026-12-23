@@ -13,12 +13,14 @@ import Testing
 ///     SIGHT_MEASURE=policy swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightPolicy --filter EvaluatorCostTests
 ///
-/// The results are printed; the figures in docs/engineering/policy-engine.md §8.6 come from this test, which fails past
-/// the target stated there for the stated large policy (`TableCostTests.Large`).
+/// The results are printed; the figures in docs/engineering/policy-engine.md §8.6 come from this test.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "policy"))
 struct EvaluatorCostTests {
-    /// The most processor time 99 flows in a hundred may take on the stated large policy, in microseconds.
-    static let target = 20.0
+    /// A guard against slowdowns, in microseconds, not a target met: the test fails if the 99th percentile of the least
+    /// times (`Times.least`) on the stated large policy passes it. That figure lies close under it, and by every single
+    /// decision the 99th percentile is above it, so on a busy Mac a run may fail by chance: repeat it alone before
+    /// looking for a cause. No ordinary build can fail by it, since the suite runs only when a measure is asked for.
+    static let slowdownBound = 20.0
 
     struct Asked {
         let flow: FlowKey
@@ -105,7 +107,7 @@ struct EvaluatorCostTests {
         var passed: [Double] = []
         processor.reserveCapacity(asked.count * Times.passes)
         passed.reserveCapacity(asked.count * Times.passes)
-        var strictness = 0
+        var reasons = 0
         for _ in 0 ..< Times.passes {
             for (place, item) in asked.enumerated() {
                 let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
@@ -115,10 +117,11 @@ struct EvaluatorCostTests {
                 passed.append(Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start) / 1000)
                 processor.append(took)
                 least[place] = min(least[place], took)
-                strictness += decision.verdict.rank
+                // Every decision has a reason, so none of them can be left out as unused.
+                reasons += Int(decision.reason.rawValue)
             }
         }
-        #expect(strictness > 0)
+        #expect(reasons > 0)
         return Times(least: least.sorted(), processor: processor.sorted(), passed: passed.sorted())
     }
 
@@ -148,12 +151,13 @@ struct EvaluatorCostTests {
             return session.chain.sessions.count == 4
         }
         Self.report("  in five sessions", Self.times(evaluator, nested, now))
-        #expect(times.least[times.least.count * 99 / 100] <= Self.target)
+        #expect(times.least[times.least.count * 99 / 100] <= Self.slowdownBound)
     }
 
-    /// The flows a table can make the slowest: nothing decides early, and every list is long. They have no target, and
-    /// say what the table's own limits (`TableSection.maximumCount`) bound.
-    @Test func `deciding a flow on tables at their limits`() throws {
+    /// Tables with one long part each, for a flow inside no other session and with its address known. They have no
+    /// bound to pass, and they are not the longest walks there are: those found so far are in
+    /// `deciding a flow under policies near the caps`.
+    @Test func `deciding a flow on tables with one long part`() throws {
         let session = DecisionCase.session()
         let elsewhere = Asked(
             flow: SignalCase.flow(Fixture.destination(
