@@ -138,14 +138,24 @@ struct NetworkUsersCell: View {
 /// The Data today column (B9): at the column's trailing edge, a size in `body` and `ink` (`t-body`); "At least 14 MB"
 /// in `caption` and `ink`; "Nothing sent" in `caption` and `ink-2` (`t-caption ink2`); "Not known" in `caption` and
 /// `ink-3`, since a word takes the text style and what is not known is quiet. Tabular figures. An amount is never cut:
-/// one wider than the column wraps, "At least 180" over "KB sent" (no line is left with one short word), and the row
-/// grows if it has to.
+/// one wider than the column wraps, which in the copy guide's forms is only what was sent of less than 1 KB ("At least
+/// 999 bytes sent"), with its number and its unit on one line, and the row grows if it has to.
 struct NetworkAmountCell: View {
     let amount: NetworkAmount
     let place: Int
 
+    /// An amount's words as they are drawn: the space after a number is a no-break one, so that no line ends between
+    /// the number and its unit. The words come from Sight's own formatter and sentences; none of them was observed.
+    static func held(_ text: String) -> String {
+        var last: Character?
+        return String(text.map { character in
+            defer { last = character }
+            return character == " " && last?.isNumber == true ? "\u{A0}" : character
+        })
+    }
+
     var body: some View {
-        Text(verbatim: amount.text)
+        Text(verbatim: Self.held(amount.text))
             .sightType(amount.kind == .exact ? .body : .caption)
             .foregroundStyle(Self.ink(amount.kind))
             .lineLimit(nil)

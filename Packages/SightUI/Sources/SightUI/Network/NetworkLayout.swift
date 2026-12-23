@@ -14,19 +14,20 @@ enum NetworkLayout {
     /// The Used by column (`.nr`: 76 px), which holds three marks.
     static let usedByColumn: CGFloat = 76
 
-    /// The Data today column: 100, where `.nr` has 84, which only the frame's "13 MB" had to fit. An amount is never
-    /// cut, so the column holds the widest form there is: "At least 999 bytes" is 96 in `caption` (the copy guide's
-    /// §7 counts bytes under 1 KB), then "At least 888 MB" 84 (`NetworkFitTests`, every unit). The room comes from
-    /// the Service column.
-    static let dataColumn: CGFloat = 100
+    /// The Data today column: 112, where `.nr` has 84, which only the frame's "13 MB" had to fit. An amount is never
+    /// cut, and it stays on one line in every form from 1 KB up: the widest, "At least 999 MB sent", is 110 in
+    /// `caption` (`NetworkFitTests`, every unit). "At least 999 bytes sent", 121.5, takes two. Of the 28 more than the
+    /// frame's, 16 come from the Service column and 12 from Status.
+    static let dataColumn: CGFloat = 112
 
     /// The First seen column: 112, where `.nr` has 104, which only the frame's 24-hour "New today, 09:26" had to fit.
     /// "New today, 9:26 AM" is 104.5 in `caption`, and the widest in US English, "New today, 12:59 PM", 111
     /// (`NetworkFitTests`); a longer one wraps at its comma.
     static let firstSeenColumn: CGFloat = 112
 
-    /// The Status column (`.nr`: 120 px).
-    static let statusColumn: CGFloat = 120
+    /// The Status column: 108, where `.nr` has 120. The longest word on one line, "Stopped by you" with its glyph, is
+    /// 104; "Held, answer not known", 145.5, takes two in either. The 12 are the Data today column's.
+    static let statusColumn: CGFloat = 108
 
     /// The last column (`.nr`: 28 px): the chevron's, which the frame draws on every row and which 1× does not draw
     /// (the lead's ruling Q8). Its room is kept, so that no column moves when the depth does.

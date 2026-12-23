@@ -9,13 +9,14 @@ import Testing
 /// The ledger in a narrow window (views.md §15.3; a proposal for the owner's look, following the Activity table's
 /// rule, §13.10): B9 is drawn at one width, and at the smallest window (960, a card of 704) its columns do not fit with
 /// the Service column left 32. First seen leaves, in the header and every row, exactly when the Service column would
-/// fall under its floor; the words stay in each row's VoiceOver reading. Data today is as wide as "At least 999 bytes"
-/// needs (100), so the Service column is 148 at the smallest window, and what does not fit it wraps.
+/// fall under its floor; the words stay in each row's VoiceOver reading. Data today is as wide as "At least 999 MB
+/// sent" needs (112) and Status 108, so the Service column is 148 at the smallest window, and what does not fit it
+/// wraps.
 extension NetworkGeometryTests {
     /// The narrowest row that shows First seen is 840: 16 + 8 in the padding, the six other columns (584) and the
     /// Service column at 160, and six gaps of 12.
     @Test func `in a narrow row First seen leaves, and the Service column keeps its floor`() {
-        let threshold: CGFloat = 16 + 8 + 148 + 76 + 100 + 112 + 120 + 28 + 160 + 6 * 12
+        let threshold: CGFloat = 16 + 8 + 148 + 76 + 112 + 112 + 108 + 28 + 160 + 6 * 12
         #expect(threshold == 840)
         #expect(NetworkLayout.firstSeenRowWidth == threshold)
         #expect(NetworkLayout.showsFirstSeen(width: threshold))
@@ -31,8 +32,8 @@ extension NetworkGeometryTests {
             let filled = widths.reduce(0, +) + CGFloat(widths.count - 1) * 12 + 16 + 8
             #expect(abs(filled - width) <= 0.5, "the columns fill a row of \(width)")
         }
-        #expect(NetworkLayout.columns(width: smallest) == [148, 148, 76, 100, 120, 28])
-        #expect(NetworkLayout.columns(width: 924) == [148, 244, 76, 100, 112, 120, 28])
+        #expect(NetworkLayout.columns(width: smallest) == [148, 148, 76, 112, 108, 28])
+        #expect(NetworkLayout.columns(width: 924) == [148, 244, 76, 112, 112, 108, 28])
         #expect(NetworkLayout.columns(width: 3000)[1] > 2000)
         #expect(NetworkLayout.columns(width: 10)[1] == 0, "a width too small for the other columns leaves none")
     }
@@ -47,10 +48,10 @@ extension NetworkGeometryTests {
         for place in NetworkSamples.rows.indices {
             #expect(rects["row.\(place).firstSeen"] == nil, "row \(place)")
             expectRect(rects, "row.\(place).service", left: card.minX + 16 + 148 + 12)
-            expectRect(rects, "row.\(place).status", left: card.maxX - 8 - 28 - 12 - 120, width: 120)
-            expectRect(rects, "row.\(place).data", left: card.minX + 16 + 148 + 12 + 148 + 12 + 76 + 12, width: 100)
+            expectRect(rects, "row.\(place).status", left: card.maxX - 8 - 28 - 12 - 108, width: 108)
+            expectRect(rects, "row.\(place).data", left: card.minX + 16 + 148 + 12 + 148 + 12 + 76 + 12, width: 112)
         }
-        expectRect(rects, "header.status", left: card.maxX - 8 - 28 - 12 - 120)
+        expectRect(rects, "header.status", left: card.maxX - 8 - 28 - 12 - 108)
         let service = try #require(rects["row.0.service"])
         #expect(service.width <= 148 + 0.5)
     }
