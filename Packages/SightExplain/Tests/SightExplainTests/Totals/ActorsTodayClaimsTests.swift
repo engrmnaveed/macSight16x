@@ -64,6 +64,26 @@ struct ActorsTodayClaimsTests {
         #expect(today.actor(app)?.totals.sent.value == .known(200))
     }
 
+    /// The rule itself is the ledger's, and so is its table (`DestinationLedgerAmountTests`); these are its words here.
+    /// The connection sent 900, and 400 of them by the day's first record of it.
+    @Test func `what was sent is said as sent today, and at least where a start or an end was not seen`() throws {
+        let app = try Subjects.observed("app-a")
+        let whole = try Record(app, Places.service("svc-a")).with { $0.bytes = Record.carrying(900, 0) }
+        let sinceMidnight = whole.with { $0.firstSeen = -50 }
+        let openAt = { (time: Double) in sinceMidnight.open(at: time).with { $0.bytes = Record.carrying(400, 0) } }
+        for (records, words) in [
+            ([whole], "1 service · sent 900 bytes"),
+            ([whole.with { $0.firstSeenIsStart = false }], "1 service · sent at least 900 bytes"),
+            ([whole.with { $0.endIsExact = false }], "1 service · sent at least 900 bytes"),
+            ([openAt(0), sinceMidnight], "1 service · sent 500 bytes"),
+            ([openAt(5), sinceMidnight], "1 service · sent at least 500 bytes"),
+            ([sinceMidnight], "1 service"),
+        ] {
+            let actor = try #require(ActorsToday(records.map { try $0.input }).actor(app))
+            #expect(Sentence.appDetail(actor, context: Self.context).text == words)
+        }
+    }
+
     // MARK: Time Sight was not observing
 
     /// The day's rows span the whole day, so a gap in it leaves each of their totals a lower bound.

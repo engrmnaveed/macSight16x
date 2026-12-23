@@ -7,9 +7,10 @@ import SightNet
 /// What every actor's connections add up to today, from the inputs the timeline groups (`BurstGrouper.Input`), so that
 /// the Agents list and Activity say the same of the same connections (B6; the copy guide's "Actors today").
 ///
-/// Each connection counts once, as its latest record has it: its actor, its destination, what it has sent so far. The
-/// records are read in the order the grouper reads them (`BurstGrouper.Arrival`), so they may come in any order, and
-/// what is one place is what the timeline has as one (`BurstKey.Destination`).
+/// Each connection counts once, as its latest record has it: its actor, its destination. What it has sent is what it
+/// sent in the day, by the rule the day's ledger counts by (`LedgerCount`). The records are read in the order the
+/// grouper reads them (`BurstGrouper.Arrival`), so they may come in any order, and what is one place is what the
+/// timeline has as one (`BurstKey.Destination`).
 ///
 /// **What a figure claims.** A figure is exact when every connection it counts was: that it happened, whose it was and,
 /// for a sum, how much it carried (`ConnectionCoverage`). One connection only sampled, or one with no count, makes it a
@@ -74,7 +75,7 @@ public struct ActorsToday: Sendable {
                     followed[place].follow(record, order: number)
                 } else {
                     places[record.id] = followed.count
-                    followed.append(FollowedConnection(record, order: number, gaps: gaps))
+                    followed.append(FollowedConnection(record, order: number, dayStart: dayStart, gaps: gaps))
                 }
             case let .gap(gap):
                 // Only a gap of the connection stream has a moment (`Input.moment`), so only one comes here.

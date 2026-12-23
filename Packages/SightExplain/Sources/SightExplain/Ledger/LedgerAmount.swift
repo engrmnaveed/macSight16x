@@ -52,7 +52,7 @@ public struct LedgerBytes: Sendable, Hashable {
 }
 
 /// Amounts as they are added up, in any order: a total that cannot overflow, and how many parts it leaves short.
-struct LedgerAmountTally: Sendable {
+struct LedgerAmountTally: Equatable, Sendable {
     /// The sum of every number given. 2^64 parts of at most 2^64 each fit.
     private(set) var total: UInt128 = 0
     /// Whether every part so far was exact.

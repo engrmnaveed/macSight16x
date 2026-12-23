@@ -180,15 +180,18 @@ struct CoveredTimeTests {
         #expect(totals.sent.value == .known(100) && (totals.sent.exact != nil) == !row.mayHaveMissed)
     }
 
-    /// The same over generated days, whose sessions began, were first seen and were found gone at any moment.
+    /// The same over generated days, whose sessions began, were first seen and were found gone at any moment: whether
+    /// something may have been missed, and how much was sent, to the byte and as exactly.
     @Test func `the two models agree on every session of a generated day`() throws {
         var answers: Set<Bool> = []
+        var amounts: Set<Bool> = []
         for offset in 0 ..< BurstGrouperPropertyTests.count {
             let seed = BurstGrouperPropertyTests.firstSeed &+ UInt64(offset)
             let day = try GeneratedDay(seed: seed)
             let inputs = day.calls.flatMap(\.self)
             let start = Clock.at(day.start)
             let today = ActorsToday(inputs, dayStart: start)
+            let listed = ActorsToday(Self.inDay(inputs, from: start), dayStart: start)
             for scope in [.wholeDay] + day.scopes {
                 var ledger = DestinationLedger(start: start, scope: scope)
                 ledger.apply(inputs)
@@ -196,9 +199,60 @@ struct CoveredTimeTests {
                 let theirs = scope.life.map { today.mayHaveMissed(during: $0) } ?? today.mayHaveMissed
                 #expect(mine == theirs, "seed \(seed)")
                 answers.insert(mine)
+                let sent = Sent(ledger.day)
+                #expect(sent == Sent(listed, in: scope, missed: theirs), "seed \(seed)")
+                if scope == .wholeDay {
+                    amounts.insert(sent.isExact)
+                }
             }
         }
-        #expect(answers == [true, false])
+        if BurstGrouperPropertyTests.count >= 100 {
+            #expect(answers == [true, false] && amounts == [true, false], "the days reach only one of two answers")
+        }
+    }
+
+    /// What a scope's connections sent, as both models can say it: the number, or `nil` when it is not known, and
+    /// whether it is exact.
+    struct Sent: Equatable {
+        let bytes: UInt64?
+        let isExact: Bool
+
+        /// As the scope's ledger says it, over every place it lists or not.
+        init(_ day: LedgerDay) {
+            switch LedgerAmount.sum(day.entries.map(\.bytes.sent) + day.rest.map(\.bytes.sent)) {
+            case let .exact(bytes): (self.bytes, isExact) = (bytes, true)
+            case let .atLeast(bytes): (self.bytes, isExact) = (bytes, false)
+            case .notKnown: (bytes, isExact) = (nil, false)
+            }
+        }
+
+        /// As the Agents list says it, over every row of the scope's.
+        init(_ today: ActorsToday, in scope: LedgerScope, missed: Bool) {
+            var sum = ConnectionSum()
+            for actor in today.actors where scope.holds(BurstKey.Subject(actor.subject)) {
+                sum.add(actor.sum)
+            }
+            let sent = sum.missingSome(missed).bytesSent
+            bytes = if case let .known(bytes) = sent.value {
+                bytes
+            } else {
+                nil
+            }
+            isExact = sent.exact != nil
+        }
+    }
+
+    /// The inputs without the connections that ended before the day, which the ledger leaves out. The Agents list's
+    /// begin with the day (`ActorsToday`).
+    static func inDay(_ inputs: [BurstGrouper.Input], from start: Date) -> [BurstGrouper.Input] {
+        let ended = Set(inputs.compactMap { input -> ConnectionID? in
+            guard case let .connection(record) = input, record.end != nil else { return nil }
+            return record.latestActivity < start ? record.id : nil
+        })
+        return inputs.filter { input in
+            guard case let .connection(record) = input else { return true }
+            return !ended.contains(record.id)
+        }
     }
 
     // MARK: Where a day begins

@@ -100,7 +100,7 @@ public struct DestinationLedger: Sendable {
         var places = ended
         var tally = coverage
         for connection in followed.values where scope.holds(connection.user) {
-            places.count(connection, carried: carried(by: connection), start: start)
+            places.count(connection, carried: connection.carried.bytes, start: start)
             tally.count(connection)
         }
         let coverage = coverage(tally)
@@ -148,7 +148,7 @@ public struct DestinationLedger: Sendable {
         let before = followed.removeValue(forKey: record.id)
         var connection = before ?? LedgerConnection(record, start: start)
         if before != nil {
-            connection.note(record, start: start)
+            connection.note(record)
         }
         if connection.isOpen {
             if before != nil || followed.count < limits.openConnections {
@@ -157,19 +157,9 @@ public struct DestinationLedger: Sendable {
                 notFollowed += 1
             }
         } else if connection.lastActivity >= start, scope.holds(connection.user) {
-            ended.count(connection, carried: carried(by: connection), start: start)
+            ended.count(connection, carried: connection.carried.bytes, start: start)
             coverage.count(connection)
         }
-    }
-
-    /// What a connection carried in the day. Its counts are the whole of it only when its start was seen or lay before
-    /// the day, and its end, if it has one, was seen. What a gap can have hidden is the whole day's to say (`day`).
-    private func carried(by connection: LedgerConnection) -> LedgerBytes {
-        let wasOpenBefore = connection.firstSeen < start
-        return connection.carried.bytes(
-            wasOpenBefore: wasOpenBefore,
-            sawAll: (wasOpenBefore || connection.firstSeenIsStart) && (connection.end?.isExact ?? true)
-        )
     }
 }
 

@@ -79,6 +79,16 @@ struct ActorsTodayPropertyTests {
         }.last
     }
 
+    static func firstSeen(of inputs: [BurstGrouper.Input]) -> Date? {
+        inputs.compactMap { input -> Date? in
+            if case let .connection(record) = input {
+                record.firstSeen
+            } else {
+                nil
+            }
+        }.min()
+    }
+
     @Test func `an actor's figures are what its lines in Activity add up to`() throws {
         var online = 0
         var sums = 0
@@ -88,7 +98,10 @@ struct ActorsTodayPropertyTests {
             let inputs = stream.calls.flatMap(\.self)
             let bursts = BurstGrouper.group(inputs, configuration: stream.configuration)
             let expected = Self.told(by: bursts, at: Self.watermark(of: inputs))
-            let today = ActorsToday(inputs, dayStart: Clock.start, configuration: stream.configuration)
+            // The day begins with the first connection. Of one open since before the day, a line in Activity has all
+            // it carried, and the list what it carried in the day (`LedgerCount`).
+            let dayStart = Self.firstSeen(of: inputs) ?? Clock.start
+            let today = ActorsToday(inputs, dayStart: dayStart, configuration: stream.configuration)
             let given = Dictionary(uniqueKeysWithValues: today.actors.map { actor in
                 let key = BurstKey.Subject(actor.subject)
                 return (key, Self.told(by: actor, sentIsKnown: expected[key]?.sent != nil))

@@ -31,17 +31,21 @@ struct FollowedConnection {
     /// Where the latest record is among the day's records.
     private(set) var order: Int
 
+    /// What it carried in the day, by the rule the day's ledger counts by.
+    private(set) var count: LedgerCount
+
     /// The last counts known of it, or `nil` when none were.
     private var carried: ByteCounts?
 
     /// The connection stream's gaps, in which nothing was seen.
     private let gaps: [ObservationGap]
 
-    /// Follows a connection from its first record, in a stream with these gaps.
-    init(_ record: ConnectionActivity, order: Int, gaps: [ObservationGap]) {
+    /// Follows a connection from its first record, in the day that began at `dayStart` and a stream with these gaps.
+    init(_ record: ConnectionActivity, order: Int, dayStart: Date, gaps: [ObservationGap]) {
         self.record = record
         self.order = order
         self.gaps = gaps
+        count = LedgerCount(record, start: dayStart)
         carried = nil
         isNew = record.firstContact.forActor
         latestActivity = record.firstSeen
@@ -70,6 +74,7 @@ struct FollowedConnection {
             carried = bytes
         }
         note(end: next.end)
+        count.note(next)
         record = next
         self.order = order
     }
