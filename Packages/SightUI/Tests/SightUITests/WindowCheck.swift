@@ -45,9 +45,12 @@ enum WindowCheck {
     static func pixels(
         of view: some View,
         scheme: ColorScheme,
-        increasedContrast: Bool = false
+        increasedContrast: Bool = false,
+        drawing: ReferenceImages.Drawing = .gpu
     ) throws -> Pixels {
-        try #require(Pixels(image(of: view, scheme: scheme, increasedContrast: increasedContrast)))
+        try #require(
+            Pixels(image(of: view, scheme: scheme, increasedContrast: increasedContrast, drawing: drawing))
+        )
     }
 }
 
