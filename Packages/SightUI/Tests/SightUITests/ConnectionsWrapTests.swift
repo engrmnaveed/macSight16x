@@ -69,7 +69,7 @@ struct ConnectionsWrapTests {
         ))
         for (part, text) in [
             ("host", ConnectionSamples.longHost), ("address", ConnectionSamples.longAddress),
-            ("process", "a-program-with-a-long-name-of-its-own"),
+            ("process", ConnectionSamples.longProgram),
         ] {
             let node = try #require(drawn.rects["path.\(part)"])
             try expectWhole("path.\(part).title", text, .dataSmall, width: node.width - 16, in: drawn)

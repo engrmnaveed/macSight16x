@@ -77,14 +77,14 @@ import Foundation
                 verdict: .held, verdictText: "Held"
             ),
             text([
-                .name("Claude Code"), .words(", through "), .name("curl"), .words(", wants to send 1.2 MB to "),
-                .name("files.drop.example"), .words(". Sight is holding the connection."),
+                .name("Claude Code"), .words(", through "), .name("curl"), .words(", tried to send 1.2 MB to "),
+                .name("files.drop.example"), .words(". Sight held the connection and is waiting for you."),
             ]),
             who: holdWho,
             place: holdPlace,
             amount: [
-                fact(.sent, .words("0 bytes"), note: [.words("It tried to send 1.2 MB.")]),
-                fact(.received, .words("0 bytes")),
+                notKnown(.sent, "Not known yet", note: "It tried to send 1.2 MB."),
+                notKnown(.received, "Not known yet"),
                 fact(.heldFor, .words("12 seconds so far")),
             ]
         )
@@ -107,8 +107,8 @@ import Foundation
                 verdict: .inScope, verdictText: "In scope"
             ),
             text([
-                .name("Claude Code"), .words(", through "), .name("git-remote-https"), .words(", talked to "),
-                .name("GitHub"), .words(" ("), .name("github.com"), .words(")."),
+                .name("Claude Code"), .words(", through "), .name("git-remote-https"),
+                .words(", received 4.2 MB from "), .name("GitHub"), .words("."),
             ]),
             who: [
                 fact(.actor, .name("Claude Code"), mark: .agent),
@@ -127,14 +127,14 @@ import Foundation
                 fact(.host, .name("github.com")),
                 fact(.nameFrom, .words("Connection")),
                 fact(.addressAndPort, .words("192.0.2.4:443")),
-                fact(.owner, .name("GitHub, Inc.")),
+                fact(.owner, .name("GitHub")),
                 fact(.category, .words("Code hosting")),
                 fact(.firstSeen, [
                     line(
-                        .firstSeen, [.words("Yesterday, \(morning("11:02:40"))")],
+                        .firstSeen, [.words("Yesterday at \(morning("11:02:40"))")],
                         note: [.words("for this agent")]
                     ),
-                    line(.firstSeen, [.words("Dec 9, \(morning("8:15:09"))")], note: [.words("for this Mac")]),
+                    line(.firstSeen, [.words("Nov 28 at \(morning("8:15:09"))")], note: [.words("for this Mac")]),
                 ]),
             ],
             amount: [fact(.sent, .words("310 KB")), fact(.received, .words("4.2 MB"))]
@@ -145,16 +145,19 @@ import Foundation
             6,
             ConnectionPath(
                 mark: .other,
-                actor: node(.words("An unknown program"), isActor: true),
+                actor: node(.words("A program Sight couldn't identify"), isActor: true),
                 process: node(.words("Not known"), isKnown: false),
                 host: node(.words("Not known"), caption: [.words("name")], isKnown: false),
                 address: node(.words("Not known"), caption: [.words("address and port")], isKnown: false),
                 verdict: .heldAnswerNotKnown, verdictText: "Held, answer not known"
             ),
-            text([.words("An unknown program tried to reach a destination that is not known.")]),
+            text([
+                .words("A program Sight couldn't identify tried to send data to "), .name("GitHub"),
+                .words(". Sight held the connection."),
+            ]),
             who: [
-                fact(.actor, .words("An unknown program")),
-                notKnown(.session), notKnown(.process), notKnown(.pid), notKnown(.signedBy), notKnown(.parentChain),
+                fact(.actor, .words("A program Sight couldn't identify")),
+                notKnown(.process), notKnown(.pid), notKnown(.signedBy), notKnown(.parentChain),
             ],
             place: [
                 notKnown(.host), notKnown(.addressAndPort), notKnown(.owner), notKnown(.category),
@@ -180,8 +183,8 @@ import Foundation
                 verdict: .new, verdictText: "New"
             ),
             text([
-                .name("OpenClaw"), .words(", through "), .name("node"),
-                .words(", talked to an address with no name, 198.51.100.23, for the first time."),
+                .words("New: "), .name("OpenClaw"), .words(", through "), .name("node"),
+                .words(", contacted an address Sight doesn't recognize (198.51.100.23) for the first time."),
             ]),
             who: [
                 fact(.actor, .name("OpenClaw"), mark: .bot),
@@ -200,13 +203,11 @@ import Foundation
                 notKnown(.owner),
                 fact(.category, .words("Unrecognized"), mark: .unrecognized),
                 fact(
-                    .firstSeen, .words("New today, \(morning("9:58:41"))"),
+                    .firstSeen, .words("New today, \(morning("9:41:00"))"),
                     note: [.words("for this bot and for this Mac")]
                 ),
             ],
-            amount: [
-                fact(.sent, .words("At least 12 KB")), notKnown(.received, "Not known yet"),
-            ]
+            amount: [fact(.sent, .words("At least 12 KB")), fact(.received, .words("At least 3.4 KB"))]
         )
 
         /// Another account's connection: whose it is, its address and how much it carried.
@@ -232,7 +233,7 @@ import Foundation
                     .host, "Name not shown", note: "Sight shows another account's connection by its address alone."
                 ),
                 fact(.addressAndPort, .words("[2001:db8:85a3::8a2e:370:7334]:443")),
-                fact(.firstSeen, .words("Seen before"), note: [.words("for this app and for this Mac")]),
+                fact(.firstSeen, .words("Seen before"), note: [.words("for this program and for this Mac")]),
             ],
             amount: [fact(.sent, .words("4.1 KB")), fact(.received, .words("88 KB"))]
         )
@@ -247,7 +248,10 @@ import Foundation
                 address: node(.words("127.0.0.1:5432"), caption: [.words("address and port")]),
                 verdict: .allowed, verdictText: "Allowed"
             ),
-            text([.name("Claude Code"), .words(", through "), .name("node"), .words(", talked to this Mac.")]),
+            text([
+                .name("Claude Code"), .words(", through "), .name("node"), .words(", sent 61 KB to "),
+                .name("PostgreSQL"), .words(" on this Mac and received 47 KB."),
+            ]),
             who: [
                 fact(.actor, .name("Claude Code"), mark: .agent), session("acme-api", "9:12"), notKnown(.process),
                 fact(.pid, .words("48001")), notKnown(.signedBy), notKnown(.parentChain),
@@ -265,10 +269,11 @@ import Foundation
 
         static let longHost = "a-very-long-subdomain-label.paypal-com-account-verification-secure-login-update.example"
         static let longAddress = "[2001:0db8:85a3:0000:0000:8a2e:0370:7334]:65535"
+        static let longProgram = "example-tool-with-a-long-name-of-its-own"
         static let longPath = "/Users/Shared/Example Tools/node_modules/a-package-with-a-long-name/dist/bin/run-it"
 
-        /// The longest a connection's names come: a project, a program, a path, a host that is not cut, a full IPv6
-        /// address and a chain with more above it than is listed.
+        /// As long as a connection's names come, and longer: a project, a program, a path, a full IPv6 address, a chain
+        /// with more above it than is listed, and a host that `SightExplain` would have cut at its head.
         static let long = connection(
             10,
             ConnectionPath(
@@ -276,14 +281,15 @@ import Foundation
                 actor: node(
                     .name("Claude Code"), caption: [.name("a-project-with-a-name-of-forty-characters")], isActor: true
                 ),
-                process: node(.name("a-program-with-a-long-name-of-its-own"), caption: [.words("PID 4194303")]),
+                process: node(.name(longProgram), caption: [.words("PID 4194303")]),
                 host: node(.name(longHost), caption: [.words("name")]),
                 address: node(.words(longAddress), caption: [.words("address and port")]),
                 verdict: .stopped, verdictText: "Stopped"
             ),
             text([
-                .name("Claude Code"), .words(", through "), .name("a-program-with-a-long-name-of-its-own"),
-                .words(", tried to reach "), .name(longHost), .words(". Sight stopped the connection."),
+                .name("Claude Code"), .words(", through "), .name(longProgram),
+                .words(", tried to send at least 1.2 MB to "), .name(longHost),
+                .words(". Sight held a connection, and it stopped by itself when no one answered."),
             ]),
             who: [
                 fact(.actor, .name("Claude Code"), mark: .agent),
@@ -304,10 +310,14 @@ import Foundation
                 fact(.addressAndPort, .words(longAddress)),
                 fact(.owner, .name("An Example Company With A Long Registered Name, Inc.")),
                 fact(.category, .words("Package registries")),
-                fact(.firstSeen, .words("New on Dec 9, \(morning("10:40:07"))"), note: [.words("for this Mac")]),
+                fact(
+                    .firstSeen, .words("Yesterday at \(morning("10:40:07"))"),
+                    note: [.words("for this agent and for this Mac")]
+                ),
             ],
             amount: [
-                fact(.sent, .words("At least 999 bytes")), fact(.received, .words("0 bytes")),
+                fact(.sent, .words("At least 999 bytes"), note: [.words("It tried to send at least 1.2 MB.")]),
+                fact(.received, .words("At least 0 bytes")),
                 fact(.heldFor, .words("Less than a second")),
             ]
         )
