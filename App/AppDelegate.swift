@@ -10,7 +10,8 @@ import SightVitals
 /// the app quits.
 ///
 /// The main window never opens at launch (copy guide E1: "No window opens."). It opens from Glance ("Open 16x Sight" on
-/// the strip, "Open System" in a dropdown), from the item's menu, and by the app being opened again while it runs.
+/// the strip, "Open System" in a dropdown), from the item's menu, and by the app being opened again while it runs. The
+/// hold prompt comes by itself, and for now only in demo mode, where a launch argument asks for it (`--demo-hold`).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// How long quitting waits for the sampler to stop and the history store to close.
@@ -24,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var workspaceWatch: WorkspaceWatch?
     private var glance: GlanceController?
     private var mainWindow: MainWindowController?
+    private var holdPrompt: HoldPromptController?
 
     /// The main window's state while the window is open, which the View menu's depth items read (`DepthCommands`).
     let windowHandle = MainWindowHandle()
@@ -34,12 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var demo: DemoSession?
 
     func applicationDidFinishLaunching(_: Notification) {
-        if let mac = DemoMode.mac(in: ProcessInfo.processInfo.arguments) {
-            let session = DemoSession(scenario: DemoScenario(now: DemoScenario.sampleNow(in: .current)), mac: mac)
-            // Played to 10:02 before anything subscribes, so the meter reads the hour as it stands at "now".
-            session.start()
-            demo = session
-        }
+        let arguments = ProcessInfo.processInfo.arguments
+        demo = Self.demoSession(arguments)
+        // What the sections and the hold prompt read of the sample day, one for all of them.
+        let day = demo.map { DemoDay(session: $0) }
         // Demo mode's vitals, thirty days of history and per-process figures share the session's clock and its table
         // of sample vitals (architecture §15.1), so the System section shows the sample day whole.
         let wiring = VitalsWiring(
@@ -68,18 +68,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // fed from the same provider, the history the store publishes and the per-process sampler, which runs only
         // while the window or Glance is open, and claims on the same board.
         let mainWindow = MainWindowController(
-            isDemo: wiring.isDemo, handle: windowHandle, feeds: Self.sectionFeeds(demo, wiring, board)
+            isDemo: wiring.isDemo, handle: windowHandle, feeds: Self.sectionFeeds(day, wiring, board)
         )
         glance.onOpenWindow = { [weak mainWindow] in mainWindow?.show($0) }
         controller.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
         self.mainWindow = mainWindow
+        let holdPrompt = DemoMode.showsHold(in: arguments) ? Self.holdPrompt(day, under: controller) : nil
         workspaceWatch = WorkspaceWatch(
-            visibilityChanged: { [weak board, weak feed, weak glance, weak mainWindow] in
+            visibilityChanged: { [weak board, weak feed, weak glance, weak mainWindow, weak holdPrompt] in
                 // While the displays sleep or the session is switched out nothing Sight shows can be seen.
                 board?.setVisibility($0)
                 feed?.setVisibility($0)
                 glance?.meterVisibilityChanged($0)
                 mainWindow?.visibilityChanged($0)
+                holdPrompt?.visibilityChanged($0)
             },
             increasedContrastChanged: { [weak presenter] in presenter?.setIncreasedContrast($0) }
         )
@@ -89,17 +91,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.feed = feed
         self.wiring = wiring
         self.board = board
+        self.holdPrompt = holdPrompt
         wiring.start()
         feed.start()
     }
 
+    /// The sample day, when the launch arguments ask for demo mode. It is played to 10:02 before anything subscribes,
+    /// so the meter reads the hour as it stands at "now"; or to 09:40:13, where the hold prompt is up.
+    private static func demoSession(_ arguments: [String]) -> DemoSession? {
+        guard let mac = DemoMode.mac(in: arguments) else { return nil }
+        let session = DemoSession(scenario: DemoScenario(now: DemoScenario.sampleNow(in: .current)), mac: mac)
+        if DemoMode.showsHold(in: arguments) {
+            session.startAtHold()
+        } else {
+            session.start()
+        }
+        return session
+    }
+
+    /// The hold prompt of demo mode (`--demo-hold`), the only one there is: live mode has no filter yet, so nothing is
+    /// held. It comes once the menu bar has had time to give the item its place, which the prompt stands under.
+    private static func holdPrompt(_ day: DemoDay?, under item: StatusItemController) -> HoldPromptController? {
+        guard let feed = day.flatMap(DemoHoldFeed.make) else { return nil }
+        let prompt = HoldPromptController(feed: feed, statusItem: item)
+        Task { [weak prompt] in
+            try? await Task.sleep(for: .seconds(1))
+            prompt?.start()
+        }
+        return prompt
+    }
+
     /// How each section of the main window makes its feed: one field a section, so a section that joins adds one line
     /// here. In demo mode the sections that read the sample day share one (`DemoDay`).
-    private static func sectionFeeds(_ demo: DemoSession?, _ wiring: VitalsWiring, _ board: AttentionBoard)
+    private static func sectionFeeds(_ day: DemoDay?, _ wiring: VitalsWiring, _ board: AttentionBoard)
         -> SectionFeedMakers
     {
-        let day = demo.map { DemoDay(session: $0) }
-        return SectionFeedMakers(
+        SectionFeedMakers(
             activity: activityFeeds(day, wiring.provider),
             agents: agentsFeeds(day, wiring.provider),
             network: networkFeeds(day, wiring.provider),
