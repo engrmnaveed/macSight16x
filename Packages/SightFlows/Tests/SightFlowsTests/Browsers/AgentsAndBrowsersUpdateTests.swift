@@ -33,14 +33,16 @@ struct AgentsAndBrowsersUpdateTests {
         let good = try MadeRegistry(sequence: 2, [.agent(Self.kite), .browser(Self.lark)])
             .refreshed(over: Self.bundled, pair.agents.accepted)
         try pair.use(agents: good)
-        Self.expect(pair, sequence: 2, browsers: [Self.larkBrowser])
+        // The registry lists the lark too now.
+        let both = [Self.larkBrowser, Self.larkBrowser]
+        Self.expect(pair, sequence: 2, browsers: both)
         #expect(pair.agents.outcome == .refreshed)
 
         let bad = try MadeRegistry(sequence: 3, [.agent(Self.kite), .agent(Self.lark)])
             .refreshed(over: Self.bundled, pair.agents.accepted)
         #expect(throws: AgentsAndBrowsersRefusal.sharedSignature) { try pair.use(agents: bad) }
         // Not the bundled copy, and no record of the refused file: the next choice is made as if it had never come.
-        Self.expect(pair, sequence: 2, browsers: [Self.larkBrowser])
+        Self.expect(pair, sequence: 2, browsers: both)
         #expect(pair.agents.inUse?.identity == good.inUse?.identity)
         #expect(pair.agents.outcome == .refreshed)
 
@@ -135,7 +137,7 @@ struct AgentsAndBrowsersUpdateTests {
             for sequence in 1 ... 100 {
                 let offer = OffersJudge.Offer(sequence: sequence, &random)
                 let expected = judge.answer(offer)
-                let agents = try offer.rule.map { try MadeRegistry(sequence: sequence, [.agent($0)]).bundled() }
+                let agents = try offer.registry?.bundled()
                 var refusal: AgentsAndBrowsersRefusal?
                 do throws(AgentsAndBrowsersRefusal) {
                     try pair.use(agents: agents, browsers: offer.browsers)
@@ -158,10 +160,12 @@ struct AgentsAndBrowsersUpdateTests {
 
 /// What a pair should do with each offer, by comparing every rule with every browser as they were offered.
 struct OffersJudge {
-    /// A new registry of one agent, a new list, or both.
+    /// A new registry of one agent and perhaps a browser, a new list, or both.
     struct Offer {
         let sequence: Int
         var rule: MadeRegistry.Rule?
+        /// The browser the new registry lists itself.
+        var own: BrowserSignature?
         var browsers: [BrowserSignature]?
 
         init(sequence: Int, _ random: inout SeededGenerator) {
@@ -172,6 +176,13 @@ struct OffersJudge {
                 rule = Bool.random(using: &random)
                     ? .signature(team: Self.team(&random), identifier: name)
                     : .path(folder: "/opt/example", name: name)
+                let web = listed(
+                    Self.team(&random), Self.name(&random), Bool.random(using: &random) ? Self.name(&random) : nil
+                )
+                // The reader refuses a file in which both have one signature.
+                if Bool.random(using: &random), rule != Self.signature(web) {
+                    own = web
+                }
             }
             if what != 0 {
                 browsers = (0 ..< Int.random(in: 0 ... 2, using: &random)).map { _ in
@@ -184,6 +195,24 @@ struct OffersJudge {
             }
         }
 
+        /// The file of the new registry, when there is one.
+        var registry: MadeRegistry? {
+            guard let rule else { return nil }
+            var entries = [MadeRegistry.Entry.agent(rule)]
+            if let own {
+                var web = MadeRegistry.Entry.browser(Self.signature(own))
+                if let name = own.programName {
+                    web.rules.append(.path(folder: "/Applications/Example.app", name: name))
+                }
+                entries.append(web)
+            }
+            return MadeRegistry(sequence: sequence, entries)
+        }
+
+        private static func signature(_ browser: BrowserSignature) -> MadeRegistry.Rule {
+            .signature(team: browser.teamIdentifier ?? "", identifier: browser.signingIdentifier)
+        }
+
         private static func team(_ random: inout SeededGenerator) -> String {
             Bool.random(using: &random) ? "EXAMPLETM1" : "EXAMPLETM2"
         }
@@ -193,16 +222,23 @@ struct OffersJudge {
         }
     }
 
-    /// What is in use: the registry's one rule and its sequence, and the browsers.
+    /// What is in use: the registry's agent, its browser and its sequence, and the browsers listed elsewhere.
     private var rule: MadeRegistry.Rule?
+    private var own: BrowserSignature?
     private(set) var sequence: Int?
-    private(set) var browsers: [BrowserSignature] = []
+    private var elsewhere: [BrowserSignature] = []
+
+    /// Every browser in use, the registry's own first.
+    var browsers: [BrowserSignature] {
+        (own.map { [$0] } ?? []) + elsewhere
+    }
 
     /// Why an offer is refused, or `nil` for one that is then in use.
     mutating func answer(_ offer: Offer) -> AgentsAndBrowsersRefusal? {
         let next = offer.rule ?? rule
-        let nextBrowsers = offer.browsers ?? browsers
-        for browser in nextBrowsers {
+        let nextOwn = offer.rule == nil ? own : offer.own
+        let nextElsewhere = offer.browsers ?? elsewhere
+        for browser in (nextOwn.map { [$0] } ?? []) + nextElsewhere {
             switch next {
             case .signature(browser.teamIdentifier, browser.signingIdentifier): return .sharedSignature
             case .path(_, browser.programName): return .sharedProgramName
@@ -213,7 +249,8 @@ struct OffersJudge {
             sequence = offer.sequence
         }
         rule = next
-        browsers = nextBrowsers
+        own = nextOwn
+        elsewhere = nextElsewhere
         return nil
     }
 }

@@ -12,10 +12,14 @@ import SightCore
 /// brought back. Whether a file may be used at all, by its digest, its signature and its sequence, is the chooser's to
 /// say (`DataFileChooser`).
 ///
+/// The registry lists browsers itself (`../decisions.md` #98). Those are read out of it here, so they come and go with
+/// it, and only signatures listed anywhere else are passed in.
+///
 /// The bundles macOS lists as able to open web links are no part of it. They come from no file that could be refused,
 /// and any app can put itself among them.
 public struct AgentsAndBrowsers: Sendable {
-    /// The most signatures a list may hold: as many as a registry could hold rules.
+    /// The most signatures that may be passed in: as many as a registry could hold rules. A registry's own are bounded
+    /// by its reader.
     public static let browserLimit = RegistryLimits.entries * RegistryLimits.rules
 
     /// The longest text of a listed signature, in UTF-8 bytes: that of a registry's strings.
@@ -25,27 +29,35 @@ public struct AgentsAndBrowsers: Sendable {
     /// the one in its record of files used. What that record says of other kinds of file may be out of date.
     public private(set) var agents: DataFileChoice<AgentRegistry>
 
-    /// The signatures of listed browsers in use.
-    public private(set) var browsers: [BrowserSignature]
+    /// The signatures listed anywhere but in the registry in use.
+    private var elsewhere: [BrowserSignature]
 
-    /// Starts from what is bundled with the app, whatever it holds. A test keeps the bundled files from naming one
-    /// program; if they do all the same, both are used, since to know no agent or no browser would be worse.
-    public init(bundledAgents: DataFileChoice<AgentRegistry>, bundledBrowsers: [BrowserSignature]) {
-        self.init(agents: bundledAgents, browsers: bundledBrowsers)
+    /// The signatures of listed browsers in use: those the registry in use lists itself, then those listed elsewhere.
+    /// One that both list is there twice.
+    public var browsers: [BrowserSignature] {
+        (agents.inUse?.file.listedBrowsers ?? []) + elsewhere
     }
 
-    private init(agents: DataFileChoice<AgentRegistry>, browsers: [BrowserSignature]) {
+    /// Starts from what is bundled with the app, whatever it holds: the registry, and the browsers listed anywhere but
+    /// in it. A test keeps the bundled files from naming one program; if they do all the same, both are used, since to
+    /// know no agent or no browser would be worse.
+    public init(bundledAgents: DataFileChoice<AgentRegistry>, bundledBrowsers: [BrowserSignature]) {
+        self.init(agents: bundledAgents, elsewhere: bundledBrowsers)
+    }
+
+    private init(agents: DataFileChoice<AgentRegistry>, elsewhere: [BrowserSignature]) {
         self.agents = agents
-        self.browsers = browsers
+        self.elsewhere = elsewhere
     }
 
     /// Why the two would not be used together, or `nil`. A pair in use has a refusal only if the bundled one had it.
     ///
-    /// Only entries that start sessions are asked about: the registry is where a browser is listed too. Texts are
-    /// compared by their bytes. It reads each list once, so it costs what the two hold.
+    /// Entries that start sessions are asked about beside every listed browser, the registry's own among them: its
+    /// reader keeps two entries from having one signature, but not from having programs of one name. Texts are compared
+    /// by their bytes. It reads each list once, so it costs what the two hold.
     public var refusal: AgentsAndBrowsersRefusal? {
-        guard browsers.count <= Self.browserLimit else { return .tooManyBrowsers }
-        guard browsers.allSatisfy(Self.isShortEnough) else { return .browserTextTooLong }
+        guard elsewhere.count <= Self.browserLimit else { return .tooManyBrowsers }
+        guard elsewhere.allSatisfy(Self.isShortEnough) else { return .browserTextTooLong }
         let listed = ListedPrograms(browsers)
         for entry in agents.inUse?.file.entries ?? [] where entry.isSessionRoot {
             for rule in entry.rules {
@@ -57,8 +69,9 @@ public struct AgentsAndBrowsers: Sendable {
         return nil
     }
 
-    /// Uses a new registry, a new list, or both, or refuses what is new and changes nothing. Two that come together
-    /// are given together: a program may leave one for the other, and either alone would then be refused.
+    /// Uses a new registry, a new list from elsewhere, or both, or refuses what is new and changes nothing. A registry
+    /// brings the browsers it lists itself, and they are not passed in. Two that come together are given together: a
+    /// program may leave one for the other, and either alone would then be refused.
     ///
     /// The choice that stays is the whole earlier one, a refreshed copy included, with its record of files used, so a
     /// file refused here is never recorded as used.
@@ -66,7 +79,7 @@ public struct AgentsAndBrowsers: Sendable {
         agents: DataFileChoice<AgentRegistry>? = nil,
         browsers: [BrowserSignature]? = nil
     ) throws(AgentsAndBrowsersRefusal) {
-        let offered = AgentsAndBrowsers(agents: agents ?? self.agents, browsers: browsers ?? self.browsers)
+        let offered = AgentsAndBrowsers(agents: agents ?? self.agents, elsewhere: browsers ?? elsewhere)
         if let refusal = offered.refusal {
             throw refusal
         }
