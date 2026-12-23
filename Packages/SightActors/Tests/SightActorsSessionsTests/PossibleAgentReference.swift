@@ -42,8 +42,8 @@ enum PossibleAgentReference {
         }
         let reasons: [(Bool, PossibleAgentFinding.NotProposed)] = [
             (activity.isAnotherPersons == .known(true), .anotherPersons),
-            (activity.isBrowser == .known(true), .browser),
-            (signing?.isPlatformBinary == true, .partOfMacOS),
+            (activity.browser == .known(.inTheRegistry), .browser),
+            (signing?.isPlatformBinary == true && signing?.validity == .anchoredToApple, .partOfMacOS),
             (answer?.attribution.session != nil, .inASession),
             (activity.isInRegistry == .known(true), .inTheRegistry),
         ]
@@ -55,11 +55,15 @@ enum PossibleAgentReference {
         if case let .answered(answer) = activity.attribution {
             inNoSession = !answer.mayHaveLostSession && answer.attribution.walkEnd == .launchd
         }
+        var signerIsKnown = false
+        if case let .known(signing) = activity.candidate.signing {
+            signerIsKnown = !(signing.isPlatformBinary && signing.validity == .notChecked)
+        }
         let facts: [(Bool, PossibleAgentFinding.MissingFact)] = [
             (activity.isAnotherPersons.isKnown, .person),
-            (activity.isBrowser.isKnown, .browser),
-            (activity.candidate.signing.isKnown, .signer),
-            (inNoSession, .session),
+            (activity.browser.isKnown, .browser),
+            (signerIsKnown, .signer),
+            (inNoSession && activity.inAgentsSessions.isKnown, .session),
             (activity.isInRegistry.isKnown, .registry),
             (path(activity.candidate) != nil, .program),
             (activity.contacts.isKnown, .modelProviders),
@@ -72,18 +76,21 @@ enum PossibleAgentReference {
         return path.untrusted
     }
 
+    /// Whether this is the chat app or one of its helpers: a program in its bundle that does not run what it is given.
+    private static func isTheApps(_ path: String?) -> Bool {
+        guard let path, path.hasPrefix(PossibleAgentWorld.appFolder) else { return false }
+        return !path.hasSuffix("/node") && !path.hasSuffix("/bash")
+    }
+
     /// Whether a process does the candidate's own work.
     static func isOwn(_ key: ProcessKey, in activity: ProgramActivity) -> Bool {
         if key == activity.candidate.key {
             return true
         }
-        guard let candidatePath = path(activity.candidate), candidatePath.hasPrefix(PossibleAgentWorld.appFolder),
-              let name = candidatePath.split(separator: "/").last, name != "node",
-              !activity.inAgentsSessions.contains(key)
+        guard case let .known(agents) = activity.inAgentsSessions, !agents.contains(key),
+              isTheApps(path(activity.candidate))
         else { return false }
-        return activity.below.contains {
-            $0.key == key && path($0)?.hasPrefix(PossibleAgentWorld.appFolder) == true
-        }
+        return activity.below.contains { $0.key == key && isTheApps(path($0)) }
     }
 
     /// The candidate's own contacts, from when it ran the program it runs now.
@@ -98,6 +105,9 @@ enum PossibleAgentReference {
         for process in activity.below where !isOwn(process.key, in: activity) {
             guard case let .known(parent) = process.parent, isOwn(parent, in: activity), let program = path(process),
                   program != path(activity.candidate) else { continue }
+            if isTheApps(path(activity.candidate)), program.hasPrefix(PossibleAgentWorld.appFolder) {
+                continue
+            }
             if process.firstSeen >= activity.runsProgramSince {
                 found.append((program, process.firstSeen))
             }
@@ -118,7 +128,7 @@ enum PossibleAgentReference {
                 max(contact.firstSeen, activity.runsProgramSince) <= to && contact.lastSeen >= from
             }) else { continue }
             let programs = Set(starts.filter { $0.seen >= from && $0.seen <= to }.map(\.path))
-            if programs.count >= 3 || programs.contains("/bin/zsh") {
+            if programs.count >= 3 || programs.contains(where: { $0.hasSuffix("/zsh") || $0.hasSuffix("/bash") }) {
                 return .proposed
             }
         }
@@ -132,17 +142,13 @@ struct PossibleAgentWorld {
     static let appFolder = "/Applications/Example Chat.app/"
 
     static let candidates: [EngineProgram] = [
-        .helper, .helper, .chat, .chat, .chat, .node, .python,
-        signed("/Applications/Example Chat.app/Contents/Resources/bin/node"),
+        .helper, .helper, .chat, .chat, .chat, .node, .python, .inChat("node"),
     ]
     static let programs: [EngineProgram] = [
         .helper, .chat, .chatHelper("Example One"), .chatHelper("Example Two"), .node, .python, .git, .git, .search,
-        .build, .shell, .curl, .unreadable, signed("/opt/" + String(repeating: "a", count: ObservedString.byteLimit)),
+        .build, .shell, .curl, .unreadable, .inChat("node"), .inChat("node"), .inChat("bash"),
+        .helper.at("/opt/" + String(repeating: "a", count: ObservedString.byteLimit)),
     ]
-
-    private static func signed(_ path: String) -> EngineProgram {
-        .signed(path, "com.example.program", team: "EXAMPLETM9")
-    }
 
     var random: SeededGenerator
 
@@ -174,7 +180,10 @@ struct PossibleAgentWorld {
             let parent: Int32? = rarely(12) ? nil :
                 (!others.isEmpty && random.below(3) == 0 ? others[random.below(others.count)] : 100)
             let program = Self.programs[random.below(Self.programs.count)]
-            below.append(PossibleAgentFixture.process(pid, program, parent: parent, at: moment()))
+            // About half have ended, most of them within seconds.
+            let start = moment()
+            let end = rarely(2) ? start + (rarely(4) ? 700 : Double(random.below(5))) : nil
+            below.append(PossibleAgentFixture.process(pid, program, parent: parent, at: start, endedAt: end))
         }
         let makers = [100, 100, 100] + below.map(\.key.pid) + [999]
         let contacts = (0 ..< random.below(6)).map { _ in
@@ -193,7 +202,7 @@ struct PossibleAgentWorld {
             contacts: contacts,
             since: rarely(4) ? moment() : 0
         )
-        activity.inAgentsSessions = Set(below.map(\.key).filter { _ in rarely(6) })
+        activity.inAgentsSessions = .known(Set(below.map(\.key).filter { _ in rarely(6) }))
         spoil(&activity)
         return activity
     }
@@ -201,18 +210,40 @@ struct PossibleAgentWorld {
     /// Makes some facts say the program is never judged, or go missing.
     private mutating func spoil(_ activity: inout ProgramActivity) {
         activity.isAnotherPersons = fact(40)
-        activity.isBrowser = fact(40)
+        activity.browser = rarely(8) ? Self.browsers[random.below(Self.browsers.count)] : .known(.notABrowser)
         activity.isInRegistry = fact(40)
         switch random.below(60) {
         case 0: activity.candidate.signing = .unknown(.notReported)
         case 1: activity.candidate.signing = EngineProgram.shell.signing
-        case 2: activity.candidate.executablePath = .unknown(.notReported)
-        case 3: activity.contacts = .unknown(.notCovered)
-        case 4: activity.attribution = .notYetSeen
-        case 5: activity.attribution = PossibleAgentFixture.answer(mayHaveLostSession: true)
-        case 6: activity.attribution = PossibleAgentFixture.answer(walkEnd: .parentGone)
-        case 7: activity.attribution = PossibleAgentFixture.answer(.session(SessionFixture.root(pid: 90)))
+        case 2 ... 5: claimMacOS(&activity)
+        case 6: activity.candidate.executablePath = .unknown(.notReported)
+        case 7: activity.contacts = .unknown(.notCovered)
+        case 8: activity.inAgentsSessions = .unknown(.notReported)
         default: break
         }
+        if rarely(10) {
+            activity.attribution = Self.answers[random.below(Self.answers.count)]
+        }
+    }
+
+    static let browsers: [Observed<BrowserStanding>] = [
+        .known(.opensWebLinks), .known(.inTheRegistry), .unknown(.notReported),
+    ]
+
+    /// Other answers than the usual one, which is an app and a whole walk.
+    static let answers: [SessionAttribution] = [
+        .notYetSeen, .notYetResolved,
+        PossibleAgentFixture.answer(mayHaveLostSession: true),
+        PossibleAgentFixture.answer(walkEnd: .parentGone),
+        PossibleAgentFixture.answer(.session(SessionFixture.root(pid: 90))),
+        PossibleAgentFixture.answer(.notKnown(.notReported), walkEnd: .parentGone),
+        PossibleAgentFixture.answer(.notKnown(.notReported)),
+    ]
+
+    /// Makes the candidate say it is part of macOS, with a signature that was not shown to lead to Apple.
+    private mutating func claimMacOS(_ activity: inout ProgramActivity) {
+        let validities: [SignatureValidity] = [.notChecked, .invalid, .validWithoutAppleAnchor]
+        let validity = validities[random.below(validities.count)]
+        activity.candidate.signing = EngineProgram.shell.with { $0.validity = validity }.signing
     }
 }

@@ -20,9 +20,9 @@ struct ProgramWork {
     /// The other programs it started, by their first sightings.
     let starts: [Start]
 
-    /// Takes from an activity what is the candidate's own.
-    init(of activity: ProgramActivity, contacts: [ModelProviderContact]) {
-        let own = Self.ownProcesses(of: activity)
+    /// Takes from an activity what is the candidate's own, given its contacts and the processes agents' sessions hold.
+    init(of activity: ProgramActivity, contacts: [ModelProviderContact], inAgentsSessions: Set<ProcessKey>) {
+        let own = Self.ownProcesses(of: activity, inAgentsSessions: inAgentsSessions)
         let since = activity.runsProgramSince
         self.contacts = contacts
             .filter { own.contains($0.process) && $0.lastSeen >= since }
@@ -57,26 +57,25 @@ struct ProgramWork {
 // MARK: Whose work it is
 
 private extension ProgramWork {
-    /// The candidate's process, and for an app every process below it whose program is in the app's bundle. One in an
-    /// agent's session is left out: its work is that agent's. A shell, an interpreter or a launcher is its own process
-    /// alone, also in a bundle: the same one below it may run something else.
-    static func ownProcesses(of activity: ProgramActivity) -> Set<ProcessKey> {
+    /// The candidate's process, and for an app every process below it that runs the app, ended ones included
+    /// (`OwnProgram.isSameApp(_:as:)`). One in an agent's session is left out: its work is that agent's. A shell, an
+    /// interpreter or a launcher is its own process alone, and never an app's, also in the app's bundle: it runs what
+    /// it is given.
+    static func ownProcesses(of activity: ProgramActivity, inAgentsSessions: Set<ProcessKey>) -> Set<ProcessKey> {
         let candidate = activity.candidate
         var own: Set = [candidate.key]
-        if case let .known(path) = candidate.executablePath, ScriptRunner(programAt: path) == nil {
-            for process in activity.below
-                where !activity.inAgentsSessions.contains(process.key) && OwnProgram.isSameApp(process, as: candidate)
-            {
-                own.insert(process.key)
-            }
+        for process in activity.below
+            where !inAgentsSessions.contains(process.key) && OwnProgram.isSameApp(process, as: candidate)
+        {
+            own.insert(process.key)
         }
         return own
     }
 
     /// The start a process below the candidate is, or `nil` if it is no tool of the candidate's: it is one of the
     /// candidate's own processes, something else started it or may have, its whole path is not known, it was seen
-    /// before the candidate ran this program, or it runs the candidate's very program, which may be the candidate
-    /// making a copy of itself.
+    /// before the candidate ran this program, it is in the bundle of a candidate that is an app, or it runs the
+    /// candidate's very program, which may be the candidate making a copy of itself.
     static func start(
         _ process: ObservedProcess,
         by own: Set<ProcessKey>,
@@ -85,12 +84,20 @@ private extension ProgramWork {
     ) -> Start? {
         guard !own.contains(process.key),
               case let .known(parent) = process.parent, own.contains(parent),
+              !isShipped(process, by: candidate),
               case let .known(path) = process.executablePath, !path.isTruncated,
               case let .known(candidatePath) = candidate.executablePath,
               !path.untrusted.utf8.elementsEqual(candidatePath.untrusted.utf8),
               process.firstSeen >= since
         else { return nil }
         return Start(path: path, runner: ScriptRunner(programAt: path), firstSeen: process.firstSeen)
+    }
+
+    /// Whether a process runs a program an app ships and the candidate is that app. An interpreter in the same bundle
+    /// is not the app, so for it the app's other programs are tools like any.
+    static func isShipped(_ process: ObservedProcess, by candidate: ObservedProcess) -> Bool {
+        guard case .app = OwnProgram.actor(of: candidate) else { return false }
+        return OwnProgram.isInSameBundle(process, as: candidate)
     }
 
     /// Contacts by first sighting; at one moment by the provider's key, then by what it rests on, so that the order

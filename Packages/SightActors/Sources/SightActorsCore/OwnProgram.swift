@@ -10,9 +10,11 @@ import SightCore
 public enum OwnProgram {
     /// The program a process runs, as an actor: the app whose bundle holds it, else the program, else not known.
     ///
-    /// Never a session and never macOS. A bundle's path is a location, not an identity (`AttributedActor.app`).
+    /// Never a session and never macOS. A bundle's path is a location, not an identity (`AttributedActor.app`). A
+    /// shell, an interpreter or a launcher is named by its own path, also in an app's bundle: anyone can run a script
+    /// with the interpreter an app ships, and that is not the app.
     public static func actor(of record: ObservedProcess) -> AttributedActor {
-        if let bundle = AppBundle.enclosing(record.executablePath) {
+        if !isRunner(record), let bundle = AppBundle.enclosing(record.executablePath) {
             return .app(bundlePath: bundle)
         }
         switch record.executablePath {
@@ -21,8 +23,14 @@ public enum OwnProgram {
         }
     }
 
-    /// Whether two processes run programs of one app: both in one bundle, its path compared byte for byte.
+    /// Whether two processes run programs of one app: both in one bundle, and neither a shell, an interpreter or a
+    /// launcher, which runs whatever it is given and so is never the app, whoever started it.
     public static func isSameApp(_ record: ObservedProcess, as other: ObservedProcess) -> Bool {
+        !isRunner(record) && !isRunner(other) && isInSameBundle(record, as: other)
+    }
+
+    /// Whether the programs two processes run are in one app's bundle, its path compared byte for byte.
+    public static func isInSameBundle(_ record: ObservedProcess, as other: ObservedProcess) -> Bool {
         guard let bundle = AppBundle.enclosing(record.executablePath),
               let otherBundle = AppBundle.enclosing(other.executablePath)
         else { return false }
@@ -31,10 +39,10 @@ public enum OwnProgram {
 
     /// The highest process that runs the same program as this one, or `nil` if the table does not hold this one.
     ///
-    /// Only an app's processes are one program: those whose programs are in one bundle, so a helper leads to its app,
-    /// also through a shell between them. A program with no bundle stands alone. So does a shell, an interpreter or a
-    /// launcher, since the same one above it may run something else, unless an app that is none of these brought it
-    /// and started it. The walk follows the resolver's rules, as `HostApp.find(above:in:)` does.
+    /// Only an app's processes are one program (`isSameApp(_:as:)`), so a helper leads to its app, also through a shell
+    /// or another app between them. A program with no bundle stands alone. So does a shell, an interpreter or a
+    /// launcher, also one in an app's bundle: the same one above it may run something else. The walk follows the
+    /// resolver's rules, as `HostApp.find(above:in:)` does.
     public static func topProcess(of key: ProcessKey, in table: some ProcessTable) -> ObservedProcess? {
         guard let record = table.record(key) else { return nil }
         var top = record
@@ -50,9 +58,12 @@ public enum OwnProgram {
                 top = above
             }
         }
-        if case let .known(path) = top.executablePath, ScriptRunner(programAt: path) != nil {
-            return record
-        }
         return top
+    }
+
+    /// Whether a process runs a program that runs whatever it is given.
+    private static func isRunner(_ record: ObservedProcess) -> Bool {
+        guard case let .known(path) = record.executablePath else { return false }
+        return ScriptRunner(programAt: path) != nil
     }
 }

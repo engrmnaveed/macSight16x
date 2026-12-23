@@ -30,13 +30,11 @@ struct PossibleAgentCandidateTests {
         return ProgramActivity(
             candidate: candidate,
             below: below,
-            inAgentsSessions: Set(below.map(\.key).filter { process in
-                SessionAttributionTests.session(driver.seam.attribution(of: process)) != nil
-            }),
+            inAgentsSessions: inAgentsSessions(below, ofTheAppOf: candidate, in: driver),
             attribution: driver.seam.attribution(of: key),
             runsProgramSince: candidate.firstSeen,
             isAnotherPersons: .known(isAnotherPersons),
-            isBrowser: .known(false),
+            browser: .known(.notABrowser),
             isInRegistry: .known(EngineRegistry.matcher().recognize(candidate) != nil),
             contacts: .known(contacts.map { process in
                 ModelProviderContact(
@@ -48,6 +46,27 @@ struct PossibleAgentCandidateTests {
                 )
             })
         )
+    }
+
+    /// Which of the candidate app's own processes are in an agent's session, as `ProgramActivity` asks for it: not
+    /// known while one of them has no answer, or one that may have lost a session.
+    static func inAgentsSessions(
+        _ below: [ObservedProcess],
+        ofTheAppOf candidate: ObservedProcess,
+        in driver: SeamDriver
+    ) -> Observed<Set<ProcessKey>> {
+        var found: Set<ProcessKey> = []
+        for process in below where OwnProgram.isSameApp(process, as: candidate) {
+            guard case let .answered(answer) = driver.seam.attribution(of: process.key) else {
+                return .unknown(.notReported)
+            }
+            if answer.attribution.session != nil {
+                found.insert(process.key)
+            } else if answer.mayHaveLostSession || answer.attribution.walkEnd != .launchd {
+                return .unknown(.notReported)
+            }
+        }
+        return .known(found)
     }
 
     /// The candidate behind a contact, as the rule's callers find it.
@@ -155,14 +174,76 @@ struct PossibleAgentCandidateTests {
         driver.world.start(504, .shell, parent: chat)
         driver.run()
         let activity = try Self.activity(of: chat, in: driver, contacts: [agent, helper])
-        #expect(activity.inAgentsSessions.isSuperset(of: [agent, helper]))
+        #expect(activity.inAgentsSessions == .known([agent, helper]))
         #expect(PossibleAgentRule.finding(for: activity) == .notProposed(.noProviderSeen))
 
-        // With a contact of its own, it is proposed for its own work alone.
+        // With a contact of its own, it is proposed for its own work alone, and the agent it ships is no tool.
         let own = try PossibleAgentFixture.proposal(Self.activity(of: chat, in: driver, contacts: [chat]))
-        #expect(own?.tools.map(\.path.untrusted) == [
-            "/Applications/Example Chat.app/Contents/Resources/bin/example-agent", "/bin/zsh",
-        ])
+        #expect(own?.tools.map(\.path.untrusted) == ["/bin/zsh"])
+    }
+
+    @Test func `nor is it while Sight has not worked out yet that the agent is one`() throws {
+        var driver = SeamDriver()
+        let chat = driver.world.start(500, .chat)
+        driver.world.start(501, .shell, parent: chat)
+        driver.world.tick()
+        // Not settled, so the agent of this moment has no answer yet, while the app has its own.
+        let bundled = EngineProgram.signed(
+            "/Applications/Example Chat.app/Contents/Resources/bin/example-agent", "com.example.agent",
+            team: "EXAMPLETM1"
+        )
+        let agent = driver.world.start(502, bundled, parent: chat)
+        driver.world.start(503, .shell, parent: agent)
+        driver.run(settling: false)
+        #expect(driver.seam.attribution(of: agent) == .notYetResolved)
+        guard case .answered = driver.seam.attribution(of: chat) else {
+            Issue.record("the app has no answer")
+            return
+        }
+        let early = try Self.activity(of: chat, in: driver, contacts: [agent])
+        #expect(PossibleAgentRule.finding(for: early) == .notKnown(.session))
+
+        driver.run()
+        let settled = try Self.activity(of: chat, in: driver, contacts: [agent])
+        #expect(PossibleAgentRule.finding(for: settled) == .notProposed(.noProviderSeen))
+    }
+
+    @Test func `a script run by an editor's own interpreter in a terminal is proposed, never the editor`() throws {
+        var driver = SeamDriver()
+        let editor = driver.world.start(400, .chat)
+        let window = Self.terminal(in: &driver)
+        let script = driver.world.start(600, .inChat("node"), parent: window.shell)
+        driver.world.start(601, .shell, parent: script)
+        driver.run()
+        #expect(Self.candidate(behind: script, in: driver) == script)
+        let proposal = try PossibleAgentFixture.proposal(Self.activity(of: script, in: driver, contacts: [script]))
+        #expect(proposal?.process == script)
+        #expect(proposal?.program == .program(
+            path: ObservedString("/Applications/Example Chat.app/Contents/Resources/bin/node")
+        ))
+        #expect(proposal?.knownBy == .sharedInterpreter)
+        for other in [editor, window.terminal, window.shell] {
+            let activity = try Self.activity(of: other, in: driver, contacts: [script])
+            #expect(PossibleAgentFixture.proposal(activity) == nil)
+        }
+    }
+
+    @Test func `nor is the editor when the script runs in the editor's own terminal`() throws {
+        var driver = SeamDriver()
+        let editor = driver.world.start(400, .chat)
+        let shell = driver.world.start(401, .shell, parent: editor)
+        let script = driver.world.start(402, .inChat("node"), parent: shell)
+        driver.world.start(403, .git, parent: script)
+        driver.run()
+        #expect(Self.candidate(behind: script, in: driver) == script)
+        for above in [editor, shell] {
+            let activity = try Self.activity(of: above, in: driver, contacts: [script])
+            #expect(PossibleAgentFixture.proposal(activity) == nil)
+        }
+        let activity = try Self.activity(of: editor, in: driver, contacts: [script])
+        #expect(PossibleAgentRule.finding(for: activity) == .notProposed(.noProviderSeen))
+        let own = try Self.activity(of: script, in: driver, contacts: [script])
+        #expect(PossibleAgentRule.finding(for: own) == .notProposed(.tooFewToolsSeen))
     }
 
     @Test func `a program of another person's login is never judged`() throws {
@@ -195,5 +276,51 @@ struct PossibleAgentCandidateTests {
         driver.run()
         let activity = try Self.activity(of: helper, in: driver, contacts: [helper])
         #expect(PossibleAgentRule.finding(for: activity) == .notKnown(.session))
+    }
+}
+
+// MARK: When Sight may have lost a session
+
+extension PossibleAgentCandidateTests {
+    /// Starts a program that the rule proposes when nothing is in doubt, and what the rule says of it.
+    static func finding(
+        _ pid: Int32,
+        under parent: ProcessKey? = nil,
+        in driver: inout SeamDriver
+    ) throws -> PossibleAgentFinding {
+        driver.world.tick()
+        let helper = driver.world.start(pid, .helper, parent: parent)
+        driver.world.start(pid + 1, .shell, parent: helper)
+        driver.run()
+        return try PossibleAgentRule.finding(for: activity(of: helper, in: driver, contacts: [helper]))
+    }
+
+    @Test func `after a new registry file, a program under a terminal opened before it is not known`() throws {
+        var driver = SeamDriver()
+        let window = Self.terminal(in: &driver)
+        driver.run()
+        let before = try Self.finding(600, under: window.shell, in: &driver)
+        #expect(PossibleAgentReference.Answer(before) == .proposed)
+
+        driver.seam.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
+        let underTheOld = try Self.finding(610, under: window.shell, in: &driver)
+        #expect(underTheOld == .notKnown(.session))
+        // One with nothing above it that ran before the change is judged as ever.
+        let afresh = try Self.finding(620, in: &driver)
+        #expect(PossibleAgentReference.Answer(afresh) == .proposed)
+    }
+
+    @Test func `once Sight had to let go of one process of a session, no program is known to be in none`() throws {
+        var limits = SessionEngineLimits()
+        limits.memoryCapacity = 2
+        var driver = SeamDriver(limits: limits)
+        let before = try Self.finding(600, in: &driver)
+        #expect(PossibleAgentReference.Answer(before) == .proposed)
+        for pid in 700 ..< 703 {
+            driver.world.start(Int32(pid), .agent)
+        }
+        driver.run()
+        #expect(driver.seam.engine.memory.evictions == 1)
+        #expect(try Self.finding(610, in: &driver) == .notKnown(.session))
     }
 }

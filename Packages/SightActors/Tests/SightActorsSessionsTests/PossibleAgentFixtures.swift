@@ -35,6 +35,19 @@ extension EngineProgram {
         )
     }
 
+    /// Another program in the chat app's bundle, such as an interpreter it ships.
+    static func inChat(_ name: String) -> EngineProgram {
+        signed(
+            "/Applications/Example Chat.app/Contents/Resources/bin/\(name)", "com.example.chat.\(name)",
+            team: "EXAMPLETM8"
+        )
+    }
+
+    /// The same signature on a program at another path.
+    func at(_ path: String) -> EngineProgram {
+        EngineProgram(path: .known(ObservedString(path)), signing: signing)
+    }
+
     /// The same program with another signature.
     func with(_ change: (inout SigningIdentity) -> Void) -> EngineProgram {
         guard case var .known(identity) = signing else { return self }
@@ -49,12 +62,13 @@ enum PossibleAgentFixture {
     static let candidate: Int32 = 100
     static let provider = ModelProviderKey(rawValue: "example-model-service")
 
-    /// A process, by default a child of the candidate.
+    /// A process, by default a child of the candidate and still running.
     static func process(
         _ pid: Int32,
         _ program: EngineProgram,
         parent: Int32? = candidate,
-        at second: Double = 0
+        at second: Double = 0,
+        endedAt end: Double? = nil
     ) -> ObservedProcess {
         ObservedProcess(
             key: SessionFixture.key(pid),
@@ -67,8 +81,8 @@ enum PossibleAgentFixture {
             workingDirectory: .unknown(.notReported),
             responsible: .unknown(.notReported),
             firstSeen: SessionFixture.at(second),
-            lastSeen: SessionFixture.at(second),
-            exit: nil
+            lastSeen: SessionFixture.at(end ?? second),
+            exit: end.map { ProcessExit(time: SessionFixture.at($0), isExact: true) }
         )
     }
 
@@ -124,11 +138,11 @@ enum PossibleAgentFixture {
         ProgramActivity(
             candidate: process(candidate, program, parent: 1),
             below: below,
-            inAgentsSessions: [],
+            inAgentsSessions: .known([]),
             attribution: answer(),
             runsProgramSince: SessionFixture.at(since),
             isAnotherPersons: .known(false),
-            isBrowser: .known(false),
+            browser: .known(.notABrowser),
             isInRegistry: .known(false),
             contacts: .known(contacts)
         )

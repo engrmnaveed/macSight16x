@@ -9,13 +9,13 @@ import SightCore
 ///
 /// A program is proposed when it itself reached a model provider and, within ten minutes of that contact, was seen to
 /// start three different programs or a shell. Its own contacts are those of the candidate's process and, for an app, of
-/// the processes below it whose programs are in the app's bundle; a tool's contact is the tool's. Its tools are the
-/// other programs those same processes started. A shell, an interpreter or a launcher stands alone: the same one below
-/// it may run something else.
+/// the processes below it that run the app (`OwnProgram.isSameApp(_:as:)`); a tool's contact is the tool's. Its tools
+/// are the other programs those same processes started, none from the app's own bundle. A shell, an interpreter or a
+/// launcher stands alone, and is never the app that ships it: it runs whatever it is given.
 ///
-/// What is never judged is said first, whatever the evidence: another person's program, a browser, a part of macOS, a
-/// program in an agent's session, and one the registry knows. Then any fact that is missing: the rule never proposes on
-/// a guess, and never reads a missing fact as "not one".
+/// What is never judged is said first, whatever the evidence: another person's program, a browser the registry lists, a
+/// part of macOS, a program in an agent's session, and one the registry knows. Then any fact that is missing: the rule
+/// never proposes on a guess, and never reads a missing fact as "not one".
 ///
 /// It is pure: it reads no clock, keeps nothing and remembers no answer. The four constants are starting values, to
 /// check on real installs.
@@ -40,8 +40,9 @@ public enum PossibleAgentRule {
         if let fact = missingFact(in: activity) {
             return .notKnown(fact)
         }
+        guard case let .known(agents) = activity.inAgentsSessions else { return .notKnown(.session) }
         guard case let .known(contacts) = activity.contacts else { return .notKnown(.modelProviders) }
-        let work = ProgramWork(of: activity, contacts: contacts)
+        let work = ProgramWork(of: activity, contacts: contacts, inAgentsSessions: agents)
         guard !work.contacts.isEmpty else { return .notProposed(.noProviderSeen) }
         guard work.hasEnoughToolsAroundAContact else { return .notProposed(.tooFewToolsSeen) }
         return .possibleAgent(PossibleAgentProposal(
@@ -59,10 +60,11 @@ public enum PossibleAgentRule {
         if activity.isAnotherPersons == .known(true) {
             return .anotherPersons
         }
-        if activity.isBrowser == .known(true) {
+        // Not one only registered to open web links: an app says that of itself, and could silence the rule with it.
+        if activity.browser == .known(.inTheRegistry) {
             return .browser
         }
-        if case let .known(signing) = activity.candidate.signing, signing.isPlatformBinary {
+        if platformClaim(of: activity.candidate) == .anchoredToApple {
             return .partOfMacOS
         }
         if answer(in: activity)?.attribution.session != nil {
@@ -79,20 +81,29 @@ public enum PossibleAgentRule {
         if !activity.isAnotherPersons.isKnown {
             return .person
         }
-        if !activity.isBrowser.isKnown {
+        if !activity.browser.isKnown {
             return .browser
         }
-        if !activity.candidate.signing.isKnown {
+        if !activity.candidate.signing.isKnown || platformClaim(of: activity.candidate) == .notChecked {
             return .signer
         }
-        // A walk cut short may have missed an agent above the candidate.
-        guard let answer = answer(in: activity), !answer.mayHaveLostSession, answer.attribution.whyIncomplete == nil
+        // A walk cut short may have missed an agent above the candidate, whoever the answer names.
+        guard let answer = answer(in: activity), !answer.mayHaveLostSession, answer.attribution.walkEnd == .launchd,
+              activity.inAgentsSessions.isKnown
         else { return .session }
         if !activity.isInRegistry.isKnown {
             return .registry
         }
         guard case let .known(path) = activity.candidate.executablePath, !path.isTruncated else { return .program }
         return nil
+    }
+
+    /// How far the signature was checked of a program that says it is part of macOS, or `nil` if it does not say so.
+    /// Whoever signs a file writes that flag, so it counts only on a signature anchored to Apple, as the resolver
+    /// reads it.
+    private static func platformClaim(of candidate: ObservedProcess) -> SignatureValidity? {
+        guard case let .known(signing) = candidate.signing, signing.isPlatformBinary else { return nil }
+        return signing.validity
     }
 
     /// The seam's answer about the candidate, if there is one. One about another process says nothing of it.

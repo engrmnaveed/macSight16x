@@ -46,6 +46,40 @@ struct PossibleAgentPropertyTests {
         #expect(proposed >= Self.activities.count / 10, "\(proposed) proposed")
     }
 
+    /// A scene the activities must hold often enough to tell a wrong rule from a right one.
+    enum Scene: CaseIterable {
+        case unprovedClaimProposed, appsInterpreterMadeTheOnlyContact, everythingBelowEnded, nobodyAndACutWalk
+
+        func isIn(_ activity: ProgramActivity) -> Bool {
+            let finding = PossibleAgentRule.finding(for: activity)
+            let isProposed = PossibleAgentReference.Answer(finding) == .proposed
+            switch self {
+            case .unprovedClaimProposed:
+                guard case let .known(signing) = activity.candidate.signing else { return false }
+                return isProposed && signing.isPlatformBinary
+            case .appsInterpreterMadeTheOnlyContact:
+                guard case .app = OwnProgram.actor(of: activity.candidate),
+                      case let .known(contacts) = activity.contacts
+                else { return false }
+                let interpreters = activity.below.filter { $0.executablePath == EngineProgram.inChat("node").path }
+                return finding == .notProposed(.noProviderSeen)
+                    && contacts.contains { contact in interpreters.contains { $0.key == contact.process } }
+            case .everythingBelowEnded:
+                return isProposed && activity.below.allSatisfy { $0.exit != nil }
+            case .nobodyAndACutWalk:
+                return activity.attribution
+                    == PossibleAgentFixture.answer(.notKnown(.notReported), walkEnd: .parentGone)
+            }
+        }
+    }
+
+    @Test(arguments: Scene.allCases)
+    func `the activities hold the scenes that tell the rule from one that is wrong`(_ scene: Scene) {
+        guard Self.activities.count >= Self.defaultCount else { return }
+        let count = Self.activities.count { scene.isIn($0.activity) }
+        #expect(count >= 50, "\(count)")
+    }
+
     @Test func `a proposal lists the candidate's own contacts and tools and nothing else, each once`() {
         let failing = Self.seeds { _, activity in
             guard let proposal = PossibleAgentFixture.proposal(activity) else { return true }
