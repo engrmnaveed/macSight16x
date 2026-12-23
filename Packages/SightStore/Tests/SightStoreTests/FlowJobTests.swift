@@ -16,19 +16,11 @@ struct FlowJobTests {
         "SELECT * FROM flow_minute ORDER BY minute, actor, destination", "SELECT * FROM flow_hour ORDER BY hour, actor",
     ]
 
-    /// An identifier for a connection by a number that may be large.
-    private static func id(_ number: Int) -> ConnectionID {
-        let low = withUnsafeBytes(of: UInt64(number).bigEndian, Array.init)
-        return ConnectionID(rawValue: UUID(uuid: (
-            0, 0, 0, 0, 0, 0, 0x40, 0, 0x80, low[1], low[2], low[3], low[4], low[5], low[6], low[7]
-        )))
-    }
-
     /// Opens some connections, each some seconds after the one before.
     private static func open(_ count: Int, every seconds: Double, in fixture: FlowStoreFixture) async throws {
         try await fixture.store.write(FlowBatch(changes: (1 ... count).map { number in
             var flow = try MadeFlow.seen(1, at: Double(number - 1) * seconds, to: UInt8(number % 200))
-            flow.identifier = id(number)
+            flow.identifier = Made.id(number)
             return try flow.opened(fixture.looks)
         }))
     }
@@ -74,7 +66,7 @@ struct FlowJobTests {
     private static func step(_ fixture: FlowStoreFixture) async throws -> (reached: String?, isAll: Bool) {
         let isAll = try await fixture.flows.pool.write { connection in
             var rollUps = try FlowRollUps(connection, classifier: MadeServices.classifier)
-            return try rollUps.step()
+            return try rollUps.step().isAll
         }
         return try await (fixture.rows(rolled).first?.first, isAll)
     }
@@ -87,23 +79,23 @@ struct FlowJobTests {
         #expect(try await Self.step(fixture) == ("2001", true))
     }
 
-    @Test func `a step touches twelve hours at the most`() async throws {
+    @Test func `a step touches four hours at the most`() async throws {
         let fixture = try await FlowStoreFixture.make()
-        try await Self.open(13, every: 3600, in: fixture)
-        #expect(try await Self.step(fixture) == ("12", false))
-        #expect(try await fixture.rows("SELECT count(*) FROM flow_hour") == [["12"]])
-        #expect(try await Self.step(fixture) == ("13", true))
-        #expect(try await Self.step(fixture) == ("13", true), "nothing is left")
+        try await Self.open(5, every: 3600, in: fixture)
+        #expect(try await Self.step(fixture) == ("4", false))
+        #expect(try await fixture.rows("SELECT count(*) FROM flow_hour") == [["4"]])
+        #expect(try await Self.step(fixture) == ("5", true))
+        #expect(try await Self.step(fixture) == ("5", true), "nothing is left")
     }
 
     @Test func `a call makes ten transactions at the most, and the next goes on without waiting`() async throws {
         let fixture = try await FlowStoreFixture.make()
-        try await Self.open(125, every: 3600, in: fixture)
+        try await Self.open(45, every: 3600, in: fixture)
         try await fixture.store.runJobs(at: Made.time(0))
-        #expect(try await fixture.rows(Self.rolled) == [["120"]])
+        #expect(try await fixture.rows(Self.rolled) == [["40"]])
         try await fixture.store.runJobs(at: Made.time(60))
-        #expect(try await fixture.rows(Self.rolled) == [["125"]])
-        #expect(try await fixture.rows("SELECT count(*), sum(connections) FROM flow_hour") == [["125", "125"]])
+        #expect(try await fixture.rows(Self.rolled) == [["45"]])
+        #expect(try await fixture.rows("SELECT count(*), sum(connections) FROM flow_hour") == [["45", "45"]])
     }
 
     /// The app calls once a minute, and a long write may keep one call for longer than that. Here someone else's write
@@ -112,7 +104,7 @@ struct FlowJobTests {
     @Test func `a call that comes while one is at work does nothing`() async throws {
         let fixture = try await FlowStoreFixture.make()
         let store = fixture.store
-        try await Self.open(125, every: 3600, in: fixture)
+        try await Self.open(45, every: 3600, in: fixture)
         let isSecondOver = Mutex(false)
         let release = DispatchSemaphore(value: 0)
         let held = AsyncStream<Void>.makeStream()
@@ -138,7 +130,7 @@ struct FlowJobTests {
         try await holder.value
         try await first.value
         try await second.value
-        #expect(try await fixture.rows(Self.rolled) == [["120"]])
+        #expect(try await fixture.rows(Self.rolled) == [["40"]])
         #expect(await !store.jobs.isRunning)
     }
 
@@ -200,7 +192,7 @@ struct FlowJobTests {
     @Test func `a job cut off by a crash leaves whole steps, and the next start ends as if it had not been`(
     ) async throws {
         let fixture = try await FlowStoreFixture.make()
-        try await Self.open(300, every: 420, in: fixture)
+        try await Self.open(100, every: 420, in: fixture)
         let url = fixture.flows.database.url
         _ = try await fixture.flows.pool.writeWithoutTransaction { connection in
             try connection.execute(sql: "PRAGMA wal_autocheckpoint = 0")
@@ -212,7 +204,7 @@ struct FlowJobTests {
         for sql in Self.rollUps {
             try await expected.append(fixture.rows(sql))
         }
-        #expect(expected[1].count == 35, "35 hours, so three steps")
+        #expect(expected[1].count == 12, "twelve hours, so three steps")
 
         let copies = try TemporaryFolder()
         var reached: Set<Int64> = []

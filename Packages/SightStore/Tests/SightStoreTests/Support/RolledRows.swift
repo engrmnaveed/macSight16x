@@ -4,6 +4,7 @@ import Foundation
 import GRDB
 import SightActorsCore
 import SightFlows
+import SightNet
 @testable import SightStore
 
 /// What the tests of the roll-ups ask for.
@@ -49,6 +50,14 @@ extension FlowStoreFixture {
 }
 
 extension Made {
+    /// An identifier for a connection by a number that may be large.
+    static func id(_ number: Int) -> ConnectionID {
+        let low = withUnsafeBytes(of: UInt64(number).bigEndian, Array.init)
+        return ConnectionID(rawValue: UUID(uuid: (
+            0, 0, 0, 0, 0, 0, 0x40, 0, 0x80, low[1], low[2], low[3], low[4], low[5], low[6], low[7]
+        )))
+    }
+
     /// An app by its name alone.
     static func app(named name: String, _ pid: Int32 = 4242, _ flags: JoinFlags = []) throws -> FlowAttribution {
         try app("/Applications/\(name).app", process: process(pid), joinFlags: flags)

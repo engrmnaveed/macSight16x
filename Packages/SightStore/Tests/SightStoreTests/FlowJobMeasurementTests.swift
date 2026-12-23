@@ -41,6 +41,38 @@ struct FlowJobMeasurementTests {
         }
     }
 
+    /// 70,000 connections over twelve hours, and then 2,000 of them, spread over the twelve, end at once.
+    @Test(.timeLimit(.minutes(30)), arguments: [true, false, true, false])
+    func `the evening of a day whose every hour was busy`(isInOrder: Bool) async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let day = try BusyHours(fixture, connections: 70000, ends: 2000)
+        try await fixture.store.write(day.opened())
+        var minute = 0.0
+        while try await fixture.rows("SELECT rolled_through_rev = next_rev - 1 FROM flow_progress") != [["1"]] {
+            try await fixture.store.runJobs(at: Made.time(minute))
+            minute += 60
+        }
+        try await fixture.store.write(day.ended(isInOrder: isInOrder))
+        let clock = ContinuousClock()
+        var steps: [String] = []
+        var progress = FlowRollUps.Progress()
+        while !progress.isAll {
+            let earlier = progress
+            let before = try StoreMeasurementTests.Usage.now().cpuSeconds
+            let time = try await clock.measure {
+                progress = try await fixture.flows.pool.write { connection in
+                    var rollUps = try FlowRollUps(connection, classifier: MadeServices.classifier)
+                    return try rollUps.step(after: earlier)
+                }
+            }
+            let used = try StoreMeasurementTests.Usage.now().cpuSeconds - before
+            steps.append("\(time) (\(String(format: "%.3f", used)) s of CPU)")
+        }
+        StoreMeasurementTests.report("""
+        2,000 ends over twelve busy hours, in order \(isInOrder), step by step: \(steps.joined(separator: ", "))
+        """)
+    }
+
     private static func read(_ fixture: FlowStoreFixture) async throws {
         let store = fixture.store
         let day = Made.time(0) ..< Made.time(BusyDay.seconds)
