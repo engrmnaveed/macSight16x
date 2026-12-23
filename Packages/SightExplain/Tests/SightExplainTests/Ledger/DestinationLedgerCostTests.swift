@@ -7,7 +7,8 @@ import SightCore
 import SightNet
 import Testing
 
-/// Measures what a day's ledger costs by how many places it reached, and what more connections to the same places add.
+/// Measures what a day's ledger costs by how many places it reached, up to the most it lists and past it, and what more
+/// connections to the same places add.
 /// It is only meaningful in a release build, so it runs only when asked for:
 ///
 ///     SIGHT_MEASURE=ledger swift test -c release -Xswiftc -enable-testing \
@@ -62,10 +63,11 @@ struct DestinationLedgerCostTests {
         var heaps: [Int: Int] = [:]
         for (places, connections, isOpen) in [
             (100, 100, false), (100, 10000, false), (100, 100_000, false), (100, 10000, true),
-            (1000, 1000, false), (2000, 10000, false), (10000, 10000, false), (50000, 50000, false),
+            (1000, 1000, false), (2000, 10000, false), (10000, 10000, false), (16384, 16384, false),
+            (16384, 160_000, false), (50000, 50000, false), (200_000, 200_000, false),
         ] {
             let measure = try Self.measure(places: places, connections: connections, isOpen: isOpen)
-            #expect(measure.entries == places)
+            #expect(measure.entries == min(places, DestinationLedger.Limits.standard.places))
             print(String(
                 format: "| %d | %d%@ | %.2f MB | %d B | %.1f ms | %.3f ms | %.1f ms |",
                 places, connections, isOpen ? " open" : "", Double(measure.heap) / 1e6, measure.heap / places,

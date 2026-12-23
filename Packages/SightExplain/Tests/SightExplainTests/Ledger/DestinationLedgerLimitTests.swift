@@ -135,8 +135,8 @@ struct DestinationLedgerLimitTests {
                 }.input])
             }
             #expect(ledger.followed.isEmpty)
-            #expect(ledger.ended.count == 10001)
-            let busy = try #require(ledger.ended[LedgerPlace(hosts[0], account: .person)])
+            #expect(ledger.ended.listed.count == 10001)
+            let busy = try #require(ledger.ended.listed[LedgerPlace(hosts[0], account: .person)])
             #expect(busy.connections == 2000 * round)
             #expect(busy.users.items.count == 4)
             #expect(busy.kept?.hosts.items.count == 5)

@@ -80,6 +80,15 @@ struct LedgerAmountTally: Sendable {
         }
     }
 
+    /// Adds the parts another tally added up.
+    mutating func merge(_ other: LedgerAmountTally) {
+        total += other.total
+        isExact = isExact && other.isExact
+        hasNumber = hasNumber || other.hasNumber
+        unknown.count(.notCovered, other.unknown.notCovered)
+        unknown.count(.notReported, other.unknown.notReported)
+    }
+
     /// The sum, or, with `allLeast`, the sum when something that is not counted may be missing from it.
     func value(allLeast: Bool) -> LedgerAmount {
         guard hasNumber else { return .notKnown(unknown.reason ?? .notReported) }

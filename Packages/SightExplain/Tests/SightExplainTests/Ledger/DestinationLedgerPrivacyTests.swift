@@ -56,10 +56,10 @@ struct DestinationLedgerPrivacyTests {
         }
         // Nor in what it keeps: the places it has are the other program's and the one that stands for what is not kept.
         #expect(ledger.followed.isEmpty)
-        #expect(try Set(ledger.ended.keys) == [
+        #expect(try Set(ledger.ended.listed.keys) == [
             LedgerPlace(.notKept, account: .person), LedgerPlace(Places.host("news.example"), account: .person),
         ])
-        #expect(try ledger.ended[LedgerPlace(Places.host("news.example"), account: .person)]?.connections == 1)
+        #expect(try ledger.ended.listed[LedgerPlace(Places.host("news.example"), account: .person)]?.connections == 1)
     }
 
     @Test func `where a browser was while its record named it is gone from an open connection too`() throws {
@@ -70,7 +70,7 @@ struct DestinationLedgerPrivacyTests {
         let followed = try #require(ledger.followed[known.id])
         #expect(followed.host == nil && followed.remote == nil)
         #expect(followed.destination == .notKept)
-        #expect(ledger.ended.isEmpty)
+        #expect(ledger.ended.listed.isEmpty)
     }
 
     // MARK: Another account

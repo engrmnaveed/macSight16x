@@ -188,6 +188,8 @@ enum Ledgers {
     }
 
     static func limits(
+        places: Int = 16384,
+        countedPlaces: Int = 65536,
         users: Int = 32,
         hosts: Int = 32,
         endpoints: Int = 16,
@@ -195,6 +197,8 @@ enum Ledgers {
         openConnections: Int = ProviderStream.openRecordLimit
     ) -> DestinationLedger.Limits {
         DestinationLedger.Limits(
+            places: places,
+            countedPlaces: countedPlaces,
             users: users,
             hosts: hosts,
             endpoints: endpoints,
