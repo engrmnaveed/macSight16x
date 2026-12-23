@@ -217,6 +217,7 @@ struct LayerTreeTests {
             + LayerFieldName.IPv6.allCases.map { .ipv6($0) } + LayerFieldName.ICMP.allCases.map { .icmp($0) }
             + LayerFieldName.ICMPv6.allCases.map { .icmpv6($0) } + LayerFieldName.TCP.allCases.map { .tcp($0) }
             + LayerFieldName.UDP.allCases.map { .udp($0) } + LayerFieldName.DHCP.allCases.map { .dhcp($0) }
+            + LayerFieldName.HTTP.allCases.map { .http($0) }
         #expect(Set(names).count == names.count)
         #expect(Set(names.map(\.parts.kind)) == Set(LayerKind.allCases.filter { $0 != .data }))
     }

@@ -111,7 +111,7 @@ struct LayerDecoder {
         case .icmpv6: try readICMPv6(&reader)
         case .tcp: try readTCP(&reader)
         case .udp: try readUDP(&reader, inside: outer)
-        case .dhcp, .data: try readMessage(kind, &reader)
+        case .dhcp, .http, .data: try readMessage(kind, &reader)
         }
     }
 
@@ -120,10 +120,13 @@ struct LayerDecoder {
         _ kind: LayerKind,
         _ reader: inout FieldReader
     ) throws(LayerStop) -> CarriedBytes? {
-        if kind == .dhcp {
+        switch kind {
+        case .dhcp:
             try readDHCP(&reader)
+            return nil
+        case .http: return try readHTTP(&reader)
+        default: return nil
         }
-        return nil
     }
 }
 

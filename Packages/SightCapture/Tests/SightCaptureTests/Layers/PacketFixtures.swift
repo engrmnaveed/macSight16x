@@ -260,6 +260,7 @@ extension LayerFieldName {
         case let .tcp(name): (.tcp, name.rawValue)
         case let .udp(name): (.udp, name.rawValue)
         case let .dhcp(name): (.dhcp, name.rawValue)
+        case let .http(name): (.http, name.rawValue)
         case .trailer: (nil, "trailer")
         case .undecoded: (nil, "undecoded")
         }

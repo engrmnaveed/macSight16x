@@ -3,8 +3,8 @@
 /// TCP, from RFC 9293 §3.1 and §3.2, with the options for window scale and timestamps from RFC 7323 §2.2 and §3.2 and
 /// for selective acknowledgment from RFC 2018 §2 and §3, and the flag RFC 9768 §3.1.1 made of the last reserved bit.
 ///
-/// The fixed fields are read before the header's length is judged. What the segment carries is left as bytes: the
-/// protocols inside TCP are later work.
+/// The fixed fields are read before the header's length is judged. What the segment carries is an HTTP message when its
+/// bytes start one, on any port, and is otherwise left as bytes: TLS is later work.
 extension LayerDecoder {
     /// The option kinds this reads into fields. Any other is a kind, a length and bytes.
     private enum Option {
@@ -43,7 +43,10 @@ extension LayerDecoder {
                 try readTCPOptions(&reader, until: headerEnd)
             }
         }
-        return .data(reader.rest)
+        guard HTTPStartLine.isAhead(reader.ahead) else { return .data(reader.rest) }
+        // The message may go on in the next segment, wherever this one ends.
+        let message = Stretch(start: reader.rest.start, end: reader.rest.end, wireEnd: nil)
+        return CarriedBytes(next: .kind(.http), stretch: message)
     }
 
     /// The options: a kind of one byte, then for all but two of them a length that counts both bytes, then data.

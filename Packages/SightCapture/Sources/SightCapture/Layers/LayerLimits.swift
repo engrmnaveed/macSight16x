@@ -26,4 +26,8 @@ public enum LayerLimits {
     /// The most addresses and numbers read from the options of one DHCP message. One option has room for 63 addresses
     /// or 255 codes of other options, and a message may have hundreds.
     public static let optionValues = 256
+
+    /// The most lines read of an HTTP message's headers. A segment has room for hundreds. RFC 9110 §5.4 sets no limit
+    /// but lets a reader have one, and this is chosen to be past what a message has.
+    public static let headerLines = 128
 }

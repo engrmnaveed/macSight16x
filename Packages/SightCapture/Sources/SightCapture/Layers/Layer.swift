@@ -20,7 +20,8 @@ public struct Layer: Sendable, Hashable {
 
     /// How many more bytes the layer has than are here: 0 for a layer that is whole. They are missing when the capture
     /// kept only the start of the packet, when an ICMP error quotes only the start of one, or when the rest is in later
-    /// fragments. Not known when nothing here says where the layer ends.
+    /// fragments. Not known when nothing here says where the layer ends, as for any HTTP message: it may go on in later
+    /// segments.
     public let missingBytes: Observed<Int>
 
     /// The layer's own fields, in the order their bytes come. Bytes after what the layer carries are the last field
@@ -62,6 +63,8 @@ public enum LayerKind: String, Sendable, Hashable, CaseIterable {
     case udp
     /// The Dynamic Host Configuration Protocol for IPv4, with BOOTP, which it extends.
     case dhcp
+    /// The Hypertext Transfer Protocol, version 1.1 or 1.0, in clear text: a message's first line and its headers.
+    case http
     /// Bytes that no decoder reads. Its condition says why.
     case data
 }
@@ -71,7 +74,8 @@ public enum LayerCondition: Sendable, Hashable {
     /// All of its fields were read.
     case decoded
     /// Its fields go on past the bytes that are here, so it is decoded as far as they go. The packet is not at fault:
-    /// the capture kept only its start, an ICMP error quotes only its start, or the rest is in later fragments.
+    /// the capture kept only its start, an ICMP error quotes only its start, or the rest is in later fragments or, for
+    /// an HTTP message, in later segments.
     case cutShort
     /// It breaks its protocol's format, and decoding stopped there.
     case malformed(LayerMalformation)
@@ -97,6 +101,12 @@ public enum LayerMalformation: String, Sendable, Hashable, CaseIterable {
     case hopByHopNotFirst
     /// An IPv6 packet has a jumbo payload option and a Fragment header, which never go together (RFC 2675 §3).
     case jumboFragment
+    /// An HTTP request's target is empty or has white space in it, or a response's status is not three digits
+    /// (RFC 9112 §3 and §4).
+    case startLine
+    /// A line among HTTP's headers does not start with a name and a colon, or has a character no header may have
+    /// (RFC 9112 §5).
+    case headerLine
 }
 
 /// Why bytes were not decoded. None of these is a fault in the packet.
@@ -110,6 +120,8 @@ public enum LayerNotDecodedReason: String, Sendable, Hashable, CaseIterable {
     /// They are an Encapsulating Security Payload (RFC 4303): encrypted, unless its two ends agreed otherwise, which
     /// nothing in the packet says.
     case securityPayload
+    /// They are what an HTTP message has after its headers: its content, which is never decoded.
+    case messageBody
     /// They are nested deeper than Sight follows (`LayerLimits`).
     case limit
 }
