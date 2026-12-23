@@ -16,9 +16,9 @@ public struct ReviewItem: Sendable, Equatable, Codable {
         case noted
         /// The flow was stopped with nobody asked, by a setting or by the person's own command (`HoldRecord.reason`).
         case stopped
-        /// The flow was held, and the hold ended so. If the person was never shown it, the item says so: nobody was
-        /// asked.
-        case held(HoldEnding, wasShown: Bool)
+        /// The flow was held, and the hold ended so. Whether the person was asked is in the item's two numbers, since
+        /// one answer can end flows they were shown and flows they were not.
+        case held(HoldEnding)
     }
 
     /// Where the item goes.
@@ -46,6 +46,16 @@ public struct ReviewItem: Sendable, Equatable, Codable {
     /// How many flows it stands for, with the retries stopped since by an answer of Keep stopped.
     public private(set) var flows: Int
 
+    /// How many of them were held and the person was asked about (`HoldEnd.flowsShown`).
+    public private(set) var flowsShown: Int
+
+    /// How many of them were held and the person was not asked about (`HoldEnd.flowsNotShown`).
+    ///
+    /// The item says so of these alone, and never of all it stands for while `flowsShown` is not zero. Those in neither
+    /// number need no word on it: noted or stopped with no hold, a retry, given up on by the program, or stopped by a
+    /// pause.
+    public private(set) var flowsNotShown: Int
+
     /// When the first of them was seen.
     public private(set) var firstSeen: PolicyTime
 
@@ -57,10 +67,12 @@ public struct ReviewItem: Sendable, Equatable, Codable {
     /// Makes the item a hold leaves.
     public init(id: ReviewItemID, _ end: HoldEnd) {
         self.id = id
-        cause = .held(end.ending, wasShown: end.wasShown)
+        cause = .held(end.ending)
         record = end.record
         keptStopped = end.ending == .keptStopped ? [end.hold] : []
         flows = end.joined
+        flowsShown = end.flowsShown
+        flowsNotShown = end.flowsNotShown
         firstSeen = end.record.paused.wall
         lastSeen = max(end.record.paused.wall, end.endedToStore ?? end.record.paused.wall)
     }
@@ -79,6 +91,8 @@ public struct ReviewItem: Sendable, Equatable, Codable {
         record = HoldRecord(flow)
         keptStopped = []
         flows = 1
+        flowsShown = 0
+        flowsNotShown = 0
         firstSeen = flow.paused.wall
         lastSeen = flow.paused.wall
     }
@@ -86,11 +100,12 @@ public struct ReviewItem: Sendable, Equatable, Codable {
     /// Counts a retry that an answer it knows stopped. One that another answer stopped is not counted.
     public mutating func count(_ stop: KeptStop) {
         guard keptStopped.contains(stop.hold) else { return }
-        add(flows: 1)
+        flows = Self.sum(flows, 1)
         lastSeen = max(lastSeen, stop.stopped.wall)
     }
 
-    /// Takes in another item with the same key. This one keeps its identifier, and says what happened last.
+    /// Takes in another item with the same key. This one keeps its identifier, says what happened last, and counts the
+    /// flows of both, those the person was asked about and those they were not each by themselves.
     mutating func absorb(_ other: ReviewItem) {
         let answers: [HoldID]
         if other.lastSeen >= lastSeen {
@@ -101,14 +116,16 @@ public struct ReviewItem: Sendable, Equatable, Codable {
             answers = other.keptStopped + keptStopped
         }
         keptStopped = answers.suffix(record.place == .notKept ? KeptStops.most : 1)
-        add(flows: other.flows)
+        flows = Self.sum(flows, other.flows)
+        flowsShown = Self.sum(flowsShown, other.flowsShown)
+        flowsNotShown = Self.sum(flowsNotShown, other.flowsNotShown)
         firstSeen = min(firstSeen, other.firstSeen)
         lastSeen = max(lastSeen, other.lastSeen)
     }
 
-    private mutating func add(flows more: Int) {
+    private static func sum(_ flows: Int, _ more: Int) -> Int {
         let sum = flows.addingReportingOverflow(more)
-        flows = sum.overflow ? .max : sum.partialValue
+        return sum.overflow ? .max : sum.partialValue
     }
 
     /// Where the item goes. A stop by the person's own command goes to history: a pause, a Stop rule, a Never entry.
@@ -116,7 +133,7 @@ public struct ReviewItem: Sendable, Equatable, Codable {
     public var place: Place {
         switch cause {
         case .noted: .queue
-        case .held(.stoppedByPause, _): .history
+        case .held(.stoppedByPause): .history
         case .held: .queue
         case .stopped: record.reason.isPersonsCommand ? .history : .queue
         }

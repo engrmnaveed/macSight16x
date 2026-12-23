@@ -98,7 +98,8 @@ struct DemoHoldTests {
         #expect(holds.advance(to: DemoReview.moment(Day.at(9, 40, 36))).isEmpty)
         let ends = holds.advance(to: DemoReview.moment(Day.at(9, 40, 37)))
         #expect(ends.map(\.ending) == [.timedOut(.stop)])
-        #expect(ends.map(\.wasShown) == [true])
+        #expect(ends.map(\.flowsShown) == [1])
+        #expect(ends.map(\.flowsNotShown) == [0])
         #expect(holds.prompt == nil)
     }
 

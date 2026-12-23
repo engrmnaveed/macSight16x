@@ -58,22 +58,22 @@ public struct HoldResolution: Sendable, Equatable, Codable {
     /// The hold it answers.
     public let hold: HoldID
 
-    /// The other holds the prompt had listed when the person chose (`HoldPrompt.alsoWaiting`). They change nothing of
-    /// what the answer covers. A hold it ends that is not among them came too late for the person to be told of it,
-    /// and its record says so (`HoldEnd.wasShown`).
-    public let alsoDrawn: [HoldID]
+    /// The flows the prompt had drawn when the person chose (`HoldPrompt.drawn`), 512 at most: 16 holds of one actor.
+    /// They change nothing of what the answer covers. A flow it ends that is not among them came too late for the
+    /// person to be told of it, and the record says so (`HoldEnd.flowsNotShown`).
+    public let drawn: [ConnectionID]
 
     /// The answer.
     public let answer: Answer
 
     /// Makes the answer to a prompt, given as the prompt was drawn when the person chose.
     public init(_ prompt: HoldPrompt, answer: Answer) {
-        self.init(hold: prompt.hold, alsoDrawn: prompt.alsoWaiting, answer: answer)
+        self.init(hold: prompt.hold, drawn: prompt.drawn, answer: answer)
     }
 
-    init(hold: HoldID, alsoDrawn: [HoldID], answer: Answer) {
+    init(hold: HoldID, drawn: [ConnectionID], answer: Answer) {
         self.hold = hold
-        self.alsoDrawn = alsoDrawn
+        self.drawn = drawn
         self.answer = answer
     }
 }

@@ -28,6 +28,10 @@ public struct HoldQueue: Sendable, Equatable {
 
     /// In the order their first flows were paused, but for the one the prompt names, which stays the first.
     private var waiting: [WaitingHold] = []
+
+    /// The steady reading at which the last hold that waited here ended, or `nil` if none has. What the prompt names
+    /// next it names from then on at the earliest.
+    private var lastEnd: Int64?
     private var keptStops = KeptStops()
 
     /// Makes an empty queue.
@@ -44,10 +48,7 @@ public struct HoldQueue: Sendable, Equatable {
     /// What the prompt shows, or would show if it could be seen, or `nil` if nothing waits.
     public var prompt: HoldPrompt? {
         guard let first = waiting.first else { return nil }
-        return HoldPrompt(
-            first,
-            alsoWaiting: waiting.dropFirst().filter { $0.key.sharesPrompt(with: first.key) }.map(\.id)
-        )
+        return HoldPrompt(first, alsoWaiting: waiting.dropFirst().filter { $0.key.sharesPrompt(with: first.key) })
     }
 
     /// The steady reading at which the next hold ends if nobody answers, or `nil` if nothing waits. Whoever holds the
@@ -159,7 +160,8 @@ public extension HoldQueue {
     /// remembered for the retries of each. Allow once covers the flows it names on this hold. What waits on it besides,
     /// which the person was not shown, waits on, on a hold of its own. A session grant or a scope entry covers this
     /// session's holds for the same destination that offer it too, whole: it is in force by then. None ends what the
-    /// person kept stopped at another destination. The record of a hold the prompt had not listed says so.
+    /// person kept stopped at another destination. The record of a hold says how many of its flows the prompt had not
+    /// drawn yet.
     ///
     /// - Parameters:
     ///   - resolution: The answer.
@@ -177,7 +179,7 @@ public extension HoldQueue {
         guard named.choices.contains(choice) else {
             return HoldReply(result: .choiceNotOffered, ends: ends)
         }
-        let drawn = Set(resolution.alsoDrawn + [named.id])
+        let drawn = Set(resolution.drawn)
         switch resolution.answer {
         case .keepStopped:
             for hold in waiting where hold.key.sharesPrompt(with: named.key) {
@@ -193,7 +195,7 @@ public extension HoldQueue {
                 let terms = named.terms.leaving(first, from: named.first)
                 left = others.map { HoldRequest(hold: newHold, flow: $0, terms: terms) }
             }
-            ends += end(at: now, leaving: left) { $0.id == named.id ? .allowedOnce : nil }
+            ends += end(at: now, leaving: left, drawn: drawn) { $0.id == named.id ? .allowedOnce : nil }
         case let .allowForSession(grant):
             guard grant.kind == .session, grant.isLive(at: now.wall), named.first.reach.isAllowed(by: .grant(grant))
             else { return HoldReply(result: .grantDoesNotFit, ends: ends) }
@@ -243,19 +245,22 @@ public extension HoldQueue {
     }
 
     /// Ends the holds `ending` gives an ending for, puts what an answer left waiting on a hold of its own, then lets
-    /// the prompt name the next one. `drawn` has the holds that were on the prompt an answer was given on, and is `nil`
+    /// the prompt name the next one. `drawn` has the flows that were on the prompt an answer was given on, and is empty
     /// for an ending that is no answer.
     private mutating func end(
         at moment: HoldMoment,
         leaving left: [HoldRequest] = [],
-        drawn: Set<HoldID>? = nil,
+        drawn: Set<ConnectionID> = [],
         _ ending: (WaitingHold) -> HoldEnding?
     ) -> [HoldEnd] {
         var ends: [HoldEnd] = []
         waiting.removeAll { hold in
             guard let ending = ending(hold) else { return false }
-            ends.append(HoldEnd(hold, ending, at: moment, wasDrawn: drawn?.contains(hold.id) ?? true))
+            ends.append(HoldEnd(hold, ending, at: moment, drawn: drawn))
             return true
+        }
+        if !ends.isEmpty {
+            lastEnd = moment.steady
         }
         left.forEach { place($0) }
         showFirst(at: moment.steady)
@@ -303,24 +308,6 @@ public extension HoldQueue {
     }
 }
 
-private extension ReasonCode {
-    /// Whether a flow let through for this reason goes through whatever the person kept stopped before. It does where
-    /// it was let through by their standing word: their rule or scope entry, or putting Sight in Watch. The score and
-    /// the settings are not their word on one destination, and a grant is their word on its own destination only.
-    var isPersonsWord: Bool {
-        switch self {
-        case .rule, .inScope, .watch: true
-        // Another person's flow is not this person's to stop (`docs/decisions.md` #62 a).
-        case .otherAccount: true
-        // `destinationNotKnown` lets a flow through by a scope's setting for something new, in one that reaches
-        // anywhere, so it is no word on this destination.
-        case .grant, .scored, .noScope, .inScopeNew, .onNewFloor, .outerSession, .destinationNotKnown: false
-        // None of these lets a flow through, so there is nothing to stop.
-        case .pausedActor, .pausedAllAgents, .alwaysAsk, .never, .lockdown: true
-        }
-    }
-}
-
 // MARK: Following the filter
 
 public extension HoldQueue {
@@ -352,18 +339,25 @@ public extension HoldQueue {
     /// Takes out the holds that ended, each at its own moment, and puts in what the last of them left waiting before
     /// the prompt names the next one, as `end(at:leaving:_:)` does.
     ///
-    /// A hold shown later than that moment was shown by this queue's own look, at a deadline that the filter had an
-    /// answer before. It goes back to its turn, so that what the answer left waiting comes before it here too.
+    /// A hold shown later than an answer that left something was shown because this queue ended the answered one by its
+    /// own look, at a deadline that the filter had the answer before. It goes back to its turn, so that what was left
+    /// comes before it here too. No other end takes it back: its countdown runs, and an end that is heard of late says
+    /// nothing of it.
     private mutating func follow(_ ends: [HoldEnd], leaving left: [HoldRequest]) {
         for (index, end) in ends.enumerated() {
-            waiting.removeAll { $0.id == end.hold }
-            for guess in waiting.indices where waiting[guess].shown.map({ $0 > end.ended.steady }) ?? false {
-                waiting[guess].shown = nil
+            let moment = end.ended.steady
+            if waiting.contains(where: { $0.id == end.hold }) {
+                waiting.removeAll { $0.id == end.hold }
+                lastEnd = max(lastEnd ?? moment, moment)
             }
-            if index == ends.count - 1 {
+            if index == ends.count - 1, !left.isEmpty {
+                for guess in waiting.indices where waiting[guess].shown.map({ $0 > moment }) ?? false {
+                    waiting[guess].shown = nil
+                }
+                lastEnd = moment
                 left.forEach { place($0) }
             }
-            showFirst(at: end.ended.steady)
+            showFirst(at: moment)
         }
     }
 
@@ -386,10 +380,12 @@ public extension HoldQueue {
     }
 
     /// Starts the countdown of the hold at the head of the queue, if it has not started and the prompt can be seen: the
-    /// prompt names it from now. One whose cap is up at this very moment is not shown: `advance` ends it next.
+    /// prompt names it from now, or from when the hold before it ended, if this one's request was longer on its way.
+    /// One whose cap is up at this very moment is not shown: `advance` ends it next.
     private mutating func showFirst(at steady: Int64) {
-        guard sight == .inSight, let first = waiting.first, first.shown == nil, first.terms.latest > steady
-        else { return }
-        waiting[0].shown = max(steady, first.first.paused.steady)
+        guard sight == .inSight, let first = waiting.first, first.shown == nil else { return }
+        let start = max(steady, first.first.paused.steady, lastEnd ?? steady)
+        guard first.terms.latest > start else { return }
+        waiting[0].shown = start
     }
 }

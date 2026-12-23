@@ -159,16 +159,16 @@ struct HoldBench {
         try #require(hold(held).request).hold
     }
 
-    /// Answers a hold. The other holds the prompt had listed are those it lists now, unless said otherwise.
+    /// Answers a hold. The prompt had drawn every flow of it, and what the prompt shows now, unless said otherwise.
     @discardableResult
     mutating func answer(
         _ hold: HoldID,
         _ answer: HoldResolution.Answer,
-        alsoDrawn: [HoldID]? = nil
+        drawn: [ConnectionID]? = nil
     ) -> HoldReply {
-        let drawn = alsoDrawn ?? queue.prompt?.alsoWaiting ?? []
+        let drawn = drawn ?? (flows[hold] ?? []) + (queue.prompt?.drawn ?? [])
         let reply = queue.resolve(
-            HoldResolution(hold: hold, alsoDrawn: drawn, answer: answer), at: clock.now,
+            HoldResolution(hold: hold, drawn: drawn, answer: answer), at: clock.now,
             newHold: HoldID(rawValue: uuid())
         )
         for request in reply.left {
@@ -291,6 +291,13 @@ extension HoldAdmission {
         } else {
             nil
         }
+    }
+}
+
+extension HoldEnd {
+    /// Whether the person was asked about every flow that still waited on it, and there was one.
+    var wasShown: Bool {
+        flowsShown > 0 && flowsNotShown == 0
     }
 }
 

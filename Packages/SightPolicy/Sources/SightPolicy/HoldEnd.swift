@@ -25,22 +25,39 @@ public struct HoldEnd: Sendable, Equatable, Codable {
     /// When it ended. One that nobody answered ended at its deadline, however late that was noticed.
     public let ended: HoldMoment
 
-    /// Whether the person was asked: the prompt named it for its whole countdown and could be seen all that time, or
-    /// they ended it themselves, by an answer on a prompt that named or listed it, or by a pause. If not, nobody was
-    /// asked, or not for as long as they should have been, or their answer to another hold covered this one before the
-    /// prompt had told them of it.
-    public let wasShown: Bool
+    /// How many of `flows` the person was asked about. Of a hold they answered, those the prompt had drawn when they
+    /// chose. Of one that nobody answered, all of them, if the prompt named it for its whole countdown and could be
+    /// seen all that time.
+    public let flowsShown: Int
 
-    /// Makes the end of a hold. `wasDrawn` says whether the prompt an answer was given on had it, and is for an ending
-    /// of the person's only.
-    init(_ waiting: WaitingHold, _ ending: HoldEnding, at moment: HoldMoment, wasDrawn: Bool = true) {
+    /// How many of its flows the person was not asked about. Of a hold they answered, those of `flows` that the prompt
+    /// had not drawn yet when they chose: the flow had just joined it, or the hold itself had just come. Of one that
+    /// nobody answered, every flow that joined it, unless they were asked about the hold.
+    ///
+    /// A flow in neither number needs no word on it: one that the program gave up on, and one that a pause stopped,
+    /// which is the person's own act.
+    public let flowsNotShown: Int
+
+    /// Makes the end of a hold. `drawn` has the flows on the prompt an answer was given on, and is for an answer only.
+    init(_ waiting: WaitingHold, _ ending: HoldEnding, at moment: HoldMoment, drawn: Set<ConnectionID> = []) {
         hold = waiting.id
         record = HoldRecord(waiting.first)
         flows = waiting.flows.map(\.flow)
         joined = waiting.joined
         self.ending = ending
         ended = moment
-        wasShown = ending.isPersons ? wasDrawn : waiting.wasAsked(by: moment.steady)
+        switch ending {
+        case .keptStopped, .allowedOnce, .allowedForSession, .addedToScope:
+            flowsShown = flows.count(where: drawn.contains)
+            flowsNotShown = flows.count - flowsShown
+        case .stoppedByPause:
+            flowsShown = 0
+            flowsNotShown = 0
+        case .timedOut, .noApp, .noRoom:
+            let wasAsked = waiting.wasAsked(by: moment.steady)
+            flowsShown = wasAsked ? flows.count : 0
+            flowsNotShown = wasAsked ? 0 : joined
+        }
     }
 
     /// When it ended, where that may be stored, or `nil` where its place is not kept: a browser.
