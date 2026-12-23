@@ -20,12 +20,12 @@ Measured in four sessions between 11 and 23 December 2026, all on one dedicated 
 
 **On macOS 27.2.1 a watch-only content filter works end to end, and the product can stand on it. It was told which process was behind every flow it was shown, it took under 0.3 ms to answer 99 flows in 100, and the link's speed did not visibly change with what the filter asked for. Three things are worse than the plan assumed: replacing or crashing the filter can silently cut connections that were already open; System Settings turned the filter off without asking for a password; and moving the app to the Trash did not remove the extension.**
 
-1. **Every flow carried both audit tokens.** 34,335 flows in four sessions, browsers and helpers included, and none without a token (§4.1). A page's connections name WebKit's networking process, not Safari (§4.2).
-2. **Most flows carry a host name, and Chrome's do not.** Safari and WebKit: 1,947 of 1,949 outbound flows. Chrome: 3 of 288, because it looks names up itself (§4.3).
+1. **Every flow carried both audit tokens.** 34,334 flows in four sessions, browsers and helpers included, and none without a token (§4.1). A page's connections name a WebKit process, very likely its networking process, and not Safari (§4.2).
+2. **Most flows carry a host name, and Chrome's do not.** Safari and WebKit: 1,947 of 1,949 outbound flows. Chrome: 3 of 288, probably because it looks names up itself (§4.3).
 3. **Loopback is seen, if the filter's rules ask for it.** Without the two loopback rules the filter is not shown it at all (§4.5).
-4. **Byte counts are exact when they come, and some closes carry none.** All 96 connections of the check matched the lab tool to the byte. In the browser and command-line runs, 0 to 23 in 100 closes carried no counts, and nothing tells such a close from a flow that sent nothing (§5).
+4. **Byte counts are exact when they come, on the lab's loopback connections, and some closes carry none.** All 96 connections of the check matched the lab tool to the byte. No internet flow's count was checked against anything. In the browser and command-line runs, 0 to 23 in 100 closes carried no counts, and nothing tells such a close from a flow that sent nothing (§5).
 5. **An open flow's bytes can be had while it is open**, about every 5 seconds, every second or twice a second. A flow whose first bytes were watched must be asked about again when the rest of it is allowed: asked only at its start, none of 16 was reported (§5.3).
-6. **Reading a flow's first bytes is cheap and safe.** A large peek did not hold up a request smaller than itself, and the first chunk held the whole first TLS record in 1,432 of 1,432 flows (§6.3, §6.4). Watching a whole flow is not cheap, and costs the flow some or all of its byte counts (§6.2).
+6. **Reading a flow's first bytes cost nothing visible and held nothing up.** A large peek did not hold up a request smaller than itself, and the first chunk held the whole first TLS record in 1,432 of 1,432 flows (§6.3, §6.4). Watching a whole flow is not cheap, and costs the flow some or all of its byte counts (§6.2).
 7. **A crash heals itself in 5 to 6 seconds, and is felt.** The system started the filter again three times out of three. Meanwhile new connections failed at once. Of the two crashes in which open connections were watched, one cut them all and the other spared the one connection watched (§7.2).
 8. **A hang does not heal.** Stopped for about 20 seconds, the filter was neither ended nor replaced. Open connections did not notice; new ones waited (§7.3).
 9. **Turning the filter off in System Settings → Network → Filters asked for no password**, in the one try made (§8.2).
@@ -42,7 +42,7 @@ The runbook is [`Scripts/spikes/s1-filter/README.md`](../../../Scripts/spikes/s1
 | 1 | 11 December | Activation, approval, the drill of ladder rungs 1 to 4, scenarios with three browsers and the command line | 1,208 |
 | 2a | 16 December | Replacing the build with the filter off; identifying a process off the hot path; the lab tool | 2,240 |
 | 2b | 17 December | Replacing with the filter on; the data modes; loopback rules; first bytes | 6,708 |
-| 3 | 23 December | Reports of open flows; replacement, crash and hang with connections open; a restart; the removal | 24,179 |
+| 3 | 23 December | Reports of open flows; replacement, crash and hang with connections open; a restart; the removal | 24,178 |
 
 | Section | Runbook step |
 |---|---|
@@ -70,9 +70,9 @@ The runbook numbers its questions and the roadmap does not, so the roadmap's are
 | 1, 2 | b | What activation asks, and where it is approved | An approval in System Settings, with an administrator password (§8.1) | 1 | Done twice; the password was written down the second time |
 | 3 | b | Activating outside `/Applications` | Refused: `systemExtension` error 3 | 1 | 1 try |
 | 4 | b | What turning the filter on asks | macOS asks to allow filtering, the first time and after each removal of the configuration | 1 | 4 times asked; not asked after a plain off and on in three sessions |
-| 5 | c | Audit token on every flow | Yes, both tokens, every flow | all | 34,335 of 34,335 |
+| 5 | c | Audit token on every flow | Yes, both tokens, every flow | all | 34,334 of 34,334 |
 | 6 | — | Does `libproc` work in the sandbox | Yes | 1, 2a, 2b, 3 | No read refused |
-| 7 | — | What `handleNewFlow` costs | Mean 37 to 50 µs, p99 at most 262 µs, largest 2.75 ms | all | 34,335 calls |
+| 7 | — | What `handleNewFlow` costs | Mean 37 to 50 µs, p99 at most 262 µs, largest 2.75 ms | all | 34,334 calls |
 | 8 | d | Share of flows with a host name | Nearly all, except Chrome's | all | Table in §4.3 |
 | 9 | d | Which ways of connecting give a name | The system resolver, a socket after a system lookup, and an encrypted resolver all did | 2a | 5 flows, 1 run |
 | 10 | d | Can the filter see lookups | Yes: the system resolver's and Chrome's own, on port 53 | 2a, 2b, 3 | No DNS over TLS met |
@@ -99,15 +99,15 @@ The runbook numbers its questions and the roadmap does not, so the roadmap's are
 
 ### 4.1 The two audit tokens (question 5)
 
-Both `sourceAppAuditToken` and `sourceProcessAuditToken` were present and well formed on **34,335 of 34,335 flows**, for Safari, WebKit, Firefox, Chrome, the command-line tools, macOS's own services and the lab tool. The report of empty tokens for Firefox on macOS 15 did not repeat: 136 Firefox flows, all with both.
+Both `sourceAppAuditToken` and `sourceProcessAuditToken` were present and well formed on **34,334 of 34,334 flows**, for Safari, WebKit, Firefox, Chrome, the command-line tools, macOS's own services and the lab tool. The report of empty tokens for Firefox on macOS 15 did not repeat: 136 Firefox flows, all with both.
 
 The two tokens named different processes in 1,861 flows. In 1,860 of them the second was the system's resolver: they are lookups, where the first token is the program that asked and the second is the resolver that sent the question. That is the useful case: a lookup can be credited to the program that wanted it.
 
-Every flow also had a remote endpoint when `handleNewFlow` was called (0 without, of 34,335), though the header allows it to be missing.
+Every flow also had a remote endpoint when `handleNewFlow` was called (0 without, of 34,334), though the header allows it to be missing.
 
 ### 4.2 Which process a page's connections name
 
-With Safari open on three pages (session 2a), 259 page flows named one process, WebKit's networking process, in **both** tokens. Safari's own 342 flows were 341 lookups and one connection. So the filter does not say which browser or app a WebKit connection belongs to. In sessions 2a, 2b and 3, 736 flows matched the path rule for WebKit (`/WebKit.framework/`), and none of macOS's own programs with a WebKit name fell outside it.
+With Safari open on three pages (session 2a), 259 page flows named one process in **both** tokens, a WebKit process and very likely its networking process: the reports hold the start of its name, not which one it is. Safari's own 342 flows were 341 lookups and one connection. So the filter does not say that a page's connection belongs to Safari. No other browser or app that uses WebKit was tried. In sessions 2a, 2b and 3, 736 flows matched the path rule for WebKit (`/WebKit.framework/`), and none of macOS's own programs with a WebKit name fell outside it.
 
 ### 4.3 Host names (questions 8 and 9)
 
@@ -125,15 +125,15 @@ Outbound flows that carried a host name, over all four sessions:
 | Other parts of macOS | 253 of 253 | 700 of 747 |
 | The system's resolver, for itself | 2 of 3 | 55 of 130 |
 
-Programs outside this list are left out: nearly all their flows were the lab tool's own over loopback, which carry no name. No name was an address written as text.
+Programs outside this list are left out: most of their flows were the lab tool's own over loopback, which carry no name. No name was an address written as text.
 
-Chrome looks names up itself: 24, 31 and 34 lookups of its own in three runs, sent by a helper inside its app. macOS therefore has no name to give for the connection that follows. That helper also runs with Chrome closed: it made 15 flows in a session in which Chrome was never opened.
+Chrome looks names up itself: 24, 28 and 34 lookups of its own in three runs (in the second, 3 more went through the system's resolver), sent by a helper inside its app. That is probably why macOS has no name to give for the connection that follows. The helper also runs with Chrome closed: in session 2b it made 9 flows then, and in session 2a 15 flows matched Chrome's rule though Chrome was never opened.
 
 The lab tool's `names` run (2a, once) made connections in three ways: by name with the system's resolver, with a plain socket to an address after a `getaddrinfo` lookup, and by name with an encrypted resolver required. All five of its outbound flows, four connections and one lookup, carried one of its three names.
 
 **Is a flow's own name bound to its address? Open.** The policy engine takes it as bound (`../../decisions.md` #50 a) and left it to this spike to verify. The spike did not close it, and sharpened it:
 
-- **Seen:** a socket opened to a bare address after a `getaddrinfo` lookup carried the looked-up name. So the name a flow carries is not only what the program handed to the connection.
+- **Seen:** a socket opened to a bare address after a `getaddrinfo` lookup carried the looked-up name. The address was one the lookup had given for that name, so this shows no mismatch, and none has been seen. So the name a flow carries is not only what the program handed to the connection.
 - **Not known: Verify** whether a flow can carry a name for an address that the system's resolver never gave for that name. If it can, a program could look up a name its scope may reach and then connect elsewhere under it, and the name could not be bound.
 
 The test that settles it, for the next sitting:
@@ -145,7 +145,7 @@ The test that settles it, for the next sitting:
 5. A connection made by name through the system's own API.
 6. Each of these connections from a second process that did not make the lookup.
 
-If a flow carries a name only for an address the resolver gave for it, the name stays bound. If not, the flow's own name becomes claimed: it can make a verdict stricter, never looser, and scopes by name rest on the resolver's answers alone (`../../decisions.md` #61). **Until the test is made, nothing on a real Mac may let a connection through on the flow's own name.** That is a condition on M3-16, the first ticket whose builds let the filter act on the evaluator's verdict.
+If a flow carries a name only for an address the resolver gave for it, the name stays bound. If not, the flow's own name becomes claimed: it can make a verdict stricter, never looser, and scopes by name rest on the resolver's answers alone (`../../decisions.md` #61). **Until the test is made, nothing on a real Mac may let a connection through on the flow's own name.** That is the lead's ruling, not a finding, and a condition on M3-16, the first ticket whose builds let the filter act on the evaluator's verdict.
 
 ### 4.4 Lookups (question 10)
 
@@ -178,7 +178,7 @@ A close report can come with both counts at zero. That happened in every session
 | Session 2b: `networkQuality`, everything allowed outright | 1,534 | 37 |
 | Session 3: the same | 1,546 | 62 |
 | Session 3: Safari, Chrome, with reports asked for | 44, 74 | 0, 6 |
-| Session 3: the first 11 minutes after the Mac's restart | 1,187 | 129 |
+| Session 3: the filter's first 11 minutes after the Mac's restart | 1,187 | 129 |
 
 - **They are not late.** A second snapshot ten seconds later said the same.
 - **They are not only flows that sent nothing.** In session 2b one of the lab's TCP transfers, 8 MiB out and 1 MiB back, closed with no counts; in session 2a the counts were short by exactly one such transfer.
@@ -204,18 +204,18 @@ The system can report a flow while it is open. Session 3 asked for that at three
 - The counts are totals since the flow began, not what came since the last report.
 - An idle flow is reported only after its counts change: 1 or 2 reports in 20 seconds.
 - No report came after a close, and none came for a flow nobody had asked about.
-- A flow shorter than the first interval gets none, so these reports do not cover short connections.
+- A flow shorter than the first interval should get none, so these reports would not cover short connections. That is inferred from when the first reports came: no short flow was followed.
 - With reports asked for, 0 of Safari's 44 closes and 6 of Chrome's 74 had no counts, in one run each. The runs with no reports are from other sessions, so this does not show that asking reduces them.
 
 ## 6. What it costs
 
 ### 6.1 The decision itself (question 7)
 
-`handleNewFlow`, over all 34,335 flows: mean 37 to 50 µs by session, 99th percentile at most 262 µs, 99.9th at most 524 µs. In six of the 66 snapshots the slowest call took longer than 1 ms; the longest of all, 2.75 ms, came in the first 11 minutes after the Mac's restart. The plan's limit is 1 ms at the 99th percentile. It was missed only in two snapshots of fewer than 100 flows, where one slow call is the 99th percentile: 1.04 ms in 86 flows just after the filter was turned on, and 1.36 ms in 74 flows.
+`handleNewFlow`, over all 34,334 flows: mean 37 to 50 µs by session, 99th percentile at most 262 µs, 99.9th at most 524 µs. In six of the 64 counting periods (from one reset of the counters to the next) the slowest call took longer than 1 ms; the longest of all, 2.75 ms, came in the filter's first 11 minutes after the Mac's restart. The plan's limit is 1 ms at the 99th percentile. It was missed only in two periods of fewer than 100 flows, where one slow call is the 99th percentile: 1.04 ms in 86 flows just after the filter was turned on, and 1.36 ms in 74 flows.
 
 Calls never overlapped: at most one was running in every snapshot of sessions 2a, 2b and 3. That is what was seen, not a promise of the system's. If it holds, one slow decision delays every new connection on the Mac.
 
-The filter's memory was 16 to 20 MiB. Its CPU was 0.06 to 0.09 % of one core in session 1. The later builds wake their background reader every 10 ms, and used 0.52 to 0.60 % while idle, so the product's reader must be woken by work, not by a clock.
+The filter's memory was 16 to 20 MiB. Its CPU was 0.06 to 0.09 % of one core in session 1. The later builds wake their background reader every 10 ms, and used about 0.5 to 0.7 % while idle, so the product's reader must be woken by work, not by a clock.
 
 ### 6.2 Watching a flow's data (question 13)
 
@@ -249,13 +249,13 @@ Loopback has no link to hide behind. One 8 MiB transfer over TCP each, IPv4 then
 | Both directions, 256 KiB at a time | 208 | 561 |
 | Outbound, 16 KiB at a time | **15** | **4** |
 
-One transfer a cell, so read only the large steps: allowing outright and reading first bytes stay in the same range as a loopback the filter is not shown, and watching a whole flow costs from about 40 % to nearly all of the speed. The 16 KiB row made 306,262 callbacks for 21 MB, about 69 bytes each.
+One transfer a cell, so read only the large steps: allowing outright and reading first bytes stay in the same range as a loopback the filter is not shown. In five of the six cells, watching a whole flow cost from about 70 % to nearly all of the speed; the sixth (1 MiB, IPv6) cannot be told from first bytes. The 16 KiB row made 306,262 callbacks for 21 MB, about 69 bytes each.
 
 **Watching a flow to its end also spoils its byte counts.** The lab's own connections all closed without counts in every mode that kept watching them. In the `networkQuality` rows that watched outbound data, the counts at close added up to 426 of the 964 MB the filter had been shown (16 KiB at a time), and to 293 of 860 MB (1 MiB). In the row that watched both directions, 14 of 3,370 close reports carried counts, and nearly half (1,613) matched no flow the filter still held: there were 1,749 flows and almost twice as many closes.
 
 ### 6.3 Does a large peek hold up a small request
 
-No. `s1-lab rr` made 50 round trips on each of four connections (64 bytes to 256 KiB), and none timed out in any of seven rows, with peeks of 16 KiB, 256 KiB and 1 MiB. Means were 60 to 283 µs for requests up to 16 KiB, and 202 to 607 µs for 256 KiB. So the system shows the filter what has arrived and does not wait for the whole peek. A chunk that was being held also passed when the filter answered by allowing the rest: 200 of 200 round trips.
+No. `s1-lab rr` made 50 round trips on each of four connections (64 bytes to 256 KiB), and none timed out in any of seven rows, with peeks of 16 KiB, 256 KiB and 1 MiB. Means were 60 to 283 µs for requests up to 16 KiB, and 202 to 607 µs for 256 KiB. So the system shows the filter what has arrived and does not wait for the whole peek. A chunk that was being held also passed when the filter answered by allowing the rest: 4 of 4, one on each connection, and all 200 round trips on those connections completed.
 
 ### 6.4 First bytes
 
@@ -288,7 +288,7 @@ The lab tool held connections open through each event: 16 over loopback (8 busy,
 | Crash, first measured | Not held in this one | Lived | Failed at once for 5.2 s |
 | Crash, second measured | **All 16 stalled** | Failed, error 57 | Failed at once until the filter was back |
 | Hang of about 20 s | All 16 lived | Lived | Waited; 30 of 180 passed the lab's 5 s limit |
-| Nothing done | All lived | Lived for 90 s | None failed |
+| Nothing done | All lived, for 20 s | Lived for 90 s | None failed |
 
 One run each.
 
@@ -316,7 +316,7 @@ Not tested: new local connections during a hang, and a hang longer than 20 secon
 
 ### 7.4 A restart of the Mac (question 17)
 
-With the filter on and FileVault on, the filter started by itself 144.0 s after the Mac's start and saw its first flow 68 ms later. The network worked. The Mac stood at the login window for about two minutes by the owner's own account, and the time of the login was not written down, so **whether the filter ran before the login is not established**. A restart with the login's time noted settles it, and one with FileVault off would show the case where the disk is not locked.
+With the filter on and FileVault on, the filter started by itself 144.0 s after the Mac's start and saw its first flow 69 ms later. The network worked. The Mac stood at the login window for about two minutes by the owner's own account, and the time of the login was not written down, so **whether the filter ran before the login is not established**. A restart with the login's time noted settles it, and one with FileVault off would show the case where the disk is not locked.
 
 ### 7.5 Where the extension may write (question 18)
 
@@ -337,7 +337,7 @@ The sandboxed extension wrote, read back and deleted a small file in its tempora
 | System Settings → … → Extensions (rung 3) | Extension disabled, configuration removed | Yes | About 80 s, mostly the password |
 | The app's **Deactivate** (rung 4) | Extension deactivated, configuration removed; listed as "terminated waiting to uninstall on reboot" | Not written down | 49.6 s |
 
-The network kept working through all of it. Each was tried once, in session 1, with the account that was logged in; an account without administrator rights was not tried. The system told the host app each time that its configuration had changed, so an app can notice.
+The network kept working through all of it. Each was tried once, in session 1, with the account that was logged in; an account without administrator rights was not tried. Rung 2 came seven minutes after an approval in System Settings on the same account, and whether that is why it asked for no password is not known. The system told the host app each time that its configuration had changed, so an app can notice.
 
 Copies that were deactivated (session 1) or replaced (2a, 2b, 3) stayed on the list as "terminated waiting to uninstall on reboot" and were gone from it after the Mac's next restart. Each time a newer copy was active, so this did not show a Mac with nothing left.
 
@@ -346,7 +346,7 @@ Copies that were deactivated (session 1) or replaced (2a, 2b, 3) stayed on the l
 What a person would do was tried once, on one Mac, with macOS 27.2.1:
 
 1. The filter was turned off and the app moved from `/Applications` to the Trash in Finder.
-2. Finder said that the app "is hosting system extensions" and that they "will be removed if you continue". **Continue** was clicked, and macOS asked for a password or Touch ID, which was given.
+2. Finder said that the app "is hosting system extensions" and that they "will be removed if you continue". **Continue** was clicked, and macOS asked for a password or Touch ID, which was given. The session's file does not record that request; the person at the Mac confirmed it after the session.
 3. The Mac was restarted. **The extension was still listed, as `[activated enabled]`.** The filter's configuration was still there too, turned off.
 4. The extension was then switched off in System Settings, with the password. With its app in the Trash its row was missing under "By App" and was still there under "By Category", Network Extensions, with its switch on.
 5. After one more restart the filter's configuration was gone and **the extension was still listed, as `[activated disabled]`**.
@@ -367,16 +367,16 @@ What the documents and the runbook left for this spike. "Held" and "refuted" are
 |---|---|---|
 | architecture §5 | Apple's SimpleFirewall sample is still published and current | **Open.** Not looked at |
 | architecture §5.1 | The start time can be read in `handleNewFlow` without blocking | **Not relied on.** 1,208 reads, at most 191 µs, and the kernel's source shows it can wait. Read elsewhere (#83) |
-| architecture §5.1 | Report statistics are delivered reliably | **Refuted in part.** Exact when they come; some closes carry none (§5.2). macOS 26 open |
+| architecture §5.1 | Report statistics are delivered reliably | **Refuted in part.** Exact when they come, on the lab's loopback connections; some closes carry none (§5.2). macOS 26 open |
 | architecture §13, 1, and §16.4; S7 §5, §7 | Loopback is seen | **Held**, with the two rules (§4.5) |
 | architecture §13, 2 | Two content filters coexist | **Open.** Never run |
-| architecture §13, 3, and §16.4; S7 §5 | Empty audit tokens | **None** in 34,335 flows (§4.1) |
+| architecture §13, 3, and §16.4; S7 §5 | Empty audit tokens | **None** in 34,334 flows (§4.1) |
 | architecture §13, 4 | Where the extension may write | **Answered** (§7.5). Whether it must be sandboxed: **open** |
 | architecture §16.4 | Share of flows with a name | **Answered** (§4.3) |
 | architecture §16.4 | Name sources: the flow, DNS answers, ClientHello | **Held** that the filter is shown all three. Nothing was parsed |
 | actors-and-agents §2; S7 §4.9 | The filter reports the app behind web content (stated there as a fact; the web-view app itself was **Verify**) | **Refuted** for Safari's pages: both tokens name WebKit's process (§4.2). Another app's web view: open |
 | policy-engine §2 | User IDs in the audit token | **Open.** Not looked at |
-| policy-engine §3.1 | How often a flow has no remote address | **Never** in 34,335 flows |
+| policy-engine §3.1 | How often a flow has no remote address | **Never** in 34,334 flows |
 | policy-engine §3.1 | A program cannot give a flow a name apart from its address | **Open**, and sharper than before: the test that settles it is in §4.3 |
 | policy-engine §5 | What mid-flow observation costs | **Measured** (§6.2) |
 | policy-engine §6 | A flow held at its start has sent nothing | **Open.** This filter cannot hold a flow |
@@ -392,7 +392,7 @@ What the documents and the runbook left for this spike. "Held" and "refuted" are
 | The bytes passed count from the start of the chunk shown | **Held**: no second chunk stalled |
 | UDP under a data mode | **Held**: 512 of 512 echoes in every mode |
 | Settings can be applied again while the filter runs | **Held** |
-| A held chunk passes when the rest of the flow is allowed | **Held**, 200 of 200 |
+| A held chunk passes when the rest of the flow is allowed | **Held**, 4 of 4 held chunks |
 | Large first chunks: is the whole record in the first | **Held**, 1,432 of 1,432 |
 | `handleNewFlow` is never called for two flows at once (D8) | **Never seen.** Not a guarantee |
 | The path rule for WebKit (D2) | **Held** |
@@ -433,7 +433,8 @@ Also, by area:
 
 - **Filter design (M2-01).** Keep both loopback rules. Ask the kernel nothing in `handleNewFlow`. Wake the reader by work, not by a timer. Answer the data-complete callbacks even though no data was asked for. Expect calls one at a time and do not depend on it.
 - **Who is behind a connection (M2-02, M2-17).** A WebKit connection needs another source for its app. A tool that lives a few milliseconds needs its process known beforehand (S6).
-- **Names (M2-08).** Chrome's connections need their ClientHello or its lookups; its QUIC flows stay without a name for now.- **Policy and holds (M3-15 to M3-17).** No enforcing build (M3-16) lets a connection through on the flow's own name before the test in §4.3 is made. The decision table can live in the extension's container or the app group and is there after a restart. Whether it applies before the login is open. A crash while holds are pending was not tested, because this filter cannot hold.
+- **Names (M2-08).** Chrome's connections need their ClientHello or its lookups; its QUIC flows stay without a name for now.
+- **Policy and holds (M3-15 to M3-17).** No enforcing build (M3-16) lets a connection through on the flow's own name before the test in §4.3 is made. The decision table can live in the extension's container or the app group and is there after a restart. Whether it applies before the login is open. A crash while holds are pending was not tested, because this filter cannot hold.
 - **What Sight can say it sees.** "Every connection the system shows its filter", on macOS 27.2.1, with loopback. Not "everything": nothing here tested other filters, VPNs, proxies or user-space networking.
 
 ### 10.1 Where this differs from the docs
@@ -443,7 +444,7 @@ These were corrected with this report.
 | Document | Said | Found |
 |---|---|---|
 | Runbook, ladder rung 5 | After the Trash and a restart the extension's line "is simply gone" | Still listed as enabled (§8.3) |
-| Runbook, ladder rung 6 | In Safe Mode, "do rung 5" | Rungs 2 and 3 first: they turned the filter off, and rung 5 alone did not |
+| Runbook, ladder rung 6 | In Safe Mode, "do rung 5" | Rungs 2 and 3 first: they turned the filter off. Rung 5 left the extension enabled, and was tried only with the filter already off |
 | Runbook | Data callbacks stay at zero with no mode set | Three complete callbacks in one start (§6.6) |
 | landscape §2 | Flows already allowed keep going in a crash | Open connections were cut in one of two crashes, and in a replacement |
 | landscape §2 | An extension is removed by removing its app, or in System Settings | Neither removed it |
