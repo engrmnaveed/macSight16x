@@ -38,18 +38,20 @@ struct Runbook {
     }
 
     static let steps = (0 ... 10).map { "3.\($0)" }
-    /// What only the owner types, or does with a hand of their own.
-    static let ownersOnly = ["sudo", "ps -p", "System Settings →", "Apple menu →"]
+    /// What only the owner types, or does with a hand of their own: these stand in no other part.
+    static let ownersOnly = ["sudo", " ps -", "`ps -", "System Settings →", "Apple menu →"]
     /// The words the results may hold.
     static let resultWords: Set<String> = [
         "asked", "done", "gone", "no", "notStarted", "other", "ranPastItsBound", "refused", "same", "skipped",
         "started", "stopped", "there", "wentRound", "yes",
     ]
     /// What else may stand as code in the agent's parts, beside the names, the functions of `numbers.sh`, the lab's
-    /// commands, paths and numbers: the two commands that only read, what a command prints, and a few short names.
+    /// commands, its reports and numbers: the two commands that only read, what a command prints, the places the agent
+    /// puts things, and a few short names.
     static let agentsOwn: Set<String> = [
-        "sw_vers", "fdesetup status", "OK", "No such xattr", "Operation not permitted", "numbers.sh", "out", "--remote",
-        "nq", "rr",
+        "sw_vers", "fdesetup status", "OK", "No such xattr", "No such process", "Operation not permitted",
+        "/Applications", "/Applications/16x Sight.app", "~/Downloads/S1", "~/S1-lab", "~/S1-results/session-3/out",
+        "numbers.sh", "out", "--remote", "nq", "rr",
     ]
 
     let sections: [Section]
@@ -92,6 +94,7 @@ struct Runbook {
         let words = known.union(functions).union(Self.resultWords)
         return stepProblems() + ownersProblems() + agentsProblems(words: words) + minutesProblems() + commandProblems()
             + nameProblems(words: words) + keyProblems(known: known) + quoteProblems(build: build)
+            + heldProblems() + drillProblems() + blockProblems() + waitProblems()
     }
 
     // MARK: who does what
@@ -151,12 +154,20 @@ struct Runbook {
     }
 
     /// What stands as code in the agent's parts is on a fixed list, so a command nobody listed is noticed, whatever it
-    /// is.
+    /// is. A block of code, which that list does not read, stands in none of them, and neither does a password.
     private func agentsProblems(words: Set<String>) -> [String] {
         var found: [String] = []
-        for code in sections.map({ $0.text(.agent) }).joined(separator: "\n").matches(of: /`([^`\n]+)`/) {
+        let agents = sections.map { $0.text(.agent) }.joined(separator: "\n")
+        if agents.contains("```") {
+            found.append("a block of code stands in an agent's part")
+        }
+        if agents.localizedCaseInsensitiveContains("password") {
+            found.append("an agent's part speaks of a password")
+        }
+        for code in agents.matches(of: /`([^`\n]+)`/) {
             let text = String(code.output.1)
-            let isPlace = ["~/", "/Applications", "$OUT/", "$LAB "].contains { text.hasPrefix($0) }
+            // A command of the lab's is read whole by `commandProblems`.
+            let isPlace = text.hasPrefix("$LAB ") || text.wholeMatch(of: /\$OUT\/lab-[a-z-]+\.json/) != nil
             let isNumber = text.allSatisfy(\.isNumber)
             // A function of `numbers.sh` with the lab's report it reads.
             let isQuestion = text.wholeMatch(of: /([a-z]+) lab-[A-Za-z0-9-]+\.json/)
@@ -202,6 +213,8 @@ struct Runbook {
                 }
                 if halves.count != 2 || !files.insert(halves[1]).inserted {
                     found.append("no report of its own: \(halves[0])")
+                } else if halves[1].wholeMatch(of: /lab-[A-Za-z0-9-]+\.json/) == nil {
+                    found.append("more than a file's name follows a command of the lab's: \(halves[1])")
                 }
                 onPort += words.contains("--remote") || words.first == "nq" ? 0 : 1
             }
