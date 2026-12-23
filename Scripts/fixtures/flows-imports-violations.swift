@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Deliberate mistakes for the SightFlows rule in Scripts/check-imports.swift (`FlowsCheck`), read as the package's
+// Deliberate mistakes for the SightFlows rule in Scripts/check-imports.swift (`PureModelCheck`), read as the package's
 // code, which fails unless it refuses exactly the lines marked `expect` below. This file is never built: no target or
 // package includes Scripts/. Unmarked lines must pass: the modules the flow model may import, what it may use, and
 // imports and calls only in comments or strings.
