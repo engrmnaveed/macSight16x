@@ -13,8 +13,7 @@ extension ConnectionActivity {
     /// connection was found gone, which after a night without Sight is hours after it was over, so it puts nothing in
     /// the day.
     ///
-    /// A source that is told of every change never reports a connection only to say that it is still open. Of one it
-    /// loses in a gap, whoever makes the record gives the gap's start as the last sighting: it was open until then.
+    /// Where the end was not seen this is only as right as `lastSeen`, which says what a source gives there.
     var lastKnownOpen: Date {
         end?.isExact == true ? latestActivity : lastSeen
     }

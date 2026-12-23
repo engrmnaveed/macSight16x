@@ -124,6 +124,10 @@ struct SessionPageWordsTests {
         #expect(throws: InputRefusal.ledgerOfAnotherSubject) {
             try SessionSummary(day, of: another, commands: Figure(exactly: 0))
         }
+        let theirs = LedgerScope(another, life: LedgerScope.Life(start: .began(Clock.at(0))))
+        #expect(throws: InputRefusal.ledgerOfAnotherSubject) {
+            try SessionSummary(Ledgers.day([], scope: theirs), of: claude, commands: Figure(exactly: 0))
+        }
         let whole = try Ledgers.day(of: [Sessions.service("GitHub")])
         #expect(throws: InputRefusal.ledgerOfAnotherSubject) {
             try SessionSummary(whole, of: claude, commands: Figure(exactly: 0))
@@ -236,6 +240,7 @@ struct SessionPageWordsTests {
             Sentence.timelineSpan(from: start, to: end, now: now, context: Formats24.context)?.text
         }
         #expect(span(now + 60) == nil && span(now, now - 60) == nil && span(now + 60, now) == nil)
+        #expect(span(now + 60, now + 120) == nil)
         #expect(span(now) == "10:02 to now" && span(now - 60, now - 60) == "10:01 to 10:01")
     }
 }

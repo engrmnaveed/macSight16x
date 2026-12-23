@@ -53,7 +53,9 @@ public struct ConnectionActivity: Sendable, Equatable {
     /// a start.
     public let firstSeenIsStart: Bool
 
-    /// When the provider last saw it open.
+    /// When the provider last saw it open. Of a connection told of as it happens (`interval` is `nil`) and ended inside
+    /// a gap, it is the gap's start, or the connection's last record if that is later: until then its end would have
+    /// been told (`LedgerInputs`).
     public let lastSeen: Date
 
     /// How the provider learned it was over, or `nil` while it is open as far as the provider knows.

@@ -2702,7 +2702,7 @@ The Network section: B9, the destinations by service, at 1× and 4×, and B10, t
 
 - **An end that was not seen is only when the connection was found gone.** After a night in which Sight did not run, the connections open when it quit are found gone in the morning. They were last seen the evening before, so none is counted today: the day reads "Sight has seen nothing go online today.", with the line for the hours Sight did not run. The same holds for one seen at a look before midnight and gone at the next, and for one last seen before an erase.
 - **One that was quiet since the evening and was seen to end today is in the day**: it was open until then.
-- **What a source has to give.** A source that is told of every change never says only that a connection is still open, so its last record of a quiet one may be hours old. When such a connection is lost in a gap, whoever ends it gives the gap's start as its last sighting: Sight was there until then, and the connection was open. With an older sighting the day would leave out a connection that was open in it. It would claim nothing false, since the gap makes the totals lower bounds.
+- **What a source has to give** is until when such a connection was known to be open, as its last sighting (`ConnectionActivity.lastSeen`; §15.4 has the rule and why). Given an older sighting, the day leaves out a connection that was open in it. The gap still makes the totals lower bounds, but a day with nothing else in it then reads "Sight has seen nothing go online today."
 
 **Exact, or at least.** The ledger follows the product's one rule for a total, `CoveredTime`, which the Agents list asks too (§14.5). A total speaks of a time, and it is a lower bound when that time, or a part of it, went unseen: in a gap in the connection stream in which something may have been missed (`GapReason.mayHaveMissed`; today every reason says so), or between two looks.
 
@@ -2724,7 +2724,7 @@ The Network section: B9, the destinations by service, at 1× and 4×, and B10, t
 
 **The order inputs come in** changes nothing, in one call or across calls, while each connection's records come in time order, which the store's order gives. A gap or a watermark may come at any point.
 
-**The day has no end in the ledger, and nothing is ever taken out of one.** Whoever keeps it starts a new one at midnight, and when inputs already given are to be read again, as when the browsers' list changes.
+**The day has no end in the ledger, and nothing is ever taken out of one.** Its counts can still go down: a connection open since the evening before is in the day while it is taken to be open, and in none of its counts once it is found gone, if it was last known to be open before the day. Whoever keeps it starts a new one at midnight, and when inputs already given are to be read again, as when the browsers' list changes.
 
 **Limits** (`DestinationLedger.Limits.standard`): 32 users and 32 hosts an entry, 16 addresses and ports a host, 1,024 gaps, 1,024 stretches of looks, and as many open connections as the stream contract lets one stream hold (`ProviderStream.openRecordLimit`). What is past a limit is counted as connections, never dropped without a word: `leftOut`, `gapsLeftOut`, `looksLeftOut`, `notFollowed`. Which names are listed goes by their bytes and never by arrival, so two readings of a day list the same ones.
 
