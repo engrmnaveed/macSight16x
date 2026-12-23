@@ -8,10 +8,11 @@ enum TemperatureReadings {
     /// missing.
     typealias Values = [TemperaturePart: [Double?]]
 
-    /// The coverage of each metric on a Mac with sensors for these parts.
+    /// The coverage of each metric on a Mac with sensors for these parts. The hottest of all is covered with any part.
     static func coverage(of parts: some Sequence<TemperaturePart>) -> [MetricName: Coverage] {
         var coverage: [MetricName: Coverage] = [:]
         for part in parts {
+            coverage[TemperatureMetric.hottest] = .exact
             for metric in metrics(of: part) {
                 coverage[metric.name] = .exact
             }
@@ -21,17 +22,21 @@ enum TemperatureReadings {
 
     /// The readings of one read, limited to the metrics in `coverage`. A part whose sensors did not all answer is
     /// unknown, all of it: the one that is silent may be the hottest, and an average over fewer sensors is another
-    /// figure.
+    /// figure. For the same reason the hottest of all is known only when every sensor of every part answered.
     static func readings(from values: Values, coverage: [MetricName: Coverage]) -> MetricReadings {
         var readings: MetricReadings = [:]
-        for part in TemperaturePart.allCases {
-            let given = values[part] ?? []
+        func record(_ name: MetricName, _ given: [Double?], _ figure: ([Double]) -> Double) {
+            guard coverage[name, default: .unavailable] != .unavailable else { return }
             let known = given.compactMap(\.self)
             let isWhole = !known.isEmpty && known.count == given.count
-            for metric in metrics(of: part) where coverage[metric.name, default: .unavailable] != .unavailable {
-                readings[MetricID(metric.name)] = isWhole ? .known(metric.figure(known)) : .unknown(.notReported)
+            readings[MetricID(name)] = isWhole ? .known(figure(known)) : .unknown(.notReported)
+        }
+        for part in TemperaturePart.allCases {
+            for metric in metrics(of: part) {
+                record(metric.name, values[part] ?? [], metric.figure)
             }
         }
+        record(TemperatureMetric.hottest, values.values.flatMap(\.self), hottest)
         return readings
     }
 

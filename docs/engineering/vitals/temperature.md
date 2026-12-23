@@ -12,6 +12,7 @@ All in degrees Celsius.
 
 | Name | Meaning | From the sensors named |
 |---|---|---|
+| `temperature.hottest` | The hottest of every sensor below. Covered on a Mac that has any of them | all three |
 | `temperature.sensors.hottest` | The hottest of the numbered sensors | `PMU tdie` and a number |
 | `temperature.sensors.average` | The average of the same sensors | the same |
 | `temperature.battery` | The hottest of the battery's sensors | `gas gauge battery` |
@@ -26,7 +27,8 @@ All in degrees Celsius.
 So nothing may call them the temperature of the processor, of the chip or of its die: not a metric's name, not a label, not a sentence. No label is built yet.
 
 - **Rule:** every two seconds while watched, and not at all otherwise, since a read keeps the hardware's sensors busy for tens of milliseconds (§5). So there is no history from the time when nobody looks, and no alert can rest on these figures. The high temperature alert (VIT-9) is for the thermal level ([thermal.md](thermal.md)), which is read all the time.
-- **A part is known only when all the sensors counted on answer** (§4). The one that is silent may be the hottest, and an average over fewer sensors is another figure.
+- **A part is known only when all the sensors counted on answer** (§4). The one that is silent may be the hottest, and an average over fewer sensors is another figure. For the same reason `temperature.hottest` is known only when the sensors of every part answer. If one falls silent for good, that figure is unknown until the app starts again, and the other parts' figures go on.
+- **`temperature.hottest` is not the hottest place in the Mac.** S2 saw a key without a published meaning read 100 °C while the hottest of these read 77.
 
 ## 2. What is read, and what makes sure of it
 
