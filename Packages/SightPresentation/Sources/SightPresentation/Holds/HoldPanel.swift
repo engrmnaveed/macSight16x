@@ -310,6 +310,11 @@ public extension HoldPanel {
         drawn.answered = nil
         drawn.wasRefused = outcome.isChangeRefused
         drawn.settled = now
+        if drawn.isAddingToScope {
+            // The line speaks of the answers, so they take the step's place again.
+            drawn.isAddingToScope = false
+            drawn.still = now
+        }
         state = .hold(drawn)
         return .redraw
     }
