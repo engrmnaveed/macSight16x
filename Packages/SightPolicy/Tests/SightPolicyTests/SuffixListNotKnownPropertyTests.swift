@@ -9,7 +9,8 @@ import Testing
 /// verdict with the public suffix list not read than with the list known.
 ///
 /// The policies name no public suffix: with the list known, an entry that lets flows through on one is left out, and
-/// with the list not known it is held as an exact host (policy-engine §8.2, §8.3).
+/// with the list not known it is held as an exact host (policy-engine §8.2, §8.3). There is no history, grant or
+/// session, and no score, so this holds what entries match and not a whole decision of the evaluator (M3-02).
 @Suite("Verdicts with the suffix list not known against the list known")
 struct SuffixListNotKnownPropertyTests {
     typealias RandomFile = DestinationClassesPropertyTests.RandomFile

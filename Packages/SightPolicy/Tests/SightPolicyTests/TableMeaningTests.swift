@@ -13,10 +13,9 @@ import Testing
 /// decides. The review's two smallest cases come first.
 @Suite("Decision table: what it means while the suffix list is not known")
 struct TableMeaningTests {
-    // The cases here that compile with the list not known use classes made by hand, with own domains and the list
-    // still not known. The public initializer, made from a knowledge base that was read, can no longer make such
-    // classes: with the list not known it gives every domain as shared, so a category or a service entry reaches no
-    // name (policy-engine §8.2, §8.7). What these cases hold is what the table means, not what the compiler is fed.
+    /// Classes made by hand, with own domains, and the list not known. A knowledge base that was read gives such
+    /// classes too (policy-engine §8.2), and `SuffixListNotKnownTests` goes from its file to a verdict. What the cases
+    /// here hold is what the table means, not what the compiler is fed.
     static let unknownList = PolicyCompiler(
         registry: TableFixture.emptyRegistry,
         classes: TableFixture.classes,
@@ -171,5 +170,23 @@ struct TableMeaningTests {
             let flags = patch.record(.groupEntries, category) + 7
             patch.set8(flags, patch.u8(flags) | 0x10)
         } == .entryNotOfItsList(.groupEntries))
+    }
+
+    /// Without bit 4, a May reach on a category would let through every name under its services' domains.
+    @Test func `the decoder refuses a category or a service entry without bit 4 while the list is not known`() throws {
+        let whole = try Patch(TableEncoder.encode(Self.unknownList.compile(TableFixture.policy)))
+        #expect(whole.refusal == nil)
+        var refused: Set<TableGroupEntry.Kind> = []
+        for place in 0 ..< whole.section(.groupEntries).count {
+            let record = whole.record(.groupEntries, place)
+            let kind = try #require(TableGroupEntry.Kind(rawValue: whole.u8(record + 4)))
+            guard kind != .anywhere else { continue }
+            var patch = whole
+            patch.set8(record + 7, whole.u8(record + 7) & ~0x10)
+            patch.seal()
+            #expect(patch.refusal == .entryNotOfItsList(.groupEntries), "entry \(place)")
+            refused.insert(kind)
+        }
+        #expect(refused == [.category, .service])
     }
 }
