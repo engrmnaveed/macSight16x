@@ -19,19 +19,12 @@ public protocol SessionAgentRecognizer: SessionRootRecognizer {
     /// a recognizer changed, compare `fullIdentity`.
     var identity: RegistryIdentity { get }
 
-    /// Everything that decides which agents it recognizes. One that reads more than a registry file says so here; the
-    /// default is the file.
+    /// Everything that decides which agents it recognizes. There is no default: one that reads more than a registry
+    /// file and forgot to say so would change with nobody told.
     var fullIdentity: RecognizerIdentity { get }
 
     /// What is known of an agent that starts sessions, or `nil` if nothing is.
     func facts(of agent: AgentKey) -> SessionAgentFacts?
-}
-
-public extension SessionAgentRecognizer {
-    /// The registry file alone.
-    var fullIdentity: RecognizerIdentity {
-        RecognizerIdentity(registry: identity)
-    }
 }
 
 /// What was known of the agent a session is of when the session was recognized: from the registry, or from the person.
@@ -54,6 +47,11 @@ public struct SessionAgentFacts: Sendable, Hashable {
 }
 
 extension AgentMatcher: SessionAgentRecognizer {
+    /// The registry file alone: the matcher reads nothing else.
+    public var fullIdentity: RecognizerIdentity {
+        RecognizerIdentity(registry: identity)
+    }
+
     /// The facts of the entry that starts sessions of this agent, its key compared byte for byte.
     public func facts(of agent: AgentKey) -> SessionAgentFacts? {
         let key = agent.rawValue.utf8
