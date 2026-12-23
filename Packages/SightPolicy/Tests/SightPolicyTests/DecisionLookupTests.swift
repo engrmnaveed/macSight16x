@@ -39,12 +39,17 @@ struct DecisionLookupTests {
 
     /// The decision on the flow under one Never list, in a table that names every domain above the flow's name, on a
     /// port that the flow does not go to.
-    static func decide(never: [ScopeEntry], grants: [Grant] = [], compiler: PolicyCompiler) throws -> Decision {
+    static func decide(
+        never: [ScopeEntry] = [],
+        rules: [Rule] = [],
+        grants: [Grant] = [],
+        compiler: PolicyCompiler = TableFixture.compiler
+    ) throws -> Decision {
         var scope = Case.scope(alwaysAsk: grants.isEmpty ? [] : [.anywhere], onNew: .note)
         scope.never = never
         scope.mayReach = domains.map { ScopeEntry(.domain(Fixture.domain($0)), ports: PortRange(22)) }
         let evaluator = try PolicyEvaluator(compiler.compile(
-            Case.policy(scopes: [scope], grants: grants),
+            Case.policy(scopes: [scope], rules: rules, grants: grants),
             sessions: [Case.session()]
         ))
         #expect(evaluator.keys(of: site).names.keys.count == domains.count && domains.count > KeyTable.few)
@@ -56,22 +61,32 @@ struct DecisionLookupTests {
         )
     }
 
+    /// Each domain the flow's names are or are under, as an entry on the domain and as one on the host alone, and
+    /// whether the flow goes there by it. The last four are domains beside them.
+    static let targets: [(target: ScopeEntry.Target, isFlows: Bool)] = {
+        let given = domains.map { name in (name: Fixture.domain(name), isHost: names.contains(name)) }
+        let beside = ["d.deep.example", "d." + name(7), "b." + name(1), "a." + name(1, of: "b")]
+        return given.map { (.domain($0.name), true) } + given.map { (.host($0.name), $0.isHost) }
+            + beside.map { (.domain(Fixture.domain($0)), false) }
+    }()
+
     /// The faults: a name is lost where many are held, or is taken for another.
     @Test(arguments: fillers) func `a Never on any domain above a long name stops, and on no other`(
         _ filler: Int
     ) throws {
-        for name in Self.domains {
-            let domain = Fixture.domain(name)
-            let targets = [(ScopeEntry.Target.domain(domain), true), (.host(domain), Self.names.contains(name))]
-            for (target, isStopped) in targets {
-                let never = Self.filler(filler) + [ScopeEntry(target)]
-                let decision = try Self.decide(never: never, compiler: TableFixture.compiler)
-                #expect((decision.reason == .never) == isStopped, "\(target): \(decision.summary)")
-            }
+        for (target, isStopped) in Self.targets {
+            let decision = try Self.decide(never: Self.filler(filler) + [ScopeEntry(target)])
+            #expect((decision.reason == .never) == isStopped, "\(target): \(decision.summary)")
         }
-        for other in ["d.deep.example", "d." + Self.name(7), "b." + Self.name(1), "a." + Self.name(1, of: "b")] {
-            let never = Self.filler(filler) + [ScopeEntry(.domain(Fixture.domain(other)))]
-            #expect(try Self.decide(never: never, compiler: TableFixture.compiler).reason != .never, "\(other)")
+    }
+
+    /// The rules for everyone on a host or a domain are not gone through: they are looked up by each of the flow's
+    /// names. The fault: only by the first of them.
+    @Test func `a Stop for everyone on any domain above a long name stops, and on no other`() throws {
+        for (target, isStopped) in Self.targets {
+            let decision = try Self.decide(rules: [Case.rule(target, .stop)])
+            #expect((decision.reason == .rule) == isStopped, "\(target): \(decision.summary)")
+            #expect((decision.verdict == .stop) == isStopped, "\(target): \(decision.summary)")
         }
     }
 
@@ -98,7 +113,7 @@ struct DecisionLookupTests {
     @Test func `a grant covers a flow of many names only by the flow's own whole name`() throws {
         for name in Self.domains {
             let grant = Case.grant(name, for: .actor(Fixture.agentActor))
-            let decision = try Self.decide(never: [], grants: [grant], compiler: TableFixture.compiler)
+            let decision = try Self.decide(grants: [grant])
             #expect((decision.reason == .grant) == (name == Self.names[0]), "\(name): \(decision.summary)")
         }
     }
