@@ -56,14 +56,15 @@
 // provider holds a clock of its own, `let v = validity` inside the validity check's own type, or any function once it
 // has been handed on under another name and is called by that name.
 //
-// The flow pipeline's model, SightFlows, is pure (architecture §3; `FlowsCheck`): its sources import no module but
-// Foundation, SightCore, SightNet, SightActorsCore and SightActorsSessions, and use none of what the sampling
-// provider's pure target may not use (`SamplingCheck.pureReads`) nor what `FlowsCheck.flowsReads` adds: `.now`,
-// `.continuous`, `.suspending`, `Task.sleep`, `randomElement`, `shuffle`, `shuffled`, `Bundle`, `FileWrapper`,
-// `CommandLine`, `currentDirectory`, `homeDirectory`, `temporaryDirectory`, `checkResourceIsReachable` and
-// `.formatted(`. The rule is proved on its own fixture
-// (Scripts/fixtures/flows-imports-violations.swift), line for line, and fails if the target's folder is missing or
-// empty, or if the sources hold a folder that is not the target. What spelling cannot catch is as above.
+// Two model packages are pure (architecture §3; `PureModelCheck`): the flow pipeline's model, SightFlows, and
+// SightPolicy, whose evaluator the filter runs. Their sources import no module but Foundation, SightCore, SightNet,
+// SightActorsCore and, for SightFlows, SightActorsSessions, and use none of what the sampling provider's pure target
+// may not use (`SamplingCheck.pureReads`) nor what `PureModelCheck.furtherReads` adds: `.now`, `.continuous`,
+// `.suspending`, `Task.sleep`, `randomElement`, `shuffle`, `shuffled`, `Bundle`, `FileWrapper`, `CommandLine`,
+// `currentDirectory`, `homeDirectory`, `temporaryDirectory`, `checkResourceIsReachable` and `.formatted(`. The rule is
+// proved for each on its own fixture (Scripts/fixtures/flows-imports-violations.swift and
+// policy-imports-violations.swift), line for line, and fails if the target's folder is missing or empty, or if the
+// sources hold a folder that is not the target. What spelling cannot catch is as above.
 //
 // The I/O registry holds things that identify a Mac beside the few figures the vitals sources may read. So the sources
 // of SightVitals reach it in two files only (docs/engineering/vitals/README.md rule 9; `RegistryCheck`), on code with
@@ -118,7 +119,7 @@ enum ImportRules {
         "SightActorsSessions": ["SightCore", "SightActorsCore"],
         "SightNet": ["SightCore"],
         "SightPolicy": ["SightCore", "SightNet", "SightActorsCore"],
-        // The flow pipeline's model (M2-07): pure, and held to that by `FlowsCheck` below. The store implements its
+        // The flow pipeline's model (M2-07): pure, and held to that by `PureModelCheck` below. The store implements its
         // sink and the sentences read its records, so it is a model module.
         "SightFlows": ["SightCore", "SightNet", "SightActorsCore", "SightActorsSessions"],
         "SightVitals": ["SightCore"],
@@ -1635,33 +1636,60 @@ extension SamplingCheck {
     }
 }
 
-/// The flow pipeline's model, SightFlows, is pure (architecture §3, M2-07): its one target imports Foundation and the
-/// four Sight modules its rule allows, and uses nothing the sampling provider's pure target may not use
-/// (`SamplingCheck.pureReads`: no clock, no file, no system call, no chance) nor what `flowsReads` adds. The pipeline
-/// that reads streams reads time only through a clock it is given. The rule is the sampling check's, read on the same
-/// cleaned code, proved on a fixture of its own that it must refuse line for line, and it fails if the target's folder
-/// is missing or empty, or if the sources hold a folder that is not the target.
-enum FlowsCheck {
-    static let sources = "Packages/SightFlows/Sources"
-    static let folder = sources + "/SightFlows"
-    static let imports: Set<String> = ["Foundation", "SightCore", "SightNet", "SightActorsCore", "SightActorsSessions"]
-    static let fixture = SamplingCheck.Fixture(
-        path: "Scripts/fixtures/flows-imports-violations.swift",
-        kind: .pure,
-        needed: [
-            "GRDB", "SwiftUI", "AppKit", "SightStore", "SightSampling", "SightExplain", "SightPolicy", "Darwin",
+/// Two model packages are pure (architecture §3): the flow pipeline's model, SightFlows (M2-07), whose pipeline reads
+/// time only through a clock it is given, and SightPolicy (M3-02), whose evaluator runs in the filter's path and must
+/// answer the same for the same table, flow and moment.
+///
+/// Each has one target, which imports Foundation and the Sight modules its rule allows, and uses nothing the sampling
+/// provider's pure target may not use (`SamplingCheck.pureReads`: no clock, no file, no system call, no chance) nor
+/// what `furtherReads` adds. The rule is the sampling check's, read on the same cleaned code, proved for each package
+/// on a fixture of its own that it must refuse line for line, and it fails if the target's folder is missing or empty,
+/// or if the sources hold a folder that is not the target.
+struct PureModelCheck {
+    /// The package, which is also its one target.
+    let name: String
+    let imports: Set<String>
+    let fixture: SamplingCheck.Fixture
+
+    var sources: String {
+        "Packages/\(name)/Sources"
+    }
+
+    var folder: String {
+        "\(sources)/\(name)"
+    }
+
+    static let flows = PureModelCheck(
+        name: "SightFlows",
+        imports: ["Foundation", "SightCore", "SightNet", "SightActorsCore", "SightActorsSessions"],
+        fixture: fixture("Scripts/fixtures/flows-imports-violations.swift", refusedModules: ["SightPolicy"])
+    )
+
+    static let policy = PureModelCheck(
+        name: "SightPolicy",
+        imports: ["Foundation", "SightCore", "SightNet", "SightActorsCore"],
+        fixture: fixture(
+            "Scripts/fixtures/policy-imports-violations.swift",
+            refusedModules: ["SightActorsSessions", "SightFlows"]
+        )
+    )
+
+    /// A fixture, with what its marked lines must hold: the modules this package may not import, and every name.
+    private static func fixture(_ path: String, refusedModules: [String]) -> SamplingCheck.Fixture {
+        SamplingCheck.Fixture(path: path, kind: .pure, needed: refusedModules + [
+            "GRDB", "SwiftUI", "AppKit", "SightStore", "SightSampling", "SightExplain", "Darwin",
             "Date()", "ContinuousClock", "UUID()", "Data(contentsOf:", "FileManager", "ProcessInfo", "DispatchQueue",
             ".random(", "fopen", "time(", ".now", ".continuous", ".suspending", "Task.sleep", ".randomElement",
             ".shuffle", ".shuffled", "Bundle", "FileWrapper", "CommandLine", "currentDirectory", "homeDirectory",
             "temporaryDirectory", "checkResourceIsReachable", ".formatted(",
-        ]
-    )
+        ])
+    }
 
-    /// What the flow model may not use beyond the sampling provider's pure list (`SamplingCheck.pureReads`, which is
+    /// What a pure model may not use beyond the sampling provider's pure list (`SamplingCheck.pureReads`, which is
     /// left as it is): the clock, chance, files and the process's own arguments by the names Swift and Foundation also
     /// give them, and formatting, which reads the person's locale and time zone. Any member named `now`, `continuous`
     /// or `suspending` is refused, so a type of the package's own may not use those names.
-    static let flowsReads: [(what: String, pattern: String)] = [
+    static let furtherReads: [(what: String, pattern: String)] = [
         ("the clock by another name", #"\.\s*(?:now|continuous|suspending)\b|\bTask\s*\.\s*sleep\b"#),
         ("chance by another name", #"\.\s*(?:randomElement|shuffled?)\b"#),
         (
@@ -1672,20 +1700,20 @@ enum FlowsCheck {
         ("formatting, which reads the person's locale and time zone", #"\.\s*formatted\s*\("#),
     ]
 
-    static func run(root: URL) -> [Violation] {
-        guard let pure = SamplingCheck.compiled(SamplingCheck.pureReads + flowsReads) else {
+    func run(root: URL) -> [Violation] {
+        guard let pure = SamplingCheck.compiled(SamplingCheck.pureReads + Self.furtherReads) else {
             return [Violation(
                 location: "Scripts/check-imports.swift",
-                message: "a SightFlows pattern does not compile"
+                message: "a pattern for the pure model packages does not compile"
             )]
         }
         var violations = selfTest(root: root, pure: pure)
-        let missing = [SamplingCheck.missingFolder(folder, root: root, rule: "SightFlows")].compactMap(\.self)
+        let missing = [SamplingCheck.missingFolder(folder, root: root, rule: name)].compactMap(\.self)
             + SamplingCheck.otherFolders(
                 in: sources,
                 root: root,
                 targets: [folder],
-                message: "SightFlows's sources hold a folder that is not its one target; give it a rule"
+                message: "\(name)'s sources hold a folder that is not its one target; give it a rule"
             )
         guard missing.isEmpty else { return violations + missing }
         for file in ImportCheck.swiftFiles(in: root.appending(path: sources)) {
@@ -1701,16 +1729,16 @@ enum FlowsCheck {
         return violations
     }
 
-    static func message(_ line: SamplingCheck.RefusedLine) -> String {
+    func message(_ line: SamplingCheck.RefusedLine) -> String {
         if let module = line.module {
-            return "SightFlows may not import \(module): it is pure model code (architecture §3)"
+            return "\(name) may not import \(module): it is pure model code (architecture §3)"
         }
-        return "SightFlows may not use \(line.what) (\(line.written)): it reads no clock, file or system call "
+        return "\(name) may not use \(line.what) (\(line.written)): it reads no clock, file or system call "
             + "(architecture §3)"
     }
 
     /// Everything the rule refuses in a file's text.
-    static func refused(
+    func refused(
         in text: String,
         pure: [(what: String, pattern: NSRegularExpression)]
     ) -> [SamplingCheck.RefusedLine] {
@@ -1722,7 +1750,7 @@ enum FlowsCheck {
     }
 
     /// Checks that the rule refuses exactly the fixture's marked lines, and among them the uses it names.
-    static func selfTest(root: URL, pure: [(what: String, pattern: NSRegularExpression)]) -> [Violation] {
+    func selfTest(root: URL, pure: [(what: String, pattern: NSRegularExpression)]) -> [Violation] {
         guard let text = try? String(contentsOf: root.appending(path: fixture.path), encoding: .utf8) else {
             return [Violation(location: fixture.path, message: "could not read the fixture")]
         }
@@ -1732,10 +1760,10 @@ enum FlowsCheck {
         let found = refused(in: text, pure: pure)
         let lines = Set(found.map(\.number))
         var problems = marked.subtracting(lines).sorted().map { line in
-            Violation(location: "\(fixture.path):\(line)", message: "the SightFlows rule missed this refused line")
+            Violation(location: "\(fixture.path):\(line)", message: "the \(name) rule missed this refused line")
         }
         problems += lines.subtracting(marked).sorted().map { line in
-            Violation(location: "\(fixture.path):\(line)", message: "the SightFlows rule refused a line with no mark")
+            Violation(location: "\(fixture.path):\(line)", message: "the \(name) rule refused a line with no mark")
         }
         let shown = Set(found.map(\.written))
         for example in fixture.needed where !shown.contains(example) {
@@ -1953,7 +1981,7 @@ enum RegistryCheck {
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let violations = (
     ImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
-        + FlowsCheck.run(root: root) + RegistryCheck.run(root: root)
+        + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root) + RegistryCheck.run(root: root)
 ).sorted()
 for violation in violations {
     print("\(violation.location): error: \(violation.message)")
@@ -1963,6 +1991,7 @@ if violations.isEmpty {
     print("Import rules hold.")
 } else {
     print("\(violations.count) import rule violation(s). The rules are in docs/engineering/architecture.md "
-        + "§3, §15.1, §16.9 (SightFlows: §3), and for the I/O registry in docs/engineering/vitals/README.md rule 9.")
+        + "§3, §15.1, §16.9 (SightFlows and SightPolicy: §3), and for the I/O registry in "
+        + "docs/engineering/vitals/README.md rule 9.")
     exit(1)
 }
