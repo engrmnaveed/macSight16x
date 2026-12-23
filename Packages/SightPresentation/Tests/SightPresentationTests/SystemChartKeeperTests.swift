@@ -39,9 +39,10 @@ struct SystemChartKeeperTests {
         let round = Task {
             await keeper.bringUpToDate(readings, tails: tails, history: world.history, isDue: true, mustPublish: true)
         }
-        // The round begins, and leaves the main actor to work; what it does next needs the main actor again.
-        await Task.yield()
-        keeper.reset()
+        // Both tasks wait for the main actor, which this test holds, in this order: the round begins, leaves it to work
+        // the charts out, and needs it again after the page has gone.
+        let leaving = Task { keeper.reset() }
+        await leaving.value
         #expect(await round.value == false)
         #expect(keeper.lines(readings, tails: tails).isEmpty)
         #expect(keeper.areDue(range: .lastHour, now: World.start, history: world.history))
