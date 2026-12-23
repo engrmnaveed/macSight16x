@@ -4,9 +4,10 @@ import Foundation
 @testable import SightExplain
 import Testing
 
-/// Every word of the Agents list names where it comes from: the copy guide or a frame (B6, C5, F3), which then holds
-/// it, or a proposal, which `docs/engineering/views.md` §14.1 or §14.5 then lists in quotation marks, as §13.7 lists
-/// the 4× row's (`ConnectionRowNameTests`). A ruling's words are proposals for the owner's batch.
+/// Every word of the Agents list and of a session's page names where it comes from: the copy guide or a frame (B6, B7,
+/// C5, F3), which then holds it, or a proposal, which `docs/engineering/views.md` §14.1, §14.5 or §14.9 then lists in
+/// quotation marks, as §13.7 lists the 4× row's (`ConnectionRowNameTests`). A ruling's words are proposals for the
+/// owner's batch.
 struct AgentsWordsSourceTests {
     /// A key of the Agents list's words, with the file that declares it and sample arguments.
     struct Key: Sendable, CustomTestStringConvertible {
@@ -59,6 +60,10 @@ struct AgentsWordsSourceTests {
             // AgentsListKey
             "connection": ["1"], "anotherAccountAnd": ["1 connection · sent 12 KB"], "rowsNotShown": ["3"],
             "rowNotShown": ["1"], "programsMayBeAgents": ["2"], "programMayBeAnAgent": ["1"],
+            // SessionKey
+            "placesNotKept": ["3"], "placeNotKept": ["1"], "moreInScope": ["6"], "oneMoreInScope": ["1"],
+            "more": ["6"], "grouped": ["14 services"], "commands": ["212"], "command": ["1"],
+            "sensitiveReads": ["3"], "sensitiveRead": ["1"], "toNow": ["09:12"], "toTime": ["09:12", "10:02"],
         ]
 
         static let folder = "Packages/SightExplain/Sources/SightExplain/Sentences/Agents/"
@@ -69,6 +74,7 @@ struct AgentsWordsSourceTests {
             PossibleAgentKey.allCases.map { Key(key: $0, file: "PossibleAgentKey.swift") },
             AgentsNoticeKey.allCases.map { Key(key: $0, file: "AgentsNoticeKey.swift") },
             AgentsListKey.allCases.map { Key(key: $0, file: "AgentsListKey.swift") },
+            SessionKey.allCases.map { Key(key: $0, file: "SessionKey.swift") },
         ].flatMap(\.self)
     }
 
@@ -91,10 +97,11 @@ struct AgentsWordsSourceTests {
         return cases
     }
 
-    /// Sections 14.1 and 14.5 of views.md, each up to the next section: the list's words, and those its feed needed.
+    /// Sections 14.1, 14.5 and 14.9 of views.md, each up to the next section: the list's words, those its feed needed,
+    /// and those of a session's page.
     static func section() throws -> String {
         let views = try ConnectionRowNameTests.file("docs/engineering/views.md")
-        return try ["14.1", "14.5"].map { number in
+        return try ["14.1", "14.5", "14.9"].map { number in
             let after = try #require(
                 views.components(separatedBy: "### \(number) ").dropFirst().first, "no section \(number)"
             )
@@ -149,10 +156,11 @@ struct AgentsWordsSourceTests {
         return strings
     }
 
-    /// Every whole string of the copy guide and of B6, C5 and F3.
+    /// Every whole string of the copy guide and of B6, B7, C5 and F3.
     static func wholeStrings() throws -> Set<String> {
-        let frames = try ["B6-Agents.dc.html", "C5-Classify-agent.dc.html", "F3-Agents-states.dc.html"]
-            .map { try frameStrings(Frames.text($0)) }
+        let frames = try [
+            "B6-Agents.dc.html", SessionPageWordsTests.frame, "C5-Classify-agent.dc.html", "F3-Agents-states.dc.html",
+        ].map { try frameStrings(Frames.text($0)) }
         return try frames.reduce(guideStrings()) { $0.union($1) }
     }
 
@@ -167,7 +175,7 @@ struct AgentsWordsSourceTests {
     /// one; a fragment of a sentence says which whole string it is part of, and that string is the source's whole; and
     /// no proposal is a whole string of the guide or a frame.
     @Test(arguments: Key.all)
-    func `every word is the guide's or a frame's, or a proposal listed in views.md 14.1`(_ key: Key) throws {
+    func `every word is the guide's or a frame's, or a proposal listed in views.md`(_ key: Key) throws {
         let doc = try #require(try Self.comments(of: key.file)[key.name], "\(key.name) has no comment")
         let words = key.words
         let wholes = try Self.wholeStrings()
@@ -176,7 +184,8 @@ struct AgentsWordsSourceTests {
             #expect(!wholes.contains(words), "a proposal the guide or a frame already has: \(words)")
             return
         }
-        #expect(["copy guide", "§", "B6", "C5", "F3"].contains { doc.contains($0) }, "\(key.name) names no source")
+        let sources = ["copy guide", "§", "B6", "B7", "C5", "F3"]
+        #expect(sources.contains { doc.contains($0) }, "\(key.name) names no source")
         if let whole = Self.whole(of: doc) {
             #expect(wholes.contains(whole), "\(key.name): no source draws \(whole) whole")
             #expect(ConnectionRowNameTests.hasWhole(words, in: whole), "\(key.name): \(words) is not in \(whole)")

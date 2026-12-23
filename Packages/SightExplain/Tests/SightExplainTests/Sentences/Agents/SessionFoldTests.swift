@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightExplain
+import SightNet
+import SightPolicy
+import Testing
+
+/// The order of a session's ledger, which of its places start out of sight, and the line that stands for those.
+struct SessionFoldTests {
+    static func fold(_ records: [Record], limits: DestinationLedger.Limits = .standard) throws -> SessionFold {
+        try SessionFold(Sessions.day(records, limits: limits), context: Sessions.context)
+    }
+
+    static func titles(_ entries: [LedgerEntry]) -> [String] {
+        entries.map { SessionPlaceRow($0, context: Sessions.context).title.sentence.text }
+    }
+
+    static func decided(_ record: Record, _ verdict: Verdict?, _ reason: ReasonCode?) -> Record {
+        record.with {
+            $0.verdict = verdict
+            $0.reason = reason
+        }
+    }
+
+    // MARK: The order
+
+    @Test func `groups come in the ledger's order, and in each the most data first, one not known last`() throws {
+        let records = try [
+            Sessions.record(Places.host("small.example"), sent: 10, received: 90000),
+            Sessions.record(Places.host("large.example"), sent: 5000),
+            Sessions.record(.notKept),
+            Sessions.record(Places.thisMac(5432)),
+            Sessions.record(LedgerWords.service("cdn", "Cdn", owner: nil, category: .contentDelivery)),
+            Sessions.service("Small", received: 10),
+            Sessions.service("Unknown").with { $0.bytes = .unknown(.notReported) },
+            Sessions.service("Large", received: 9000),
+            Sessions.record(LedgerWords.service("model", "Model", owner: nil, category: .modelProviders)),
+        ]
+        for records in [records, records.reversed()] {
+            #expect(try Self.titles(Self.fold(records).all) == [
+                "Model", "Large", "Small", "Unknown", "Cdn", "This Mac", "Not kept", "large.example", "small.example",
+            ])
+        }
+    }
+
+    /// The page names a category once, where it starts.
+    @Test func `rows of one group follow each other, a place of a listed browser's among those not kept`() throws {
+        let fold = try Self.fold([Sessions.record(.ofBrowser), Sessions.record(.notKept), Sessions.service("GitHub")])
+        #expect(fold.all.map(\.groupInSession) == [.codeHosting, .notKept, .notKept])
+    }
+
+    // MARK: The fold
+
+    @Test func `up to eight places are all in sight, with no line`() throws {
+        let fold = try Self.fold((1 ... 8).map { try Sessions.service("S\($0)") })
+        #expect(fold.all.count == 8 && fold.folded.isEmpty && fold.line == nil)
+        #expect(try Self.fold([]).all.isEmpty)
+    }
+
+    /// Largest across the whole ledger, not in each group, and in the ledger's own order.
+    @Test func `past eight the largest are in sight, in their own places`() throws {
+        let small = try (1 ... 6).map { try Sessions.service("Small-\($0)", received: UInt64($0) + 200) }
+        let large = try (1 ... 8).map {
+            try Sessions.record(
+                LedgerWords.service("large-\($0)", "Large-\($0)", owner: nil, category: .contentDelivery),
+                received: 1000 * UInt64($0)
+            )
+        }
+        let fold = try Self.fold(small + large)
+        #expect(Self.titles(fold.shown) == (1 ... 8).reversed().map { "Large-\($0)" })
+        #expect(fold.folded.count == 6 && fold.shown.count + fold.folded.count == fold.all.count)
+        #expect(fold.line?.text == "6 more, all in scope.")
+    }
+
+    /// However little it carried: a note, a hold and a stop are in sight, and so is what was not kept, which nothing
+    /// else on the page says.
+    @Test func `what stands out and what is not kept are never out of sight`() throws {
+        let calm = try (1 ... 9).map { try Sessions.service("Large-\($0)", received: 1_000_000) }
+        let worth = try [
+            Self.decided(Sessions.service("Noted", received: 1), .note, .inScopeNew),
+            Self.decided(Sessions.service("Held", received: 1), .hold, .scored),
+            Self.decided(Sessions.service("Stopped", received: 1), .stop, .never),
+            Sessions.record(.notKept, received: 1),
+        ]
+        let fold = try Self.fold(calm + worth)
+        #expect(fold.shown.count == 8)
+        #expect(Set(Self.titles(fold.shown)).isSuperset(of: ["Noted", "Held", "Stopped", "Not kept"]))
+        let stops = try (1 ... 10).map {
+            try Self.decided(Sessions.record(Places.host("h\($0).example"), sent: 0), .stop, .never)
+        }
+        let many = try Self.fold(calm + worth + stops)
+        #expect(many.shown.count == 14 && many.folded.count == 9)
+        #expect(!Self.titles(many.shown).contains { $0.hasPrefix("Large") })
+    }
+
+    // MARK: The line
+
+    /// No status is claimed for a place that has none: before the filter runs nothing decides, and every place reads
+    /// "Seen only".
+    @Test func `the line says "in scope" only when every place it stands for is`() throws {
+        let shown = try (1 ... 8).map { try Sessions.service("Large-\($0)", received: 1_000_000) }
+        let calm = try (1 ... 3).map { try Sessions.service("Small-\($0)", received: 1) }
+        #expect(try Self.fold(shown + calm).line?.text == "3 more, all in scope.")
+        #expect(try Self.fold(shown + calm.prefix(1)).line?.text == "1 more, in scope.")
+        let allowed = Self.decided(calm[0], .pass, .rule)
+        #expect(try Self.fold(shown + [allowed] + calm.dropFirst()).line?.text == "3 more.")
+        #expect(try Self.fold(shown + [allowed]).line?.text == "1 more.")
+        let seen = (shown + calm).map { Self.decided($0, nil, nil) }
+        #expect(try Self.fold(seen).line?.text == "3 more.")
+    }
+
+    @Test func `nothing of a fold is printed`() throws {
+        let fold = try Self.fold([Sessions.record(Places.host("api.b.example"))])
+        #expect(String(describing: fold) == SessionFold.placeholder)
+        #expect(Mirror(reflecting: fold).children.isEmpty)
+    }
+}

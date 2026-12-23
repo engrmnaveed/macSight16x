@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightExplain
+import SightNet
+import SightPolicy
+import Testing
+
+/// What a session's page says of the session as a whole, from its ledger: the sentence, and what stands beside its
+/// titles and lanes (B7).
+struct SessionPageWordsTests {
+    static let frame = "B7-Agent-session-1x.dc.html"
+
+    /// The sentence, the caption and the Network lane's total, "-" for one there is none of.
+    static func words(_ summary: SessionSummary) -> [String] {
+        [
+            Sentence.sessionSummary(summary, depth: .glance, context: Sessions.context),
+            Sentence.sessionCaption(summary, context: Sessions.context),
+            Sentence.sessionNetwork(summary, context: Sessions.context),
+        ].map { $0?.text ?? "-" }
+    }
+
+    static func summary(
+        services: Figure<Int>,
+        new: Figure<Int> = Figure(exactly: 0),
+        addresses: Figure<Int> = Figure(exactly: 0)
+    ) throws -> SessionSummary {
+        try SessionSummarySentenceTests.summary(services: services, new: new, addresses: addresses)
+    }
+
+    // MARK: From the ledger
+
+    @Test func `the figures are the ledger's`() throws {
+        let new = try Sessions.service("New", received: 3000).with {
+            $0.firstContact = try ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(true))
+        }
+        let summary = try Sessions.summary(
+            [Sessions.service("GitHub", received: 1000), Sessions.record(Places.thisMac(5432)), new],
+            commands: Figure(exactly: 1)
+        )
+        #expect(Self.words(summary) == [
+            "In this session Claude Code talked to 3 services (1 new), sent 300 bytes, received 4.2 KB, "
+                + "and ran 1 command.",
+            "3 services, grouped by what they are",
+            "3 services, 1 new",
+        ])
+    }
+
+    /// The lead's ruling: a place not kept is never counted as a service, so there were at least the others.
+    @Test(arguments: [Destination.notKept, .ofBrowser])
+    func `a place not kept is no service, and the others are the least there were`(_ place: Destination) throws {
+        let summary = try Sessions.summary([Sessions.service("A"), Sessions.service("B"), Sessions.record(place)])
+        #expect(Self.words(summary) == [
+            "In this session Claude Code talked to at least 2 services, sent 300 bytes, and received 600 bytes.",
+            "At least 2 services, grouped by what they are",
+            "At least 2 services",
+        ])
+    }
+
+    @Test func `with no place kept the connections are counted, and no service is`() throws {
+        let summary = try Sessions.summary([Sessions.record(.notKept), Sessions.record(.notKept)])
+        #expect(Self.words(summary) == [
+            "In this session Claude Code sent 200 bytes and received 400 bytes.", "2 connections", "2 connections",
+        ])
+    }
+
+    @Test func `what may have been missed makes every figure the least there was`() throws {
+        let summary = try Sessions.summary([Sessions.service("GitHub")], and: [LedgerWords.gap(30, 40)])
+        #expect(Self.words(summary) == [
+            "In this session Claude Code talked to at least 1 service, sent at least 100 bytes, "
+                + "and received at least 200 bytes.",
+            "At least 1 service",
+            "At least 1 service",
+        ])
+    }
+
+    /// Places past the most a ledger lists are not told apart as services and addresses.
+    @Test func `a ledger that lists only some of the places counts the least there were`() throws {
+        let records = try (1 ... 4).map { try Sessions.service("S\($0)") }
+        let summary = try Sessions.summary(records, limits: Ledgers.limits(places: 2))
+        #expect(Self.words(summary)[1] == "At least 2 services, grouped by what they are")
+    }
+
+    @Test func `a ledger with no connection gives no figure`() throws {
+        #expect(try Self.words(Sessions.summary([])) == ["-", "-", "-"])
+    }
+
+    /// The ledger counts from the day's start, so the sentence of an older session says so.
+    @Test func `a session older than the day is told of today`() throws {
+        func first(_ start: AgentRun.Start) throws -> String {
+            let record = try Sessions.service("GitHub")
+            return try Self.words(Sessions.summary([record], start: start))[0]
+        }
+        #expect(try first(.began(Clock.at(-1))).hasPrefix("Today Claude Code talked to 1 service,"))
+        #expect(try first(.seenSince(Clock.at(0))).hasPrefix("Today Claude Code talked to 1 service,"))
+        #expect(try first(.began(Clock.at(0))).hasPrefix("In this session Claude Code talked to 1 service,"))
+        #expect(try first(.seenSince(Clock.at(1)))
+            .hasPrefix("In this session Claude Code talked to at least 1 service,"))
+    }
+
+    @Test func `a ledger of anything but this session is refused`() throws {
+        let claude = try Sessions.claudeCode()
+        let day = try Sessions.day([Sessions.service("GitHub")])
+        let other = try Actors.agent(LedgerWords.agent, session: SessionID())
+        #expect(throws: InputRefusal.ledgerOfAnotherSubject) {
+            try SessionSummary(day, of: other, commands: Figure(exactly: 0))
+        }
+        let whole = try Ledgers.day(of: [Sessions.service("GitHub")])
+        #expect(throws: InputRefusal.ledgerOfAnotherSubject) {
+            try SessionSummary(whole, of: claude, commands: Figure(exactly: 0))
+        }
+        #expect(throws: InputRefusal.negativeCount) {
+            try SessionSummary(day, of: claude, commands: Figure(exactly: -1))
+        }
+    }
+
+    // MARK: The caption
+
+    @Test func `the caption is the frame's, and speaks of groups only where there can be more than one`() throws {
+        func caption(_ services: Figure<Int>, _ addresses: Int = 0) throws -> String? {
+            try Sentence.sessionCaption(
+                Self.summary(services: services, addresses: Figure(exactly: addresses)),
+                context: Sessions.context
+            )?.text
+        }
+        let fourteen = try caption(Figure(exactly: 14))
+        #expect(fourteen == "14 services, grouped by what they are")
+        #expect(try Frames.draws(#require(fourteen), in: Self.frame))
+        #expect(try caption(Figure(exactly: 3), 2) == "3 services and 2 addresses, grouped by what they are")
+        #expect(try caption(Figure(exactly: 1), 1) == "1 service and 1 address, grouped by what they are")
+        #expect(try caption(Figure(exactly: 1)) == "1 service")
+        #expect(try caption(Figure(exactly: 0), 2) == "2 addresses")
+        #expect(try caption(Figure(exactly: 0)) == "0 services")
+        #expect(try caption(Figure(notKnown: .notReported)) == nil)
+    }
+
+    // MARK: The lanes
+
+    @Test func `the lanes' totals are the frame's`() throws {
+        let summary = try SessionSummarySentenceTests.summary()
+        let totals = [
+            Sentence.sessionCommands(summary, context: Sessions.context),
+            Sentence.sessionNetwork(summary, context: Sessions.context),
+            Sentence.sensitiveReads(Figure(exactly: 1), context: Sessions.context),
+        ].map { $0?.text }
+        #expect(totals == ["212 commands", "14 services, 2 new", "1 sensitive read"])
+        for total in totals {
+            #expect(try Frames.draws(#require(total), in: Self.frame))
+        }
+    }
+
+    @Test func `a lane's total is singular, the least, or not said, as its count is`() throws {
+        func words(_ count: Figure<Int>) throws -> [String?] {
+            try [
+                Sentence.sessionCommands(
+                    SessionSummarySentenceTests.summary(commands: count),
+                    context: Sessions.context
+                ),
+                Sentence.sensitiveReads(count, context: Sessions.context),
+            ].map { $0?.text }
+        }
+        #expect(try words(Figure(exactly: 1)) == ["1 command", "1 sensitive read"])
+        #expect(try words(Figure(exactly: 0)) == ["0 commands", "0 sensitive reads"])
+        #expect(try words(Figure(counting: 3, weakest: .sampled))
+            == ["At least 3 commands", "At least 3 sensitive reads"])
+        #expect(try words(Figure(counting: 1, weakest: .sampled))
+            == ["At least 1 command", "At least 1 sensitive read"])
+        #expect(try words(Figure(counting: 0, weakest: .sampled)) == [nil, nil])
+        #expect(try words(Figure(counting: 3, weakest: .inferred)) == [nil, nil])
+        #expect(try words(Figure(notKnown: .notCovered)) == [nil, nil])
+    }
+
+    @Test func `a lane that was not watched says so`() {
+        #expect(Sentence.commandsNotWatched.text == "Commands aren't being watched.")
+        #expect(Sentence.connectionsNotWatched.text == "Connections aren't being watched.")
+        #expect(Sentence.filesNotWatched.text == "Sight isn't watching files.")
+    }
+
+    /// The sentence's own keys are the copy guide's session summary's, but for the two this page needed, which
+    /// `docs/engineering/views.md` §14.9 lists among its proposals.
+    @Test func `the words the sentence gained are listed as proposals`() throws {
+        let section = try AgentsWordsSourceTests.section()
+        let today = SummaryKey.today.text("Claude Code", "talked to 14 services")
+        for words in [today, SummaryKey.talkedTo.text("2 addresses")] {
+            #expect(section.contains("\u{201C}\(words)\u{201D}"), "not listed as a proposal: \(words)")
+        }
+    }
+
+    // MARK: The time
+
+    @Test func `the time a timeline shows says its day only when it is not today`() throws {
+        let now = SampleTime.now
+        func span(_ start: Date, _ end: Date? = nil) -> String? {
+            Sentence.timelineSpan(from: start, to: end, now: now, context: Sessions.context)?.text
+        }
+        let start = SampleTime.at(9, 12)
+        let clock = Sessions.context.formatter.clockTime
+        let day: TimeInterval = 86400
+        #expect(span(start) == "\(clock(start)) to now")
+        #expect(span(start, SampleTime.at(9, 40)) == "\(clock(start)) to \(clock(SampleTime.at(9, 40)))")
+        let guides = Sentence.timelineSpan(from: start, to: nil, now: now, context: Formats24.context)
+        #expect(guides?.text == "09:12 to now")
+        #expect(try Frames.text(Self.frame).contains(">09:12 to now · "))
+        #expect(span(start - day) == "Yesterday at \(clock(start)) to now")
+        #expect(span(start - day, now) == "Yesterday at \(clock(start)) to today at \(clock(now))")
+        #expect(span(start - day, now - day) == "Yesterday at \(clock(start)) to \(clock(now))")
+        #expect(span(start - 2 * day, now - day)
+            == "Dec 7 at \(clock(start)) to yesterday at \(clock(now))")
+        #expect(span(Date(timeIntervalSince1970: .infinity)) == nil)
+        #expect(span(start, Date(timeIntervalSince1970: .infinity)) == nil)
+    }
+}

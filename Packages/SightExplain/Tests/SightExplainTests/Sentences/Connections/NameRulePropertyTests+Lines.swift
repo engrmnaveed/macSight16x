@@ -50,17 +50,20 @@ extension NameRulePropertyTests {
                 project: .known(ObservedString("acme-api")),
                 start: SampleTime.now
             )
-            let summary = try SessionSummary(
-                subject: bot,
-                services: Figure(.known(14), coverage: .exact),
-                newServices: Figure(.known(2), coverage: .exact),
-                sent: Figure(.known(3_400_000), coverage: .exact),
-                received: Figure(.unknown(.notReported), coverage: .exact),
-                commands: Figure(.known(212), coverage: .exact)
-            )
+            let summaries = try SessionSummary.Period.allCases.map { period in
+                try SessionSummary(
+                    subject: bot,
+                    services: Figure(.known(14), coverage: .exact),
+                    newServices: Figure(.known(2), coverage: .exact),
+                    sent: Figure(.known(3_400_000), coverage: .exact),
+                    received: Figure(.unknown(.notReported), coverage: .exact),
+                    commands: Figure(.known(212), coverage: .exact),
+                    period: period
+                )
+            }
             return try EventNameRuleTests.sentences(actor: Subjects.observed(name))
                 + [Sentence.sessionStart(start, depth: .glance, context: context)]
-                + [Sentence.sessionSummary(summary, depth: .glance, context: context)].compactMap(\.self)
+                + summaries.compactMap { Sentence.sessionSummary($0, depth: .glance, context: context) }
         case .agent:
             let left = try Subjects.agent(name, rootRunning: .known(false))
             let inherited = try PermissionEvent(

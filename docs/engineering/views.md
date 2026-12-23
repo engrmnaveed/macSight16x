@@ -2596,6 +2596,68 @@ A lane that was not watched and a lane where nothing happened are two different 
 
 **Verify**, with a person at a Mac, once a piece wires it in (`--demo`): the page at 10:02 against B7 in light and dark, and against X3 with Increase Contrast on, the bars and captions one ink step darker; a window resized from 1180 to 960 and back, the marks, the reads and the axis keeping their places and none running into another; the scroll of a page taller than the window; "Show all" by mouse, by Space with full keyboard access, and by VoiceOver, with the focus not lost; VoiceOver over the header, the lanes, a row and the fold; a Mac set to 24-hour time; a session left open since yesterday, and one over New Year; one with more than 50 places and a stopped one among them.
 
+### 14.9 The words of one session's page (A2b, 1×)
+
+What B7 says of an agent's session and of a bot's, in `SightExplain`: the sentence, the words beside the titles and the lanes, the rows of "Talked to" and the line for those out of sight. They are words over **the session's own ledger** (`DestinationLedger` with `LedgerScope.session`, §15.1), and nothing here adds up a connection a second time. Commands and sensitive reads are not connections, so their counts are the caller's. The 4× words (B8) are a later piece.
+
+| On the page | From | Says |
+|---|---|---|
+| The sentence | `Sentence.sessionSummary(_:depth:context:)` over `SessionSummary(_:of:commands:)` | "In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, received 61 MB, and ran 212 commands." |
+| Beside "Timeline" | `Sentence.timelineSpan(from:to:now:context:)` | "09:12 to now", and "Yesterday at 23:40 to now" |
+| Beside a lane | `sessionCommands`, `sessionNetwork`, `sensitiveReads` | "212 commands", "14 services, 2 new", "1 sensitive read" |
+| In place of a lane | `commandsNotWatched`, `connectionsNotWatched`, `filesNotWatched` | "Sight isn't watching files." |
+| Beside "Talked to" | `Sentence.sessionCaption(_:context:)` | "14 services, grouped by what they are" |
+| A row | `SessionPlaceRow(_:context:)` | its category, its name and what goes with it, its status, one amount |
+| The rows out of sight | `SessionFold(_:context:)` | their order, which are folded, and "6 more, all in scope." |
+
+**What the lines claim:**
+
+- **A lower bound is said with "at least", each figure for itself**, in every line that carries it: "talked to at least 13 services (2 new)", "At least 13 services, grouped by what they are", "received at least 8.0 KB". The sentence left such figures out before; a session with one gap in it would then have said almost nothing. A figure worked out from other facts is still left out, and so is a lower bound of zero.
+- **An amount for which nothing was counted, and which may be short of the whole, is "not known"**, never "at least 0 bytes" and never nothing. "nothing was sent" is said only where every connection's count is known to be zero and none can have been missed.
+- **The page agrees with the session's row in the Agents list** (§14.5): the same services, new ones, addresses and connections, in the same words.
+- **The time is the ledger's.** It counts from the start of the day, so the sentence of a session that began before it says "Today OpenClaw talked to …", since "In this session" would claim more than was counted. That is the bot that is always on, and an agent left running overnight. A bot started today reads "In this session": its ledger holds that session alone, and an earlier one of the same day is not in it.
+- **Addresses with no name are no services**, and are counted beside them, as in the list: "talked to 3 services (1 new) and 2 addresses".
+
+**A place not kept has a row of its own.** A connection inside a session is the agent's, and where it went is kept even if a browser made it (decision #98). But a connection can be written before Sight knows whose it is, its place not kept, and be given to the session by a later answer. Then:
+
+- the row reads "Not kept", with how many there were: "Sight couldn't keep where 3 connections went." These are the words of the destinations card for such a place (§15.2) with the count added, since a session's page is where the count can be read against the agent's others;
+- **it never names a browser**, whichever program made the connection: inside the session it is the agent's;
+- it is never out of sight, and **it is never counted as a service**. The services are then the least there were, on the page and in the list; with no place kept at all, the connections are counted in their place.
+
+**One amount a row**, where the destinations card has a column for both ways together:
+
+- a place whose status is a hold or a stop says what left this Mac ("nothing was sent"), never what would have been sent;
+- a host or an address Sight does not recognize says what was sent to it, however much came back, as the card does;
+- any other place says the larger direction, received where the two are the same.
+
+**What is out of sight.** `SessionFold` is not the day's `LedgerFold`: this card has room for eight rows and no pages of its own. The groups come in the ledger's order, and in each the most data first by the amount the card shows, one not known last. A new, noted, held or stopped place and one not kept are always in sight; the largest of the rest fill the card up to eight. The line says "all in scope" only when every place it stands for is: before the filter runs nothing is decided, so it reads "6 more."
+
+**Departures from B7,** on the sample day at 10:02 (`DemoSessionWordsTests`): Postgres is "This Mac" with "this Mac only"; Acme staging reads as the host it is, under "Unrecognized", and so says what was sent to it; the upload the person kept stopped reads "Stopped by you"; sizes have the formatter's digits ("sent 8.0 KB"). The groups stand in the destinations card's order, which puts This Mac after Analytics. The caption has no "drag to select a range…", since nothing can be dragged yet.
+
+**Words proposed,** each on its key in `SessionKey` or `SummaryKey`, for the owner's batch:
+
+- The sentence: “Today Claude Code talked to 14 services.”, “talked to 2 addresses”, and "at least" before any of its figures.
+- A row: “Sight couldn't keep where 3 connections went.”, “Sight couldn't keep where 1 connection went.”, “nothing was sent yet” (a connection is open), “nothing was sent or received”, “not known”.
+- The rows out of sight: “1 more, in scope.”, “6 more.”.
+- The lanes: “1 command”, “3 sensitive reads”, “Commands aren't being watched.”, “Connections aren't being watched.”.
+- The time, while the page stands as it was last read: “09:12 to 10:02”.
+
+**Limits:**
+
+- A ledger with no connection gives no figure and so no words, since it says nothing of what its source would have seen. Whether "nothing yet" may be said is the source's to answer, as on the Network section's empty day.
+- **The list and the page always count the same places, but can say different amounts**, which never deny each other. A connection open since before the day counts whole in the list, where the ledger says only what it can of the day. And where the last record of a connection gives no count, or a less sure one, the ledger keeps the least it had carried while the list has the last record alone: the list then says nothing, or less, and the page "at least".
+- Places past the most a ledger lists are not told apart as services and addresses: the counts are the least there were, and `LedgerDay.placesNotListed(context:)` says how many more there are.
+- "Today Claude Code talked to …" counts one session, not every session the agent had today. The page's header says which.
+
+**For the piece that makes the page:**
+
+- Ask for the summary, the fold and the rows from one `LedgerDay`, so that the caption counts the rows under it. Say `placesNotListed` where there are any.
+- The timeline's `from` is where its span starts: for a session older than the day, the start of what it draws. Give an `end` whenever the page stands as it was last read.
+- A total that is `nil` has no count to say. It is not zero.
+- The category of a place not kept is "Not kept" (`LedgerGroup.notKept`), which the page's groups must have beside the frame's.
+
+**Tests.** In `SightExplain`: `SessionPlaceRowTests` (each kind of place, the one amount, a place not kept), `SessionFoldTests` (the order, what stays in sight, the line), `SessionPageWordsTests` (the figures from a ledger, the caption, the lanes, the time) and `SessionSummarySentenceTests` (the sentence, character for character with the copy guide's). `SessionPagePropertyTests` holds every session of the ledger's generated days to a plain reading of its rules, and to the session's row in the Agents list; one of its tests makes sessions with connections that were given to them late, their places not kept. `AgentsWordsSourceTests` holds the words above to this list. In `SightDemo`: `DemoSessionWordsTests`, the sample day's session against B7 and each of the day's four sessions against its row.
+
 ## 15. Network (M2-13)
 
 The Network section: B9, the destinations by service, at 1× and 4×, and B10, the connection inspector at 16×, built in pieces (N1 to N9), each of which adds here what it built, the sizes that are not tokens, where it departs from the frame, the words it proposes and what is still to verify. §15.1 and §15.2 are the ledger and its words (N1, N2); §15.3 is the first piece that draws, N3: B9's rows at 1×, drawn from samples; §15.4 is N4, the feed that makes them from the day's connections; §15.7 is N7, what the inspector shows as values and words, and §15.8 is N8, the list and the pane that draw them. Nothing feeds the inspector yet, and no window shows either: Network is not built (`MainSection.isBuilt`) until N4's last part wires the card.

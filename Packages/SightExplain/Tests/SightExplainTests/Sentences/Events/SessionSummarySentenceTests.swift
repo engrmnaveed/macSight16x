@@ -5,7 +5,8 @@ import SightCore
 import Testing
 
 /// The session summary (copy guide §3, "Session summary"): the guide's example character for character, then every
-/// figure that is not known, not exact or zero new left out, never shown as zero or as a guess.
+/// figure that is not known, worked out from other facts or zero new left out, never shown as zero or as a guess, and
+/// a lower bound said as one.
 struct SessionSummarySentenceTests {
     static func figure<Value>(_ value: Value, _ coverage: Coverage = .exact) throws -> Figure<Value> {
         try Figure(.known(value), coverage: coverage)
@@ -18,18 +19,22 @@ struct SessionSummarySentenceTests {
     static func summary(
         services: Figure<Int>? = nil,
         new: Figure<Int>? = nil,
+        addresses: Figure<Int>? = nil,
         sent: Figure<UInt64>? = nil,
         received: Figure<UInt64>? = nil,
         commands: Figure<Int>? = nil,
-        subject: Subject? = nil
+        subject: Subject? = nil,
+        period: SessionSummary.Period = .session
     ) throws -> SessionSummary {
         try SessionSummary(
             subject: subject ?? Subjects.registered("Claude Code"),
             services: services ?? figure(14),
             newServices: new ?? figure(2),
+            addresses: addresses ?? figure(0),
             sent: sent ?? figure(3_400_000),
             received: received ?? figure(61_000_000),
-            commands: commands ?? figure(212)
+            commands: commands ?? figure(212),
+            period: period
         )
     }
 
@@ -70,25 +75,80 @@ struct SessionSummarySentenceTests {
         )) == "In this session Claude Code talked to 14 services (2 new) and sent 3.4 MB.")
     }
 
-    /// A count made under sampled coverage is only a lower bound, and an inferred one may be wrong: neither is shown
-    /// as the count. Each of the five figures, under each coverage that is not exact.
-    @Test func `a figure that is not exact is left out`() throws {
-        #expect(try Self.text(Self.summary(services: Self.figure(14, .sampled), commands: Self.figure(212, .inferred)))
-            == "In this session Claude Code sent 3.4 MB and received 61 MB.")
-        #expect(try Self.text(Self.summary(services: Self.figure(14, .inferred), commands: Self.figure(212, .sampled)))
-            == "In this session Claude Code sent 3.4 MB and received 61 MB.")
-        for coverage in [Coverage.sampled, .inferred] {
-            #expect(try Self.text(Self.summary(
-                sent: Self.figure(3_400_000, coverage),
-                received: Self.figure(61_000_000, coverage)
-            )) == "In this session Claude Code talked to 14 services (2 new) and ran 212 commands.")
-            #expect(try Self.text(Self.summary(sent: Self.figure(3_400_000, coverage)))
-                == "In this session Claude Code talked to 14 services (2 new), received 61 MB, and ran 212 commands.")
-            #expect(try Self.text(Self.summary(received: Self.figure(61_000_000, coverage)))
-                == "In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, and ran 212 commands.")
-            #expect(try Self.text(Self.summary(new: Self.figure(2, coverage)))
-                == Self.text(Self.summary(new: Self.figure(0))))
+    /// One worked out from other facts may be wrong either way, so it is not shown as the count, nor as the least.
+    @Test func `a figure worked out from other facts is left out`() throws {
+        #expect(try Self.text(Self.summary(
+            services: Self.figure(14, .inferred),
+            commands: Self.figure(212, .inferred)
+        )) == "In this session Claude Code sent 3.4 MB and received 61 MB.")
+        #expect(try Self.text(Self.summary(
+            sent: Self.figure(3_400_000, .inferred),
+            received: Self.figure(61_000_000, .inferred)
+        )) == "In this session Claude Code talked to 14 services (2 new) and ran 212 commands.")
+        #expect(try Self.text(Self.summary(new: Self.figure(2, .inferred)))
+            == Self.text(Self.summary(new: Self.figure(0))))
+    }
+
+    /// The least there may have been is said as that, each figure for itself, as the Agents list says it.
+    @Test func `a lower bound is said with "at least"`() throws {
+        #expect(try Self.text(Self.summary(
+            services: Self.figure(13, .sampled),
+            new: Self.figure(2, .sampled),
+            sent: Self.figure(3_400_000, .sampled),
+            received: Self.figure(61_000_000, .sampled),
+            commands: Self.figure(212, .sampled)
+        )) == "In this session Claude Code talked to at least 13 services (at least 2 new), sent at least 3.4 MB, "
+            + "received at least 61 MB, and ran at least 212 commands.")
+        #expect(try Self.text(Self.summary(services: Self.figure(13, .sampled)))
+            == "In this session Claude Code talked to at least 13 services (2 new), sent 3.4 MB, received 61 MB, "
+            + "and ran 212 commands.")
+        #expect(try Self.text(Self.summary(services: Self.figure(1, .sampled), new: Self.figure(1)))
+            == "In this session Claude Code talked to at least 1 service (1 new), sent 3.4 MB, received 61 MB, "
+            + "and ran 212 commands.")
+    }
+
+    @Test func `a lower bound of zero says nothing, and is left out`() throws {
+        #expect(try Self.text(Self.summary(
+            services: Self.figure(0, .sampled),
+            new: Self.figure(0, .sampled),
+            sent: Self.figure(0, .sampled),
+            received: Self.figure(0, .sampled)
+        )) == "In this session Claude Code ran 212 commands.")
+        #expect(try Self.text(Self.summary(new: Self.figure(0, .sampled)))
+            == Self.text(Self.summary(new: Self.figure(0))))
+    }
+
+    /// Addresses with no name are no services, so they are counted beside them, as in the list.
+    @Test func `addresses with no name are counted apart from the services`() throws {
+        func text(_ services: Int, new: Int = 0, _ addresses: Figure<Int>) throws -> String? {
+            try Self.text(Self.summary(
+                services: Self.figure(services),
+                new: Self.figure(new),
+                addresses: addresses,
+                commands: Self.notKnown(Int.self)
+            ))
         }
+        #expect(try text(3, new: 1, Self.figure(2))
+            == "In this session Claude Code talked to 3 services (1 new) and 2 addresses, sent 3.4 MB, "
+            + "and received 61 MB.")
+        #expect(try text(3, Self.figure(1, .sampled))
+            == "In this session Claude Code talked to 3 services and at least 1 address, sent 3.4 MB, "
+            + "and received 61 MB.")
+        // Never "0 services", which would claim that none of them is one.
+        #expect(try text(0, Self.figure(2))
+            == "In this session Claude Code talked to 2 addresses, sent 3.4 MB, and received 61 MB.")
+        #expect(try text(0, Self.figure(1))
+            == "In this session Claude Code talked to 1 address, sent 3.4 MB, and received 61 MB.")
+        #expect(try text(3, Self.figure(0)) == text(3, Self.notKnown(Int.self)))
+        #expect(throws: InputRefusal.negativeCount) { try text(3, Self.figure(-1)) }
+    }
+
+    /// The figures count from midnight, so the sentence of a session that began before it claims no more.
+    @Test func `figures of today are said of today`() throws {
+        #expect(try Self.text(Self.summary(period: .today))
+            == "Today Claude Code talked to 14 services (2 new), sent 3.4 MB, received 61 MB, and ran 212 commands.")
+        let you = try Self.summary(subject: Subjects.bot("You"), period: .today)
+        #expect(Self.text(you)?.hasPrefix("Today a program named You talked to") == true)
     }
 
     @Test func `with no figure known there is no sentence`() throws {
@@ -128,8 +188,10 @@ struct SessionSummarySentenceTests {
         #expect(try Self.text(Self.summary(services: Self.figure(2), new: Self.figure(2)))
             == "In this session Claude Code talked to 2 services (2 new), sent 3.4 MB, received 61 MB, "
             + "and ran 212 commands.")
+        // Said beside each other the two would still contradict each other, so the new ones are left out.
         #expect(try Self.text(Self.summary(services: Self.figure(2, .sampled), new: Self.figure(5)))
-            == "In this session Claude Code sent 3.4 MB, received 61 MB, and ran 212 commands.")
+            == "In this session Claude Code talked to at least 2 services, sent 3.4 MB, received 61 MB, "
+            + "and ran 212 commands.")
         #expect(try Self.text(Self.summary(services: Self.figure(2), new: Self.figure(5, .sampled)))
             == "In this session Claude Code talked to 2 services, sent 3.4 MB, received 61 MB, and ran 212 commands.")
         #expect(try Self.text(Self.summary(services: Self.notKnown(Int.self), new: Self.figure(5)))
