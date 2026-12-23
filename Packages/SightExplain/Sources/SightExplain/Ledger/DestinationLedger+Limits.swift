@@ -38,8 +38,7 @@ public extension DestinationLedger {
         /// The most open connections a ledger follows.
         public let openConnections: Int
 
-        /// Makes limits. One below zero is taken as zero, and at least one place past those listed is told apart, so
-        /// that
+        /// Makes limits. One below zero is taken as zero, and at least one place past those listed is told apart:
         /// a count of them is never of none.
         public init(
             places: Int,
