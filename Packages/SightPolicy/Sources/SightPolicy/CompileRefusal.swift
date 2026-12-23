@@ -7,7 +7,8 @@ import SightCore
 ///
 /// What is wrong with a policy is found where the app saves it (`AdmittedPolicy`, `PolicyCompiler.admit`), before it is
 /// stored: the app shows it, and nothing changes. A compile of an admitted policy refuses only for a fault: the app
-/// then puts the current pauses into the last table it sent (`DecisionTable.replacingPauses(with:generation:)`).
+/// then puts the current pauses into the last table compiled for a stored policy
+/// (`DecisionTable.replacingPauses(with:generation:)`).
 public enum CompileRefusal: Error, Sendable, Hashable, PubliclyLoggable {
     // MARK: The policy
 

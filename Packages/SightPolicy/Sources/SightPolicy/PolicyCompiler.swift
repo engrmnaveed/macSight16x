@@ -17,7 +17,7 @@ import SightNet
 /// of its form is held as not complete (`ObservedFit`, `SessionName`).
 ///
 /// What is left to refuse is a fault, of the compiler or of a knowledge base no reader accepted (`CompileRefusal`,
-/// policy-engine §8.3). The app then puts the current pauses into the last table it sent
+/// policy-engine §8.3). The app then puts the current pauses into the last table compiled for a stored policy
 /// (`DecisionTable.replacingPauses(with:generation:)`), so that no refusal costs the filter a pause.
 public struct PolicyCompiler: Sendable {
     /// The agent registry: each agent's model hosts, and the scope preset an agent or bot starts with.

@@ -4,8 +4,10 @@
 /// anyone outside this package.
 ///
 /// To change the policy, change a `Policy`, admit it, compile it, and only then store it and send the table: a refusal
-/// at either step then comes before anything is stored, and the policy in force stays as it was. It is not `Codable`:
-/// a policy read from storage or imported is admitted again, since its bytes may have been written by anything.
+/// at either step then comes before anything is stored, and the policy in force stays as it was. The table's bytes are
+/// stored in the same step as the policy, for the backstop to start from (`DecisionTable.replacingPauses`). It is not
+/// `Codable`: a policy read from storage or imported is admitted again, since its bytes may have been written by
+/// anything.
 ///
 /// It means that the policy is within its shares of every section of the decision table, of the table's string pool and
 /// of its 4 MiB (`TableBudget`, `TablePoolBudget`). The table then has room for the policy and every pause beside any
