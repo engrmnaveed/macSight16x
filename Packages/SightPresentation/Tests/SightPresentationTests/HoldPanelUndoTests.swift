@@ -87,7 +87,6 @@ struct HoldPanelUndoTests {
         #expect(bench.panel.refusal == row.notice)
         #expect(try bench.prompt == bench.queue.prompt)
         // Its answers wait their second again, and answering does not take the line away.
-        #expect(try bench.setAddingToScope(false) == (row.choice == .addToScope ? .redraw : nil))
         bench.wait()
         let once = try #require(try bench.press(.allowOnce))
         #expect(bench.panel.refusal == row.notice)
@@ -174,7 +173,6 @@ struct HoldPanelUndoTests {
     func `a later change that was stored and sent undoes it`(_ row: Lasting) throws {
         var (bench, answer) = try Self.answered(.addToScope)
         #expect(bench.tell(answer, .refused, mustSendAgain: true) == .redraw)
-        #expect(try bench.setAddingToScope(false) == .redraw)
         bench.wait()
         let again = try HoldPanelAnswerTests.answer(row.choice, &bench)
         #expect(bench.panel.refusal == .scopeNotUndone)
@@ -186,10 +184,24 @@ struct HoldPanelUndoTests {
     @Test func `a later change that was refused undoes nothing`() throws {
         var (bench, answer) = try Self.answered(.addToScope)
         #expect(bench.tell(answer, .refused, mustSendAgain: true) == .redraw)
-        #expect(try bench.setAddingToScope(false) == .redraw)
         bench.wait()
         let again = try #require(try bench.press(.allowForSession))
         #expect(bench.tell(again, .refused) == .redraw)
         #expect(bench.panel.refusal == .scopeNotUndone)
+    }
+
+    /// A pause ends the hold with the second answer out, so the notice about the first stands when the word comes that
+    /// the second could not be undone either.
+    @Test func `a second change that could not be undone is said in place of the first`() throws {
+        var (bench, answer) = try Self.answered(.addToScope)
+        #expect(bench.tell(answer, .refused, mustSendAgain: true) == .redraw)
+        bench.wait()
+        let again = try #require(try bench.press(.allowForSession))
+        let ends = try bench.queue.pause(.agent(key: Held.agent), at: bench.now)
+        #expect(bench.panel.follow(bench.queue, ends: ends, at: bench.now.steady) == .redraw)
+        #expect(bench.panel.content == .notice(.scopeNotUndone))
+        bench.wait(seconds: 5)
+        #expect(try bench.tell(again, .replied(bench.resolve(again)), mustSendAgain: true) == .redraw)
+        Self.checkStandsAlone(.sessionNotUndone, &bench)
     }
 }

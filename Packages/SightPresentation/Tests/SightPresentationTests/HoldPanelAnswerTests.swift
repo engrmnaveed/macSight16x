@@ -245,6 +245,22 @@ struct HoldPanelAnswerTests {
         #expect(bench.panel.refusal == nil)
     }
 
+    /// The line says that the person can allow it once or keep it stopped, so both are there to be pressed. They come
+    /// under the pointer, so the second click of a double click presses neither.
+    @Test func `an Add to scope that was refused brings the answers back`() throws {
+        var bench = try HoldPanelTests.ready()
+        let answer = try Self.answer(.addToScope, &bench)
+        #expect(bench.tell(answer, .refused) == .redraw)
+        #expect(bench.panel.refusal == .changeRefused)
+        #expect(!bench.panel.isAddingToScope)
+        #expect(try bench.press(.keepStopped) == nil)
+        #expect(try bench.press(.allowOnce) == nil)
+        bench.wait()
+        var other = bench
+        #expect(try other.press(.keepStopped) != nil)
+        #expect(try bench.press(.allowOnce) != nil)
+    }
+
     @Test func `a refusal does not speak of allowing once where nothing waits to be`() throws {
         var bench = try HoldPanelTests.ready()
         for flow in try bench.prompt.flows {
