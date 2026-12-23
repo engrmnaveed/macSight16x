@@ -4,7 +4,7 @@ import SightPresentation
 import SightUI
 import SwiftUI
 
-/// Runs the Agents section of the main window (docs/engineering/views.md §14.6): makes its feed with the window, tells
+/// Runs the Agents section of the main window (docs/engineering/views.md §14.7): makes its feed with the window, tells
 /// it whether Agents can be seen, and lets it go when the window closes.
 ///
 /// Agents can be seen under the rule System's page follows (`SystemPresence.canBeSeen(_:)`): the window open, on screen

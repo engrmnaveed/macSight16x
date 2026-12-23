@@ -7,7 +7,7 @@ import Testing
 
 /// The Agents section's route in the window's state (views.md §14.0): the list, and one session's page, with a back
 /// button, Escape and the resets. Most states here are made over the sections the rule is about; the app's own state
-/// offers Agents too, now that its list is built (§14.6).
+/// offers Agents too, now that its list is built (§14.7).
 extension MainWindowStateTests {
     private static let session = SessionID(rawValue: UUID())
     private static let other = SessionID(rawValue: UUID())

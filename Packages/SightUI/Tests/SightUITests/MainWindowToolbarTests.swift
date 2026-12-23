@@ -33,7 +33,7 @@ struct MainWindowToolbarTests {
     }
 
     /// Activity offers 1× and 4× (views.md §13.10), so its toolbar holds the dial, as System's does. Agents offers 1×
-    /// alone (§14.6), so its toolbar holds none: a control with one choice is not a control.
+    /// alone (§14.7), so its toolbar holds none: a control with one choice is not a control.
     @Test func `a depth dial in Activity's toolbar and in System's, and none in Agents'`() {
         #expect(Self.holds(Self.toolbar(in: .activity), "DepthDial"))
         #expect(Self.holds(Self.toolbar(in: .system), "DepthDial"))
