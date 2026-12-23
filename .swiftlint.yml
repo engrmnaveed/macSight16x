@@ -64,10 +64,11 @@ custom_rules:
     excluded: '/Tests/'
     message: "Do not call fatalError outside tests and previews. Return or throw a typed error."
     severity: error
-  # A test's time limit goes on while the test waits for a thread, which on a machine with few cores can take minutes
-  # with nothing wrong. So a limit says that a test hangs, never how long it may take: five minutes or more, as a plain
-  # number. A lower one, or one this rule cannot read, says why at the end of its line, as `// limit: <why>`. The rule
-  # does not see a wait that gives up after a number of tries or a span of time: that is for review.
+  # Once a test has begun, its time limit goes on while the test waits for a thread, as it does after each pause, or for
+  # its turn on the main actor. On a busy machine that can take minutes with nothing wrong. So a limit says that a test
+  # hangs, never how long it may take: five minutes or more, as a plain number. A lower one, or one this rule cannot
+  # read, says why at the end of its line, as `// limit: <why>`. The rule does not see a wait that gives up after a
+  # number of tries or a span of time: that is for review.
   short_time_limit:
     name: "No short time limit without a reason"
     regex: '\btimeLimit\s*\((?!\s*\.minutes\s*\(\s*(?:[5-9]|[1-9][0-9]+)\s*\)\s*\))(?![^\n]*// limit: \S)'
