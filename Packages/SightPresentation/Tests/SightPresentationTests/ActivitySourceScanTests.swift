@@ -24,7 +24,7 @@ struct ActivitySourceScanTests {
     @Test(arguments: [
         ("Activity", ["ActivityWording.swift", "ActivityTableRow+Burst.swift"]),
         ("Agents", ["AgentsWording.swift", "AgentsPageMaker.swift", "AgentWords+Sentence.swift"]),
-        ("Network", ["NetworkRow+Destination.swift"]),
+        ("Network", ["NetworkRow+Destination.swift", "LedgerKeeper.swift", "NetworkFeed.swift"]),
     ])
     func `no source searches a sentence's text`(folder: String, expected: [String]) throws {
         let folder = Self.sources.appending(path: folder)

@@ -28,7 +28,8 @@ struct NetworkRowMappingTests {
         }
     }
 
-    static func drawn(_ cell: ActivityCellText?) -> String? {
+    /// The words a cell draws.
+    nonisolated static func drawn(_ cell: ActivityCellText?) -> String? {
         cell.map { String($0.text.characters) }
     }
 

@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// What a source of the day's connections gives when it is asked: a book from its start, or what the book it was asked
+/// about has gained since.
+///
+/// It is what demo mode's sample day gives (`DemoNetwork`) and what the store gives once there is a live source. It is
+/// not `Codable`.
+///
+/// **What the source keeps to**, since nothing after it can put it right:
+///
+/// - **Each change once.** A connection given twice after its end is counted twice. So a source goes on from exactly
+///   the position it was asked about, or gives a book from its start.
+/// - **The order.** A connection's records come in the order of their moments, and none after the one that ends it.
+/// - **The whole day.** Where nothing was watched, the inputs say so: every gap in the connection stream, and every
+///   stretch in which connections were learned of only at looks (`LookedOnly`). The time before the first run still
+///   known is such a gap, after an erase too (`ObservationGap.beforeFirstRun`).
+/// - **"New" is by the place.** Whether a connection was an actor's first contact is worked out for the place the
+///   ledger lists (`LedgerPlace`), and not for its address: a service, or a host, that the actor has reached before is
+///   not new at another of its addresses. The first of an actor's connections to a place is the one that says so, and
+///   none after it does. A place's row reads "New today" when any of its connections says so.
+public struct LedgerInputs: Sendable {
+    /// The position the inputs go on from, or `nil` when they are their book's from its start.
+    public let follows: LedgerPosition?
+
+    /// How far the book has been told with them.
+    public let position: LedgerPosition
+
+    /// The day's connections, as the timeline's own inputs (`BurstGrouper.Input`), ending with a watermark.
+    public let inputs: [BurstGrouper.Input]
+
+    /// How the source learns that a connection was made, which a day with none cannot say itself, or `nil` when it has
+    /// nothing that would tell it (`LedgerSummary`).
+    public let coverage: Coverage?
+
+    /// Whether the book goes on past `position` and was cut there, so that a heavy day is given in parts. The source is
+    /// asked again at once, and nothing is shown until it has given them all. A part that has more after it moves the
+    /// mark on.
+    public let hasMore: Bool
+
+    /// A book from its start, told up to `mark`.
+    public init(
+        book: LedgerBook,
+        mark: UInt64,
+        inputs: [BurstGrouper.Input],
+        coverage: Coverage?,
+        hasMore: Bool = false
+    ) {
+        follows = nil
+        position = LedgerPosition(book: book, mark: mark)
+        self.inputs = inputs
+        self.coverage = coverage
+        self.hasMore = hasMore
+    }
+
+    /// What a book has gained since a position in it, told up to `mark`.
+    public init(
+        after position: LedgerPosition,
+        mark: UInt64,
+        inputs: [BurstGrouper.Input],
+        coverage: Coverage?,
+        hasMore: Bool = false
+    ) {
+        follows = position
+        self.position = LedgerPosition(book: position.book, mark: mark)
+        self.inputs = inputs
+        self.coverage = coverage
+        self.hasMore = hasMore
+    }
+}
+
+extension LedgerInputs: PlaceholderPrinting {
+    /// A fixed placeholder. The names, the hosts and the addresses are never printed.
+    public static let placeholder = "<ledger inputs>"
+}

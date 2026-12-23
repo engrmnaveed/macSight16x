@@ -2597,7 +2597,7 @@ A lane that was not watched and a lane where nothing happened are two different 
 
 ## 15. Network (M2-13)
 
-The Network section: B9, the destinations by service, at 1× and 4×, and B10, the connection inspector at 16×, built in pieces (N1 to N9), each of which adds here what it built, the sizes that are not tokens, where it departs from the frame, the words it proposes and what is still to verify. §15.1 and §15.2 are the ledger and its words (N1, N2); §15.3 is the first piece that draws, N3: B9's rows at 1×, drawn from samples; §15.7 is N7, what the inspector shows as values and words, and §15.8 is N8, the list and the pane that draw them. Nothing feeds the card or the inspector yet, and no window shows them: Network is not built (`MainSection.isBuilt`) until N4 wires it.
+The Network section: B9, the destinations by service, at 1× and 4×, and B10, the connection inspector at 16×, built in pieces (N1 to N9), each of which adds here what it built, the sizes that are not tokens, where it departs from the frame, the words it proposes and what is still to verify. §15.1 and §15.2 are the ledger and its words (N1, N2); §15.3 is the first piece that draws, N3: B9's rows at 1×, drawn from samples; §15.4 is N4, the feed that makes them from the day's connections; §15.7 is N7, what the inspector shows as values and words, and §15.8 is N8, the list and the pane that draw them. Nothing feeds the inspector yet, and no window shows either: Network is not built (`MainSection.isBuilt`) until N4's last part wires the card.
 
 ### 15.1 The day's ledger by destination (N1)
 
@@ -2681,7 +2681,7 @@ Before there was a limit, 50,000 places held 99 MB. One more connection takes ab
 
 ### 15.2 The ledger's words (N2)
 
-`SightExplain/Sentences/Ledger/`: the ledger's facts (§15.1) as B9 and F4 say them. It reads a `LedgerDay` and nothing else, decides no color and no layout, and nothing draws it yet: N4 maps it to N3's rows, and N5 places the sentences around the card.
+`SightExplain/Sentences/Ledger/`: the ledger's facts (§15.1) as B9 and F4 say them. It reads a `LedgerDay` and nothing else, decides no color and no layout. §15.4 makes N3's rows of it, and N5 places the sentences around the card.
 
 | For | Made by | Reads, for example |
 |---|---|---|
@@ -2793,7 +2793,7 @@ From the guide, not proposals: "Owner not known", and the names of the categorie
 - "At least 999 KB sent" is wider than the Data today column and wraps before "sent" (§15.3), so that it is whole. Whether the column, or the form of the words, is to change is for the look at the page (N5).
 - The view places the footer, "Show all", the summary, its lines and the places not listed (N5), and shows `LedgerFold.shown` until "Show all" is chosen.
 - On a day past its limits, "Show all 1,024" stands above “And 976 more places, not listed here.”: "all" is all that are listed, and the two are to be drawn together (N5).
-- What the day covers is the feed's to give, or the day's sentence claims hours Sight did not watch (§15.1; N4): the day's start, the gap before Sight first ran, and the stretches in which it only looked.
+- What the day covers is its source's to give, or the day's sentence claims hours Sight did not watch (§15.1, §15.4): the day's start, the gap before Sight first ran, and the stretches in which it only looked.
 
 **Tests.** `DemoLedgerWordsTests` in `SightDemo` holds the table above, the sentences, GitHub's lines and the session's whole amounts; `DestinationRowTests`, `LedgerFirstSeenTests`, `DestinationRowHostsTests`, `DestinationUsersTests` (hostile names in both readings), `LedgerVerdictWordTests`, `LedgerSummaryTests` (every state of the coverage), `LedgerSummaryLooksTests`, `LedgerSummaryLeftOutTests`, `LedgerSummaryErasedTests`, `LedgerNoticeTests`, `LedgerFoldTests` and `LedgerRestSentencesTests` go by rule; `LedgerWordsSourceTests` holds every word to the guide, a frame or the list above.
 
@@ -2908,6 +2908,36 @@ An address that two lines cannot hold at the smallest window takes three: "2001:
 
 ### 15.4 The card's feed (N4)
 
+What makes the card's rows from the day's connections: in demo mode from the sample day, and in live mode, which has no source of connections until P7, as `NetworkFeed.unavailable()`, "Connections aren't visible yet.", made with no sentence context, so nothing is read or parsed for it. No window opens it yet.
+
+| Step | Type | What it does |
+|---|---|---|
+| The source | `LedgerSource` (`SightPresentation/Network`), a function from a position and a moment to a `LedgerInputs` (`SightExplain`); `DemoNetwork` (`SightDemo`) is demo mode's | gives what the day has gained since a position, as the timeline's own inputs, or a book from its start |
+| The ledger | `LedgerKeeper`, an actor | keeps one `DestinationLedger`, applies each input once, reads the day when a page is made, and words its rows |
+| The feed | `NetworkFeed`, on the main actor | asks, compares and publishes, and keeps of a read it publishes the rows' numbers |
+
+**A ledger is kept, not made again**, unlike the Agents list's totals (§14.5): a day has far more connections than a minute, and applying is what a day costs. Nothing is ever taken out of a ledger, and a connection given twice after its end is counted as two. So what the source gives says what it goes on from:
+
+- **A book** (`LedgerBook`) is one telling of one day. The source begins another at midnight, when the person erases the activity, when the list of browsers changes, and when it works the times of what it stored out again. Another book makes another ledger, and a place on both keeps its row.
+- **A position** (`LedgerPosition`) is how far a book was told, by the source's own count. The ledger held and its position change together, with nothing in between that waits.
+- **Inputs are applied only when they go on from exactly what is held at that moment, or begin a book.** So a read that was dropped, and one that another went past while it waited, are counted neither twice nor by half. Inputs that go on from anywhere else are never applied: the day is asked for from its start, once, and a source that then still does not begin a book is not read.
+- **A heavy day comes in parts** (`LedgerInputs.hasMore`). Each part is kept as it comes, so a read that is dropped has still brought the day further, and no page is made until the last one is in: a day read in part is never shown as the day.
+
+**What every source keeps to**, since nothing after it can put it right (`LedgerInputs`; the store's is P7's to build): each change once; a connection's records in the order of their moments, and none after the one that ends it; every gap in the connection stream, the time before the first run still known among them (`ObservationGap.beforeFirstRun`), and every stretch seen only at looks; and **"New" by the place the ledger lists**, not by the address, so that a service or a host reached before is not new at another of its addresses. The sample day is held to the last by a test. The source also says how it learns that a connection was made, which a day with none cannot say itself (§15.2).
+
+**When it reads, and what no source can do**, are §14.5's rules for the Agents list, word for word: only while Network can be seen, on coming into sight and at the view's minute tick; only the last read asked for is published; a page equal to the one shown is not published again; a read has ten seconds (`NetworkFeed.readLimit`), after which the page is “Sight couldn't read today's connections.” until the next one; and shown again after that, it starts with no page. Hidden, it keeps its ledger, so that coming back reads only what it missed.
+
+**A row keeps its number** for as long as its place stays listed, and no number is given twice (`NetworkIdentities`). A number says nothing of the host or the address it stands for.
+
+**A row is worded again** only when its place's facts change, or the Mac's time zone, calendar, locale or clock do.
+
+**Until N5:**
+
+- The card lists every row of the day, 28 in the sample day, and not the thirteen B9 shows before "Show all": to leave out fifteen without the line that says so would be silent.
+- A day with nothing in it has no page, never a card with no row. The day's sentences are made with each read (`LedgerKeeper.Read.summary`) and not published.
+
+**Limits, for P7:** a day at the ledger's limits is thousands of rows, all of them worded and compared; N5's fold brings that to those drawn. What a read of such a day costs, and how much a part may hold, has not been measured.
+
 **From a place's words to its row** (`NetworkRow+Destination.swift`, `SightPresentation/Network`): one to one, every word taken whole, nothing counted or left out.
 
 | `NetworkRow` | From `DestinationRow` | Where the two differ |
@@ -2918,6 +2948,8 @@ An address that two lines cannot hold at the smallest window takes three: "2001:
 | `users` | the users the ledger lists, each by its kind's mark, and their one line | with users it did not list, at least one more than those: "63+". Another account's programs are not named, so their row has no mark and no count |
 | `data`, `firstSeen` | the cell's kind and words | none |
 | `status` | `VerdictWord` | held and then answered in a way Sight does not know is drawn as Held, and its word says so; with nothing decided it is Seen only |
+
+**Tests.** `LedgerBookTests` in `SightExplain` (what makes another book). `DemoNetworkTests` in `SightDemo`: the day told in parts is the day told at once, and what every source keeps to. In `SightPresentation`: `NetworkRowMappingTests` (each part, and the sample day's 28 rows cell by cell), `LedgerKeeperTests` (each input once, over the sample day as it goes, in parts, dropped between two parts, passed by another read and told in another book; a row worded once; an erase, the first day and the source's coverage in the day's sentences), `NetworkFeedTests` (nothing read unseen, every way the window hides, stale, hidden and closed reads, no source, a day with nothing, the numbers) and `NetworkFeedLimitTests` (a source that never answers, answers late, gives a day too heavy for one read, or gives what it was not asked for). `ActivitySourceScanTests` reads the Network folder too.
 
 ### 15.7 B10: what the inspector shows without capture (N7)
 
@@ -3017,7 +3049,7 @@ The row an inspector is opened from can still say something else in three cases:
 
 ### 15.8 B10: the connections list and the inspector's pane (N8)
 
-What draws §15.7's values: a list of connections, and beside it, while one is selected, the pane that says everything known of it without capture. No window opens it yet (N4), and nothing feeds it. How, Packets and Decision, and the row of actions at the pane's foot (Add to scope, Record this connection, Copy as filter), are M4-06's and are not drawn, not even as empty headings.
+What draws §15.7's values: a list of connections, and beside it, while one is selected, the pane that says everything known of it without capture. No window opens it yet, and nothing feeds it: N4 is the destinations card's feed alone (§15.4). How, Packets and Decision, and the row of actions at the pane's foot (Add to scope, Record this connection, Copy as filter), are M4-06's and are not drawn, not even as empty headings.
 
 **What is built.**
 
@@ -3063,9 +3095,9 @@ The six states of a list (screen specification, section F) are not built here: t
 - A host breaks after a hyphen and an address between any two characters, as in §15.3, so a line alone can read like another name. A break after a dot was considered and not taken: it needs an invisible character in the text or a layout of our own, and a line that ends at a dot can look like a whole host.
 - The chips say what whoever makes the list gives them. That a list is of one session or one destination is N4's and N6's to keep.
 
-**For the piece that feeds it (N4).**
+**For the piece that feeds it.**
 
-- *The cost.* 200 contents, each through `InspectorContent`, take 89 to 110 ms of processor time with the sample day's one gap and 139 to 157 ms with 100 more, since each content reads every gap; the 200 rows made from them take about 3 ms. That is a debug build on a loaded Mac: an upper guide, not a budget. They are made off the main actor. In a release build N4 measures 200 contents with a full day's worst gaps, the main actor's time to swap a list of 200, how often a list is made again and that only changed connections are, and the memory held. A row uses the far end and the verdict alone, so a smaller content for rows is the way out if the figure is too high.
+- *The cost.* 200 contents, each through `InspectorContent`, take 89 to 110 ms of processor time with the sample day's one gap and 139 to 157 ms with 100 more, since each content reads every gap; the 200 rows made from them take about 3 ms. That is a debug build on a loaded Mac: an upper guide, not a budget. They are made off the main actor. In a release build that piece measures 200 contents with a full day's worst gaps, the main actor's time to swap a list of 200, how often a list is made again and that only changed connections are, and the memory held. A row uses the far end and the verdict alone, so a smaller content for rows is the way out if the figure is too high.
 - *Identity.* `InspectorContent` does not say which connection it is of, so neither the mapping nor the view can catch an `id` or a `firstSeen` that is another's.
 - *A list being made again.* The old one stays until the new one is made: an empty one clears the selection and closes the pane.
 - *The moment with no content.* Between a click and its content the pane is empty, and VoiceOver finds a "Connection inspector" with nothing in it, so that moment has to be short.
@@ -3076,7 +3108,7 @@ The six states of a list (screen specification, section F) are not built here: t
 
 **Rules no test holds.** That the accessibility modifiers are attached (their words are tested; SwiftUI builds no accessibility tree without an assistive client, §13.10); that a click, a key or the pointer reaches the rule it should (the rules are tested as functions); and that the list and the pane scroll (`connectionsScroll` is off in every render).
 
-**Verify**, with a person at a Mac, once N4 opens it, in `--demo` at 10:02, in light, dark and with Increase Contrast:
+**Verify**, with a person at a Mac, once a window opens it, in `--demo` at 10:02, in light, dark and with Increase Contrast:
 
 - B10 side by side with the frame, with the 09:40:07 hold selected: the path on one line, the broken line in `danger`, the two columns, the answer's box.
 - The window narrowed to its smallest with a connection selected: the list's one column, the path with its host on two lines, the chip under the actor's name.
