@@ -187,6 +187,13 @@ struct TallyReportTests {
             GroupLabelRecord(source: .tapProgram, direction: .sent),
         ])]
         report.sample = SampleRecord(outcome: .written)
+        report.ownLabels.blocks.programs = [OwnProgramRecord(program: .lab, blocks: 1)]
+        report.ownLabels.blocks.bodyOptions = [CodeRecord(code: 1)]
+        report.ownLabels.options = [OwnOptionRecord(option: .first, leads: [OwnLeadRecord(bodyBytes: 20, packets: 1)])]
+        report.ownLabels.groups = [OwnGroupRecord(group: .pageSocket, labels: [
+            GroupLabelRecord(source: .ownFirst, direction: .sent),
+        ])]
+        report.ownLabels.load = [OwnFlowsRecord(direction: .sent)]
         return report
     }
 

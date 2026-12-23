@@ -32,6 +32,7 @@ struct Tally {
     private(set) var tap = TapRecord()
     private(set) var table = FlowTable()
     private(set) var localBlocks = LocalBlocks()
+    private var ownLabels = OwnLabels()
     private var packetOptions = PacketOptions()
     private(set) var held: HeldPackets?
     private var links: [LinkKey: LinkCounts] = [:]
@@ -76,6 +77,7 @@ struct Tally {
             stream.sections += 1
             interfaces = []
             localBlocks.startSection()
+            ownLabels.startSection()
             held?.startSection(run.order)
         }
         var reader = PcapngReader(bytes: run.bytes, keepingBodiesOf: Set(run.types.filter(LocalBlocks.isLocal)))
@@ -121,19 +123,20 @@ struct Tally {
                 description: HeldPackets.bare(interface), kind: InterfaceKind(name, at: 0, limit: 24)
             ))
         case let .packet(packet):
-            if let flow = count(packet) {
+            if let flow = count(packet, order) {
                 packetOptions.add(packet, order, flow: flow, section: localBlocks.section)
             }
         case let .other(other):
             if case let .kept(body) = other.content {
                 countType(other.blockType, length: body.count)
                 localBlocks.add(other.blockType, body, order)
+                ownLabels.add(other.blockType, body, order)
             }
         }
     }
 
     /// Counts a packet, and gives the number of its flow when it belongs to one that is followed.
-    private mutating func count(_ packet: PcapngPacket) -> UInt32? {
+    private mutating func count(_ packet: PcapngPacket, _ order: PcapngByteOrder) -> UInt32? {
         guard interfaces.indices.contains(Int(packet.interfaceID)) else {
             return nil
         }
@@ -145,6 +148,7 @@ struct Tally {
         stream.cutPackets += packet.data.count < wireLength ? 1 : 0
         stream.largestCapturedBytes = max(stream.largestCapturedBytes, UInt64(packet.data.count))
         stream.packetsWithComments += packet.comments.isEmpty ? 0 : 1
+        let own = ownLabels.read(packet, order)
 
         var key = LinkKey(interface: interface.kind, link: link.rawValue)
         var labels = PacketLabels()
@@ -167,15 +171,20 @@ struct Tally {
             headers = PacketHeaders(inner, link: header.innerLink, wireLength: innerLength)
         }
         addLabels(of: packet, to: &labels)
+        ownLabels.compare(own, with: labels)
         countLink(key, wireLength: wireLength, shape: headers.shape)
         guard let ends = headers.ends else {
             return nil
         }
+        // Up to here `labels` holds what the first way names, and only that decides about the sample file: by the
+        // second way some of the lab's own packets are first of all another program's (`OwnLabels`).
         count(direction, ends.transport, isLabeled: !labels.entries.isEmpty)
         let flow = FlowKey(ends, direction)
-        let number = table.count(flow, ends, wireLength: wireLength, labels: labels)
         held?.hold(packet, interface: interface.description, flow: flow, labels: labels)
-        return number
+        for (source, program) in own.programs {
+            labels.add(source, program)
+        }
+        return table.count(flow, ends, wireLength: wireLength, labels: labels)
     }
 
     private mutating func countTapHeader(_ bytes: ByteWindow) -> TapHeader? {
@@ -191,7 +200,7 @@ struct Tally {
     }
 
     /// The label in the packet's block, the draft's option. Options the draft does not define are counted by their
-    /// code and length, and not read.
+    /// code and length, and not read here.
     private mutating func addLabels(of packet: PcapngPacket, to labels: inout PacketLabels) {
         for process in packet.processes.prefix(1) {
             labels.add(.standardOption, TapHeader.Program(process: process.processID, isLabName: false))
@@ -239,8 +248,9 @@ extension Tally {
                 }
             )
         }.sorted { ($0.packets, $0.linkType) > ($1.packets, $1.linkType) }
-        report.sources = LabelSource.allCases.map { SourceRecord(source: $0, labeled: labeled[$0] ?? 0) }
+        report.sources = LabelSource.published.map { SourceRecord(source: $0, labeled: labeled[$0] ?? 0) }
         report.localBlocks = localBlocks.record(nil)
+        report.ownLabels = ownLabels.counted
         report.others.packetsNotFollowed = table.packetsNotFollowed
     }
 

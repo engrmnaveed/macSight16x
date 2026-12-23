@@ -28,6 +28,11 @@ struct ByteWindow {
         return ByteWindow(bytes.dropFirst(offset).prefix(length))
     }
 
+    /// The bytes from `offset` on, at most `length` of them; none when `offset` is past the end.
+    func bytes(from offset: Int, length: Int) -> ArraySlice<UInt8> {
+        from(offset, length: length)?.bytes ?? []
+    }
+
     func byte(_ offset: Int) -> UInt8? {
         guard offset >= 0, offset < bytes.count else {
             return nil

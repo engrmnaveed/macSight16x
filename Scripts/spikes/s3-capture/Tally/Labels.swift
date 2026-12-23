@@ -2,13 +2,20 @@
 
 import S3Shared
 
-/// Where a packet's program was read from. Each of these has a published description (README, "Sources"). What a
-/// capture tool adds of its own has none this spike may use, and names no packet's program here (`LocalBlocks`).
+/// Where a packet's program was read from, in two ways that a report keeps apart.
 enum LabelSource: String, ReportEnum {
     /// The tap header's process, and the process it calls effective: the one the traffic is carried for.
     case tapProgram, tapEffective
     /// The pcapng draft's own option for a process and thread (`epb_processid_threadid`).
     case standardOption
+    /// The capture tool's own blocks, by the first of the two options that lead to them, by the second, and by the
+    /// second where it names a program and otherwise the first (`OwnLabels`).
+    case ownFirst, ownSecond, ownTogether
+
+    /// The first way: the sources that have a published description (README, "Sources").
+    static let published: [LabelSource] = [.tapProgram, .tapEffective, .standardOption]
+    /// The second way: what sitting 1 observed.
+    static let own: [LabelSource] = [.ownFirst, .ownSecond, .ownTogether]
 
     /// The source's place in a flow's list of counts.
     var column: Int {
@@ -16,6 +23,9 @@ enum LabelSource: String, ReportEnum {
         case .tapProgram: 0
         case .tapEffective: 1
         case .standardOption: 2
+        case .ownFirst: 3
+        case .ownSecond: 4
+        case .ownTogether: 5
         }
     }
 }

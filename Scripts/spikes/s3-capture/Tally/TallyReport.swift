@@ -5,8 +5,9 @@ import S3Shared
 /// What the tally prints: counts of what a capture held, and how they compare with what the lab did. Numbers and
 /// fixed cases only. The numbers of link types, block types and option codes are the file format's, not anyone's.
 struct TallyReport: ReportRecord {
-    /// The version of this format. A reader refuses a report of another version.
-    static let formatVersion: Int64 = 1
+    /// The version of this format. A reader refuses a report of another version. Version 2 added `ownLabels`; what
+    /// version 1 had, sitting 1's reports, means the same in it.
+    static let formatVersion: Int64 = 2
 
     var format = TallyReport.formatVersion
     var system = OSVersionRecord.current()
@@ -22,6 +23,8 @@ struct TallyReport: ReportRecord {
     var directions: [DirectionRecord] = []
     var localBlocks = LocalBlocksRecord()
     var labOptions = LabOptionsRecord()
+    /// The second way of naming a packet's program. Every other field is of the first, or of neither.
+    var ownLabels = OwnLabelsRecord()
     var groups: [GroupRecord] = []
     var others = OthersRecord()
     var sample: SampleRecord?
@@ -104,7 +107,7 @@ struct TapRecord: ReportRecord {
     var largestHeaderBytes: UInt64 = 0
 }
 
-/// One source of labels, over every packet of the run.
+/// One source of labels of the first way (`LabelSource.published`), over every packet of the run.
 struct SourceRecord: ReportRecord {
     var source: LabelSource
     /// Packets it named a program for.
@@ -195,7 +198,8 @@ enum BlockCounting: String, ReportEnum {
     case amongAll
 }
 
-/// Every TCP and UDP packet of the run that went one way, and how many of them any source named a program for.
+/// Every TCP and UDP packet of the run that went one way, and how many of them any source of the first way named a
+/// program for.
 struct DirectionRecord: ReportRecord {
     var direction: Direction
     var transport: TransportName
@@ -264,13 +268,13 @@ struct OthersRecord: ReportRecord {
     var packetsNotFollowed: UInt64 = 0
 }
 
-/// What happened to the sample file. The capture tool's own blocks and options are in none: what they say, and about
-/// which program, is not known.
+/// What happened to the sample file. The capture tool's own blocks and options are in none: all that they say, and
+/// about which programs, is not known.
 struct SampleRecord: ReportRecord {
     var outcome: SampleOutcome
     var packets: UInt64 = 0
     var bytes: UInt64 = 0
-    /// Packets left out: not on a connection of the lab, or on one but named as another program's.
+    /// Packets left out: not on a connection of the lab, or on one but named as another program's by the first way.
     var notOfLab: UInt64 = 0
     var namedOtherwise: UInt64 = 0
     /// Packets that did not fit in what is held in memory, or came after the first section.

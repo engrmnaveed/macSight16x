@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+@testable import S3Tally
 import SightCapture
 
 /// Packets made up from the published header layouts (RFC 791, 768, 9293 and 8200, and tcpdump.org's page on the tap
@@ -181,9 +182,48 @@ enum Capture {
 
     /// A packet's option that refers to a block by a number.
     static func reference(_ value: UInt32, _ order: PcapngByteOrder = .littleEndian) -> PcapngOption {
-        let number = Frames.big32(value)
-        return PcapngOption(
-            code: localReference, value: PcapngBytes(order == .bigEndian ? number : number.reversed())
-        )
+        own(localReference, value, order)
+    }
+
+    /// A number in a section's byte order.
+    static func number(_ value: UInt64, _ width: Int, _ order: PcapngByteOrder) -> [UInt8] {
+        let bytes = Frames.little(value, width)
+        return order == .littleEndian ? bytes : bytes.reversed()
+    }
+
+    /// An option of a packet that holds a number of four bytes.
+    static func own(_ code: UInt16, _ value: UInt32, _ order: PcapngByteOrder = .littleEndian) -> PcapngOption {
+        PcapngOption(code: code, value: PcapngBytes(number(UInt64(value), 4, order)))
+    }
+
+    /// Two codes for the options inside a block of a tool's own. Both are invented: sitting 1 did not show them.
+    static let nameCode: UInt16 = 0x0F21
+    static let extraCode: UInt16 = 0x0F22
+
+    /// One option as the pcapng draft lays it out: code, length, and the value filled up to four bytes.
+    static func option(_ code: UInt16, _ value: [UInt8], _ order: PcapngByteOrder = .littleEndian) -> [UInt8] {
+        number(UInt64(code), 2, order) + number(UInt64(value.count), 2, order) + value
+            + [UInt8](repeating: 0, count: (4 - value.count % 4) % 4)
+    }
+
+    /// The body of a program's block: the process number at offset 0 and the name at offset 8, as sitting 1 found
+    /// them. What stands around the name is a guess that fits the lengths it counted: an option list of the draft's
+    /// form, which in the longer block has one more value, of 16 bytes.
+    static func ownBody(
+        _ process: UInt32, _ name: String, isLong: Bool = false, _ order: PcapngByteOrder = .littleEndian
+    ) -> [UInt8] {
+        number(UInt64(process), 4, order) + option(nameCode, Array(name.utf8), order)
+            + (isLong ? option(extraCode, [UInt8](repeating: 0xA5, count: 16), order) : []) + [0, 0, 0, 0]
+    }
+
+    static func ownBlock(
+        _ program: Frames.Program, isLong: Bool = false, _ order: PcapngByteOrder = .littleEndian
+    ) -> PcapngBlock {
+        ownBlock(ownBody(program.process, program.name, isLong: isLong, order))
+    }
+
+    /// A block of the type sitting 1 counted, with any body.
+    static func ownBlock(_ body: [UInt8]) -> PcapngBlock {
+        .other(PcapngOtherBlock(blockType: OwnPrograms.blockType, body: PcapngBytes(body)))
     }
 }

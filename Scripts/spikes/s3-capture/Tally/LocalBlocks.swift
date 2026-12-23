@@ -5,10 +5,11 @@ import SightCapture
 
 /// The blocks a capture tool adds of its own: those of the types the pcapng draft leaves for local use.
 ///
-/// No source this spike may use says what is in them, so nothing here reads them, and no packet is tied to a program
-/// by them. They are only searched for what the lab knows of itself, its process numbers and its program name: where
-/// one of those stands in a block is a fact observed on the Mac itself. The report gives such places as an offset, the
-/// body's length and how often, and never a value.
+/// No source this spike may use says what is in them, so here they are not read, and no packet is tied to a program by
+/// them. They are only searched for what the lab knows of itself, its process numbers and its program name: where one
+/// of those stands in a block is a fact observed on the Mac itself. The report gives such places as an offset, the
+/// body's length and how often, and never a value. What sitting 1 observed so is what `OwnPrograms` reads; this search
+/// goes on beside it, to show whether a run still bears it out.
 struct LocalBlocks {
     private struct Block {
         var type: UInt32
@@ -51,8 +52,9 @@ struct LocalBlocks {
 
     /// How much of a body is kept and searched.
     static let headBytes = 512
-    /// The most held, counting each block's kept bytes and `overheadBytes` for keeping it.
-    static let heldLimit = 1_048_576
+    /// The most held, counting each block's kept bytes and `overheadBytes` for keeping it: room for more than two
+    /// thousand of the blocks sitting 1 met, which in no run were more than 92.
+    static let heldLimit = 524_288
     static let overheadBytes = 192
     /// What one block's own record takes. A growing list may have room for twice as many.
     static let entryBytes = MemoryLayout<Block>.stride
