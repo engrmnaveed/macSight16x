@@ -33,6 +33,10 @@ public struct DemoActivity: Sendable {
     /// live mode.
     let knowledgeBase: DestinationKnowledgeBase
 
+    /// Who is behind each sample process. The Agents list's demo source reads the same one (`DemoAgents`), so an actor
+    /// has one identifier, one session and one name in both.
+    let attribution: DemoAttribution
+
     /// Each change of the connection stream as an input, at the time the stream reported it, in the stream's order.
     private let changes: [Timed<BurstGrouper.Input>]
 
@@ -53,7 +57,7 @@ public struct DemoActivity: Sendable {
         } catch {
             throw .knowledgeBase(error)
         }
-        let attribution = try DemoAttribution(scenario: scenario, registry: registry)
+        attribution = try DemoAttribution(scenario: scenario, registry: registry)
         let destinations = DemoDestinations(knowledgeBase: knowledgeBase)
         var changes: [Timed<BurstGrouper.Input>] = []
         for change in scenario.connectionChanges {

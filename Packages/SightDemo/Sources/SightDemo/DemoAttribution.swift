@@ -6,11 +6,12 @@ import SightCore
 import SightExplain
 import SightNet
 
-/// Who is behind each sample process, as the timeline's inputs name them (`DemoActivity`): stated as data, from the
-/// scenario's actors and the sample tables, never worked out from anything observed.
-struct DemoAttribution {
+/// Who is behind each sample process, as the timeline's inputs (`DemoActivity`) and the Agents list's (`DemoAgents`)
+/// name them: stated as data, from the scenario's actors and the sample tables, never worked out from anything
+/// observed.
+struct DemoAttribution: Sendable {
     /// What an input says about one actor, whatever the moment.
-    struct Facts {
+    struct Facts: Sendable {
         let actor: DemoActor
         let kind: Subject.Kind
         let name: Subject.Name
@@ -22,6 +23,9 @@ struct DemoAttribution {
 
     /// Each actor's facts, by its identifier.
     private let facts: [ActorID: Facts]
+
+    /// The actors, in the scenario's order.
+    private let order: [ActorID]
 
     /// Every sample process as it stands at "now", by its key.
     private let processes: [ProcessKey: ObservedProcess]
@@ -59,6 +63,7 @@ struct DemoAttribution {
             )
         }
         self.facts = facts
+        order = scenario.actors.map(\.id)
         self.processes = processes
     }
 
@@ -148,8 +153,18 @@ struct DemoAttribution {
         }
     }
 
+    /// Every actor's facts, in the scenario's order.
+    var actors: [Facts] {
+        order.compactMap { facts[$0] }
+    }
+
+    /// The processes of `actor`, the one it started from first, each as it stands at "now".
+    func processes(of actor: DemoActor) -> [ObservedProcess] {
+        actor.processes.compactMap { processes[$0] }
+    }
+
     /// Whether a process had started and not exited at `time`.
-    private static func isRunning(_ process: ObservedProcess, at time: Date) -> Bool {
+    static func isRunning(_ process: ObservedProcess, at time: Date) -> Bool {
         process.firstSeen <= time && (process.exit.map { $0.time > time } ?? true)
     }
 }

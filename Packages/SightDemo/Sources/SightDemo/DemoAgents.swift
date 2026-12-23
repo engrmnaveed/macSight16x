@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightActorsSessions
+import SightCore
+import SightExplain
+import SightNet
+
+/// The copy guide's sample day as the Agents list reads it (B6), at any moment of the day (M2-12).
+///
+/// It is the same day Activity reads: its connections are `DemoActivity`'s own inputs, and its agents are the same
+/// subjects, with the same identifiers, sessions and names, so the two can never disagree. Demo mode runs neither the
+/// session engine nor the rule for possible agents, so what those would say is stated from the sample tables:
+///
+/// - **The sessions** are the agents' and the bot's, each from its first process. One is given only while that process
+///   runs: an ended session has no row. Its activity is the starts and exits of its processes, which is what the
+///   session engine notes; its connections are added by whoever reads it (`OngoingSession.run(today:at:)`).
+/// - **How long an agent was active today** is from the start of its session to its latest activity, for a session that
+///   began in the day: the guide's 1 h 35 min for Codex, from 08:05 to 09:40. The bot's, which began before, is not
+///   known, and nothing says it.
+/// - **What each can be reached from** is the day's listeners (`SampleDay.listeners`).
+/// - **The possible agent** is aider, once it had reached its model provider and started every program the day says it
+///   ran. It is never called an agent.
+///
+/// It reads nothing of the Mac and no clock: the caller passes the moment.
+public struct DemoAgents: Sendable {
+    /// One agent's or bot's session, whatever the moment.
+    private struct Session {
+        let subject: Subject
+        let project: AgentRun.Project
+        let root: ObservedProcess
+        let processes: [ObservedProcess]
+        let exposure: AgentRun.Reach
+    }
+
+    /// One program that may be an agent, whatever the moment.
+    private struct Program {
+        let subject: Subject
+        let root: ObservedProcess
+        /// The programs it started.
+        let tools: [ObservedProcess]
+    }
+
+    private let activity: DemoActivity
+    private let dayStart: Date
+    private let sessions: [Session]
+    private let programs: [Program]
+
+    /// Makes the sample day's agents over its activity, or refuses sample tables that are broken.
+    public init(scenario: DemoScenario, activity: DemoActivity) throws(DemoActivityRefusal) {
+        self.activity = activity
+        dayStart = scenario.dayStart
+        let attribution = activity.attribution
+        var sessions: [Session] = []
+        var programs: [Program] = []
+        for facts in attribution.actors {
+            let processes = attribution.processes(of: facts.actor)
+            switch facts.kind {
+            case .agent, .bot:
+                guard let root = facts.root else { throw .incompleteRecord }
+                // A session is given only while its root runs, so its subject is the one named while it does.
+                let subject = try attribution.subject(of: facts.actor, at: root.firstSeen)
+                sessions.append(Session(
+                    subject: subject,
+                    project: facts.actor.project.map { .named($0, parent: nil) } ?? .none,
+                    root: root,
+                    processes: processes,
+                    exposure: Self.exposure(of: subject, named: facts.actor.name)
+                ))
+            case .possibleAgent:
+                guard let root = facts.root else { throw .incompleteRecord }
+                try programs.append(Program(
+                    subject: attribution.subject(of: facts.actor, at: root.firstSeen),
+                    root: root,
+                    tools: Array(processes.dropFirst())
+                ))
+            case .app, .system, .program, .notKnown:
+                continue
+            }
+        }
+        self.sessions = sessions
+        self.programs = programs
+        // What `reading(at:)` leaves out at any moment is only what has not happened by then: the day's own evidence is
+        // held to be right here.
+        let inputs = activity.inputs(through: scenario.now)
+        for program in programs {
+            _ = try Self.evidence(of: program, among: inputs, at: scenario.now)
+        }
+    }
+
+    /// Everything the Agents list reads at `moment`: what had happened by then, with a watermark that has read both of
+    /// demo mode's streams through it.
+    public func reading(at moment: Date) -> AgentsReading {
+        let inputs = activity.inputs(through: moment)
+        let today = ActorsToday(inputs)
+        return AgentsReading(
+            inputs: inputs,
+            sessions: sessions.compactMap { ongoing($0, today: today, at: moment) },
+            possibleAgents: programs.compactMap { program in
+                (try? Self.evidence(of: program, among: inputs, at: moment)).flatMap(\.self)
+            },
+            // The day has one, OpenClaw, so its list never says that none is recognized.
+            recognizesBots: true
+        )
+    }
+
+    /// A session as it stands at `moment`, or `nil` before it began and once it ended.
+    private func ongoing(_ session: Session, today: ActorsToday, at moment: Date) -> OngoingSession? {
+        guard DemoAttribution.isRunning(session.root, at: moment) else { return nil }
+        let noted = Self.moments(of: session.processes, through: moment)
+        var activity = SessionActivity(covering: [.process])
+        for time in noted {
+            activity.note(ActivityEvidence(kind: .process, moment: time))
+        }
+        let start = session.root.firstSeen
+        let latest = (noted + [today.actor(session.subject)?.latestActivity].compactMap(\.self)).max()
+        let activeToday: Figure<Duration> = if start >= dayStart, let latest, latest >= start {
+            Figure(exactly: .seconds(latest.timeIntervalSince(start)))
+        } else {
+            Figure(notKnown: .notReported)
+        }
+        return OngoingSession(
+            subject: session.subject,
+            project: session.project,
+            start: .began(start),
+            activity: activity,
+            activeToday: activeToday,
+            exposure: .known(session.exposure)
+        )
+    }
+
+    /// The starts and the exits of processes that had happened by `moment`.
+    static func moments(of processes: [ObservedProcess], through moment: Date) -> [Date] {
+        processes.flatMap { [$0.firstSeen, $0.exit?.time].compactMap(\.self) }.filter { $0 <= moment }
+    }
+
+    /// What was seen of a possible agent by `moment`, or `nil` until it had reached a model provider and started every
+    /// program the day says it ran.
+    private static func evidence(
+        of program: Program,
+        among inputs: [BurstGrouper.Input],
+        at moment: Date
+    ) throws(DemoActivityRefusal) -> PossibleAgentEvidence? {
+        guard let provider = modelProvider(reachedBy: program.subject, among: inputs),
+              program.tools.allSatisfy({ $0.firstSeen <= moment })
+        else { return nil }
+        var names: [ObservedString] = []
+        for tool in program.tools {
+            guard case let .known(name) = tool.name else { throw .incompleteRecord }
+            names.append(name)
+        }
+        do throws(AgentsInputRefusal) {
+            return try PossibleAgentEvidence(
+                program: program.subject,
+                running: .known(DemoAttribution.isRunning(program.root, at: moment)),
+                provider: provider,
+                tools: names
+            )
+        } catch {
+            throw .agents(error)
+        }
+    }
+
+    /// The model provider a program reached last, by the knowledge base's category, or `nil` for none.
+    private static func modelProvider(
+        reachedBy subject: Subject,
+        among inputs: [BurstGrouper.Input]
+    ) -> Destination? {
+        for case let .connection(record) in inputs.reversed() where record.subject.id == subject.id {
+            if record.destination.category?.rawValue == DestinationCategory.modelProviders.rawValue {
+                return record.destination
+            }
+        }
+        return nil
+    }
+
+    /// How far the widest of an actor's listeners can be reached from.
+    private static func exposure(of subject: Subject, named name: ObservedString) -> AgentRun.Reach {
+        AgentRun.Reach(widestOf: SampleDay.listeners.filter { $0.name == name.untrusted }.map {
+            Exposure(subject: subject, reach: .known($0.reach), port: .known($0.port))
+        })
+    }
+}
