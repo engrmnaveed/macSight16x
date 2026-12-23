@@ -64,9 +64,18 @@ struct ReviewBench {
         try see(flows.flow(actor, to: Fixture.named(host)))
     }
 
+    /// Holds more flows of the example session to the example host, now.
+    mutating func hold(more count: Int) {
+        for _ in 0 ..< count {
+            flows.hold(flows.flow())
+        }
+    }
+
     /// Queues what holds that ended leave.
     @discardableResult
     mutating func end(_ ends: [HoldEnd]) -> [ReviewedItem] {
+        // Nothing is said of more flows than there were.
+        #expect(ends.allSatisfy { $0.flowsShown + $0.flowsNotShown <= $0.joined })
         var left: [ReviewedItem] = []
         for end in ends {
             left += queue.add(ReviewItem(id: id(), end))

@@ -34,6 +34,10 @@ public struct HoldPrompt: Sendable, Equatable {
     /// reason, or flows past the most one hold takes. Keep stopped covers them too.
     public let alsoWaiting: [HoldID]
 
+    /// Every flow that waits on it and on the holds beside it. An answer carries them, so that the record can say which
+    /// of the flows it ended came after the person saw the prompt (`HoldResolution.drawn`).
+    public let drawn: [ConnectionID]
+
     /// The steady reading it ends at if nobody answers: its countdown's end, or its cap while the prompt cannot be
     /// seen.
     public let deadline: Int64
@@ -45,14 +49,15 @@ public struct HoldPrompt: Sendable, Equatable {
     /// The choices that would change the outcome. `HoldQueue.resolve` refuses any other.
     public let choices: [HoldChoice]
 
-    init(_ waiting: WaitingHold, alsoWaiting: [HoldID]) {
+    init(_ waiting: WaitingHold, alsoWaiting: [WaitingHold]) {
         hold = waiting.id
         first = waiting.first
         flows = waiting.flows.map(\.flow)
         ports = Set(waiting.flows.compactMap(\.port)).sorted()
         hasPortNotKnown = waiting.flows.contains { $0.port == nil }
         amounts = HoldAmounts(waiting)
-        self.alsoWaiting = alsoWaiting
+        self.alsoWaiting = alsoWaiting.map(\.id)
+        drawn = flows + alsoWaiting.flatMap { $0.flows.map(\.flow) }
         deadline = waiting.deadline
         onTimeout = waiting.unanswered(at: waiting.deadline)
         choices = waiting.choices

@@ -123,3 +123,21 @@ struct KeptStops: Sendable, Equatable {
         entry.until.map { steady < $0 } ?? true
     }
 }
+
+extension ReasonCode {
+    /// Whether a flow let through for this reason goes through whatever the person kept stopped before. It does where
+    /// it was let through by their standing word: their rule or scope entry, or putting Sight in Watch. The score and
+    /// the settings are not their word on one destination, and a grant is their word on its own destination only.
+    var isPersonsWord: Bool {
+        switch self {
+        case .rule, .inScope, .watch: true
+        // Another person's flow is not this person's to stop (`docs/decisions.md` #62 a).
+        case .otherAccount: true
+        // `destinationNotKnown` lets a flow through by a scope's setting for something new, in one that reaches
+        // anywhere, so it is no word on this destination.
+        case .grant, .scored, .noScope, .inScopeNew, .onNewFloor, .outerSession, .destinationNotKnown: false
+        // None of these lets a flow through, so there is nothing to stop.
+        case .pausedActor, .pausedAllAgents, .alwaysAsk, .never, .lockdown: true
+        }
+    }
+}

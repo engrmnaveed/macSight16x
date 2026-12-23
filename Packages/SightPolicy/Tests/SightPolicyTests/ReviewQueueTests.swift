@@ -63,8 +63,9 @@ struct ReviewQueueTests {
         #expect(item.firstSeen == first.firstSeen)
         #expect(item.lastSeen == bench.flows.clock.now.wall)
         #expect(item.flows == 3)
-        // It says what happened last.
-        #expect(item.cause == .held(.keptStopped, wasShown: true))
+        // It says what happened last, and of the three only the hold was one to ask about.
+        #expect(item.cause == .held(.keptStopped))
+        #expect(item.flowsShown == 1 && item.flowsNotShown == 0)
         #expect(item.keptStopped == [hold])
     }
 
@@ -107,18 +108,6 @@ struct ReviewQueueTests {
         try bench.see(pair.first(&bench.flows))
         try bench.see(pair.second(&bench.flows))
         #expect(bench.queue.items.map(\.flows) == [2])
-    }
-
-    @Test func `an item says that nobody was asked, until a hold of it is shown`() throws {
-        var bench = ReviewBench()
-        bench.flows = HoldBench(sight: .noApp)
-        bench.end(bench.flows.hold(bench.flows.flow()).ends)
-        #expect(bench.queue.items.map(\.cause) == [.held(.noApp(.stop), wasShown: false)])
-        bench.flows = HoldBench()
-        bench.flows.clock.advance(seconds: 1)
-        let hold = try bench.flows.wait(bench.flows.flow())
-        bench.end(bench.flows.allowOnce(all: hold).ends)
-        #expect(bench.queue.items.map(\.cause) == [.held(.allowedOnce, wasShown: true)])
     }
 
     @Test func `a browser has one item however many sites it was held at`() throws {
@@ -205,7 +194,7 @@ struct ReviewQueueTests {
         try bench.see(late)
         let item = try #require(bench.queue.items.first)
         #expect(bench.queue.items.count == 1)
-        #expect(item.cause == .held(.keptStopped, wasShown: true))
+        #expect(item.cause == .held(.keptStopped))
         #expect(item.keptStopped == [hold])
         #expect(item.flows == 2)
         #expect(item.firstSeen == late.paused.wall)
@@ -252,7 +241,7 @@ struct ReviewQueueTests {
         let hold = try bench.flows.wait(bench.flows.flow(to: Fixture.named("c.example")))
         bench.end(bench.flows.answer(hold, .keepStopped).ends)
         let items = bench.queue.items
-        #expect(items.map(\.cause) == [.noted, .stopped, .held(.keptStopped, wasShown: true)])
+        #expect(items.map(\.cause) == [.noted, .stopped, .held(.keptStopped)])
         let stored = try JSONEncoder().encode(Array(items.reversed()))
         bench.queue = try ReviewQueue(JSONDecoder().decode([ReviewItem].self, from: stored))
         #expect(bench.queue.items == items)

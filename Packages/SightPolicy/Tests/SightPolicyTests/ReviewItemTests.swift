@@ -33,7 +33,8 @@ struct ReviewItemTests {
     @Test(arguments: HoldEnding.samples)
     func `every ending leaves an item that says how and when it ended`(_ ending: HoldEnding) {
         let item = Self.item(Self.held(), ending)
-        #expect(item.cause == .held(ending, wasShown: ending.isPersons))
+        #expect(item.cause == .held(ending))
+        #expect(item.flows == 1)
         #expect(item.firstSeen == item.record.paused.wall)
         #expect(item.lastSeen == item.firstSeen.adding(microseconds: 30_000_000))
         // Only an answer of Keep stopped has retries to count.
@@ -47,15 +48,14 @@ struct ReviewItemTests {
         bench.hold(bench.flow(reason: .rule))
         bench.clock.advance(seconds: 60)
         let items = bench.look().map { ReviewItem(id: ReviewItemID(rawValue: Fixture.id(2)), $0) }
-        #expect(items.map(\.cause) == [
-            .held(.timedOut(.stop), wasShown: true),
-            .held(.timedOut(.stop), wasShown: true),
-            .held(.timedOut(.stop), wasShown: false),
-        ])
+        #expect(items.map(\.cause) == [.held(.timedOut(.stop)), .held(.timedOut(.stop)), .held(.timedOut(.stop))])
+        #expect(items.map(\.flowsShown) == [1, 1, 0])
+        #expect(items.map(\.flowsNotShown) == [0, 0, 1])
         var alone = HoldBench(sight: .noApp)
         let end = try #require(alone.hold(alone.flow()).ends.first)
         let item = ReviewItem(id: ReviewItemID(rawValue: Fixture.id(2)), end)
-        #expect(item.cause == .held(.noApp(.stop), wasShown: false))
+        #expect(item.cause == .held(.noApp(.stop)))
+        #expect(item.flowsShown == 0 && item.flowsNotShown == 1)
     }
 
     @Test(arguments: [-86400, -1, 0, 86400])
@@ -88,6 +88,8 @@ struct ReviewItemTests {
         let stop = try #require(bench.hold(bench.flow()).keptStop)
         item.count(stop)
         #expect(item.flows == 3)
+        // The answer stopped it, so there was nothing to ask.
+        #expect(item.flowsShown == 2 && item.flowsNotShown == 0)
         #expect(item.lastSeen == bench.clock.now.wall)
         #expect(item.firstSeen == end.record.paused.wall)
         let before = item

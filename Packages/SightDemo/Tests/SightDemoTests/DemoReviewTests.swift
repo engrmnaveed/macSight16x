@@ -66,7 +66,7 @@ struct DemoReviewTests {
     static func statusWord(_ cause: ReviewItem.Cause) -> String? {
         switch cause {
         case .noted: "New"
-        case .held(.keptStopped, _): "Stopped by you"
+        case .held(.keptStopped): "Stopped by you"
         case .stopped: "Stopped"
         case .held: nil
         }
@@ -84,7 +84,9 @@ struct DemoReviewTests {
         for words in ["noted 09:26", "by you 09:40", "08:31"] {
             #expect(frame.contains(words))
         }
-        #expect(items.last?.cause == .held(.keptStopped, wasShown: true))
+        #expect(items.last?.cause == .held(.keptStopped))
+        #expect(items.last?.flowsShown == items.last?.flows)
+        #expect(items.allSatisfy { $0.flowsNotShown == 0 })
 
         let bursts = try BurstGrouper.group(Activity.make().inputs(through: Day.now))
         let rows = bursts.compactMap { ConnectionRow($0, session: nil, context: Activity.context)?.verdict.text }
