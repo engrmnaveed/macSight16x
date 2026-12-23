@@ -10,7 +10,8 @@ import Testing
 /// The pipeline's own tasks over the real store: where a browser went is in none of its files once Sight has quit,
 /// though its program was first taken for another (store.md §15.9).
 /// The limit is a ceiling for a test that hangs, not a time the tests are held to: on a three-core machine a test
-/// here can wait longer than a minute for a thread while the package's long tests run.
+/// here can wait longer than a minute for a thread while the package's long tests run. The stage's waits give up a
+/// little before it, and say why.
 @Suite(.timeLimit(.minutes(10)))
 struct FlowPipelineOverStoreTests {
     /// Where the connection is when the signature shows whose it is.
@@ -22,7 +23,7 @@ struct FlowPipelineOverStoreTests {
     func `a renamed copy of a browser leaves nothing of where it went`(place: Place) async throws {
         let flows = try await FlowsDatabase.make(withGraph: false)
         let store = FlowStore(database: flows.database, clock: HandClock())
-        let stage = PipelineStage(over: store)
+        let stage = PipelineStage(over: store, in: flows)
         stage.set(.renamed(20))
         try await stage.start()
 
@@ -49,7 +50,7 @@ struct FlowPipelineOverStoreTests {
             await stage.pipeline.counts.revisions == 1
         }
         let isStored = place == .storedOpen || place == .storedEnded
-        #expect(await stage.pipeline.stop() == (isStored ? .done : .notOwed))
+        #expect(try await stage.stop() == (isStored ? .done : .notOwed))
         #expect(try flows.copiesOfBrowsersHost() == 0)
         let records = try await store.changes(after: 0, limit: 10).records
         #expect(records.map(\.facts.isFarEndNotKept) == [true])
@@ -69,7 +70,7 @@ struct FlowPipelineOverStoreTests {
         let flows = try await FlowsDatabase.make(withGraph: false)
         let store = FlowStore(database: flows.database, clock: HandClock())
         let held = HeldStore(store)
-        let stage = PipelineStage(over: held, limits: FlowLimits(ended: 3))
+        let stage = PipelineStage(over: held, in: flows, limits: FlowLimits(ended: 3))
         stage.set(.renamed(20))
         try await stage.start()
         await held.hold()
@@ -102,7 +103,7 @@ struct FlowPipelineOverStoreTests {
             try await store.changes(after: 0, limit: 100).records.map(\.facts.isFarEndNotKept)
                 == Array(repeating: true, count: number)
         }
-        #expect(await stage.pipeline.stop() == .done)
+        #expect(try await stage.stop() == .done)
         #expect(try flows.copiesOfBrowsersHost() == 0)
         let counts = await stage.pipeline.counts
         #expect(counts.farEndsTakenBack.beforeStored == number - 1)
@@ -115,7 +116,7 @@ struct FlowPipelineOverStoreTests {
     @Test func `an erase leaves nothing from before it, and what comes after it is stored`() async throws {
         let flows = try await FlowsDatabase.make(withGraph: false)
         let store = FlowStore(database: flows.database, clock: HandClock())
-        let stage = PipelineStage(over: store)
+        let stage = PipelineStage(over: store, in: flows)
         stage.set(.app(20))
         try await stage.start()
         let old = PipelineFlow(1, .app(20), at: stage.now, host: "www.example.org")
@@ -130,7 +131,7 @@ struct FlowPipelineOverStoreTests {
         }
 
         let erased = stage.now
-        try await stage.pipeline.erase {
+        try await stage.erase {
             let outcome = try await store.eraseActivity(at: Made.time(erased))
             #expect(outcome == .done)
         }
@@ -148,7 +149,7 @@ struct FlowPipelineOverStoreTests {
         try await stage.pass(40, until: "The new one is stored") {
             try await !store.changes(after: 0, limit: 10).records.isEmpty
         }
-        #expect(await stage.pipeline.stop() == .notOwed)
+        #expect(try await stage.stop() == .notOwed)
         let records = try await store.changes(after: 0, limit: 10).records
         #expect(records.map(\.facts.connection) == [new.id])
         #expect(await stage.pipeline.counts.changesRefused == 0)

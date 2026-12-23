@@ -8,14 +8,18 @@ import SightCore
 import SightNet
 @testable import SightStore
 import Synchronization
-import Testing
 
 /// The whole pipeline, as the app runs it, over the real store: its tasks, a provider and a session seam the test
 /// speaks for, and a clock it moves by hand.
 struct PipelineStage {
     /// A provider that is told of every connection. Its reader is given an empty opening, and then what the test sends.
     private final class Provider: ConnectionProvider {
-        private let reader = Mutex<AsyncStream<ConnectionEvent>.Continuation?>(nil)
+        private let stream = Mutex<ReadStream<ConnectionEvent>?>(nil)
+
+        /// Whether every event sent was taken.
+        var isRead: Bool {
+            stream.withLock { $0?.isRead ?? false }
+        }
 
         func capabilities() async -> ProviderCapabilities {
             .contentFilter(watchOnly: true)
@@ -24,25 +28,32 @@ struct PipelineStage {
         func setConnectionAttention(_: Attention) async {}
 
         func events() -> AsyncStream<ConnectionEvent> {
-            let (stream, continuation) = AsyncStream.makeStream(of: ConnectionEvent.self)
-            continuation.yield(.resynchronized)
-            reader.withLock { $0 = continuation }
-            return stream
+            let stream = ReadStream<ConnectionEvent>()
+            stream.send(.resynchronized)
+            self.stream.withLock { $0 = stream }
+            return stream.reading()
         }
 
         func send(_ event: ConnectionEvent) {
-            _ = reader.withLock { $0?.yield(event) }
+            stream.withLock { $0?.send(event) }
         }
     }
 
     /// A seam that knows some programs and no session.
     private final class Sessions: SessionSource, FlowProcessSource {
         let programs = Mutex<[ProcessKey: PipelineProgram]>([:])
+        private let feed = Mutex<ReadStream<SessionEvent>?>(nil)
+
+        /// Whether every event of the feed was taken.
+        var isRead: Bool {
+            feed.withLock { $0?.isRead ?? false }
+        }
 
         func events() -> AsyncStream<SessionEvent> {
-            let (stream, continuation) = AsyncStream.makeStream(of: SessionEvent.self)
-            continuation.yield(.resynchronized)
-            return stream
+            let stream = ReadStream<SessionEvent>()
+            stream.send(.resynchronized)
+            feed.withLock { $0 = stream }
+            return stream.reading()
         }
 
         func snapshot() async -> SessionSnapshot {
@@ -65,9 +76,18 @@ struct PipelineStage {
     let pipeline: FlowPipeline
     private let provider = Provider()
     private let sessions = Sessions()
-    private let clock = HandClock()
+    let clock = HandClock()
+    /// The database the store writes to.
+    let flows: FlowsDatabase
+    /// The store as the pipeline has it.
+    let watched: WatchedStore
+    /// The store, when it is one whose writes the test can hold.
+    private let held: HeldStore?
 
-    init(over store: any FlowSink, limits: FlowLimits = FlowLimits()) {
+    init(over store: any FlowSink, in flows: FlowsDatabase, limits: FlowLimits = FlowLimits()) {
+        self.flows = flows
+        watched = WatchedStore(store)
+        held = store as? HeldStore
         let clock = clock
         let seconds = { @Sendable in clock.now.offset / .seconds(1) }
         let streamTime = { @Sendable in StoreBench.streamTime(seconds()) }
@@ -83,7 +103,7 @@ struct PipelineStage {
             sessions: FlowSessionFeed(
                 id: .sampling, sessions: sessions, processes: sessions, streamTime: streamTime
             ),
-            sink: store,
+            sink: watched,
             clock: flowClock,
             core: FlowCore(
                 sources: [.contentFilter],
@@ -111,26 +131,22 @@ struct PipelineStage {
         provider.send(event)
     }
 
-    /// Starts, and waits until the provider is read live.
-    func start() async throws {
-        await pipeline.start()
-        try await reach("The provider is read") { await pipeline.core.lanes[.contentFilter]?.phase == .live }
-    }
-
-    /// Waits until something is so, moving the clock on in tenths of a second, for some seconds of it at the most.
-    func pass(_ seconds: Double, until what: Comment, _ isSo: () async throws -> Bool) async throws {
-        for _ in 0 ..< Int(seconds * 10) {
-            if try await isSo() {
-                return
-            }
-            clock.advance(by: .milliseconds(100))
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        try await reach(what, isSo)
-    }
-
-    /// Waits until something is so, with no time passing.
-    func reach(_ what: Comment, _ isSo: () async throws -> Bool) async throws {
-        try #require(await eventually(isSo), what)
+    /// Whether the pipeline has done all it can until the clock moves or the test does something: every event is taken
+    /// that there is room for, nothing is due, and no question and no step of the store is under way, but for a write
+    /// the test holds. Asking the provider for its counts is not looked at.
+    func isAtRest() async -> Bool {
+        // The pipeline's timer sleeps, and nothing else does.
+        guard clock.waiting.count == 1 else { return false }
+        let isProviderRead = provider.isRead
+        let isFeedRead = sessions.isRead
+        let isWriteHeld = await held?.isWriting ?? false
+        // Read last, and at once: what the pipeline still does shows here until it is done.
+        let core = await pipeline.core
+        return (isProviderRead || !core.canRead(.contentFilter))
+            && (isFeedRead || !core.canReadSessions)
+            && core.asks.asking == nil
+            && (!core.isStepUnderWay || isWriteHeld)
+            && !core.hasStep
+            && core.nextDue > clock.now.offset
     }
 }
