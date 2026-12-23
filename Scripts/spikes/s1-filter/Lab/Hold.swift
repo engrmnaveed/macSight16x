@@ -55,6 +55,7 @@ enum Hold {
         var durationNs: UInt64
         var paceNs: UInt64
         var exchangeTimeoutNs = Hold.exchangeTimeoutNs
+        var connectTimeoutNs = Hold.connectTimeoutNs
 
         static func make(remote: Bool, seconds: Int) -> Plan {
             let held = min(max(minimumSeconds, seconds), maximumSeconds)
@@ -98,7 +99,7 @@ enum Hold {
         }
         defer { close(six.descriptor) }
         let made = await onThread {
-            let deadline = uptimeNanoseconds() + connectTimeoutNs
+            let deadline = uptimeNanoseconds() + plan.connectTimeoutNs
             return shapes.map { shape in
                 connect(shape.family, to: shape.family == .ipv6 ? six : four, untilNs: deadline)
             }

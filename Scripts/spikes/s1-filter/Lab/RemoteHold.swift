@@ -69,7 +69,7 @@ struct RemoteHold: Sendable {
                 }
             }
             connection.start(queue: connector.queue)
-            connector.queue.asyncAfter(deadline: .now() + .nanoseconds(Int(clamping: Hold.connectTimeoutNs))) {
+            connector.queue.asyncAfter(deadline: .now() + .nanoseconds(Int(clamping: plan.connectTimeoutNs))) {
                 finish(.timedOut)
             }
         }

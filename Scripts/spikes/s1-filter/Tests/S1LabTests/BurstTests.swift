@@ -123,16 +123,18 @@ struct BurstTests {
     @Test(.timeLimit(.minutes(10)))
     func `a short burst on the loopback interface reaches the lab's own server`() async throws {
         let server = try #require(AcceptingServer(port: 0))
-        let bound = uptimeNanoseconds() + 10 * Nanoseconds.second
+        let bound = uptimeNanoseconds() + LabWaits.ceilingNs
         async let accepted = onThread { server.serve(untilNs: bound) }
-        let plan = Burst.Plan(target: .loopback, perSecond: 20, seconds: 1, timeoutNs: 2 * Nanoseconds.second)
+        // Whether each connection is made, not how fast: the ceiling is only for one that hangs.
+        let plan = Burst.Plan(target: .loopback, perSecond: 20, seconds: 1, timeoutNs: LabWaits.ceilingNs)
         let record = await onThread {
             Burst.run(plan, connector: NetworkConnector.loopback(port: server.port), clock: SystemClock())
         }
-        try await Task.sleep(for: .milliseconds(300))
+        #expect(await onThread { LabWaits.serverHasTakenAll(on: server.port) })
         server.stop()
         #expect(record.succeeded == 20)
         #expect(record.failed == 0 && record.timedOut == 0 && record.unfinished == 0)
-        #expect(await accepted == 20)
+        // The burst's, and the one that waited for them.
+        #expect(await accepted == 21)
     }
 }
