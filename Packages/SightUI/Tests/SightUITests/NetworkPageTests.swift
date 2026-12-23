@@ -37,6 +37,32 @@ struct NetworkPageTests {
         #expect(rects["offline"] == nil && rects["closing"] == nil)
     }
 
+    /// A day on which only browsers connected has no sentence, since no place of theirs is counted; what it leaves out
+    /// and may have missed is said all the same.
+    @Test func `what a day leaves out stands over the card where no sentence does`() {
+        let notes = ["Sight doesn't keep where browsers connect, so those places aren't counted."]
+        let ledger = NetworkLedger(rows: [NetworkSamples.browsersRow])
+        let rects = rects(.list(NetworkList(notes: notes, ledger: ledger)))
+        expectRect(rects, "note.0", left: 24, top: 20, height: 14)
+        expectRect(rects, "card", left: 24, top: 20 + 14 + 16)
+        #expect(rects["summary.sentence"] == nil && rects["note.1"] == nil && rects["row.0"] != nil)
+    }
+
+    /// In the app the page scrolls, and a day opened to its two hundred places makes the rows in view and not all of
+    /// them, which would hold the window for a third of a second.
+    @Test func `in the app only the rows in view are made`() {
+        let rows = (0 ..< 200).map { place in
+            NetworkSamples.place(
+                "\(place)", "host-\(place).example", users: NetworkSamples.users([.agent], "Zed"),
+                data: NetworkSamples.notKnown
+            )
+        }
+        let page = NetworkPageView(page: NetworkSamples.card(NetworkLedger(rows: rows)))
+            .frame(width: 924, height: NetworkPreviewContent.first.height)
+        let made = WindowCheck.rects(of: page).keys.count { $0.hasPrefix("row.") && $0.hasSuffix(".status") }
+        #expect(made > 0 && made < 100, "\(made) rows of 200")
+    }
+
     @Test func `the card's last line says how many do not show, with the button at its end`() throws {
         let rects = rects(NetworkSamples.day)
         let card = try part(rects, "card")

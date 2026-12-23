@@ -35,16 +35,16 @@ import Foundation
                     "Another account's places aren't counted.",
                 ],
                 ledger: ledger,
-                fold: NetworkFold(words: "16 more services, all in scope or allowed.", showAll: "Show all 28"),
+                fold: NetworkFold(words: "15 more services, all in scope or allowed.", showAll: "Show all 28"),
                 isOffline: isOffline
             )
         }
 
         /// A day past every limit, opened: what is listed and does not show, and what is not listed.
         static let dayPastItsLimits = NetworkPage.list(NetworkList(
-            headline: "Today this Mac talked to 17,588 services.",
+            headline: "Sight saw this Mac talk to 17,589 services today.",
             ledger: ledger,
-            fold: NetworkFold(words: "16,184 more services, 1 held and 2 stopped.", showAll: nil),
+            fold: NetworkFold(words: "17,210 more places, 1 held and 2 stopped.", showAll: nil),
             notListed: [
                 "And 1,204 more places, not listed here.",
                 "Among them, 3 connections were stopped.",
@@ -55,7 +55,7 @@ import Foundation
         /// F4's Very little: one place, and that more will appear.
         static let little = NetworkPage.list(NetworkList(
             headline: "This Mac has talked to 1 service so far.",
-            ledger: NetworkLedger(rows: [services[0]]),
+            ledger: NetworkLedger(rows: [wholeRow]),
             closing: "More appear as apps and agents go online."
         ))
 

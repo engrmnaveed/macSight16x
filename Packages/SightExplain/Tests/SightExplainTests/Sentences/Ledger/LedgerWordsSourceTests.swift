@@ -43,6 +43,7 @@ struct LedgerWordsSourceTests {
             "nothingSince": ["14:00"], "nothingSeenSince": ["14:00"], "erased": ["14:00"],
             // LedgerFoldKey
             "moreServices": ["29"], "moreService": ["1"], "moreAddresses": ["202"], "moreAddress": ["1"],
+            "hiddenPlaces": ["2,034"], "hiddenPlace": ["1"],
             "moreCalm": ["29 more services"], "oneMoreCalm": ["1 more service"],
             "moreHeld": ["10 more services", "1"], "moreStopped": ["10 more services", "2"],
             "moreHeldAndStopped": ["10 more services", "1", "2"], "showAll": ["41"], "showFirst": ["200"],

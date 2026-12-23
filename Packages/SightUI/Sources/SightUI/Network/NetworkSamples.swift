@@ -5,17 +5,16 @@ import Foundation
 // Samples are for debug builds: previews and tests. A release build has none.
 #if DEBUG
 
-    /// B9's rows as the sample day gives them at 10:02 (views.md §15.1), for previews and the frame checks. The
-    /// destinations, owners, amounts and first-seen words follow the plan's table of the sample day; the second lines
-    /// of the Unrecognized rows and the words of the "Not kept" row are this piece's stand-ins for what `SightExplain`
-    /// will say, and the hosts and addresses are the copy guide's sample hosts and a documentation range. No name has a
-    /// place set apart: the cells are made from their parts, never by searching text.
+    /// B9's rows as the app makes them of the sample day at 10:02 (views.md §15.2), for previews and the frame checks.
+    /// They are compared with the feed's own as whole values (`NetworkSamplesTests` in `SightPresentation`), since a
+    /// picture that is compared with the app may not show what the app does not say. The hosts and addresses are the
+    /// copy guide's sample hosts and documentation ranges.
     enum NetworkSamples {
         /// 10:02 on the sample day, in UTC, the fixed formatter's zone (copy guide §8).
         static let now = GlanceSamples.now
 
-        /// A row put together from its parts: a recognized service, one line; with `form` set to `place`, a place's two
-        /// lines.
+        /// A row put together from its parts: a recognized service on one line, or with `form` set to `place`, a place
+        /// on two.
         struct Sample {
             var id: String
             var group: NetworkGroup
@@ -89,11 +88,18 @@ import Foundation
         }
 
         /// A calm destination Sight does not recognize, shown by its host with what it is beneath.
-        static func place(_ id: String, _ host: String, users: NetworkRow.Users, data: NetworkAmount) -> NetworkRow {
+        static func place(
+            _ id: String,
+            _ host: String,
+            users: NetworkRow.Users,
+            data: NetworkAmount,
+            isInScope: Bool = false
+        ) -> NetworkRow {
             Sample(
                 id: id, group: unrecognized, title: host,
                 detail: "An address Sight doesn't recognize. Owner not known.", users: users, data: data,
-                form: .place, titleContent: .host, status: .allowed, statusText: "Allowed"
+                form: .place, titleContent: .host, status: isInScope ? .inScope : .allowed,
+                statusText: isInScope ? "In scope" : "Allowed"
             ).row
         }
 
@@ -101,71 +107,97 @@ import Foundation
         static let cursor = ActivityLine.Actor.agent
         static let codex = ActivityLine.Actor.agent
         static let openClaw = ActivityLine.Actor.bot
+        /// aider, which may be an agent and is not called one: the neutral mark.
+        static let aider = ActivityLine.Actor.other
 
-        /// The recognized services of the sample day, in the ledger's order.
+        /// The recognized services of the sample day, in the ledger's order. Sight was not running for a part of the
+        /// night, so every amount is the least there was.
         static let services: [NetworkRow] = [
             Sample(
-                id: "anthropic", group: modelProviders, title: "Anthropic", detail: "Anthropic, PBC",
-                users: users([claudeCode, cursor], "Claude Code and Cursor"), data: size("13 MB")
+                id: "anthropic", group: modelProviders, title: "Anthropic", detail: "Anthropic",
+                users: users([aider, cursor, claudeCode], "aider, Cursor, and Claude Code"), data: atLeast("13 MB"),
+                status: .allowed, statusText: "Allowed"
             ),
             Sample(
-                id: "github", group: codeHosting, title: "GitHub", detail: "GitHub, Inc.",
-                users: users([claudeCode, cursor, codex], "Claude Code, Cursor and Codex"), data: size("28 MB")
+                id: "github", group: codeHosting, title: "GitHub", detail: "GitHub",
+                users: users([codex, cursor, claudeCode], "Codex, Cursor, and Claude Code"), data: atLeast("28 MB")
             ),
             Sample(
-                id: "npm", group: packageRegistries, title: "npm", detail: "npm, Inc.",
-                users: users([claudeCode, cursor], "Claude Code and Cursor"), data: size("41 MB")
+                id: "npm", group: packageRegistries, title: "npm", detail: "GitHub",
+                users: users([cursor, claudeCode], "Cursor and Claude Code"), data: atLeast("41 MB")
             ),
             Sample(
                 id: "pypi", group: packageRegistries, title: "PyPI", detail: "Python Software Foundation",
-                users: users([claudeCode], "Claude Code"), data: size("2.1 MB")
+                users: users([claudeCode], "Claude Code"), data: atLeast("2.1 MB")
             ),
             Sample(
-                id: "gmail", group: messaging, title: "Gmail", detail: "Google LLC",
+                id: "gmail", group: messaging, title: "Gmail", detail: "Google",
                 users: users([openClaw, .other], "OpenClaw and Mail"), data: atLeast("14 MB"),
                 status: .allowed, statusText: "Allowed"
             ),
             Sample(
-                id: "telegram", group: messaging, title: "Telegram", detail: "Telegram FZ-LLC",
+                id: "telegram", group: messaging, title: "Telegram", detail: "Telegram",
                 users: users([openClaw], "OpenClaw"), data: atLeast("1.4 MB")
             ),
             Sample(
                 id: "toolchain-telemetry", group: analytics, title: "Toolchain telemetry", detail: "Example Toolchain",
-                users: users([claudeCode], "Claude Code"), data: size("10 KB"), firstSeen: newToday("9:26"),
+                users: users([claudeCode], "Claude Code"), data: atLeast("10 KB"), firstSeen: newToday("9:26"),
                 status: .new, statusText: "New"
             ),
             Sample(
                 id: "this-mac", group: thisMac, title: "This Mac", detail: "this Mac only",
-                users: users([claudeCode], "Claude Code"), data: size("108 KB")
+                users: users([claudeCode], "Claude Code"), data: atLeast("108 KB")
             ),
         ].map(\.row)
 
-        /// The sample day's destinations at 10:02, in the ledger's order.
-        static let rows: [NetworkRow] = services + [browsersRow] + [
-            Sample(
-                id: "files-drop", group: unrecognized, title: "files.drop.example",
-                detail: "An address Sight doesn't recognize. Owner not known.",
-                users: users([claudeCode], "Claude Code"), data: nothingSent, form: .place,
-                titleContent: .host, firstSeen: newToday("9:40"), status: .stoppedByYou,
-                statusText: "Stopped by you"
-            ).row,
-            place("team-chat", "api.team-chat.example", users: users([.system], "macOS"), data: size("120 KB")),
+        /// The rows of the sample day at 10:02 that show before "Show all", in the ledger's order.
+        static let rows: [NetworkRow] = services + [
+            browsersRow,
             anotherAccountRow,
+            stoppedRow(data: notKnown),
+            place(
+                "staging", "staging.acme-api.example", users: users([claudeCode], "Claude Code"),
+                data: atLeast("180 KB sent"), isInScope: true
+            ),
+            place(
+                "audio-stream", "cache.audio-stream.example", users: users([.other], "Spotify"),
+                data: atLeast("100 KB sent")
+            ),
         ]
 
         /// The one row that stands for every browser (the owner's ruling of 16 December 2026): Sight keeps how many
         /// connections a browser made and how much data moved, never where it connected.
         static let browsersRow = Sample(
             id: "browsers", group: browsers, title: "Not kept", detail: "Sight doesn't keep where browsers connect.",
-            users: users([.other], "Safari"), data: size("42 MB"), form: .place, firstSeen: "Not kept",
+            users: users([.other], "Safari"), data: atLeast("92 MB"), form: .place, firstSeen: "Not kept",
             status: .allowed, statusText: "Allowed"
         ).row
 
         /// Another account's connection: the title, then its address alone, with no program named and no account.
         static let anotherAccountRow = Sample(
             id: "another-account", group: unrecognized, title: "Another account on this Mac",
-            detail: "198.51.100.77:8443", users: users([], "Not known"), data: notKnown, form: .place,
+            detail: "192.0.2.17", users: users([], "Not known"), data: atLeast("12 KB sent"), form: .place,
             detailContent: .address, firstSeen: "Not known", status: .seenOnly, statusText: "Seen only"
+        ).row
+
+        /// The upload the person stopped. What it had sent is not known on the sample day, in which some of its
+        /// connections may have been missed.
+        static func stoppedRow(data: NetworkAmount) -> NetworkRow {
+            Sample(
+                id: "files-drop", group: unrecognized, title: "files.drop.example",
+                detail: "An address Sight doesn't recognize. Owner not known.",
+                users: users([claudeCode], "Claude Code"), data: data, form: .place, titleContent: .host,
+                firstSeen: newToday("9:40"), status: .stoppedByYou, statusText: "Stopped by you"
+            ).row
+        }
+
+        /// The sample day at 10:02.
+        static let ledger = NetworkLedger(rows: rows)
+
+        /// The one place of a day watched whole, whose amount is exact, which the sample day's are not.
+        static let wholeRow = Sample(
+            id: "whole", group: modelProviders, title: "Anthropic", detail: "Anthropic",
+            users: users([claudeCode], "Claude Code"), data: size("13 MB")
         ).row
 
         /// A row held and waiting, which the sample day does not have at 10:02, for the checks of each status.
@@ -175,9 +207,6 @@ import Foundation
             data: size("1.2 MB"), form: .place, titleContent: .host, firstSeen: newToday("10:01"),
             status: .held, statusText: "Held"
         ).row
-
-        /// The sample day at 10:02.
-        static let ledger = NetworkLedger(rows: rows)
 
         /// One row of every group, for checking each group's symbol.
         static let kinds = NetworkLedger(rows: NetworkGroup.Kind.allCases.map { kind in
