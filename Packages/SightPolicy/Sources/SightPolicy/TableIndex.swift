@@ -15,7 +15,7 @@ struct TableIndex {
     /// Whose rules each rule is.
     let rules: RuleIndex
 
-    init(_ table: DecisionTable) {
+    init(_ table: TableReader) {
         classes = BlockLengths(table.classes.lazy.compactMap { item in
             guard case let .block(block) = item.pattern else { return nil }
             return block

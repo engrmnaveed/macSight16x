@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// A release build has no probe to count with (`TableReader`).
+#if DEBUG
+    import SightActorsCore
+    import SightCore
+    @testable import SightPolicy
+    import Synchronization
+    import Testing
+
+    /// How much of a table the evaluator reads to decide flows, counted while it decides (`TableReader`). Nothing is
+    /// timed here: a time says as much about what else the Mac is doing. What a decision takes is measured by
+    /// `EvaluatorCostTests`, when asked for.
+    @Suite("What a decision reads")
+    struct EvaluatorReadTests {
+        /// The records read of each section. For the string pool, the strings and names looked up or read.
+        typealias Reads = [TableSection: Int]
+
+        /// Counts what evaluators read.
+        final class Counter: Sendable {
+            private let counts = Mutex([Int](repeating: 0, count: TableSection.allCases.count))
+
+            /// An evaluator whose reads are counted here from now on. What its index took to make is not counted.
+            func evaluator(_ table: DecisionTable) -> PolicyEvaluator {
+                PolicyEvaluator(table) { section in
+                    self.counts.withLock { $0[Int(section.rawValue) - 1] += 1 }
+                }
+            }
+
+            var reads: Reads {
+                Dictionary(uniqueKeysWithValues: zip(TableSection.allCases, counts.withLock(\.self)))
+            }
+        }
+
+        /// What was read is what is stated, give or take 2 in 100. Far less is a fault too: the stated figure would
+        /// then let a walk in that reads more than it has to. A change that reads less states its own.
+        static func expect(_ reads: Reads, _ stated: Reads, _ what: String) {
+            for section in TableSection.allCases {
+                let (read, stated) = (reads[section, default: 0], stated[section, default: 0])
+                #expect(abs(read - stated) * 50 <= stated, "\(what): \(section) read \(read) times, stated \(stated)")
+            }
+        }
+
+        /// What deciding 1,000 flows reads of the stated large policy in Guard.
+        static let inGuard: Reads = [
+            .strings: 4289, .actors: 16858, .services: 876, .classes: 28352, .scopes: 22872, .nameEntries: 22711,
+            .addressEntries: 94749, .groupEntries: 45231, .rules: 4632, .grants: 61670, .sessions: 9750,
+            .knownNames: 14777, .knownAddresses: 17248, .usualUpload: 6950, .paused: 2879,
+        ]
+
+        /// And in Watch, where what says what Guard would do is read a second time.
+        static let inWatch = inGuard.merging([
+            .nameEntries: 28677, .addressEntries: 97963, .groupEntries: 46861, .rules: 4785, .grants: 123_725,
+            .paused: 5777,
+        ]) { $1 }
+
+        /// The stated large policy of §8.5 holds about 96,000 entries, 1,000 rules, 1,000 grants and 320 scopes. Of the
+        /// flows about one in six is inside other sessions, in five at the most.
+        @Test func `flows under a large policy are decided by reading what is stated of it, and no more`() throws {
+            let table = try EvaluatorCostTests.large()
+            for (mode, stated) in [(Mode.guard, Self.inGuard), (.watch, Self.inWatch)] {
+                let counter = Counter()
+                let evaluator = counter.evaluator(table.with(header: table.header.with(mode: mode)))
+                var random = TableRandom(seed: 3)
+                let moment = EvaluationMoment(time: TableFixture.issued)
+                for _ in 0 ..< 1000 {
+                    let asked = EvaluatorCostTests.asked(&random)
+                    _ = evaluator.evaluate(asked.flow, facts: asked.facts, at: moment)
+                }
+                Self.expect(counter.reads, stated, "\(mode)")
+            }
+        }
+
+        /// One session inside four others of its agent, against one that is alone. Every rule is on one address, which
+        /// is what is read of a rule that does not match: 100 for the agent, 10 for its project, two for the session
+        /// and one for everyone. The scope the registry gives the agent has four more to read.
+        @Test func `an agent's rules and grants are read again for each of its sessions`() throws {
+            let project = Fixture.project
+            let roots = (0 ..< 5).map { TableFixture.root(pid: 800 + $0) }
+            let sessions = roots.enumerated().map { place, root in
+                DecisionCase.session(root, inside: Array(roots[(place + 1)...]), project: project)
+            }
+            var id = 0
+            func rules(_ count: Int, _ subject: RuleSubject) -> [Rule] {
+                (0 ..< count).map { _ in
+                    id += 1
+                    return DecisionCase.rule(EvaluatorCostTests.address(id), .hold, id: id, for: subject)
+                }
+            }
+            let policy = try DecisionCase.policy(
+                rules: rules(100, .actor(Fixture.agentActor))
+                    + rules(10, .agentInProject(agent: Fixture.agent, project: project))
+                    + roots.flatMap { try rules(2, .session(root: $0)) }
+                    + rules(1, .everyone),
+                grants: EvaluatorCostTests.grants(100)
+            )
+            let table = try TableFixture.compiler.compile(policy, sessions: sessions)
+            let moment = EvaluationMoment(time: DecisionCase.now)
+            for (session, members) in [(sessions[4], 1), (sessions[0], 5)] {
+                let counter = Counter()
+                let flow = SignalCase.flow(EvaluatorCostTests.elsewhere, from: .session(session))
+                _ = counter.evaluator(table).evaluate(flow, facts: SignalCase.quiet, at: moment)
+                #expect(counter.reads[.addressEntries] == 116 * members + 1, "\(members)")
+                // Finding where the agent's 100 begin and end takes a few more.
+                #expect(counter.reads[.grants] == 127 * members, "\(members)")
+            }
+        }
+
+        @Test func `a probe is told of each read, and changes no answer`() throws {
+            for seed in FuzzRun(defaultCount: 100).seeds {
+                var drawn = try RandomDecision(seed: seed)
+                let counter = Counter()
+                let counted = counter.evaluator(drawn.table)
+                #expect(counter.reads.values.allSatisfy { $0 == 0 })
+                for _ in 0 ..< DecisionPropertyTests.flowsPerTable {
+                    let asked = drawn.asked()
+                    #expect(
+                        counted.evaluate(asked.flow, facts: asked.facts, at: asked.moment)
+                            == drawn.evaluator.evaluate(asked.flow, facts: asked.facts, at: asked.moment),
+                        "seed \(seed)"
+                    )
+                }
+            }
+            let counter = Counter()
+            let table = TableFixture.table
+            let reader = counter.evaluator(table).table
+            #expect(Array(reader.nameEntries[2 ..< 5]) == Array(table.nameEntries[2 ..< 5]))
+            #expect(reader.scopes[0] == table.scopes[0])
+            #expect(!reader.pool.places(of: TableFixture.observed("code.example")).domains.isEmpty)
+            #expect(counter.reads.filter { $0.value > 0 } == [.nameEntries: 3, .scopes: 1, .strings: 1])
+        }
+    }
+#endif

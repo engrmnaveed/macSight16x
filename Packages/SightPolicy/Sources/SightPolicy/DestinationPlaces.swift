@@ -12,7 +12,7 @@ struct DestinationPlaces {
     /// Those of `FlowDestination.contradictedNames`, which are the last of the claimed names.
     let contradicted: [NamePlaces]
 
-    init(_ destination: FlowDestination, in pool: TablePool) {
+    init(_ destination: FlowDestination, in pool: TableReader.Strings) {
         bound = destination.boundNames.map(pool.places(of:))
         claimed = destination.claimedNames.map(pool.places(of:))
         contradicted = claimed.suffix(destination.contradictedNames.count)

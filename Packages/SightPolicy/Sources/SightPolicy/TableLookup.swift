@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Lookups in a table's sections, each a binary search in the section's own order.
-extension DecisionTable {
+extension TableReader {
     // MARK: Actors
 
     /// An actor's place, or `nil` if no record of the table names it.

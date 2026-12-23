@@ -51,7 +51,7 @@ struct FlowMember {
     }
 }
 
-extension DecisionTable {
+extension TableReader {
     /// The flow's own actor first and then, for a session, each session it was started inside: those the flow's key
     /// lists and those the table's record of the session lists, each once. At most `SessionChain.limit` are in either.
     func members(of actor: FlowActor) -> [FlowMember] {

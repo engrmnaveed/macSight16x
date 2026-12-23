@@ -25,7 +25,7 @@ struct EntryListIndex {
     /// How many lists the scopes have, before the rules' own.
     private let scopeLists: Int
 
-    init(_ table: DecisionTable) {
+    init(_ table: TableReader) {
         let counts = table.scopes.flatMap(\.lists) + table.rules.map(\.counts)
         names = Self.starts(counts, \.names)
         addresses = Self.starts(counts, \.addresses)

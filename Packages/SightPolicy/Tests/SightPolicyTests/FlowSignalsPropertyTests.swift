@@ -28,11 +28,20 @@ struct FlowSignalsPropertyTests {
     ) throws {
         for seed in FuzzRun(defaultCount: count).seeds {
             var random = TableRandom(seed: seed ^ 0x5167_AA15)
-            let evaluator = try PolicyEvaluator(table(seed, &random))
-            for _ in 0 ..< flowsPerTable {
-                let flow = RandomFlow.flow(&random)
-                try check(seed, evaluator, flow, RandomFlow.facts(&random), &random)
+            try eachFlow(of: PolicyEvaluator(table(seed, &random)), &random) { evaluator, flow, facts, random in
+                try check(seed, evaluator, flow, facts, &random)
             }
+        }
+    }
+
+    private static func eachFlow(
+        of evaluator: PolicyEvaluator,
+        _ random: inout TableRandom,
+        _ check: (PolicyEvaluator, FlowKey, SignalFacts, inout TableRandom) throws -> Void
+    ) rethrows {
+        for _ in 0 ..< flowsPerTable {
+            let flow = RandomFlow.flow(&random)
+            try check(evaluator, flow, RandomFlow.facts(&random), &random)
         }
     }
 
@@ -40,15 +49,19 @@ struct FlowSignalsPropertyTests {
         var met: [SignalKind: Int] = [:]
         var newness: [Newness: Int] = [:]
         var flows = 0
-        try Self.eachFlow(400) { seed, evaluator, flow, facts, _ in
-            let signals = evaluator.signals(for: flow, facts: facts)
-            let plain = TableReference(evaluator.table).signals(for: flow, facts: facts)
-            #expect(signals == plain, "seed \(seed): \(flow)")
-            for kind in signals.kinds {
-                met[kind, default: 0] += 1
+        for seed in FuzzRun(defaultCount: 400).seeds {
+            var random = TableRandom(seed: seed ^ 0x5167_AA15)
+            let table = try Self.table(seed, &random)
+            Self.eachFlow(of: PolicyEvaluator(table), &random) { evaluator, flow, facts, _ in
+                let signals = evaluator.signals(for: flow, facts: facts)
+                let plain = TableReference(table).signals(for: flow, facts: facts)
+                #expect(signals == plain, "seed \(seed): \(flow)")
+                for kind in signals.kinds {
+                    met[kind, default: 0] += 1
+                }
+                newness[signals.newForActor, default: 0] += 1
+                flows += 1
             }
-            newness[signals.newForActor, default: 0] += 1
-            flows += 1
         }
         // A run chosen by hand may be too short to meet everything.
         guard flows >= 400 * Self.flowsPerTable else { return }

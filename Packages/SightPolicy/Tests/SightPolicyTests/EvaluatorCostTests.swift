@@ -14,7 +14,8 @@ import Testing
 ///         --package-path Packages/SightPolicy --filter EvaluatorCostTests
 ///
 /// The results are printed and compared with nothing, since a busy Mac takes longer: the figures in
-/// docs/engineering/policy-engine.md §8.6 come from this test. No other run holds a decision to any cost.
+/// docs/engineering/policy-engine.md §8.6 come from this test. What a decision reads of its table is counted in every
+/// run, by `EvaluatorReadTests`.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "policy"))
 struct EvaluatorCostTests {
     struct Asked {
@@ -24,14 +25,14 @@ struct EvaluatorCostTests {
 
     // MARK: The stated large policy
 
-    static func large() throws -> PolicyEvaluator {
+    static func large() throws -> DecisionTable {
         let large = TableCostTests.Large()
         let compiler = PolicyCompiler(
             registry: TableFixture.registry,
             classes: large.classes,
             suffixes: TableFixture.suffixes
         )
-        return try PolicyEvaluator(compiler.compile(large.policy, sessions: large.sessions, history: large.history))
+        return try compiler.compile(large.policy, sessions: large.sessions, history: large.history)
     }
 
     /// A flow of one of the large policy's 64 sessions, in one of five started inside up to four others, or of an app.
@@ -134,7 +135,7 @@ struct EvaluatorCostTests {
     }
 
     @Test func `deciding a flow on the stated large policy`() throws {
-        let evaluator = try Self.large()
+        let evaluator = try PolicyEvaluator(Self.large())
         var random = TableRandom(seed: 1)
         let asked = (0 ..< 100_000).map { _ in Self.asked(&random) }
         let now = TableFixture.issued.adding(microseconds: 1)
@@ -184,7 +185,7 @@ struct EvaluatorCostTests {
     // MARK: Memory
 
     @Test func `a million decisions leave nothing behind`() throws {
-        let evaluator = try Self.large()
+        let evaluator = try PolicyEvaluator(Self.large())
         var random = TableRandom(seed: 2)
         let asked = (0 ..< 1024).map { _ in Self.asked(&random) }
         let moment = EvaluationMoment(time: TableFixture.issued)
@@ -206,11 +207,11 @@ struct EvaluatorCostTests {
 
     @Test func `what a table's index costs`() throws {
         let tables = try [
-            ("the stated large policy", Self.large().table),
+            ("the stated large policy", Self.large()),
             ("the costliest table", TableDecodeCostTests.costliest()),
             ("a table of 4 MiB", TableDecodeCostTests.largest()),
         ]
-        for (name, table) in tables {
+        for (name, table) in tables.map({ ($0, TableReader($1)) }) {
             var builds: [Double] = []
             for _ in 0 ..< 11 {
                 try builds.append(TableDecodeCostTests.milliseconds { _ = TableIndex(table) })

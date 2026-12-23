@@ -70,7 +70,7 @@ struct NewnessTests {
             verdict: .note
         )
         let table = try TableFixture.compiler.compile(CompileCase.policy(rules: [rule]))
-        #expect(table.place(of: .app(signature: viewer)) != nil)
+        #expect(TableReader(table).place(of: .app(signature: viewer)) != nil)
         let signals = Case.signals(Fixture.named("else.example"), from: .app(signature: viewer), in: table)
         #expect(signals.newForActor == .notKnown)
     }
