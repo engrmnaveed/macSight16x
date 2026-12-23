@@ -118,6 +118,30 @@ struct SessionEngineEndTests {
         #expect(held.session?.end == AgentSession.End(lastSeen: time, foundGone: time, isExact: false))
     }
 
+    /// A program at the agent's path passes for the agent until its signature is read. The reading is no change of
+    /// program, so nothing left then either. A shell run in its place is one.
+    @Test(arguments: [(EngineProgram.atTheAgentsPath, false), (.shell, true)])
+    func `a child whose signature is read late, and is another's, did not leave when it was read`(
+        program: EngineProgram, isExact: Bool
+    ) {
+        var world = EngineWorld()
+        var engine = Engine.fixture(registry: EngineRegistry.matcher(agentPath: true))
+        var applied = 0
+        let root = world.start(700, .agent)
+        let child = world.start(701, EngineProgram.atTheAgentsPath.unread, parent: root)
+        world.tick()
+        world.exit(root)
+        engine.run(world, from: &applied)
+        #expect(engine.session(root)?.life == .running(heldOpenBy: .otherProcessesOfTheAgent))
+
+        world.tick()
+        world.exec(child, program)
+        engine.run(world, from: &applied)
+        #expect(engine.session(root)?.end == AgentSession.End(
+            lastSeen: world.time, foundGone: world.time, isExact: isExact
+        ))
+    }
+
     @Test func `a root brought back after its exit, against the contract, ends unknown, and it says so`() throws {
         // The contract allows nothing about a process after its exit. A table that let go of the exit cannot tell, and
         // the engine has forgotten that the process was the root when it goes for good.

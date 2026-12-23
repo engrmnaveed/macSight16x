@@ -177,6 +177,8 @@ extension SessionEngine {
         var started = false
         /// Its program changed.
         var replacedProgram = false
+        /// It was seen to run another program than before, not only more of the one it ran, as a signature read late.
+        var leftItsProgram = false
         /// It exited.
         var exited = false
         /// Reported live, outside a run: a start, a change or an exit seen as it came.

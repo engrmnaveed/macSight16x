@@ -161,6 +161,7 @@ extension SessionEngine {
             item.started = item.started || before == nil
         case .changed:
             item.replacedProgram = item.replacedProgram || before.map { Self.programChanged($0, after) } ?? false
+            item.leftItsProgram = item.leftItsProgram || before.map { Self.leftProgram($0, after) } ?? false
         case .exited:
             item.exited = true
             finalRecords[key] = after
@@ -315,5 +316,12 @@ extension SessionEngine {
 
     static func programChanged(_ before: ObservedProcess, _ after: ObservedProcess) -> Bool {
         before.executablePath != after.executablePath || before.signing != after.signing
+    }
+
+    /// Whether the later record gives another program: a known path or a known signature is no longer the same. One
+    /// that only became known tells more of the same program (as `LeftProgram`, which the table keeps, has it).
+    static func leftProgram(_ before: ObservedProcess, _ after: ObservedProcess) -> Bool {
+        before.executablePath.isKnown && before.executablePath != after.executablePath
+            || before.signing.isKnown && before.signing != after.signing
     }
 }

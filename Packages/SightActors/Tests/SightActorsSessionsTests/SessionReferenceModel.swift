@@ -67,6 +67,8 @@ struct SessionReferenceModel {
     struct Report {
         var started = false
         var replaced = false
+        /// It ran another program: something known of the one before no longer holds.
+        var ranAnother = false
         var exited = false
         var live = true
         /// Only noted to be resolved again: an event that comes after it is news of its own.
@@ -146,8 +148,7 @@ struct SessionReferenceModel {
         var report = reported[process.key].flatMap { $0.restated ? nil : $0 } ?? Report(time: time)
         switch event {
         case .appeared: report.started = report.started || before == nil
-        case .changed: report.replaced = report.replaced || before?.executablePath != after.executablePath
-            || before?.signing != after.signing
+        case .changed: report.noteChange(to: after, from: before)
         default: report.noteExit(process, seenBefore: before)
         }
         report.live = report.live && !inOpening
