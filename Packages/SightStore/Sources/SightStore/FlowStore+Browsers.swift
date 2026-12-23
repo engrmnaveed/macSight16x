@@ -80,7 +80,8 @@ extension FlowStore {
         return cleared
     }
 
-    /// Whether there are such connections. The search is made while the writer is free.
+    /// Whether there are such connections. The search is made while the writer is free. When it fails inside a clearing
+    /// by the list, for a closing of the gate, the gate says so, and the log gives up what the first part cleared.
     private func hasPrograms(_ turn: FarEndGate.Turn? = nil) async throws(FlowSinkError) -> Bool {
         guard let browsers = memory.withLock({ $0.browsers }) else { return false }
         do {
@@ -90,6 +91,7 @@ extension FlowStore {
         } catch {
             if let turn {
                 farEnds.withLock { $0.failed(turn, .databaseFailed) }
+                await database.emptyLog()
             }
             throw error
         }
