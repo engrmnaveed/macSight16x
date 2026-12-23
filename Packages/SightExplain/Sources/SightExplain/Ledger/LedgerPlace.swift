@@ -54,8 +54,9 @@ extension LedgerPlace {
     /// Bytes that order places the same way every time: the account, the kind of place, then its identifier's bytes.
     ///
     /// They order entries first seen at one moment, and decide which places of a kind a day lists past the most it may
-    /// (`LedgerPlaceKind`). So services and named hosts, which a scan cannot make many of, come before bare addresses,
-    /// and a scan of addresses never takes the place of a service.
+    /// (`LedgerPlaceKind`). So services come before named hosts, and those before bare addresses: a scan of addresses
+    /// never takes the place of a service or a host. A program that reaches thousands of named hosts can take that of
+    /// other hosts and of addresses, which are then counted with the rest.
     var orderBytes: [UInt8] {
         let person: UInt8 = account == .person ? 0 : 1
         return switch site {

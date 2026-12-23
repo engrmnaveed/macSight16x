@@ -39,6 +39,11 @@ struct LedgerPlaces: Sendable {
     }
 }
 
+extension LedgerPlaces: PlaceholderPrinting {
+    /// A fixed placeholder. The names, the hosts and the addresses are never printed, nor the bytes that order them.
+    static let placeholder = "<ledger places>"
+}
+
 /// Places that share one limit, apart from the others, so that a flood of one kind takes no place from another: a scan
 /// of addresses leaves this Mac's ports, what is not kept and every other account's places listed.
 enum LedgerPlaceKind: Hashable {

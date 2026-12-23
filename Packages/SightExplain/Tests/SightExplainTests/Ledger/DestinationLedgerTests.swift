@@ -249,9 +249,12 @@ struct DestinationLedgerTests {
         let endpoint = try #require(host.endpoints.named.first)
         let none = try Ledgers.day(of: [Record(app, service)], limits: Ledgers.limits(places: 0))
         let rest = try #require(none.rest.first)
+        var ledger = DestinationLedger(start: Clock.start)
+        try ledger.apply([Record(app, service).input])
+        #expect(ledger.ended.listed.count == 1)
         let values: [Any] = [
             day, rest, entry, kept, user, host, endpoint, entry.users, kept.hosts, host.endpoints, entry.place,
-            entry.place.site, DestinationLedger(start: Clock.start),
+            entry.place.site, ledger, ledger.ended,
         ]
         for value in values {
             var dumped = ""
@@ -259,6 +262,8 @@ struct DestinationLedgerTests {
             for text in ["\(value)", String(reflecting: value), dumped] {
                 #expect(text.contains("<ledger"))
                 #expect(!text.contains("example") && !text.contains("app-a") && !text.contains("198"))
+                // Nor a name's bytes: a dump of an array of them has a line for each.
+                #expect(text.split(separator: "\n").count == 1)
             }
         }
     }
