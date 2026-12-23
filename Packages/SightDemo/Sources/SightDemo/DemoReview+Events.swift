@@ -107,9 +107,16 @@ extension DemoReview {
 }
 
 private extension FlowKey {
-    /// A sample agent's flow. An agent is no browser, so its history is kept.
+    /// A sample agent's flow. An agent is no browser, so its history is kept, and the session is the person's own,
+    /// not another account's.
     static func sample(_ session: FlowSession, _ destination: FlowDestination, _ transport: Transport) -> FlowKey {
-        FlowKey(actor: .session(session), destination: destination, transport: transport, historyIsNotKept: false)
+        FlowKey(
+            actor: .session(session),
+            destination: destination,
+            transport: transport,
+            historyIsNotKept: false,
+            isOtherAccount: false
+        )
     }
 }
 
@@ -142,7 +149,7 @@ private extension SamplePolicy {
     /// guide's hold does, though it was held as it started (`docs/engineering/architecture.md` §15.1 (b)).
     var heldAmount: HoldAmount {
         switch self {
-        case .passed, .notedAsNew: .atStart
+        case .passed, .notedAsNew, .shownOnly: .atStart
         case let .heldThenKeptStopped(attempted): .midFlow(alreadySent: 0, attempted: .known(attempted))
         }
     }
