@@ -88,8 +88,8 @@ public struct HoldReply: Sendable, Equatable, Codable {
         case taken
         /// The hold does not wait: it timed out, it was answered already, or there never was one. Nothing changed.
         case notWaiting
-        /// The choice would not change the outcome, so it is not one the hold offers: for an Allow once, none of the
-        /// flows it names still waits. The hold still waits.
+        /// The hold does not offer the choice (`HoldPrompt.choices`) or, for an Allow once, none of the flows it names
+        /// still waits. The hold still waits.
         case choiceNotOffered
         /// The grant is not for this hold's session and destination, or is not live. The hold still waits.
         case grantDoesNotFit

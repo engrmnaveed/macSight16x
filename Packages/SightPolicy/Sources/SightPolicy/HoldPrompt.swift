@@ -53,7 +53,7 @@ public struct HoldPrompt: Sendable, Equatable {
     /// its whole countdown left ends by Stop.
     public let onTimeout: PolicySettings.TimeoutVerdict
 
-    /// The choices that would change the outcome. `HoldQueue.resolve` refuses any other.
+    /// The choices it offers, as far as the hold itself tells (`HoldChoice`). `HoldQueue.resolve` refuses any other.
     public let choices: [HoldChoice]
 
     init(_ waiting: WaitingHold, alsoWaiting: [WaitingHold]) {

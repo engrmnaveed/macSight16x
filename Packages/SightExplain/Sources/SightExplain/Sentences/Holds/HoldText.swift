@@ -138,7 +138,7 @@ public struct HoldText: Sendable, Hashable {
     /// What `sentence` and `choices` can come to say while the hold waits. A view keeps room for the largest of each.
     public let forms: Forms
 
-    /// The step for adding to the scope, or `nil` where that would not change the outcome.
+    /// The step for adding to the scope, or `nil` where that is not offered.
     public let scopeStep: ScopeStep?
 
     /// Why an answer is missing, in one line, or `nil` when none is or there is no more to say.
