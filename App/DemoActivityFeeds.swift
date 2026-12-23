@@ -29,9 +29,9 @@ final class DemoActivityFeeds {
         )
     }
 
-    /// The sample day's activity as the timeline's source: its connections, the sessions that started in it, for the
-    /// project a 4× row's detail strip names and for a row of their own, and the reads of a secret thing, each a row
-    /// of the 4× table. With no activity (`DemoDay`), Activity has no source.
+    /// The sample day's activity as the timeline's source: its connections, the sessions that started in it and the
+    /// reads of a secret thing, each a line at 1× and a row of the 4× table, where a detail strip also names a
+    /// session's project. With no activity (`DemoDay`), Activity has no source.
     private static func source(of activity: DemoActivity) -> ActivitySource {
         ActivitySource(
             inputs: { activity.inputs(through: $0) },

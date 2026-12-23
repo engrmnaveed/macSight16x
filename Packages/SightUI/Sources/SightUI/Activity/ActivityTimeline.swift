@@ -8,8 +8,8 @@ public struct ActivityTimeline: Sendable, Hashable {
     /// The lines, newest first: the timeline at 1× (and at 16× until its table is built). Empty at 4×.
     public let lines: [ActivityLine]
 
-    /// The table's rows, newest first, one for each burst that has a line at 1×: the timeline at 4× (B4). Empty at
-    /// any other depth.
+    /// The table's rows, newest first, one for each burst that has a line at 1× and one for each event that is not a
+    /// connection: the timeline at 4× (B4). Empty at any other depth.
     public let rows: [ActivityTableRow]
 
     /// The stretches in which Sight could not see connections, newest first, each drawn as a line of its own so that

@@ -169,8 +169,9 @@ struct ActivityTableDetailTests {
         #expect(String(row.detail.who.text.characters) == "Claude Code · acme-api")
     }
 
-    /// The sessions' starts are read only at 4×: the 1× timeline has no strip.
-    @Test func `the sessions are read only at 4×`() async throws {
+    /// The sessions' starts are read once at each read at 1×, where each is a line (views.md §13.13), and at 4×, where
+    /// each is a row and names a strip's project; at 16×, which has neither yet, they are not.
+    @Test func `the sessions are read at 1× and at 4×, once a read`() async throws {
         let activity = try Base.activity()
         let reads = Counter()
         let now = Base.scenario.now
@@ -183,9 +184,11 @@ struct ActivityTableDetailTests {
             now: { now }
         )
         _ = await ActivityTableFeedTests.read(feed, depth: .glance)
-        #expect(reads.value == 0)
-        _ = await ActivityTableFeedTests.read(feed, depth: .detail)
         #expect(reads.value == 1)
+        _ = await ActivityTableFeedTests.read(feed, depth: .detail)
+        #expect(reads.value == 2)
+        _ = await ActivityTableFeedTests.read(feed, depth: .inspect)
+        #expect(reads.value == 2)
     }
 
     // MARK: Hostile names

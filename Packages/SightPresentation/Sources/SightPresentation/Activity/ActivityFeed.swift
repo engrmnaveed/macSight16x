@@ -41,7 +41,7 @@ public final class ActivityFeed {
     /// How many bursts were worded, how many timelines were read, and how many were published (differed from the
     /// one shown): for tests and measurement.
     @ObservationIgnored private(set) var burstsWorded = 0
-    /// How many events that are not connections were made into rows (views.md §13.12): once each.
+    /// How many events that are not connections were made (views.md §13.12, §13.13): once each, for both depths.
     @ObservationIgnored private(set) var eventsWorded = 0
     @ObservationIgnored private(set) var reads = 0
     @ObservationIgnored private(set) var published = 0

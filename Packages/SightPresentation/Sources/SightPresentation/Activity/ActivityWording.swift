@@ -32,9 +32,12 @@ import SightUI
 /// line's. A burst has a row exactly where it has a 1× line, so the two depths show the same events.
 ///
 /// **The detail strip** (views.md §13.11) is made with its row: the burst's own sentence at 1×, and `DetailFields`,
-/// made with the start of the burst's own session when the source gives it (`ActivitySource.sessionStarts`), read at
-/// 4× only. A row is made again when the session its strip was made with changes too, as when a session's start
-/// arrives after its first connections.
+/// made with the start of the burst's own session when the source gives it (`ActivitySource.sessionStarts`). A row is
+/// made again when the session its strip was made with changes too, as when a session's start arrives after its first
+/// connections.
+///
+/// **Events that are not connections**, a session's start and the read of a thing a person keeps secret, stand among
+/// the bursts' lines and rows by their time (`ActivityWording+Events.swift`; views.md §13.12, §13.13).
 actor ActivityWording {
     let source: ActivitySource
     let context: SentenceContext
@@ -121,9 +124,9 @@ actor ActivityWording {
         var kept: [RunKey: WordedRun] = [:]
         let runParts = Self.runs(of: bursts).flatMap(Self.parts)
         let parts = depth == .detail ? bursts.map { [$0] } : runParts
-        // The sessions' starts only where a row's detail strip reads them, and where each is a row: at 4×.
-        let startsGiven = depth == .detail ? source.sessionStarts(moment) : []
-        let starts = Self.sessions(startsGiven)
+        // The sessions' starts, each a line at 1× and a row at 4×, where a row's detail strip reads them too.
+        let startsGiven = depth == .inspect ? [] : source.sessionStarts(moment)
+        let starts = depth == .detail ? Self.sessions(startsGiven) : [:]
         // The parts of every depth that are still current, so a depth not shown keeps what it worded.
         let current = Set(runParts.map { $0.map(\.id) }).union(bursts.map { [$0.id] })
         for (key, part) in cache where current.contains(key.bursts) && key.depth != depth {
@@ -147,10 +150,12 @@ actor ActivityWording {
             rows += made.rows
         }
         cache = kept
-        // The events that are not connections are rows of the table at 4×, each made once.
+        // The events that are not connections, lines at 1× and rows at 4×, each made once for both.
         let events = events(through: moment, depth: depth, starts: startsGiven)
+        lines += events.lines
         rows += events.rows
-        // Newest first; at one time, the line whose first burst opened last first, as `ConnectionTimeline` orders.
+        // Newest first; at one time, the line whose first burst opened last first, as `ConnectionTimeline` orders, and
+        // an event, whose identity is above every burst's, before any connection.
         lines.sort { ($0.time, $0.id) > ($1.time, $1.id) }
         rows.sort { ($0.time, $0.id) > ($1.time, $1.id) }
         let timeline = ActivityTimeline(
