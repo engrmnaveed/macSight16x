@@ -41,6 +41,7 @@ struct WordsKeyTests {
             AgentRowKey.allCases.map { Key(key: $0) },
             PossibleAgentKey.allCases.map { Key(key: $0) },
             AgentsNoticeKey.allCases.map { Key(key: $0) },
+            AgentsListKey.allCases.map { Key(key: $0) },
             ReasonKey.allCases.map { Key(key: $0) },
             SignalKey.allCases.map { Key(key: $0) },
             NounKey.allCases.map { Key(key: $0) },
@@ -135,6 +136,7 @@ struct WordsKeyTests {
         #expect(SentenceKey.lookupBundle.bundleURL == AgentRowKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == PossibleAgentKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == AgentsNoticeKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == AgentsListKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == ReasonKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == SignalKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == NounKey.lookupBundle.bundleURL)

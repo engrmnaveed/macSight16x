@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 /// Every word of the Agents list names where it comes from: the copy guide or a frame (B6, C5, F3), which then holds
-/// it, or a proposal, which `docs/engineering/views.md` §14.1 then lists in quotation marks, as §13.7 lists the 4×
-/// row's (`ConnectionRowNameTests`). A ruling's words are proposals for the owner's batch.
+/// it, or a proposal, which `docs/engineering/views.md` §14.1 or §14.5 then lists in quotation marks, as §13.7 lists
+/// the 4× row's (`ConnectionRowNameTests`). A ruling's words are proposals for the owner's batch.
 struct AgentsWordsSourceTests {
     /// A key of the Agents list's words, with the file that declares it and sample arguments.
     struct Key: Sendable, CustomTestStringConvertible {
@@ -55,6 +55,9 @@ struct AgentsWordsSourceTests {
             "runsToolsAndMore": ["git, pytest, zsh", "2"], "ranToolsAndMore": ["git, pytest, zsh", "2"],
             "runsToolAndMore": ["git", "1"], "ranToolAndMore": ["git", "1"],
             "twoTools": ["git", "pytest"], "threeTools": ["git", "pytest", "zsh"],
+            // AgentsListKey
+            "connection": ["1"], "anotherAccountAnd": ["1 connection · sent 12 KB"], "rowsNotShown": ["3"],
+            "rowNotShown": ["1"], "programsMayBeAgents": ["2"], "programMayBeAnAgent": ["1"],
         ]
 
         static let folder = "Packages/SightExplain/Sources/SightExplain/Sentences/Agents/"
@@ -64,6 +67,7 @@ struct AgentsWordsSourceTests {
             AgentRowKey.allCases.map { Key(key: $0, file: "AgentRowKey.swift") },
             PossibleAgentKey.allCases.map { Key(key: $0, file: "PossibleAgentKey.swift") },
             AgentsNoticeKey.allCases.map { Key(key: $0, file: "AgentsNoticeKey.swift") },
+            AgentsListKey.allCases.map { Key(key: $0, file: "AgentsListKey.swift") },
         ].flatMap(\.self)
     }
 
@@ -86,11 +90,15 @@ struct AgentsWordsSourceTests {
         return cases
     }
 
-    /// Section 14.1 of views.md, up to the next section.
+    /// Sections 14.1 and 14.5 of views.md, each up to the next section: the list's words, and those its feed needed.
     static func section() throws -> String {
         let views = try ConnectionRowNameTests.file("docs/engineering/views.md")
-        let after = try #require(views.components(separatedBy: "### 14.1 ").dropFirst().first, "no section 14.1")
-        return after.components(separatedBy: "\n## ").first?.components(separatedBy: "\n### ").first ?? after
+        return try ["14.1", "14.5"].map { number in
+            let after = try #require(
+                views.components(separatedBy: "### \(number) ").dropFirst().first, "no section \(number)"
+            )
+            return after.components(separatedBy: "\n## ").first?.components(separatedBy: "\n### ").first ?? after
+        }.joined(separator: "\n")
     }
 
     @Test func `each kind of key's file declares every case once, with a comment`() throws {

@@ -18,9 +18,9 @@ public extension Sentence {
     }
 
     /// The Apps row's title (B6): "Apps (12)", or "Apps" (a proposal) when how many apps were online today is not known
-    /// exactly.
-    static func appsTitle(_ apps: AppsSummary, context: SentenceContext) -> Sentence {
-        guard let count = apps.apps.exact else { return Sentence(body: AgentRowKey.apps.text()) }
+    /// exactly, or when none of the person's was and the row holds only another account's program (`nil`).
+    static func appsTitle(_ apps: AppsSummary?, context: SentenceContext) -> Sentence {
+        guard let count = apps?.apps.exact else { return Sentence(body: AgentRowKey.apps.text()) }
         return Sentence(body: AgentRowKey.appsCount.text(context.formatter.count(count)))
     }
 
@@ -54,7 +54,8 @@ public extension Sentence {
     }
 }
 
-private extension Sentence {
+/// The parts of a totals line, which an app's own line shares (`appDetail(_:context:)`).
+extension Sentence {
     /// "14 services, 2 new", "1 service", or `nil` when the count is not known exactly. The count of new ones only
     /// with `withNew`, only when known exactly and above zero.
     static func servicesPart(_ totals: ServiceTotals, withNew: Bool, _ formatter: SightFormatter) -> String? {
