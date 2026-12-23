@@ -78,7 +78,7 @@ struct ConnectionRowTests {
 
     // MARK: Sent and Received
 
-    @Test func `an amount is exact when known, at least for a hold with a gap inside, else not known`() throws {
+    @Test func `an amount is exact when known, and otherwise not known`() throws {
         let agent = try Subjects.registered("Claude Code")
         let github = try Destinations.github()
         let formatter = Words.context.formatter
@@ -114,22 +114,30 @@ struct ConnectionRowTests {
         )
         #expect(cells(past) == ["Not known", "1 byte"])
         #expect(numbers(past) == [nil, 1])
-        let gap = try Bursts.make(
-            subject: agent,
-            destination: Destinations.drop(),
-            line: Bursts.hold(.keptStoppedByYou, gapInside: true),
-            bytes: .known(ByteCounts(sent: 1_200_000, received: 0))
-        )
-        #expect(cells(gap) == ["At least 1.2 MB", "At least 0 bytes"])
-        #expect(AmountCell.sent(gap, formatter: formatter).kind == .atLeast)
-        #expect(numbers(gap) == [1_200_000, 0])
-        let whole = try Bursts.make(
-            subject: agent,
-            destination: Destinations.drop(),
-            line: Bursts.hold(.keptStoppedByYou),
-            bytes: .known(ByteCounts(sent: 0, received: 0))
-        )
-        #expect(cells(whole) == ["0 bytes", "0 bytes"])
+    }
+
+    /// Nothing counted with a gap inside is not known, never "At least 0 bytes", as the day's ledger says it.
+    @Test func `an amount of a hold with a gap inside is at least what was counted, and not known for none`() throws {
+        let formatter = Words.context.formatter
+        func cells(gapInside: Bool, _ sent: UInt64) throws -> [AmountCell] {
+            let burst = try Bursts.make(
+                subject: Subjects.registered("Claude Code"),
+                destination: Destinations.drop(),
+                line: Bursts.hold(.keptStoppedByYou, gapInside: gapInside),
+                bytes: .known(ByteCounts(sent: sent, received: 0))
+            )
+            return [.sent(burst, formatter: formatter), .received(burst, formatter: formatter)]
+        }
+        let some = try cells(gapInside: true, 1_200_000)
+        #expect(some.map(\.text) == ["At least 1.2 MB", "Not known"])
+        #expect(some.map(\.kind) == [.atLeast, .notKnown])
+        #expect(some.map(\.bytes) == [1_200_000, nil])
+        let none = try cells(gapInside: true, 0)
+        #expect(none.map(\.text) == ["Not known", "Not known"])
+        #expect(none.map(\.kind) == [.notKnown, .notKnown])
+        let whole = try cells(gapInside: false, 0)
+        #expect(whole.map(\.text) == ["0 bytes", "0 bytes"])
+        #expect(whole.map(\.bytes) == [0, 0])
     }
 
     /// One connection of three was open across a gap, in a line of any class.
