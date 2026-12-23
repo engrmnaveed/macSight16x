@@ -10,9 +10,9 @@ import SightCore
     ///
     /// The values now are the copy guide's sample vitals (§8): the battery at 78%, on battery, 5 h 12 min left. The
     /// last hour falls from 94% to 78% in whole percents, as the demo's does (`SampleVitals+Power`), and ends at the
-    /// value now. A maximum capacity of 91% and a condition of "Good" are the frame's "Health 91%": the demo's
-    /// battery does not publish them, so they are in this sample only to show the rows. The apps are the copy guide's;
-    /// the watts and the counts are made up. Illustrative only, never a measurement.
+    /// value now. A maximum capacity of 91% and a condition of "Good" are the frame's "Health 91%": the demo's battery
+    /// has the capacity and publishes no condition, so the condition is in this sample only to show its row. The apps
+    /// are the copy guide's; the watts and the counts are made up. Illustrative only, never a measurement.
     enum BatteryDropdownSamples {
         static let now = DropdownSamples.now
 

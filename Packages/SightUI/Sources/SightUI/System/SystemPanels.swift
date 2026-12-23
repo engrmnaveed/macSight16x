@@ -107,7 +107,7 @@ public struct SystemDiskPanel: Sendable, Codable, Hashable {
 }
 
 /// What the battery panel's second line says: the time left while discharging, the time to full while charging, or
-/// nothing. Power draw is left out because no source gives it (decision #41).
+/// nothing. Power draw is left out: it is for the battery's detail (docs/engineering/views.md §6.9).
 public enum SystemBatteryLine: Sendable, Codable, Hashable {
     /// On battery: the time to empty in seconds (`battery.time.empty`), unknown while the system is estimating.
     case timeLeft(Observed<TimeInterval>)
