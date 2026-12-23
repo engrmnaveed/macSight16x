@@ -100,13 +100,18 @@ struct GlanceChromeTests {
         #expect(inside >= 10 && outside >= 4, "the diagonal checked \(inside) pixels inside, \(outside) outside")
     }
 
+    /// Whether a macOS release draws glass into an image is not Glance's to answer (views.md §5.1). Where it leaves out
+    /// a piece of glass on its own as well, the test stops and says that it cannot tell.
     @Test(arguments: [ColorScheme.light, .dark])
     func `without Increase Contrast the rim is glass and has no outline`(scheme: ColorScheme) throws {
+        let glass = Color.clear.glassEffect(.regular, in: Rectangle()).frame(height: 40)
+        let alone = try #require(Self.render(glass, scheme: scheme)[360, 40])
+        try #require(alone[3] == 255, "cannot tell: macOS \(ReferenceImages.release) draws no glass into an image")
         let pixels = try Self.render(Self.inApp(), scheme: scheme)
         // At the side and at the top: the glass covers what is behind it, and where there is none nothing is drawn.
         for (column, row) in [(6, Self.stripRow), (360, 6)] {
             let rim = try #require(pixels[column, row])
-            #expect(rim[3] == 255, "no glass at (\(column), \(row)) on macOS \(ReferenceImages.release): \(rim)")
+            #expect(rim[3] == 255, "no glass at (\(column), \(row)): \(rim)")
             #expect(rim != rgba(.surface0, scheme), "the rim is drawn as opaque surface-0")
         }
         let edge = try #require(pixels[0, Self.stripRow])

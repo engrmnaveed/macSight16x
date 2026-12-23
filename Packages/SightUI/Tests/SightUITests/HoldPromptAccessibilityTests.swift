@@ -8,7 +8,7 @@ import Testing
 /// The hold prompt as a person who uses VoiceOver or the keyboard meets it (views.md §12.13), read from the
 /// accessibility tree the view gives: every answer is there, says what it does, can be pressed and answers the hold it
 /// was drawn for; the countdown can be read and follows the time; and nothing takes the keyboard or answers a key.
-@MainActor
+@Suite(.readsAccessibilityTree) @MainActor
 struct HoldPromptAccessibilityTests {
     /// What the controls did, in order.
     @MainActor

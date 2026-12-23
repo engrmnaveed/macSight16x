@@ -29,7 +29,7 @@ struct HoldPromptPressTests {
 
     /// A control that answered beyond its box would take a press meant for the one beside it. The place an assistive
     /// program is given is the shape that takes the click.
-    @Test(arguments: [
+    @Test(.readsAccessibilityTree, arguments: [
         HoldSamples.upload, HoldSamples.gaveUp, HoldSamples.address, HoldSamples.service, HoldSamples.nowhere,
         HoldSamples.long,
     ], states)
@@ -56,7 +56,8 @@ struct HoldPromptPressTests {
 
     /// What `every control answers in its own box and in no other's` would see: two buttons, the first of which answers
     /// over the second.
-    @Test func `a control that answers beyond its box is seen`() throws {
+    @Test(.readsAccessibilityTree)
+    func `a control that answers beyond its box is seen`() throws {
         let view = VStack(spacing: 8) {
             Button {} label: {
                 Text(verbatim: "Keep stopped").frame(width: 100, height: 44).contentShape(Rectangle().inset(by: -30))
@@ -86,7 +87,8 @@ struct HoldPromptPressTests {
     // MARK: What is read
 
     /// Why an answer is missing stands first under the answers, also where there is more to say.
-    @Test func `why an answer is missing is read whatever waits besides`() throws {
+    @Test(.readsAccessibilityTree)
+    func `why an answer is missing is read whatever waits besides`() throws {
         let words = AccessibilityTree(HoldPreviewContent.prompt(HoldSamples.nowhere)).elements.map(\.words)
         let last = try #require(words.firstIndex { $0.hasPrefix("AXButton | Allow once") })
         #expect(Array(words[(last + 1)...].prefix(3)) == [
@@ -140,7 +142,8 @@ struct HoldPromptPressTests {
 
     /// A name can be drawn in letters that are cut, quoted or set apart. VoiceOver has the plain reading of each text,
     /// and never the drawn one.
-    @Test func `every text is read by its plain reading`() {
+    @Test(.readsAccessibilityTree)
+    func `every text is read by its plain reading`() {
         let state = HoldPromptState(
             countdown: heard("countdown", .caption), heldBack: heard("held back", .caption),
             lines: [heard("line", .body)]

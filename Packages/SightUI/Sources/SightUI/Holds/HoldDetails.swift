@@ -75,6 +75,7 @@ struct HoldDetails: View {
                             .sightType(.caption)
                             .foregroundStyle(SightColor.ink)
                             .fixedSize()
+                            .frameProbe("details.signal.\(place).strength")
                     }
                 }
                 .frameProbe("details.signal.\(place)")

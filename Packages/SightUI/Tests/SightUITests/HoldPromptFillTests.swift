@@ -132,6 +132,25 @@ struct HoldPromptFillTests {
         }
     }
 
+    /// "Add to scope" makes a rule that lasts, so it is a plain button and never the one that stands out.
+    @Test(arguments: schemes)
+    func `the answer that adds to the scope is not filled`(scheme: ColorScheme) throws {
+        let drawn = try draw(state: HoldSamples.adding, scheme: scheme)
+        let box = try drawn.part("step.confirm")
+        drawn.expect(CGPoint(x: box.maxX - 4, y: box.midY), rgba(.surface1, scheme), "Add to scope")
+        drawn.expect(CGPoint(x: box.midX, y: box.minY), over(.lineStrong, .surface1, scheme), "its border")
+        try drawn.expectInk("step.confirm", .ink, on: .surface1)
+    }
+
+    /// The accent means an agent or a bot, and nothing else is drawn in it.
+    @Test(arguments: schemes)
+    func `an agent's chip and a bot's are accent-soft`(scheme: ColorScheme) throws {
+        for prompt in [HoldSamples.upload, HoldSamples.service] {
+            let drawn = try draw(prompt, scheme: scheme), chip = try drawn.part("who.chip")
+            drawn.expect(CGPoint(x: chip.minX + 4, y: chip.midY), over(.accentSoft, .surface1, scheme), "the chip")
+        }
+    }
+
     /// Their room is empty: neither an answer that is not offered nor what it could say is drawn, and while the step
     /// for the scope is open neither the answers nor the link to it.
     @Test(arguments: schemes)
