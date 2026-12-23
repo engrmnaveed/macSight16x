@@ -14,7 +14,7 @@ struct LedgerEntryTests {
         var destination: Destination
         var account = Subject.Account.person
         var users: LedgerUsers
-        var connections = 3
+        var connections = LedgerCounted.exact(3)
         var openConnections = 1
         var bytes = LedgerBytes(sent: .exact(1), received: .atLeast(2))
         var firstSeen = Clock.at(10)
@@ -116,6 +116,13 @@ struct LedgerEntryTests {
         bare.destination = .notKept
         bare.kept = nil
         #expect(try bare.entry().place.site == .notKept)
+        // Connections that may not be all there were, with amounts that say so.
+        var some = try Parts()
+        some.connections = .atLeast(3)
+        for sent in [LedgerAmount.atLeast(1), .notKnown(.notReported)] {
+            some.bytes = LedgerBytes(sent: sent, received: .atLeast(2))
+            #expect(try some.entry().bytes.sent == sent)
+        }
     }
 }
 
@@ -154,7 +161,8 @@ extension LedgerEntryTests {
     }
 
     static let counts: [Case] = [
-        Case(.noConnection, "no connection") { $0.connections = 0 },
+        Case(.noConnection, "no connection") { $0.connections = .exact(0) },
+        Case(.noConnection, "at least none") { $0.connections = .atLeast(0) },
         Case(.countNotPositive, "a user with no connection") { try $0.setUsers([3, 0]) },
         Case(.countNotPositive, "fewer than none left out") { try $0.setUsers([4], leftOut: -1) },
         Case(.countNotPositive, "fewer than none open") { $0.openConnections = -1 },
@@ -189,6 +197,11 @@ extension LedgerEntryTests {
         Case(.leastOfNothing, "at least nothing received") {
             $0.bytes = LedgerBytes(sent: .exact(1), received: .atLeast(0))
         },
+        Case(.exactOfSome, "exactly so much sent by connections that may not be all") { $0.connections = .atLeast(3) },
+        Case(.exactOfSome, "exactly nothing received by connections that may not be all") {
+            $0.connections = .atLeast(3)
+            $0.bytes = LedgerBytes(sent: .atLeast(1), received: .exact(0))
+        },
     ]
 
     static let places: [Case] = [
@@ -200,6 +213,16 @@ extension LedgerEntryTests {
         },
         Case(.keptDisagreesWithDestination, "hosts of a destination that is not kept") { $0.destination = .notKept },
         Case(.keptDisagreesWithDestination, "a destination that is kept with no hosts") { $0.kept = nil },
+        Case(.keptDisagreesWithDestination, "a category of a destination that is not kept") {
+            $0.kept = nil
+            $0.destination = try Destination(
+                naming: .notKept, claim: nil, category: CategoryKey("messaging"), ownerKnown: false
+            )
+        },
+        Case(.keptDisagreesWithDestination, "a known owner of a destination that is not kept") {
+            $0.kept = nil
+            $0.destination = Destination(naming: .notKept, claim: nil, category: nil, ownerKnown: true)
+        },
         Case(.hostNotOfDestination, "another host than the destination") {
             $0.destination = try Places.host("files.drop.example")
             try $0.setHosts([Parts.host("api.a.example", 3)])
@@ -240,7 +263,7 @@ extension LedgerEntryTests {
         Case(.listedTwice, "one user twice") {
             let user = $0.users.named[0]
             $0.users = LedgerUsers(named: [user, user], leftOut: 0)
-            $0.connections = 4
+            $0.connections = .exact(4)
         },
         Case(.listedTwice, "one host twice") {
             try $0.setHosts([Parts.host("api.a.example", 2), Parts.host("api.a.example", 1)])

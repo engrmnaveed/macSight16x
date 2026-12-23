@@ -7,10 +7,12 @@ import SightCore
 /// It is never a zero that stands for "not known", and never an exact number that a part is missing from. "At least
 /// nothing" says nothing, so a sum that is not exact and comes to zero is `notKnown`.
 public enum LedgerAmount: Sendable, Hashable {
-    /// The whole amount: every connection's count is known in full, as last reported.
+    /// The whole amount: every connection's count is known in full, as last reported, and no connection can have been
+    /// missed.
     case exact(UInt64)
 
-    /// The least it may be: a connection's count is missing, or may leave out some of what it carried. Never zero.
+    /// The least it may be: a connection may have been missed, or its count is missing or may leave out some of what it
+    /// carried. Never zero.
     case atLeast(UInt64)
 
     /// No connection has a count that says anything, and why.

@@ -95,12 +95,13 @@ extension Record {
     /// Coverage that is exact in all but what is given.
     static func coverage(
         existence: Coverage = .exact,
+        processes: Coverage = .exact,
         names: Coverage = .exact,
         bytes: Coverage = .exact
     ) -> ConnectionCoverage {
         ConnectionCoverage(
             existence: existence,
-            process: .exact,
+            process: processes,
             remoteAddress: .exact,
             hostName: names,
             bytes: bytes,
@@ -189,6 +190,8 @@ enum Ledgers {
 
     static func limits(
         places: Int = 16384,
+        thisMacPorts: Int = 1024,
+        anotherAccountsPlaces: Int = 1024,
         countedPlaces: Int = 65536,
         users: Int = 32,
         hosts: Int = 32,
@@ -198,6 +201,8 @@ enum Ledgers {
     ) -> DestinationLedger.Limits {
         DestinationLedger.Limits(
             places: places,
+            thisMacPorts: thisMacPorts,
+            anotherAccountsPlaces: anotherAccountsPlaces,
             countedPlaces: countedPlaces,
             users: users,
             hosts: hosts,

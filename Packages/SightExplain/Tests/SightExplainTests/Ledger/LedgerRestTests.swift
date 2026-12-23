@@ -40,43 +40,76 @@ struct LedgerRestTests {
         #expect(day.rest.count == 1)
         #expect(rest.account == .person)
         #expect(rest.places == .exact(2))
-        #expect(rest.connections == 3)
+        #expect(rest.connections == .exact(3))
         #expect(rest.bytes == LedgerBytes(sent: .exact(300), received: .exact(600)))
         #expect(try Ledgers.day(of: records.reversed(), limits: limits) == day)
         // As many places as the limit are all listed.
         #expect(try Ledgers.day(of: records, limits: Ledgers.limits(places: 5)).rest.isEmpty)
     }
 
-    /// A scan makes places by the thousand. It makes addresses and ports, and those give way first.
-    @Test func `a scan of addresses or of this Mac's ports takes no place from a service, a host or what is not kept`(
-    ) throws {
-        let known: [Record] = try [
-            Record(app, .notKept), Record(app, Places.service("zz-service")), Record(app, Places.host("zz.example")),
-        ]
-        let scan = try (1 ... 40).flatMap { number in
-            try [
-                Record(app, Places.address(.ipv4(192, 0, 2, UInt8(number)))),
-                Record(app, Places.thisMac(UInt16(number))),
-            ]
-        }
-        let day = try Ledgers.day(of: scan + known, limits: Ledgers.limits(places: 5))
-        #expect(Set(day.entries.map(Self.title)) == ["not kept", "zz-service", "zz.example", "address"])
-        #expect(day.entries.count == 5)
-        #expect(day.rest.map(\.places) == [.exact(78)])
+    /// Forty addresses, each reached once.
+    private func scan(by subject: Subject) throws -> [Record] {
+        try (1 ... 40).map { try Record(subject, Places.address(.ipv4(192, 0, 2, UInt8($0)))) }
     }
 
-    @Test func `another account's places give way to the person's, and are added up apart`() throws {
+    /// A scan makes places by the thousand. It makes addresses, and those give way first.
+    @Test func `a scan of addresses takes no place from a service or a host`() throws {
+        let known = try [Record(app, Places.service("zz-service")), Record(app, Places.host("zz.example"))]
+        let day = try Ledgers.day(of: scan(by: app) + known, limits: Ledgers.limits(places: 4))
+        #expect(day.entries.map(Self.title).sorted() == ["address", "address", "zz-service", "zz.example"])
+        #expect(day.rest.map(\.places) == [.exact(38)])
+    }
+
+    /// Each kind has a limit of its own, so none is within another's reach.
+    @Test func `a scan takes no place from what is not kept, another account or this Mac's ports`() throws {
+        let another = try Actors.otherAccount()
+        let known: [Record] = try [
+            Record(app, .notKept), Record(another, .notKept), Record(app, Places.thisMac(5432)),
+            Record(another, Places.address(.ipv4(203, 0, 113, 1))), Record(another, Places.thisMac(5432)),
+        ]
+        let limits = Ledgers.limits(places: 2, thisMacPorts: 1, anotherAccountsPlaces: 2)
+        for records in try [known + scan(by: app), scan(by: app) + known] {
+            let day = try Ledgers.day(of: records, limits: limits)
+            #expect(day.entries.count == 7)
+            #expect(Set(known.map { LedgerPlace($0.destination, account: $0.subject.account) })
+                .isSubset(of: day.entries.map(\.place)))
+            #expect(day.rest.map(\.account) == [.person])
+            #expect(day.rest.map(\.places) == [.exact(38)])
+        }
+        // Nor does a scan of this Mac's ports, or one by another account.
+        let ports = (1 ... 40).map { Record(app, Places.thisMac(UInt16($0))) }
+        let host = try Record(app, Places.host("a.example"))
+        for scan in try [ports, scan(by: another)] {
+            let day = try Ledgers.day(of: scan + [Record(app, .notKept), host], limits: limits)
+            #expect(Set(["not kept", "a.example"]).isSubset(of: day.entries.map(Self.title)))
+            #expect(day.entries.count == (scan[0].subject == app ? 3 : 4))
+        }
+    }
+
+    @Test func `another account's places past the most it may have are added up apart from the person's`() throws {
         let another = try Actors.otherAccount()
         let records = try [
             Record(another, Places.address(.ipv4(192, 0, 2, 1))).with { $0.verdict = .stop },
             Record(another, Places.address(.ipv4(192, 0, 2, 2))).with { $0.verdict = .stop },
+            Record(another, Places.address(.ipv4(192, 0, 2, 3))).with { $0.verdict = .stop },
             Record(app, Places.host("b.example")), Record(app, Places.host("a.example")),
         ]
-        let day = try Ledgers.day(of: records, limits: Ledgers.limits(places: 1))
-        #expect(day.entries.map(Self.title) == ["a.example"])
+        let day = try Ledgers.day(of: records, limits: Ledgers.limits(places: 1, anotherAccountsPlaces: 1))
+        #expect(day.entries.map(Self.title).sorted() == ["a.example", "address"])
         #expect(day.rest.map(\.account) == [.person, .another])
         #expect(day.rest.map(\.places) == [.exact(1), .exact(2)])
         #expect(day.rest.map(\.decisions.withoutHold.stopped) == [0, 2])
+    }
+
+    @Test func `limits of zero list no place but what is not kept`() throws {
+        let limits = Ledgers.limits(places: 0, thisMacPorts: -1, anotherAccountsPlaces: 0, countedPlaces: 0)
+        let records: [Record] = try [
+            Record(app, .notKept), Record(app, Places.host("a.example")), Record(app, Places.thisMac(5432)),
+            Record(Actors.otherAccount(), Places.address(.ipv4(192, 0, 2, 1))),
+        ]
+        let day = try Ledgers.day(of: records, limits: limits)
+        #expect(day.entries.map(Self.title) == ["not kept"])
+        #expect(day.rest.map(\.places) == [.atLeast(1), .exact(1)])
     }
 
     // MARK: What is counted of the rest
@@ -115,22 +148,41 @@ struct LedgerRestTests {
         let day = try Ledgers.day(of: records, limits: Ledgers.limits(places: 1))
         #expect(day.entries.first?.bytes.sent == .exact(100))
         #expect(day.rest.first?.bytes.sent == .atLeast(100))
-        // A connection that is not followed can have carried some of any amount, the rest's too.
-        let unfollowed = try Ledgers.day(
-            of: records.dropLast() + [Record(app, Places.host("a.example")).open(at: 12)],
-            limits: Ledgers.limits(places: 1, openConnections: 0)
-        )
-        #expect(unfollowed.rest.first?.bytes.sent == .atLeast(100))
+        #expect(day.rest.first?.connections == .exact(2))
+    }
+
+    /// One way connections can have been made that the day does not count, or not all told of.
+    @Test(arguments: ["a gap", "one not followed", "a look"])
+    func `the rest's totals are the least there may have been wherever an entry's would be`(_ way: String) throws {
+        let limits = Ledgers.limits(places: 1, openConnections: 0)
+        var records = try [Record(app, Places.host("a.example")), Record(app, Places.host("b.example"))]
+        let all = try Ledgers.day(of: records, limits: limits)
+        let whole = try #require(all.rest.first)
+        #expect(whole.places == .exact(1) && whole.connections == .exact(1) && whole.bytes.sent == .exact(100))
+        if way == "one not followed" {
+            try records.append(Record(app, Places.host("a.example")).open(at: 12))
+        }
+        if way == "a look" {
+            records[1].coverage = Record.coverage(existence: .sampled)
+            records[1].interval = .seconds(5)
+        }
+        let day = try Ledgers.day(of: records, and: way == "a gap" ? [Marks.gap(30, 40)] : [], limits: limits)
+        let rest = try #require(day.rest.first)
+        #expect(rest.places == .atLeast(1) && rest.connections == .atLeast(1) && rest.bytes.sent == .atLeast(100))
+        // The one listed place is short only where the whole day is.
+        #expect(day.entries.first?.connections == (way == "a look" ? .exact(1) : .atLeast(1)))
     }
 
     @Test func `places past the most told apart are at least that many`() throws {
         let limits = Ledgers.limits(places: 1, countedPlaces: 3)
-        func rest(_ names: String) throws -> LedgerPlaceCount? {
+        func rest(_ names: String) throws -> LedgerRest? {
             let records = try names.map { try Record(app, Places.host("\($0).example")) }
-            return try Ledgers.day(of: records, limits: limits).rest.first?.places
+            return try Ledgers.day(of: records, limits: limits).rest.first
         }
-        #expect(try rest("abcdbcd") == .exact(3))
-        #expect(try rest("abcdebcde") == .atLeast(3))
+        #expect(try rest("abcdbcd")?.places == .exact(3))
+        #expect(try rest("abcdebcde")?.places == .atLeast(3))
+        // Every connection to them is still counted.
+        #expect(try rest("abcdebcde")?.connections == .exact(8))
         #expect(DestinationLedger.Limits.standard.countedPlaces > DestinationLedger.Limits.standard.places)
     }
 
@@ -151,7 +203,7 @@ struct LedgerRestTests {
         }
         try ledger.apply([gone.input])
         #expect(ledger.day.entries.map(Self.title) == ["b.example"])
-        #expect(ledger.day.entries.first?.connections == 2)
+        #expect(ledger.day.entries.first?.connections == .exact(2))
         #expect(ledger.day.rest.isEmpty)
     }
 
@@ -163,7 +215,7 @@ struct LedgerRestTests {
             limits: limits
         )
         #expect(day.rest.map(\.places) == [.exact(1)])
-        #expect(day.rest.map(\.connections) == [2])
+        #expect(day.rest.map(\.connections) == [.exact(2)])
         #expect(day.rest.map(\.openConnections) == [1])
     }
 
@@ -179,7 +231,7 @@ struct LedgerRestTests {
         }
         #expect(ledger.day.entries.count == 50)
         #expect(ledger.day.rest.map(\.places) == [.atLeast(80)])
-        #expect(ledger.day.rest.map(\.connections) == [950])
+        #expect(ledger.day.rest.map(\.connections) == [.exact(950)])
     }
 }
 
@@ -188,8 +240,8 @@ struct LedgerRestPartsTests {
     struct Case: CustomTestStringConvertible {
         let refusal: LedgerRefusal?
         let testDescription: String
-        var places = LedgerPlaceCount.exact(2)
-        var connections = 3
+        var places = LedgerCounted.exact(2)
+        var connections = LedgerCounted.exact(3)
         var open = 1
         var sent = LedgerAmount.exact(1)
         var noted = 1
@@ -218,11 +270,24 @@ struct LedgerRestPartsTests {
     @Test(arguments: [
         Case(nil, "parts that agree"),
         Case(nil, "a place for each connection") { $0.places = .atLeast(3) },
-        Case(.noConnection, "no connection") { $0.connections = 0 },
+        Case(nil, "connections that may not be all, and places and amounts that say so") {
+            $0.connections = .atLeast(3)
+            $0.places = .atLeast(2)
+            $0.sent = .atLeast(1)
+        },
+        Case(.exactOfSome, "exactly so many places of connections that may not be all") {
+            $0.connections = .atLeast(3)
+            $0.sent = .atLeast(1)
+        },
+        Case(.exactOfSome, "exactly so much sent by connections that may not be all") {
+            $0.connections = .atLeast(3)
+            $0.places = .atLeast(2)
+        },
+        Case(.noConnection, "no connection") { $0.connections = .exact(0) },
         Case(.countNotPositive, "no place") { $0.places = .exact(0) },
         Case(.countsDisagree, "more places than connections") { $0.places = .exact(4) },
         Case(.countsDisagree, "more open than there are") { $0.open = 4 },
-        Case(.countsDisagree, "decisions of fewer connections") { $0.connections = 4 },
+        Case(.countsDisagree, "decisions of fewer connections") { $0.connections = .exact(4) },
         Case(.countsDisagree, "more first contacts noted than notes") { $0.noted = 4 },
         Case(.leastOfNothing, "at least nothing sent") { $0.sent = .atLeast(0) },
     ])

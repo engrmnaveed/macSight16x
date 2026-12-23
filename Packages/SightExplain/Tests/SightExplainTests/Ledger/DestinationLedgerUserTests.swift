@@ -13,6 +13,8 @@ struct DestinationLedgerUserTests {
     let agent = ActorID()
     let first = SessionID()
     let second = SessionID()
+    /// A session's that began with the day and still runs.
+    let life = LedgerScope.Life(start: .began(Clock.start))
 
     init() throws {
         service = try Places.service("svc-a", host: "api.a.example")
@@ -56,6 +58,31 @@ struct DestinationLedgerUserTests {
         #expect(user.subject == weak)
     }
 
+    /// What an actor was recognized by, from what says least of whose the program is. An agent the person confirmed has
+    /// no registry entry, and one that was recognized by its path or its signature has.
+    @Test func `an actor is named on its weakest ground: no registry entry, then its path, then its signature`(
+    ) throws {
+        let noEntry = try Subject(
+            id: agent,
+            session: nil,
+            kind: .agent,
+            name: .observed(ObservedString("program-x")),
+            basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: nil)
+        )
+        let path = try Actors.agent(agent, session: nil, rule: .executablePath, named: "Cursor")
+        let signature = try Actors.agent(agent, session: nil, rule: .codeSignature)
+        for pair in [[noEntry, path], [noEntry, signature], [path, signature]] {
+            for order in [pair, pair.reversed()] {
+                let day = try Ledgers.day(of: order.enumerated().map { offset, subject in
+                    Record(subject, service).with { $0.firstSeen = 10 + Double(offset) }
+                })
+                let users = try Ledgers.only(day).users.named
+                #expect(users.map(\.subject) == [pair[0]])
+                #expect(users.map(\.connections) == [2])
+            }
+        }
+    }
+
     @Test func `what a program left over from a session reached is not said to be the agent's`() throws {
         let runs = try [
             Actors.agent(agent, session: first, running: .known(false)),
@@ -94,13 +121,14 @@ struct DestinationLedgerUserTests {
         let records = [
             Record(one, service), Record(one, host), Record(two, service), Record(app, service), Record(app, .notKept),
         ]
-        let session = try Ledgers.day(of: records, scope: LedgerScope(one))
+        let session = try Ledgers.day(of: records, scope: LedgerScope(one, life: life))
         #expect(try session.entries == Ledgers.day(of: Array(records.prefix(2))).entries)
-        #expect(session.scope == .session(first, actor: agent, account: .person))
+        #expect(session.scope == .session(first, actor: agent, account: .person, life: life))
         let actor = try Ledgers.day(of: records, scope: .actor(agent, account: .person))
         #expect(try actor.entries == Ledgers.day(of: Array(records.prefix(3))).entries)
-        #expect(LedgerScope(app) == .actor(app.id, account: .person))
-        #expect(try Ledgers.day(of: records, scope: LedgerScope(app)).entries.count == 2)
+        // A subject with no session is its actor, of the whole day.
+        #expect(LedgerScope(app, life: life) == .actor(app.id, account: .person))
+        #expect(try Ledgers.day(of: records, scope: LedgerScope(app, life: life)).entries.count == 2)
     }
 
     @Test func `a scope is one account's`() throws {
@@ -124,28 +152,27 @@ struct DestinationLedgerUserTests {
             $0.hold = hold
             $0.verdict = .hold
         }
-        var ledger = DestinationLedger(start: Clock.start, scope: LedgerScope(one))
+        var ledger = DestinationLedger(start: Clock.start, scope: LedgerScope(one, life: life))
         try ledger.apply([before.input])
         #expect(ledger.day.entries.count == 1)
         try ledger.apply([last.input])
         #expect(ledger.day.entries.isEmpty)
         // A ledger of the other session knows what the connection was before it was that session's.
-        let other = try Ledgers.day(of: [before, last], scope: LedgerScope(two))
+        let other = try Ledgers.day(of: [before, last], scope: LedgerScope(two, life: life))
         #expect(try Ledgers.only(other).decisions.holds.map(\.outcome) == [.waiting])
     }
 
-    @Test func `a session's day has the whole day's gaps and only its own connections' coverage`() throws {
+    /// Which gaps a session's ledger has is in `DestinationLedgerCoverageTests`.
+    @Test func `a session's ledger has only its own connections' coverage`() throws {
         let one = try Actors.agent(agent, session: first)
         let sampled = try Record(Actors.app("app-a"), service).with {
             $0.coverage = ConnectionActivityTests.samplingCoverage
             $0.bytes = .unknown(.notCovered)
             $0.interval = .seconds(5)
         }
-        let day = try Ledgers.day(
-            of: [Record(one, service), sampled], and: [Marks.gap(50, 60)], scope: LedgerScope(one)
-        )
+        let day = try Ledgers.day(of: [Record(one, service), sampled], scope: LedgerScope(one, life: life))
         #expect(day.coverage.existence == [.exact])
         #expect(day.coverage.longestInterval == nil)
-        #expect(day.coverage.gaps.count == 1)
+        #expect(try Ledgers.only(day).connections == .exact(1))
     }
 }

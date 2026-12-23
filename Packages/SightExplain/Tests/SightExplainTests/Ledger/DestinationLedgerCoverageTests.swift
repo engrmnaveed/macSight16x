@@ -6,93 +6,205 @@ import SightCore
 import SightNet
 import Testing
 
-/// What the ledger says of what Sight could not see: the day's gaps, and how its providers learn of connections.
+/// What the ledger says of what Sight could not see: the gaps in the time it covers, which make every total of it the
+/// least there may have been, and how its providers learn of connections.
 struct DestinationLedgerCoverageTests {
     let app: Subject
+    let agent: Subject
     let service: Destination
 
     init() throws {
         app = try Actors.app("app-a")
+        agent = try Actors.agent(ActorID(), session: SessionID())
         service = try Places.service("svc-a", host: "api.a.example")
     }
 
-    // MARK: A gap in a connection's life
+    /// The totals of an entry of one plain connection, when it is all there was and when it may not be.
+    static let all = Totals(connections: .exact(1), bytes: LedgerBytes(sent: .exact(100), received: .exact(200)))
+    static let least = Totals(
+        connections: .atLeast(1), bytes: LedgerBytes(sent: .atLeast(100), received: .atLeast(200))
+    )
 
-    /// Where a gap from 30 to 40 falls in the life of a connection, and whether its count is still exact.
+    struct Totals: Equatable {
+        let connections: LedgerCounted
+        let bytes: LedgerBytes
+
+        init(connections: LedgerCounted, bytes: LedgerBytes) {
+            self.connections = connections
+            self.bytes = bytes
+        }
+
+        init(_ entry: LedgerEntry) {
+            self.init(connections: entry.connections, bytes: entry.bytes)
+        }
+    }
+
+    // MARK: A gap in the day
+
+    /// Where a connection falls beside a gap from 30 to 40. It makes no difference: what Sight cannot say is that the
+    /// place was not reached while nobody watched.
     @Test(arguments: [
-        (10.0, 20.0 as Double?, true),
-        // It ended as the gap began: the end was seen.
-        (10, 30, true),
-        // It was open when the gap began.
-        (10, 30.5, false),
-        (10, 35, false),
-        (30, 60, false),
-        (10, nil, false),
-        // It began in the gap or after it.
-        (30.5, 60, true),
-        (45, nil, true),
+        (10.0, 20.0 as Double?), (10, 30), (10, 35), (10, 60), (10, nil), (30, 60), (35, 60), (40, 60), (45, 60),
+        (45, nil),
     ])
-    func `a count is the least it may be when a gap began while the connection was open`(
-        _ firstSeen: Double, _ end: Double?, _ isExact: Bool
+    func `a gap in the day makes every place's totals lower bounds, wherever its own connections fall`(
+        _ firstSeen: Double,
+        _ end: Double?
     ) throws {
         let record = Record(app, service).with {
             $0.firstSeen = firstSeen
             $0.end = end
             $0.lastSeen = end ?? 50
         }
-        let expected = isExact
-            ? LedgerBytes(sent: .exact(100), received: .exact(200))
-            : LedgerBytes(sent: .atLeast(100), received: .atLeast(200))
-        #expect(try Ledgers.only(Ledgers.day(of: [record], and: [Marks.gap(30, 40)])).bytes == expected)
-        // The same when the record comes after the gap, in a call of its own.
-        var ledger = DestinationLedger(start: Clock.start)
-        try ledger.apply([Marks.gap(30, 40)])
-        try ledger.apply([record.input])
-        #expect(try Ledgers.only(ledger.day).bytes == expected)
+        #expect(try Totals(Ledgers.only(Ledgers.day(of: [record]))) == Self.all)
+        #expect(try Totals(Ledgers.only(Ledgers.day(of: [record], and: [Marks.gap(30, 40)]))) == Self.least)
+        // The same whichever comes first, in a call of its own.
+        for inputs in try [[record.input, Marks.gap(30, 40)], [Marks.gap(30, 40), record.input]] {
+            var ledger = DestinationLedger(start: Clock.start)
+            for input in inputs {
+                ledger.apply([input])
+            }
+            #expect(try Totals(Ledgers.only(ledger.day)) == Self.least)
+        }
     }
 
-    @Test func `a gap of the process stream is no gap of the day's and leaves the counts exact`() throws {
+    @Test(arguments: GapReason.allCases)
+    func `a gap for any reason makes the day's totals lower bounds, as something may have been missed in it`(
+        _ reason: GapReason
+    ) throws {
+        let day = try Ledgers.day(of: [Record(app, service)], and: [Marks.gap(30, 40, reason)])
+        #expect(day.coverage.mayHaveMissed == reason.mayHaveMissed)
+        #expect(day.coverage.countsEveryConnection == !reason.mayHaveMissed)
+        #expect(try Totals(Ledgers.only(day)) == (reason.mayHaveMissed ? Self.least : Self.all))
+    }
+
+    /// "At least nothing" says nothing, and nothing cannot be said of a day Sight did not watch throughout.
+    @Test func `nothing sent to a place is not known on a day with a gap`() throws {
+        let record = Record(app, service).with { $0.bytes = Record.carrying(0, 200) }
+        #expect(try Ledgers.only(Ledgers.day(of: [record])).bytes.sent == .exact(0))
+        let bytes = try Ledgers.only(Ledgers.day(of: [record], and: [Marks.gap(30, 40)])).bytes
+        #expect(bytes == LedgerBytes(sent: .notKnown(.notReported), received: .atLeast(200)))
+    }
+
+    @Test func `a gap of the process stream is no gap of the day's and leaves the totals exact`() throws {
         let record = Record(app, service).with { $0.end = 60 }
         let day = try Ledgers.day(of: [record], and: [Marks.gap(30, 40, stream: .processes)])
         #expect(day.coverage.gaps.isEmpty)
-        #expect(try Ledgers.only(day).bytes.sent == .exact(100))
+        #expect(try Totals(Ledgers.only(day)) == Self.all)
         #expect(day.coverage.countsEveryConnection)
     }
 
-    // MARK: The day's gaps
-
-    @Test func `the day lists the gaps that touch it, whole, once each and in time order`() throws {
+    @Test func `the day lists the gaps that lie in it or in part of it, whole, once each and in time order`() throws {
         let day = try Ledgers.day(of: [], and: [
             Marks.gap(50, 60, .sourceFailed), Marks.gap(20, 25, .switchedOff), Marks.gap(-20, -10, .notRunning),
             Marks.gap(-5, 3, .notRunning), Marks.gap(20, 25, .switchedOff), Marks.gap(-9, 0, .fellBehind),
         ])
-        #expect(day.coverage.gaps.map(\.reason) == [.fellBehind, .notRunning, .switchedOff, .sourceFailed])
-        #expect(day.coverage.gaps.first?.from == Clock.at(-9))
+        #expect(day.coverage.gaps.map(\.reason) == [.notRunning, .switchedOff, .sourceFailed])
+        #expect(day.coverage.gaps.first?.from == Clock.at(-5))
         #expect(day.coverage.gapsLeftOut == 0)
         #expect(!day.coverage.countsEveryConnection)
     }
 
-    @Test func `a gap before the day takes nothing from a count of the day`() throws {
+    @Test(arguments: [(-20.0, -10.0, true), (-20, 0, true), (-20, 0.5, false)])
+    func `a gap that ended before the day or as it began takes nothing from its totals`(
+        _ from: Double, _ to: Double, _ isAll: Bool
+    ) throws {
         let record = Record(app, service).with { $0.firstSeen = -50 }
         let first = record.open(at: 0).with { $0.bytes = Record.carrying(0, 0) }
-        let day = try Ledgers.day(of: [first, record], and: [Marks.gap(-20, -10)])
-        #expect(try Ledgers.only(day).bytes.sent == .exact(100))
+        let day = try Ledgers.day(of: [first, record], and: [Marks.gap(from, to)])
+        #expect(try Totals(Ledgers.only(day)) == (isAll ? Self.all : Self.least))
     }
 
-    @Test func `past the most gaps a day lists the rest are counted and no amount is exact`() throws {
-        let record = Record(app, service)
+    @Test func `past the most gaps a day lists the rest are counted`() throws {
         let gaps = try (0 ..< 4).map { try Marks.gap(100 + 10 * Double($0), 105 + 10 * Double($0)) }
-        let three = try Ledgers.day(of: [record], and: Array(gaps.prefix(3)), limits: Ledgers.limits(gaps: 3))
+        let three = try Ledgers.day(of: [], and: Array(gaps.prefix(3)), limits: Ledgers.limits(gaps: 3))
         #expect(three.coverage.gapsLeftOut == 0)
-        #expect(try Ledgers.only(three).bytes.sent == .exact(100))
-        let four = try Ledgers.day(of: [record], and: gaps.reversed(), limits: Ledgers.limits(gaps: 3))
+        let four = try Ledgers.day(of: [], and: gaps.reversed(), limits: Ledgers.limits(gaps: 3))
         #expect(four.coverage.gaps == three.coverage.gaps)
         #expect(four.coverage.gapsLeftOut == 1)
-        #expect(try Ledgers.only(four).bytes == LedgerBytes(sent: .atLeast(100), received: .atLeast(200)))
-        #expect(!four.coverage.countsEveryConnection)
+        // One that is not listed is taken to hide connections, whatever its reason.
+        let none = try Ledgers.day(of: [Record(app, service)], and: [gaps[0]], limits: Ledgers.limits(gaps: 0))
+        #expect(none.coverage.gaps.isEmpty && none.coverage.mayHaveMissed)
+        #expect(try Totals(Ledgers.only(none)) == Self.least)
+    }
+
+    // MARK: A gap in a session's life
+
+    /// Where a gap from 30 to 40 falls beside the life of a session whose one connection was from 10 to 20.
+    @Test(arguments: [
+        (5.0, nil as Double?, false),
+        (5, 60, false),
+        (5, 35, false),
+        // The session's last program had ended as the gap began.
+        (5, 30, true),
+        (5, 25, true),
+        // The session began as the gap ended, or after it: its connection cannot be from then, but it is its own.
+        (40, 60, true),
+        (45, nil, true),
+        (39, nil, false),
+    ])
+    func `a session's totals are the least there may have been when a gap lies in its life, not elsewhere in the day`(
+        _ began: Double, _ end: Double?, _ isAll: Bool
+    ) throws {
+        let life = LedgerScope.Life(start: .began(Clock.at(began)), end: end.map(Clock.at))
+        let day = try Ledgers.day(
+            of: [Record(agent, service)], and: [Marks.gap(30, 40)], scope: LedgerScope(agent, life: life)
+        )
+        #expect(day.coverage.gaps.isEmpty == isAll)
+        #expect(day.coverage.countsEveryConnection == isAll)
+        #expect(try Totals(Ledgers.only(day)) == (isAll ? Self.all : Self.least))
+        // Its actor's ledger is of the whole day.
+        let actor = try Ledgers.day(
+            of: [Record(agent, service)], and: [Marks.gap(30, 40)], scope: .actor(agent.id, account: .person)
+        )
+        #expect(try Totals(Ledgers.only(actor)) == Self.least)
+    }
+
+    @Test func `a session that was already running when Sight first saw it has no exact total`() throws {
+        let scope = LedgerScope(agent, life: LedgerScope.Life(start: .seenSince(Clock.at(5))))
+        let day = try Ledgers.day(of: [Record(agent, service)], scope: scope)
+        #expect(day.coverage.gaps.isEmpty && !day.coverage.startWasSeen)
+        #expect(!day.coverage.countsEveryConnection)
+        #expect(try Totals(Ledgers.only(day)) == Self.least)
+        #expect(try Ledgers.day(of: [Record(agent, service)]).coverage.startWasSeen)
+    }
+
+    @Test func `a session that began before the day is covered from the day's start`() throws {
+        let scope = LedgerScope(agent, life: LedgerScope.Life(start: .began(Clock.at(-90))))
+        let gaps = try [Marks.gap(-80, -70), Marks.gap(-20, 0)]
+        #expect(try Ledgers.day(of: [Record(agent, service)], and: gaps, scope: scope).coverage.countsEveryConnection)
     }
 
     // MARK: The providers
+
+    /// How a provider learned of one of a place's connections or of whose it was, and whether the totals of the place
+    /// are then all there was. How it learns names or amounts says nothing of how many there were.
+    @Test(arguments: [
+        (Record.coverage(), true),
+        (Record.coverage(existence: .sampled), false),
+        (Record.coverage(processes: .sampled), false),
+        (Record.coverage(processes: .inferred), false),
+        (Record.coverage(names: .inferred), true),
+    ])
+    func `a place's totals are lower bounds when a connection to it was learned of at looks`(
+        _ coverage: ConnectionCoverage, _ isAll: Bool
+    ) throws {
+        let looked = Record(app, service).with {
+            $0.bytes = Record.carrying(0, 0)
+            $0.coverage = coverage
+            $0.interval = coverage.existence == .sampled ? .seconds(5) : nil
+        }
+        let elsewhere = try Record(app, Places.host("files.drop.example"))
+        let day = try Ledgers.day(of: [Record(app, service), looked, elsewhere])
+        let entry = try #require(day.entries.first { $0.connections.number == 2 })
+        #expect(entry.connections == LedgerCounted(2, isExact: isAll))
+        #expect(entry.bytes.sent == (isAll ? .exact(100) : .atLeast(100)))
+        // Only that place: every connection to the other was told of.
+        let other = try #require(day.entries.first { $0.connections.number == 1 })
+        #expect(Totals(other) == Self.all)
+        #expect(day.coverage.countsEveryConnection == isAll)
+        #expect(!day.coverage.mayHaveMissed)
+    }
 
     @Test func `the day has every coverage its connections came with, and the longest time between looks`() throws {
         let sampled = Record(app, service).with {
@@ -106,10 +218,12 @@ struct DestinationLedgerCoverageTests {
         }
         let exact = try Ledgers.day(of: [Record(app, service)]).coverage
         #expect(exact.existence == [.exact] && exact.names == [.exact] && exact.bytes == [.exact])
+        #expect(exact.processes == [.exact])
         #expect(exact.longestInterval == nil)
         #expect(exact.countsEveryConnection)
         let mixed = try Ledgers.day(of: [Record(app, service), quicker, sampled]).coverage
         #expect(mixed.existence == [.exact, .sampled])
+        #expect(mixed.processes == [.exact, ConnectionActivityTests.samplingCoverage.process])
         #expect(mixed.names == [.exact, .unavailable])
         #expect(mixed.bytes == [.exact, .unavailable])
         #expect(mixed.longestInterval == .seconds(5))

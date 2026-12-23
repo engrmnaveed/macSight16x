@@ -58,7 +58,7 @@ extension ReferenceLedger {
             return switch scope {
             case .wholeDay: true
             case let .actor(actor, account): subject.id == actor && subject.account == account
-            case let .session(session, actor, account):
+            case let .session(session, actor, account, _):
                 subject.session == session && subject.id == actor && subject.account == account
             }
         }
@@ -142,11 +142,7 @@ extension ReferenceLedger {
 
         // MARK: How much
 
-        func carried(
-            _ side: KeyPath<ByteCounts, UInt64>,
-            since start: Date,
-            gaps: [ObservationGap]
-        ) -> LedgerAmount {
+        func carried(_ side: KeyPath<ByteCounts, UInt64>, since start: Date) -> LedgerAmount {
             let counts = records.compactMap { record -> Count? in
                 guard record.coverage.bytes != .inferred, case let .known(bytes) = record.bytes else { return nil }
                 return Count(
@@ -159,11 +155,8 @@ extension ReferenceLedger {
                 why = .notCovered
             }
             guard let latest = counts.last else { return .notKnown(why) }
-            let gapInside = gaps.contains { gap in
-                gap.from >= first.firstSeen && (isOpen || gap.from < lastActivity)
-            }
             let ended = last.end?.isExact ?? true
-            let isWhole = latestGivesOne && !gapInside && ended && counts.allSatisfy(\.isWhole)
+            let isWhole = latestGivesOne && ended && counts.allSatisfy(\.isWhole)
             if first.firstSeen >= start {
                 return amount(latest.number, isWhole && first.firstSeenIsStart, why)
             }

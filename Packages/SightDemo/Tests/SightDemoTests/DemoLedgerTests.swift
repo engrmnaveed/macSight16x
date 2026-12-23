@@ -46,22 +46,34 @@ struct DemoLedgerTests {
         "Telegram": "telegram", "Toolchain telemetry": "toolchain-telemetry",
     ]
 
-    /// The number an amount gives, and whether it is the whole amount.
-    static func number(_ amount: LedgerAmount) -> (bytes: UInt64, isExact: Bool)? {
+    /// The number an amount gives, whole or at least, and 0 where it is not known: the held upload's alone, which its
+    /// own test holds.
+    static func number(_ amount: LedgerAmount) -> UInt64 {
         switch amount {
-        case let .exact(bytes): (bytes, true)
-        case let .atLeast(bytes): (bytes, false)
-        case .notKnown: nil
+        case let .exact(bytes), let .atLeast(bytes): bytes
+        case .notKnown: 0
         }
     }
 
-    static func total(_ entries: [LedgerEntry]) throws -> Total {
+    static func total(_ entries: [LedgerEntry]) -> Total {
         let bytes = LedgerBytes(summing: entries.map(\.bytes))
-        return try Total(
-            entries.reduce(0) { $0 + $1.connections },
-            sent: #require(number(bytes.sent)).bytes,
-            received: #require(number(bytes.received)).bytes
+        return Total(
+            entries.reduce(0) { $0 + $1.connections.number },
+            sent: number(bytes.sent),
+            received: number(bytes.received)
         )
+    }
+
+    /// Whether any of an entry's totals is given as all there was.
+    static func claimsAll(_ entry: LedgerEntry) -> Bool {
+        let hasExact = [entry.bytes.sent, entry.bytes.received].contains { amount in
+            if case .exact = amount {
+                true
+            } else {
+                false
+            }
+        }
+        return entry.connections.isExact || hasExact
     }
 
     func entry(_ title: String) throws -> LedgerEntry {
@@ -70,16 +82,24 @@ struct DemoLedgerTests {
 
     // MARK: The totals
 
-    @Test func `each destination is one entry with the totals every screen adds up to`() throws {
+    @Test func `each destination is one entry with the totals every screen adds up to`() {
         let mine = day.entries.filter { $0.account == .person }
         #expect(Set(mine.map(Self.title)).count == mine.count)
-        let found = try Dictionary(grouping: mine, by: Self.title).mapValues(Self.total)
+        let found = Dictionary(grouping: mine, by: Self.title).mapValues(Self.total)
         let expected = Dictionary(uniqueKeysWithValues: DemoTrafficTotalsTests.byDestination.map {
             (Self.titles[$0.key] ?? $0.key, $0.value)
         })
         #expect(found == expected)
-        #expect(try Self.total(mine) == DemoTrafficTotalsTests.wholeDay)
+        #expect(Self.total(mine) == DemoTrafficTotalsTests.wholeDay)
         #expect(day.rest.isEmpty)
+    }
+
+    /// Sight was not running from 3:25 to 7:41 AM, so it cannot say of any place that this was all: also of those first
+    /// reached long after. The artboard writes them as whole (B9), a departure `docs/engineering/views.md` §15.1 lists.
+    @Test func `every total of the day is the least there may have been`() {
+        #expect(day.entries.count == 28)
+        #expect(day.entries.filter { Self.claimsAll($0) }.isEmpty)
+        #expect(day.entries.contains { $0.firstSeen > Day.at(7, 41) })
     }
 
     @Test func `one actor's ledger has that actor's totals and no other user`() throws {
@@ -89,33 +109,33 @@ struct DemoLedgerTests {
             let expected = try #require(DemoTrafficTotalsTests.byActor[actor.name.untrusted])
             #expect(entries.isEmpty == (expected.connections == 0), "\(actor.name.untrusted)")
             guard !entries.isEmpty else { continue }
-            #expect(try Self.total(entries) == expected, "\(actor.name.untrusted)")
+            #expect(Self.total(entries) == expected, "\(actor.name.untrusted)")
             #expect(entries.allSatisfy { $0.users.named.map(\.subject.id) == [actor.id] })
         }
     }
 
-    /// The Agents session page's (B7, B8), over the same roll-up.
-    @Test func `the coding agent's session has its services and nothing of any other`() throws {
+    /// The Agents session page's (B7, B8), over the same roll-up. The session began at 9:12 AM, after the time Sight
+    /// was
+    /// not running, so its totals are all there was.
+    @Test func `the coding agent's session has its services, whole, and nothing of any other`() throws {
         let agent = try #require(Day.scenario.actors.first { $0.name.untrusted == "Claude Code" })
         let subject = try #require(Activity.records(inputs).first { $0.subject.id == agent.id }?.subject)
-        let scope = LedgerScope(subject)
+        let scope = LedgerScope(subject, life: LedgerScope.Life(start: .began(Day.at(9, 12))))
         guard case .session = scope else {
             Issue.record("the agent's connections are of no session")
             return
         }
-        let entries = Self.day(of: inputs, scope: scope).entries
-        #expect(entries.count == 14)
-        #expect(try Self.total(entries) == DemoTrafficTotalsTests.byActor["Claude Code"])
-        #expect(entries.allSatisfy { Self.number($0.bytes.sent)?.isExact == true })
+        let session = Self.day(of: inputs, scope: scope)
+        #expect(session.entries.count == 14)
+        #expect(Self.total(session.entries) == DemoTrafficTotalsTests.byActor["Claude Code"])
+        #expect(session.coverage.countsEveryConnection && session.coverage.gaps.isEmpty)
+        #expect(session.entries.allSatisfy { $0.connections.isExact })
+        let bytes = LedgerBytes(summing: session.entries.map(\.bytes))
+        let expected = try #require(DemoTrafficTotalsTests.byActor["Claude Code"])
+        #expect(bytes == LedgerBytes(sent: .exact(expected.sent), received: .exact(expected.received)))
     }
 
     // MARK: What the day says of single places
-
-    /// OpenClaw's connections at 03:10 were seen at looks and have no counts.
-    @Test func `only the services with a connection that has no count are at least`() {
-        let least = day.entries.filter { Self.number($0.bytes.total)?.isExact == false }
-        #expect(least.map(Self.title) == ["gmail", "telegram"])
-    }
 
     @Test func `a service has the hosts its connections were named by, and who made them`() throws {
         let github = try entry("github")
@@ -131,7 +151,8 @@ struct DemoLedgerTests {
         #expect(github.users.named.map(\.connections) == [6, 9, 23])
     }
 
-    @Test func `the two places new today are new, and the held upload sent nothing`() throws {
+    /// Its one connection carried nothing, and that none before it did is more than Sight can say of the day.
+    @Test func `the two places new today are new, and what the held upload's place was sent is not known`() throws {
         let new = day.entries.filter {
             if case .first = $0.kept?.firstContact.forActor {
                 true
@@ -146,7 +167,9 @@ struct DemoLedgerTests {
         let held = try entry("files.drop.example")
         #expect(held.kept?.firstContact.forActor == .first(Day.at(9, 40, 7)))
         #expect(held.decisions.holds.map(\.outcome) == [.keptStoppedByYou])
-        #expect(held.bytes == LedgerBytes(sent: .exact(0), received: .exact(0)))
+        #expect(held.bytes == LedgerBytes(sent: .notKnown(.notReported), received: .notKnown(.notReported)))
+        let others = day.entries.filter { $0 != held }
+        #expect(others.allSatisfy { Self.number($0.bytes.sent) > 0 && Self.number($0.bytes.received) > 0 })
     }
 
     /// Decision 98: the browser's connections are one entry that says nothing of where they went.
@@ -154,7 +177,7 @@ struct DemoLedgerTests {
         let entry = try entry("Not kept")
         #expect(entry.destination == .notKept)
         #expect(entry.kept == nil)
-        #expect(entry.connections == 8)
+        #expect(entry.connections == .atLeast(8))
         #expect(entry.users.named.map(\.connections) == [8])
     }
 

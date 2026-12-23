@@ -19,8 +19,8 @@ public enum LedgerRefusal: Error, Sendable, Hashable, CaseIterable {
     case claimGiven
     /// A service was given with one host in its naming. The hosts of an entry are listed apart (`LedgerHosts`).
     case hostGivenWithService
-    /// What is held only of a place that is kept (`LedgerEntry.Kept`) was given for one that is not
-    /// (`../decisions.md` #98), or was left out for one that is.
+    /// What is held only of a place that is kept (`LedgerEntry.Kept`, a category, an owner) was given for one that is
+    /// not (`../decisions.md` #98), or `LedgerEntry.Kept` was left out for one that is.
     case keptDisagreesWithDestination
     /// A host or an address is listed that is not where the destination says the connections went.
     case hostNotOfDestination
@@ -28,6 +28,8 @@ public enum LedgerRefusal: Error, Sendable, Hashable, CaseIterable {
     case namedForAnotherAccount
     /// A lower bound of zero, which says nothing: the amount is not known.
     case leastOfNothing
+    /// An exact amount, or an exact count of places, of connections that may not be all there were.
+    case exactOfSome
     /// A first contact for this Mac where every actor had contacted the place before, or one noted where no actor's
     /// was a first.
     case firstContactsDisagree

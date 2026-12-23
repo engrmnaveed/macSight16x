@@ -20,7 +20,7 @@ public struct LedgerDay: Sendable, Equatable {
     /// when every place is listed. Whoever shows the entries as the whole day says these too.
     public let rest: [LedgerRest]
 
-    /// How much of the day Sight could see.
+    /// How much of the time the ledger covers Sight could see.
     public let coverage: LedgerCoverage
 
     /// Makes a day.
