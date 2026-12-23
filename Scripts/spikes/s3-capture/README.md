@@ -20,6 +20,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-pa
 | Path | What it is |
 |---|---|
 | [`SITTING-1.md`](SITTING-1.md) | The steps of the first sitting on the test Mac |
+| [`SITTING-1-REPORT.md`](SITTING-1-REPORT.md) | What that sitting showed, and what it left open |
 | `Lab/` | `s3-lab`: makes known traffic, and writes the truth file: which of its processes had which ends of which connections |
 | `Tally/` | `s3-tally`: reads a capture from its standard input, compares it with the truth file and prints counts |
 | `Shared/` | What both use: the truth file, the kinds a report is made of, the fixed names |
