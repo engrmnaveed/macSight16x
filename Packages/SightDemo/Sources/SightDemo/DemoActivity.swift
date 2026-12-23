@@ -2,6 +2,7 @@
 
 import Foundation
 import SightActorsCore
+import SightActorsSessions
 import SightCore
 import SightExplain
 import SightNet
@@ -47,17 +48,22 @@ public struct DemoActivity: Sendable {
     private let reads: [SensitiveRead]
 
     /// Makes the sample day's activity, or refuses sample tables that are broken.
+    ///
+    /// `answers` is what the person said the day's possible agents are (C5), by actor: the day is then as if they had
+    /// said it before it began, here and in the Agents list made over it (`DemoAgents`). To change an answer, make the
+    /// day again. Nothing of demo mode keeps one, so it ends with the day it was given to.
     public init(
         scenario: DemoScenario,
         suffixes: PublicSuffixList,
-        registry: AgentRegistry?
+        registry: AgentRegistry?,
+        answers: [ActorID: PersonsAnswer] = [:]
     ) throws(DemoActivityRefusal) {
         do throws(DestinationRefusal) {
             knowledgeBase = try DestinationKnowledgeBase(decoding: SampleDay.knowledgeBaseFile, suffixes: suffixes)
         } catch {
             throw .knowledgeBase(error)
         }
-        attribution = try DemoAttribution(scenario: scenario, registry: registry)
+        attribution = try DemoAttribution(scenario: scenario, registry: registry, answers: answers)
         let destinations = DemoDestinations(knowledgeBase: knowledgeBase)
         var changes: [Timed<BurstGrouper.Input>] = []
         for change in scenario.connectionChanges {

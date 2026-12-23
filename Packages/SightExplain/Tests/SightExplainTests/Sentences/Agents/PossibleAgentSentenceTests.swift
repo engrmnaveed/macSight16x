@@ -151,6 +151,11 @@ struct PossibleAgentSentenceTests {
         }
     }
 
+    @Test func `ask me later keeps nothing, and each other choice keeps an answer of its own`() {
+        #expect(PossibleAgentAnswer.allCases.map(\.kept) == [.agent, .bot, .app, nil])
+        #expect(Set(PossibleAgentAnswer.allCases.compactMap(\.kept)) == Set(PersonsAnswer.allCases))
+    }
+
     /// What a person may say rests on what an answer could be kept by (actors-and-agents §5).
     @Test func `only a program known by its signature may be called an agent or a bot`() {
         #expect(PossibleAgentAnswer.offered(for: .signature) == [.agent, .bot, .justAnApp, .askMeLater])

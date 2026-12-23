@@ -4,9 +4,10 @@ import SightActorsSessions
 
 /// What a person may say a possible agent is (C5; copy guide §9, D5), in the sheet's order, each with what it does.
 ///
-/// None is chosen first and none is the default (screen spec, C5). Escape answers as `askMeLater`. What an answer does
-/// is the caller's (the lead's ruling Q6 on M2-12: in demo only, for the run; live does not ask), and the consequence
-/// says no more than that: until scopes are given (A9), choosing Agent reads "Sight shows it with your agents.".
+/// None is chosen first and none is the default (screen spec, C5). Escape answers as `askMeLater`. What there is to
+/// keep of a choice is `kept`; where, and for how long, is the caller's (the lead's ruling Q6 on M2-12: in demo only,
+/// for the run; live does not ask yet). The consequence says no more than that: until scopes are given (A9), choosing
+/// Agent reads "Sight shows it with your agents.".
 public enum PossibleAgentAnswer: Sendable, Hashable, CaseIterable {
     /// It is an agent.
     case agent
@@ -26,6 +27,17 @@ public enum PossibleAgentAnswer: Sendable, Hashable, CaseIterable {
         switch knownBy {
         case .signature: allCases
         case .sharedInterpreter, .noTrustedSignature: [.justAnApp, .askMeLater]
+        }
+    }
+
+    /// What to keep of the choice, or `nil` for "Ask me later", which says nothing about the program: an answer kept
+    /// before stands, and the program may be asked about again.
+    public var kept: PersonsAnswer? {
+        switch self {
+        case .agent: .agent
+        case .bot: .bot
+        case .justAnApp: .app
+        case .askMeLater: nil
         }
     }
 
