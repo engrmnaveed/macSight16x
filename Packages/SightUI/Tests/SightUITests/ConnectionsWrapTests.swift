@@ -63,6 +63,30 @@ struct ConnectionsWrapTests {
 
     // MARK: The path
 
+    /// An address broken inside its port reads as another port. The second text is no address: its digits are as many
+    /// as an IPv4 address and port can have, and digits are all of one width.
+    @Test(arguments: ["203.0.113.77:443", "000.000.000.000:00000"])
+    func `an IPv4 address and its port stay on one line at the smallest window`(address: String) throws {
+        let hold = ConnectionSamples.hold, path = hold.path
+        let connection = InspectedConnection(
+            id: hold.id,
+            path: ConnectionPath(
+                mark: path.mark, actor: path.actor, process: path.process, host: path.host,
+                address: ConnectionSamples.node(.words(address), caption: [.words("address and port")]),
+                verdict: path.verdict, verdictText: path.verdictText
+            ),
+            summary: hold.summary, who: hold.who, place: hold.place, amount: hold.amount, closing: hold.closing
+        )
+        let rects = WindowCheck.rects(of: ConnectionPreviewContent.content(
+            connection, size: ConnectionPreviewContent.minimum
+        ))
+        let title = try #require(rects["path.address.title"]), node = try #require(rects["path.address"])
+        #expect(abs(title.height - 14) <= 0.5, "\(title.height) high, in a node of \(node.width)")
+        #expect(node.insetBy(dx: 7.5, dy: 3.5).contains(title))
+        let host = try #require(rects["path.host"])
+        #expect(host.width >= ConnectionsLayout.nodeMinimum, "\(host.width)")
+    }
+
     @Test func `nothing in the path is cut at the smallest window`() throws {
         let drawn = try draw(ConnectionPreviewContent.content(
             ConnectionSamples.long, size: ConnectionsReferenceTests.longTall
@@ -97,7 +121,7 @@ struct ConnectionsWrapTests {
             try expectWhole("fact.\(kind).line.0", text, .data, width: width, in: drawn)
         }
         // Every line of the parent chain is drawn, and what the list of parents leaves out is said.
-        #expect(drawn.rects["fact.parentChain.line.15"] != nil && drawn.rects["fact.parentChain.line.16"] == nil)
+        #expect(drawn.rects["fact.parentChain.line.16"] != nil && drawn.rects["fact.parentChain.line.17"] == nil)
     }
 
     /// No part of the pane leaves it, whatever its connection says.

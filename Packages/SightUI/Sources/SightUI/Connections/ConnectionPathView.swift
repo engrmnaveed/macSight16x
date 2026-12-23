@@ -5,9 +5,9 @@ import SwiftUI
 /// The path diagram (B10; views.md §15.8): the actor, the process, the host, and the address and port, each a node on
 /// `surface-2`, joined by lines, with the verdict's glyph and word over the line before the address.
 ///
-/// Nothing in a node is cut: where the nodes do not fit on one line of text each, the widest give way first and their
-/// words wrap (`ConnectionsLayout.path`), a host and an address by character, so the end that says whose a host is
-/// stays. One element for VoiceOver (`ConnectionsSpoken.path`).
+/// Nothing in a node is cut: where the nodes do not fit on one line of text each, the widest before the address give
+/// way first and their words wrap, and the address only after them (`ConnectionsLayout.path`), a host and an address by
+/// character, so the end that says whose a host is stays. One element for VoiceOver (`ConnectionsSpoken.path`).
 struct ConnectionPathView: View {
     let path: ConnectionPath
 

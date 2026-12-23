@@ -22,7 +22,7 @@ struct ConnectionsReferenceTests {
     }
 
     /// The smallest window's width and a height that holds the longest texts there, which scroll in the window.
-    static let longTall = CGSize(width: ConnectionPreviewContent.minimum.width, height: 1160)
+    static let longTall = CGSize(width: ConnectionPreviewContent.minimum.width, height: 1200)
 
     /// What each reference draws, where it is not B10's own connection in the first window.
     private static let drawn: [String: Parts] = [

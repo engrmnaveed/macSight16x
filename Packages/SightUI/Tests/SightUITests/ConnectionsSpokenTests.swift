@@ -28,11 +28,17 @@ struct ConnectionsSpokenTests {
         #expect(row(every.items[6]) == "2:02:00\u{202F}PM, Yesterday, registry.npmjs.org, In scope")
     }
 
+    /// Where the list is one column a row draws neither, and its one help tag says both.
+    @Test func `the narrow row's help tag says the far end and the verdict`() {
+        #expect(ConnectionsSpoken.narrowTag(ConnectionSamples.list.items[0]) == "files.drop.example, Stopped by you")
+        #expect(ConnectionsSpoken.narrowTag(ConnectionSamples.everyKind.items[0]) == "This Mac, Allowed")
+    }
+
     /// The verdict is read before the address, where the diagram has it, and each node with the line beneath it.
     @Test func `the path reads its nodes in order with the verdict before the address`() {
         let hold = ConnectionsSpoken.path(ConnectionSamples.hold.path)
         #expect(hold.label == "Path")
-        #expect(hold.value == "Claude Code, acme-api, curl, PID 48213, files.drop.example, name, Stopped by you, "
+        #expect(hold.value == "Claude Code, “acme-api”, curl, PID 48213, files.drop.example, name, Stopped by you, "
             + "203.0.113.77:443, address and port")
         let another = ConnectionsSpoken.path(ConnectionSamples.anotherAccount.path)
         #expect(another.value == "Another account on this Mac, Name not shown, name, Seen only, "
@@ -45,7 +51,7 @@ struct ConnectionsSpokenTests {
         #expect(try fact(hold, .pid) == SpokenElement(label: "PID", value: "48213"))
         #expect(try fact(hold, .parentChain) == SpokenElement(
             label: "Parent chain",
-            value: "← Claude Code 47102, ← Terminal 611, Sight doesn't know what started the last one."
+            value: "← “Claude Code” 47102, ← Terminal 611, Sight doesn't know what started the last one."
         ))
         #expect(try fact(hold, .category) == SpokenElement(label: "Category", value: "Unrecognized"))
         #expect(try fact(hold, .sent) == SpokenElement(

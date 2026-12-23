@@ -6,36 +6,57 @@ import Foundation
 #if DEBUG
 
     /// B10's list and pane as the sample day gives them at 10:02 (views.md §15.7), and a connection for every state the
-    /// pane has, for previews and the frame checks. The words are the ones `SightExplain` makes for those states; the
-    /// hosts, addresses and programs are the copy guide's sample ones and documentation ranges. A name's place comes
-    /// from how a value is put together, never from searching its text.
+    /// pane has, for previews and the frame checks. Each state is, as a whole value, what the app draws of such a
+    /// connection (`ConnectionSamplesTests` in `SightPresentation`, which has both sides); the hosts, addresses and
+    /// programs are the copy guide's sample ones and documentation ranges. A name's place comes from how a value is put
+    /// together, never from searching its text.
     enum ConnectionSamples {
-        typealias Part = ActivitySamples.Part
+        /// A part of a text.
+        enum Part {
+            case words(String)
+            /// A name that both readings show as it is.
+            case name(String)
+            /// A name that the plain reading, which VoiceOver reads, puts in quotation marks (views.md §12.3).
+            case quoted(String)
+
+            /// What is drawn.
+            var drawn: String {
+                switch self {
+                case let .words(text), let .name(text), let .quoted(text): text
+                }
+            }
+
+            var isName: Bool {
+                if case .words = self {
+                    false
+                } else {
+                    true
+                }
+            }
+        }
 
         /// 10:02 on the sample day, in UTC, the fixed formatter's zone.
         static let now = GlanceSamples.now
 
         // MARK: Putting values together
 
-        /// Words with their names set apart; `quoted` where the plain reading puts the names in quotation marks.
-        static func text(
-            _ parts: [Part],
-            _ style: ActivityCellText.Style = .body,
-            spoken: String? = nil
-        ) -> ActivityCellText {
-            let cell = ActivityTableSamples.cell(parts, style: style)
-            guard let spoken else { return cell }
+        /// Words with their names set apart, and what VoiceOver reads of them.
+        static func text(_ parts: [Part], _ style: ActivityCellText.Style = .body) -> ActivityCellText {
+            var text = "", spoken = ""
             var names: [Range<Int>] = []
-            var place = 0
             for part in parts {
-                switch part {
-                case let .words(words), let .lead(words, _): place += words.unicodeScalars.count
-                case let .name(name):
-                    names.append(place ..< place + name.unicodeScalars.count)
-                    place += name.unicodeScalars.count
+                let start = text.unicodeScalars.count
+                text += part.drawn
+                if part.isName {
+                    names.append(start ..< text.unicodeScalars.count)
+                }
+                if case let .quoted(name) = part {
+                    spoken += "\u{201C}\(name)\u{201D}"
+                } else {
+                    spoken += part.drawn
                 }
             }
-            return ActivityCellText(text: cell.order, names: names, spoken: spoken, style: style)
+            return ActivityCellText(text: text, names: names, spoken: spoken, style: style)
         }
 
         /// A line of a fact in the type its kind takes.
@@ -45,11 +66,7 @@ import Foundation
             note: [Part]? = nil,
             isKnown: Bool = true
         ) -> InspectedFact.Line {
-            var isName = false
-            if case .name = parts.first {
-                isName = true
-            }
-            let style = kind.style(isKnown: isKnown, isName: isName)
+            let style = kind.style(isKnown: isKnown, isName: parts.contains(where: \.isName))
             return InspectedFact.Line(
                 text(parts, style), style: style, note: note.map { text($0, .caption) }, isKnown: isKnown
             )
@@ -205,7 +222,7 @@ import Foundation
 
         static let chips = [
             ConnectionList.Chip(actor: .agent, text: text([.name("Claude Code")], .caption)),
-            ConnectionList.Chip(text: text([.name("acme-api")], .caption)),
+            ConnectionList.Chip(text: text([.quoted("acme-api")], .caption)),
         ]
 
         /// The five connections B10 lists, the hold at 9:40:07 first.

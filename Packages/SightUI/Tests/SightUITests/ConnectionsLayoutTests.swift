@@ -17,14 +17,27 @@ struct ConnectionsLayoutTests {
         #expect(exact.nodes == [110, 70, 140, 120] && exact.line == 12, "they fit to the point")
     }
 
-    @Test func `where nodes do not fit the widest give way first, down to one width`() {
+    @Test func `where nodes do not fit the widest before the address give way first, down to one width`() {
         let one = ConnectionsLayout.path(width: 540, ideal: [110, 70, 140, 120], lines: 2, verdict: 86)
         #expect(one.line == 12)
         #expect(one.nodes == [110, 70, 130, 120], "only the widest is cut down")
         let two = ConnectionsLayout.path(width: 495, ideal: [110, 70, 140, 120], lines: 2, verdict: 86)
-        #expect(two.nodes == [105, 70, 105, 105], "all that are cut down are of one width")
-        let last = ConnectionsLayout.path(width: 510, ideal: [100, 70, 900, 120], lines: 2, verdict: 86)
-        #expect(last.nodes == [100, 70, 115, 115])
+        #expect(two.nodes == [97.5, 70, 97.5, 120], "those cut down are of one width, and the address is whole")
+        let host = ConnectionsLayout.path(width: 510, ideal: [100, 70, 900, 120], lines: 2, verdict: 86)
+        #expect(host.nodes == [100, 70, 110, 120])
+        let address = ConnectionsLayout.path(width: 510, ideal: [100, 70, 80, 160], lines: 2, verdict: 86)
+        #expect(address.nodes == [90, 70, 80, 160], "also where the address is the widest")
+    }
+
+    /// Down to 80 for the nodes before it, or what they need where that is less.
+    @Test func `the address gives way with the others where they would be too narrow without it`() {
+        // 240 for the three is 80 each; a point less and all four share.
+        let least = ConnectionsLayout.path(width: 510, ideal: [200, 200, 200, 160], lines: 2, verdict: 86)
+        #expect(least.nodes == [80, 80, 80, 160])
+        let all = ConnectionsLayout.path(width: 507, ideal: [200, 200, 200, 160], lines: 2, verdict: 86)
+        #expect(all.nodes == [99.25, 99.25, 99.25, 99.25])
+        let long = ConnectionsLayout.path(width: 510, ideal: [110, 70, 140, 330], lines: 2, verdict: 86)
+        #expect(long.nodes == [110, 70, 110, 110])
     }
 
     /// Whatever the widths, the parts fill the diagram to its edge, no node is wider than its words and none is

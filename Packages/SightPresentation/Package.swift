@@ -26,6 +26,8 @@ let package = Package(
         .package(path: "../SightNet"),
         // Tests only: the agent registry the sample day's activity names its agents by, as the app does.
         .package(path: "../SightActors"),
+        // Tests only: the policy's verdicts and keys, to make the connections the inspector's samples stand for.
+        .package(path: "../SightPolicy"),
     ],
     targets: [
         .target(
@@ -49,6 +51,7 @@ let package = Package(
                 .product(name: "SightDemo", package: "SightDemo"),
                 .product(name: "SightNet", package: "SightNet"),
                 .product(name: "SightActorsCore", package: "SightActors"),
+                .product(name: "SightPolicy", package: "SightPolicy"),
             ],
             swiftSettings: strictSettings
         ),

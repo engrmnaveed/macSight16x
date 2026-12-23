@@ -117,12 +117,18 @@ enum ConnectionsLayout {
     /// The verdict's glyph (B10: `--z: 10px`).
     static let verdictGlyph: CGFloat = 10
 
-    /// The widths of the diagram's nodes and of each plain line between them, in `width`, where the nodes would be
-    /// `ideal` wide on one line and the verdict's part takes `verdict`.
+    /// The least the nodes before the address keep so that it stays on one line: 80. It leaves the widest IPv4 address
+    /// and port ("255.255.255.255:65535", 160) whole beside B10's actor and program in the smallest window. A
+    /// proposal.
+    static let nodeMinimum: CGFloat = 80
+
+    /// The widths of the diagram's nodes, the address last, and of each plain line between them, in `width`, where the
+    /// nodes would be `ideal` wide on one line and the verdict's part takes `verdict`.
     ///
     /// Where everything fits, each node has its own width and the lines share the rest, as the frame's do. Where it
-    /// does not, the lines keep their least length and the widest nodes give way first: each node has its own width up
-    /// to one that is the same for all that are cut down to it, and its words wrap inside.
+    /// does not, the lines keep their least length and the nodes before the address give way first, since an address
+    /// broken inside its port reads as another port ("…:44" over "3"). Where that would leave one of them less than
+    /// `nodeMinimum`, as beside an IPv6 address, the address gives way with them.
     static func path(
         width: CGFloat,
         ideal: [CGFloat],
@@ -133,6 +139,17 @@ enum ConnectionsLayout {
         let room = max(0, width - verdict - CGFloat(lines) * lineMinimum)
         let needed = ideal.reduce(0, +)
         guard needed > room else { return (ideal, lineMinimum + (room - needed) / count) }
+        let before = Array(ideal.dropLast()), address = ideal.last ?? 0
+        let given = shared(max(0, room - address), among: before)
+        if zip(given, before).allSatisfy({ $0 >= min($1, nodeMinimum) }) {
+            return (given + [address], lineMinimum)
+        }
+        return (shared(room, among: ideal), lineMinimum)
+    }
+
+    /// The widths of nodes that would be `ideal` wide and have `room` together: the widest give way first, each its own
+    /// width up to one that is the same for all that are cut down to it, and its words wrap inside.
+    private static func shared(_ room: CGFloat, among ideal: [CGFloat]) -> [CGFloat] {
         var left = room
         var widths = ideal
         let ascending = ideal.indices.sorted { ideal[$0] < ideal[$1] }
@@ -141,7 +158,7 @@ enum ConnectionsLayout {
             widths[index] = min(ideal[index], share)
             left -= widths[index]
         }
-        return (widths, lineMinimum)
+        return widths
     }
 
     // MARK: The facts (B10: `.kv`, `.q`)
