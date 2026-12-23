@@ -115,6 +115,31 @@ struct SessionServiceOrderTests {
         await harness.service.stop()
     }
 
+    @Test func `while a send is held nothing more is asked of the provider, and then only the latest, once`() async {
+        var harness = await Harness()
+        let service = harness.service
+        let first = harness.world.start(700, .agent)
+        await harness.send([.resynchronized])
+        await harness.provider.waitForAttention { $0 == Attention(isWatched: false, focus: [first]) }
+        // The provider holds the send that says a screen watches, and with it the call that made it.
+        harness.provider.holdAttention(\.isWatched)
+        let held = Task { await service.setWatched(true) }
+        await harness.provider.waitForHeldAttention()
+        let asked = harness.provider.attentions
+        // Meanwhile the attention changes twice: the screen stops watching, then a second session begins.
+        await harness.call { await $0.setWatched(false) }
+        harness.world.tick()
+        let second = harness.world.start(710, .agent)
+        await harness.send()
+        await harness.goQuiet()
+        #expect(await service.snapshot().sessions.count == 2)
+        #expect(harness.provider.attentions == asked)
+        harness.provider.releaseAttention()
+        #expect(await value(of: held) != nil)
+        #expect(harness.provider.attentions == asked + [Attention(isWatched: false, focus: [first, second])])
+        await service.stop()
+    }
+
     @Test func `two tasks on one reader's stream are both served, one event each, none left waiting`() async {
         var harness = await Harness()
         let service = harness.service
