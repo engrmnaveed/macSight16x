@@ -22,8 +22,8 @@ import SightCore
 /// stream's clock, the one `IdleRule` reads, and so is the "now" a sentence is given. Dates that go through the store
 /// and back may no longer be exactly equal; the state line then reads "at least", which is the safe direction.
 ///
-/// **A limit:** a program the person called an agent (C5's answer) has no session, and `init` refuses a subject with
-/// none, so it cannot be a run; the piece that lists such a program needs a form of its own.
+/// A program the person called an agent or a bot (C5's answer) is a run like any other: the session engine gives it a
+/// session (actors-and-agents §5).
 public struct AgentRun: Sendable, Equatable {
     /// The agent or bot. It has a session, and runs as the person's account.
     public let subject: Subject

@@ -376,7 +376,7 @@ The proposal appears once, in Agents and as a quiet notice, with the evidence.
 
 The person answers with "Agent", "Bot" or "Just an app" (`PersonsAnswer`). An answer is about a program's signature and nothing else, so it holds for every run of that program, wherever it is installed, through updates by the same team, and for no other program. **"Once"** means once for a signature: a program with an answer is never proposed again. For a program with nothing to keep an answer by, it means once for a process. "Ask me later" is no answer: it is not kept, and the program is asked about again the next time Sight starts.
 
-Built (M2-28): the answer, the recognizer that reads it, and the store that keeps answers on disk ([store.md](store.md) §16). What asks for them is not built yet, and nothing in the app joins the three. At most 256 programs can have an answer, and 64 of them can be called an agent or a bot (`AnswerLimits`).
+Built (M2-28): the answer, the recognizer that reads it, the store that keeps answers on disk ([store.md](store.md) §16), and what joins them to the session service. What asks for an answer is not built yet, and the app starts none of it. At most 256 programs can have an answer, and 64 of them can be called an agent or a bot (`AnswerLimits`).
 
 **The registry says who a program is, the person says what it is.** `ToldRecognizer` puts what the person said beside the registry's matcher, and the engine uses it as it would the matcher:
 
@@ -394,6 +394,14 @@ Built (M2-28): the answer, the recognizer that reads it, and the store that keep
 - **Changing "Agent" to "Bot", or back, puts nothing in doubt.** The program was recognized before and is recognized after, so nothing can have been missed. Its next run is of the new kind. A session that runs keeps the kind it began with until it ends, so for a while two runs of one program can show different kinds.
 - **Taking back "Agent" or "Bot"**, or saying "Just an app" of an agent, counts for programs started afterwards. A session that runs goes on under the agent and the kind it began with until it ends, as when a new file drops its agent. The other way round, "Just an app" taken back or changed to "Agent" or "Bot" counts at once where the program is then recognized, as a first answer does.
 - **When a new file comes to know the program**, what starts afterwards is the registry's agent, under the registry's key, and the person's kind still counts. What runs already gets a session of that agent inside its own, as at any change of file that gives a program another key. What was kept under the told key stays under it.
+
+**From the answer to the sessions.** `PersonsAnswers` is where answers are kept: `ProgramAnswerStore`, and one in memory for tests, both held to one suite (`PersonsAnswersContractTests`). `AnsweredSessions` joins it to the session service, and is the one place that changes the answers or the registry file the service uses:
+
+- **It reads the answers before the service starts**, so a program the person called an agent is one from the first look, and nothing reads as a change of file. It waits for that read as long as it takes: whoever starts it at launch sets a bound.
+- **It keeps an answer first, and only then has the service use it.** One that could not be kept changes nothing, and the caller is told why (`AnswerRefusal`).
+- **It makes one change at a time**, in the order they were asked for, so the service ends with the answer that was kept last. A change that was begun is finished, though the sheet that asked for it has closed.
+- **It always hands the service a new recognizer**, without asking whether it differs: a changed kind alone does not show in `fullIdentity`.
+- **Answers that could not be read are unknown, never none** (`current`). Until they are read, the service uses those given since the start. Each change tries the read again, and so does `readAgain()`; reading them late is one change of file, if they add or remove a program.
 
 **Stated limits.**
 
