@@ -139,8 +139,10 @@ struct SentenceNameTests {
         // What is kept is ASCII, so it is not isolated.
         let after = "acme" + stack
         #expect(Names.observed(after).shown == "acme…")
-        let within = "e" + String(repeating: "\u{301}", count: SentenceName.maximumScalarsPerCharacter - 1)
+        // Spacing marks, which stand beside the letter and not over it, are bounded by the character's length alone.
+        let within = "क" + String(repeating: "\u{903}", count: SentenceName.maximumScalarsPerCharacter - 1)
         #expect(Names.observed(within).shown == "\u{2068}" + within + "\u{2069}")
+        #expect(Names.observed("acme" + within + "\u{903}").shown == "acme…")
     }
 
     @Test(arguments: ["\u{200D}", "\u{200C}"])

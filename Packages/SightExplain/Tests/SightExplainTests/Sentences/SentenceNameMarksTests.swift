@@ -278,15 +278,14 @@ struct SentenceNameMarksTests {
         }
     }
 
-    /// Names with a bracket only past a character of more than 32 scalars, where the readable text ends (ruling G7).
+    /// Names with a bracket only past a stack of marks, where the readable text ends (ruling G7).
     static let pastAStack = [
         "e" + String(repeating: "\u{301}", count: 40) + " (x)",
         "abc" + "e" + String(repeating: "\u{301}", count: 40) + "(x",
     ]
 
-    /// Ruling G7: the readable text ends at the first character of more than 32 scalars, where the cut ends what is
-    /// shown, so a bracket past it is not read, by the name or by a subject's or a tool's check; no pass folds the
-    /// stack of marks.
+    /// Ruling G7: the readable text ends at the first stack of marks, where the cut ends what is shown, so a bracket
+    /// past it is not read, by the name or by a subject's or a tool's check; no pass folds the stack.
     @Test func `a bracket past a stack of marks is not read, since the readable text ends there`() throws {
         for text in Self.pastAStack {
             #expect(!Names.observed(text).marks.bracket)
