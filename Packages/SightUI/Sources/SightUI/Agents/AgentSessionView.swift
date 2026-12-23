@@ -3,7 +3,8 @@
 import SwiftUI
 
 /// The page of one agent's session, or one bot's day, at 1× (B7, and X3 with Increase Contrast; views.md §14.8): who it
-/// is, one sentence, the timeline and the ledger of who it talked to.
+/// is, one sentence, the timeline and the ledger of who it talked to. Where the page's figures are the least there may
+/// have been, one line under the sentence says why, the line the Agents list has under its rows (`AgentsNoticeLine`).
 ///
 /// It takes a page made elsewhere and words nothing about the session. Everything on it is to read: the one control is
 /// "Show all" under the ledger. Pause, the scope, the reach and the resources that B7 draws are later tickets', and
@@ -51,6 +52,9 @@ public struct AgentSessionView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frameProbe("summary")
                     .accessibilityLabel(summary.spoken)
+            }
+            if let notice = page.notice {
+                AgentsNoticeLine(text: notice, inset: 0)
             }
             if let timeline = page.timeline {
                 SessionTimelineView(timeline: timeline, laneWidth: SessionLayout.laneWidth(content: width))

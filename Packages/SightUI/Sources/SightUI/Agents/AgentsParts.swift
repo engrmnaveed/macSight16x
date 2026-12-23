@@ -105,6 +105,9 @@ struct AgentsNoticeLine: View {
     let text: String
     /// Whether the line is centred, as under Empty's centred sentences, or at the leading edge, as under the cards.
     var isCentered = false
+    /// The room at its sides: a little in from the edge of the cards it stands under, or none under a sentence, whose
+    /// edge it shares.
+    var inset = SightSpacing.space1
 
     var body: some View {
         HStack(spacing: SightSpacing.space1) {
@@ -120,7 +123,7 @@ struct AgentsNoticeLine: View {
         }
         .frame(maxWidth: .infinity, alignment: isCentered ? .center : .leading)
         .frameProbe("notice")
-        .padding(.horizontal, SightSpacing.space1)
+        .padding(.horizontal, inset)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
     }
