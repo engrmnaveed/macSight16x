@@ -18,11 +18,9 @@ import Testing
 /// this checkout, so the agents are named by the registry and the services by the demo's knowledge base; and with the
 /// guide's 24-hour format on the sample day's clock (§7), so the lines read as the guide prints them.
 ///
-/// Three of the guide's rows are not connection lines, and each is a known issue that fails once its line exists, so
-/// that the marker is taken out: the 09:39 read of the credentials file, and the session starts at 09:12 and 08:47.
-/// Their words exist (`Sentence.sensitiveRead` and `Sentence.sessionStart`, views.md §12.8) and the 4× table has a
-/// row for each (`ActivityEventRowFeedTests`, which holds the whole guide timeline at 4×), but the 1× timeline has no
-/// line for them yet: a later piece makes them (ruling D12).
+/// Three of the guide's rows are not connections: the 09:39 read of the credentials file, and the session starts at
+/// 09:12 and 08:47. Each is a line like the rest (views.md §13.13), in the guide's words, and Codex's start at 08:05,
+/// which the guide does not print, is among the pinned lines.
 @MainActor
 struct ActivityDemoTests {
     // MARK: - The sample day, read as the app reads it
@@ -103,12 +101,17 @@ struct ActivityDemoTests {
         return try DemoActivity(scenario: scenario, suffixes: suffixes, registry: registry)
     }
 
-    /// The feed's lines at a moment, newest first, as a person reads them.
+    /// The feed's lines at a moment, newest first, as a person reads them, from every source the app's demo mode gives:
+    /// connections, session starts and reads.
     static func lines(at moment: Moment) async throws -> [Row] {
         let activity = try activity()
         let time = moment.time
         let feed = ActivityFeed(
-            source: ActivitySource { activity.inputs(through: $0) },
+            source: ActivitySource(
+                inputs: { activity.inputs(through: $0) },
+                sessionStarts: { activity.sessionStarts(through: $0) },
+                sensitiveReads: { activity.sensitiveReads(through: $0) }
+            ),
             context: context,
             now: { time }
         )
@@ -123,7 +126,7 @@ struct ActivityDemoTests {
 
     // MARK: - The guide's rows
 
-    /// The row whose words are not a connection's or a session start's.
+    /// The time of the guide's row for the read of the credentials file.
     static let read = "09:39"
 
     /// The guide's timeline at a moment. At 10:02 the 09:40 row is the one the "Two clock times" paragraph gives; at
@@ -141,15 +144,9 @@ struct ActivityDemoTests {
     }
 
     /// The clock times of the sessions that start in the sample day by a moment: the guide's rows at those times are
-    /// session starts, which are not lines of the feed yet (ruling D12).
+    /// session starts.
     static func startTimes(at moment: Moment) throws -> Set<String> {
         try Set(activity().sessionStarts(through: moment.time).map { formatter.clockTime($0.start) })
-    }
-
-    /// The guide's rows that are connection lines: all but the read and the session starts.
-    static func connectionRows(at moment: Moment) throws -> [Row] {
-        let starts = try startTimes(at: moment)
-        return try guideRows(at: moment).filter { $0.time != read && !starts.contains($0.time) }
     }
 
     /// Where each of `rows` is among `lines`, in order, each after the one before; `nil` for the first row not found
@@ -166,9 +163,9 @@ struct ActivityDemoTests {
     }
 
     @Test(arguments: Moment.allCases)
-    func `the feed gives the guide's connection rows in the guide's order`(_ moment: Moment) async throws {
-        let rows = try Self.connectionRows(at: moment)
-        #expect(rows.count == (moment == .now ? 7 : 5))
+    func `the feed gives every row of the guide's timeline, in the guide's order`(_ moment: Moment) async throws {
+        let rows = try Self.guideRows(at: moment)
+        #expect(rows.count == (moment == .now ? 10 : 8))
         let lines = try await Self.lines(at: moment)
         let (found, missing) = Self.places(of: rows, in: lines)
         #expect(missing == nil, "not found in its place: \(missing?.testDescription ?? "")")
@@ -178,31 +175,34 @@ struct ActivityDemoTests {
     /// At 09:40:20 the hold waits: its line reads "Held: … Waiting for you.", and nothing later is in the feed yet.
     @Test func `while the hold waits, its line reads as held, and no line is later`() async throws {
         let lines = try await Self.lines(at: .holdWaits)
-        let held = try #require(Self.connectionRows(at: .holdWaits).first)
+        let held = try #require(Self.guideRows(at: .holdWaits).first)
         #expect(held.time == "09:40")
         #expect(lines.contains(held))
         #expect(!lines.contains { $0.time > "09:40" })
     }
 
-    @Test func `the read of the credentials file has its line, once the 1× timeline has event lines`() async throws {
+    /// The guide's row, once, between the guide's rows before and after it.
+    @Test func `the read of the credentials file has its line`() async throws {
         let guide = try Self.guideRows(at: .now)
         let starts = try Self.startTimes(at: .now)
         let rows = guide.filter { !starts.contains($0.time) }
-        #expect(rows.contains { $0.time == Self.read })
+        let read = try #require(rows.first { $0.time == Self.read })
         let lines = try await Self.lines(at: .now)
-        withKnownIssue("The 1× timeline has no lines for events that are not connections yet; the 4× table has rows.") {
-            #expect(Self.places(of: rows, in: lines).missing == nil)
-        }
+        #expect(Self.places(of: rows, in: lines).missing == nil)
+        #expect(lines.count(where: { $0.sentence == read.sentence }) == 1, "the day has one read")
     }
 
-    @Test func `the session starts have their lines, once the 1× timeline has event lines`() async throws {
+    /// The guide's two rows, each once, among the guide's connection rows.
+    @Test func `the session starts have their lines`() async throws {
         let starts = try Self.startTimes(at: .now)
         #expect(starts.isSuperset(of: ["09:12", "08:47"]))
         let rows = try Self.guideRows(at: .now).filter { $0.time != Self.read }
-        #expect(rows.count(where: { starts.contains($0.time) }) == 2)
+        let started = rows.filter { starts.contains($0.time) }
+        #expect(started.count == 2)
         let lines = try await Self.lines(at: .now)
-        withKnownIssue("The 1× timeline has no lines for session starts yet (ruling D12); the 4× table has rows.") {
-            #expect(Self.places(of: rows, in: lines).missing == nil)
+        #expect(Self.places(of: rows, in: lines).missing == nil)
+        for row in started {
+            #expect(lines.count(where: { $0.sentence == row.sentence }) == 1, "\(row)")
         }
     }
 
@@ -212,7 +212,7 @@ struct ActivityDemoTests {
     /// not print but demo mode shows whole (ruling D3).
     @Test func `the lines the guide does not print are as pinned`() async throws {
         let lines = try await Self.lines(at: .now)
-        let found = try Set(Self.places(of: Self.connectionRows(at: .now), in: lines).found)
+        let found = try Set(Self.places(of: Self.guideRows(at: .now), in: lines).found)
         let others = lines.enumerated().filter { !found.contains($0.offset) }.map(\.element)
         #expect(others.count == Self.others.count)
         for (index, (line, pinned)) in zip(others, Self.others).enumerated() {
@@ -350,6 +350,8 @@ extension ActivityDemoTests {
         Row("08:15", "Spotify received 40 MB from audio.music-cdn.example."),
         Row("08:10", "Codex sent 20 KB to cdn.static-assets.example and received 100 KB."),
         Row("08:06", "Codex received 333 KB from GitHub."),
+        // A session's start, at the very instant of Slack's line: the event comes first, as in the 4× table.
+        Row("08:05", "Codex started working in infra-scripts."),
         Row("08:05", "Slack received 15 MB from api.team-chat.example."),
         Row("08:02", "Mail received 5.0 MB from Gmail."),
         Row("08:00", "macOS received 2.8 MB from docs.reference-pages.example."),

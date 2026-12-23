@@ -205,17 +205,6 @@ struct ActivityEventRowFeedTests {
 
     // MARK: Where they are, and are not
 
-    /// Events are rows of the table: at 1× the timeline has its lines as before and the feed makes no row; the known
-    /// issues of `ActivityDemoTests` for the 1× lines of these events stand.
-    @Test func `at 1× the events are not lines, and nothing is made for them`() async throws {
-        let feed = try Self.feed()
-        let glance = try await Self.table(feed, depth: .glance)
-        #expect(glance.rows.isEmpty && !glance.lines.isEmpty)
-        #expect(feed.eventsWorded == 0)
-        let plain = try await Self.table(Self.feed(reads: false, starts: false), depth: .glance)
-        #expect(glance.lines == plain.lines, "the lines are the same with or without the events")
-    }
-
     @Test func `a source that gives no starts and no reads gives no event rows`() async throws {
         let nothing = try await Self.table(Self.feed(reads: false, starts: false))
         #expect(Self.events(nothing).isEmpty)
@@ -240,8 +229,8 @@ struct ActivityEventRowFeedTests {
     // MARK: The copy guide's timeline at 4×
 
     /// Every row of the guide's timeline but the one that joins two services at 03:10 is a row at 4×, in the guide's
-    /// order, with the guide's sentence in its strip: the connections', the session starts' and the read's. The 1×
-    /// feed still lacks the last three (`ActivityDemoTests`' known issues); the table has them.
+    /// order, with the guide's sentence in its strip: the connections', the session starts' and the read's
+    /// (`ActivityDemoTests` holds the whole of it at 1×).
     @Test(arguments: ActivityDemoTests.Moment.allCases)
     func `the guide's timeline is among the rows, in the guide's order`(moment: ActivityDemoTests.Moment) async throws {
         let clock = ActivityFeedTests.Clock(moment.time)

@@ -5,9 +5,14 @@ import SightCore
 import SightExplain
 import SightUI
 
-/// The 4× table's rows for events that are not connections (views.md §13.12): a session's start, and the read of a
-/// thing a person keeps secret. Each is made once, off the main actor, as a burst's row is, from `EventRow`'s words,
-/// and again only when the event's value changes under the same name; it is kept for as long as the source gives it.
+/// The events that are not connections (views.md §13.12, §13.13), a session's start and the read of a thing a person
+/// keeps secret: a line each at 1× and a row each of the 4× table. Each is made once, off the main actor, as a burst's
+/// row is, from `EventRow`'s words, and again only when the event's value changes under the same name; it is kept for
+/// as long as the source gives it.
+///
+/// **One making serves both depths.** A row carries its detail strip, whose sentence is the event's pattern at 1× as a
+/// line of the timeline: that is the line. So the two depths cannot say an event differently, it has one identity at
+/// both, and a change of depth makes nothing again.
 extension ActivityWording {
     /// What names an event, so that it is made once and keeps one identity: its kind, its actor, and when it was. A
     /// session's start is of its session; a read of what was read.
@@ -36,19 +41,30 @@ extension ActivityWording {
         let row: ActivityTableRow
     }
 
+    /// The events of one read as its depth shows them, and how many were made for it.
+    struct EventsShown {
+        let lines: [ActivityLine]
+        let rows: [ActivityTableRow]
+        let made: Int
+    }
+
     /// The first identity of an event. A burst's identity is its serial, a number from 1; an event's has the top bit
     /// set, so no event shares one with a burst, however many bursts there are.
     static let firstEventIdentity: UInt64 = 1 << 63
 
-    /// The rows of the events at a moment at a depth: at 4× those of `starts` (the sessions' starts the source gave)
-    /// and the source's reads, and at any other depth none, since no event is a line.
+    /// The events at a moment as a depth shows them, those of `starts` (the sessions' starts the source gave) and the
+    /// source's reads: lines at 1×, rows at 4×, and nothing at 16×, which is worded as lines only until its table is
+    /// built (P9) and has no line for an event.
     func events(
         through moment: Date,
         depth: Depth,
         starts: [SessionStart]
-    ) -> (rows: [ActivityTableRow], made: Int) {
-        guard depth == .detail else { return ([], 0) }
-        return events(starts: starts, reads: source.sensitiveReads(moment))
+    ) -> EventsShown {
+        guard depth != .inspect else { return EventsShown(lines: [], rows: [], made: 0) }
+        let (rows, made) = events(starts: starts, reads: source.sensitiveReads(moment))
+        return depth == .glance
+            ? EventsShown(lines: rows.map(\.detail.sentence), rows: [], made: made)
+            : EventsShown(lines: [], rows: rows, made: made)
     }
 
     /// The rows of the events a source gave, each made once (`made` counts those made now), and the identity each is

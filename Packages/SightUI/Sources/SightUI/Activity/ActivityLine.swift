@@ -15,7 +15,8 @@ import SwiftUI
 ///
 /// Printing one shows its identifier, never its sentence.
 public struct ActivityLine: Sendable, Hashable, Identifiable {
-    /// A line's identity while the timeline is shown: the first burst behind it, which no other line has.
+    /// A line's identity while the timeline is shown: the first burst behind it, or the event that is not a connection
+    /// it tells (views.md §13.12), which no other line has.
     public struct Identity: Sendable, Hashable, Comparable, CustomStringConvertible {
         /// The number that identifies the line.
         public let rawValue: UInt64
