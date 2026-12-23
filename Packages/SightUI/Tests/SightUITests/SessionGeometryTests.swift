@@ -51,9 +51,19 @@ struct SessionGeometryTests {
         expectRect(rects, "header", left: 24, top: 20, width: width, height: 48)
         var last = try part(rects, "header")
         for name in ["summary", "timeline", "ledger"] {
-            expectRect(rects, name, left: 24, top: last.maxY + 16, width: width)
+            expectRect(rects, name, left: 24, top: last.maxY + 16, width: name == "ledger" ? 584 : width)
             last = try part(rects, name)
         }
+    }
+
+    /// B7: `minmax(0, 1fr) 316px`, 24 apart, which is 584 at the first window. A wider one gives the ledger the rest;
+    /// a narrower one keeps its 584 while there is room for it.
+    @Test func `the ledger is as wide as the cards to come beside it leave`() {
+        #expect(SessionLayout.ledgerWidth(content: 972) == 584)
+        #expect(SessionLayout.ledgerWidth(content: 1272) == 884)
+        #expect(SessionLayout.ledgerWidth(content: 752) == 584)
+        #expect(SessionLayout.ledgerWidth(content: 400) == 352)
+        #expect(SessionLayout.ledgerWidth(content: 0) == 0)
     }
 
     @Test func `the header is the tile, 16 to the name with its chip 8 after it, and the line 4 under it`() throws {
@@ -196,12 +206,14 @@ struct SessionGeometryTests {
                 expectRect(rects, "row.\(place).line", left: card.minX, top: top, width: card.width, height: 1)
                 top += 1
             }
-            expectRect(rects, "row.\(place)", left: card.minX, top: top, width: card.width, height: 28)
+            // Postgres has a second line: 18 and 14, with 4 above and below.
+            let height: CGFloat = place == 6 ? 40 : 28
+            expectRect(rects, "row.\(place)", left: card.minX, top: top, width: card.width, height: height)
             expectRect(rects, "row.\(place).category", left: card.minX + 16, width: 124)
             expectRect(rects, "row.\(place).name", left: card.minX + 16 + 124 + 12 + 12 + 8)
             expectRect(rects, "row.\(place).amount", width: 112, right: card.maxX - 16)
             expectRect(rects, "row.\(place).status", width: 92, right: card.maxX - 16 - 112 - 12)
-            top += 28
+            top += height
         }
         expectRect(rects, "fold.line", top: top, height: 1)
         expectRect(rects, "fold", left: card.minX, top: top + 1, height: 28)
@@ -209,6 +221,16 @@ struct SessionGeometryTests {
         expectRect(rects, "fold.button", height: 28, right: card.maxX - 16)
         let fold = try part(rects, "fold")
         #expect(abs(card.maxY - (fold.maxY + 8)) <= 0.5)
+    }
+
+    @Test func `a second line stands right under the name, and only a row that has one draws it`() throws {
+        let rects = rects()
+        let name = try part(rects, "row.6.name")
+        #expect(name.height == 18)
+        expectRect(rects, "row.6.detail", left: name.minX, top: name.maxY, height: 14)
+        for place in [0, 1, 2, 3, 4, 5, 7] {
+            #expect(rects["row.\(place).detail"] == nil)
+        }
     }
 
     @Test func `show all draws fourteen rows and no fold line`() {

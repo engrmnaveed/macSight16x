@@ -37,7 +37,7 @@ struct SessionWrapTests {
             ledger: AgentSessionLedger(caption: "3 services", rows: [
                 samples.row("host", NetworkSamples.unrecognized, host, "sent at least 1,023 MB", content: .host),
                 samples.row("address", NetworkSamples.unrecognized, address, "nothing was sent", content: .address),
-                samples.row("service", NetworkSamples.analytics, service, "received 1 KB"),
+                samples.row("service", NetworkSamples.analytics, service, "received 1 KB", detail: service),
             ])
         )
     }()
@@ -61,6 +61,7 @@ struct SessionWrapTests {
             Part(name: "row.0.name", text: Self.host, style: .dataSmall),
             Part(name: "row.1.name", text: Self.address, style: .dataSmall),
             Part(name: "row.2.name", text: Self.service, style: .body),
+            Part(name: "row.2.detail", text: Self.service, style: .caption),
             Part(name: "row.0.amount", text: "sent at least 1,023 MB", style: .caption),
             Part(name: "read.0.words", text: Self.words, style: .caption),
         ]
@@ -81,7 +82,7 @@ struct SessionWrapTests {
             let (above, below) = try (#require(rects[one]), #require(rects[two]))
             #expect(abs(below.minY - (above.maxY + 16)) <= 0.5, "\(two)")
         }
-        for (place, part) in [(0, "name"), (0, "amount"), (1, "name"), (2, "name")] {
+        for (place, part) in [(0, "name"), (0, "amount"), (1, "name"), (2, "name"), (2, "detail")] {
             let row = try #require(rects["row.\(place)"])
             let words = try #require(rects["row.\(place).\(part)"])
             #expect(row.minY + 4 <= words.minY + 0.5 && words.maxY + 4 <= row.maxY + 0.5, "row \(place), \(part)")

@@ -126,6 +126,7 @@ import SwiftUI
             _ name: String,
             _ amount: String,
             content: NetworkRow.Content = .words,
+            detail: String? = nil,
             status: NetworkStatus = .inScope,
             word: String = "In scope"
         ) -> AgentSessionRow {
@@ -134,6 +135,7 @@ import SwiftUI
                 group: group,
                 name: NetworkSamples.cell(name, style: content == .words ? .body : .dataSmall),
                 content: content,
+                detail: detail.map { NetworkSamples.cell($0) },
                 status: status,
                 statusText: word,
                 amount: amount
@@ -143,7 +145,6 @@ import SwiftUI
         static let documentation = NetworkGroup(kind: .documentation, title: "Documentation")
         static let ownServices = NetworkGroup(kind: .ownServices, title: "Your own services")
         static let contentDelivery = NetworkGroup(kind: .contentDelivery, title: "Content delivery")
-        static let thisMacOnly = NetworkGroup(kind: .thisMac, title: "This Mac only")
 
         static let telemetry = row(
             "telemetry", NetworkSamples.analytics, "Toolchain telemetry", "sent 8 KB", status: .new, word: "New"
@@ -167,7 +168,9 @@ import SwiftUI
             telemetry,
             row("jsdelivr", contentDelivery, "jsDelivr", "received 12 KB"),
             row("unpkg", contentDelivery, "unpkg", "received 9.4 KB"),
-            row("postgres", thisMacOnly, "Postgres on this Mac", "received 96 KB"),
+            row(
+                "postgres", NetworkSamples.thisMac, "Postgres on this Mac", "received 96 KB", detail: "this Mac only"
+            ),
             filesDrop,
         ]
 

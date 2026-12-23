@@ -133,6 +133,22 @@ enum SessionLayout {
 
     // MARK: The ledger (B7: `padding: 12px 0 8px`; `grid-template-columns: 124px minmax(0, 1fr) 84px 112px`)
 
+    /// The column of cards beside the ledger, which later pieces draw, and its distance to it
+    /// (`grid-template-columns: minmax(0, 1fr) 316px; gap: 24px`). The room is kept and nothing is drawn in it.
+    static let besideWidth: CGFloat = 316
+    static let besideGap = SightSpacing.space6
+
+    /// The ledger's width at the first window, which is what B7's `1fr` comes to there, and the least it is in a
+    /// narrower one, so that its columns keep their room.
+    static let ledgerLeast: CGFloat = 584
+
+    /// How wide the ledger is in a content area of a width: what the cards beside it leave, as B7's grid has it.
+    static func ledgerWidth(content width: CGFloat) -> CGFloat {
+        let insets = WindowLayout.contentInsets
+        let room = max(0, width - insets.leading - insets.trailing)
+        return min(room, max(ledgerLeast, room - besideWidth - besideGap))
+    }
+
     /// Above the ledger's title and under its last row.
     static let ledgerTop = SightSpacing.space3
     static let ledgerBottom = SightSpacing.space2
