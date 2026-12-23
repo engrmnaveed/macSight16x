@@ -21,4 +21,12 @@ struct Finding: Hashable {
 
     /// The scope's setting for something new, where the finding was reached past the scope's own lists.
     var onNew: OnNew?
+
+    /// Whether this is the one to give, and not the other: it is stricter or, of two Holds, it alone is one the person
+    /// asked for, by a rule or by Always ask. The reason decides how a hold ends that nobody was asked about, and what
+    /// the prompt offers (policy-engine §2, §6), so the score's must not stand in for the person's own.
+    func outweighs(_ other: Finding) -> Bool {
+        guard verdict == other.verdict else { return verdict.isStricter(than: other.verdict) }
+        return verdict == .hold && HoldKind(reason).isAskedFor && !HoldKind(other.reason).isAskedFor
+    }
 }

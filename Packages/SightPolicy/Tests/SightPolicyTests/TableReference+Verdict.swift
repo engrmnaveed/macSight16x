@@ -10,8 +10,8 @@ import SightNet
 ///
 /// It keeps no state while it goes. For whoever's limits are asked about, and for one scope they may be under, it
 /// writes down every step in turn (`Turn`), whether or not an earlier one already answered; then the first that decides
-/// is the answer, and the strictest floor before it, if stricter, takes its place. Every record is looked at, names are
-/// compared as text, and entries are matched by the model's own matching.
+/// is the answer, and the weightiest floor before it, if weightier, takes its place. Every record is looked at, names
+/// are compared as text, and entries are matched by the model's own matching.
 extension TableReference {
     /// One step's say.
     struct Turn {
@@ -90,7 +90,7 @@ extension TableReference {
             let outer = Decision.Outer(root: root, reason: turn.finding.reason)
             given.append(Decision(turn.finding, outer: outer))
         }
-        let outer = Self.strictest(given, \.verdict)
+        let outer = Self.strictest(given) { Int($0.verdict.rank) }
         let commands: [ReasonCode] = [.pausedActor, .pausedAllAgents, .rule]
         let isCommand = own.finding.verdict == .stop && commands.contains(own.finding.reason)
         guard let outer, outer.verdict.rank >= own.finding.verdict.rank, outer.verdict != .pass,
@@ -120,9 +120,15 @@ extension TableReference {
     }
 
     /// The first of the strictest.
-    private static func strictest<Value>(_ values: [Value], _ verdict: (Value) -> Verdict) -> Value? {
-        let most = values.map { verdict($0).rank }.max()
-        return values.first { verdict($0).rank == most }
+    private static func strictest<Value>(_ values: [Value], _ weight: (Value) -> Int) -> Value? {
+        let most = values.map(weight).max()
+        return values.first { weight($0) == most }
+    }
+
+    /// How much a finding weighs: by its verdict, and a Hold by a rule or by Always ask more than any other Hold.
+    private static func weight(_ finding: Finding) -> Int {
+        let isAskedFor = finding.verdict == .hold && [.rule, .alwaysAsk].contains(finding.reason)
+        return Int(finding.verdict.rank) * 2 + (isAskedFor ? 1 : 0)
     }
 
     // MARK: Members
@@ -177,7 +183,7 @@ extension TableReference {
         let answers = scopes(member).map { scope in
             Self.answer(ruleTurns(member, asked) + laterTurns(member, scope, asked))
         }
-        var strictest = Self.strictest(answers) { $0.finding.verdict }!
+        var strictest = Self.strictest(answers) { Self.weight($0.finding) }!
         strictest.hasTwin = answers.contains { [finding = strictest.finding] in
             $0.finding.verdict == finding.verdict && $0.finding != finding
         }
@@ -185,12 +191,12 @@ extension TableReference {
         return Turn(finding: Finding(verdict: .pass, reason: .watch), isSessionsOwn: strictest.isSessionsOwn)
     }
 
-    /// The first turn that decides, or the strictest floor before it if that is stricter. The last always decides.
+    /// The first turn that decides, or the weightiest floor before it if that weighs more. The last always decides.
     private static func answer(_ turns: [Turn]) -> Turn {
         let deciding = turns.firstIndex { !$0.isFloor }!
         let answer = turns[deciding]
-        guard let floor = strictest(Array(turns[..<deciding]), { $0.finding.verdict }),
-              floor.finding.verdict.rank > answer.finding.verdict.rank
+        guard let floor = strictest(Array(turns[..<deciding]), { weight($0.finding) }),
+              weight(floor.finding) > weight(answer.finding)
         else { return answer }
         return Turn(finding: floor.finding, isSessionsOwn: answer.isSessionsOwn)
     }
@@ -388,6 +394,6 @@ extension TableReference {
         if let raised {
             given.append(Finding(verdict: raised, reason: .onNewFloor, scope: id, onNew: scope?.onNew))
         }
-        return Turn(finding: Self.strictest(given, \.verdict)!)
+        return Turn(finding: Self.strictest(given, Self.weight)!)
     }
 }

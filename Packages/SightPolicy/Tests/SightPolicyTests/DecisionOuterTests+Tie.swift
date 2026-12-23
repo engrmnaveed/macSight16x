@@ -157,4 +157,30 @@ extension DecisionOuterTests {
             #expect(shared.reason == reason && shared.outer == nil)
         }
     }
+
+    /// The outer session may be under the scope that always asks, which is the inner one's too, or under the default,
+    /// which holds what is new and comes first. The Always ask is the one named, and the default would hold the next
+    /// flow all the same.
+    @Test func `an outer session that the default scope may hold as well is named for the scope that always asks`() {
+        let outer = TableFixture.root(pid: 53)
+        let session = Case.session(inside: [outer])
+        let scopes = [
+            Case.scope(1, onNew: .hold),
+            Case.scope(2, project: Fixture.project, alwaysAsk: [.anywhere]),
+        ]
+        func decide(recorded: [FlowSession]) -> Decision {
+            Case.decide(
+                Fixture.named("new.example"),
+                from: .session(session),
+                under: Case.policy(scopes: scopes),
+                sessions: recorded
+            )
+        }
+        let named = decide(recorded: [session])
+        #expect(named.outer == Decision.Outer(root: outer, reason: .alwaysAsk))
+        #expect(named.scope == TableFixture.scopeID(2))
+        // Where the outer session is known to be in the same project, the one limit is both sessions'.
+        let shared = decide(recorded: [session, Case.session(outer)])
+        #expect(shared.answer == Answer(verdict: .hold, reason: .alwaysAsk) && shared.outer == nil)
+    }
 }
