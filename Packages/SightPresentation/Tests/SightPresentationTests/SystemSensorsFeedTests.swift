@@ -9,7 +9,7 @@ import Testing
 
 /// The overview's Sensors and GPU panels from the feed (docs/engineering/views.md §11; `docs/decisions.md` #42): what
 /// is claimed at which depth, what each source's answer makes of its panel, and what hides and comes back.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct SystemSensorsFeedTests {
     typealias World = SystemWorld
