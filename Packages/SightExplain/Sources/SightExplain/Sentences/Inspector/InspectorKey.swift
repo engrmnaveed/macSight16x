@@ -162,7 +162,7 @@ enum InspectorKey: WordsKey {
         case .namesNotCoveredWhy:
             LocalizedStringResource(
                 "Names are not available until network visibility is turned on.",
-                comment: "Inspector (16×), under 'Not named yet'."
+                comment: "Inspector (16×), under 'Not named yet'; and over a day's destinations that are all addresses."
             )
         case .notShown:
             LocalizedStringResource("Name not shown", comment: "Inspector (16×), Host of another account's connection.")

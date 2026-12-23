@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// The words that speak of the day as a whole beside the destinations list (B9, F4): how many places this Mac talked
+/// to, what may have been missed, and that more will appear (`WordsKey` says how they are looked up; `LedgerSummary`
+/// which are said).
+///
+/// Words from the copy guide or a frame say so; the rest are proposals, listed in `docs/engineering/views.md` §15.2.
+enum LedgerSummaryKey: WordsKey {
+    // The first sentence. How many places is `AgentRowKey`'s "41 services" or, where none has a name, "2 addresses",
+    // with `ConnectionPhrase.atLeast`'s "at least 26" in the number's place.
+
+    /// "Today this Mac talked to 41 services."
+    /// Part of B9's "Today this Mac talked to 41 services. 2 addresses Sight doesn't recognize were stopped."
+    case talkedToday
+    /// "This Mac has talked to 1 service so far." (F4, Very little).
+    case talkedSoFar
+    /// "Sight saw this Mac talk to 26 services today.": where something may have been missed, or a browser's places are
+    /// not counted. Proposal (the lead's ruling Q7 on M2-13).
+    case sawToday
+    /// "Nothing yet." (F4, Empty).
+    case nothingYet
+    /// "Sight has seen nothing go online today.": where something may have been missed. Proposal.
+    case nothingSeen
+
+    // The second.
+
+    /// "2 addresses Sight doesn't recognize were stopped."
+    /// Part of B9's "Today this Mac talked to 41 services. 2 addresses Sight doesn't recognize were stopped."
+    case addressesStopped
+    /// "1 address Sight doesn't recognize was stopped." Proposal.
+    case addressStopped
+
+    // What the first leaves out, or may have missed. That there were no names is `InspectorKey.namesNotCoveredWhy`.
+
+    /// "Sight wasn't running from 03:25 to 07:41, so any connections made then aren't counted." Proposal.
+    case gapNotRunning
+    /// "Sight may have missed connections from 03:25 to 07:41." Proposal.
+    case gap
+    /// "Sight may have missed connections around 03:25." Proposal.
+    case gapAround
+    /// "Sight may have missed connections at 5 times today." Proposal.
+    case manyGaps
+    /// "Sight looks every 5 seconds, so short connections can be missed." Proposal.
+    case shortMissed
+    /// "Sight looks at intervals, so short connections can be missed." Proposal.
+    case shortMissedAtIntervals
+    /// "More connections were open at once than Sight can follow, so some aren't counted yet." Proposal.
+    case notFollowed
+    /// "Sight doesn't keep where browsers connect, so those places aren't counted." Proposal (`../decisions.md` #98).
+    case browsersNotCounted
+
+    // Under a list with nothing or one place in it.
+
+    /// "Destinations appear here as soon as something on your Mac goes online." (F4, Empty).
+    case destinationsAppear
+    /// "More appear as apps and agents go online." (F4, Very little).
+    case moreAppear
+
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    func resource(_ first: String, _ second: String, _: String, _: String) -> LocalizedStringResource {
+        switch self {
+        case .talkedToday:
+            LocalizedStringResource(
+                "Today this Mac talked to \(first).",
+                comment: "The day's summary. The argument is a count with its word, such as '41 services'."
+            )
+        case .talkedSoFar:
+            LocalizedStringResource(
+                "This Mac has talked to \(first) so far.",
+                comment: "The day's summary with one place. The argument is '1 service' or '1 address'."
+            )
+        case .sawToday:
+            LocalizedStringResource(
+                "Sight saw this Mac talk to \(first) today.",
+                comment: "The day's summary when some may have been missed. The argument is such as '26 services'."
+            )
+        case .nothingYet:
+            LocalizedStringResource(
+                "Nothing yet.",
+                comment: "The destinations list is empty: nothing went online today."
+            )
+        case .nothingSeen:
+            LocalizedStringResource(
+                "Sight has seen nothing go online today.",
+                comment: "The destinations list is empty, and Sight may have missed something."
+            )
+        case .addressesStopped:
+            LocalizedStringResource(
+                "\(first) addresses Sight doesn't recognize were stopped.",
+                comment: "After the day's summary. The argument is a count (2 or more), or 'At least' and a count."
+            )
+        case .addressStopped:
+            LocalizedStringResource(
+                "\(first) address Sight doesn't recognize was stopped.",
+                comment: "After the day's summary. The argument is 1, or 'At least 1'."
+            )
+        case .gapNotRunning:
+            LocalizedStringResource(
+                "Sight wasn't running from \(first) to \(second), so any connections made then aren't counted.",
+                comment: "Under the day's summary. The arguments are two times, such as 03:25 and 07:41."
+            )
+        case .gap:
+            LocalizedStringResource(
+                "Sight may have missed connections from \(first) to \(second).",
+                comment: "Under the day's summary. The arguments are two times, such as 03:25 and 07:41."
+            )
+        case .gapAround:
+            LocalizedStringResource(
+                "Sight may have missed connections around \(first).",
+                comment: "Under the day's summary: for less than a minute. The argument is a time, such as 03:25."
+            )
+        case .manyGaps:
+            LocalizedStringResource(
+                "Sight may have missed connections at \(first) times today.",
+                comment: "Under the day's summary, in place of a line each. The argument is how many (4 or more)."
+            )
+        case .shortMissed:
+            LocalizedStringResource(
+                "Sight looks every \(first), so short connections can be missed.",
+                comment: "Under the day's summary, without network visibility. The argument is such as '5 seconds'."
+            )
+        case .shortMissedAtIntervals:
+            LocalizedStringResource(
+                "Sight looks at intervals, so short connections can be missed.",
+                comment: "Under the day's summary, without network visibility, before the interval is known."
+            )
+        case .notFollowed:
+            LocalizedStringResource(
+                "More connections were open at once than Sight can follow, so some aren't counted yet.",
+                comment: "Under the day's summary."
+            )
+        case .browsersNotCounted:
+            LocalizedStringResource(
+                "Sight doesn't keep where browsers connect, so those places aren't counted.",
+                comment: "Under the day's summary, on a day a browser went online."
+            )
+        case .destinationsAppear:
+            LocalizedStringResource(
+                "Destinations appear here as soon as something on your Mac goes online.",
+                comment: "Under 'Nothing yet.' in the destinations list."
+            )
+        case .moreAppear:
+            LocalizedStringResource(
+                "More appear as apps and agents go online.",
+                comment: "Under a destinations list with one place."
+            )
+        }
+    }
+}

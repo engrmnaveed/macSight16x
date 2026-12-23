@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// What the Network section says of the day as a whole, above and below its list (B9, F4): how many places this Mac
+/// talked to, how many Sight does not recognize were stopped, what it may have missed, and, on a day with little to
+/// list, that more will appear.
+///
+/// **It never says more than was seen** (hard rule 12; the lead's ruling Q7 on M2-13):
+///
+/// - "Today this Mac talked to 26 services." and "Nothing yet." are said only when the system told of every connection
+///   and no time of the day was missed (`LedgerCoverage.countsEveryConnection`). Otherwise it says what Sight saw:
+///   "Sight saw this Mac talk to 26 services today.", with a line for each thing that may have been missed.
+/// - A browser's places are not kept and so are not counted (`../decisions.md` #98). On a day with one, the sentence
+///   says what Sight saw, and a line says why the browsers' are not in it.
+/// - Another account's places are never counted, as reached or as stopped (`../decisions.md` #62 a).
+/// - "Services" is the guide's word for every place counted. Where each one is an address with no name, they are
+///   called addresses, since one service can be many of them.
+public struct LedgerSummary: Sendable, Hashable {
+    /// The first sentence, or `nil` when there is nothing to count and Sight cannot say that there was nothing: the
+    /// page then says its state (F4, "Connections aren't visible yet."), or shows the rows it has alone.
+    public let headline: Sentence?
+
+    /// "1 address Sight doesn't recognize was stopped.", or `nil` when none was.
+    public let stopped: Sentence?
+
+    /// What the first sentence leaves out or may have missed, a line each.
+    public let notes: [Sentence]
+
+    /// The line under a day with nothing or one place to list (F4), or `nil`.
+    public let closing: Sentence?
+
+    /// The summary of a whole day's ledger, or `nil` for one actor's or one session's, whose page has a sentence of
+    /// its own.
+    ///
+    /// `source` is how the source of the connections learns that one was made, which a day with no connection cannot
+    /// say itself (`LedgerCoverage`), or `nil` when there is no source. It is read only on such a day.
+    public init?(_ day: LedgerDay, source: Coverage?, context: SentenceContext) {
+        guard day.scope == .wholeDay else { return nil }
+        guard day.entries.isEmpty, day.rest.isEmpty else {
+            self.init(counting: day, context)
+            return
+        }
+        guard let source, source != .unavailable else {
+            self.init(headline: nil, stopped: nil, notes: [], closing: nil)
+            return
+        }
+        let isWhole = source == .exact && !day.coverage.mayHaveMissed
+        self.init(
+            headline: (isWhole ? LedgerSummaryKey.nothingYet : .nothingSeen).text(),
+            stopped: nil,
+            notes: LedgerNotes.lines(day, isSampled: source == .sampled, context),
+            closing: isWhole ? .destinationsAppear : nil
+        )
+    }
+
+    /// The summary of a day with a connection in it.
+    private init(counting day: LedgerDay, _ context: SentenceContext) {
+        let counted = Counted(day)
+        let isWhole = day.coverage.countsEveryConnection && !day.entries.contains(where: \.isBrowsers)
+        self.init(
+            headline: counted.headline(isWhole: isWhole, context.formatter),
+            stopped: counted.stoppedSentence(context.formatter),
+            notes: LedgerNotes.lines(day, isSampled: false, context),
+            closing: isWhole && counted.places == 1 ? .moreAppear : nil
+        )
+    }
+
+    private init(headline: String?, stopped: String?, notes: [String], closing: LedgerSummaryKey?) {
+        self.headline = headline.map { Sentence(body: $0) }
+        self.stopped = stopped.map { Sentence(body: $0) }
+        self.notes = notes.map { Sentence(body: $0) }
+        self.closing = closing.map { Sentence(body: $0.text()) }
+    }
+}
+
+/// What a day's sentences count: the places of the person's own account that are kept, listed or not.
+private struct Counted {
+    let places: Int
+    /// Whether there may be more places past those listed than were told apart.
+    let isAtLeast: Bool
+    let isAddresses: Bool
+    /// The listed places Sight does not recognize whose row reads "Stopped" or "Stopped by you".
+    let stopped: Int
+    let isStoppedAtLeast: Bool
+
+    init(_ day: LedgerDay) {
+        let listed = day.entries.filter { $0.account == .person && !$0.isBrowsers }
+        let rest = day.rest.filter { $0.account == .person }
+        places = rest.reduce(listed.count) { $0 + $1.places.number }
+        isAtLeast = rest.contains { !$0.places.isExact }
+        // Services and named hosts are listed before addresses, so where every one listed is an address, those past
+        // them are too.
+        isAddresses = !listed.isEmpty && listed.allSatisfy(\.isAddressAlone)
+        stopped = listed.count { entry in
+            let status = VerdictWord(entry)
+            return LedgerGroup(entry) == .unrecognized && (status == .stopped || status == .stoppedByYou)
+        }
+        isStoppedAtLeast = rest.contains { $0.decisions.stopped > 0 }
+    }
+
+    /// The sentence that counts the places, or `nil` when there is none to count.
+    func headline(isWhole: Bool, _ formatter: SightFormatter) -> String? {
+        guard places > 0 else { return nil }
+        let count = formatter.count(places)
+        let number = isAtLeast ? ConnectionPhrase.atLeast.text(count) : count
+        let key: AgentRowKey = isAddresses
+            ? Plural.key(for: places, one: .address, other: .addresses)
+            : Plural.key(for: places, one: .service, other: .services)
+        let phrase = key.text(number)
+        guard isWhole else { return LedgerSummaryKey.sawToday.text(phrase) }
+        return (places == 1 ? LedgerSummaryKey.talkedSoFar : .talkedToday).text(phrase)
+    }
+
+    /// The sentence that counts the unrecognized places that were stopped, or `nil` for none.
+    func stoppedSentence(_ formatter: SightFormatter) -> String? {
+        guard stopped > 0 else { return nil }
+        let number = formatter.count(stopped)
+        return Plural.key(for: stopped, one: LedgerSummaryKey.addressStopped, other: .addressesStopped)
+            .text(isStoppedAtLeast ? RowKey.atLeast.text(number) : number)
+    }
+}
+
+extension LedgerEntry {
+    /// Whether it is the row that stands for every place the person's browsers reached.
+    var isBrowsers: Bool {
+        LedgerGroup(self) == .browsers
+    }
+}
+
+extension LedgerDecisions {
+    /// How many connections a scope, a rule or the person stopped: by the latest record of each, or by a hold that
+    /// ended with a stop.
+    var stopped: Int {
+        holds.reduce(withoutHold.stopped) { sum, hold in
+            switch hold.outcome {
+            case .keptStoppedByYou, .stoppedAtTimeout: sum + hold.decisions.connections
+            case .waiting, .allowedOnce, .allowedForSession, .addedToScope: sum + hold.decisions.stopped
+            }
+        }
+    }
+
+    /// How many connections wait for the person's answer.
+    var waiting: Int {
+        holds.first { $0.outcome == .waiting }?.openConnections ?? 0
+    }
+}

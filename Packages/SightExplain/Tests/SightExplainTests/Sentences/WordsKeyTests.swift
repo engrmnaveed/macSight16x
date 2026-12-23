@@ -31,6 +31,11 @@ struct WordsKeyTests {
             CountPhrase.allCases.map { Key(key: $0) },
             WhenPhrase.allCases.map { Key(key: $0) },
             RowKey.allCases.map { Key(key: $0) },
+            LedgerKey.allCases.map { Key(key: $0) },
+            LedgerGroupKey.allCases.map { Key(key: $0) },
+            LedgerSummaryKey.allCases.map { Key(key: $0) },
+            LedgerFoldKey.allCases.map { Key(key: $0) },
+            LedgerRestKey.allCases.map { Key(key: $0) },
             SensitivePhrase.allCases.map { Key(key: $0) },
             ExposureKey.allCases.map { Key(key: $0) },
             PermissionKey.allCases.map { Key(key: $0) },
@@ -131,6 +136,11 @@ struct WordsKeyTests {
         #expect(SentenceKey.lookupBundle.bundleURL == NotKeptHeldKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == CountPhrase.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == WhenPhrase.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == LedgerKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == LedgerGroupKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == LedgerSummaryKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == LedgerFoldKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == LedgerRestKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == SensitivePhrase.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == ExposureKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == PermissionKey.lookupBundle.bundleURL)
