@@ -111,10 +111,13 @@ struct SmallWorld {
         FilterComparison(random.pick(FilterRelation.allCases), value)
     }
 
-    // One flat case for each kind of term but `has:`, which asks about what is known and not about what is so.
+    /// The keys a connection has, for `has:`.
+    static let connectionKeys = FilterKey.allCases.filter { $0 != .has && $0.subjects.contains(.connections) }
+
+    // One flat case for each kind of term.
     // swiftlint:disable:next cyclomatic_complexity
     mutating func term() -> FilterTerm {
-        switch random.below(18) {
+        switch random.below(20) {
         case 0: .text(random.chance(50) ? .exact(scalars(word(atLeast: 1))) : .folded(scalars(word(atLeast: 1))))
         case 1: .actor(textValue())
         case 2: .process(textValue())
@@ -134,6 +137,7 @@ struct SmallWorld {
         case 14: .sent(compared(UInt64(random.below(4))))
         case 15: .received(compared(UInt64(random.below(4))))
         case 16: .bytes(compared(UInt64(random.below(6))))
+        case 17, 18: .has(random.pick(Self.connectionKeys))
         default: .duration(compared(UInt64(random.below(4)) * 1000))
         }
     }
@@ -328,7 +332,21 @@ enum PlainReading {
             let sum = value(connection.sent).least + value(connection.received).least
             return compare(comparison.relation, sum, comparison.value)
         case let .duration(comparison): return compare(comparison, connection.duration)
-        case .length, .has: preconditionFailure("the small world makes no such term")
+        case let .has(key): return has(key, record)
+        case .length: preconditionFailure("the small world makes no such term")
+        }
+    }
+
+    /// Every record has the rest: who made it, its amounts, its name, and which way it went.
+    private static func has(_ key: FilterKey, _ record: SettableRecord) -> Bool {
+        switch key {
+        case .session: value(record.session) != nil
+        case .address: value(record.farAddress) != nil
+        case .port: value(record.farPort) != nil
+        case .protocol: record.protocols.values.contains(true)
+        case .tls: value(record.connection.tls) != nil
+        case .rule: value(record.connection.rule) != nil
+        default: true
         }
     }
 }

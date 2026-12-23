@@ -194,18 +194,55 @@ struct FilterTextMatcherTests {
         }
     }
 
-    /// Names and values made to be slow: a search that starts again at each position would take billions of steps
-    /// here, and the suite's time limit would end it. One that never goes back takes some millions.
-    @Test func `the longest hostile names and values take work in line with their length`() {
+    /// Names and values made to be slow, at their longest: a long run of one letter, and a value that fits it almost to
+    /// its end from every position.
+    @Test func `the longest hostile names and values are answered`() {
         let name = ObservedString(String(repeating: "a", count: 4096))
         let half = [Unicode.Scalar](repeating: "a", count: 2047) + ["b"]
-        let inside = FilterTextMatcher(.pattern([[], half, []]))
-        let plain = FilterTextMatcher(.folded(half))
-        let many = FilterTextMatcher(.pattern([[]] + [[Unicode.Scalar]](repeating: Array(half.suffix(240)), count: 16)))
-        for _ in 0 ..< 1000 {
-            #expect(inside.matches(name) == .no)
-            #expect(plain.isFound(in: name) == .no)
-            #expect(many.matches(name) == .no)
+        #expect(Self.whole(.pattern([[], half, []]), name) == .no)
+        #expect(Self.within(.folded(half), name) == .no)
+        let many = [[Unicode.Scalar]](repeating: Array(half.suffix(240)), count: 16)
+        #expect(Self.whole(.pattern([[]] + many), name) == .no)
+        let ends = ObservedString(String(repeating: "a", count: 4095) + "b")
+        #expect(Self.whole(.pattern([[], half]), ends) == .yes)
+    }
+
+    // MARK: Reads
+
+    /// The places a search reads, in order, and what it found.
+    static func reads(
+        _ piece: FilterPiece,
+        in text: [UInt8],
+        from start: Int = 0,
+        to limit: Int? = nil
+    ) -> (places: [Int], end: Int?) {
+        var places: [Int] = []
+        let end = piece.end(from: start, to: limit ?? text.count) { place in
+            places.append(place)
+            return text[place]
+        }
+        return (places, end)
+    }
+
+    /// The bound on the work, counted and not timed. A search that starts again at each position reads these texts a
+    /// thousand times over.
+    @Test func `a search reads each byte of a name once, and never goes back`() {
+        let run = [UInt8](repeating: UInt8(ascii: "a"), count: 4096)
+        for count in [1, 2, 240, 2048, 4096] {
+            let value = [Unicode.Scalar](repeating: "a", count: count - 1) + ["b"]
+            let found = Self.reads(FilterPiece(value, folds: true), in: run)
+            #expect(found.end == nil)
+            #expect(found.places == Array(run.indices), "\(count)")
+        }
+        for seed in UInt64(0) ..< 5000 {
+            var random = SeededGenerator(state: seed)
+            let text = (0 ..< random.below(40)).map { _ in random.pick(Array("aaab".utf8)) }
+            let value = (0 ..< 1 + random.below(6)).map { _ in random.pick(["a", "a", "b"] as [Unicode.Scalar]) }
+            let start = random.below(text.count + 1)
+            let limit = start + random.below(text.count - start + 1)
+            let found = Self.reads(FilterPiece(value, folds: true), in: text, from: start, to: limit)
+            // From where it starts to where the piece ends or the text does, and nothing beyond.
+            #expect(found.places == Array(start ..< (found.end ?? limit)), "seed \(seed)")
         }
     }
 }

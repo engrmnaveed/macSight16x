@@ -56,11 +56,16 @@ struct FilterPiece: Sendable {
     /// Where the first piece found from `start` on ends, or `nil` when none ends by `limit`. It reads each byte of the
     /// text once and never goes back: the fallbacks taken are at most as many as the bytes that fitted.
     func end(in text: Span<UInt8>, from start: Int, to limit: Int) -> Int? {
+        end(from: start, to: limit) { text[$0] }
+    }
+
+    /// `end(in:from:to:)` over bytes read one at a time, so that a test can count the reads.
+    func end(from start: Int, to limit: Int, byteAt: (Int) -> UInt8) -> Int? {
         guard !bytes.isEmpty else { return start }
         var fitted = 0
         var index = start
         while index < limit {
-            let byte = read(text[index])
+            let byte = read(byteAt(index))
             while fitted > 0, byte != bytes[fitted] {
                 fitted = fallbacks[fitted - 1]
             }

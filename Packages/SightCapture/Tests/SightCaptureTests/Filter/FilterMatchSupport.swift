@@ -55,15 +55,31 @@ enum SampleConnection {
         end: nil
     )
 
-    /// What a filter reads of `observed` after a change, with every word the caller adds known.
+    /// The coverage of a provider that is told of every connection.
+    static let coverage = ProviderCapabilities.contentFilter(watchOnly: false).coverage
+
+    /// What a row that may show all of a record's far end shows of it.
+    static func destination(_ record: ObservedConnection) -> FilterDestination {
+        .shown(
+            hostName: record.hostName.map(\.name), address: record.remote.map(\.address),
+            port: record.remote.map(\.port)
+        )
+    }
+
+    /// What a filter reads of `observed` after a change, with everything the caller adds known. The row shows the far
+    /// end whole unless another destination is given.
     static func facts(
         asOf moment: Date = asOf,
+        coverage: ConnectionCoverage = coverage,
+        destination: FilterDestination? = nil,
         _ change: (inout ObservedConnection) -> Void = { _ in }
     ) -> FilterConnection {
         var record = observed
         change(&record)
         return FilterConnection(
             record,
+            coverage: coverage,
+            destination: destination ?? Self.destination(record),
             actor: .known(names("Claude Code", "claude-code")),
             processName: .known(ObservedString("node")),
             session: .known(ObservedString("acme-api")),
@@ -73,6 +89,9 @@ enum SampleConnection {
             asOf: moment
         )
     }
+
+    /// `facts()` once the connection was seen to end, after 90 seconds, so that every fact is known and exact.
+    static let ended = facts { $0.end = ConnectionEnd(time: asOf, isExact: true) }
 
     /// `facts()` with some of what a filter reads replaced.
     static func with(_ change: (inout FilterConnection) -> Void) -> FilterConnection {
@@ -98,6 +117,10 @@ enum SampleConnection {
             lastSeen: start,
             end: nil,
             sighted: true
+        ),
+        coverage: ProviderCapabilities.sampling.coverage,
+        destination: .shown(
+            hostName: .unknown(.notCovered), address: .unknown(.notReported), port: .unknown(.notReported)
         ),
         actor: .unknown(.notReported),
         processName: .unknown(.notReported),
