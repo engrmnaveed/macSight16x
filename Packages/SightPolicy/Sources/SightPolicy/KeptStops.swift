@@ -19,12 +19,14 @@ public struct KeptStop: Sendable, Hashable, Codable {
 
 /// What the person answered Keep stopped to, so that the program's retries are stopped and not asked about again.
 ///
-/// It only ever stops, and only what the person said to keep stopped: the same subject and target. It lives in the hold
-/// queue, never in the decision table, and is gone when the filter restarts. Two things end an entry: the person
-/// allowing that destination, and its horizon, which is the session's end or, for a program with no session, an hour
-/// from the answer. A pause, or the end of one, does not.
+/// It only ever stops, and only what the person said to keep stopped: the same subject and target. A flow has a second
+/// target where the program gave a server name other than the flow's own (`HoldTarget.all(_:)`), and either will do,
+/// on the flow kept stopped and on its retry. It lives in the hold queue, never in the decision table, and is gone when
+/// the filter restarts. Two things end an entry: the person allowing that destination, and its horizon, which is the
+/// session's end or, for a program with no session, an hour from the answer. A pause, or the end of one, does not.
 struct KeptStops: Sendable, Equatable {
-    /// The most answers remembered. Past it the oldest is forgotten, so the person is asked about that one again.
+    /// The most answers remembered. Past it the oldest is forgotten, so the person is asked about that one again. One
+    /// answer has the prompt's target and at most one more for each flow of its hold.
     static let most = 256
 
     /// How long an answer about a program with no session lasts, in microseconds: one hour, as the one-hour grant. So
@@ -35,15 +37,17 @@ struct KeptStops: Sendable, Equatable {
     /// `most`.
     static let mostEnded = 64
 
-    /// One answer.
+    /// What one answer says of one target.
     private struct Entry: Equatable {
         /// The hold answered.
         let hold: HoldID
-        /// What an allowing answer for it would name.
+        /// What an allowing answer for this target would name.
         let reach: HoldReach
+        /// What one for the target the prompt named would. The same, but where a flow has a second target.
+        let named: HoldReach
         /// The steady reading it ends at, or `nil` for a session, whose end ends it.
         let until: Int64?
-        /// Where it stands in the order the answers were given.
+        /// Where its answer stands in the order they were given.
         let order: UInt64
     }
 
@@ -55,7 +59,7 @@ struct KeptStops: Sendable, Equatable {
 
     /// How many answers are remembered.
     var count: Int {
-        entries.count
+        Set(entries.values.map(\.order)).count
     }
 
     /// Whether nothing is remembered.
@@ -63,29 +67,39 @@ struct KeptStops: Sendable, Equatable {
         entries.isEmpty
     }
 
-    /// The hold whose answer covers a flow with this key at a steady reading, or `nil` if none does.
-    func hold(for key: RetryKey, at steady: Int64) -> HoldID? {
-        guard let entry = entries[key], Self.isLive(entry, at: steady) else { return nil }
-        return entry.hold
+    /// The hold whose answer covers a flow at a steady reading, or `nil` if none does.
+    func hold(for flow: HeldFlow, at steady: Int64) -> HoldID? {
+        RetryKey.all(flow).lazy.compactMap { entries[$0] }.first { Self.isLive($0, at: steady) }?.hold
     }
 
-    /// Remembers that a hold was kept stopped. A key no other flow could have is not remembered. Of two holds with one
-    /// key the later one stands, as it does on their review item.
-    mutating func remember(_ waiting: WaitingHold, at moment: HoldMoment) {
-        let key = waiting.key.retry
-        guard key.subject.canRepeat else { return }
-        entries[key] = nil
-        if entries.count >= Self.most, let oldest = entries.min(by: { $0.value.order < $1.value.order }) {
-            entries[oldest.key] = nil
+    /// Remembers that a hold was kept stopped by the answer to a prompt that named `named`, for those of its flows'
+    /// targets that the answer covers. A key no other flow could have is not remembered.
+    ///
+    /// Of two holds with one key the later one stands, as it does on their review item. But what the person kept
+    /// stopped before under a name stays as that answer left it, when a prompt that named something else covers it too:
+    /// allowing what the later prompt named must not end what the earlier one said.
+    mutating func remember(
+        _ hold: WaitingHold, named: HoldTarget, covering targets: Set<HoldTarget>, at moment: HoldMoment
+    ) {
+        let actor = hold.first.key.actor
+        let shown = HoldReach(actor: actor, target: named, reason: hold.first.reason)
+        for key in hold.retryKeys where key.subject.canRepeat && targets.contains(key.target) {
+            if key.target != named, let earlier = entries[key], earlier.named.target != named {
+                continue
+            }
+            entries[key] = Entry(
+                hold: hold.id,
+                reach: HoldReach(actor: actor, target: key.target, reason: hold.first.reason),
+                named: shown,
+                until: hasEndToWaitFor(shown.session) ? nil : Self.hour(from: moment.steady),
+                order: given
+            )
         }
-        let reach = waiting.first.reach
-        entries[key] = Entry(
-            hold: waiting.id,
-            reach: reach,
-            until: hasEndToWaitFor(reach.session) ? nil : Self.hour(from: moment.steady),
-            order: given
-        )
         given &+= 1
+        let orders = Set(entries.values.map(\.order))
+        if orders.count > Self.most, let oldest = orders.min() {
+            entries = entries.filter { $0.value.order != oldest }
+        }
     }
 
     /// Forgets the answers whose hour is over.
@@ -94,9 +108,10 @@ struct KeptStops: Sendable, Equatable {
         entries = entries.filter { Self.isLive($0.value, at: steady) }
     }
 
-    /// Forgets the answers about flows that `test` accepts: those the person now allows.
+    /// Forgets the answers about flows that `test` accepts: those the person now allows. Allowing what the prompt named
+    /// ends all that its answer covers.
     mutating func forget(where test: (HoldReach) -> Bool) {
-        entries = entries.filter { !test($0.value.reach) }
+        entries = entries.filter { !test($0.value.reach) && !test($0.value.named) }
     }
 
     /// Forgets the answers about a session that ended.
@@ -125,9 +140,13 @@ struct KeptStops: Sendable, Equatable {
 }
 
 extension ReasonCode {
-    /// Whether a flow let through for this reason goes through whatever the person kept stopped before. It does where
-    /// it was let through by their standing word: their rule or scope entry, or putting Sight in Watch. The score and
-    /// the settings are not their word on one destination, and a grant is their word on its own destination only.
+    /// Whether a flow that a sure answer lets through for this reason goes through whatever the person kept stopped
+    /// before. It does where that answer is their standing word: their rule or scope entry, or putting Sight in Watch.
+    /// The score and the settings are not their word on one destination, and a grant is their word on its own
+    /// destination only.
+    ///
+    /// The evaluator asks it of the answer, before a rule that only may fit can give the decision its reason. So it
+    /// is not to be asked of a decision's reason (`Decision.outweighsKeepStopped`).
     var isPersonsWord: Bool {
         switch self {
         case .rule, .inScope, .watch: true

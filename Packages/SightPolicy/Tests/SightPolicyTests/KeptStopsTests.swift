@@ -92,7 +92,7 @@ struct KeptStopsTests {
         #expect(bench.hold(bench.flow(Holder.signedApp, isBrowser: true)).keptStop?.hold == web)
         #expect(bench.hold(bench.flow(Holder.signedApp)).keptStop?.hold == app)
         let passed = bench.flow(Holder.signedApp, isBrowser: true)
-        #expect(bench.queue.keptStop(letThrough: passed)?.hold == web)
+        #expect(bench.keptStop(letThrough: passed)?.hold == web)
     }
 
     @Test func `it covers a program's flows with no known destination, which are one`() throws {
@@ -116,7 +116,7 @@ struct KeptStopsTests {
         var (bench, _) = try Self.kept()
         let other = bench.flow(isOtherAccount: true)
         #expect(bench.hold(other) == HoldAdmission(outcome: .notHeld, ends: []))
-        #expect(bench.queue.keptStop(letThrough: other) == nil)
+        #expect(bench.keptStop(letThrough: other) == nil)
     }
 
     /// A browser's memory names no place, so it is one and the same for everybody who uses that browser on this Mac.
@@ -126,9 +126,9 @@ struct KeptStopsTests {
         let hold = try bench.wait(bench.flow(Holder.signedApp, isBrowser: true, reason: .rule))
         bench.answer(hold, .keepStopped)
         let theirs = bench.flow(Holder.signedApp, isOtherAccount: true, isBrowser: true, reason: .noScope)
-        #expect(bench.queue.keptStop(letThrough: theirs) == nil)
+        #expect(bench.keptStop(letThrough: theirs) == nil)
         let own = bench.flow(Holder.signedApp, isBrowser: true, reason: .noScope)
-        #expect(bench.queue.keptStop(letThrough: own)?.hold == hold)
+        #expect(bench.keptStop(letThrough: own)?.hold == hold)
     }
 
     // MARK: How long it lasts
@@ -145,10 +145,10 @@ struct KeptStopsTests {
         bench.answer(hold, .keepStopped)
         bench.clock.setWall(bySeconds: 7200)
         bench.clock.advance(microseconds: Self.hour - 1)
-        #expect(bench.queue.keptStop(letThrough: bench.flow(actor))?.hold == hold)
+        #expect(bench.keptStop(letThrough: bench.flow(actor))?.hold == hold)
         #expect(bench.hold(bench.flow(actor)).keptStop?.hold == hold)
         bench.clock.advance(microseconds: 1)
-        #expect(bench.queue.keptStop(letThrough: bench.flow(actor)) == nil)
+        #expect(bench.keptStop(letThrough: bench.flow(actor)) == nil)
         #expect(bench.hold(bench.flow(actor)).request != nil)
         #expect(bench.queue.keptStopCount == 0)
     }

@@ -176,7 +176,8 @@ extension PolicyEvaluator {
         let answer = found.verdict == .hold ? grant?.finding ?? found : found
         return Outcome(
             finding: floors.settle(answer),
-            isSessionsOwn: namesSession || grant?.isSessionsOwn == true
+            isSessionsOwn: namesSession || grant?.isSessionsOwn == true,
+            isPersonsWord: answer.reason.isPersonsWord
         )
     }
 

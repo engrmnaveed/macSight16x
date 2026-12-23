@@ -22,13 +22,17 @@ struct HoldReach: Sendable, Equatable {
     let reason: ReasonCode
 
     init(actor: FlowActor, destination: FlowDestination, reason: ReasonCode) {
+        self.init(actor: actor, target: HoldTarget(destination), reason: reason)
+    }
+
+    init(actor: FlowActor, target: HoldTarget, reason: ReasonCode) {
         owner = actor.policyOwner
         session = if case let .session(session) = actor {
             session
         } else {
             nil
         }
-        target = HoldTarget(destination)
+        self.target = target
         self.reason = reason
     }
 

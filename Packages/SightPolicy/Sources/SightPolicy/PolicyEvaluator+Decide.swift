@@ -34,7 +34,8 @@ extension PolicyEvaluator {
         let mode = table.header.mode
         // Another person's flow is only shown (decision #62 a): this comes before every step, a pause included.
         guard !flow.isOtherAccount else {
-            let shown = Decision(Finding(verdict: .pass, reason: .otherAccount))
+            // It is not this person's to stop either.
+            let shown = Decision(Finding(verdict: .pass, reason: .otherAccount), isPersonsWord: true)
             return mode == .watch ? shown.watched(inGuard: shown) : shown
         }
         let keys = DestinationKeys(flow.destination, places, table: table, index: index)
@@ -96,6 +97,11 @@ extension PolicyEvaluator {
         /// Whether another scope the member may be under gives the same verdict for a reason of its own.
         var isOneOfSeveral = false
 
+        /// Whether what lets the flow through is the person's own word, surely given for it: a rule that decides, an
+        /// entry in May reach under every scope the member may be held to, or Watch. A floor above it, which may give
+        /// the finding, neither makes it so nor takes it away (`Decision.outweighsKeepStopped`).
+        var isPersonsWord = false
+
         /// Whether this, an outer session's outcome, gives a flow's own verdict once more and would go on giving it
         /// after the person changed the one limit the flow's own rests on. The outer session is then the one to name.
         ///
@@ -147,7 +153,7 @@ extension PolicyEvaluator {
                 outer = Decision.Outer(root: session.root, reason: found.finding.reason)
             }
         }
-        return Decision(strictest, outer: outer)
+        return Decision(strictest, outer: outer, isPersonsWord: outer == nil && answer.isPersonsWord)
     }
 
     /// Steps 1 to 7 for one member. A rule means the same in every mode; Watch then keeps only what stops (decision
@@ -166,7 +172,7 @@ extension PolicyEvaluator {
         if mode == .watch {
             guard let ruled, ruled.finding.verdict == .stop else {
                 let watched = Finding(verdict: .pass, reason: .watch)
-                return Outcome(finding: watched, isSessionsOwn: ruled?.isSessionsOwn ?? false)
+                return Outcome(finding: watched, isSessionsOwn: ruled?.isSessionsOwn ?? false, isPersonsWord: true)
             }
             return ruled
         }

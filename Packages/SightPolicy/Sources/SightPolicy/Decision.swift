@@ -51,10 +51,18 @@ public struct Decision: Sendable, Codable, Hashable {
     /// Widening the scope for the flow's own session is then not enough to let such a flow through.
     public let outer: Outer?
 
+    /// Whether the flow goes through whatever the person kept stopped before (policy-engine §6): their own rule or
+    /// scope entry certainly covers it, whichever scope it may be held to, or Watch lets everything through.
+    ///
+    /// `reason` and `isConfirmed` do not tell this, since a rule that only may fit can give the reason of a flow that
+    /// something else lets through. False for every flow that does not go through.
+    public let outweighsKeepStopped: Bool
+
     /// What Guard would have done, in Watch only.
     public private(set) var inGuard: InGuard?
 
-    init(_ finding: Finding, outer: Outer? = nil) {
+    /// Makes the decision a finding gives. `isPersonsWord` says whether the person's own word lets the flow through.
+    init(_ finding: Finding, outer: Outer? = nil, isPersonsWord: Bool = false) {
         verdict = finding.verdict
         reason = outer == nil ? finding.reason : .outerSession
         isConfirmed = finding.isConfirmed
@@ -63,6 +71,7 @@ public struct Decision: Sendable, Codable, Hashable {
         scope = finding.scope
         onNew = finding.onNew
         self.outer = outer
+        outweighsKeepStopped = isPersonsWord && !finding.verdict.isStricter(than: .note)
     }
 
     /// This decision, made in Watch, with what Guard would have done.

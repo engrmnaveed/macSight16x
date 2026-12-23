@@ -16,8 +16,18 @@ struct RetryKey: Sendable, Hashable {
 
     /// Reads the key of a flow.
     init(_ held: HeldFlow) {
+        self.init(held, target: HoldTarget(held.key.destination))
+    }
+
+    private init(_ held: HeldFlow, target: HoldTarget) {
         subject = HoldSubject(held.key.actor, process: held.process) ?? .flow(held.flow)
-        target = HoldTarget(held.key.destination)
+        self.target = target
         keepsPlace = held.keepsPlace
+    }
+
+    /// The keys that Keep stopped covers a flow under, its own first: one for each of its targets
+    /// (`HoldTarget.all(_:)`), so that no server name a program gives takes the flow out of what was kept stopped.
+    static func all(_ held: HeldFlow) -> [RetryKey] {
+        HoldTarget.all(held.key.destination).map { RetryKey(held, target: $0) }
     }
 }

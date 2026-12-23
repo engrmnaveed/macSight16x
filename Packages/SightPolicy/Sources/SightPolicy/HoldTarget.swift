@@ -33,13 +33,30 @@ struct HoldTarget: Sendable, Hashable {
 
     /// Reads the target of a destination.
     init(_ destination: FlowDestination) {
+        self.init(destination, host: destination.boundNames.first)
+    }
+
+    /// The targets a flow has for what the person kept stopped, its own first.
+    ///
+    /// There is a second one where the program gave a server name other than the flow's own. The flow's own name is
+    /// then not tied to its address any more, and its target is the address (`FlowDestination.contradictedNames`). It
+    /// still goes where it went, so the target it would have had without that server name counts too.
+    static func all(_ destination: FlowDestination) -> [HoldTarget] {
+        let own = HoldTarget(destination)
+        guard destination.boundNames.isEmpty, let name = destination.contradictedNames.first else { return [own] }
+        let byName = HoldTarget(destination, host: name)
+        return byName == own ? [own] : [own, byName]
+    }
+
+    /// The target of a destination that goes by the name `host`, or by no name.
+    private init(_ destination: FlowDestination, host: HostName?) {
         direction = destination.direction
         let address = destination.address
         // A flow whose direction is not known is read as outbound, which counts more addresses as this Mac.
         let side: Direction = destination.direction == .known(.inbound) ? .inbound : .outbound
         if let address, AddressRange.thisMac(side).contains(where: { $0.contains(address) }) {
             place = .thisMac(address.internetAddress, port: side == .outbound ? destination.port : nil)
-        } else if let host = destination.boundNames.first {
+        } else if let host {
             if let domain = try? DomainName(host.untrusted) {
                 place = .domain(domain)
             } else {
