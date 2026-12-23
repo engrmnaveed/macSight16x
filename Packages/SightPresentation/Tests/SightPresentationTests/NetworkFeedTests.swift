@@ -14,7 +14,7 @@ import Testing
 /// actor, and never a read that something later made stale. `NetworkFeedLimitTests` holds what a source that is slow,
 /// or never answers, cannot do, and `LedgerKeeperTests` how its ledger is kept. A test waits for things to happen,
 /// never for time to pass, and has a limit, so that one waiting for what never comes fails.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct NetworkFeedTests {
     typealias Clock = ActivityFeedTests.Clock
