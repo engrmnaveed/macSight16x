@@ -8,22 +8,6 @@ struct WaitingHold: Sendable, Equatable {
     /// The most flows that wait on one hold (`docs/decisions.md` #50): the most "Allow once" lets through.
     static let mostFlows = 32
 
-    /// A flow that waits, with what the prompt says of it.
-    struct Flow: Equatable {
-        /// The flow.
-        let id: ConnectionID
-        /// The port it reaches, or `nil` if that is not known.
-        let port: UInt16?
-        /// What is known of its bytes.
-        let amount: HoldAmount
-
-        init(_ held: HeldFlow) {
-            id = held.flow
-            port = held.port
-            amount = held.amount
-        }
-    }
-
     /// The hold.
     let id: HoldID
 
@@ -36,16 +20,17 @@ struct WaitingHold: Sendable, Equatable {
     /// How long it waits and what it becomes.
     let terms: HoldTerms
 
-    /// The flows that wait on it, at most `mostFlows`.
-    private(set) var flows: [Flow]
+    /// The flows that wait on it, at most `mostFlows`, in the order they joined it.
+    private(set) var flows: [HeldFlow]
 
-    /// How many flows joined it in all.
+    /// How many flows joined it in all, but for those an answer left out (`keep(only:)`).
     private(set) var joined = 1
 
     /// Whether every flow that joined it was held before any of its data left, those that closed since included.
     private(set) var isBeforeAnyData: Bool
 
-    /// The steady reading at which the prompt first named it, or `nil` while it is queued.
+    /// The steady reading from which on the prompt has named it in sight of the person, or `nil` while it is queued or
+    /// the prompt cannot be seen.
     var shown: Int64?
 
     init(id: HoldID, first: HeldFlow, terms: HoldTerms) {
@@ -53,7 +38,7 @@ struct WaitingHold: Sendable, Equatable {
         key = HoldKey(first)
         self.first = first
         self.terms = terms
-        flows = [Flow(first)]
+        flows = [first]
         isBeforeAnyData = first.amount.isBeforeAnyData
     }
 
@@ -67,8 +52,8 @@ struct WaitingHold: Sendable, Equatable {
         terms.deadline(shownAt: shown)
     }
 
-    /// Whether the person had been asked about it by a steady reading: the prompt had named it for its whole countdown.
-    /// A moment on the prompt at the end of its cap, or until the app went away, is not asking.
+    /// Whether the person had been asked about it by a steady reading: the prompt had named it, in sight, for its whole
+    /// countdown. A moment on the prompt at the end of its cap, or until the app went away, is not asking.
     func wasAsked(by steady: Int64) -> Bool {
         terms.isCountdownOver(shownAt: shown, by: steady)
     }
@@ -85,20 +70,28 @@ struct WaitingHold: Sendable, Equatable {
 
     /// Whether a flow waits on it.
     func holds(_ flow: ConnectionID) -> Bool {
-        flows.contains { $0.id == flow }
+        flows.contains { $0.flow == flow }
     }
 
     /// Adds a flow. One that waits on it already is not counted twice.
     mutating func join(_ held: HeldFlow) {
         guard !holds(held.flow), hasRoom else { return }
-        flows.append(Flow(held))
+        flows.append(held)
         joined += 1
         isBeforeAnyData = isBeforeAnyData && held.amount.isBeforeAnyData
     }
 
     /// Takes a flow off that the program closed. The hold still waits, so that a retry can join it.
     mutating func leave(_ flow: ConnectionID) {
-        flows.removeAll { $0.id == flow }
+        flows.removeAll { $0.flow == flow }
+    }
+
+    /// Keeps the flows an answer is for, and gives back the others, which it does not count any more.
+    mutating func keep(only answered: Set<ConnectionID>) -> [HeldFlow] {
+        let others = flows.filter { !answered.contains($0.flow) }
+        flows.removeAll { !answered.contains($0.flow) }
+        joined -= others.count
+        return others
     }
 
     /// Whether an answer that lasts, given to the hold `named`, lets this one's flows through too: the same subject

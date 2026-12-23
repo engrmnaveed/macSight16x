@@ -3,7 +3,7 @@
 /// How long a hold waits and what it becomes when nobody answers, fixed by the settings when its first flow was paused.
 /// A setting changed later is for later holds.
 public struct HoldTerms: Sendable, Hashable, Codable {
-    /// How long it waits once shown, in seconds.
+    /// How long it waits once shown, in seconds. It starts over when the prompt was out of sight in between.
     public let countdownSeconds: UInt16
 
     /// The steady reading it ends at whether it was shown or not: the cap, counted from the pause.
@@ -12,9 +12,9 @@ public struct HoldTerms: Sendable, Hashable, Codable {
     /// What its flows become when the prompt named it for its whole countdown and nobody answered.
     public let onTimeout: PolicySettings.TimeoutVerdict
 
-    /// What its flows become when it ends with nobody asked: the prompt never named it, or for less than its whole
-    /// countdown. That is Stop where the person asked to be asked, by a rule or an Always ask entry, since that is
-    /// never passed over unasked; else as `onTimeout`.
+    /// What its flows become when it ends with nobody asked: the prompt never named it in sight of the person, or for
+    /// less than its whole countdown. That is Stop where the person asked to be asked, by a rule or an Always ask
+    /// entry, since that is never passed over unasked; else as `onTimeout`.
     public let onTimeoutUnshown: PolicySettings.TimeoutVerdict
 
     /// The terms for a flow held now: an agent's or a bot's session takes the default for agents, anything else the
@@ -30,7 +30,7 @@ public struct HoldTerms: Sendable, Hashable, Codable {
         onTimeoutUnshown = HoldKind(held.reason).isAskedFor ? .stop : onTimeout
     }
 
-    /// Whether a hold the prompt named from `shown` on had its whole countdown there by a steady reading.
+    /// Whether a hold the prompt named, in sight, from `shown` on had its whole countdown there by a steady reading.
     func isCountdownOver(shownAt shown: Int64?, by steady: Int64) -> Bool {
         shown.map { HoldMoment.steady($0, plusSeconds: countdownSeconds) <= steady } ?? false
     }

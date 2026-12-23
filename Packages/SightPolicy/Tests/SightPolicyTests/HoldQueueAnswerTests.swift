@@ -33,9 +33,10 @@ struct HoldQueueAnswerTests {
         #expect(try bench.wait(flows[1]) == named)
         let otherSession = try bench.wait(bench.flow(Holder.session(2)))
         #expect(bench.change(.allowOnce) == nil)
-        let reply = bench.answer(named, .allowOnce)
+        let reply = bench.answer(named, .allowOnce(flows.map(\.flow)))
         #expect(reply.ends.map(\.flows) == [flows.map(\.flow)])
         #expect(reply.ends.map(\.ending) == [.allowedOnce])
+        #expect(reply.left.isEmpty)
         #expect(bench.queue.prompt?.hold == otherSession)
         // The next one is held again.
         #expect(try bench.wait(bench.flow(Holder.session(1))) != named)
@@ -96,15 +97,15 @@ struct HoldQueueAnswerTests {
     }
 
     /// A choice for the score is no choice for what the person's rule or Always ask holds, on the same prompt.
-    @Test(arguments: [HoldResolution.Answer.allowOnce, .addToScope], [ReasonCode.rule, .alwaysAsk, .outerSession])
+    @Test(arguments: [HoldChoice.allowOnce, .addToScope], [ReasonCode.rule, .alwaysAsk, .outerSession])
     func `a flow held for another kind of reason waits on where the answer is not for it`(
-        _ answer: HoldResolution.Answer,
+        _ choice: HoldChoice,
         other: ReasonCode
     ) throws {
         var bench = HoldBench()
         let named = try bench.wait(bench.flow(to: Places.host("drop.example", port: 443)))
         let ssh = try bench.wait(bench.flow(to: Places.host("drop.example", port: 22), reason: other))
-        #expect(bench.answer(named, answer).ends.map(\.hold) == [named])
+        #expect(try bench.choose(choice).ends.map(\.hold) == [named])
         #expect(bench.queue.prompt?.hold == ssh)
         #expect(bench.queue.prompt?.first.reason == other)
         #expect(bench.queue.prompt?.ports == [22])

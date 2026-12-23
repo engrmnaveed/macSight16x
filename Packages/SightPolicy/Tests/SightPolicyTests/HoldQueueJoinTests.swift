@@ -19,7 +19,7 @@ struct HoldQueueJoinTests {
         #expect(bench.queue.placement(of: bench.flow(), key: key) == .joins(0))
         bench.answer(hold, .keepStopped)
         #expect(bench.queue.placement(of: bench.flow(), key: key) == .keptStopped(hold))
-        let alone = HoldQueue(settings: .standard, hasApp: false)
+        let alone = HoldQueue(settings: .standard, sight: .noApp)
         #expect(alone.placement(of: flow, key: key) == .endsAtOnce(.noApp(.stop)))
         #expect(alone.placement(of: bench.flow(isOtherAccount: true), key: key) == .notHeld)
     }
@@ -117,7 +117,7 @@ struct HoldQueueJoinTests {
         #expect(bench.queue.prompt?.flowsWaiting == 1)
         #expect(bench.queue.prompt?.alsoWaiting == [second])
         // Allow once is for the one that is shown.
-        #expect(bench.answer(first, .allowOnce).ends.map(\.hold) == [first])
+        #expect(bench.allowOnce(all: first).ends.map(\.hold) == [first])
         #expect(bench.queue.prompt?.hold == second)
     }
 
@@ -169,7 +169,7 @@ struct HoldQueueJoinTests {
         #expect(bench.queue.prompt?.flowsWaiting == 32)
         #expect(bench.queue.prompt?.alsoWaiting == [more])
         // Allow once lets through the 32 and asks about the next.
-        let reply = bench.answer(hold, .allowOnce)
+        let reply = bench.allowOnce(all: hold)
         #expect(reply.ends.map(\.flows.count) == [32])
         #expect(bench.queue.prompt?.hold == more)
     }
@@ -183,10 +183,10 @@ struct HoldQueueJoinTests {
         #expect(bench.queue.prompt?.hold == hold)
         #expect(bench.queue.prompt?.flowsWaiting == 0)
         #expect(bench.queue.prompt?.choices == [.keepStopped, .allowForSession, .addToScope])
-        #expect(bench.answer(hold, .allowOnce) == HoldReply(result: .choiceNotOffered, ends: []))
+        #expect(bench.allowOnce(all: hold) == HoldReply(result: .choiceNotOffered, ends: []))
         let retry = bench.flow()
         #expect(try bench.wait(retry) == hold)
-        let end = try #require(bench.answer(hold, .allowOnce).ends.first)
+        let end = try #require(bench.allowOnce(all: hold).ends.first)
         #expect(end.flows == [retry.flow])
         #expect(end.joined == 2)
     }
@@ -218,6 +218,6 @@ struct HoldQueueJoinTests {
         #expect(bench.queue.count == 1)
         #expect(bench.queue.prompt?.flowsWaiting == 1)
         #expect(bench.queue.prompt?.first == flow)
-        #expect(bench.answer(hold, .allowOnce).ends.map(\.flows) == [[flow.flow]])
+        #expect(bench.allowOnce(all: hold).ends.map(\.flows) == [[flow.flow]])
     }
 }

@@ -50,7 +50,7 @@ struct HoldAskedTests {
         bench.queue.settings = .standard
         bench.hold(bench.flow(Holder.signedApp, reason: reason.code))
         bench.clock.advance(microseconds: 30_000_000 + late)
-        bench.answer(before, .allowOnce)
+        bench.allowOnce(all: before)
         let stops = late > 0 && reason.isAskedFor
         #expect(bench.queue.prompt?.onTimeout == (stops ? .stop : .pass))
         bench.clock.advance(seconds: 30)
@@ -66,7 +66,7 @@ struct HoldAskedTests {
         var bench = HoldBench()
         bench.hold(bench.flow(Holder.signedApp, reason: reason.code))
         bench.clock.advance(microseconds: 29_999_999)
-        let end = try #require(bench.queue.setApp(connected: false, at: bench.clock.now).first)
+        let end = try #require(bench.setSight(.noApp).first)
         #expect(end.ending == .noApp(reason.isAskedFor ? .stop : .pass))
         #expect(!end.wasShown)
     }

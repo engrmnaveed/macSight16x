@@ -124,8 +124,10 @@ struct DemoHoldTests {
 
     static func answer(_ answer: HoldResolution.Answer, _ holds: inout HoldQueue) throws -> [HoldEnding] {
         let hold = try #require(holds.prompt).hold
-        let reply = holds.resolve(HoldResolution(hold: hold, answer: answer), at: DemoReview.moment(asked))
+        let resolution = HoldResolution(hold: hold, answer: answer)
+        let reply = holds.resolve(resolution, at: DemoReview.moment(asked), newHold: HoldID(rawValue: UUID()))
         #expect(reply.result == .taken)
+        #expect(reply.left.isEmpty)
         return reply.ends.map(\.ending)
     }
 
@@ -146,7 +148,7 @@ struct DemoHoldTests {
     @Test func `after Allow once this upload goes through and the next one is held`() throws {
         var holds = try SampleDayReview.make().holds(through: Self.asked)
         let prompt = try #require(holds.prompt)
-        #expect(try Self.answer(.allowOnce, &holds) == [.allowedOnce])
+        #expect(try Self.answer(.allowOnce(prompt.flows), &holds) == [.allowedOnce])
         guard case .waits = holds.hold(Self.again(prompt), newHold: HoldID(rawValue: UUID())).outcome else {
             Issue.record("the next upload was not held")
             return

@@ -101,10 +101,12 @@ struct HoldBench {
 
     var clock = ManualClock()
     var queue: HoldQueue
+    /// Every flow that was put on each hold, as a prompt drawn at any moment would have them.
+    private var flows: [HoldID: [ConnectionID]] = [:]
     private var made = 0
 
-    init(settings: PolicySettings = .standard, hasApp: Bool = true) {
-        queue = HoldQueue(settings: settings, hasApp: hasApp)
+    init(settings: PolicySettings = .standard, sight: PromptSight = .inSight) {
+        queue = HoldQueue(settings: settings, sight: sight)
     }
 
     private mutating func uuid() -> UUID {
@@ -145,7 +147,11 @@ struct HoldBench {
     /// Holds a flow now.
     @discardableResult
     mutating func hold(_ held: HeldFlow) -> HoldAdmission {
-        queue.hold(held, newHold: HoldID(rawValue: uuid()))
+        let admission = queue.hold(held, newHold: HoldID(rawValue: uuid()))
+        if let request = admission.request {
+            flows[request.hold, default: []].append(request.flow.flow)
+        }
+        return admission
     }
 
     /// Holds a flow now and gives the hold it waits on.
@@ -155,18 +161,42 @@ struct HoldBench {
 
     @discardableResult
     mutating func answer(_ hold: HoldID, _ answer: HoldResolution.Answer) -> HoldReply {
-        queue.resolve(HoldResolution(hold: hold, answer: answer), at: clock.now)
+        let reply = queue.resolve(
+            HoldResolution(hold: hold, answer: answer), at: clock.now, newHold: HoldID(rawValue: uuid())
+        )
+        for request in reply.left {
+            flows[request.hold, default: []].append(request.flow.flow)
+        }
+        return reply
     }
 
-    /// Answers the shown prompt with one of its choices, with the grant it gives if the choice needs one.
+    /// The Allow once of a prompt that had drawn every flow of the hold.
+    func allowOnce(_ hold: HoldID) -> HoldResolution.Answer {
+        .allowOnce(flows[hold] ?? [])
+    }
+
+    /// Allows every flow of a hold once.
+    @discardableResult
+    mutating func allowOnce(all hold: HoldID) -> HoldReply {
+        answer(hold, allowOnce(hold))
+    }
+
+    /// Answers the shown prompt, as it stands, with one of its choices, with the grant it gives if the choice needs
+    /// one.
     mutating func choose(_ choice: HoldChoice) throws -> HoldReply {
-        let hold = try #require(queue.prompt?.hold)
+        let prompt = try #require(queue.prompt)
         return switch choice {
-        case .keepStopped: answer(hold, .keepStopped)
-        case .allowOnce: answer(hold, .allowOnce)
-        case .allowForSession: try answer(hold, .allowForSession(grant()))
-        case .addToScope: answer(hold, .addToScope)
+        case .keepStopped: answer(prompt.hold, .keepStopped)
+        case .allowOnce: answer(prompt.hold, .allowOnce(prompt.flows))
+        case .allowForSession: try answer(prompt.hold, .allowForSession(grant()))
+        case .addToScope: answer(prompt.hold, .addToScope)
         }
+    }
+
+    /// Tells the queue now whether its prompt can be seen.
+    @discardableResult
+    mutating func setSight(_ sight: PromptSight) -> [HoldEnd] {
+        queue.setSight(sight, at: clock.now)
     }
 
     /// Whether a flow like this one would be stopped by an earlier answer if it were held again.

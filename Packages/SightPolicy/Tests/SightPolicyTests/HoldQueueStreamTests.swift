@@ -14,40 +14,47 @@ struct HoldQueueStreamTests {
             var random = TableRandom(seed: seed)
             var bench = HoldBench()
             var first: [HoldID: HeldFlow] = [:]
+
+            func check(_ request: HoldRequest) {
+                guard let opened = first[request.hold] else {
+                    first[request.hold] = request.flow
+                    return
+                }
+                #expect(HoldStream.isOneThing(opened, request.flow), "seed \(seed)")
+                // So an answer to the hold never lets through a flow it would not be offered for alone.
+                #expect(
+                    HoldChoice.offered(for: opened, waiting: 1) == HoldChoice.offered(for: request.flow, waiting: 1),
+                    "seed \(seed)"
+                )
+            }
+
             for _ in 0 ..< 300 {
                 let flow = HoldStream.flow(&random, &bench)
                 let admission = bench.hold(flow)
                 #expect((admission.outcome == .notHeld) == flow.isOtherAccount, "seed \(seed)")
                 if let request = admission.request {
-                    if let opened = first[request.hold] {
-                        #expect(HoldStream.isOneThing(opened, flow), "seed \(seed)")
-                        // So an answer to the hold never lets through a flow it would not be offered for alone.
-                        #expect(
-                            HoldChoice.offered(for: opened, waiting: 1) == HoldChoice.offered(for: flow, waiting: 1),
-                            "seed \(seed)"
-                        )
-                    } else {
-                        first[request.hold] = flow
-                    }
+                    check(request)
                 }
                 bench.clock.advance(microseconds: Int64(random.below(2_000_000)))
-                if random.chance(12), let hold = bench.queue.prompt?.hold {
-                    bench.answer(hold, random.chance(2) ? .keepStopped : .allowOnce)
+                if random.chance(12), let prompt = bench.queue.prompt {
+                    bench.answer(prompt.hold, HoldStream.answer(prompt, &random)).left.forEach(check)
                 }
                 #expect(bench.queue.count <= HoldQueue.mostWaiting)
             }
         }
     }
 
-    /// The app's queue is fed only by the filter's messages.
+    /// The app's queue is fed only by the filter's messages, and by what the app itself knows: whether its prompt can
+    /// be seen. An answer names some of the flows that wait, as one given on a prompt drawn a while ago does.
     @Test func `an app that follows the filter's messages shows the filter's prompt`() {
+        var left = 0
         for seed in FuzzRun(defaultCount: 30).seeds {
             var random = TableRandom(seed: seed)
             var filter = HoldBench()
-            var app = HoldQueue(settings: .standard, hasApp: true)
+            var app = HoldQueue(settings: .standard, sight: .inSight)
             var open: [ConnectionID] = []
             for _ in 0 ..< 200 {
-                let admission = filter.hold(HoldStream.flow(&random, &filter))
+                let admission = filter.hold(HoldStream.crowded(&random, &filter))
                 app.follow(admission.ends)
                 if let request = admission.request {
                     app.follow(request)
@@ -65,11 +72,27 @@ struct HoldQueueStreamTests {
                     app.follow(closed: closed)
                 }
                 if random.chance(8), let prompt = filter.queue.prompt {
-                    app.follow(filter.answer(prompt.hold, random.chance(2) ? .keepStopped : .allowOnce).ends)
+                    let reply = filter.answer(prompt.hold, HoldStream.answer(prompt, &random))
+                    app.follow(reply)
+                    left += reply.left.count
+                }
+                if random.chance(10) {
+                    // Another session of the crowded one's, as it were: what was kept stopped for it is forgotten.
+                    filter.queue.sessionEnded(Holder.root())
+                }
+                if random.chance(8) {
+                    // The app knows it first, and tells the filter with the moment.
+                    let sight = random.pick([PromptSight.inSight, .inSight, .outOfSight, .outOfSight, .noApp])
+                    let moment = filter.clock.now
+                    _ = app.setSight(sight, at: moment)
+                    filter.clock.advance(microseconds: Int64(random.below(5000)))
+                    app.follow(filter.queue.setSight(sight, at: moment))
                 }
                 #expect(app.prompt == filter.queue.prompt, "seed \(seed)")
+                #expect(app.count == filter.queue.count, "seed \(seed)")
             }
         }
+        #expect(left > 100, "\(left) flows left waiting")
     }
 
     /// Allowing, by any choice and any change in review, ends the memory only for the destination it is for.
@@ -131,6 +154,17 @@ enum HoldStream {
             isBrowser: random.chance(4),
             reason: random.pick(reasons)
         )
+    }
+
+    /// Flows of which every second one is of one session to one host, so that its holds often have several.
+    static func crowded(_ random: inout TableRandom, _ bench: inout HoldBench) -> HeldFlow {
+        random.chance(2) ? bench.flow() : flow(&random, &bench)
+    }
+
+    /// Keep stopped, or an Allow once of some of the flows that wait: all of them, or as many as the prompt had drawn.
+    static func answer(_ prompt: HoldPrompt, _ random: inout TableRandom) -> HoldResolution.Answer {
+        guard !random.chance(2) else { return .keepStopped }
+        return .allowOnce(Array(prompt.flows.prefix(1 + random.below(max(prompt.flows.count, 1)))))
     }
 
     /// Whether two flows are one actor's, in one session, to one place, held for one kind of reason, and alike in

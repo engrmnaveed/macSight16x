@@ -30,7 +30,7 @@ struct HoldMessagesTests {
         }
         let hold = try #require(bench.queue.prompt?.hold)
         let answers: [HoldResolution.Answer] = try [
-            .keepStopped, .allowOnce, .allowForSession(bench.grant()), .addToScope,
+            .keepStopped, .allowOnce(#require(bench.queue.prompt?.flows)), .allowForSession(bench.grant()), .addToScope,
         ]
         for answer in answers {
             try expectRoundTrip(HoldResolution(hold: hold, answer: answer))
@@ -38,6 +38,19 @@ struct HoldMessagesTests {
         #expect(answers.map(\.choice) == HoldChoice.allCases)
         try expectRoundTrip(bench.answer(hold, .keepStopped))
         try expectRoundTrip(#require(bench.hold(bench.flow(to: Fixture.named("h0.example"))).keptStop))
+    }
+
+    @Test func `a reply that leaves flows waiting survives coding, and so does what can be seen`() throws {
+        var bench = HoldBench()
+        let hold = try bench.wait(bench.flow())
+        let drawn = try #require(bench.queue.prompt?.flows)
+        bench.hold(bench.flow(amount: .midFlow(alreadySent: 1, attempted: .known(2))))
+        let reply = bench.answer(hold, .allowOnce(drawn))
+        #expect(reply.left.count == 1)
+        try expectRoundTrip(reply)
+        for sight in PromptSight.allCases {
+            try expectRoundTrip([sight])
+        }
     }
 
     @Test(arguments: HoldEnding.samples)

@@ -57,9 +57,9 @@ struct HoldQueueTimeTests {
         let second = try bench.wait(bench.flow(to: Fixture.named("b.example")))
         let third = try bench.wait(bench.flow(to: Fixture.named("c.example")))
         bench.clock.advance(seconds: 20)
-        bench.answer(first, .allowOnce)
+        bench.allowOnce(all: first)
         bench.clock.advance(seconds: 25)
-        bench.answer(second, .allowOnce)
+        bench.allowOnce(all: second)
         #expect(bench.queue.prompt?.hold == third)
         #expect(bench.queue.prompt?.deadline == ManualClock.start + 60_000_000)
         bench.clock.advance(microseconds: 14_999_999)
@@ -162,7 +162,7 @@ struct HoldQueueTimeTests {
         bench.clock.advance(seconds: 30)
         #expect(bench.look().map(\.ending) == [.timedOut(expected)])
 
-        var alone = HoldBench(settings: settings, hasApp: false)
+        var alone = HoldBench(settings: settings, sight: .noApp)
         let admission = alone.hold(alone.flow(holder.actor))
         #expect(admission.outcome == .endedAtOnce)
         #expect(admission.ends.map(\.ending) == [.noApp(expected)])
@@ -188,7 +188,7 @@ struct HoldQueueTimeTests {
         #expect(bench.look().isEmpty)
         bench.clock.advance(seconds: 1)
         #expect(bench.look().map(\.ending) == [.timedOut(.stop)])
-        #expect(bench.answer(hold, .allowOnce).result == .notWaiting)
+        #expect(bench.allowOnce(all: hold).result == .notWaiting)
         bench.hold(bench.flow(to: Fixture.named("later.example")))
         bench.clock.advance(seconds: 5)
         #expect(bench.look().map(\.ending) == [.timedOut(.pass)])
@@ -199,12 +199,12 @@ struct HoldQueueTimeTests {
         let agent = try bench.wait(bench.flow())
         let app = try bench.wait(bench.flow(.app(signature: Holder.app)))
         bench.clock.advance(seconds: 3)
-        let ends = bench.queue.setApp(connected: false, at: bench.clock.now)
+        let ends = bench.setSight(.noApp)
         #expect(ends.map(\.hold) == [agent, app])
         #expect(ends.map(\.ending) == [.noApp(.stop), .noApp(.pass)])
         #expect(ends.allSatisfy { $0.ended == bench.clock.now })
         #expect(bench.queue.prompt == nil)
-        #expect(bench.queue.setApp(connected: true, at: bench.clock.now).isEmpty)
+        #expect(bench.setSight(.inSight).isEmpty)
         #expect(bench.hold(bench.flow()).request != nil)
     }
 
@@ -227,6 +227,23 @@ struct HoldQueueTimeTests {
         #expect(bench.queue.pause(nil, at: bench.clock.now).map(\.ending) == [.timedOut(.stop)])
     }
 
+    /// Two flows paused at almost the same moment can be taken in the other way round.
+    @Test func `a flow taken in late is asked about in its turn, and does not take the prompt`() throws {
+        var bench = HoldBench()
+        let early = bench.flow(to: Fixture.named("early.example"))
+        bench.clock.advance(microseconds: 1)
+        let shown = try bench.wait(bench.flow(to: Fixture.named("shown.example")))
+        bench.clock.advance(microseconds: 1)
+        let queued = try bench.wait(bench.flow(to: Fixture.named("queued.example")))
+        let late = try bench.wait(early)
+        var order: [HoldID] = []
+        while let hold = bench.queue.prompt?.hold {
+            order.append(hold)
+            bench.answer(hold, .keepStopped)
+        }
+        #expect(order == [shown, late, queued])
+    }
+
     /// Calls can come with moments out of order: an answer read before a flow was paused, and taken after.
     @Test func `a countdown never starts before the hold's own pause`() throws {
         var bench = HoldBench()
@@ -234,7 +251,8 @@ struct HoldQueueTimeTests {
         let first = try bench.wait(bench.flow(to: Fixture.named("a.example")))
         bench.clock.advance(seconds: 10)
         bench.hold(bench.flow(to: Fixture.named("b.example")))
-        _ = bench.queue.resolve(HoldResolution(hold: first, answer: .allowOnce), at: early)
+        let answer = HoldResolution(hold: first, answer: bench.allowOnce(first))
+        _ = bench.queue.resolve(answer, at: early, newHold: HoldID(rawValue: Fixture.id(1)))
         #expect(bench.queue.prompt?.deadline == bench.clock.now.steady + 30_000_000)
     }
 }

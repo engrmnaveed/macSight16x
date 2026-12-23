@@ -18,9 +18,9 @@ struct DemoReviewStage {
     private(set) var holds: HoldQueue
     private(set) var review = ReviewQueue()
 
-    /// Two empty queues, with the app there to ask the person.
+    /// Two empty queues, with the app there to ask the person and its prompt in sight.
     init(settings: PolicySettings) {
-        holds = HoldQueue(settings: settings, hasApp: true)
+        holds = HoldQueue(settings: settings, sight: .inSight)
     }
 
     /// Gives the queues one thing that happened. A sample flow that leaves nothing in either, or an answer the hold
@@ -34,7 +34,8 @@ struct DemoReviewStage {
             guard case .waits = holds.hold(flow, newHold: id).outcome else { throw .incompleteRecord }
         case let .keptStopped(hold, id):
             let answer = HoldResolution(hold: hold, answer: .keepStopped)
-            let reply = holds.resolve(answer, at: DemoReview.moment(event.time))
+            // Keep stopped leaves nothing waiting, so no other hold takes an identifier.
+            let reply = holds.resolve(answer, at: DemoReview.moment(event.time), newHold: hold)
             guard reply.result == .taken, reply.ends.count == 1 else { throw .incompleteRecord }
             for end in reply.ends {
                 _ = review.add(ReviewItem(id: id, end))

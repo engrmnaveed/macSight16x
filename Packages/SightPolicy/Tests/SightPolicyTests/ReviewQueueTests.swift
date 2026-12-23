@@ -111,13 +111,13 @@ struct ReviewQueueTests {
 
     @Test func `an item says that nobody was asked, until a hold of it is shown`() throws {
         var bench = ReviewBench()
-        bench.flows = HoldBench(hasApp: false)
+        bench.flows = HoldBench(sight: .noApp)
         bench.end(bench.flows.hold(bench.flows.flow()).ends)
         #expect(bench.queue.items.map(\.cause) == [.held(.noApp(.stop), wasShown: false)])
         bench.flows = HoldBench()
         bench.flows.clock.advance(seconds: 1)
         let hold = try bench.flows.wait(bench.flows.flow())
-        bench.end(bench.flows.answer(hold, .allowOnce).ends)
+        bench.end(bench.flows.allowOnce(all: hold).ends)
         #expect(bench.queue.items.map(\.cause) == [.held(.allowedOnce, wasShown: true)])
     }
 

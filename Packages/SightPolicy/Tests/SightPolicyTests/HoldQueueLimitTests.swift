@@ -128,13 +128,13 @@ struct HoldQueueLimitTests {
     @Test(arguments: reasons)
     func `with no app connected nobody was asked`(_ reason: (code: ReasonCode, isAskedFor: Bool)) throws {
         let expected = HoldEnding.noApp(reason.isAskedFor ? .stop : .pass)
-        var alone = HoldBench(hasApp: false)
+        var alone = HoldBench(sight: .noApp)
         #expect(alone.hold(alone.flow(Holder.signedApp, reason: reason.code)).ends.map(\.ending) == [expected])
         // One that was still queued when the app went away.
         var bench = HoldBench()
         bench.hold(bench.flow())
         let queued = try bench.wait(bench.flow(Holder.signedApp, reason: reason.code))
-        let end = try #require(bench.queue.setApp(connected: false, at: bench.clock.now).last)
+        let end = try #require(bench.setSight(.noApp).last)
         #expect(end.hold == queued)
         #expect(end.ending == expected)
     }
@@ -143,7 +143,7 @@ struct HoldQueueLimitTests {
 
     @Test func `the app's queue holds no more than the filter's`() {
         var bench = HoldBench()
-        var app = HoldQueue(settings: .standard, hasApp: true)
+        var app = HoldQueue(settings: .standard, sight: .inSight)
         for index in 0 ... HoldQueue.mostWaiting {
             let held = bench.flow(Holder.otherApp(index))
             let hold = HoldID(rawValue: Fixture.id(0x70000 + index))
@@ -154,17 +154,17 @@ struct HoldQueueLimitTests {
 
     @Test func `the app's queue takes in nothing of another person's`() {
         var bench = HoldBench()
-        var app = HoldQueue(settings: .standard, hasApp: true)
+        var app = HoldQueue(settings: .standard, sight: .inSight)
         let held = bench.flow(isOtherAccount: true)
         app.follow(HoldRequest(
             hold: HoldID(rawValue: Fixture.id(1)), flow: held, terms: HoldTerms(settings: .standard, for: held)
         ))
-        #expect(app == HoldQueue(settings: .standard, hasApp: true))
+        #expect(app == HoldQueue(settings: .standard, sight: .inSight))
     }
 
     @Test func `the app's queue counts what still waits when it is told of flows that closed`() throws {
         var bench = HoldBench()
-        var app = HoldQueue(settings: .standard, hasApp: true)
+        var app = HoldQueue(settings: .standard, sight: .inSight)
         let flows = (0 ..< 32).map { _ in bench.flow() }
         for held in flows {
             try app.follow(#require(bench.hold(held).request))
@@ -185,10 +185,10 @@ struct HoldQueueLimitTests {
 
     /// Whoever it is taken for and whatever held it: it is not held, asked about or recorded (`docs/decisions.md`
     /// #62 a).
-    @Test(arguments: HoldStream.actors, [true, false])
-    func `another person's flow goes through and nothing is left of it`(_ actor: FlowActor, hasApp: Bool) {
+    @Test(arguments: HoldStream.actors, PromptSight.allCases)
+    func `another person's flow goes through and nothing is left of it`(_ actor: FlowActor, sight: PromptSight) {
         for reason in Self.reasons.map(\.0) {
-            var bench = HoldBench(hasApp: hasApp)
+            var bench = HoldBench(sight: sight)
             let before = bench.queue
             let admission = bench.hold(bench.flow(actor, isOtherAccount: true, reason: reason))
             #expect(admission == HoldAdmission(outcome: .notHeld, ends: []))

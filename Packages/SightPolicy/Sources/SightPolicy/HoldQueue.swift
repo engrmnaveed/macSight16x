@@ -23,16 +23,17 @@ public struct HoldQueue: Sendable, Equatable {
     /// The settings the terms of a new hold are taken from.
     public var settings: PolicySettings
 
-    /// Whether the app is connected, and so whether there is anybody to ask.
-    public private(set) var hasApp: Bool
+    /// Whether there is anybody to ask: whether the app is connected and its prompt can be seen.
+    public private(set) var sight: PromptSight
 
+    /// In the order their first flows were paused, but for the one the prompt names, which stays the first.
     private var waiting: [WaitingHold] = []
     private var keptStops = KeptStops()
 
     /// Makes an empty queue.
-    public init(settings: PolicySettings, hasApp: Bool) {
+    public init(settings: PolicySettings, sight: PromptSight) {
         self.settings = settings
-        self.hasApp = hasApp
+        self.sight = sight
     }
 
     /// How many holds wait.
@@ -40,7 +41,7 @@ public struct HoldQueue: Sendable, Equatable {
         waiting.count
     }
 
-    /// What the prompt shows, or `nil` if nothing waits.
+    /// What the prompt shows, or would show if it could be seen, or `nil` if nothing waits.
     public var prompt: HoldPrompt? {
         guard let first = waiting.first else { return nil }
         return HoldPrompt(
@@ -78,9 +79,9 @@ public extension HoldQueue {
             let request = HoldRequest(hold: waiting[index].id, flow: held, terms: waiting[index].terms)
             return HoldAdmission(outcome: .waits(request), ends: ends)
         case .opens:
-            let terms = HoldTerms(settings: settings, for: held)
-            open(WaitingHold(id: newHold, first: held, terms: terms))
-            return HoldAdmission(outcome: .waits(HoldRequest(hold: newHold, flow: held, terms: terms)), ends: ends)
+            let request = HoldRequest(hold: newHold, flow: held, terms: HoldTerms(settings: settings, for: held))
+            follow(request)
+            return HoldAdmission(outcome: .waits(request), ends: ends)
         case let .endsAtOnce(ending):
             let hold = WaitingHold(id: newHold, first: held, terms: HoldTerms(settings: settings, for: held))
             ends.append(HoldEnd(hold, ending, at: held.paused))
@@ -126,7 +127,7 @@ extension HoldQueue {
             return .keptStopped(hold)
         }
         let unasked = HoldTerms(settings: settings, for: held).unanswered(wasAsked: false)
-        guard hasApp else { return .endsAtOnce(.noApp(unasked)) }
+        guard sight != .noApp else { return .endsAtOnce(.noApp(unasked)) }
         if let index = waiting.firstIndex(where: { $0.key == key && $0.hasRoom }) {
             return .joins(index)
         }
@@ -154,14 +155,23 @@ public extension HoldQueue {
 
     /// Takes the person's answer to a hold.
     ///
-    /// Keep stopped covers every hold on the prompt, and is remembered for the program's retries. An allowing answer
-    /// covers this hold alone, or, for a session grant or a scope entry, this session's holds for the same destination
-    /// that offer it too. None ends what the person kept stopped at another destination.
-    mutating func resolve(_ resolution: HoldResolution, at now: HoldMoment) -> HoldReply {
+    /// Keep stopped covers every hold on the prompt, whatever it had drawn, and is remembered for the program's
+    /// retries. Allow once covers the flows it names on this hold. What waits on it besides, which the person was not
+    /// shown, waits on, on a hold of its own. A session grant or a scope entry covers this session's holds for the
+    /// same destination that offer it too, whole: it is in force by then, and lets through any flow that comes after
+    /// it. None ends what the person kept stopped at another destination.
+    ///
+    /// - Parameters:
+    ///   - resolution: The answer.
+    ///   - now: When it was given.
+    ///   - newHold: The identifier the hold of its own gets, if there is one.
+    mutating func resolve(_ resolution: HoldResolution, at now: HoldMoment, newHold: HoldID) -> HoldReply {
         var ends = advance(to: now)
-        guard let named = waiting.first(where: { $0.id == resolution.hold }) else {
+        var left: [HoldRequest] = []
+        guard let index = waiting.firstIndex(where: { $0.id == resolution.hold }) else {
             return HoldReply(result: .notWaiting, ends: ends)
         }
+        let named = waiting[index]
         let choice = resolution.answer.choice
         guard named.choices.contains(choice) else {
             return HoldReply(result: .choiceNotOffered, ends: ends)
@@ -172,8 +182,16 @@ public extension HoldQueue {
                 keptStops.remember(hold, at: now)
             }
             ends += end(at: now) { $0.key.sharesPrompt(with: named.key) ? .keptStopped : nil }
-        case .allowOnce:
-            ends += end(at: now) { $0.id == named.id ? .allowedOnce : nil }
+        case let .allowOnce(flows):
+            guard flows.contains(where: named.holds) else {
+                return HoldReply(result: .choiceNotOffered, ends: ends)
+            }
+            let others = waiting[index].keep(only: Set(flows))
+            if let first = others.first {
+                let terms = HoldTerms(settings: settings, for: first)
+                left = others.map { HoldRequest(hold: newHold, flow: $0, terms: terms) }
+            }
+            ends += end(at: now, leaving: left) { $0.id == named.id ? .allowedOnce : nil }
         case let .allowForSession(grant):
             guard grant.kind == .session, grant.isLive(at: now.wall), named.first.reach.isAllowed(by: .grant(grant))
             else { return HoldReply(result: .grantDoesNotFit, ends: ends) }
@@ -182,7 +200,7 @@ public extension HoldQueue {
             keptStops.forget { $0.sharesEntry(with: named.first.reach) }
             ends += end(at: now) { $0.isCovered(by: choice, to: named) ? .addedToScope : nil }
         }
-        return HoldReply(result: .taken, ends: ends)
+        return HoldReply(result: .taken, ends: ends, left: left)
     }
 
     /// Ends the holds a pause covers, as stopped: those of one actor, or of every agent and bot when `nil`. A pause
@@ -191,12 +209,27 @@ public extension HoldQueue {
         advance(to: now) + end(at: now) { $0.isPaused(by: actor) ? .stoppedByPause : nil }
     }
 
-    /// Notes whether the app is connected. When it is not there is nobody to ask, so everything that waits ends at
-    /// once, each as a hold nobody was asked about: what the prompt named had not had its whole countdown.
-    mutating func setApp(connected: Bool, at now: HoldMoment) -> [HoldEnd] {
+    /// Notes whether there is anybody to ask, from this moment on. The app tells its own queue and the filter's of the
+    /// same moment, so the countdown is one.
+    ///
+    /// - With no app, everything that waits ends at once, each as a hold nobody was asked about: what the prompt named
+    ///   had not had its whole countdown.
+    /// - While the prompt cannot be seen, no countdown runs. A hold waits to its cap and ends there as one nobody was
+    ///   asked about, unless the prompt comes back in sight and it then has its whole countdown, from the start.
+    mutating func setSight(_ sight: PromptSight, at now: HoldMoment) -> [HoldEnd] {
         let ends = advance(to: now)
-        hasApp = connected
-        return connected ? ends : ends + end(at: now) { .noApp($0.unanswered(at: now.steady)) }
+        self.sight = sight
+        switch sight {
+        case .noApp:
+            return ends + end(at: now) { .noApp($0.unanswered(at: now.steady)) }
+        case .outOfSight:
+            for index in waiting.indices {
+                waiting[index].shown = nil
+            }
+        case .inSight:
+            showFirst(at: now.steady)
+        }
+        return ends
     }
 
     /// The index of the hold due first by a steady reading, or `nil` if none is. Of two due together, the one that
@@ -205,14 +238,20 @@ public extension HoldQueue {
         waiting.indices.filter { waiting[$0].deadline <= steady }.min { waiting[$0].deadline < waiting[$1].deadline }
     }
 
-    /// Ends the holds `ending` gives an ending for, then lets the prompt name the next one.
-    private mutating func end(at moment: HoldMoment, _ ending: (WaitingHold) -> HoldEnding?) -> [HoldEnd] {
+    /// Ends the holds `ending` gives an ending for, puts what an answer left waiting on a hold of its own, then lets
+    /// the prompt name the next one.
+    private mutating func end(
+        at moment: HoldMoment,
+        leaving left: [HoldRequest] = [],
+        _ ending: (WaitingHold) -> HoldEnding?
+    ) -> [HoldEnd] {
         var ends: [HoldEnd] = []
         waiting.removeAll { hold in
             guard let ending = ending(hold) else { return false }
             ends.append(HoldEnd(hold, ending, at: moment))
             return true
         }
+        left.forEach { place($0) }
         showFirst(at: moment.steady)
         return ends
     }
@@ -282,20 +321,19 @@ public extension HoldQueue {
     /// Takes in a request from the filter: its flow joins the hold it names, or opens it on the request's terms. One
     /// past what may wait is dropped, since the filter does not hold it either. So is another person's.
     mutating func follow(_ request: HoldRequest) {
-        guard !request.flow.isOtherAccount else { return }
-        if let index = waiting.firstIndex(where: { $0.id == request.hold }) {
-            waiting[index].join(request.flow)
-        } else if waiting.count < Self.mostWaiting {
-            open(WaitingHold(id: request.hold, first: request.flow, terms: request.terms))
+        if place(request) {
+            showFirst(at: request.flow.paused.steady)
         }
     }
 
-    /// Takes in the holds the filter ended.
+    /// Takes in the holds the filter ended with nobody's answer.
     mutating func follow(_ ends: [HoldEnd]) {
-        for end in ends {
-            waiting.removeAll { $0.id == end.hold }
-            showFirst(at: end.ended.steady)
-        }
+        follow(ends, leaving: [])
+    }
+
+    /// Takes in what came of an answer: the holds that ended, and the flows it left waiting.
+    mutating func follow(_ reply: HoldReply) {
+        follow(reply.ends, leaving: reply.left)
     }
 
     /// Takes in that a held flow closed: the program gave up on it. Its hold waits on.
@@ -305,16 +343,41 @@ public extension HoldQueue {
         }
     }
 
-    /// Puts a hold at the end of the queue.
-    private mutating func open(_ hold: WaitingHold) {
-        waiting.append(hold)
-        showFirst(at: hold.first.paused.steady)
+    /// Takes out the holds that ended, each at its own moment, and puts in what the last of them left waiting before
+    /// the prompt names the next one, as `end(at:leaving:_:)` does.
+    private mutating func follow(_ ends: [HoldEnd], leaving left: [HoldRequest]) {
+        for (index, end) in ends.enumerated() {
+            waiting.removeAll { $0.id == end.hold }
+            if index == ends.count - 1 {
+                left.forEach { place($0) }
+            }
+            showFirst(at: end.ended.steady)
+        }
     }
 
-    /// Starts the countdown of the hold at the head of the queue, if it has not started: the prompt names it from now.
-    /// One whose cap is up at this very moment is not shown: `advance` ends it next.
+    /// Puts a flow on the hold it waits on, and tells whether that opened the hold.
+    ///
+    /// A hold comes after those whose first flow was paused before its own, as if every flow had been asked about when
+    /// it was paused. It never comes before the one the prompt names: that one stays until it ends.
+    @discardableResult
+    private mutating func place(_ request: HoldRequest) -> Bool {
+        guard !request.flow.isOtherAccount else { return false }
+        if let index = waiting.firstIndex(where: { $0.id == request.hold }) {
+            waiting[index].join(request.flow)
+            return false
+        }
+        guard waiting.count < Self.mostWaiting else { return false }
+        let hold = WaitingHold(id: request.hold, first: request.flow, terms: request.terms)
+        let after = waiting.firstIndex { $0.shown == nil && $0.first.paused.steady > hold.first.paused.steady }
+        waiting.insert(hold, at: after ?? waiting.endIndex)
+        return true
+    }
+
+    /// Starts the countdown of the hold at the head of the queue, if it has not started and the prompt can be seen: the
+    /// prompt names it from now. One whose cap is up at this very moment is not shown: `advance` ends it next.
     private mutating func showFirst(at steady: Int64) {
-        guard let first = waiting.first, first.shown == nil, first.terms.latest > steady else { return }
+        guard sight == .inSight, let first = waiting.first, first.shown == nil, first.terms.latest > steady
+        else { return }
         waiting[0].shown = max(steady, first.first.paused.steady)
     }
 }
