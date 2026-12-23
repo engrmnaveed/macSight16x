@@ -48,7 +48,7 @@ struct ComponentPowerSubscriptionTests {
         #expect(await source.capabilities() == Source.every)
         #expect(try await source.sample(context: Source.first) == Source.allUnknown)
         #expect(try await source.sample(context: Source.after(5)) == withoutNeural)
-        // The new subscription never had it, so its absence is no more trouble.
+        // It is still gone, but the source looked for it a moment ago.
         #expect(line.take().isEmpty)
         #expect(reports.asked.subscriptions.last == ["CPU Energy", "DRAM0", "DRAM1"])
 
@@ -71,6 +71,25 @@ struct ComponentPowerSubscriptionTests {
 
         await source.connect(SourceRequests(of: ComponentPowerMetric.source, on: SourceRequestLine()))
         #expect(await source.capabilities() == .unavailable(.interfaceMissing))
+    }
+
+    /// The line of a run that has ended leads nowhere, so a source that kept it would wait for a request that never
+    /// comes.
+    @Test func `in a new run it asks on that run's line, at once, and no longer on the one before`() async throws {
+        let reports = ScriptedReports(PowerFixtures.all)
+        let (source, before) = try await Source.begun(reports)
+        reports.setMakesReports(false)
+        await #expect(throws: SampleFailure.readFailed) { try await source.sample(context: Source.after(5)) }
+        #expect(before.take().capabilitiesChanged == [ComponentPowerMetric.source])
+
+        reports.setMakesReports(true)
+        let line = SourceRequestLine()
+        await source.connect(SourceRequests(of: ComponentPowerMetric.source, on: line))
+        #expect(await source.capabilities() == Source.every)
+        reports.change("CPU Energy") { $0.group = "Made-up Group" }
+        _ = try await source.sample(context: Source.first)
+        #expect(line.take().capabilitiesChanged == [ComponentPowerMetric.source])
+        #expect(before.take().isEmpty)
     }
 
     // MARK: - Letting go
@@ -109,6 +128,25 @@ struct ComponentPowerSubscriptionTests {
         // It did not look again either.
         #expect(reports.asked.subscriptions.count == 1)
         await reports.untilHeld(0)
+    }
+
+    @Test func `a look that waits for its next attempt makes none once the source let go`() async {
+        let reports = ScriptedReports([])
+        let (pauses, paused) = AsyncStream.makeStream(of: Void.self)
+        let (gate, held) = AsyncStream.makeStream(of: Void.self)
+        let source = ComponentPowerSource(subscribe: reports.subscribe, pause: {
+            paused.yield()
+            for await _ in gate {}
+        })
+        let request = BackgroundCall { _ = await source.capabilities() }
+        for await _ in pauses {
+            break
+        }
+        #expect(reports.asked.groups.count == 1)
+        await source.letGo()
+        held.finish()
+        await request.wait()
+        #expect(reports.asked.groups.count == 1)
     }
 
     @Test func `the subscription goes when the source does`() async {

@@ -49,7 +49,7 @@ struct ReportLibraryTests {
             "copyChannels(group as CFString, nil, 0, 0, 0)",
             "channels(in: listed)",
             "name(of: channel, in: group)",
-            "createSubscription(nil, listed, &answer, 0, nil)",
+            "createSubscription(nil, chosen, &answer, 0, nil)",
             "createSamples(subscription, channels, nil)",
             "channels(in: report)",
             "name(of: channel, in: group)",

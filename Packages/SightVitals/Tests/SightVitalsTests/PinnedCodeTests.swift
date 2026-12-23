@@ -158,17 +158,22 @@ enum ReportLibrary {
     typealias Reader = @Sendable () -> [ReportedChannel]?
     static func subscribe(to group: String, where isWanted: @escaping Choice) throws(ReportFailure) -> Reader {
         guard let functions else { throw .noLibrary }
-        guard let listed = functions.copyChannels(group as CFString, nil, 0, 0, 0)?.takeRetainedValue() else {
-            throw .noChannels
-        }
+        return try subscribe(to: group, where: isWanted, through: functions)
+    }
+    static func subscribe(
+        to group: String, where isWanted: @escaping Choice, through functions: ReportFunctions
+    ) throws(ReportFailure) -> Reader {
+        let given = functions.copyChannels(group as CFString, nil, 0, 0, 0)?.takeRetainedValue()
+        guard let listed = given as? NSDictionary else { throw .noChannels }
         let wanted = functions.channels(in: listed).filter { channel in
             functions.name(of: channel, in: group).map(isWanted) ?? false
         }
         guard !wanted.isEmpty else { throw .noChannels }
-        (listed as NSMutableDictionary)[ReportFunctions.channelsKey] = wanted
-        var answer: Unmanaged<CFMutableDictionary>?
-        let subscription = functions.createSubscription(nil, listed, &answer, 0, nil)?.takeRetainedValue()
-        let subscribed = answer?.takeRetainedValue()
+        let chosen = NSMutableDictionary(dictionary: listed)
+        chosen[ReportFunctions.channelsKey] = wanted
+        var answer: Unmanaged<CFTypeRef>?
+        let subscription = functions.createSubscription(nil, chosen, &answer, 0, nil)?.takeRetainedValue()
+        let subscribed = answer?.takeRetainedValue() as? NSDictionary
         guard let subscription, let subscribed else { throw .refused }
         let handle = Handle(functions: functions, subscription: subscription, channels: subscribed)
         return { handle.read(group, isWanted) }
@@ -180,21 +185,20 @@ enum ReportLibrary {
     private final class Handle: @unchecked Sendable {
         private let functions: ReportFunctions
         private let subscription: CFTypeRef
-        private let channels: CFMutableDictionary
-        init(functions: ReportFunctions, subscription: CFTypeRef, channels: CFMutableDictionary) {
+        private let channels: CFDictionary
+        init(functions: ReportFunctions, subscription: CFTypeRef, channels: CFDictionary) {
             self.functions = functions
             self.subscription = subscription
             self.channels = channels
         }
         func read(_ group: String, _ isWanted: Choice) -> [ReportedChannel]? {
-            guard let report = functions.createSamples(subscription, channels, nil)?.takeRetainedValue() else {
-                return nil
-            }
+            let given = functions.createSamples(subscription, channels, nil)?.takeRetainedValue()
+            guard let report = given as? NSDictionary else { return nil }
             return functions.channels(in: report).compactMap { channel in
                 guard let name = functions.name(of: channel, in: group), isWanted(name) else { return nil }
                 return ReportedChannel(
                     name: name,
-                    unit: functions.channelUnit(channel)?.takeUnretainedValue() as String?,
+                    unit: functions.channelUnit(channel)?.takeUnretainedValue() as? String,
                     value: functions.integerValue(channel, 0)
                 )
             }
@@ -203,13 +207,13 @@ enum ReportLibrary {
 }
 struct ReportFunctions: Sendable {
     typealias CopyChannels = @convention(c) @Sendable (CFString, CFString?, UInt64, UInt64, UInt64)
-        -> Unmanaged<CFMutableDictionary>?
+        -> Unmanaged<CFTypeRef>?
     typealias CreateSubscription = @convention(c) @Sendable (
-        CFAllocator?, CFMutableDictionary, UnsafeMutablePointer<Unmanaged<CFMutableDictionary>?>, UInt64, CFTypeRef?
+        CFAllocator?, CFMutableDictionary, UnsafeMutablePointer<Unmanaged<CFTypeRef>?>, UInt64, CFTypeRef?
     ) -> Unmanaged<CFTypeRef>?
-    typealias CreateSamples = @convention(c) @Sendable (CFTypeRef, CFMutableDictionary, CFTypeRef?)
-        -> Unmanaged<CFDictionary>?
-    typealias ChannelText = @convention(c) @Sendable (CFDictionary) -> Unmanaged<CFString>?
+    typealias CreateSamples = @convention(c) @Sendable (CFTypeRef, CFDictionary, CFTypeRef?)
+        -> Unmanaged<CFTypeRef>?
+    typealias ChannelText = @convention(c) @Sendable (CFDictionary) -> Unmanaged<CFTypeRef>?
     typealias IntegerValue = @convention(c) @Sendable (CFDictionary, Int32) -> Int64
     static let channelsKey = "IOReportChannels"
     let copyChannels: CopyChannels
@@ -236,12 +240,12 @@ struct ReportFunctions: Sendable {
         self.channelUnit = unsafeBitCast(channelUnit, to: ChannelText.self)
         self.integerValue = unsafeBitCast(integerValue, to: IntegerValue.self)
     }
-    func channels(in list: CFDictionary) -> [CFDictionary] {
-        ((list as NSDictionary)[Self.channelsKey] as? [NSDictionary] ?? []).map { $0 as CFDictionary }
+    func channels(in list: NSDictionary) -> [NSDictionary] {
+        list[Self.channelsKey] as? [NSDictionary] ?? []
     }
-    func name(of channel: CFDictionary, in group: String) -> String? {
-        guard channelGroup(channel)?.takeUnretainedValue() as String? == group else { return nil }
-        return channelName(channel)?.takeUnretainedValue() as String?
+    func name(of channel: NSDictionary, in group: String) -> String? {
+        guard channelGroup(channel)?.takeUnretainedValue() as? String == group else { return nil }
+        return channelName(channel)?.takeUnretainedValue() as? String
     }
 }
 """#

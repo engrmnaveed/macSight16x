@@ -18,11 +18,12 @@ struct EnergyReportTests {
         ReportedChannel(name: "DRAM\(index)", unit: unit, value: value)
     }
 
-    /// The power of one part over five seconds.
+    /// The power of one part over five seconds, when it is the sum of as many counters as `whole`: when nothing is
+    /// said, of one.
     static func watts(
-        _ component: PowerComponent, from earlier: EnergyReport, to later: EnergyReport
+        _ component: PowerComponent, whole: Int = 1, from earlier: EnergyReport, to later: EnergyReport
     ) -> Observed<Double>? {
-        later.readings(of: [component], since: earlier, seconds: 5)[MetricID(component.metric)]
+        later.readings(of: [component: whole], since: earlier, seconds: 5)[MetricID(component.metric)]
     }
 
     @Test(arguments: [("mJ", 10000), ("uJ", 10_000_000), ("nJ", 10_000_000_000)] as [(String, Int64)])

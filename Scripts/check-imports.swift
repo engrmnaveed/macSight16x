@@ -99,7 +99,8 @@
 // `ComponentPower/ReportLibrary.swift` is the only other file that may look a function up by its name. Its strings are
 // read too, only the seven functions that read counters may be named there, and a name that starts with `IOReport` is
 // refused in every other file. Its fixture is Scripts/fixtures/vitals-energy-violations.swift. Which group of counters
-// is asked for, and which of them, is for the package's tests (`ComponentPowerSourceTests`, `ReportLibraryTests`).
+// is asked for, and which of them, is for the package's tests (`ComponentPowerSourceTests`, `ReportLibraryTests`). So
+// is a name that is put together from parts in that one file: `ReportLibraryTests` lists every text in it.
 // How often a file uses what it may is not seen here: the package's `PinnedCodeTests` compare those two files,
 // `DeviceRegistry.swift` and those that talk to the System Management Controller whole with a copy.
 //
