@@ -13,20 +13,38 @@ extension EnvironmentValues {
 /// it is the skeleton.
 ///
 /// It words nothing and reads no clock. What choosing "Show all" does is the caller's; with nothing to do the button is
-/// not drawn. Nothing animates.
+/// not drawn. While it is given `onRefresh`, which the app passes only while Network can be seen, it asks for a newer
+/// page once a minute, as Activity and Agents do. Nothing animates.
 public struct NetworkPageView: View {
+    /// How often the section asks for a newer page while it is shown: once a minute, as the other sections do.
+    static let refreshInterval = Duration.seconds(60)
+
     private let page: NetworkPage?
     private let showAll: (() -> Void)?
+    private let onRefresh: (@MainActor () -> Void)?
 
     @Environment(\.networkPageScrolls) private var scrolls
 
-    /// Makes the content from the feed's page, or `nil` before its first, and what choosing "Show all" does.
-    public init(page: NetworkPage?, showAll: (() -> Void)? = nil) {
+    /// Makes the content from the feed's page, or `nil` before its first, what choosing "Show all" does, and what to
+    /// call once a minute while it is shown.
+    public init(
+        page: NetworkPage?, showAll: (() -> Void)? = nil, onRefresh: (@MainActor () -> Void)? = nil
+    ) {
         self.page = page
         self.showAll = showAll
+        self.onRefresh = onRefresh
     }
 
     public var body: some View {
+        state
+            .task(id: onRefresh != nil) {
+                guard let onRefresh else { return }
+                await SystemRefresh.every(Self.refreshInterval, perform: onRefresh)
+            }
+    }
+
+    /// F4's state for the page, or the page itself.
+    @ViewBuilder private var state: some View {
         switch page {
         case .none:
             NetworkSkeletonView()

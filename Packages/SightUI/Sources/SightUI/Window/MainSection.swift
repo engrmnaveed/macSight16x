@@ -33,7 +33,7 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
         case .now: false
         case .activity: true
         case .agents: true
-        case .network: false
+        case .network: true
         case .access: false
         case .scopes: false
         case .system: true
@@ -45,9 +45,9 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
         allCases.filter(\.isBuilt)
     }
 
-    /// The section the window opens on when none was kept: System while Activity and Agents have no live source (the
-    /// lead's ruling on M2-11's review: live mode would otherwise open on "Connections aren't visible yet."),
-    /// otherwise the first built one.
+    /// The section the window opens on when none was kept: System while Activity, Agents and Network have no live
+    /// source (the lead's ruling on M2-11's review: live mode would otherwise open on "Connections aren't visible
+    /// yet."), otherwise the first built one.
     public static var opening: MainSection {
         built.contains(.system) ? .system : (built.first ?? .system)
     }
@@ -87,14 +87,15 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
     /// The depths the dial offers in the section. Activity offers 1× and 4× (B3, B4) until the piece that builds its
     /// 16× (the lead's ruling on M2-11's review: a depth that shows a blank area is something shown that does nothing);
     /// Agents offers 1× alone, since its list reads the same at every depth (ruling Q18 on M2-12), until the piece that
-    /// builds a session's page at 4× (B8); every other section offers all three, and System's 16× adds the PID on
-    /// process rows (B17; a lead's ruling on M1-13).
+    /// builds a session's page at 4× (B8); Network offers 1× alone (the lead's ruling on M2-13), until the pieces that
+    /// open a row in its place at 4× (B9) and show the inspector at 16× (B10); every other section offers all three,
+    /// and System's 16× adds the PID on process rows (B17; a lead's ruling on M1-13).
     public var depths: [Depth] {
         switch self {
         case .now: Depth.allCases
         case .activity: [.glance, .detail]
         case .agents: [.glance]
-        case .network: Depth.allCases
+        case .network: [.glance]
         case .access: Depth.allCases
         case .scopes: Depth.allCases
         case .system: Depth.allCases
