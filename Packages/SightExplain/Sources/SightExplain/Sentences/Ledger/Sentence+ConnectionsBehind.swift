@@ -16,7 +16,8 @@ public extension Sentence {
         return behind(readThrough: day.coverage.readThrough, dayStart: day.start, context)
     }
 
-    /// The same line of the Agents list, whose figures are of one day: the line of each of its sessions' pages.
+    /// The same line of the Agents list, whose figures are of one day: the line of each of its sessions' pages. A list
+    /// with no figure has it too, since a possible agent is found by a connection and may be missing.
     static func connectionsBehind(_ today: ActorsToday, context: SentenceContext) -> Sentence? {
         guard today.isBehind else { return nil }
         return behind(readThrough: today.readThrough, dayStart: today.dayStart, context)

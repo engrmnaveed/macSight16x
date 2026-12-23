@@ -90,10 +90,11 @@ public extension Sentence {
         return Sentence(body: key.text(context.formatter.count(count)))
     }
 
-    /// What stands under the rows as one line: first why their figures are the least there may have been, while the
-    /// connections were read less far than now (`behind`, `Sentence.connectionsBehind(_:context:)`), since that is of
-    /// what the page shows; then several notices, each its heading and then its detail, in the order given
-    /// (`AgentsNotice.shown(_:listsRows:)`), which are of what it cannot show. `nil` for none.
+    /// What stands under the rows, or under "No agents found.", as one line: first why the figures are the least there
+    /// may have been and the list may lack a possible agent, while the connections were read less far than now
+    /// (`behind`, `Sentence.connectionsBehind(_:context:)`), since that is of what the page shows; then several
+    /// notices, each its heading and then its detail, in the order given (`AgentsNotice.shown(_:listsRows:)`), which
+    /// are of what it cannot show. `nil` for none.
     ///
     /// The long form of the list (F3, Very much) has no closing line, so there `noBotsRecognized` ends this one when
     /// the list of agents names no bot (`recognizesBots`; the lead's ruling Q23 on M2-12).

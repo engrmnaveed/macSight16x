@@ -125,19 +125,54 @@ struct AgentsReadThroughTests {
         #expect(try await AgentsDay.crowd(Self.page(many)).notice == AgentsPageMakerTests.noBots)
     }
 
-    /// With no agent the figures are the Apps row's and macOS's. With none of those either nothing on the page counts a
-    /// connection, and a possible agent's row has no figure, so nothing is said of what one may lack.
-    @Test func `the line is said wherever something counts connections, and only there`() async throws {
+    /// An empty list is a claim too, and so is a short one: a possible agent comes onto the page by a connection to a
+    /// model provider and by nothing else (`PossibleAgentRule`), so while the connections are behind one may be
+    /// missing. The line stands there with no figure for it to be about, under "No agents found." where that is all
+    /// there is, for the same times as anywhere else.
+    @Test func `an empty list and one of possible agents only have the line for the same times`() async throws {
+        let now = AgentsDay.now
+        let read: [(through: Observed<Date>, line: String?)] = [
+            (.known(now), nil),
+            (.known(now.addingTimeInterval(-119)), nil),
+            (.known(now.addingTimeInterval(-120)), nil),
+            (.known(now.addingTimeInterval(-121)), Self.through("09:59")),
+            (.known(AgentsDay.at(0, 0)), Self.notRead),
+            (.known(AgentsDay.at(-2, 0)), Self.notRead),
+            (.unknown(.notReported), Self.notRead),
+            (.unknown(.notCovered), Self.notRead),
+        ]
+        let marks = read.map { row in
+            (mark: Optional(Watermark(connections: row.through, processes: .known(now), now: now)), line: row.line)
+        }
+        for (mark, line) in marks + [(mark: nil, line: Self.notRead)] {
+            let empty = try await AgentsDay.list(Self.page(AgentsDay.reading(watermark: mark)))
+            #expect(empty.isEmpty && empty.status == "No agents found.")
+            #expect(empty.notice == line, "nothing listed, \(String(describing: mark))")
+            let reading = try AgentsDay.reading(possible: AgentsDay.possible(2), watermark: mark)
+            let possible = try await AgentsDay.list(Self.page(reading))
+            #expect(possible.possibleAgents.count == 2 && possible.agents.isEmpty && possible.others.isEmpty)
+            #expect(possible.notice == line, "possible agents only, \(String(describing: mark))")
+        }
+    }
+
+    @Test func `under No agents found the line comes before what cannot be found, and over apps it stands too`(
+    ) async throws {
         let late = AgentsDay.now.addingTimeInterval(3600)
+        let hidden = AgentsDay.reading(notices: [.possibleAgentsNeedNetworkVisibility])
+        let empty = try await AgentsDay.list(Self.page(hidden, at: late))
+        #expect(empty.isEmpty && empty.notice == "\(Self.through("10:02")) \(AgentsPageMakerTests.network)")
         let apps = try AgentsDay.reading(inputs: AgentsPageMakerTests.apps())
         let list = try await AgentsDay.list(Self.page(apps, at: late))
         #expect(list.status == "No agents found." && list.notice == Self.through("10:02"))
         #expect(try await AgentsDay.list(Self.page(apps)).notice == nil)
-        #expect(try await AgentsDay.list(Self.page(AgentsDay.reading(), at: late)).notice == nil)
-        let possible = try AgentsDay.reading(possible: AgentsDay.possible(1))
-        #expect(try await AgentsDay.list(Self.page(possible, at: late)).notice == nil)
-        #expect(await Self.page(AgentsDay.reading(notices: [.registryRefused]), at: late)
-            == .unavailable(AgentsUnavailable(.registryRefused)))
+    }
+
+    /// "Agents aren't visible yet." and that Sight recognizes none claim no list, so nothing is missing from one.
+    @Test(arguments: [AgentsNotice.notVisibleYet, .registryRefused])
+    func `a page that claims no list has its own words alone, however far behind`(notice: AgentsNotice) async {
+        let late = AgentsDay.now.addingTimeInterval(3600)
+        #expect(await Self.page(AgentsDay.reading(notices: [notice]), at: late)
+            == .unavailable(AgentsUnavailable(notice)))
     }
 
     /// A possible agent is found by a connection to a model provider, so while the connections are behind one may be
