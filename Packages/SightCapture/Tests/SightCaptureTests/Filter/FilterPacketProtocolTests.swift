@@ -77,6 +77,53 @@ struct FilterPacketProtocolTests {
         Row("no TCP header kept", frame4.prefix(34), originalLength: frame4.count, used: tcp4, notKnown: overTCP),
     ]
 
+    private static let http4 = tcp4.union([.http])
+    private static let dhcp4 = udp4.union([.dhcp])
+    private static let request = Packet.http("GET / HTTP/1.1", "Host: a.example")
+    private static let discover = Packet.dhcp(Packet.option(53, [1]) + [255])
+
+    private static func segment(_ data: [UInt8], to port: UInt16 = 80) -> [UInt8] {
+        Framed.ipv4(6, Between.tcp(50000, port, data))
+    }
+
+    private static func datagram(_ data: [UInt8], to port: UInt16 = 67) -> [UInt8] {
+        Framed.ipv4(17, Between.udp(50000, port, data))
+    }
+
+    /// DHCP is known by its port, and HTTP by its bytes, on any port and never by it.
+    static let messages: [Row] = [
+        Row("a DHCP message", datagram(discover), used: dhcp4),
+        Row("the same to another port", datagram(discover, to: 6700), used: udp4, notKnown: overUDP),
+        Row(
+            "a DHCP message that was not all kept", datagram(Packet.dhcp([])).dropLast(9),
+            originalLength: datagram(Packet.dhcp([])).count, used: dhcp4, notKnown: overUDP.subtracting([.dhcp])
+        ),
+        Row("other data to the port of DHCP", datagram([1]), used: dhcp4, notKnown: overUDP.subtracting([.dhcp])),
+        Row("an HTTP request", segment(request), used: http4),
+        Row("the same to the port of TLS", segment(request, to: 443), used: http4),
+        Row("two HTTP requests", segment(request + request), used: http4),
+        Row("other data to the port of HTTP", segment([1]), used: tcp4, notKnown: overTCP),
+        Row(
+            "headers that go on from another segment",
+            segment(Array("A: b\r\n\r\n".utf8)),
+            used: tcp4,
+            notKnown: overTCP
+        ),
+    ] + [
+        // The first message of the segment is all here, and what comes after it is not read.
+        ("an HTTP request with content", Packet.http("POST / HTTP/1.1", "Content-Length: 1", content: "1")),
+        (
+            "one with content after one without",
+            request + Packet.http("POST / HTTP/1.1", "Content-Length: 1", content: "1")
+        ),
+        ("a request, and data that starts no message", Packet.http("CONNECT a.example:443 HTTP/1.1") + [22, 3, 1]),
+        ("an answer that may go on", Packet.http("HTTP/1.1 200 OK")),
+        ("a request that goes on in another segment", request.dropLast(2)),
+        ("a request that breaks a rule", Packet.http("GET / HTTP/1.1", "A : b")),
+    ].map { name, data in
+        Row(name, segment(Array(data)), used: http4, notKnown: [.dns, .tls])
+    }
+
     /// Decoding did not come to a transport, so what is inside may be anything but ARP, which IP does not carry.
     static let closed = [
         ("a later fragment", Framed.ipv4(6, Packet.tcp(), fragment: 185)),
@@ -106,7 +153,7 @@ struct FilterPacketProtocolTests {
         Row("ARP that was not kept", arp.prefix(20), originalLength: arp.count, used: [.ethernet, .arp]),
     ]
 
-    @Test(arguments: whole + carrying + closed + unread)
+    @Test(arguments: whole + carrying + messages + closed + unread)
     func `a protocol is there, known not to be, or not known`(_ row: Row) {
         let packet = FilterPacket(decoding: row.bytes, row.linkType, originalLength: row.originalLength)
         for value in FilterProtocol.allCases {
