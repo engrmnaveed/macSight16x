@@ -195,6 +195,25 @@ struct HoldShownTests {
         #expect(bench.queue.items.map(\.flows) == [4])
     }
 
+    /// The end of an earlier hold can come after a later one's. It does not say what happened last, and its flows still
+    /// count, each in the number it is in.
+    @Test func `an end that comes late adds the flows the person was asked about and those they were not`() throws {
+        var bench = ReviewBench()
+        bench.hold(more: 2)
+        let prompt = try #require(bench.flows.queue.prompt)
+        bench.hold(more: 1)
+        let late = try Self.answer(.allowForSession, to: prompt, &bench.flows).ends
+        #expect(late.map(\.flowsShown) == [2] && late.map(\.flowsNotShown) == [1])
+        bench.flows.clock.advance(seconds: 5)
+        bench.hold(more: 4)
+        try bench.end(bench.flows.choose(.allowOnce).ends)
+        bench.end(late)
+        #expect(bench.queue.items.map(\.cause) == [.held(.allowedOnce)])
+        #expect(bench.queue.items.map(\.flows) == [7])
+        #expect(bench.queue.items.map(\.flowsShown) == [6])
+        #expect(bench.queue.items.map(\.flowsNotShown) == [1])
+    }
+
     // MARK: In any stream
 
     /// Prompts answered a while after they were drawn, in every way, against a list of the test's own: which flows
