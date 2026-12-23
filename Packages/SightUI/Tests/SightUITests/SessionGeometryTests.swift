@@ -78,7 +78,9 @@ struct SessionGeometryTests {
     }
 
     @Test func `a part the page does not have is not drawn, and leaves no gap`() {
-        let page = AgentSessionPage(id: .init(1), header: SessionSamples.header, ledger: SessionSamples.ledger)
+        let page = AgentSessionPage(
+            id: .init(1), header: SessionSamples.header, notice: nil, ledger: SessionSamples.ledger
+        )
         let rects = rects(page)
         #expect(rects["summary"] == nil && rects["timeline"] == nil)
         expectRect(rects, "ledger", top: 84)

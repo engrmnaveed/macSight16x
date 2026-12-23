@@ -2565,7 +2565,7 @@ The page of a session at 1×, and of a bot's day, as views over hand-built pages
 
 | Type | Holds, and why |
 |---|---|
-| `AgentSessionPage` | the row's `Identity` (as in the list, an opaque number), the header, and `summary`, `notice`, `timeline` and `ledger`, each optional: a part the page does not have is not drawn and leaves no gap. `notice` is why the figures are the least there may have been, while the connections are behind (§14.9) |
+| `AgentSessionPage` | the row's `Identity` (as in the list, an opaque number), the header, and `summary`, `notice`, `timeline` and `ledger`, each optional: a part the page does not have is not drawn and leaves no gap. `notice` is why the figures are the least there may have been, while the connections are behind (§14.9), and the only one of the four with no default in the initializer: one forgotten would leave "at least" with no reason beside it, and nothing would show that |
 | `AgentSessionHeader` | `agent` or `bot`, the name, the project (a bot has none) and the state, each an `AgentWords`. **There is no possible agent**: it has no session to open (§14.4), so the type cannot say one |
 | `AgentSessionSummary` | the sentence's text, the places of its names as Unicode scalar offsets and its plain reading. A place that is out of bounds, empty or overlapping is left out, as in `AgentWords` |
 | `AgentSessionTimeline` | the span as two dates, whether it ends now, the caption in words, and the three lanes. **Times and amounts are values and not places**, since where they fall depends on the view's width |
