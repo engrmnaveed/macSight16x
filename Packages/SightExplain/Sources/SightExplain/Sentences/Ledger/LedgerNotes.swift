@@ -5,7 +5,10 @@ import SightCore
 
 /// The lines under the day's first sentence that say what it leaves out and what Sight may have missed, so that
 /// "nothing listed" never reads as "nothing happened": a line for each gap, then for what the sources cannot see, then
-/// for the browsers.
+/// for the browsers and for another account.
+///
+/// Two things have no line: that whose a connection was had to be worked out, and that names were missing in a part of
+/// the day alone, where "Names are not available" would not be true of the rest.
 enum LedgerNotes {
     /// The most gaps that get a line each. More are counted in one line.
     static let gapLines = 3
@@ -28,6 +31,9 @@ enum LedgerNotes {
         }
         if day.entries.contains(where: \.isBrowsers) {
             lines.append(LedgerSummaryKey.browsersNotCounted.text())
+        }
+        if day.hasAnotherAccounts {
+            lines.append(LedgerSummaryKey.anotherAccountsNotCounted.text())
         }
         return lines
     }

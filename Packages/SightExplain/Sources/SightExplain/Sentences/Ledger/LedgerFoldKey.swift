@@ -7,63 +7,72 @@ import Foundation
 ///
 /// Words from the copy guide or a frame say so; the rest are proposals, listed in `docs/engineering/views.md` §15.2.
 enum LedgerFoldKey: WordsKey {
-    /// "29 more services, all in scope or allowed." (B9).
-    case moreServicesCalm
-    /// "1 more service, in scope or allowed." Proposal.
-    case moreServiceCalm
-    /// "12 more addresses, all in scope or allowed." Proposal.
-    case moreAddressesCalm
-    /// "1 more address, in scope or allowed." Proposal.
-    case moreAddressCalm
-    /// "16 more services.": where not every one is in scope or allowed. Proposal.
+    // How many more, which begins the line.
+
+    /// "29 more services". Part of B9's "29 more services, all in scope or allowed."
     case moreServices
-    /// "1 more service." Proposal.
+    /// "1 more service". Proposal.
     case moreService
-    /// "202 more addresses." Proposal.
+    /// "202 more addresses". Proposal.
     case moreAddresses
-    /// "1 more address." Proposal.
+    /// "1 more address". Proposal.
     case moreAddress
+
+    // The line. With nothing to add, "16 more services." is `AgentStatusKey.oneClause`, one key for one text.
+
+    /// "29 more services, all in scope or allowed." (B9).
+    case moreCalm
+    /// "1 more service, in scope or allowed." Proposal.
+    case oneMoreCalm
+    /// "10 more services, 1 held.": where a connection to one of them is. Proposal.
+    case moreHeld
+    /// "10 more services, 2 stopped.": where a connection to two of them was. Proposal.
+    case moreStopped
+    /// "10 more services, 1 held and 2 stopped." Proposal.
+    case moreHeldAndStopped
+
+    // The button.
+
     /// "Show all 41" (B9).
     case showAll
 
-    func resource(_ first: String, _: String, _: String, _: String) -> LocalizedStringResource {
+    func resource(_ first: String, _ second: String, _ third: String, _: String) -> LocalizedStringResource {
         switch self {
-        case .moreServicesCalm:
-            LocalizedStringResource(
-                "\(first) more services, all in scope or allowed.",
-                comment: "Beside 'Show all': how many more there are (2 or more)."
-            )
-        case .moreServiceCalm:
-            LocalizedStringResource(
-                "\(first) more service, in scope or allowed.",
-                comment: "Beside 'Show all': one more. The argument is 1."
-            )
-        case .moreAddressesCalm:
-            LocalizedStringResource(
-                "\(first) more addresses, all in scope or allowed.",
-                comment: "Beside 'Show all': how many more there are (2 or more), none with a name."
-            )
-        case .moreAddressCalm:
-            LocalizedStringResource(
-                "\(first) more address, in scope or allowed.",
-                comment: "Beside 'Show all': one more, with no name. The argument is 1."
-            )
         case .moreServices:
-            LocalizedStringResource("\(first) more services.", comment: "Beside 'Show all': how many more (2 or more).")
+            LocalizedStringResource("\(first) more services", comment: "How many more there are (2 or more).")
         case .moreService:
-            LocalizedStringResource(
-                "\(first) more service.",
-                comment: "Beside 'Show all': one more. The argument is 1."
-            )
+            LocalizedStringResource("\(first) more service", comment: "One more. The argument is 1.")
         case .moreAddresses:
             LocalizedStringResource(
-                "\(first) more addresses.",
-                comment: "Beside 'Show all': how many more (2 or more), none with a name."
+                "\(first) more addresses",
+                comment: "How many more there are (2 or more), none with a name."
             )
         case .moreAddress:
+            LocalizedStringResource("\(first) more address", comment: "One more, with no name. The argument is 1.")
+        case .moreCalm:
             LocalizedStringResource(
-                "\(first) more address.",
-                comment: "Beside 'Show all': one more, with no name. The argument is 1."
+                "\(first), all in scope or allowed.",
+                comment: "Beside 'Show all'. The argument is such as '29 more services'."
+            )
+        case .oneMoreCalm:
+            LocalizedStringResource(
+                "\(first), in scope or allowed.",
+                comment: "Beside 'Show all'. The argument is '1 more service' or '1 more address'."
+            )
+        case .moreHeld:
+            LocalizedStringResource(
+                "\(first), \(second) held.",
+                comment: "Beside 'Show all'. The arguments are such as '10 more services', and how many are held."
+            )
+        case .moreStopped:
+            LocalizedStringResource(
+                "\(first), \(second) stopped.",
+                comment: "Beside 'Show all'. The arguments are such as '10 more services', and how many were stopped."
+            )
+        case .moreHeldAndStopped:
+            LocalizedStringResource(
+                "\(first), \(second) held and \(third) stopped.",
+                comment: "Beside 'Show all'. The arguments are such as '10 more services', and two counts of them."
             )
         case .showAll:
             LocalizedStringResource(

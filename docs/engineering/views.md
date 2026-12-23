@@ -2369,7 +2369,7 @@ Before there was a limit, 50,000 places held 99 MB. One more connection takes ab
 
 **Where it is:**
 
-- **A recognized service** is its name with its owner beside it, both only from the knowledge base. `Destination` now carries the owner (`ServiceOwner`, made only from a `DestinationService`, as `ServiceName` is); one the knowledge base does not name reads "Owner not known".
+- **A recognized service** is its name with its owner beside it, both only from the knowledge base. `Destination` now carries the owner (`ServiceOwner`, the inspector's type, §15.7); one the knowledge base does not name reads "Owner not known". The owner of another service, or one given for a place that is no service, is left out when the destination is made, so none can stand beside a host, an address or another account's place.
 - **A place Sight does not recognize** is its host, or its address, over what it is. An address reads "It has no name." only when names were visible, and "Not named yet" when they were not.
 - **This Mac** reads "This Mac" with "this Mac only" beside it, or the name the knowledge base gives what listens there (ruling Q5); the port is the open row's. "This Mac" comes from the address alone.
 - **The browsers' row** reads "Not kept" over “Sight doesn't keep where browsers connect.” (`../decisions.md` #98).
@@ -2387,14 +2387,16 @@ Before there was a limit, 50,000 places held 99 MB. One more connection takes ab
 
 **The order and the fold** (rulings Q3 and Q4). Groups stand in the order above; in each, the most data first, a tie by the place's bytes, and an amount not known last. In Unrecognized, rows worth a look come first and then the calm ones, each newest first. A row is worth a look when its status is New, Noted, Held or Stopped in any form, or when it is another account's.
 
-- Every row worth a look shows, whatever its group and however many there are up to 100 (then the newest 100), and so does the browsers' row. Then the largest of each group, the second largest of each, and so on, and the calm unrecognized places last, until twelve rows show.
-- The footer counts what is hidden. It adds "all in scope or allowed" only when each hidden row reads In scope or Allowed: without the network filter nothing was decided, and it reads “16 more services.”. "Show all" counts the rows it shows, as a control should, so on the sample day it says 28 where the day's sentence says 26: the two more are the browsers' row and another account's.
+- Of the person's own places, every row worth a look shows, whatever its group and however many there are up to 100, and so does the browsers' row. Then the largest of each group, the second largest of each, and so on, and the calm unrecognized places last, until twelve rows show.
+- Past 100 worth a look, the places with a connection held now show first, whenever each was first seen, then those with one stopped, then the rest, each newest first.
+- **Another account's places take no row from the person's own.** The newest three show beside them, or as many as fit where the person's own leave some of the twelve free.
+- The footer counts what is hidden. It adds "all in scope or allowed" only when each hidden row reads In scope or Allowed. Where one is held or was stopped it says how many of each, “10 more services, 1 held and 2 stopped.”, and a place with both is counted in both. Otherwise, as without the network filter, when nothing was decided, it reads “16 more services.”. "Show all" counts the rows it shows, as a control should, so on the sample day it says 28 where the day's sentence says 26: the two more are the browsers' row and another account's.
 
 **The day's sentence never says more than was seen** (hard rule 12, ruling Q7).
 
 | The day | Reads |
 |---|---|
-| Every connection was told of, no time of the day was missed, and no browser went online | "Today this Mac talked to 41 services."; with one place, "This Mac has talked to 1 service so far." and "More appear as apps and agents go online." |
+| Every connection was told of, no time of the day was missed, and neither a browser nor another account went online | "Today this Mac talked to 41 services."; with one place, "This Mac has talked to 1 service so far." and "More appear as apps and agents go online." |
 | Anything else with a place to count | “Sight saw this Mac talk to 26 services today.” |
 | No connection, from a source that tells of every one, with no gap | "Nothing yet." and "Destinations appear here as soon as something on your Mac goes online." |
 | No connection, with a gap or from a source that looks at intervals | “Sight has seen nothing go online today.” |
@@ -2402,13 +2404,14 @@ Before there was a limit, 50,000 places held 99 MB. One more connection takes ab
 
 - It counts the places of the person's own programs that are kept, those past the listed ones too, "at least" when they were not all told apart. It calls them services, by B9's word, and as B9's 41 does it counts this Mac and a stopped place among them. The browsers' row and another account's are in no count.
 - They are called addresses when none of them has a name.
-- The second sentence counts the places Sight does not recognize whose row reads Stopped or Stopped by you. Another account's are never in it.
-- A line for each thing that may be missing follows, in this order: each gap, or how many there were when there are more than three; a source that looks at intervals; connections past those Sight can follow; no names; the browsers. A gap that began before the day is said from the day's start, and one within a minute as “around” that minute.
+- The second sentence counts the places Sight does not recognize whose row reads Stopped or Stopped by you, "At least" by the one rule (§15.1), and where there were stops among the places not listed. Another account's are never in it.
+- A line for each thing that may be missing or is left out follows, in this order: each gap, or how many there were when there are more than three; a source that looks at intervals; connections past those Sight can follow; no names; the browsers; another account. A gap that began before the day is said from the day's start, and one within a minute as “around” that minute. The lines say “may not be counted”, since a connection made in a gap and still open after it is counted, as is one Sight could not follow once it ends.
+- Two things have no line. Where whose a connection was had to be worked out, the day reads "Sight saw" with nothing to say why; and where names were missing in a part of the day alone, no line says so, since the one on names speaks of the whole list.
 - A day with no connection cannot say what its source covers, so `source` is the caller's to give (N4).
 
-**The places not listed** (§15.1's rest) are counted under the list, "at least" where the ledger says so, then how many of the person's connections to them were stopped, are held or were first contacts. The words stay neutral where the rest cannot tell: it adds up places on the network and this Mac's ports, so they are "places"; and it does not say which connections are not known to have been opened from this Mac, so no word says that something reached out. Another account's have a line of their own, with nothing of what was decided.
+**The places not listed** (§15.1's rest) are counted under the list, "at least" where the ledger says so, then how many of the person's connections to them were stopped, are held, were held with no answer known, or were noted, so that a line tells of every place whose row would be worth a look (held by a test over every decision). Of the noted it says how many were noted as first contacts, and never how many first contacts there were: the rest counts those the policy noted, and without the network filter it notes none. The words stay neutral where the rest cannot tell: it adds up places on the network and this Mac's ports, so they are "places"; and it does not say which connections are not known to have been opened from this Mac, so no word says that something reached out. Another account's have a line of their own, with nothing of what was decided.
 
-**The sample day at 10:02** has 28 rows, twelve of them before "Show all". Sight was not running from 3:25 to 7:41 AM, so its amounts are at least.
+**The sample day at 10:02** has 28 rows, thirteen of them before "Show all": twelve of the person's own and one of another account's. Sight was not running from 3:25 to 7:41 AM, so its amounts are at least.
 
 | Group | Row | Used by | Data today | First seen | Status |
 |---|---|---|---|---|---|
@@ -2424,13 +2427,15 @@ Before there was a limit, 50,000 places held 99 MB. One more connection takes ab
 | Unrecognized | Another account on this Mac | Not known | At least 12 KB sent | Seen before | Seen only |
 | Unrecognized | files.drop.example | Claude Code | Not known | New today, 09:40 | Stopped by you |
 | Unrecognized | staging.acme-api.example | Claude Code | At least 180 KB sent | Seen before | In scope |
+| Unrecognized | cache.audio-stream.example | Spotify | At least 100 KB sent | Seen before | Allowed |
 
-Above it: “Sight saw this Mac talk to 26 services today.” and “1 address Sight doesn't recognize was stopped.”, then three lines: the time Sight was not running, the look every five seconds, and the browsers. Below it: "16 more services, all in scope or allowed." and "Show all 28".
+Above it: “Sight saw this Mac talk to 26 services today.” and “At least 1 address Sight doesn't recognize was stopped.”, then four lines: the time Sight was not running, the look every five seconds, the browsers, and another account. Below it: "15 more services, all in scope or allowed." and "Show all 28".
 
 **Where the words depart from B9:**
 
 - The numbers are the sample day's own (ruling Q2): 26 places and one stopped, where B9 has 41 and two.
-- The day reads "Sight saw", and its amounts "At least", for the gap (ruling Q7, §15.1). The stopped upload's amount is "Not known" there; the agent's session, which began after the gap, says "Nothing sent" as B9 does.
+- Thirteen rows show before "Show all", where B9 has twelve: another account's takes none of the twelve.
+- The day reads "Sight saw", and its amounts and what was stopped "At least", for the gap (ruling Q7, §15.1). The stopped upload's amount is "Not known" there; the agent's session, which began after the gap, says "Nothing sent" as B9 does.
 - Postgres on this Mac is "This Mac", and Acme staging the host it is, until a person's own services are known (ruling Q5). Slack is not in the demo's knowledge base.
 - Gmail and Anthropic read "Allowed": a program with no scope used each (ruling Q18).
 - No earlier date in First seen (ruling Q16).
@@ -2441,22 +2446,23 @@ Above it: “Sight saw this Mac talk to 26 services today.” and “1 address S
 - The rows: “Other services”, “Browsers”, “Claude Code, Cursor, and 3 more”, “120 KB sent”, “At least 120 KB sent”, “Nothing sent yet”.
 - An open row's lines: “At least 31 connections”, “At least 1 connection”, “No name”, “Other hosts”, “Other addresses”.
 - The day's sentences: “Sight saw this Mac talk to 26 services today.”, “Sight has seen nothing go online today.”, “1 address Sight doesn't recognize was stopped.”
-- What may be missing: “Sight wasn't running from 03:25 to 07:41, so any connections made then aren't counted.”, “Sight may have missed connections from 03:25 to 07:41.”, “Sight may have missed connections around 03:25.”, “Sight may have missed connections at 5 times today.”, “Sight looks every 5 seconds, so short connections can be missed.”, “Sight looks at intervals, so short connections can be missed.”, “More connections were open at once than Sight can follow, so some aren't counted yet.”, “Sight doesn't keep where browsers connect, so those places aren't counted.”
-- The fold: “1 more service, in scope or allowed.”, “12 more addresses, all in scope or allowed.”, “1 more address, in scope or allowed.”, “16 more services.”, “1 more service.”, “202 more addresses.”, “1 more address.”
-- The places not listed: “And 1,204 more places, not listed here.”, “And 1 more place, not listed here.”, “And 40 more places of another account, not listed here.”, “And 1 more place of another account, not listed here.”; “Among them, 3 connections were stopped.”, “Among them, 1 connection was stopped.”, “Among them, 3 connections are held.”, “Among them, 1 connection is held.”, “Among them, 3 connections were first contacts.”, “Among them, 1 connection was a first contact.”
+- What may be missing: “Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted.”, “Sight may have missed connections from 03:25 to 07:41.”, “Sight may have missed connections around 03:25.”, “Sight may have missed connections at 5 times today.”, “Sight looks every 5 seconds, so short connections can be missed.”, “Sight looks at intervals, so short connections can be missed.”, “More connections were open at once than Sight can follow, so some may not be counted yet.”, “Sight doesn't keep where browsers connect, so those places aren't counted.”, “Another account's places aren't counted.”
+- The fold, after B9's "29 more services, all in scope or allowed.": how many more, “1 more service”, “202 more addresses” or “1 more address”; and what is said of them, “1 more service, in scope or allowed.”, “10 more services, 1 held.”, “10 more services, 2 stopped.”, “10 more services, 1 held and 2 stopped.”, or nothing, “16 more services.”
+- The places not listed: “And 1,204 more places, not listed here.”, “And 1 more place, not listed here.”, “And 40 more places of another account, not listed here.”, “And 1 more place of another account, not listed here.”; “Among them, 3 connections were stopped.”, “Among them, 1 connection was stopped.”, “Among them, 3 connections are held.”, “Among them, 1 connection is held.”, “Among them, 3 connections were held, and their answers aren't known.”, “Among them, 1 connection was held, and its answer isn't known.”, “Among them, 3 connections were noted.”, “Among them, 1 connection was noted.”, “Among them, 3 connections were noted as first contacts.”, “Among them, 1 connection was noted as a first contact.”
 
 Proposed already for the Agents list (§14.5), and the same words here, one key each: "1 connection", "1 service", "2 addresses", "1 address", and "Sight doesn't keep where browsers connect.".
 
-From the guide, not proposals: the names of the categories, "Owner not known", and "Names are not available until network visibility is turned on." (§5). From B9 and F4: every other word in straight quotation marks above.
+From the guide, not proposals: "Owner not known", and the names of the categories and "Names are not available until network visibility is turned on.", which are the inspector's keys (§5; `CategoryWord`, `InspectorKey`). From B9 and F4: every other word in straight quotation marks above.
 
 **For the pieces that follow:**
 
 - `NetworkGroup.Kind` (§15.3) has no case for `LedgerGroup.otherServices` (N4).
 - "At least 999 KB sent" is wider than any amount §15.3 measured for the Data today column, which is one line that is never cut: the column's width, or the form of the words, is to settle when the rows are fed (N4, N5).
 - The view places the footer, "Show all", the summary, its lines and the places not listed (N5), and shows `LedgerFold.shown` until "Show all" is chosen.
+- On a day past its limits, "Show all 1,024" stands above “And 976 more places, not listed here.”: "all" is all that are listed, and the two are to be drawn together (N5).
 - A source that starts for the first time in the middle of a day must give a gap from the day's start, or the day's sentence would claim the hours before it (the feed's, N4).
 
-**Tests.** `DemoLedgerWordsTests` in `SightDemo` holds the table above, the sentences, GitHub's lines and the session's whole amounts; `DestinationRowTests`, `DestinationRowHostsTests`, `DestinationUsersTests` (hostile names in both readings), `LedgerVerdictWordTests`, `LedgerSummaryTests` (every state of the coverage), `LedgerFoldTests` and `LedgerRestSentencesTests` go by rule; `LedgerWordsSourceTests` holds every word to the guide, a frame or the list above.
+**Tests.** `DemoLedgerWordsTests` in `SightDemo` holds the table above, the sentences, GitHub's lines and the session's whole amounts; `DestinationRowTests`, `DestinationRowHostsTests`, `DestinationUsersTests` (hostile names in both readings), `LedgerVerdictWordTests`, `LedgerSummaryTests` (every state of the coverage), `LedgerSummaryLeftOutTests`, `LedgerFoldTests` and `LedgerRestSentencesTests` go by rule; `LedgerWordsSourceTests` holds every word to the guide, a frame or the list above.
 
 ### 15.3 B9: the destinations card at 1× (N3)
 

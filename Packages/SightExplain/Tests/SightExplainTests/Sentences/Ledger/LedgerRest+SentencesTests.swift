@@ -59,13 +59,13 @@ struct LedgerRestSentencesTests {
             "And 1 more place, not listed here.",
             "Among them, 1 connection was stopped.",
             "Among them, 1 connection is held.",
-            "Among them, 1 connection was a first contact.",
+            "Among them, 1 connection was noted as a first contact.",
         ])
         let more = one + one.map { record in record.with { $0.id = ConnectionID() } }
         #expect(try Self.lines(more).dropFirst() == [
             "Among them, 2 connections were stopped.",
             "Among them, 2 connections are held.",
-            "Among them, 2 connections were first contacts.",
+            "Among them, 2 connections were noted as first contacts.",
         ])
         #expect(try Self.lines(more, and: [LedgerWords.gap(100, 200)]).dropFirst().first
             == "Among them, at least 2 connections were stopped.")
@@ -92,7 +92,82 @@ struct LedgerRestSentencesTests {
         #expect(try Self.lines(kept + timedOut + allowed + unanswered) == [
             "And 1 more place, not listed here.",
             "Among them, 2 connections were stopped.",
+            "Among them, 1 connection was held, and its answer isn't known.",
         ])
+        #expect(try Self.lines(unanswered + unanswered.map { $0.with { $0.id = ConnectionID() } }).last
+            == "Among them, 2 connections were held, and their answers aren't known.")
+    }
+
+    /// The count is of the first contacts that were noted, and says no more than that: another may have been let
+    /// through. A note that is no first contact is counted with them, in a line of its own.
+    @Test func `a first contact is counted where it was noted, and every note is counted`() throws {
+        let contact = try Record.contact(forActor: .known(true), forMac: .known(true))
+        let letThrough = try Self.hosts(1) { $0.firstContact = contact }
+        let noted = try Self.hosts(1) {
+            $0.verdict = .note
+            $0.firstContact = contact
+        }
+        let plain = try Self.hosts(1) { $0.verdict = .note }
+        let first = "Among them, 1 connection was noted as a first contact."
+        #expect(try Self.lines(letThrough).count == 1)
+        #expect(try Self.lines(letThrough + noted).dropFirst() == [first])
+        #expect(try Self.lines(plain).dropFirst() == ["Among them, 1 connection was noted."])
+        #expect(try Self.lines(letThrough + noted + plain).dropFirst()
+            == ["Among them, 2 connections were noted.", first])
+    }
+
+    /// What was decided for one connection, in every way a record can say it.
+    struct Decided: Sendable {
+        let verdict: Verdict?
+        let hold: HoldFacts.Outcome?
+        let isOpen: Bool
+        let isNew: Bool
+
+        static let all = ([nil] + Verdict.allCases.map(Optional.some)).flatMap { verdict in
+            ([nil] + HoldFacts.Outcome.allCases.map(Optional.some)).flatMap { hold in
+                [false, true].flatMap { isOpen in
+                    [false, true].map { Decided(verdict: verdict, hold: hold, isOpen: isOpen, isNew: $0) }
+                }
+            }
+        }
+
+        func record() throws -> Record {
+            try LedgerRestSentencesTests.hosts(1) {
+                $0 = isOpen ? $0.open(at: 20) : $0
+                $0.verdict = verdict
+                $0.hold = hold.map(LedgerRestSentencesTests.hold)
+                if isNew {
+                    $0.firstContact = try Record.contact(forActor: .known(true), forMac: .known(true))
+                }
+            }[0]
+        }
+    }
+
+    /// The end of the line that speaks of a place whose row has a word, or `nil` for a word not worth a look.
+    static func line(for word: VerdictWord) -> String? {
+        switch word {
+        case .stopped, .stoppedByYou: "stopped."
+        case .held: "held."
+        case .heldAnswerNotKnown: "known."
+        case .new: "contact."
+        case .noted: "noted."
+        case .inScope, .allowed, .notAConnection, .notDecided: nil
+        }
+    }
+
+    /// Nothing worth a look is behind the limit without a word: whatever word a place's row would have, a line tells
+    /// of it.
+    @Test func `each place a row would mark has its line among those not listed`() throws {
+        var seen: Set<VerdictWord> = []
+        for decided in Decided.all {
+            let record = try decided.record()
+            let word = try VerdictWord(LedgerWords.entry([record]))
+            seen.insert(word)
+            guard let end = Self.line(for: word) else { continue }
+            #expect(try Self.lines([record]).contains { $0.hasSuffix(end) }, "\(word): \(decided)")
+        }
+        // Every word but the one of an event, and the one that takes a reason to earn.
+        #expect(seen == Set(VerdictWord.allCases).subtracting([.notAConnection, .inScope]))
     }
 
     /// Decision 62 a: another account's are counted apart, and nothing more is said of them.

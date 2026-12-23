@@ -11,17 +11,24 @@ import SightCore
 /// **The order.** The groups as `LedgerGroup` lists them; within a group the most data first, one whose amount is not
 /// known last. In Unrecognized, the rows worth a look come first, then the rest, each newest first (X5).
 ///
-/// **What shows before "Show all".** Every row worth a look, whatever its group: a note, a hold, a stop, another
-/// account's place; and the browsers' row, since nothing else says that browsers connected. Then, up to `rows` in all,
-/// the largest by data of each group in turn, then the second largest, and last the calm places Sight does not
-/// recognize, newest first. So a row a person may want to look at is never behind "Show all", but for a flood of them:
-/// past `rowsWorthALook` the oldest are, and the footer then does not call what it hides calm.
+/// **What shows before "Show all".** Of the person's own places, every one worth a look, whatever its group: a note, a
+/// hold, a stop; and the browsers' row, since nothing else says that browsers connected. Then, up to `rows` in all, the
+/// largest by data of each group in turn, then the second largest, and last the calm places Sight does not recognize,
+/// newest first. So a row a person may want to look at is never behind "Show all", but for a flood of them: past
+/// `rowsWorthALook`, the places with a connection held now show first, then those with one stopped, then the rest, each
+/// newest first, and the footer says how many of those it hides are held and how many stopped.
+///
+/// **Another account's places take no row from the person's own.** They show beside them, the newest
+/// `rowsOfAnotherAccount`, or as many as there is room for within `rows`.
 public struct LedgerFold: Sendable, Equatable {
     /// How many rows show before "Show all", unless more are worth a look: B9's twelve.
     public static let rows = 12
 
-    /// The most rows worth a look that show before "Show all".
+    /// The most of the person's own places worth a look that show before "Show all".
     public static let rowsWorthALook = 100
+
+    /// The most of another account's places that show before "Show all" where the person's own fill `rows`.
+    public static let rowsOfAnotherAccount = 3
 
     /// Every place, in the order of the list.
     public let all: [LedgerEntry]
@@ -53,11 +60,12 @@ public struct LedgerFold: Sendable, Equatable {
 
     /// The places that show before "Show all", by where they stand in the order.
     private static func chosen(of ordered: [Place]) -> Set<Int> {
-        let always = ordered.indices.filter { ordered[$0].isWorthALook }
-            .sorted { Place.isNewer(ordered[$0], ordered[$1]) }
+        let own = ordered.indices.filter { !ordered[$0].isAnotherAccounts }
+        let always = own.filter { ordered[$0].isWorthALook }
+            .sorted { Place.isMorePressing(ordered[$0], ordered[$1]) }
             .prefix(rowsWorthALook)
-        var chosen = Set(always).union(ordered.indices.filter { ordered[$0].group == .browsers })
-        let calm = ordered.indices.filter { !ordered[$0].isWorthALook && !chosen.contains($0) }
+        var chosen = Set(always).union(own.filter { ordered[$0].group == .browsers })
+        let calm = own.filter { !ordered[$0].isWorthALook && !chosen.contains($0) }
         // Where a calm place stands in its group. All of Unrecognized comes after every rank of the others.
         var ranks: [LedgerGroup: Int] = [:]
         let ranked = calm.map { index in
@@ -67,22 +75,30 @@ public struct LedgerFold: Sendable, Equatable {
         }
         let turns = ranked.sorted { ($0.rank, $0.index) < ($1.rank, $1.index) }
         chosen.formUnion(turns.prefix(max(0, rows - chosen.count)).map(\.index))
-        return chosen
+        // Another account's, which are in the order newest first.
+        let another = ordered.indices.filter { ordered[$0].isAnotherAccounts }
+        return chosen.union(another.prefix(max(rowsOfAnotherAccount, rows - chosen.count)))
     }
 
-    /// The line that counts what "Show all" adds. It calls them "in scope or allowed" only when each is, and
-    /// "addresses" when none has a name.
+    /// The line that counts what "Show all" adds. It calls them "addresses" when none has a name and "in scope or
+    /// allowed" only when each is, and says how many are held and how many were stopped, a place with both in both.
     private static func footer(_ hidden: [Place], _ formatter: SightFormatter) -> String {
-        let isCalm = hidden.allSatisfy { $0.status == .inScope || $0.status == .allowed }
-        let isAddresses = hidden.allSatisfy(\.entry.isAddressAlone)
         let count = hidden.count
-        let key: LedgerFoldKey = switch (isCalm, isAddresses) {
-        case (true, false): Plural.key(for: count, one: .moreServiceCalm, other: .moreServicesCalm)
-        case (true, true): Plural.key(for: count, one: .moreAddressCalm, other: .moreAddressesCalm)
-        case (false, false): Plural.key(for: count, one: .moreService, other: .moreServices)
-        case (false, true): Plural.key(for: count, one: .moreAddress, other: .moreAddresses)
+        let key: LedgerFoldKey = hidden.allSatisfy(\.entry.isAddressAlone)
+            ? Plural.key(for: count, one: .moreAddress, other: .moreAddresses)
+            : Plural.key(for: count, one: .moreService, other: .moreServices)
+        let more = key.text(formatter.count(count))
+        if hidden.allSatisfy({ $0.status == .inScope || $0.status == .allowed }) {
+            return Plural.key(for: count, one: LedgerFoldKey.oneMoreCalm, other: .moreCalm).text(more)
         }
-        return key.text(formatter.count(count))
+        let (held, stopped) = (hidden.count(where: \.isHeld), hidden.count(where: \.isStopped))
+        let (heldCount, stoppedCount) = (formatter.count(held), formatter.count(stopped))
+        return switch (held > 0, stopped > 0) {
+        case (true, true): LedgerFoldKey.moreHeldAndStopped.text(more, heldCount, stoppedCount)
+        case (true, false): LedgerFoldKey.moreHeld.text(more, heldCount)
+        case (false, true): LedgerFoldKey.moreStopped.text(more, stoppedCount)
+        case (false, false): AgentStatusKey.oneClause.text(more)
+        }
     }
 }
 
@@ -102,7 +118,12 @@ private struct Place {
     let entry: LedgerEntry
     let group: LedgerGroup
     let status: VerdictWord
+    let isAnotherAccounts: Bool
     let isWorthALook: Bool
+    /// Whether one of the person's connections to it is held now. Its status can be a stop's all the same.
+    let isHeld: Bool
+    /// Whether one of the person's connections to it was stopped.
+    let isStopped: Bool
     /// Where the group stands in the list.
     let groupOrder: Int
     /// Orders places that nothing else tells apart, the same way every time.
@@ -112,7 +133,10 @@ private struct Place {
         self.entry = entry
         group = LedgerGroup(entry)
         status = VerdictWord(entry)
-        isWorthALook = status.isWorthALook || entry.account == .another
+        isAnotherAccounts = entry.account == .another
+        isWorthALook = status.isWorthALook || isAnotherAccounts
+        isHeld = !isAnotherAccounts && entry.decisions.held > 0
+        isStopped = !isAnotherAccounts && entry.decisions.stopped > 0
         groupOrder = LedgerGroup.allCases.firstIndex(of: group) ?? 0
         orderBytes = entry.place.orderBytes
     }
@@ -128,6 +152,14 @@ private struct Place {
             return (amount.map { ($0, 1) } ?? (0, 0)) > (otherAmount.map { ($0, 1) } ?? (0, 0))
         }
         return one.orderBytes.lexicographicallyPrecedes(other.orderBytes)
+    }
+
+    /// Whether one place is to show rather than another where not all that are worth a look can: one with a connection
+    /// that waits for the person, whenever the place was first seen, then one with a stop, then the newer.
+    static func isMorePressing(_ one: Place, _ other: Place) -> Bool {
+        guard one.isHeld == other.isHeld else { return one.isHeld }
+        guard one.isStopped == other.isStopped else { return one.isStopped }
+        return isNewer(one, other)
     }
 
     /// Whether one place was first seen after another.

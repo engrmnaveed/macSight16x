@@ -23,12 +23,20 @@ enum LedgerRestKey: WordsKey {
     case someHeld
     /// "Among them, 1 connection is held." Proposal.
     case oneHeld
-    /// "Among them, 3 connections were first contacts." Proposal.
+    /// "Among them, 3 connections were held, and their answers aren't known." Proposal.
+    case someHeldAnswerNotKnown
+    /// "Among them, 1 connection was held, and its answer isn't known." Proposal.
+    case oneHeldAnswerNotKnown
+    /// "Among them, 3 connections were noted." Proposal.
+    case someNoted
+    /// "Among them, 1 connection was noted." Proposal.
+    case oneNoted
+    /// "Among them, 3 connections were noted as first contacts." Proposal.
     case someFirstContacts
-    /// "Among them, 1 connection was a first contact." Proposal.
+    /// "Among them, 1 connection was noted as a first contact." Proposal.
     case oneFirstContact
 
-    // swiftlint:disable:next function_body_length
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func resource(_ first: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
         case .morePlaces:
@@ -71,14 +79,34 @@ enum LedgerRestKey: WordsKey {
                 "Among them, \(first) connection is held.",
                 comment: "After 'And 1,204 more places, not listed here.' The argument is 1."
             )
+        case .someHeldAnswerNotKnown:
+            LocalizedStringResource(
+                "Among them, \(first) connections were held, and their answers aren't known.",
+                comment: "After 'And 1,204 more places, not listed here.' The argument is a count (2 or more)."
+            )
+        case .oneHeldAnswerNotKnown:
+            LocalizedStringResource(
+                "Among them, \(first) connection was held, and its answer isn't known.",
+                comment: "After 'And 1,204 more places, not listed here.' The argument is 1."
+            )
+        case .someNoted:
+            LocalizedStringResource(
+                "Among them, \(first) connections were noted.",
+                comment: "After 'And 1,204 more places, not listed here.' The argument is a count (2 or more)."
+            )
+        case .oneNoted:
+            LocalizedStringResource(
+                "Among them, \(first) connection was noted.",
+                comment: "After 'And 1,204 more places, not listed here.' The argument is 1."
+            )
         case .someFirstContacts:
             LocalizedStringResource(
-                "Among them, \(first) connections were first contacts.",
+                "Among them, \(first) connections were noted as first contacts.",
                 comment: "After 'And 1,204 more places, not listed here.' The argument is a count (2 or more)."
             )
         case .oneFirstContact:
             LocalizedStringResource(
-                "Among them, \(first) connection was a first contact.",
+                "Among them, \(first) connection was noted as a first contact.",
                 comment: "After 'And 1,204 more places, not listed here.' The argument is 1."
             )
         }

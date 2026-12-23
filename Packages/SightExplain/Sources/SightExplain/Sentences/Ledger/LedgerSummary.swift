@@ -11,9 +11,9 @@ import SightCore
 /// - "Today this Mac talked to 26 services." and "Nothing yet." are said only when the system told of every connection
 ///   and no time of the day was missed (`LedgerCoverage.countsEveryConnection`). Otherwise it says what Sight saw:
 ///   "Sight saw this Mac talk to 26 services today.", with a line for each thing that may have been missed.
-/// - A browser's places are not kept and so are not counted (`../decisions.md` #98). On a day with one, the sentence
-///   says what Sight saw, and a line says why the browsers' are not in it.
-/// - Another account's places are never counted, as reached or as stopped (`../decisions.md` #62 a).
+/// - A browser's places are not kept and so are not counted (`../decisions.md` #98), and another account's never are,
+///   as reached or as stopped (`../decisions.md` #62 a). This Mac talked to those too, so on a day with either the
+///   sentence says what Sight saw, and a line says that they are not in it.
 /// - "Services" is the guide's word for every place counted. Where each one is an address with no name, they are
 ///   called addresses, since one service can be many of them.
 public struct LedgerSummary: Sendable, Hashable {
@@ -21,7 +21,7 @@ public struct LedgerSummary: Sendable, Hashable {
     /// page then says its state (F4, "Connections aren't visible yet."), or shows the rows it has alone.
     public let headline: Sentence?
 
-    /// "1 address Sight doesn't recognize was stopped.", or `nil` when none was.
+    /// "1 address Sight doesn't recognize was stopped.", "at least" where more may have been, or `nil` when none was.
     public let stopped: Sentence?
 
     /// What the first sentence leaves out or may have missed, a line each.
@@ -58,6 +58,7 @@ public struct LedgerSummary: Sendable, Hashable {
     private init(counting day: LedgerDay, _ context: SentenceContext) {
         let counted = Counted(day)
         let isWhole = day.coverage.countsEveryConnection && !day.entries.contains(where: \.isBrowsers)
+            && !day.hasAnotherAccounts
         self.init(
             headline: counted.headline(isWhole: isWhole, context.formatter),
             stopped: counted.stoppedSentence(context.formatter),
@@ -82,6 +83,7 @@ private struct Counted {
     let isAddresses: Bool
     /// The listed places Sight does not recognize whose row reads "Stopped" or "Stopped by you".
     let stopped: Int
+    /// Whether there may be more of them: in a time of the day Sight missed, or among the places not listed.
     let isStoppedAtLeast: Bool
 
     init(_ day: LedgerDay) {
@@ -96,7 +98,7 @@ private struct Counted {
             let status = VerdictWord(entry)
             return LedgerGroup(entry) == .unrecognized && (status == .stopped || status == .stoppedByYou)
         }
-        isStoppedAtLeast = rest.contains { $0.decisions.stopped > 0 }
+        isStoppedAtLeast = day.coverage.mayHaveMissed || rest.contains { $0.decisions.stopped > 0 }
     }
 
     /// The sentence that counts the places, or `nil` when there is none to count.
@@ -128,20 +130,9 @@ extension LedgerEntry {
     }
 }
 
-extension LedgerDecisions {
-    /// How many connections a scope, a rule or the person stopped: by the latest record of each, or by a hold that
-    /// ended with a stop.
-    var stopped: Int {
-        holds.reduce(withoutHold.stopped) { sum, hold in
-            switch hold.outcome {
-            case .keptStoppedByYou, .stoppedAtTimeout: sum + hold.decisions.connections
-            case .waiting, .allowedOnce, .allowedForSession, .addedToScope: sum + hold.decisions.stopped
-            }
-        }
-    }
-
-    /// How many connections wait for the person's answer.
-    var waiting: Int {
-        holds.first { $0.outcome == .waiting }?.openConnections ?? 0
+extension LedgerDay {
+    /// Whether Sight saw another account's connections in it, listed or not.
+    var hasAnotherAccounts: Bool {
+        entries.contains { $0.account == .another } || rest.contains { $0.account == .another }
     }
 }
