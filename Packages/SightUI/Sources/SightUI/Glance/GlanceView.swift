@@ -35,7 +35,11 @@ public struct GlanceView: View {
         GlanceChrome {
             switch content {
             case let .strip(model):
-                GlanceVitalsView(firstRun: model, tileActions: tileActions, onOpenApp: actions.openApp)
+                GlanceVitalsView(
+                    firstRun: model,
+                    tileActions: actions.tileActions(returnsTo: lastTile, remember: { lastTile = $0 }),
+                    onOpenApp: actions.openApp
+                )
             case let .dropdown(dropdown):
                 MetricDropdownView(
                     dropdown,
@@ -44,13 +48,6 @@ public struct GlanceView: View {
                 )
                 .environment(\.dropdownHeightLimit, heightLimit - 2 * GlanceWindow.rim)
             }
-        }
-    }
-
-    private var tileActions: GlanceTileActions {
-        GlanceTileActions(kinds: actions.tiles, returnsTo: lastTile) { tile in
-            lastTile = tile
-            actions.onSelectTile(tile)
         }
     }
 }
