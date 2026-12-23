@@ -47,9 +47,10 @@ enum ReferenceImages {
         return "\(version.majorVersion).\(version.minorVersion)"
     }
 
-    /// The release the references were drawn on, or `nil` if `recorded.json` cannot be read.
+    /// The release the references were drawn on, or `nil` if `recorded.json` does not say. Then every comparison is
+    /// skipped, and `RecordedReleaseTests` fails, so that such a run is never green.
     nonisolated static var recordedRelease: String? {
-        try? Recorded.read(from: folder.appending(path: "recorded.json")).macOS
+        try? Recorded.release(in: folder)
     }
 
     /// Whether the comparison runs here: when recording, or on the release that drew the references.
@@ -164,11 +165,24 @@ enum ReferenceImages {
 
     // MARK: Files
 
+    /// `recorded.json` is not there, cannot be read, or does not name a macOS release the way `release` does.
+    struct NoRecordedRelease: Error, Equatable, CustomStringConvertible {
+        var description: String {
+            "References/recorded.json does not say which macOS release drew the references, in the form \"27.2\". "
+                + "Without it, no reference is compared with what a view draws."
+        }
+    }
+
     struct Recorded: Codable {
         let macOS: String
 
-        static func read(from url: URL) throws -> Recorded {
-            try JSONDecoder().decode(Recorded.self, from: Data(contentsOf: url))
+        /// The release that drew the references in a folder, as its `recorded.json` says.
+        static func release(in folder: URL) throws -> String {
+            let url = folder.appending(path: "recorded.json")
+            guard let recorded = try? JSONDecoder().decode(Recorded.self, from: Data(contentsOf: url)),
+                  recorded.macOS.wholeMatch(of: /[0-9]+\.[0-9]+/) != nil
+            else { throw NoRecordedRelease() }
+            return recorded.macOS
         }
 
         func write(to url: URL) throws {
