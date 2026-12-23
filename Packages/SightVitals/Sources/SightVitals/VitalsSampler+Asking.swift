@@ -21,6 +21,7 @@ extension VitalsSampler {
         capabilityAsks = CapabilityAsks()
         factAsks = CapabilityAsks()
         factsReadFailed = []
+        beginResting()
         askEverySource()
         return line
     }
@@ -38,7 +39,7 @@ extension VitalsSampler {
         }
     }
 
-    /// Notes every source to be asked again at the run loop's next pass.
+    /// Notes every source to be asked again at the run loop's next pass, or, for one that rests, once it is watched.
     func askEverySource() {
         for id in order {
             capabilityAsks.want(id)
@@ -58,13 +59,15 @@ extension VitalsSampler {
             }
             let ask = nextAsk()
             let isFirst = connected.insert(id).inserted
+            // A source used only while watched can be asked for the first time long after the start.
+            let isFromStart = isFirst && (now < .seconds(1) || !usedOnlyWhileWatched.contains(id))
             let requests = SourceRequests(of: id, on: requestLine)
             group.addTask {
                 if isFirst {
                     await source.connect(requests)
                 }
                 let capabilities = await source.capabilities()
-                await self.answered(id, ask: ask, with: capabilities, isFirst: isFirst, on: requestLine)
+                await self.answered(id, ask: ask, with: capabilities, isFromStart: isFromStart, on: requestLine)
             }
         }
     }
@@ -73,16 +76,16 @@ extension VitalsSampler {
         _ id: MetricSourceID,
         ask: Int,
         with capabilities: SourceCapabilities,
-        isFirst: Bool,
+        isFromStart: Bool,
         on line: SourceRequestLine
     ) {
         capabilityAsks.finished(id)
         // An answer that comes once the run has been stopped is not applied: nothing more is published for a run
         // that is ending.
         guard !Task.isCancelled, requestLine === line else { return }
-        // A run's first answer counts from the start, so the source's first read is at once, however long it took
-        // to answer. A later answer takes effect from now.
-        apply(capabilities, to: id, ask: ask, at: isFirst ? .zero : elapsed())
+        // The answer to a request made when the run started counts from the start, so the source's first read is at
+        // once, however long it took to answer. A later answer takes effect from now.
+        apply(capabilities, to: id, ask: ask, at: isFromStart ? .zero : elapsed())
         // What a source that can be read can tell may have changed with it: its facts are read again.
         if capabilities.isAvailable {
             factAsks.want(id)
@@ -107,8 +110,10 @@ extension VitalsSampler {
             let wasRead = schedule.isScheduled(id)
             let stopped = schedule.set(
                 id,
-                rule: capabilities.rule,
-                isActive: capabilities.isAvailable,
+                rule: usedOnlyWhileWatched.contains(id)
+                    ? SamplingRule(whileWatched: capabilities.rule.whileWatched, otherwise: nil)
+                    : capabilities.rule,
+                isActive: capabilities.isAvailable && !hasNothingToRead(id),
                 isWatched: attention.isWatched(id),
                 at: now
             )
@@ -116,10 +121,10 @@ extension VitalsSampler {
                 history.closeGap(of: id)
             }
             // A source the answer takes from not read to read, within the run, is read at the next whole second
-            // rather than at its next slot, which can be a minute away: a battery found late, or a source back at the
-            // minute's request. It is an extra read, under the same bound. A run's first answer needs none: the
-            // source is read at once.
-            if wasKnown, !wasRead, schedule.isScheduled(id) {
+            // rather than at its next slot, which can be a minute away: a battery found late, a source back at the
+            // minute's request, or one watched again after it let go. It is an extra read, under the same bound. An
+            // answer that counts from the start needs none: the source is read at once.
+            if wasKnown || now > .zero, !wasRead, schedule.isScheduled(id) {
                 schedule.readSoon(id, from: now.components.seconds + 1)
             }
         }
@@ -186,7 +191,8 @@ extension VitalsSampler {
 
     /// Asks a source again what it can tell, and reads it or stops reading it to match. Returns once a request made
     /// after this call has been answered and its answer applied, or once the run has stopped, or once the caller is
-    /// cancelled.
+    /// cancelled. A source that is used only while watched, and is not watched, is asked when it next is, and the call
+    /// does not wait for that.
     ///
     /// The request is one of the run's, so it counts toward the limit of one under way and one more remembered: if
     /// a request to the source is under way, the answer comes from the one that follows it. Outside a run nothing is

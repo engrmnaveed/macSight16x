@@ -81,9 +81,10 @@
 // system tool would read for a source that ran one. What spelling cannot catch is as above.
 // The same rule holds the HID event system, an undocumented interface that also carries keys and pointers, to one file
 // and one use (decision #42 B). `Temperature/HIDEventSystem.swift` alone may look a function up by its name, and there,
-// where the names are strings, the strings are read too: only the six functions that read a temperature may be named.
-// In every other file any name that starts with `IOHID` is refused, in a string or out of one. Its fixture is
-// Scripts/fixtures/vitals-hid-violations.swift.
+// where some names are strings, the strings are read too: only the seven functions that read a temperature may be
+// named, and the types of what they work on. In every other file any name that starts with `IOHID` is refused, in a
+// string or out of one. Its fixture is Scripts/fixtures/vitals-hid-violations.swift. How often a file uses what it may
+// is not seen here: the package's `PinnedCodeTests` compare that file, and `DeviceRegistry.swift`, whole with a copy.
 //
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
@@ -1741,8 +1742,8 @@ enum FlowsCheck {
 /// Every other file may use IOKit's documented power sources interface and none of its other functions.
 ///
 /// The HID event system is held the same way (decision #42 B). It carries what the keyboard and the pointer do beside
-/// the temperatures, and no header declares its functions, so they are looked up by name, in one file, and only the six
-/// that read a temperature may be named there. None of them asks to be told of events.
+/// the temperatures. Only the seven functions that read a temperature may be named, in one file: three that the SDK's
+/// headers declare, and four that no header does, which are looked up by name. None of them asks to be told of events.
 ///
 /// It is a list of what is allowed, so a call that copies an entry whole, writes to it or connects to its driver is
 /// refused with every other function not on the list. The rule is proved on a fixture for each of the four readings,
@@ -1753,11 +1754,11 @@ enum RegistryCheck {
     static let oneKeyFile = sources + "/DeviceRegistry.swift"
     /// The reader of drives.
     static let drivesFile = sources + "/Disk/DriveReader.swift"
-    /// The one file that uses the HID event system, by functions it looks up by their names.
+    /// The one file that uses the HID event system, and that looks functions up by their names.
     static let hidFile = sources + "/Temperature/HIDEventSystem.swift"
 
-    /// The IOKit functions each of the three files may use, and the two that look one up. Any other file may use none
-    /// of these.
+    /// The IOKit functions each of the three files may use, the two that look one up, and the HID system's two types.
+    /// Any other file may use none of these.
     static let allowedCalls: [String: Set<String>] = [
         oneKeyFile: [
             "IOServiceMatching", "IOServiceGetMatchingService", "IORegistryEntryCreateCFProperty", "IOObjectRelease",
@@ -1769,8 +1770,8 @@ enum RegistryCheck {
         ],
         hidFile: [
             "dlopen", "dlsym", "IOHIDEventSystemClientCreate", "IOHIDEventSystemClientSetMatching",
-            "IOHIDEventSystemClientCopyServices", "IOHIDServiceClientCopyProperty", "IOHIDServiceClientCopyEvent",
-            "IOHIDEventGetFloatValue",
+            "IOHIDEventSystemClientCopyServices", "IOHIDServiceClientConformsTo", "IOHIDServiceClientCopyProperty",
+            "IOHIDServiceClientCopyEvent", "IOHIDEventGetFloatValue", "IOHIDEventSystemClient", "IOHIDServiceClient",
         ],
     ]
 

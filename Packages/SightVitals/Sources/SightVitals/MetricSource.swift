@@ -17,8 +17,14 @@ public protocol MetricSource: Sendable {
     /// Names this source. Unique among the sources one sampler reads, and the same for the source's lifetime.
     var id: MetricSourceID { get }
 
+    /// Whether the source is left alone while nobody looks at it. No call at all is then made on it before it is first
+    /// watched, not even for what it can tell, and once the watching has stopped it is told to let go of what it holds
+    /// (`letGo()`). For a source whose first use a person may notice, such as by a request for a permission, or that
+    /// holds something open in the system. `false` is the default.
+    var isUsedOnlyWhileWatched: Bool { get }
+
     /// Gives the source a way to ask things of the sampler that reads it, such as to be asked for its capabilities
-    /// again. Called at the start of every run, before the source is asked what it can tell, each time with a new
+    /// again. Called once in every run, before the source is first asked what it can tell, each time with a new
     /// value; the one from the run before no longer does anything. A source that asks for nothing ignores it, which
     /// is the default. A source that keeps it declares its method `async`, as here: called on the source's own type,
     /// a method that is not `async` would lose to the default, which is.
@@ -37,9 +43,23 @@ public protocol MetricSource: Sendable {
     /// through `OffPoolReader`. A source that has facts declares this exact signature: one that returns its own
     /// type instead does not meet the requirement, and the default is used.
     func readFacts() async throws(SampleFailure) -> (any VitalsFacts)?
+
+    /// Lets go of everything the source holds open in the system. Called only on a source that is used only while
+    /// watched: some seconds after the watching stopped, and when a run ends. The source is asked for its capabilities
+    /// again before it is next read, and finds what it needs anew. It does nothing by default. A source that has
+    /// something to let go of declares its method `async`, as for `connect(_:)`.
+    func letGo() async
 }
 
 public extension MetricSource {
+    /// Is asked at the start of a run, whether watched or not.
+    var isUsedOnlyWhileWatched: Bool {
+        false
+    }
+
+    /// Holds nothing.
+    func letGo() async {}
+
     /// Keeps nothing: this source asks nothing of its sampler.
     func connect(_: SourceRequests) async {}
 

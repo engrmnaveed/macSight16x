@@ -7,6 +7,10 @@
 /// remembered to follow it, so nothing can pile requests up (docs/engineering/architecture.md §6.2). And no request
 /// to a source starts in the whole second of the run in which the previous one to it started, so a source is asked
 /// at most once a second, whatever it does.
+///
+/// A source can rest: no request to it starts, and nothing wakes the sampler for it. That is for a source that is used
+/// only while watched, while nobody looks at it (`MetricSource.isUsedOnlyWhileWatched`). A reason to ask it that comes
+/// up meanwhile is kept for when it stops resting.
 struct CapabilityAsks: Sendable {
     /// How often a source that is unavailable, or whose last read failed, is asked again, in whole seconds.
     static let recheckSeconds: Int64 = 60
@@ -27,6 +31,9 @@ struct CapabilityAsks: Sendable {
     private var recheckedAt: Int64 = 0
     /// When each source was last asked because one of its readings was dropped, in seconds since the run started.
     private var askedAfterDrop: [MetricSourceID: Int64] = [:]
+    /// The sources not to be asked for now, and those of them there has been a reason to ask.
+    private var resting: Set<MetricSourceID> = []
+    private var owed: Set<MetricSourceID> = []
 
     /// Whether any source is waiting to be asked, now or at a later second.
     var hasDue: Bool {
@@ -44,10 +51,13 @@ struct CapabilityAsks: Sendable {
     }
 
     /// Notes a reason to ask a source, and returns the number of the request that will answer it: the next to
-    /// start. While a request to it is under way, one more is remembered to follow it; further reasons add nothing.
+    /// start. While a request to it is under way, one more is remembered to follow it; further reasons add nothing. A
+    /// source that rests is asked once it no longer does.
     @discardableResult
     mutating func want(_ source: MetricSourceID) -> Int {
-        if underWay.contains(source) {
+        if resting.contains(source) {
+            owed.insert(source)
+        } else if underWay.contains(source) {
             again.insert(source)
         } else if !due.contains(source) {
             due.append(source)
@@ -55,9 +65,45 @@ struct CapabilityAsks: Sendable {
         return started[source, default: 0] + 1
     }
 
-    /// Whether the request numbered `request` to a source, as `want` returned it, has ended.
+    /// Whether the request numbered `request` to a source, as `want` returned it, has ended. While the source rests, a
+    /// request that has not started counts as ended too: it may never start, and nobody should wait for it.
     func hasEnded(_ request: Int, to source: MetricSourceID) -> Bool {
-        ended[source, default: 0] >= request
+        ended[source, default: 0] >= request || (resting.contains(source) && request > started[source, default: 0])
+    }
+
+    /// Whether a source rests.
+    func isResting(_ source: MetricSourceID) -> Bool {
+        resting.contains(source)
+    }
+
+    /// Lets a source rest: no request to it starts until `wake`. One under way goes on. Returns whether the source was
+    /// not resting already.
+    @discardableResult
+    mutating func rest(_ source: MetricSourceID) -> Bool {
+        guard resting.insert(source).inserted else { return false }
+        if due.contains(source) || again.contains(source) {
+            due.removeAll { $0 == source }
+            again.remove(source)
+            owed.insert(source)
+        }
+        return true
+    }
+
+    /// Ends a source's rest. If there was a reason to ask it meanwhile, or it is struggling, it now waits to be asked.
+    mutating func wake(_ source: MetricSourceID) {
+        guard resting.remove(source) != nil else { return }
+        if owed.remove(source) != nil || struggling.contains(source) {
+            want(source)
+        }
+    }
+
+    /// Takes the place of a request to a source for something that must not overlap one, so that the next request
+    /// waits for it. It must be followed by `finished`. Returns `false`, and nothing is held, when a request is under
+    /// way.
+    mutating func hold(_ source: MetricSourceID) -> Bool {
+        guard underWay.insert(source).inserted else { return false }
+        started[source, default: 0] += 1
+        return true
     }
 
     /// Notes that a reading of a source was dropped, which is a reason to ask it, at most once in `recheckSeconds`.
@@ -82,20 +128,21 @@ struct CapabilityAsks: Sendable {
         }
     }
 
-    /// Notes a reason to ask each struggling source, once for every multiple of `recheckSeconds` that has passed.
+    /// Notes a reason to ask each struggling source that does not rest, once for every multiple of `recheckSeconds`
+    /// that has passed.
     mutating func recheck(at now: Duration) {
         let boundary = now.components.seconds / Self.recheckSeconds * Self.recheckSeconds
         guard boundary > recheckedAt else { return }
         recheckedAt = boundary
-        for source in struggling.sorted(by: { $0.text < $1.text }) {
+        for source in struggling.subtracting(resting).sorted(by: { $0.text < $1.text }) {
             want(source)
         }
     }
 
-    /// When to wake for the next slow request, in whole seconds since the run started, or `nil` when no source is
-    /// struggling.
+    /// When to wake for the next slow request, in whole seconds since the run started, or `nil` when no source that
+    /// does not rest is struggling.
     func nextRecheck() -> Int64? {
-        struggling.isEmpty ? nil : recheckedAt + Self.recheckSeconds
+        struggling.isSubset(of: resting) ? nil : recheckedAt + Self.recheckSeconds
     }
 
     /// The first whole second of the run at which a source waiting to be asked may be asked, or `nil` when none is

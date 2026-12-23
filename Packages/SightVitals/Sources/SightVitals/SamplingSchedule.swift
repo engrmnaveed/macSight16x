@@ -126,6 +126,12 @@ struct SamplingSchedule: Sendable {
         return stopped
     }
 
+    /// Stops reading a source, watched or not, until it is next set to be read.
+    mutating func deactivate(_ source: MetricSourceID, at now: Duration) {
+        guard let entry = entries[source] else { return }
+        set(source, rule: entry.rule, isActive: false, isWatched: entry.isWatched, at: now)
+    }
+
     /// Whether the source has been set in this schedule, read now or not.
     func isKnown(_ source: MetricSourceID) -> Bool {
         entries[source] != nil

@@ -8,12 +8,12 @@ public enum TemperatureMetric {
     /// The Mac's temperature sensors.
     public static let source: MetricSourceID = "temperature"
 
-    /// The hottest of the sensors on the chip's die. They are not named by core or by unit, so this is not the
-    /// processor's temperature alone.
-    public static let die: MetricName = "temperature.die"
+    /// The hottest of the sensors macOS numbers without saying where they sit. It is not the processor's temperature,
+    /// and nothing shown may say that it is.
+    public static let sensorsHottest: MetricName = "temperature.sensors.hottest"
 
-    /// The average of the sensors on the chip's die.
-    public static let dieAverage: MetricName = "temperature.die.average"
+    /// The average of the same sensors.
+    public static let sensorsAverage: MetricName = "temperature.sensors.average"
 
     /// The hottest of the battery's sensors.
     public static let battery: MetricName = "temperature.battery"

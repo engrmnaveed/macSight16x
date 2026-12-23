@@ -42,17 +42,51 @@ actor TableSource: MetricSource {
     /// For each run that asked this source: whether `connect(_:)` came before the run's first request.
     private(set) var connectedBeforeAsked: [Bool] = []
     private var asksAtLastConnect = 0
+    /// How many times it was told to let go, and whether letting go is held until the test lets it end.
+    private(set) var letGos = 0
+    private var holdsLetGo = false
+    private var heldLetGos: [CheckedContinuation<Void, Never>] = []
+    nonisolated let isUsedOnlyWhileWatched: Bool
 
     init(
         _ id: MetricSourceID,
         table: SourceCapabilities = StandIn.coverage(),
         readings: MetricReadings = [StandIn.metric: .known(1)],
-        clock: ManualClock? = nil
+        clock: ManualClock? = nil,
+        isUsedOnlyWhileWatched: Bool = false
     ) {
         self.id = id
         self.table = table
         self.readings = readings
         self.clock = clock
+        self.isUsedOnlyWhileWatched = isUsedOnlyWhileWatched
+    }
+
+    /// How many calls of any kind have been made on it.
+    var calls: Int {
+        asks + reads + factReads + received.count + letGos
+    }
+
+    /// Holds letting go until `releaseLetGo()`.
+    func setLetGoHeld() {
+        holdsLetGo = true
+    }
+
+    /// Lets every held letting go end, and holds no more.
+    func releaseLetGo() {
+        holdsLetGo = false
+        let waiting = heldLetGos
+        heldLetGos = []
+        for continuation in waiting {
+            continuation.resume()
+        }
+    }
+
+    func letGo() async {
+        letGos += 1
+        if holdsLetGo {
+            await withCheckedContinuation { heldLetGos.append($0) }
+        }
     }
 
     func set(table: SourceCapabilities) {

@@ -74,6 +74,88 @@ struct CapabilityAsksTests {
         #expect(!asks.hasDue)
     }
 
+    // MARK: - Resting
+
+    @Test func `a source that rests is asked for nothing, and once it no longer does, for what came up meanwhile`() {
+        var asks = CapabilityAsks()
+        // Waiting to be asked when it starts to rest: it is not asked, and nobody waits for that.
+        let request = asks.want(Self.battery)
+        let began = [asks.rest(Self.battery), asks.rest(Self.battery)]
+        #expect(began == [true, false])
+        #expect(asks.isResting(Self.battery))
+        #expect(!asks.hasDue)
+        #expect(asks.nextStart() == nil)
+        #expect(asks.hasEnded(request, to: Self.battery))
+        for _ in 0 ..< 1000 {
+            asks.want(Self.battery)
+        }
+        asks.want(Self.power)
+        #expect(asks.start(at: .seconds(5)) == [Self.power])
+
+        asks.wake(Self.battery)
+        #expect(!asks.isResting(Self.battery))
+        #expect(!asks.hasEnded(request, to: Self.battery))
+        #expect(asks.start(at: .seconds(5)) == [Self.battery])
+        asks.finished(Self.battery)
+        #expect(!asks.hasDue)
+
+        // With no reason meanwhile, it is not asked after a rest.
+        asks.rest(Self.battery)
+        asks.wake(Self.battery)
+        #expect(!asks.hasDue)
+    }
+
+    @Test func `a struggling source is not asked at the minute while it rests, and is once it no longer does`() {
+        var asks = CapabilityAsks()
+        asks.setStruggling(Self.battery, true)
+        asks.rest(Self.battery)
+        #expect(asks.nextRecheck() == nil)
+        asks.recheck(at: .seconds(60))
+        #expect(!asks.hasDue)
+
+        // Another one is still asked at the minute, alone.
+        asks.setStruggling(Self.power, true)
+        #expect(asks.nextRecheck() == 120)
+        asks.recheck(at: .seconds(120))
+        #expect(asks.start(at: .seconds(120)) == [Self.power])
+
+        asks.wake(Self.battery)
+        #expect(asks.start(at: .seconds(121)) == [Self.battery])
+    }
+
+    @Test func `a request under way when a source starts to rest goes on, and the one to follow it waits`() {
+        var asks = CapabilityAsks()
+        let first = asks.want(Self.battery)
+        #expect(asks.start(at: .zero) == [Self.battery])
+        let second = asks.want(Self.battery)
+        asks.rest(Self.battery)
+        #expect(!asks.hasEnded(first, to: Self.battery))
+        #expect(asks.hasEnded(second, to: Self.battery))
+        #expect(!asks.isRemembered(Self.battery))
+        asks.finished(Self.battery)
+        #expect(asks.hasEnded(first, to: Self.battery))
+        #expect(!asks.hasDue)
+        asks.wake(Self.battery)
+        #expect(asks.start(at: .seconds(1)) == [Self.battery])
+    }
+
+    @Test func `what holds a request's place keeps the next one waiting, and none is held while one is under way`() {
+        var asks = CapabilityAsks()
+        let held = [asks.hold(Self.battery), asks.hold(Self.battery)]
+        #expect(held == [true, false])
+        let request = asks.want(Self.battery)
+        #expect(asks.start(at: .zero).isEmpty)
+        asks.finished(Self.battery)
+        #expect(!asks.hasEnded(request, to: Self.battery))
+        #expect(asks.start(at: .zero) == [Self.battery])
+        let heldDuringRequest = asks.hold(Self.battery)
+        #expect(!heldDuringRequest)
+        asks.finished(Self.battery)
+        #expect(asks.hasEnded(request, to: Self.battery))
+    }
+
+    // MARK: - Bounds
+
     @Test func `a dropped reading is a reason to ask at most once a minute`() {
         var asks = CapabilityAsks()
         let firstDrop = asks.wantAfterDrop(Self.battery, at: .seconds(7))
