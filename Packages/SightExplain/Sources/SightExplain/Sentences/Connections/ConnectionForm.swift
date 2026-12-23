@@ -63,7 +63,8 @@ enum ConnectionForm: Equatable {
         /// Known, but a gap fell inside the line, so connections joined to the hold may not have been seen: never a
         /// complete count (the lead's ruling W2 c). 1× leaves it out; 4× and 16× say "at least".
         case atLeast(String)
-        /// Not known, or the grouper could not follow every connection (`Burst.untracked`), which may count one twice.
+        /// Not known, or the grouper could not follow every connection (`Burst.untracked`), which may count one twice;
+        /// also zero as far as is known with a gap inside the line, since "at least 0 bytes" says nothing.
         case unknown
     }
 
@@ -160,8 +161,9 @@ enum ConnectionForm: Equatable {
 
     private static func held(_ burst: Burst, _ hold: Burst.Hold, formatter: SightFormatter) -> Held {
         var amount = Amount.unknown
+        // "At least 0 bytes" says nothing and reads as zero, so it is no amount.
         if case let .known(bytes) = hold.attempted, burst.untracked == 0, burst.connections > 0,
-           let text = size(bytes, formatter)
+           bytes > 0 || !hold.gapInside, let text = size(bytes, formatter)
         {
             amount = hold.gapInside ? .atLeast(text) : .exact(text)
         }

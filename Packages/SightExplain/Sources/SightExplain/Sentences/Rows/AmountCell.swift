@@ -9,7 +9,8 @@ import SightNet
 /// - **Exact** when every connection in the row ended with known counts, the grouper followed each (`Burst.bytes`) and
 ///   no gap may have left the counts short: "2.1 MB", "0 bytes".
 /// - **At least** where one may have (`Burst.countsAreLeast`): in a row of any class with a connection a gap started in
-///   the life of, and in a held line with a gap inside: "At least 1.2 MB", and "At least 0 bytes".
+///   the life of, and in a held line with a gap inside: "At least 1.2 MB". "At least 0 bytes" says nothing and reads as
+///   zero, so such a row's zero is **not known** and has no number, as in the day's ledger (`LedgerAmount`).
 /// - **Not known yet** while a connection in the row is open and its count is still to be reported, and **not known**
 ///   otherwise: a provider that cannot count (`UnknownReason.notCovered`), open or not, a count a record lacked, a
 ///   connection the grouper could not follow, a sum past what the formatter shows, or a held line left with no
@@ -56,13 +57,15 @@ public struct AmountCell: Sendable, Hashable {
             bytes = nil
             return
         }
-        bytes = counts[keyPath: direction]
-        if burst.countsAreLeast {
-            kind = .atLeast
-            text = RowKey.atLeast.text(size)
-        } else {
+        let count = counts[keyPath: direction]
+        guard burst.countsAreLeast else {
             kind = .exact
             text = size
+            bytes = count
+            return
         }
+        kind = count > 0 ? .atLeast : .notKnown
+        text = count > 0 ? RowKey.atLeast.text(size) : RowKey.notKnown.text()
+        bytes = count > 0 ? count : nil
     }
 }

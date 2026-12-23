@@ -29,6 +29,35 @@ struct ConnectionHoldTests {
         #expect(Words.text(burst, .inspect)?.contains("tried to send at least 1.2 MB to") == true)
     }
 
+    /// Sight does not know what the connections it may have missed tried to send, so a zero with a gap inside is no
+    /// amount: "at least 0 bytes" says nothing and reads as zero.
+    @Test(arguments: [HoldFacts.Outcome.waiting, .keptStoppedByYou, .allowedOnce])
+    func `a hold with a gap inside and nothing counted never says at least 0 bytes`(
+        _ outcome: HoldFacts.Outcome
+    ) throws {
+        for destination in try [Destinations.drop(), .notKept] {
+            let burst = try Bursts.make(
+                subject: Self.agent(),
+                destination: destination,
+                line: Bursts.hold(outcome, attempted: .known(0), gapInside: true),
+                bytes: .known(ByteCounts(sent: 0, received: 0))
+            )
+            for depth in Depth.allCases {
+                let text = try #require(Words.text(burst, depth))
+                #expect(!text.contains("0 bytes"), "\(depth)")
+                #expect(!text.contains("at least"), "\(depth)")
+            }
+            #expect(Words.text(burst, .detail)?.hasPrefix("Tried to send data") == true)
+        }
+        let whole = try Bursts.make(
+            subject: Self.agent(),
+            destination: Destinations.drop(),
+            line: Bursts.hold(outcome, attempted: .known(0)),
+            bytes: .known(ByteCounts(sent: 0, received: 0))
+        )
+        #expect(Words.text(whole, .detail)?.hasPrefix("Tried to send 0 bytes") == true)
+    }
+
     @Test func `a hold whose connections the grouper could not all follow states no amount`() throws {
         let burst = try Bursts.make(
             subject: Self.agent(),
