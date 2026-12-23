@@ -97,5 +97,16 @@ struct NetworkSpokenTests {
         #expect(NetworkSpoken.header("Data today") == SpokenElement(label: "Data today"))
         #expect(NetworkText.labelled("Used by", "Claude Code") == "Used by Claude Code")
         #expect(NetworkText.moreUsers("2") == "+2")
+        #expect(NetworkText.atLeastMoreUsers("63") == "63+")
+    }
+
+    @Test func `the unavailable state reads its title, then its detail`() {
+        #expect(
+            NetworkSpoken.unavailable(NetworkSamples.unavailable)
+                == SpokenElement(label: "Connections aren't visible yet.")
+        )
+        #expect(NetworkSpoken.unavailable(NetworkSamples.unavailableFramed) == SpokenElement(
+            label: "Connections aren't visible yet. Turn on network visibility to see who your Mac is talking to."
+        ))
     }
 }

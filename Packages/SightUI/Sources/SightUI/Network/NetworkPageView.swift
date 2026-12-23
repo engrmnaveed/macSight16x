@@ -9,9 +9,9 @@ extension EnvironmentValues {
 }
 
 /// The Network section's content at 1× (B9; views.md §15): the destinations card in the content's insets, scrolling
-/// with the window. Until the pieces that follow add the summary sentence, the fold and the states of F4, it is the
-/// card alone; before the feed's first page it is the empty content area, as System's and Activity's are, which says
-/// nothing that could be taken for data.
+/// with the window, or F4's Unavailable state. Until the pieces that follow add the summary sentence, the fold and the
+/// other states of F4, it is no more than these; before the feed's first page it is the empty content area, as System's
+/// and Activity's are, which says nothing that could be taken for data.
 public struct NetworkPageView: View {
     private let page: NetworkPage?
 
@@ -26,6 +26,8 @@ public struct NetworkPageView: View {
         switch page {
         case .none:
             SectionPlaceholder()
+        case let .unavailable(words):
+            NetworkUnavailableView(words: words)
         case let .ledger(ledger):
             if scrolls {
                 ScrollView(.vertical) {

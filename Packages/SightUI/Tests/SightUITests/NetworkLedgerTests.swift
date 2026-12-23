@@ -78,6 +78,7 @@ struct NetworkLedgerTests {
     @Test func `a ledger and a page are values`() {
         #expect(NetworkSamples.ledger == NetworkLedger(rows: NetworkSamples.rows))
         #expect(NetworkSamples.page == .ledger(NetworkSamples.ledger))
+        #expect(NetworkPage.unavailable(NetworkSamples.unavailable) != NetworkSamples.page)
         #expect(NetworkSamples.ledger != NetworkLedger(rows: Array(NetworkSamples.rows.dropLast())))
     }
 
@@ -109,6 +110,26 @@ struct NetworkLedgerTests {
         #expect(NetworkRow.Users(actors: [.agent], more: -3, spoken: "").more == 0, "a negative count is none")
     }
 
+    /// Past the most users a place lists, only that there are others is known: the count is drawn "63+", never "+63",
+    /// which would say that every one was counted. With no more than the marks there is no count to be at least.
+    @Test func `users that were not all counted are drawn as at least that many`() {
+        let formatter = GlanceSamples.formatter
+        // The most a place lists, 64, and one more at least: two marks, then at least 63.
+        let full = NetworkRow.Users(
+            actors: Array(repeating: .other, count: 64), more: 1, isAtLeast: true, spoken: ""
+        )
+        #expect(full.shown.marks.count == 2 && full.shown.rest == 63)
+        #expect(NetworkUsersCell.count(full.shown.rest, isAtLeast: full.isAtLeast, formatter) == "63+")
+        // One listed and others: its mark, and at least one more.
+        let one = NetworkRow.Users(actors: [.agent], more: 1, isAtLeast: true, spoken: "")
+        #expect(one.shown.marks == [.agent] && one.shown.rest == 1)
+        #expect(NetworkUsersCell.count(one.shown.rest, isAtLeast: one.isAtLeast, formatter) == "1+")
+        let exact = NetworkRow.Users(actors: [.agent, .bot, .system], more: 9, spoken: "")
+        #expect(NetworkUsersCell.count(exact.shown.rest, isAtLeast: exact.isAtLeast, formatter) == "+10")
+        #expect(!NetworkRow.Users(actors: [.agent], more: 0, isAtLeast: true, spoken: "").isAtLeast)
+        #expect(!NetworkRow.Users(actors: [.agent], more: -1, isAtLeast: true, spoken: "").isAtLeast)
+    }
+
     // MARK: Printing
 
     /// Printing a row, an identity or a group's rows shows none of their words (CLAUDE.md, hard rule 4).
@@ -137,8 +158,15 @@ struct NetworkLedgerTests {
 
     @Test func `every group has a symbol of its own`() {
         let symbols = NetworkGroup.Kind.allCases.map(\.symbol)
-        #expect(symbols.count == 11 && Set(symbols).count == symbols.count)
+        #expect(symbols.count == 13 && Set(symbols).count == symbols.count)
         #expect(symbols.allSatisfy { !$0.isEmpty })
+    }
+
+    /// A name that is no symbol draws nothing, and says nothing of it.
+    @Test func `every group's symbol is one the system has`() {
+        for kind in NetworkGroup.Kind.allCases {
+            #expect(NSImage(systemSymbolName: kind.symbol, accessibilityDescription: nil) != nil, "\(kind)")
+        }
     }
 
     // MARK: A service's line

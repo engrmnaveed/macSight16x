@@ -167,6 +167,45 @@ struct NetworkWrapTests {
         #expect(ellipsis.start >= 6, "the last line starts with a letter: \(ellipsis.start)")
     }
 
+    // MARK: An amount is never cut
+
+    /// What was sent to a place Sight does not recognize says so, "At least 999 bytes sent", which is wider than the
+    /// column: it wraps before "sent" and is whole, ending where the column ends, and a place's row holds its two lines
+    /// at its own height. An amount that fits stays on one line.
+    @Test func `an amount wider than its column wraps and is never cut`() throws {
+        let amounts = [
+            (NetworkSamples.atLeast("999 bytes sent"), CGFloat(28)), (NetworkSamples.atLeast("180 KB sent"), 28),
+            (NetworkSamples.atLeast("999 bytes"), 14), (NetworkSamples.size("999 bytes sent"), 18),
+            (NetworkAmount(kind: .nothingSent, text: "Nothing sent yet"), 14),
+        ]
+        for (amount, height) in amounts {
+            let row = NetworkSamples.place(
+                "sent",
+                "a.example",
+                users: NetworkSamples.users([.agent], "Zed"),
+                data: amount
+            )
+            let sample = NetworkLedger(rows: [NetworkRow(
+                id: row.id, group: row.group, form: .place, title: row.title, titleContent: .host, detail: nil,
+                users: row.users, data: amount, firstSeen: "Seen before", status: .allowed, statusText: "Allowed"
+            )])
+            for (size, _) in NetworkTextCheck.sizes {
+                let (rects, pixels) = try draw(sample, size: size)
+                let data = try #require(rects["row.0.data"])
+                #expect(abs(data.height - height) <= 0.5, "\(amount.text) is \(data.height) high")
+                expectRect(rects, "row.0", height: 44)
+                let last = try #require(NetworkTextCheck.inkSpan(
+                    pixels, in: NetworkTextCheck.bands(of: data, lineHeight: 14).last, background: background
+                ))
+                #expect(data.maxX - last.last <= 2, "\(amount.text) ends at the column's edge")
+                let ends = try #require(NetworkTextCheck.ends(
+                    pixels, band: NetworkTextCheck.bands(of: data, lineHeight: 14).last, background: background
+                ))
+                #expect(ends.end >= 7, "\(amount.text) ends with its own last letter: \(ends.end)")
+            }
+        }
+    }
+
     // MARK: A service's owner gives way first
 
     /// A service's line is cut at its end, so the name stays and the owner goes first: at the smallest window PyPI's

@@ -60,8 +60,13 @@ import Foundation
         static let browsers = group(.browsers, "Browsers")
         static let unrecognized = group(.unrecognized, "Unrecognized")
 
-        static func users(_ actors: [ActivityLine.Actor], more: Int = 0, _ spoken: String) -> NetworkRow.Users {
-            NetworkRow.Users(actors: actors, more: more, spoken: spoken)
+        static func users(
+            _ actors: [ActivityLine.Actor],
+            more: Int = 0,
+            isAtLeast: Bool = false,
+            _ spoken: String
+        ) -> NetworkRow.Users {
+            NetworkRow.Users(actors: actors, more: more, isAtLeast: isAtLeast, spoken: spoken)
         }
 
         static func size(_ text: String) -> NetworkAmount {
@@ -176,6 +181,15 @@ import Foundation
 
         /// The sample day as the feed gives it.
         static let page = NetworkPage.ledger(ledger)
+
+        /// While this build has no source of connections (F4's first sentence alone: nothing can be turned on yet).
+        static let unavailable = NetworkUnavailable(title: "Connections aren't visible yet.")
+
+        /// F4's Unavailable as the frame words it.
+        static let unavailableFramed = NetworkUnavailable(
+            title: "Connections aren't visible yet.",
+            detail: "Turn on network visibility to see who your Mac is talking to."
+        )
 
         /// One row of every group, for checking each group's symbol.
         static let kinds = NetworkLedger(rows: NetworkGroup.Kind.allCases.map { kind in

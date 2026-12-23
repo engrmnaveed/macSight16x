@@ -74,27 +74,33 @@ public struct NetworkRow: Sendable, Hashable, Identifiable {
         /// The marks of the users the row was given, in the order they were first seen.
         public let actors: [ActivityLine.Actor]
 
-        /// How many users there are besides those in `actors`.
+        /// How many users there are besides those in `actors`, or at least are (`isAtLeast`).
         public let more: Int
 
+        /// Whether there may be more users than `more` says: past the most a place lists, only that there are others
+        /// is known. The count is then drawn "63+" in place of "+63".
+        public let isAtLeast: Bool
+
         /// The users as VoiceOver and the help tag read them: "Claude Code, Cursor and Codex", "Claude Code, Cursor
-        /// and 2 more".
+        /// and 2 more", "Claude Code, Cursor, and at least 63 more".
         public let spoken: String
 
-        /// Makes the users. A negative `more` is none.
-        public init(actors: [ActivityLine.Actor], more: Int = 0, spoken: String) {
+        /// Makes the users. A negative `more` is none, and with none there is nothing to be at least.
+        public init(actors: [ActivityLine.Actor], more: Int = 0, isAtLeast: Bool = false, spoken: String) {
             self.actors = actors
             self.more = max(0, more)
+            self.isAtLeast = isAtLeast && more > 0
             self.spoken = spoken
         }
 
-        /// How many users there are in all.
+        /// How many users there are in all, or at least are.
         public var total: Int {
             actors.count + more
         }
 
         /// The marks drawn and the number counted beside them. Up to `NetworkLayout.usedByMarks` users are drawn as
-        /// marks; with more, one place less, and the rest are counted in "+2" (the column holds three marks).
+        /// marks; with more, one place less, and the rest are counted in "+2", or in "63+" where that many is the least
+        /// there are (the column holds three marks).
         var shown: (marks: [ActivityLine.Actor], rest: Int) {
             let room = total <= NetworkLayout.usedByMarks ? total : NetworkLayout.usedByMarks - 1
             let marks = Array(actors.prefix(room))
