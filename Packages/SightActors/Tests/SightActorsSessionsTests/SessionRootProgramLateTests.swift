@@ -73,41 +73,73 @@ struct SessionRootProgramLateTests {
         FoundLate(found: SessionDroppedProgramTests.unsignedThere, rule: .executablePath, then: .agentElsewhere),
     ]
 
+    /// An agent whose session only the walk of another process has found. It joined an outer one's session. The memory,
+    /// too small for all of them, then dropped that, and the walk of an agent below it found another agent above it by
+    /// then, so took it for the root of a session of its own. No answer names that session until the agent is resolved
+    /// again.
+    struct OnlyAWalkFoundIt {
+        var run: FirstFile
+        let agent: ProcessKey
+
+        init(outer: EngineProgram, _ found: EngineProgram, file: AgentMatcher, keepingEnded: Int = 256) {
+            var limits = SessionEngineLimits()
+            limits.memoryCapacity = 4
+            limits.endedSessionLimit = keepingEnded
+            run = FirstFile(file, limits: limits)
+            let outer = run.world.start(700, outer)
+            let middle = run.world.start(701, .node, parent: outer)
+            agent = run.world.start(702, found, parent: middle)
+            run.run()
+            run.exec(middle, [.bot])
+            for pid in Int32(800) ..< 804 {
+                run.world.start(pid, .otherAgent)
+                run.run()
+            }
+            #expect(run.engine.memory.evictions > 0)
+            run.world.start(703, .otherAgent, parent: agent)
+            run.run()
+            #expect(run.engine.sessions.keys.allSatisfy { $0.process != agent })
+            #expect(run.engine.answer(for: agent)?.attribution.session?.process == outer)
+        }
+    }
+
     @Test(arguments: foundLate)
     func `a session first named by its root's own answer after the root ran something else has no program`(
         row: FoundLate
     ) throws {
-        // The inner agent joins the outer one's session. The memory, too small for all of them, then drops it, and the
-        // walk of an agent below it finds another agent above it by now, so takes it for the root of a session of its
-        // own. No answer names that session until the inner agent is resolved again.
-        var limits = SessionEngineLimits()
-        limits.memoryCapacity = 4
-        var run = FirstFile(EngineRegistry.matcher(agentPath: true), limits: limits)
-        let outer = run.world.start(700, .agent)
-        let middle = run.world.start(701, .node, parent: outer)
-        let inner = run.world.start(702, row.found, parent: middle)
-        run.run()
-        #expect(run.engine.answer(for: inner)?.attribution.session == engineRoot(outer))
-        run.exec(middle, [.bot])
-        for pid in Int32(800) ..< 804 {
-            run.world.start(pid, .otherAgent)
-            run.run()
-        }
-        #expect(run.engine.memory.evictions > 0)
-        run.world.start(703, .otherAgent, parent: inner)
-        run.run()
-        #expect(run.engine.session(inner, rule: row.rule) == nil)
-        #expect(run.engine.answer(for: inner)?.attribution.session == engineRoot(outer))
-
+        var fixture = OnlyAWalkFoundIt(outer: .agent, row.found, file: EngineRegistry.matcher(agentPath: true))
         if let program = row.then {
-            run.exec(inner, [program])
+            fixture.run.exec(fixture.agent, [program])
         } else {
-            run.world.start(704, .curl, parent: inner)
-            run.run()
+            fixture.run.world.start(704, .curl, parent: fixture.agent)
+            fixture.run.run()
         }
 
-        let session = try #require(run.engine.session(inner, rule: row.rule))
+        let session = try #require(fixture.run.engine.session(fixture.agent, rule: row.rule))
         #expect(session.rootProgram == row.expected)
+    }
+
+    @Test func `a session kept with no program has none once it is dropped, whatever its root ran since`() {
+        // Its root was found running a tool. It then runs the agent's second program, the only one a newer file knows.
+        let file = ToldFixture.matcher(.both)
+        var fixture = OnlyAWalkFoundIt(outer: .helper, .helper, file: file, keepingEnded: 0)
+        let root = engineRoot(fixture.agent, ToldFixture.listed)
+        fixture.run.exec(fixture.agent, [.tmux])
+        let member = fixture.run.world.start(704, .curl, parent: fixture.agent)
+        fixture.run.run()
+        #expect(fixture.run.engine.sessions[root]?.rootProgram == .notKnown)
+        fixture.run.exec(fixture.agent, [.search])
+        for key in [fixture.agent, member] {
+            fixture.run.world.exit(key)
+            fixture.run.run()
+        }
+        #expect(fixture.run.engine.sessions[root] == nil)
+        fixture.run.change(to: ToldFixture.matcher(.theSecond, sequence: 2))
+        let late = fixture.run.world.start(705, .curl, parent: member)
+        fixture.run.run()
+
+        #expect(fixture.run.engine.answer(for: late)?.attribution.session == root)
+        #expect(fixture.run.program(late) == .some(.notKnown))
     }
 
     @Test func `a session found by a member when its root ran something else never gives that program`() throws {
