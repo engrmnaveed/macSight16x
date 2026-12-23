@@ -208,6 +208,7 @@ private extension SessionStreamAudit {
         if previous.agent != session.agent || previous.registry != session.registry
             || previous.replaced != session.replaced || previous.firstSeen != session.firstSeen
             || previous.firstSeenIsStart != session.firstSeenIsStart || previous.host != session.host || chainChanged
+            || !previous.rootProgram.mayBecome(session.rootProgram)
         {
             report(.firstSightChanged, session.root)
         }

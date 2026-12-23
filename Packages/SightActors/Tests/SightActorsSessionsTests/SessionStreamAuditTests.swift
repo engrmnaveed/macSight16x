@@ -124,6 +124,39 @@ struct SessionStreamAuditTests {
         #expect(SessionStreamAudit.rules(in: changed) == [.firstSightChanged])
     }
 
+    /// The program of a session before and after a change, and whether the contract has room for it.
+    struct Programs {
+        var before: EngineProgram
+        var after: EngineProgram
+        var isAllowed = false
+    }
+
+    static let programs = [
+        Programs(before: EngineProgram.pathAgent.unread, after: .pathAgent, isAllowed: true),
+        Programs(before: .pathAgent, after: EngineProgram.pathAgent.unread),
+        Programs(before: .agent, after: .agentElsewhere),
+        Programs(before: .agent, after: .atTheAgentsPath),
+        Programs(before: EngineProgram.agent.unread, after: .agentElsewhere),
+        Programs(before: .unreadable, after: .agent),
+        Programs(
+            before: .unreadable,
+            after: EngineProgram(path: .unknown(.notReported), signing: EngineProgram.agent.signing)
+        ),
+        Programs(before: .agent, after: .unreadable),
+    ]
+
+    @Test(arguments: programs)
+    func `the program a session was recognized by changed, or had its missing signature added`(row: Programs) {
+        var before = Self.outer
+        before.rootProgram = row.before.ofASession
+        var after = Self.outer
+        after.rootProgram = row.after.ofASession
+        let events: [SessionEvent] = [
+            .resynchronized, .opened(before, at: Fixture.at(0)), .changed(after, at: Fixture.at(1)),
+        ]
+        #expect(SessionStreamAudit.rules(in: events) == (row.isAllowed ? [] : [.firstSightChanged]))
+    }
+
     @Test func `an inner session listed before its outer, in the opening and in a resync, and no breach live`() {
         let opening: [SessionEvent] = [
             .opened(Self.inner, at: Fixture.at(1)), .opened(Self.outer, at: Fixture.at(1)), .resynchronized,

@@ -18,8 +18,9 @@ public extension SessionStreamAudit {
         /// `opened` restating a held session whose life is over (that is an `ended`).
         case lifeMismatch
         /// A fact a session keeps from its first report changed: its agent, its registry file, the session its root
-        /// left, its first sighting, whether that was its start, its host, or the sessions its chain lists; or a chain
-        /// that said it may be incomplete reads complete again.
+        /// left, its first sighting, whether that was its start, its host, or the sessions its chain lists; or the
+        /// program it was recognized by, except that a signature missing from it may be added; or a chain that said it
+        /// may be incomplete reads complete again.
         case firstSightChanged
         /// An `opened`, `changed` or `ended` after `notObserving` and before the gap that ends it: nothing is known
         /// of sessions until observing resumes.
