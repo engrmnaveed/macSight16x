@@ -171,6 +171,7 @@ One commit a minute, with `synchronous=FULL`. **After the app crashes, is killed
 Tested by:
 
 - `CrashTests`: a writer process (`SightStoreCrashWriter`, test only) is killed with SIGKILL at random moments over four rounds on one database. After each, the database passes `integrity_check` and `foreign_key_check`, no minute is in both minute tables, everything the writer reported as committed is there, and nothing is there past the time the writer announced for the pull in progress, which it prints just before that pull. The writer writes each line straight to the pipe, so the check assumes nothing about how fast the writer runs or where a kill lands. The last round runs until the writer has committed past its first downsampling, so at least one kill comes after the jobs have run. Each kill comes a random delay after the writer's first report in the round (in the last round, after the report past its first downsampling). The delays come from a seeded generator; the seed is printed on failure, and `SIGHT_CRASH_SEED` repeats the delays, though not exactly where in the writer's work each kill lands.
+- `FlowRetentionCrashTests`: the same process, made to do the flow store's jobs day after day (§15.11), is killed six times on one database. After each kill the database passes both checks and every day the process reported as done is done; at the end it holds what a database whose jobs were never cut off holds. The seed is printed and repeated in the same way.
 - Copies of a database whose WAL is cut at several points inside one pull's transaction, a seal, a day's downsampling and a retention run. Each copy opens whole, either before the cut transaction or after it: a day is downsampled entirely or not at all, and retention has deleted everything due or nothing.
 
 Closing the database does not copy the WAL into the main file; the next open replays it. Nothing is lost either way.
@@ -274,7 +275,7 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 
 ## 15. Flows
 
-Migration `flows-1` (M2-07, its schema piece) adds the tables of connections to the same file, after `metrics-1`. `FlowStore` writes and reads them (§15.7, §15.8) and keeps the roll-ups (§15.10), and the flow pipeline calls it (§15.9); nothing in the app starts the pipeline or calls the jobs yet. Its SQL is in `StoreSQL+FlowsSchema.swift`; `schema-after-flows-1.sql` pins it. Every table is `STRICT`: a column holds only its declared type, so text, a blob or a fraction can never stand where a number, an identifier or a count belongs. The enumerations' codes are `SightFlows`' as of its commit `0b92ea65` (`FlowCoded`, `NameSource`, `DestinationClass` and the types beside them); the tables below list them.
+Migration `flows-1` (M2-07, its schema piece) adds the tables of connections to the same file, after `metrics-1`. `FlowStore` writes and reads them (§15.7, §15.8), keeps the roll-ups (§15.10), deletes what is past its time and erases everything when asked (§15.11), and the flow pipeline calls it (§15.9); nothing in the app starts the pipeline or calls the jobs yet. Its SQL is in `StoreSQL+FlowsSchema.swift`; `schema-after-flows-1.sql` pins it. Every table is `STRICT`: a column holds only its declared type, so text, a blob or a fraction can never stand where a number, an identifier or a count belongs. The enumerations' codes are `SightFlows`' as of its commit `0b92ea65` (`FlowCoded`, `NameSource`, `DestinationClass` and the types beside them); the tables below list them.
 
 ### 15.1 Tables
 
@@ -355,19 +356,19 @@ What a CHECK cannot hold, because it needs another row, another table or the his
 
 ### 15.5 References, retention and erase
 
-Every reference is declared with no action on delete or update, checked at the end of each statement: a row still named cannot be deleted. Retention and erasing therefore delete the rows that name a row first. The retention the jobs will run (a later piece of M2-07): flows 30 days after their end, never while open; processes when nothing names them and they are older than 30 days; contacts 30 days after their last sighting; minute roll-ups 31 days; hour roll-ups, coverage and gaps a year; session project paths and host names cleared at 30 days; actors, destinations, sessions and runs when nothing names them. Erasing deletes every activity row in the order roll-ups, coverage, gaps, flows, contacts, destinations but destination 1, processes, sessions, actors, runs, resets `flow_progress`, and vacuums, as `eraseAll()` does for vitals.
+Every reference is declared with no action on delete or update, checked at the end of each statement: a row still named cannot be deleted. Retention and erasing therefore delete the rows that name a row first. §15.11 says what is kept for how long, how it is deleted, and what erasing does.
 
-The references retention deletes through each day, a process's from `flow` and a destination's from `flow`, `flow_minute` and `contact`, are indexed (§15.1). `flow_coverage.run` is served by the table's primary key, (run, minute). Those with no index of their own (`flow.run`, `process.actor`, `process.session`, `session.actor`, `session.outer`, and the roll-ups' actor and session) make deleting their parent scan the child table; their parents are deleted only when nothing names them, which for actors, sessions and runs is rare. Retention's cost is measured when it is built; an index can be added by a later migration without rebuilding a table.
+The references retention deletes through each day, a process's from `flow` and a destination's from `flow`, `flow_minute` and `contact`, are indexed (§15.1). `flow_coverage.run` is served by the table's primary key, (run, minute). Those with no index of their own are `flow.run`, `process.actor`, `process.session`, `session.actor`, `session.outer`, and the roll-ups' actor and session. With them SQLite would scan the child table for each parent deleted. So sessions, actors and runs are looked through once a week and all together, with SQLite's check of each row off and its check of the whole made at the end (§15.11). An index can still be added by a later migration without rebuilding a table.
 
 ### 15.6 SQLite, and what comes later
 
 The schema uses partial indexes (SQLite 3.8.0), `WITHOUT ROWID` (3.8.2), indexes on expressions (3.9.0) and `STRICT` tables (3.37.0, the newest it needs); the store's statements use UPSERT (3.24.0). The metrics tables of `metrics-1` are not `STRICT`, and stay as released. A later migration that adds a column to a flow table with `ALTER TABLE … ADD COLUMN` must name its type, as `STRICT` requires. The system SQLite on macOS 27.2 is 3.54.0, and the macOS 26 SDK's headers say 3.51.0; a test reads the version and the features the schema uses. **Verify** the version macOS 26 runs, on the test Mac.
 
-Later pieces of M2-07 add retention, the clearing by program, erase, one store time for the whole database, and the live wiring. M3-07 and M4-09 add their migrations after `flows-1`.
+Later pieces of M2-07 add the clearing by program, the size cap, one store time for the whole database, and the live wiring. M3-07 and M4-09 add their migrations after `flows-1`.
 
 ### 15.7 The writer and the reads
 
-`FlowStore` is an actor over the `SightDatabase` that `MetricsStore` uses, and the only writer of the flow tables. It implements `SightFlows`' `FlowSink`: `openRun` records a run and gives back its id, `write` takes one `FlowBatch`, `scrubFarEnds(of:)` takes the list of browsers, `leftOpen()` reads what has no end, and `compaction` and `compactIfOwed()` say and do what is owed to the files (§15.8). `runJobs(at:)` keeps the roll-ups (§15.10). It is made with a `DestinationClassifier`, which says what kind of destination an hour's connections went to.
+`FlowStore` is an actor over the `SightDatabase` that `MetricsStore` uses, and the only writer of the flow tables. It implements `SightFlows`' `FlowSink`: `openRun` records a run and gives back its id, `write` takes one `FlowBatch`, `scrubFarEnds(of:)` takes the list of browsers, `leftOpen()` reads what has no end, and `compaction` and `compactIfOwed()` say and do what is owed to the files (§15.8). `runJobs(at:)` keeps the roll-ups (§15.10) and deletes what is past its time, and `eraseActivity(at:)` erases everything (§15.11). It is made with a `DestinationClassifier`, which says what kind of destination an hour's connections went to.
 
 **A batch is one transaction, all or nothing.** It is written in this order: sessions, the connections' changes in the order given, exits, gaps, minutes of coverage, and last how far each run was read. So the read-through never says more than the rows show. Each write of a connection takes the next revision, from `flow_progress.next_rev` read inside the transaction; a batch that is refused takes none.
 
@@ -419,7 +420,7 @@ Every record is held to its run's coverage, as the provider's own table says: it
 - `changes(after:limit:)` gives each connection changed since a revision once, as it stands now, in the order of the changes, and the revision to go on from.
 - `connections(_:firstSeenIn:limit:)` gives all connections, or an actor's, a session's or a destination's, first seen in a span, the latest first; `openConnections()` gives those with no end.
 - `leftOpen()` is what a start needs to end what the last one left open: the runs, the connections and the sessions with no end, in one snapshot. Of a connection it gives the identifier and the run, and reads nothing of where it goes. A session row that cannot be read is left out, and so keeps no end. `unfinishedRuns()` and `latestRun(of:)` give the runs alone. `observation(over:)` gives the runs, gaps and minutes of a span, which say when Sight was looking. `session(_:)` and `sessions(during:limit:)` read the session history.
-- `minutes(in:)` and `hours(in:)` read the roll-ups, and `missingConnections(in:)` says which hours have lost connections (§15.10).
+- `minutes(in:)` and `hours(in:)` read the roll-ups, and `missingConnections(in:)` says which hours have lost connections (§15.10). `lastErased()` says when the history was last erased (§15.11).
 
 The reads named with a limit return no more than it. `openConnections()`, `leftOpen()`, `unfinishedRuns()`, `observation(over:)` and the reads of the roll-ups take none: their size is that of what is open, or of the span the caller asks for.
 
@@ -488,7 +489,7 @@ Measured with made-up days in which the browser's addresses come in no order and
 - *Overwriting, on ordinary writes.* 100,000 connections in 5,002 commits: 2.36 GB written with either setting, under 0.1% apart, and no difference in CPU time beyond that between two runs with the same setting. A day of 250 vitals series: 326 MB written against 301 MB, 8% more, all of it in the jobs that delete. A plain pull writes the same.
 - *A compaction* writes up to three times the size of the rebuilt database: the copy, the log and the file. A database of 170 MB took 1.5 seconds and 510 MB of writes, on a Mac busy with other work. While it runs it needs free space for two more of the database: the copy, which is in the user's temporary folder, and the log. The app's memory grew by 18 MB. With the copy in memory, as the store's sorts are, it grew by 270 MB, so for this statement alone the copy goes to a file and changed pages are written out early.
 - *The writer and new reads wait for it*, vitals' too, from its first moment to its last. Whoever writes must hold what arrives meanwhile and drop nothing: a wait here is not a gap in what Sight saw.
-- *It grows with the store.* By the rate measured, 1 GB would take about 9 seconds and 3 GB of writes. That is an estimate; no store of that size was measured. So the pipeline keeps revisions onto a browser rare: it hands over no far end while its connection may still turn out a browser's (§15.9), and counts those it had to take back.
+- *It grows with the store.* 1.1 GB took 12 seconds and 3.0 GB of writes, and 4.5 GB took 63 seconds and 8.1 GB, on a very busy Mac (§15.11). So the pipeline keeps revisions onto a browser rare: it hands over no far end while its connection may still turn out a browser's (§15.9), and counts those it had to take back.
 
 As with erasing (§6), no program can promise what an SSD keeps in blocks it has not reused, and a backup or a local snapshot made earlier keeps what the file held then.
 
@@ -587,7 +588,7 @@ So the figures to plan with, for the whole pipeline at its worst, are 24 MB with
 
 ### 15.10 The jobs: the roll-ups
 
-`FlowStore.runJobs(at:)` does the work that keeps the flow tables. So far that is the roll-ups; retention and the clearing by program come in later pieces of M2-07. The app is to call it once a minute with store time, whether or not anything is watched, but not while store time may still be corrected after a start (§7). Nothing in the app calls it yet.
+`FlowStore.runJobs(at:)` does the work that keeps the flow tables: it makes the roll-ups, and once a day it deletes what is past its time (§15.11). The app is to call it once a minute with store time, whether or not anything is watched, but not while store time may still be corrected after a start (§7). Nothing in the app calls it yet.
 
 **What is counted.** A connection counts in the minute and in the hour it was *first seen* in, once and with all it has: its bytes are those of its whole life, not those that moved in that minute. A minute has a row for each source, actor, session and destination, and an hour one for each source, actor, session and class of destination. A row says how many connections there were, for how many the first sighting is when they started, how many have ended, the bytes of those whose bytes are known, and how many connections' bytes are not known.
 
@@ -644,7 +645,70 @@ Coverage takes 13.3 MB a year for each source that is always looking. A day of t
 
 **What it costs to read.** An hour of minutes (4,166 entries) reads in 10 to 27 ms, a whole day of them in 0.3 to 0.6 seconds, a day of hours in 10 to 36 ms, and what a day lacks in 3 ms. The reads were made with a quarter of an hour still to be counted.
 
-**What holds it.** `FlowRollUpWorldTests` plays 200 made-up stretches of some hours from seeds: late connections, a clock set back, ends, revisions, ended connections taken back, a browser that is named part of the way through, deleted connections, and the job now and then. It compares every minute and hour read, and what is missing, with a second reading of the same rules in plain Swift, with no SQL. `FlowJobTests` cuts the log inside each of a job's transactions, opens each copy, and has the job end where the uninterrupted one did. `FlowJobBusyDayTests` holds what one step does on a busy day by the hours it makes, not by time.
+**What holds it.** `FlowRollUpWorldTests` plays 200 made-up stretches of some hours from seeds: late connections, a clock set back, ends, revisions, ended connections taken back, a browser that is named part of the way through, deleted connections, and the job now and then. It compares every minute and hour read, and what is missing, with a second reading of the same rules in plain Swift, with no SQL. 40 more stretches last for months, with the day's deletions in them. `FlowJobTests` cuts the log inside each of a job's transactions, opens each copy, and has the job end where the uninterrupted one did. `FlowJobBusyDayTests` holds what one step does on a busy day by the hours it makes, not by time.
+
+### 15.11 The jobs: what is deleted, and erasing
+
+**What is kept, and for how long:**
+
+| What | Goes |
+|---|---|
+| A connection | 30 days after its end. One that is open stays, however old it is |
+| A minute of the roll-ups | After 31 days, with all its rows |
+| An hour of the roll-ups | After 365 days, with all its rows |
+| A minute of coverage, a gap | After 365 days |
+| A contact | 30 days after its last sighting, and never while a stored connection backs it |
+| Where a session worked (its project's path) and the name of the app it was started from | 30 days after the session's end, to reason 3. A project known by its identifier keeps that |
+| A process, a destination | On the first day on which nothing names it: a process goes with its last connection. Destination 1 never goes |
+| A session, a run | A year after its end, once nothing names it. The hours that name a session are kept as long |
+| An actor | Once nothing names it |
+
+**Ages are measured from a time that is saved,** `retention_reference`, and not from the clock. Each day's work moves it to that day's time, by two days at the most, and never back. So a clock that is wrong for a day deletes at most two days too much. Two things follow:
+- After Sight was off for long, deletion catches up at two days for each day it runs. Until then things older than the table says are still stored.
+- The very first day's work takes the time as it is. Were the clock far ahead at that moment and then set right, everything that has ended would count as too old each day, until the time it showed had come or the history was erased. The app is not to call the jobs while store time may still be corrected (§7), which leaves little room for it.
+
+**Once in a UTC day** `runJobs(at:)` does the day's work, in the order of the table above: what names a row goes before the row. A day is due when it is another than the one last done (`retained_on`), and not only when it is later, so a day done under a wrong clock does not keep the days after it from their work.
+- *Everything is counted first.* A connection that is gone is never counted again (§15.10). So nothing is deleted in a call that has not brought the roll-ups up to date, and a connection that changed since is counted before anything first seen in its minute goes.
+- *Some at a time.* One transaction deletes up to 2,500 connections, 5,000 rows of the roll-ups or of coverage, or 2,000 of what nothing names. A minute and an hour go whole, so one with more rows than that is one transaction. A call makes ten transactions at the most, those of the roll-ups included, with the pipeline's batches in between, and the next call goes on from there.
+- *What nothing names is looked for while the writer is free.* Looking for it walks a table. It is done in a snapshot, and what is found is deleted by its key, by a statement that asks again whether anything names it.
+- *What is left to do is in the tables.* Which step the day has reached is kept in memory only. After a crash or a quit the day begins again, and finds little of what was done before.
+- *A step that fails leaves nothing,* as on a full disk. The call says so, the calls of the next ten minutes do nothing, and then the day goes on from that step.
+
+**Sessions, actors and runs are looked through once a week,** and only when one of them is old enough. Nine of the references to them have no index (§15.5), so SQLite would read whole tables for each row deleted. Instead three statements delete all of them, each reading those tables once, with SQLite's own check of references turned off. Two things make that safe:
+- Before the transaction is kept, SQLite checks every table that refers to one of the three (`pragma_foreign_key_check`). If any row would then name nothing, none of it is kept. The number of such rows is logged and stands in `FlowStore.danglingReferences`, and it is tried again a week later. A test reads from the schema which tables those are.
+- The check is never turned off on the store's own connection. The transaction has a connection of its own, which is closed at its end, while the store's writer waits. So no error, cancelled task or quit can leave the check off for a later write.
+
+**The size cap is not built.** It has its place in the day's work: after what goes by age, and before what nothing names. How the year's hours count toward it is open. Until it is built the file grows with what is kept, and nothing limits it.
+
+**What was deleted leaves the files too.** What is deleted is overwritten at once (§15.8). That does not reach the copies SQLite leaves in the unused part of a page when it moves rows: of 4,800 connections deleted from a made-up day, 25 addresses and 21 host names were still in the file. So a compaction (§15.8) is owed once in thirty days, at the end of the first day's work in each thirty counted from 1970, if anything is old enough to have been deleted. It runs ten minutes later, or at a quit before then, and is marked in the file, so a crash does not lose it. While Sight runs each day, no copy stays for longer than 31 days after its connection was deleted.
+
+**Erasing** (`eraseActivity(at:)`, for Settings) deletes every row of the flow tables in one transaction, but for destination 1 and the one row of `flow_progress`, and then rebuilds the files as a scrub does.
+- *It throws only when nothing was erased.* When the tables are empty and the files could not be rebuilt, the result says why. The pages that held the rows then stay in the file until the compaction runs. It stays owed and is tried again after ten minutes.
+- *The pipeline calls it* (`FlowPipeline.erase(by:)`, §15.9), since the run being written goes with the rest: the pipeline holds what arrives meanwhile and opens a new run.
+- *One fact about the past is kept: when it was* (`erased_at`, read by `lastErased()`). With the coverage gone, a list of that day would otherwise say of the hours before the erase that Sight was not running, which is false. A reader begins what it covers there. A later erase replaces it, and nothing else does.
+- *The next revision is kept as well.* It is a number that only goes up. A reader's cursor and a call of the roll-ups that is at work both go by it, and would pass over a new connection that was given an old number again.
+- *No table is forgotten.* Each store erases its own tables: vitals history is `MetricsStore`'s (§6). This erase names its tables in one place, `StoreSQL.eraseFlows`. A test reads every table from the schema and fails when there is one that no erase empties.
+- The deleting statement does not write over the pages it frees (`secure_delete = FAST`, on a connection of its own). That would write the whole history once more, into the log, and the compaction leaves none of those pages.
+
+**What it costs.** `FlowRetentionMeasurementTests` makes up a history of 400 days with 100,000 connections a day, and one with 400,000, and takes each step to its end. Two days' connections and one day's minutes are past their time, which is the most a day's work finds. Processor time, bytes written, and the longest transaction or search by the clock:
+
+| Step | A file of 1.1 GB | A file of 4.5 GB |
+|---|---|---|
+| Connections: 200,000 and 800,000 | 4.3 s, 4.3 GB, 0.15 s | 23 s, 18 GB, 0.87 s |
+| A day's minutes | 1.3 s, 1.5 GB, 0.17 s | 11 s, 7.6 GB, 0.69 s |
+| Contacts: 38,822 and 154,808 | 0.6 s, 0.5 GB, 0.10 s | 3.4 s, 2.7 GB, 0.35 s |
+| Processes: 39,990 and 159,962 | 0.4 s, 0.04 GB, 0.47 s | 2.1 s, 0.4 GB, 1.96 s |
+| Hours, coverage, gaps, sessions' details and the search for destinations | under 0.1 s in all | 0.2 s in all |
+| Once a week: sessions, actors and runs, with the check | 2.8 s, 4 MB, 7.6 s | 18 s, 60 MB, 66 s |
+| Once in thirty days: the compaction | 4.7 s, 3.0 GB, 12 s | 25 s, 8.1 GB, 63 s |
+
+- *The Mac was very busy:* its load was between 75 and 196, so the times by the clock are long and differ from run to run. The processor time and the bytes are the steadier figures.
+- *Deleting a connection writes about as much as storing it did* (§15.8), since its entries lie all over the indexes. At ten transactions a call and a call a minute, the smaller file's day takes about 16 minutes and the larger one's about an hour.
+- *The week's transaction holds the store's writer, and reads go on.* The pipeline keeps what arrives meanwhile. The check finds the rows named in no order, so its connection keeps 32 MB of pages. With SQLite's usual 2 MB the larger file took 35 seconds of processor time and 92 by the clock, and the smaller 3.1 and 8.7.
+- *The compaction holds reads as well,* for as long as it takes. A quit in the ten minutes before one that is owed takes that much longer.
+- *Erasing the smaller file* took 2.5 seconds and 3.5 MB of log, and the compaction after it 0.1 seconds, both run by hand with the system's `sqlite3`. With the pages written over it would be 7 seconds and 1.1 GB.
+
+**What holds it.** `FlowRollUpWorldTests` has the day's work done in 40 made-up stretches of months and holds what is left, and every minute and hour read, to the rules in plain Swift. `FlowRetentionTests` and `FlowRetentionWeeklyTests` hold each rule by example, and each reference in the schema. `FlowRetentionJobTests` holds when the work is done, and how much of it in a call. `FlowRetentionPlanTests` reads from SQLite's own program that a daily statement walks no large table but those it must. `FlowRetentionCrashTests` cuts the log at 41 points of a day's work and opens each copy, and kills a process six times while it does the jobs (§8). In each the database is whole, no row names nothing, and the next start ends where an uninterrupted one did. `FlowRetentionCompactionTests` and `FlowStoreEraseTests` read the files byte by byte.
 
 ## 16. What the person said a program is
 

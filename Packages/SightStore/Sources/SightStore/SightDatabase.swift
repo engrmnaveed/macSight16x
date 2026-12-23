@@ -90,6 +90,9 @@ public final class SightDatabase: Sendable {
         configuration.busyMode = .timeout(10)
         configuration.prepareDatabase { connection in
             try connection.execute(sql: StoreSQL.connectionPragmas)
+            if !checksReferences {
+                try connection.execute(sql: StoreSQL.uncheckedPragmas)
+            }
         }
         return configuration
     }

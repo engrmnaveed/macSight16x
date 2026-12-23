@@ -21,6 +21,11 @@ enum StoreSQL {
     PRAGMA journal_size_limit = 8388608; PRAGMA temp_store = MEMORY; PRAGMA secure_delete = ON
     """
 
+    /// Set besides on the connection that deletes many rows with no check of references, which is closed when that is
+    /// done: up to 32 MB of pages are kept, not 2 MB. The check of all references at the end finds the rows named in
+    /// no order, and would read most of their pages again and again (store.md §15.11).
+    static let uncheckedPragmas = "PRAGMA cache_size = -32000"
+
     /// SQLite's own check of the file's structure.
     static let quickCheck = "PRAGMA quick_check"
 
