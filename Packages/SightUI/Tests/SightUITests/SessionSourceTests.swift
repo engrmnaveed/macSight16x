@@ -3,7 +3,7 @@
 import Foundation
 import Testing
 
-/// What a session's page must never do, read from its sources (views.md §14.6), beside the rules `AgentsSourceTests`
+/// What a session's page must never do, read from its sources (views.md §14.8), beside the rules `AgentsSourceTests`
 /// holds for every file of the folder: cut what it shows, promise what is not built, or take a pointer it does not
 /// answer. As there, a scan holds the spellings its rules list, one code line at a time, and review holds the rest.
 struct SessionSourceTests {

@@ -2,7 +2,7 @@
 
 import SwiftUI
 
-/// The page of one agent's session, or one bot's day, at 1× (B7, and X3 with Increase Contrast; views.md §14.6): who it
+/// The page of one agent's session, or one bot's day, at 1× (B7, and X3 with Increase Contrast; views.md §14.8): who it
 /// is, one sentence, the timeline and the ledger of who it talked to.
 ///
 /// It takes a page made elsewhere and words nothing about the session. Everything on it is to read: the one control is

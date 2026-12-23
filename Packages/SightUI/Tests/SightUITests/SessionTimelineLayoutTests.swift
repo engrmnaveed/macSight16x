@@ -5,7 +5,7 @@ import SightCore
 @testable import SightUI
 import Testing
 
-/// The Commands and Network lanes of a session's timeline as a pure layout (views.md §14.6): one scale a lane, and
+/// The Commands and Network lanes of a session's timeline as a pure layout (views.md §14.8): one scale a lane, and
 /// nothing drawn for a figure that is not known. The widths are B7's lane at the first window and at the smallest.
 struct SessionTimelineLayoutTests {
     typealias Timeline = AgentSessionTimeline

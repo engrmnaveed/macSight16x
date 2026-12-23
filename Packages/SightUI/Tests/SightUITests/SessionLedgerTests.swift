@@ -3,7 +3,7 @@
 @testable import SightUI
 import Testing
 
-/// What a session's ledger draws before and after "Show all" (views.md §14.6): the maker's order, a fold whose words
+/// What a session's ledger draws before and after "Show all" (views.md §14.8): the maker's order, a fold whose words
 /// stay true, and a new, held or stopped row always in sight.
 struct SessionLedgerTests {
     typealias Samples = SessionSamples

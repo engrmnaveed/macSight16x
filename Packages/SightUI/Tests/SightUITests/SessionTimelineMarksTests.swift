@@ -5,7 +5,7 @@ import SightCore
 @testable import SightUI
 import Testing
 
-/// The marks, the reads and the axis of a session's timeline as a pure layout (views.md §14.6): each at its time, none
+/// The marks, the reads and the axis of a session's timeline as a pure layout (views.md §14.8): each at its time, none
 /// over another, and the axis at round times in the person's time zone.
 struct SessionTimelineMarksTests {
     typealias Timeline = AgentSessionTimeline
