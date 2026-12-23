@@ -14,12 +14,21 @@ extension SessionEngine {
     /// the engine marks it ended in its memory, whether it kept it or not, so that no new agent process joins it. A
     /// process of its agent whose own walk was the first to name it joined it before it could be marked, so once it is
     /// marked that process is decided again, and starts a session of its own inside it.
+    ///
+    /// A process that exited, and whose final record the table let go of since, over its limit, has no answer to work
+    /// out; it still stopped holding open what it held.
     mutating func resolve(_ key: ProcessKey, _ item: News, touched: inout Set<SessionRoot>) {
-        guard let record = table.process(key) else { return }
         let previous = tracked[key]
+        guard let record = table.process(key) else {
+            if let last = finalRecords[key] {
+                let held = previous?.member.flatMap { runsAgent(last, of: $0) ? $0 : nil }
+                noteHolderLeaving(last, item, held: held, heldBefore: previous)
+            }
+            return
+        }
         var (answer, mayHaveLostSession) = resolver.resolveNotingLoss(key, in: table, memory: &memory)
         if let found = answer.session, found.process != key, !goesOn(found), !memory.hasEnded(found),
-           SessionMember.Role(match: recognizer.sessionRoot(record), in: found) == .runsTheAgent
+           runsAgent(record, of: found)
         {
             memory.markEnded(found)
             (answer, mayHaveLostSession) = resolver.resolveNotingLoss(key, in: table, memory: &memory)
@@ -35,8 +44,7 @@ extension SessionEngine {
         }
         let held = named.flatMap { keeps($0) ? $0 : nil }
         let member = held.flatMap { $0.process == key ? nil : $0 }
-        let role = member.map { SessionMember.Role(match: recognizer.sessionRoot(record), in: $0) }
-        let runsTheAgent = role == .runsTheAgent
+        let runsTheAgent = member.map { runsAgent(record, of: $0) } ?? false
         place(key, from: previous?.member, in: member, isRunning: record.exit == nil, runsTheAgent: runsTheAgent)
         if let old = previous?.member {
             touched.insert(old)
@@ -78,30 +86,39 @@ extension SessionEngine {
         body(&sessions.values[index])
     }
 
-    /// Keeps, for each session, when a process that held it open last stopped doing so: its root or a member of its
-    /// agent that exited (the exit's window), or a member that stopped running its agent while it ran on (the moment
-    /// that was seen, or, from a resync, the window from its last sighting before it). A session that ends takes the
-    /// latest of these as its end. A window that is not exact and reaches over the latest gap may have ended inside it.
+    /// Whether a process with this record runs the agent of a session, as a member of it.
+    func runsAgent(_ record: ObservedProcess, of session: SessionRoot) -> Bool {
+        SessionMember.Role(match: recognizer.sessionRoot(record), in: session) == .runsTheAgent
+    }
+
+    /// Notes when a process stopped holding sessions open: those it was root of and the one it ran the agent of, at its
+    /// exit (the exit's window); and one it ran the agent of before and not now, at the moment that was seen, or in the
+    /// window from its last sighting before, when a resync or its final record alone shows it, and by its exit if it
+    /// exited since. A session that ends takes the latest of the moment's as its end. A window that is not exact and
+    /// reaches over the latest gap may have ended inside it.
     mutating func noteHolderLeaving(_ record: ObservedProcess, _ item: News, held: SessionRoot?, heldBefore: Tracked?) {
-        var window: AgentSession.End
-        let holding: [SessionRoot]
         if let exit = record.exit {
-            window = .window(lastSeen: record.lastSeen, foundGone: exit.time, isExact: exit.isExact, gap: latestGap)
+            var window = AgentSession.End.window(
+                lastSeen: record.lastSeen, foundGone: exit.time, isExact: exit.isExact, gap: latestGap
+            )
             // Left out of a resync: it exited at some time inside the gap, however short that gap.
             window.isInsideGap = window.isInsideGap || item.leftOutOfRun
-            holding = (rootedAt[record.key] ?? []) + [held].compactMap(\.self)
-        } else if let before = heldBefore, before.runsTheAgent, let left = before.member, left != held {
-            window = .window(
-                lastSeen: item.sightedBefore ?? item.moment,
-                foundGone: item.moment,
-                isExact: startsAreExact && item.isLive,
-                gap: latestGap
-            )
-            holding = [left]
-        } else {
-            return
+            noteLeft((rootedAt[record.key] ?? []) + [held].compactMap(\.self), in: window)
         }
-        for root in holding where keeps(root) && holderExits[root].map({ $0.foundGone < window.foundGone }) ?? true {
+        guard let before = heldBefore, before.runsTheAgent, let left = before.member, left != held else { return }
+        var window = AgentSession.End.window(
+            lastSeen: item.sightedBefore ?? (record.exit == nil ? item.moment : record.lastSeen),
+            foundGone: record.exit?.time ?? item.moment,
+            isExact: startsAreExact && item.isLive && item.sightedBefore == nil && record.exit?.isExact ?? true,
+            gap: latestGap
+        )
+        window.isInsideGap = window.isInsideGap || item.leftOutOfRun
+        noteLeft([left], in: window)
+    }
+
+    /// Notes that a process stopped holding these sessions open in this window, unless one did later at this moment.
+    mutating func noteLeft(_ sessions: [SessionRoot], in window: AgentSession.End) {
+        for root in sessions where keeps(root) && holderExits[root].map({ $0.foundGone < window.foundGone }) ?? true {
             holderExits[root] = window
         }
     }

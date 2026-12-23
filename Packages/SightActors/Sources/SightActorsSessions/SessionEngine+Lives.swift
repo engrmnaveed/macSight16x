@@ -12,10 +12,15 @@ extension SessionEngine {
     /// agent process joins it: one that would starts a session of its own inside it. A session that has ended stays
     /// ended: a process of its agent counted in it afterwards (only when the memory could not tell it had ended) never
     /// makes it go on again.
+    ///
+    /// Its end is when the last process to hold it open stopped doing so, which is at the moment being resolved, since
+    /// the session went on until then. If no process was seen to leave it now, the end is not known: the window from
+    /// the session's first sighting, never the time an earlier process left.
     mutating func review(_ root: SessionRoot) {
         let members = membership[root] ?? Membership()
         let rootIsRunning = table.isRunning(root.process)
         let latest = table.latest
+        let gap = latestGap
         let holderExit = holderExits[root]
         var ended = false
         change(root) { session in
@@ -31,8 +36,9 @@ extension SessionEngine {
                 agentMembersRunning: members.runningTheAgent.count
             )
             if session.life.isEnded {
-                let now = latest ?? session.firstSeen
-                session.end = holderExit ?? AgentSession.End(lastSeen: now, foundGone: now, isExact: false)
+                let first = session.firstSeen
+                session.end = holderExit
+                    ?? .window(lastSeen: first, foundGone: latest ?? first, isExact: false, gap: gap)
                 ended = true
             }
         }
@@ -67,7 +73,6 @@ extension SessionEngine {
     mutating func drop(_ root: SessionRoot) {
         guard let session = sessions.removeValue(forKey: root) else { return }
         membership[root] = nil
-        holderExits[root] = nil
         rootedAt[root.process]?.removeAll { $0 == root }
         if rootedAt[root.process]?.isEmpty == true {
             rootedAt[root.process] = nil

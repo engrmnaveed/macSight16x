@@ -59,6 +59,7 @@ struct SessionReferenceModel {
     /// For each answer, whether it named no session while the memory may have lost one.
     var doubts: [ProcessKey: Bool] = [:]
     var sessions: [SessionRoot: Expected] = [:]
+    /// For each session a process stopped holding open at the moment being worked out, the latest that one did.
     var holderExits: [SessionRoot: AgentSession.End] = [:]
     /// The session each process held open when last resolved, as a member that runs its agent.
     var holding: [ProcessKey: SessionRoot] = [:]
@@ -71,10 +72,12 @@ struct SessionReferenceModel {
         /// Only noted to be resolved again: an event that comes after it is news of its own.
         var restated = false
         var time: Date
-        /// From a resync: when the process was last seen before it.
+        /// From a resync, or for a program only its final record gives: when the process was last seen before it.
         var since: Date?
         /// Held before a resync that left it out: it exited inside the gap.
         var leftOut = false
+        /// Its exit, as the stream gave it: the table may not hold it to the end of the moment.
+        var finalRecord: ObservedProcess?
     }
 
     var reported: [ProcessKey: Report] = [:]
@@ -134,7 +137,9 @@ struct SessionReferenceModel {
         if inResync {
             seenInRun.insert(process.key)
         }
-        guard !inResync, before?.exit == nil, let after = table.process(process.key) else { return }
+        guard !inResync, before?.exit == nil else { return }
+        // Over its limit the table may not hold the exit it was just given.
+        let after = table.process(process.key) ?? process
         if after.exit != nil, before == nil, reported[process.key] == nil {
             return
         }
@@ -143,7 +148,7 @@ struct SessionReferenceModel {
         case .appeared: report.started = report.started || before == nil
         case .changed: report.replaced = report.replaced || before?.executablePath != after.executablePath
             || before?.signing != after.signing
-        default: report.exited = true
+        default: report.noteExit(process, seenBefore: before)
         }
         report.live = report.live && !inOpening
         report.time = time
@@ -234,6 +239,7 @@ struct SessionReferenceModel {
         for root in sessions.keys {
             derive(root, members: named[root] ?? [])
         }
+        holderExits = [:]
     }
 
     /// Forgets what the table let go of: from the memory and from every answer.
@@ -249,7 +255,11 @@ struct SessionReferenceModel {
     }
 
     mutating func resolve(_ key: ProcessKey) {
-        guard let record = table.process(key), let report = reported[key] else { return }
+        guard let report = reported[key] else { return }
+        guard let record = table.process(key) else {
+            noteLetGo(key, report)
+            return
+        }
         let before = answers[key]?.session
         var resolved = resolveBoth(key)
         // A process of an agent never stays in a session of it that is over and not marked: the mark comes first, and
@@ -290,41 +300,11 @@ struct SessionReferenceModel {
             expected.project.observe(record.workingDirectory, rule: ProjectFixture.rule)
             sessions[root] = expected
         }
-        noteHolders(record, answer: answer, report: report)
+        noteHolders(record, in: answer.session, report: report)
     }
 }
 
 extension SessionReferenceModel {
-    /// When a process stopped holding a session open: by its exit, or by no longer running its agent in it.
-    mutating func noteHolders(_ record: ObservedProcess, answer: Attribution, report: Report) {
-        let key = record.key
-        let holds = answer.session.flatMap { sessions[$0] != nil && runsAgent(record, $0) ? $0 : nil }
-        var window: AgentSession.End?
-        var left: [SessionRoot] = []
-        if let exit = record.exit {
-            window = AgentSession.End(lastSeen: record.lastSeen, foundGone: exit.time, isExact: exit.isExact)
-            left = sessions.keys.filter { $0.process == key || $0 == holds }
-        } else if let held = holding[key], held != holds {
-            // A resync tells only that it changed after it was last seen.
-            window = AgentSession.End(
-                lastSeen: report.since ?? report.time, foundGone: report.time, isExact: startsAreExact && report.live
-            )
-            left = [held]
-        }
-        // An end not seen exactly whose window takes in some of the latest gap may have come inside it; one a resync
-        // left out came inside its gap.
-        if let end = window, !end.isExact, let gap = latestGap, end.lastSeen < gap.to, end.foundGone > gap.from {
-            window?.isInsideGap = true
-        }
-        if record.exit != nil, report.leftOut {
-            window?.isInsideGap = true
-        }
-        holding[key] = holds
-        for root in left where holderExits[root].map({ $0.foundGone < window!.foundGone }) ?? true {
-            holderExits[root] = window
-        }
-    }
-
     func runsAgent(_ record: ObservedProcess, _ root: SessionRoot) -> Bool {
         record.key != root.process
             && SessionMember.Role(match: resolver.recognizer.sessionRoot(record), in: root) == .runsTheAgent
@@ -350,8 +330,7 @@ extension SessionReferenceModel {
                 members: members
             )
             if expected.life.isEnded {
-                let now = table.latest ?? expected.firstSeen
-                expected.end = holderExits[root] ?? AgentSession.End(lastSeen: now, foundGone: now, isExact: false)
+                expected.end = end(of: root, firstSeen: expected.firstSeen)
                 // No new agent process joins it from now on.
                 markEnded(root)
             }

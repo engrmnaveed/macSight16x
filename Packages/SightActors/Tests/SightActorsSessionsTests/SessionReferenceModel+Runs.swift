@@ -51,17 +51,6 @@ extension SessionReferenceModel {
         endMoment()
     }
 
-    /// A process the subscriber held that the table let go of at a resync's marker stopped holding open the sessions it
-    /// held, at some time between its last sighting and the resync's moment.
-    mutating func letGo(_ key: ProcessKey, lastSeen: Date, at time: Date) {
-        let window = AgentSession.End(lastSeen: lastSeen, foundGone: time, isExact: false, isInsideGap: true)
-        for root in sessions.keys where root.process == key || root == holding[key] {
-            if holderExits[root].map({ $0.foundGone < time }) ?? true {
-                holderExits[root] = window
-            }
-        }
-    }
-
     static func startsFirst(_ lhs: ProcessKey, _ rhs: ProcessKey) -> Bool {
         (lhs.startMicroseconds, lhs.pid) < (rhs.startMicroseconds, rhs.pid)
     }
