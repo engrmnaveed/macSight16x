@@ -85,7 +85,7 @@ struct SessionPagePropertyTests {
 
             let groups = rows.compactMap { LedgerGroup.allCases.firstIndex(of: $0.group) }
             #expect(groups == groups.sorted(), "\(seed): the groups are out of order")
-            for (one, next) in zip(fold.all, fold.all.dropFirst()) where one.groupInSession == next.groupInSession {
+            for (one, next) in zip(fold.all, fold.all.dropFirst()) where LedgerGroup(one) == LedgerGroup(next) {
                 // One that is not known comes last.
                 let isInOrder = switch (Self.size(one), Self.size(next)) {
                 case let (mine?, other?): mine >= other
@@ -179,9 +179,8 @@ struct SessionPagePropertyTests {
                 let received = UInt64.random(in: 0 ... 9000, using: &random)
                 try inputs.append(Sessions.service("S\(number)", received: received).input)
             }
-            let place = Bool.random(using: &random) ? Destination.notKept : .ofBrowser
             for _ in 0 ..< late {
-                let final = try Sessions.record(place)
+                let final = try Sessions.record(Bool.random(using: &random) ? .notKept : .ofBrowser)
                 let first = try final.with { $0.subject = try Actors.app("unknown") }.open(at: 12)
                 try inputs += [first.input, final.input]
             }

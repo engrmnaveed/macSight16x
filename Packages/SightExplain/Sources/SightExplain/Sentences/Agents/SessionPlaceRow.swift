@@ -16,9 +16,9 @@ import SightCore
 /// - **A place not kept** reads "Not kept" and says how many connections went where Sight does not know: "Sight
 ///   couldn't keep where 3 connections went." It is a row like any other, and no service (`SessionSummary`).
 ///
-/// **No row names a browser.** Inside a session a connection is the agent's, whichever program made it, and one whose
-/// maker was found late can come from a program on the list of browsers. So both of the ledger's places that are not
-/// kept are said in the same words, in the group "Not kept".
+/// **No row names a browser.** Inside a session a connection is the agent's, whichever program made it. One whose maker
+/// was found late can come from a program on the list of browsers, and is read as any other whose place is not kept
+/// (`ConnectionActivity`). So a session has at most one such place, in the group "Not kept".
 public struct SessionPlaceRow: Sendable, Equatable {
     /// Which place it is. It holds a host or an address, so it is never drawn, spoken or logged.
     public let place: LedgerPlace
@@ -42,7 +42,7 @@ public struct SessionPlaceRow: Sendable, Equatable {
     public init(_ entry: LedgerEntry, context: SentenceContext) {
         let card = DestinationRow(entry, context: context)
         place = entry.place
-        group = entry.groupInSession
+        group = LedgerGroup(entry)
         title = card.title
         detail = switch entry.destination.naming {
         case .service, .host, .address(_, .notReported): nil
@@ -58,14 +58,6 @@ public struct SessionPlaceRow: Sendable, Equatable {
         let count = formatter.count(connections.number)
         return Plural.key(for: connections.number, one: SessionKey.placeNotKept, other: .placesNotKept)
             .text(connections.isExact ? count : ConnectionPhrase.atLeast.text(count))
-    }
-}
-
-extension LedgerEntry {
-    /// The group of a place of a session's ledger: the destinations card's, but that a session has no browsers.
-    var groupInSession: LedgerGroup {
-        let group = LedgerGroup(self)
-        return group == .browsers ? .notKept : group
     }
 }
 
