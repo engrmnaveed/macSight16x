@@ -15,25 +15,33 @@ struct NetworkFitTests {
         WindowCheck.rects(of: view.fixedSize().frameProbe(probe))[probe]?.width ?? .infinity
     }
 
-    /// The widest Data today words, which an amount is never cut for (the fix round's F1): a total in `body` and
-    /// "At least …" in `caption`, with every unit the copy guide's §7 gives, bytes included ("1 byte", "512 bytes",
-    /// then KB, MB, GB, and TB, PB and EB past them), and the words. "At least 999 bytes" is the widest, 96.
-    @Test func `the widest data words fit their column, every unit`() {
-        let units = ["1 byte", "512 bytes", "999 bytes", "9.9 KB", "999 KB", "9.9 MB", "999 MB", "9.9 GB", "999 GB"]
-            + ["9.9 TB", "999 TB", "9.9 PB", "999 PB", "9.9 EB", "999 EB"]
-        var words: [(NetworkAmount.Kind, String)] = units.flatMap { [(.exact, $0), (.atLeast, "At least \($0)")] }
-        words += [(.notKnown, "Not known"), (.nothingSent, "Nothing sent")]
+    /// The Data today words, of which none is ever cut (the fix round's F1) and one form alone takes two lines: a total
+    /// in `body` and "At least …" in `caption`, each alone and with "sent" after it, with every unit of the copy
+    /// guide's §7, bytes included ("1 byte", "512 bytes", then KB, MB, GB, and TB, PB and EB past them), and the
+    /// words. The widest on one line is "At least 999 MB sent", 110. What was sent of less than 1 KB, "At least 999
+    /// bytes sent", is 121.5 and wraps (`NetworkAmountWrapTests`).
+    @Test func `the data words fit their column on one line, every unit, but for bytes sent`() {
+        let small = ["1 byte", "512 bytes", "999 bytes"]
+        let units = ["9.9 KB", "999 KB", "9.9 MB", "999 MB", "9.9 GB", "999 GB", "9.9 TB", "999 TB", "9.9 PB"]
+            + ["999 PB", "9.9 EB", "999 EB"]
+        var words: [(NetworkAmount.Kind, String)] = (small + units).flatMap {
+            [(.exact, $0), (.exact, "\($0) sent"), (.atLeast, "At least \($0)")]
+        }
+        words += units.map { (.atLeast, "At least \($0) sent") }
+        words += [(.notKnown, "Not known"), (.nothingSent, "Nothing sent"), (.nothingSent, "Nothing sent yet")]
+        var widest: CGFloat = 0
         for (kind, text) in words {
             let width = Self.width(of: NetworkAmountCell(amount: .init(kind: kind, text: text), place: 0))
             #expect(width <= NetworkLayout.dataColumn, "\(text) is \(width) wide")
+            widest = max(widest, width)
         }
-        let longest = NetworkAmount(kind: .atLeast, text: "At least 999 bytes")
-        let widest = Self.width(of: NetworkAmountCell(amount: longest, place: 0))
-        #expect(widest > NetworkLayout.dataColumn - 8, "the column is no wider than it needs: \(widest)")
-        #expect(abs(widest - 96) <= 0.5, "the widest form is 96: \(widest)")
+        #expect(abs(widest - 110) <= 0.5, "the column is no wider than it needs: \(widest)")
+        let bytes = NetworkAmount(kind: .atLeast, text: "At least 999 bytes sent")
+        #expect(abs(Self.width(of: NetworkAmountCell(amount: bytes, place: 0)) - 121.5) <= 0.5)
     }
 
-    /// The widest status: a glyph, 6, and the word at weight 600. "Stopped by you" is the longest the policy gives.
+    /// The widest status on one line: a glyph, 6, and the word at weight 600. "Stopped by you" is 104. The one that is
+    /// longer, "Held, answer not known", wraps (`NetworkStatusWordTests`).
     @Test func `the widest status fits its column`() {
         for status in NetworkStatus.allCases {
             let word = Self.word(of: status)
@@ -41,7 +49,7 @@ struct NetworkFitTests {
             #expect(width <= NetworkLayout.statusColumn, "\(word) is \(width) wide")
         }
         let widest = Self.width(of: NetworkStatusCell(status: .stoppedByYou, text: "Stopped by you", place: 0))
-        #expect(widest > NetworkLayout.statusColumn - 40, "the column is wider than the longest status needs")
+        #expect(abs(widest - 104) <= 0.5, "the column is no wider than it needs: \(widest)")
     }
 
     /// The words of each status, as `SightExplain`'s verdict word gives them (copy guide §5).

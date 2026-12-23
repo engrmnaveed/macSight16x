@@ -8,10 +8,10 @@ import Testing
 
 /// The destinations card's geometry against B9 (views.md §5.1, §15), drawn whole with no height limit, since a region
 /// that scrolls draws nothing into an image. The numbers are B9's: `.view`'s insets (20 above, 24 at the sides); `.nr`
-/// (the columns 148, the room left, 76, 84 where this has 100 for "At least 999 bytes", 104 where this has 112 for the
-/// US 12-hour clock, 120 and 28, 12 apart, 16 in before and 8 after, rows at least 36 high, the Unrecognized rows 44, a
-/// 1 px `line` above a group); `.nr.h` (28 high, `surface-2`); `.cat` (a 16 px symbol, 8 from the name); `.who`
-/// (marks 6 apart); `.st` (a glyph 6 from the word).
+/// (the columns 148, the room left, 76, 84 where this has 112 for "At least 999 MB sent", 104 where this has 112 for
+/// the US 12-hour clock, 120 where this has 108, and 28, 12 apart, 16 in before and 8 after, rows at least 36 high,
+/// the Unrecognized rows 44, a 1 px `line` above a group); `.nr.h` (28 high, `surface-2`); `.cat` (a 16 px symbol, 8
+/// from the name); `.who` (marks 6 apart); `.st` (a glyph 6 from the word).
 @MainActor
 struct NetworkGeometryTests {
     /// The places in the sample ledger, by id.
@@ -32,9 +32,9 @@ struct NetworkGeometryTests {
     @Test func `the sizes that are not tokens are the frame's, or say why not`() {
         #expect(NetworkLayout.categoryColumn == 148) // B9 .nr
         #expect(NetworkLayout.usedByColumn == 76) // B9 .nr
-        #expect(NetworkLayout.dataColumn == 100) // B9 .nr's 84, widened for "At least 999 bytes" (96)
+        #expect(NetworkLayout.dataColumn == 112) // B9 .nr's 84, widened for "At least 999 MB sent" (110)
         #expect(NetworkLayout.firstSeenColumn == 112) // B9 .nr's 104, widened for "New today, 12:59 PM" (111)
-        #expect(NetworkLayout.statusColumn == 120) // B9 .nr
+        #expect(NetworkLayout.statusColumn == 108) // B9 .nr's 120, less what Data today needs; "Stopped by you" is 104
         #expect(NetworkLayout.disclosureColumn == 28) // B9 .nr, and the chevron button's width
         #expect(NetworkLayout.columnGap == 12 && NetworkLayout.rowLeading == 16 && NetworkLayout.rowTrailing == 8)
         #expect(NetworkLayout.categoryGap == 8 && NetworkLayout.categorySymbol == 16) // .cat, svg.ic
@@ -89,13 +89,13 @@ struct NetworkGeometryTests {
         }
     }
 
-    /// The columns in B9's order and places at the first window (924 wide): 148, the room left (244), 76, 100, 112, 120
+    /// The columns in B9's order and places at the first window (924 wide): 148, the room left (244), 76, 112, 112, 108
     /// and 28, 12 apart.
     @Test func `the columns line up under their titles`() throws {
         let rects = rects()
         let card = try #require(rects["card"])
         let widths = NetworkLayout.columns(width: card.width)
-        #expect(widths == [148, 244, 76, 100, 112, 120, 28], "\(widths)")
+        #expect(widths == [148, 244, 76, 112, 112, 108, 28], "\(widths)")
         var lefts: [CGFloat] = []
         var left = card.minX + 16
         for width in widths {

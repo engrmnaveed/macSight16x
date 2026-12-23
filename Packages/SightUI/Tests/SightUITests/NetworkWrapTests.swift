@@ -174,7 +174,7 @@ struct NetworkWrapTests {
     /// height. An amount that fits stays on one line.
     @Test func `an amount wider than its column wraps and is never cut`() throws {
         let amounts = [
-            (NetworkSamples.atLeast("999 bytes sent"), CGFloat(28)), (NetworkSamples.atLeast("180 KB sent"), 28),
+            (NetworkSamples.atLeast("999 bytes sent"), CGFloat(28)), (NetworkSamples.atLeast("999 MB sent"), 14),
             (NetworkSamples.atLeast("999 bytes"), 14), (NetworkSamples.size("999 bytes sent"), 18),
             (NetworkAmount(kind: .nothingSent, text: "Nothing sent yet"), 14),
         ]
