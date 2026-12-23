@@ -50,9 +50,11 @@ enum SamplePolicy: Sendable, Equatable {
     /// What was noticed about a connection of this run where the score decided it, with policy-engine §4's points, and
     /// nothing otherwise. Each of the two is an agent's, and new for this Mac.
     ///
-    /// The hold's are the copy guide's three (§8) and no more, where the evaluator would give six
-    /// (`docs/engineering/architecture.md` §15.1 (c)). `lastRead` is the last thing a person keeps secret that the
-    /// session read before the connection, and how long before.
+    /// The hold's are the copy guide's three (§8) and that the place is new for the agent, where the evaluator would
+    /// give two more (`docs/engineering/architecture.md` §15.1 (c)). The prompt has room for three, and its Where row
+    /// says already that the place is new for this Mac, so the agent's own first contact stands there and the guide's
+    /// third is in the details. `lastRead` is the last thing a person keeps secret that the session read before the
+    /// connection, and how long before.
     func signals(lastRead: (thing: SensitiveThing, before: Duration)?) throws(DecisionRefusal) -> [DecisionSignal] {
         switch self {
         case .passed, .shownOnly:
@@ -66,6 +68,7 @@ enum SamplePolicy: Sendable, Equatable {
         case let .heldThenKeptStopped(attempted):
             var signals = try [
                 DecisionSignal(.upload(attempted, .moreThanKnownUsual, .new), points: 3),
+                DecisionSignal(.newForActor(historyComplete: true), points: 2),
                 DecisionSignal(.newForMac(historyComplete: true), points: 1),
             ]
             if let lastRead {

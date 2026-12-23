@@ -57,7 +57,7 @@ struct DemoEvaluatorTests {
         )
     }
 
-    /// The four ways, by their letters there: (a) the read, (b) the amount and (c) three signals left out, all of the
+    /// The four ways, by their letters there: (a) the read, (b) the amount and (c) two signals left out, all of the
     /// hold's, and (d) the signals left out beside a pass. Nothing else differs, and the note has every signal the
     /// evaluator gives. In this day the evaluator gives at least one signal beside every pass.
     @Test func `the signals differ only in the four ways the architecture names`() throws {
@@ -71,9 +71,7 @@ struct DemoEvaluatorTests {
                     .upload(1_200_000, .moreThanKnownUsual, .new), // (b)
                     .sensitiveRead(.awsCredentials, before: .seconds(12)), // (a)
                 ])
-                #expect(unsaid == [ // (c)
-                    .autonomousActor(.agent), .newForActor(historyComplete: true), .notRecognized,
-                ])
+                #expect(unsaid == [.autonomousActor(.agent), .notRecognized]) // (c)
             case SampleDayReview.telemetry:
                 #expect(ahead.isEmpty && unsaid.isEmpty)
             default:
@@ -161,7 +159,7 @@ struct DemoEvaluatorTests {
         #expect(given.decision.reason == .scored)
         let (ahead, unsaid) = try Self.differences(asked, in: day, sent: attempted)
         #expect(ahead == [.sensitiveRead(.awsCredentials, before: .seconds(12))])
-        #expect(unsaid == [.autonomousActor(.agent), .newForActor(historyComplete: true), .notRecognized])
+        #expect(unsaid == [.autonomousActor(.agent), .notRecognized])
     }
 
     /// The prompt and the two cards of the day are about the flows the evaluator was asked about, and no others.

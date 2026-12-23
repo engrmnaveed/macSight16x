@@ -73,13 +73,12 @@ struct DemoHoldTests {
         #expect(prompt.ports == [443])
     }
 
-    /// The signals beside the prompt are the decision's, while it waits.
-    @Test func `why it was held is the guide's three signals`() throws {
+    /// The decision beside the prompt is of the prompt's own flow, and still waits. `DemoHoldWordsTests` has its
+    /// signals.
+    @Test func `the decision it shows is the hold's, while it waits`() throws {
         let prompt = try Self.prompt()
         let decision = try #require(SampleDayPolicy.make().decision(of: prompt.first.flow, through: Self.asked))
-        let detail = DecisionDetail(decision, context: Activity.context)
-        #expect(try detail.signals.map(\.sentence.text) == DemoPolicyDecisionTests.guideSignals().map(\.words))
-        #expect(detail.verdict.text == "Held, waiting for you")
+        #expect(DecisionDetail(decision, context: Activity.context).verdict.text == "Held, waiting for you")
         #expect(prompt.first.reason == decision.reason)
     }
 

@@ -170,14 +170,17 @@ struct DemoPolicyDecisionTests {
         }
     }
 
-    /// The guide's three signals of the hold (§8), in its order and with its strengths, and nothing else, though an
-    /// evaluator would also notice that the place is new for the agent and not recognized (architecture §15.1).
-    @Test func `the hold's signals are the guide's three`() throws {
+    /// The guide's three signals of the hold (§8), in its order and with its strengths, and that the place is new for
+    /// the agent, which is stronger than the guide's third and so stands before it. An evaluator would also notice that
+    /// an agent made it and that the place is not recognized (architecture §15.1 (c)).
+    @Test func `the hold's signals are the guide's three, and that the place is new for the agent`() throws {
         let detail = try Self.detail(to: "files.drop.example")
         let guide = try Self.guideSignals()
-        #expect(guide.count == 3)
-        #expect(detail.signals.map(\.sentence.text) == guide.map(\.words))
-        #expect(detail.signals.map(\.strengthWord) == guide.map(\.strength))
+        try #require(guide.count == 3)
+        #expect(detail.signals.map(\.sentence.text)
+            == [guide[0].words, guide[1].words, "New for this agent", guide[2].words])
+        #expect(detail.signals.map(\.strengthWord)
+            == [guide[0].strength, guide[1].strength, "Medium", guide[2].strength])
     }
 
     /// It waits from 09:40:07, and from 09:40:31 it is what the person answered, 24 seconds later.
