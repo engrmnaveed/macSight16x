@@ -22,6 +22,6 @@ struct TableIndex {
         })
         entries = BlockLengths(table.addressEntries.lazy.map(\.block))
         lists = EntryListIndex(table)
-        rules = RuleIndex(table.rules)
+        rules = RuleIndex(table, lists)
     }
 }

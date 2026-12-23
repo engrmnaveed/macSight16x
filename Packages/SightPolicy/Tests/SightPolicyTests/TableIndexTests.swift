@@ -46,7 +46,7 @@ struct TableIndexTests {
 
     @Test func `the rules of a subject are those the table lists for it, in its order`() throws {
         try Self.eachTable { seed, table, index in
-            for subject in Set(table.rules.map(\.subject)) {
+            for subject in Set(table.rules.map(\.subject)) where subject != .everyone {
                 let expected = table.rules.indices.filter { table.rules[$0].subject == subject }.map { UInt32($0) }
                 #expect(index.rules.rules(for: subject) == expected, "seed \(seed)")
             }
@@ -58,9 +58,28 @@ struct TableIndexTests {
                 #expect(index.rules.rules(inAnyProjectOf: agent) == expected.map { UInt32($0) }, "seed \(seed)")
             }
             #expect(index.rules.rules(for: .actor(.max)).isEmpty, "seed \(seed)")
-            let forEveryone = table.rules.count { $0.subject == .everyone }
-            #expect(index.rules.everyone.count == forEveryone, "seed \(seed)")
         }
+    }
+
+    @Test func `a flow meets every rule for everyone but those that name one name it is not known by`() throws {
+        var leftOut = 0
+        var met = 0
+        try Self.eachTable { seed, table, index in
+            let forEveryone = table.rules.indices.filter { table.rules[$0].subject == .everyone }
+            let named = forEveryone.reduce(into: [Int: UInt32]()) { named, rule in
+                guard [.host, .domain].contains(table.rules[rule].target) else { return }
+                named[rule] = table.nameEntries[index.lists.names(index.lists.place(ofRule: rule))].first?.name
+            }
+            let names = Set(named.values).sorted()
+            for known in [[], names, names.filter { $0.isMultiple(of: 2) }] {
+                let keys = known.map { DestinationKeys.Key(place: $0, exact: .confirmed) }
+                let expected = forEveryone.filter { rule in named[rule].map(known.contains) ?? true }
+                #expect(index.rules.everyone(knownBy: keys) == expected.map { UInt32($0) }, "seed \(seed)")
+                leftOut += forEveryone.count - expected.count
+                met += expected.count { named[$0] != nil }
+            }
+        }
+        #expect(leftOut > 0 && met > 0)
     }
 
     @Test func `an actor's scopes are its own, its default first`() throws {

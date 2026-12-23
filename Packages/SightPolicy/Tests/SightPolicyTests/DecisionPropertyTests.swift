@@ -78,6 +78,13 @@ struct DecisionPropertyTests {
         }
     }
 
+    @Test func `asking for the signals and the decision in one gives what asking for each does`() throws {
+        try Self.eachDecision(200) { drawn, asked, signals, decision in
+            let both = drawn.evaluator.evaluate(asked.flow, facts: asked.facts, at: asked.moment)
+            #expect(both == Evaluation(signals: signals, decision: decision), "seed \(drawn.seed): \(asked)")
+        }
+    }
+
     @Test func `the same question gets the same answer, however the policy was listed and the table sent`() throws {
         for seed in FuzzRun(defaultCount: 100).seeds {
             var drawn = try RandomDecision(seed: seed)
