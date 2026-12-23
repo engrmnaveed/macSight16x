@@ -12,7 +12,9 @@
 #   7. signing material Scripts/check-signing-material (no profile, certificate, key or Team ID is committed), and the
 #                       tests of it and of Scripts/inspect-profile (Scripts/test-check-signing-material,
 #                       Scripts/test-inspect-profile)
-#   8. watch-only       Scripts/check-watch-only (spike S1's content filter: every file it compiles, the spike's
+#   8. left-out steps   Scripts/test-spikes-unchanged, the tests of --changed-since (below): that nothing but a pull
+#                       request that changes no file steps 9 and 10 read leaves those two steps out
+#   9. watch-only       Scripts/check-watch-only (spike S1's content filter: every file it compiles, the spike's
 #                       Package.swift, project.yml and build script, and the Config/ signing settings and entitlements
 #                       its project names, pinned whole by their SHA-256, with no symbolic link on the way to them, and
 #                       the set of files fixed; by the project's rule a pin is updated only in a reviewed change, which
@@ -25,8 +27,8 @@
 #                       mode), and the tests of its shared code (swift test in Scripts/spikes/s1-filter; no extension
 #                       is built or loaded). The proof and the tests run only once the check has passed; the proof
 #                       refuses a line of this script that names the spike outside that branch, or that runs the
-#                       spike's build script, and the rest rests on review of this script, as for step 9.
-#   9. notify-only      Scripts/check-notify-only (spike S6's Endpoint Security client: every file it compiles, and its
+#                       spike's build script, and the rest rests on review of this script, as for step 10.
+#  10. notify-only      Scripts/check-notify-only (spike S6's Endpoint Security client: every file it compiles, and its
 #                       project.yml, Config/ files, the repository's signing settings they include, the generator
 #                       of its build values and its build script, pinned whole by their SHA-256, with no symbolic link
 #                       on the way to them, and the sets of files fixed; by the project's rule a pin is updated only
@@ -45,25 +47,29 @@
 #                       and all three sets of tests run only once the check has passed; the proof refuses a line of
 #                       this script that names the spike outside that branch, or its build script anywhere, and the
 #                       rest (a path in a variable, a glob, a sourced script) rests on review of this script.
-#  10. data file digests swift Scripts/check-digests.swift
-#  11. design tokens    Scripts/gen-tokens --check
-#  12. generate         xcodegen generate
-#  13. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
-#  14. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
+#  11. data file digests swift Scripts/check-digests.swift
+#  12. design tokens    Scripts/gen-tokens --check
+#  13. generate         xcodegen generate
+#  14. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
+#  15. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
 #                       no profile, as a fresh clone builds it; and the tests of that check and of the --signed option
 #                       of Scripts/build-app
-#  15. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
+#  16. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
 #                       in the probe tool (Scripts/probe) and in spike S3's tools (Scripts/spikes/s3-capture; neither
 #                       tool is run and nothing is captured), a few packages side by side (Scripts/check-packages, and
 #                       its own tests: Scripts/test-check-packages). They start before step 1 and run beside steps 1 to
-#                       14; what they print waits for this step, each package's lines whole and in this order. A
+#                       15; what they print waits for this step, each package's lines whole and in this order. A
 #                       package that fails has its log's lines with errors and its last lines printed, marked with its
 #                       name. SIGHT_CHECK_JOBS sets how many run at once.
 #
 # Every step runs even if an earlier one fails (the build is skipped if generating the
 # project failed). Exits with status 1 if any step failed. CI runs this script.
 #
-#   Scripts/check
+#   Scripts/check                          every step; run this before a pull request
+#   Scripts/check --changed-since COMMIT   the same, but without steps 9 and 10 when nothing they read has changed since
+#                                          this checkout left COMMIT, which Scripts/spikes-unchanged decides: they run
+#                                          unless it is certain. CI passes it on a pull request, and never on main;
+#                                          `Scripts/check --changed-since origin/main` is how to see here what CI does.
 #
 # Needs Xcode 27 or later, and xcodegen, swiftformat and swiftlint (brew install xcodegen
 # swiftformat swiftlint). No Apple developer account is needed. If Xcode is not the
@@ -75,6 +81,15 @@ set -o pipefail
 
 # Plain diagnostics, so the searches for "error:" and "warning:" below match them here as in CI.
 export NO_COLOR=1
+
+case "$#:${1:-}" in
+    0:) ;;
+    2:--changed-since) ;;
+    *)
+        echo "usage: Scripts/check [--changed-since COMMIT]" >&2
+        exit 2
+        ;;
+esac
 
 cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
@@ -120,7 +135,7 @@ echo "SwiftFormat $(swiftformat --version)"
 echo "SwiftLint $(swiftlint version)"
 
 # The package tests take longest, so they start now and run beside the steps below; nothing of theirs is printed until
-# their own step (15). Stopping this script stops them too.
+# their own step (16). Stopping this script stops them too.
 package_output="$log_dir/check-packages.out"
 package_failures="$log_dir/package-failures.txt"
 rm -f "$package_output" "$package_failures"
@@ -130,6 +145,16 @@ packages_pid=$!
 trap 'kill "$packages_pid" 2>/dev/null' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# Only this makes the two spike steps be left out: the option was given, and Scripts/spikes-unchanged answered yes.
+leave_out_spikes=no
+if [ "$#" -eq 2 ]; then
+    step "Changes since $2"
+    if python3 -I Scripts/spikes-unchanged "$2"; then
+        leave_out_spikes=yes
+    fi
+fi
+left_out="Not run: this pull request changes nothing this step reads. A build of main always runs it."
 
 step "Formatting (swiftformat --lint)"
 swiftformat --lint . || fail "formatting: run 'swiftformat .' to fix"
@@ -154,7 +179,19 @@ Scripts/check-signing-material || fail "signing material: a profile, certificate
 Scripts/test-check-signing-material || fail "signing material: the tests of the check (Scripts/test-check-signing-material)"
 Scripts/test-inspect-profile || fail "signing material: the tests of Scripts/inspect-profile (Scripts/test-inspect-profile)"
 
+step "What a pull request's build may leave out (Scripts/test-spikes-unchanged)"
+changes_log="$log_dir/test-spikes-unchanged.log"
+Scripts/test-spikes-unchanged >"$changes_log" 2>&1 && tail -n 1 "$changes_log" || {
+    grep -E '^FAIL' "$changes_log" || tail -n 20 "$changes_log"
+    fail "what may be left out: a build could leave a spike step out that it must run (full log: $changes_log)"
+}
+
+# The blocks of the next two steps stand inside an else and are not indented for it: each spike's prove-guard reads its
+# own as it is written here.
 step "Watch-only filter (spike S1)"
+if [ "$leave_out_spikes" = yes ]; then
+    echo "$left_out"
+else
 # prove-guard type-checks the spike's sources, test-build runs its build script with stand-in tools, and swift test
 # compiles and runs its package and its tests, so all three run only in this branch, once the check has passed them.
 # prove-guard reads this script and refuses a line of code that holds the spike's name, s1-filter, outside the branch,
@@ -181,8 +218,12 @@ if python3 -I Scripts/check-watch-only; then
 else
     fail "watch-only: spike S1 holds something the check refuses, or the check's own tests fail (see above); its proof and its tests were not run"
 fi
+fi
 
 step "Notify-only client (spike S6)"
+if [ "$leave_out_spikes" = yes ]; then
+    echo "$left_out"
+else
 # prove-guard generates the spike's project and runs its scripts, and swift test compiles and runs its package and its
 # tests, so every step of spike S6 runs only in this branch, once the check has passed them. prove-guard reads this
 # script and refuses a line of code that holds the spike's name, s6-es, outside the branch, and one that names the
@@ -219,6 +260,7 @@ if python3 -I Scripts/check-notify-only; then
     fi
 else
     fail "notify-only: spike S6 holds something the check refuses, or the check's own tests fail (see above); its proof and its tests were not run"
+fi
 fi
 
 step "Data file digests"
@@ -302,7 +344,11 @@ fi
 
 echo
 if [ -z "$failed" ]; then
-    echo "All checks passed."
+    if [ "$leave_out_spikes" = yes ]; then
+        echo "All checks passed, the two spike steps not run."
+    else
+        echo "All checks passed."
+    fi
     exit 0
 fi
 printf 'Checks failed:%b\n' "$failed"

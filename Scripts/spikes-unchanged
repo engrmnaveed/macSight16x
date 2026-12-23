@@ -1,0 +1,125 @@
+#!/usr/bin/env -S python3 -I
+# SPDX-License-Identifier: Apache-2.0
+"""Say whether a set of changes leaves alone everything that the two spike steps of Scripts/check read.
+
+Usage:
+  Scripts/spikes-unchanged COMMIT
+
+The steps are "Watch-only filter (spike S1)" and "Notify-only client (spike S6)". They take more than half of a build
+on GitHub, and hardly any pull request can change what they find. Scripts/check --changed-since COMMIT asks this script,
+and leaves the two steps out when the answer is yes; by itself, the script says what a build of a pull request would do.
+
+The changes are what differs between this checkout, files not yet committed included, and the commit where it left
+COMMIT: on a branch, `Scripts/spikes-unchanged origin/main` compares it with the place where it left main.
+
+The answer is yes only when it is certain:
+  - at least one file changed, and every one of them, by its old name and by its new one, is under a folder of UNREAD.
+    Neither step opens a file there: docs/engineering/architecture.md §12 has the list of what they open. A file at the
+    repository's top, or in a folder that is not listed, a new one too, makes the answer no;
+  - in GitHub Actions, the build is for a pull request into main, the checkout is GitHub's merge of that pull request,
+    and COMMIT is the commit of main it was merged into. So no build of main leaves a step out, whatever its workflow
+    passes.
+Whatever else happens, the answer is no: a commit git does not find, a git command that fails, an event it cannot read.
+
+Exit status: 0 when the answer is yes, 1 when it is no, 2 when it was not asked properly. Only 0 leaves a step out.
+
+Uses only git and the Python 3 standard library.
+"""
+
+import json
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+# The folders in which neither spike step opens a file. Scripts/test-spikes-unchanged holds this list, and looks for the
+# folders' names in what the two steps run.
+UNREAD = (b"Packages/", b"App/", b"Tests/", b"docs/", b"Resources/")
+# The branch whose builds always run everything.
+MAIN = "main"
+
+
+class Unknown(Exception):
+    """What changed cannot be worked out; the message says why."""
+
+
+def decide(changed):
+    """(whether both steps may be left out, why) for the paths of the changed files, as git writes them (bytes)."""
+    if not changed:
+        return False, "no changed file was found"
+    for path in changed:
+        if not path.startswith(UNREAD):
+            # A path is data: written as Python writes a string, it stays on one line and starts none.
+            return False, "changed: " + ascii(os.fsdecode(path))
+    names = [os.fsdecode(folder) for folder in UNREAD]
+    return True, "files changed: {}, every one under {} or {}".format(len(changed), ", ".join(names[:-1]), names[-1])
+
+
+def git(*arguments):
+    """What a git command prints in this repository, as bytes. Git's own variables are left out: one of them could name
+    another repository."""
+    environment = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    try:
+        result = subprocess.run(["git", *arguments], cwd=ROOT, env=environment, capture_output=True)
+    except OSError:
+        raise Unknown("git could not be run") from None
+    if result.returncode != 0:
+        raise Unknown("git {} failed".format(arguments[0]))
+    return result.stdout
+
+
+def commit_named(name):
+    """The full hash of the commit that `name` stands for."""
+    if not name:
+        raise Unknown("no commit was given")
+    try:
+        return git("rev-parse", "--verify", "--quiet", "--end-of-options", name + "^{commit}").decode("ascii").strip()
+    except Unknown:
+        raise Unknown("git finds no commit called " + ascii(name)) from None
+
+
+def check_event(commit):
+    """Raise Unknown unless this build in GitHub Actions is one of a pull request into main, made from GitHub's merge of
+    it into `commit`."""
+    if os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
+        raise Unknown("this build is not one of a pull request")
+    try:
+        with open(os.environ["GITHUB_EVENT_PATH"], "r", encoding="utf-8") as handle:
+            request = json.load(handle)["pull_request"]
+        target, head = request["base"]["ref"], request["head"]["sha"]
+    except (KeyError, TypeError, OSError, ValueError):
+        raise Unknown("the pull request's event could not be read") from None
+    if target != MAIN:
+        raise Unknown("the pull request is not into " + MAIN)
+    parents = git("rev-list", "--parents", "--max-count=1", "HEAD").decode("ascii").split()[1:]
+    if parents != [commit, head]:
+        raise Unknown("the checkout is not GitHub's merge of the pull request into the commit given")
+
+
+def changed_since(commit):
+    """The paths that differ between this checkout and the commit where it left `commit`, as git writes them. A file
+    that was renamed counts by both names, and one that git neither tracks nor ignores counts too."""
+    start = git("merge-base", commit, "HEAD").decode("ascii").split()[0]
+    tracked = git("diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-relative",
+                  "--ignore-submodules=none", start, "--")
+    untracked = git("ls-files", "--others", "--exclude-standard", "-z")
+    return sorted({path for path in (tracked + untracked).split(b"\0") if path})
+
+
+def main(arguments):
+    if len(arguments) != 1:
+        print("usage: Scripts/spikes-unchanged COMMIT", file=sys.stderr)
+        return 2
+    try:
+        commit = commit_named(arguments[0])
+        if "GITHUB_ACTIONS" in os.environ:
+            check_event(commit)
+        unchanged, why = decide(changed_since(commit))
+    except Unknown as unknown:
+        unchanged, why = False, str(unknown)
+    print("The two spike steps {} ({}).".format("are left out" if unchanged else "run", why))
+    return 0 if unchanged else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

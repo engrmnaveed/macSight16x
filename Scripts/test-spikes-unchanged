@@ -1,0 +1,505 @@
+#!/usr/bin/env -S python3 -I
+# SPDX-License-Identifier: Apache-2.0
+"""Test when Scripts/check leaves out its two spike steps: on a pull request that changes nothing they read, and never
+otherwise.
+
+Usage:
+  Scripts/test-spikes-unchanged
+
+Four parts:
+  1. the rule: RULE_CASES gives sets of changed files, each with the answer Scripts/spikes-unchanged must give;
+  2. what changed: the same script run in throwaway git repositories, by hand and as GitHub runs it;
+  3. the whole: the real Scripts/check, run in such repositories with a stand-in for every tool and every other script,
+     which builds and checks nothing and writes down that it was called. What CI does is read from the workflow file:
+     the text of its step and the depth of its checkout, run with the variables GitHub sets. So a change to the
+     workflow, to Scripts/check or to Scripts/spikes-unchanged that left a spike step out of a build of main, or of a
+     pull request that changes a file the step reads, fails here. This test runs in every build, whatever that build
+     leaves out;
+  4. what the two steps read: no file they run or read names a folder that the rule lets change.
+
+What it cannot tell: that a step opens a file whose path is put together from parts, and that an edit to this test
+itself is right. Those rest on review.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only git, bash and the Python 3 standard library.
+"""
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
+# The most seconds one program may take. It ends a hang, and times nothing.
+LIMIT = 900
+
+# Every command of the two spike steps. A full run calls each; a run that leaves the steps out calls none.
+SPIKE_CALLS = [
+    "python3 -I Scripts/check-watch-only",
+    "python3 -I Scripts/spikes/s1-filter/prove-guard",
+    "python3 -I Scripts/spikes/s1-filter/test-build",
+    "swift test --package-path Scripts/spikes/s1-filter",
+    "python3 -I Scripts/check-notify-only",
+    "python3 -I Scripts/spikes/s6-es/prove-guard",
+    "python3 -I Scripts/spikes/s6-es/test-build",
+    "python3 -I Scripts/spikes/s6-es/test-lab",
+    "swift test --package-path Scripts/spikes/s6-es",
+]
+LEFT_OUT = "Not run: this pull request changes nothing this step reads. A build of main always runs it."
+HEADINGS = ["==> Watch-only filter (spike S1)", "==> Notify-only client (spike S6)"]
+
+PACKAGE = "Packages/SightCore/Sources/SightCore/Made.swift"
+# Sets of changed files, as git writes their paths, each with whether both spike steps may be left out.
+RULE_CASES = [
+    ("a file of a package", [PACKAGE], True),
+    ("a file in every folder the steps do not read",
+     [PACKAGE, "App/Made.swift", "Tests/Integration/Made.swift", "docs/engineering/made.md",
+      "Resources/Registry/made.json"], True),
+    ("no file", [], False),
+    ("a file of spike S1", ["Scripts/spikes/s1-filter/Filter/Made.swift"], False),
+    ("a file of spike S6", ["Scripts/spikes/s6-es/Client/Core/Made.swift"], False),
+    ("a spike's runbook", ["Scripts/spikes/s6-es/README.md"], False),
+    ("a spike's file after a package's", [PACKAGE, "Scripts/spikes/s1-filter/Package.swift"], False),
+    ("Scripts/check", ["Scripts/check"], False),
+    ("the check of spike S1", ["Scripts/check-watch-only"], False),
+    ("the check of spike S6", ["Scripts/check-notify-only"], False),
+    ("a fixture of the check of spike S1", ["Scripts/fixtures/watch-only/clean/Package.swift"], False),
+    ("a fixture of the check of spike S6", ["Scripts/fixtures/notify-only/names/Made.swift"], False),
+    ("the script that decides", ["Scripts/spikes-unchanged"], False),
+    ("this test", ["Scripts/test-spikes-unchanged"], False),
+    ("the signing settings", ["Config/Signing.xcconfig"], False),
+    ("an entitlements file", ["Config/Entitlements/NetworkFilter.entitlements"], False),
+    ("the project's spec", ["project.yml"], False),
+    ("the workflow", [".github/workflows/ci.yml"], False),
+    ("the workflow after a package's file", [PACKAGE, ".github/workflows/ci.yml"], False),
+    ("a file at the repository's top", ["README.md"], False),
+    ("the filter's own folder", ["Extensions/NetworkFilter/Made.swift"], False),
+    ("the helper's own folder", ["Helper/Made.swift"], False),
+    ("a new folder at the top", ["Tools/made"], False),
+    ("a folder whose name only starts like one of the list", ["Packages2/Made.swift"], False),
+    ("a folder of the list in other capitals", ["packages/Made.swift"], False),
+    ("a folder of the list that became a file or a link", ["Packages"], False),
+    ("a folder of the list below another", ["Scripts/Packages/Made.swift", "Extensions/docs/made.md"], False),
+    ("a path that is not UTF-8, outside the list", [b"Scripts/\xff\n::error::made up"], False),
+]
+
+# Stand-ins. Each writes down how it was called, from the repository's top, and succeeds.
+RECORD = '#!/bin/bash\necho "{} $*" >>"$STUB_CALLS"\n'
+TOOLS = {
+    "swift": "",
+    "swiftformat": "",
+    "swiftlint": "",
+    "xcodegen": "",
+    # The app that the step for unsigned builds looks for.
+    "xcodebuild": 'case "$*" in *-scheme*) mkdir -p .build/DerivedData/Build/Products/Debug/Made-up.app ;; esac\n',
+    # The script that decides is the real one.
+    "python3": 'case "$*" in "-I Scripts/spikes-unchanged "*) exec "$STUB_PYTHON" "$@" ;; esac\n',
+}
+# The scripts that are the real ones in the throwaway repositories.
+REAL = ["check", "spikes-unchanged"]
+
+GIT_SETTINGS = """[user]
+    name = Test
+    email = test@example.com
+[commit]
+    gpgsign = false
+[init]
+    defaultBranch = main
+[gc]
+    auto = 0
+[diff]
+    renames = copies
+    relative = true
+"""
+
+count = 0
+failures = []
+
+
+def expect(name, ok, detail=""):
+    global count
+    count += 1
+    print("{} {}".format("ok  " if ok else "FAIL", name) + ("" if ok else "  [" + detail + "]"))
+    if not ok:
+        failures.append(name)
+
+
+def read(path):
+    with open(path, "r", encoding="utf-8") as handle:
+        return handle.read()
+
+
+def write(folder, path, text, program=False):
+    full = os.path.join(folder, path)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    if program:
+        os.chmod(full, 0o755)
+
+
+def load(path):
+    loader = importlib.machinery.SourceFileLoader("spikes_unchanged", path)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("spikes_unchanged", loader))
+    loader.exec_module(module)
+    return module
+
+
+# --- The workflow ---
+
+
+def workflow_step(lines, name):
+    """The keys of the workflow's step called `name`, each with its text: the rest of its line, or the lines below."""
+    start = lines.index("      - name: " + name)
+    keys, key = {}, None
+    for line in lines[start + 1:]:
+        if line.strip() and not line.startswith("        "):
+            break
+        if line.startswith("          "):
+            keys[key].append(line[10:])
+        elif line.strip() and not line.lstrip().startswith("#"):
+            key, _, rest = line.strip().partition(":")
+            keys[key] = [rest.strip()] if rest.strip() != "|" else []
+    return {name: "\n".join(text) for name, text in keys.items()}
+
+
+def workflow_problems(lines):
+    """Lines for every way the workflow, as `lines`, is not the plain one this test can speak for: it builds every pull
+    request and every push to main, and runs Scripts/check in one step that no condition holds back."""
+    code = [line for line in lines if not line.lstrip().startswith("#")]
+    text = "\n".join(code)
+    problems = []
+    if "\non:\n  pull_request:\n  push:\n    branches: [main]\n\npermissions:" not in text:
+        problems.append("it is not started by every pull request and every push to main, and nothing else")
+    if sorted(workflow_step(lines, "Run Scripts/check")) != ["run"]:
+        problems.append("the step Run Scripts/check has more than its text")
+    conditions = [line.strip() for line in code if re.match(r"\s*-?\s*(if|continue-on-error)\s*:", line)]
+    if conditions != ["if: failure()"]:
+        problems.append("its conditions are {}, not the one for keeping logs".format(conditions))
+    elsewhere = text.replace(workflow_step(lines, "Run Scripts/check")["run"].replace("\n", "\n          "), "")
+    if elsewhere.count("Scripts/check") != 1:
+        problems.append("another step names Scripts/check")
+    return problems
+
+
+# --- Throwaway repositories ---
+
+
+class Sandbox:
+    """A folder with a made-up repository, `origin`, that holds the real Scripts/check and Scripts/spikes-unchanged and
+    a stand-in for every other script beside them, and with stand-ins for the tools."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.home = os.path.join(folder, "home")
+        self.bin = os.path.join(folder, "bin")
+        self.calls = os.path.join(folder, "calls")
+        self.origin = os.path.join(folder, "origin")
+        self.made = 0
+        write(self.home, ".gitconfig", GIT_SETTINGS)
+        for name, extra in TOOLS.items():
+            write(self.bin, name, RECORD.format(name) + extra, program=True)
+        for name in sorted(os.listdir(HERE)):
+            if name in REAL:
+                write(self.origin, "Scripts/" + name, read(os.path.join(HERE, name)), program=True)
+            elif os.path.isfile(os.path.join(HERE, name)):
+                write(self.origin, "Scripts/" + name, RECORD.format("$0"), program=True)
+        write(self.origin, ".gitignore", ".build/\nIgnored/\n")
+        for path in [PACKAGE, "App/Made.swift", "docs/made.md", "Resources/made.json", "README.md", "project.yml",
+                     "Config/Signing.xcconfig", "Scripts/spikes/s1-filter/Filter/Made.swift",
+                     "Scripts/spikes/s6-es/Client/Core/Made.swift", "Scripts/fixtures/watch-only/Made.swift"]:
+            write(self.origin, path, "made up: {}\n".format(path))
+        self.git(self.origin, "init", "--quiet")
+        self.commit(self.origin, "the first commit")
+
+    def environment(self, more=None):
+        """The variables a program is started with: none of the ones that this test was started with but the path of its
+        tools and where Xcode is, since it runs in GitHub Actions too."""
+        kept = {name: os.environ[name] for name in ("DEVELOPER_DIR", "TMPDIR") if name in os.environ}
+        given = dict(kept, PATH=self.bin + ":" + os.environ.get("PATH", "/usr/bin:/bin"), HOME=self.home,
+                     STUB_CALLS=self.calls, STUB_PYTHON=sys.executable)
+        return dict(given, **(more or {}))
+
+    def git(self, folder, *arguments):
+        result = subprocess.run(["git", *arguments], cwd=folder, env=self.environment(), capture_output=True,
+                                timeout=LIMIT)
+        if result.returncode != 0:
+            raise RuntimeError("git {} failed: {}".format(arguments[0], result.stderr.decode(errors="replace")))
+        return result.stdout.decode("utf-8").strip()
+
+    def commit(self, folder, message):
+        self.git(folder, "add", "--all")
+        self.git(folder, "commit", "--quiet", "--message", message)
+
+    def clone(self):
+        """A person's clone, on a branch that starts at main."""
+        self.made += 1
+        folder = os.path.join(self.folder, "clone-{}".format(self.made))
+        self.git(self.folder, "clone", "--quiet", self.origin, folder)
+        self.git(folder, "checkout", "--quiet", "-b", "change")
+        return folder
+
+    def build(self, depth, change, event="pull_request", target="main", checkout="merge"):
+        """(folder, variables) of a build on GitHub: a checkout `depth` commits deep, and the variables GitHub sets. For
+        a pull request, `change` was made to a branch that left main one commit ago, and the checkout is GitHub's merge
+        of it into main, or the branch itself when `checkout` is "head"."""
+        self.made += 1
+        origin, number = self.origin, self.made
+        self.git(origin, "checkout", "--quiet", "-B", "change-{}".format(number), "main")
+        for path in change:
+            # A comment at the end: Scripts/check still runs as it did.
+            before = read(os.path.join(origin, path)) if os.path.exists(os.path.join(origin, path)) else ""
+            write(origin, path, before + "# changed for {}\n".format(number), program=path == "Scripts/check")
+        self.commit(origin, "a change")
+        head = self.git(origin, "rev-parse", "HEAD")
+        self.git(origin, "checkout", "--quiet", "main")
+        write(origin, "docs/main-{}.md".format(number), "main moved on\n")
+        self.commit(origin, "main moves on")
+        if event == "pull_request":
+            self.git(origin, "checkout", "--quiet", "--detach", "main")
+            self.git(origin, "merge", "--quiet", "--no-ff", "--message", "GitHub's merge", head)
+            reference = "refs/pull/{}/merge".format(number)
+            self.git(origin, "update-ref", reference, "HEAD" if checkout == "merge" else head)
+            self.git(origin, "checkout", "--quiet", "main")
+            facts = {"pull_request": {"head": {"sha": head}, "base": {"ref": target}}}
+            names = {"GITHUB_REF": reference, "GITHUB_BASE_REF": target, "GITHUB_HEAD_REF": "change"}
+        else:
+            self.git(origin, "merge", "--quiet", "--no-ff", "--message", "the merge", head)
+            reference = "refs/heads/main"
+            facts = {"ref": reference}
+            names = {"GITHUB_REF": reference, "GITHUB_REF_NAME": "main"}
+        folder = os.path.join(self.folder, "checkout-{}".format(number))
+        os.mkdir(folder)
+        self.git(folder, "init", "--quiet")
+        self.git(folder, "fetch", "--quiet", "--no-tags", "--depth={}".format(depth), "file://" + origin,
+                 "+{}:refs/remotes/checked-out".format(reference))
+        self.git(folder, "checkout", "--quiet", "--detach", "refs/remotes/checked-out")
+        write(self.folder, "event-{}.json".format(number), json.dumps(facts))
+        return folder, dict(names, CI="true", GITHUB_ACTIONS="true", GITHUB_EVENT_NAME=event,
+                            GITHUB_EVENT_PATH=os.path.join(self.folder, "event-{}.json".format(number)),
+                            GITHUB_SHA=self.git(folder, "rev-parse", "HEAD"))
+
+    def run(self, command, folder, variables=None):
+        """(status, output, calls) of a program; the calls are those of the stand-ins, sorted, without the one to the
+        script that decides."""
+        write(self.folder, "calls", "")
+        result = subprocess.run(command, cwd=folder, env=self.environment(variables), stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT)
+        calls = read(self.calls).replace(os.path.realpath(folder), "<top>").replace(folder, "<top>").splitlines()
+        return result.returncode, result.stdout.decode("utf-8", errors="replace"), sorted(
+            call.strip() for call in calls if "Scripts/spikes-unchanged" not in call)
+
+
+# --- The four parts ---
+
+
+def rule_cases(decider):
+    for name, paths, wanted in RULE_CASES:
+        answer, why = decider.decide([path if isinstance(path, bytes) else path.encode("utf-8") for path in paths])
+        expect("the rule: " + name, answer is wanted and "\n" not in why, "{}: {}".format(answer, why))
+
+
+def changes_by_hand(sandbox):
+    """What Scripts/spikes-unchanged answers in a person's clone."""
+    def answer(name, wanted, prepare, commit="origin/main", variables=None):
+        folder = sandbox.clone()
+        prepare(folder)
+        status, output, _ = sandbox.run([sys.executable, "-I", "Scripts/spikes-unchanged", commit], folder, variables)
+        expect("by hand: " + name, status == (0 if wanted else 1) and output.count("\n") == 1, "status {}: {}".format(
+            status, output.strip()))
+
+    def committed(*paths):
+        def prepare(folder):
+            for path in paths:
+                write(folder, path, "changed\n")
+            sandbox.commit(folder, "a change")
+        return prepare
+
+    def then(first, second):
+        return lambda folder: (first(folder), second(folder))
+
+    def moved(old, new):
+        return lambda folder: (os.renames(os.path.join(folder, old), os.path.join(folder, new)),
+                               sandbox.commit(folder, "a move"))
+
+    package = committed(PACKAGE)
+    spike = "Scripts/spikes/s1-filter/Filter/Made.swift"
+    answer("a package changed", True, package)
+    answer("a package changed, in a file not committed", True, lambda folder: write(folder, PACKAGE, "changed\n"))
+    answer("a new file in a new package", True, lambda folder: write(folder, "Packages/SightNew/Made.swift", "new\n"))
+    answer("a file that git ignores beside it", True, then(package, lambda folder: write(folder, "Ignored/x", "x\n")))
+    answer("nothing changed", False, lambda folder: None)
+    answer("a spike changed", False, committed(PACKAGE, spike))
+    answer("a spike changed and changed back", True,
+           then(committed(PACKAGE, spike), lambda folder: (
+               sandbox.git(folder, "checkout", "--quiet", "origin/main", "--", spike),
+               sandbox.commit(folder, "back"))))
+    answer("Scripts/check changed, not committed", False,
+           then(package, lambda folder: write(folder, "Scripts/check", "exit 0\n")))
+    answer("a new file at the top, not added", False, then(package, lambda folder: write(folder, "made", "made\n")))
+    answer("a spike's file moved to docs/", False, moved(spike, "docs/Made.swift"))
+    answer("a file of docs/ moved into a spike", False, moved("docs/made.md", "Scripts/spikes/s1-filter/made.md"))
+    answer("a spike's file deleted", False, then(package, lambda folder: (
+        os.remove(os.path.join(folder, spike)), sandbox.commit(folder, "a removal"))))
+    answer("a spike's file made a program", False, then(package, lambda folder: (
+        os.chmod(os.path.join(folder, spike), 0o755), sandbox.commit(folder, "a mode"))))
+    answer("a commit that is not there", False, package, commit="no-such-commit")
+    answer("no commit", False, package, commit="")
+    answer("an option in the place of a commit", False, package, commit="--all")
+    answer("a commit with no history in common", False, then(package, lambda folder: (
+        sandbox.git(folder, "checkout", "--quiet", "--orphan", "alone"), sandbox.commit(folder, "alone"))))
+    answer("a folder that is not a git checkout", False,
+           then(package, lambda folder: shutil.rmtree(os.path.join(folder, ".git"))))
+    answer("no git", False, package, variables={"PATH": sandbox.home})
+    other = sandbox.clone()
+    write(other, PACKAGE, "changed\n")
+    answer("git told of another repository", False, committed(spike),
+           variables={"GIT_DIR": os.path.join(other, ".git"), "GIT_WORK_TREE": other})
+
+    # main moves on, and a spike with it, after the branch has left: that change is not the branch's.
+    folder = sandbox.clone()
+    package(folder)
+    sandbox.git(folder, "checkout", "--quiet", "-B", "newer", "origin/main")
+    committed(spike)(folder)
+    sandbox.git(folder, "checkout", "--quiet", "change")
+    status, output, _ = sandbox.run([sys.executable, "-I", "Scripts/spikes-unchanged", "newer"], folder)
+    expect("by hand: a spike changed on main after the branch left it", status == 0, output.strip())
+
+
+def changes_on_github(sandbox, depth):
+    """What Scripts/spikes-unchanged answers in a build on GitHub."""
+    def answer(name, wanted, change=(PACKAGE,), commit="HEAD^1", variables=None, without=(), depth=depth, **build):
+        folder, given = sandbox.build(depth, change, **build)
+        given = {name: value for name, value in dict(given, **(variables or {})).items() if name not in without}
+        status, output, _ = sandbox.run([sys.executable, "-I", "Scripts/spikes-unchanged", commit], folder, given)
+        expect("on GitHub: " + name, status == (0 if wanted else 1) and output.count("\n") == 1, "status {}: {}".format(
+            status, output.strip()))
+
+    garbage = os.path.join(sandbox.folder, "garbage.json")
+    write(sandbox.folder, "garbage.json", '{"pull_request": 1')
+    answer("a pull request that changes a package", True)
+    answer("one that changes a spike", False, change=(PACKAGE, "Scripts/spikes/s6-es/Client/Core/Made.swift"))
+    answer("one into another branch", False, target="release")
+    answer("a push to main", False, event="push")
+    answer("a build of another event", False, variables={"GITHUB_EVENT_NAME": "merge_group"})
+    answer("a build whose event has no name", False, without=("GITHUB_EVENT_NAME",))
+    answer("a build whose event has no file", False, without=("GITHUB_EVENT_PATH",))
+    answer("a build whose event is not JSON", False, variables={"GITHUB_EVENT_PATH": garbage})
+    answer("the pull request's own commit given, not main's", False, commit="HEAD^2")
+    answer("a checkout of the pull request's own commit, not of its merge", False, checkout="head")
+    answer("a checkout with no commit before it", False, depth=1)
+
+
+def whole_cases(sandbox, step, depth):
+    """What the real Scripts/check runs, by hand and as the workflow runs it."""
+    text = os.path.join(sandbox.folder, "step.sh")
+    write(sandbox.folder, "step.sh", step)
+    ci = ["bash", "--noprofile", "--norc", "-eo", "pipefail", text]
+    status, output, everything = sandbox.run(["Scripts/check"], sandbox.clone())
+    missing = [call for call in SPIKE_CALLS if call not in everything]
+    expect("by hand, no option: every step runs", status == 0 and not missing and LEFT_OUT not in output,
+           "status {}, not called: {}; {}".format(status, missing, output[-300:]))
+    expect("by hand, no option: this test runs too", "Scripts/test-spikes-unchanged" in everything)
+    rest = list(everything)
+    for call in SPIKE_CALLS:
+        if call in rest:
+            rest.remove(call)
+
+    def judge(name, wanted, result):
+        """`wanted` is "everything" or "the rest": what must have run. A step that was left out says so, on the line
+        after its heading, and no other step does."""
+        status, output, calls = result
+        lines = output.splitlines()
+        said = [heading for heading, line in zip(lines, lines[1:]) if line == LEFT_OUT]
+        due, headings = (everything, []) if wanted == "everything" else (rest, HEADINGS)
+        expect("{}: {} runs".format(name, wanted), status == 0 and calls == due and said == headings,
+               "status {}, differs in {}, said under {}".format(status, sorted(set(calls) ^ set(due)), said))
+
+    def workflow(change, depth=depth, command=ci, **build):
+        folder, variables = sandbox.build(depth, change, **build)
+        return sandbox.run(command, folder, variables)
+
+    asked = ["Scripts/check", "--changed-since"]
+    judge("the workflow, a push to main that changes a package", "everything", workflow([PACKAGE], event="push"))
+    judge("the workflow, a pull request that changes a package", "the rest", workflow([PACKAGE]))
+    for path in ["Scripts/spikes/s1-filter/Filter/Made.swift", "Scripts/spikes/s6-es/Client/Core/Made.swift",
+                 "Scripts/fixtures/watch-only/Made.swift", "Config/Signing.xcconfig", "Scripts/check", "New/made"]:
+        judge("the workflow, a pull request that also changes " + path, "everything", workflow([PACKAGE, path]))
+    judge("the workflow, what changed cannot be worked out", "everything", workflow([PACKAGE], depth=1))
+    judge("a push to main, asked to leave the steps out", "everything",
+          workflow([PACKAGE], event="push", command=asked + ["HEAD^1"]))
+
+    folder = sandbox.clone()
+    write(folder, PACKAGE, "changed\n")
+    judge("by hand, a package changed", "the rest", sandbox.run(asked + ["origin/main"], folder))
+    judge("by hand, a commit that is not there", "everything", sandbox.run(asked + ["no-such-commit"], folder))
+    judge("by hand, no option and a package changed", "everything", sandbox.run(["Scripts/check"], folder))
+    judge("by hand, no option and the answer set as a variable", "everything",
+          sandbox.run(["Scripts/check"], folder, {"leave_out_spikes": "yes"}))
+    for arguments in (["--changed-since"], ["--fast"], ["--changed-since", "origin/main", "more"], [""]):
+        status, output, calls = sandbox.run(["Scripts/check"] + arguments, folder)
+        expect("by hand, asked with {}: refused".format(arguments), status == 2 and not calls and "usage" in output,
+               "status {}, {} calls".format(status, len(calls)))
+
+
+def reading_cases(folders):
+    """No file that the two steps run or read names a folder of `folders`, as the start of a path in quotes or behind
+    `../`. The spikes have folders of their own called Tests, so that name is looked for behind `../` alone."""
+    names = "|".join(re.escape(folder) for folder in folders if folder != "Tests")
+    naming = re.compile(r"""(?:["']\.?/?|\.\./)(?:{})(?=["'/])|\.\./Tests(?=["'/])""".format(names))
+    for line in ['os.path.join(ROOT, "Packages")', "path: ../../../Packages/SightCore", 'ROOT + "/docs/x"',
+                 '"../Tests/x"']:
+        expect("the names are found in: " + line, naming.search(line) is not None)
+    paths = [os.path.join(HERE, "check-watch-only"), os.path.join(HERE, "check-notify-only")]
+    for top in [os.path.join(ROOT, "Config"), os.path.join(HERE, "spikes", "s1-filter"),
+                os.path.join(HERE, "spikes", "s6-es")]:
+        for folder, inside, files in os.walk(top):
+            inside[:] = sorted(name for name in inside if name not in (".build", "DerivedData")
+                               and not name.endswith(".xcodeproj"))
+            paths += [os.path.join(folder, name) for name in sorted(files) if not name.endswith((".md", ".DS_Store"))]
+    found = []
+    for path in paths:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            found += ["{}:{}".format(os.path.relpath(path, ROOT), number)
+                      for number, line in enumerate(handle, start=1) if naming.search(line)]
+    expect("no file that the two steps read ({} files) names a folder that may change without them".format(len(paths)),
+           len(paths) > 100 and not found, ", ".join(found))
+
+
+def main(arguments):
+    if arguments:
+        print("usage: Scripts/test-spikes-unchanged", file=sys.stderr)
+        return 1
+    decider = load(os.path.join(HERE, "spikes-unchanged"))
+    rule_cases(decider)
+    reading_cases([os.fsdecode(folder).rstrip("/") for folder in decider.UNREAD])
+    lines = read(WORKFLOW).splitlines()
+    problems = workflow_problems(lines)
+    expect("the workflow builds every pull request and every push to main", not problems, "; ".join(problems))
+    step = workflow_step(lines, "Run Scripts/check")["run"]
+    depth = re.search(r"(?m)^          fetch-depth: (\d+)$", "\n".join(lines))
+    depth = int(depth.group(1)) if depth else 1
+    with tempfile.TemporaryDirectory(prefix="test-spikes-unchanged-") as folder:
+        sandbox = Sandbox(os.path.realpath(folder))
+        changes_by_hand(sandbox)
+        changes_on_github(sandbox, depth)
+        whole_cases(sandbox, step, depth)
+    print()
+    if failures:
+        print("{} of {} cases failed: {}".format(len(failures), count, "; ".join(failures)))
+        return 1
+    print("All {} cases passed.".format(count))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
