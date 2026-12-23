@@ -50,8 +50,8 @@ public final class MainWindowState {
     }
 
     /// Makes a state that may select `sections`, on `section` if it is one of them, otherwise on the section the
-    /// window opens on if it is one of them (System while Activity has no live source: the lead's ruling on M2-11's
-    /// review), otherwise on the first of them.
+    /// window opens on if it is one of them (System while Activity and Agents have no live source: the lead's ruling on
+    /// M2-11's review), otherwise on the first of them.
     init(section: MainSection?, sections: [MainSection]) {
         self.sections = sections
         let opening = sections.contains(MainSection.opening) ? MainSection.opening : nil
