@@ -721,13 +721,13 @@ Two cases are outside that table, with a right clock too:
 - *One that is far ahead at the very first day's work* does the same, since the first takes the time as it is. The app is not to call the jobs while store time may still be corrected (§7), which leaves little room for it.
 
 **The two days are for each day's work that is done,** however often it was cut off and begun again. The write that moves the reference also notes that work was begun: `retained_on` is then the last day done and one second. Work that is begun while that stands moves the reference no further on the clock's word, only on that of the runs. With the clock a year ahead, sixteen starts in five hours, each cut off in the middle of its work, moved it by two days in all.
-- *A clock that is far ahead and right in turn takes two days each time it is ahead,* since work is due on any day but the one last done. Fifteen times in nine hours took all thirty days.
+- *A clock that is far ahead and right in turn takes two days each time it is ahead,* since work is due on any day but the one last done. Fifteen times in nine hours took all thirty days. One that is set to another day before each start, and is never right in between, does the same.
 - *The reference is saved before anything is deleted,* and not at the end of the work. The roll-ups go by it as well: they never make a minute again that is past its time (§15.10). If work were cut off before it was saved, they would go by one that is too early.
 
 **What is stored under a wrong clock keeps its wrong time,** and goes by it. Nothing is stamped again by guesswork (§7).
 - *Behind,* which a start follows only where Sight has no history (§7), it goes as many days early. Stored with the clock 5 days behind it went after 25 days, 20 behind after 10, and 31 behind in the same day's work.
 - *Ahead,* it stays as many days longer: stored with the clock a year ahead, for 395 days.
-- *While the clock is behind,* what was stored before stays longer, by as many days as it is behind for. After 29 such days the oldest connection was 59 days old. All that was too old went in the first day's work with the clock right.
+- *While the clock is behind,* what was stored before stays longer, by as many days as it is behind for, and by up to four weeks more where Sight runs every third day or less (above). After 29 such days of daily use the oldest connection was 59 days old. They then went two days' worth at a time: all that was too old was gone after two weeks of daily use.
 
 **Once in a UTC day** `runJobs(at:)` does the day's work, in the order of the table above: what names a row goes before the row. A day is due when it is another than the one last done (by `retained_on`), and not only when it is later, so a day done under a wrong clock does not keep the days after it from their work.
 - *Everything is counted first.* A connection that is gone is never counted again (§15.10). So nothing is deleted in a call that has not brought the roll-ups up to date, and a connection that changed since is counted before anything first seen in its minute goes.
