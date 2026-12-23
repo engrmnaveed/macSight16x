@@ -63,6 +63,8 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// Those of them that have not answered a request made since the run started, or since they were last told to let
     /// go. What they could tell before is kept, but they hold nothing to read.
     var unanswered: Set<MetricSourceID> = []
+    /// How often each of them was told to let go while a run went on, by which a read from before is told apart.
+    var letGoCount: [MetricSourceID: Int] = [:]
 
     /// Each request for capabilities is numbered, so an older answer never replaces a newer one.
     var askCount = 0
@@ -226,9 +228,10 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
             sincePrevious: continuity?.sincePrevious,
             isContinuous: continuity?.isContinuous ?? false
         )
+        let letGos = letGoCount[id]
         group.addTask {
             let result = await Self.read(source, context)
-            await self.finish(id, slot: slots, startedAt: context.time, with: result)
+            await self.finish(id, slot: slots, after: letGos, startedAt: context.time, with: result)
         }
     }
 
@@ -247,9 +250,11 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// run started: its slot, or for an extra read the rest of the slot it fell in. So a gap is never of zero
     /// length, and it ends where the next read was due when it was recorded. A read that comes sooner, one a source
     /// asked for or one after a change of rate, ends the gap there; the gap already published is not rewritten.
+    /// `letGos` is how often the source had been told to let go when the read began.
     private func finish(
         _ id: MetricSourceID,
         slot: Range<Int64>,
+        after letGos: Int?,
         startedAt time: Date,
         with result: Result<MetricReadings, SampleFailure>
     ) {
@@ -273,7 +278,11 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         case let .failure(.unavailable(reason)):
             schedule.finishedReading(id, succeeded: false, at: now)
             recordGap(of: id, from: slot.lowerBound, until: slot.upperBound, reason: .sourceFailed)
-            apply(.unavailable(reason), to: id, ask: nextAsk(), at: elapsed())
+            // Said by a read from before the source was told to let go, this is void, as an answer from before is: the
+            // source is asked anew, or has been by now.
+            if letGoCount[id] == letGos {
+                apply(.unavailable(reason), to: id, ask: nextAsk(), at: elapsed())
+            }
         }
         if let skipped = pendingMisses.removeValue(forKey: id) {
             recordGap(of: id, from: skipped.from, until: skipped.until, reason: .fellBehind)

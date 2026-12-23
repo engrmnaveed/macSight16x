@@ -179,8 +179,8 @@ struct ComponentPowerSamplerTests {
         #expect(reports.held == 0)
     }
 
-    /// README.md rule 18: a read from before the source let go that said, late, that the source is unavailable would
-    /// void the answer to the new request, and the source would not be read for up to a minute.
+    /// README.md rule 18: nothing a read from before the source let go says, however late, undoes the answer to the new
+    /// request.
     @Test func `watched again while a read from before is stuck, it is read at its next turn, not a minute later`(
     ) async {
         let reports = ScriptedReports(PowerFixtures.all)

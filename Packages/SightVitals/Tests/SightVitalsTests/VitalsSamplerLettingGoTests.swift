@@ -72,6 +72,63 @@ struct VitalsSamplerLettingGoTests {
         await run.stop()
     }
 
+    /// Someone looks again before that read ends. `answersFirst` says whether the new request is answered by then, too.
+    @Test(arguments: [true, false])
+    func `a read from before it let go that ends by calling it unavailable does not undo the new answer`(
+        answersFirst: Bool
+    ) async {
+        let clock = ManualClock()
+        let source = TableSource("facts", table: Resting.table, clock: clock, isUsedOnlyWhileWatched: true)
+        await source.setReads(take: .milliseconds(11800))
+        await source.setReadsUnavailable(.interfaceMissing)
+        var run = await SamplerRun.start([source], watched: ["facts"], clock: clock)
+        #expect(await run.next(1) == [.capabilitiesChanged("facts", Resting.table)])
+        await Self.until(source, reads: 1)
+        await source.setReads(take: nil)
+        await source.setReadsUnavailable(nil)
+        await run.sampler.setAttention(.background)
+        while !Task.isCancelled, await run.sampler.nextWake() != 10 {
+            await Task.yield()
+        }
+        clock.advance(to: 10)
+        await Resting.untilLetGo(source, times: 1)
+        if !answersFirst {
+            await source.setAsksHeld(from: 2)
+        }
+        clock.advance(to: 11.5)
+        await run.sampler.setAttention(Self.watched)
+        await Asking.until(source, askedTimes: 2)
+        if answersFirst {
+            await Self.untilAnswered(run.sampler)
+        }
+        clock.advance(to: 11.8)
+        #expect(await run.next(1) == [.missed("facts", VitalsSamplerTests.gap(clock, 0, 2, .sourceFailed))])
+        await source.releaseAsks()
+        await Self.untilAnswered(run.sampler)
+        // Undone, that answer would leave the source unavailable, and next asked at 60 seconds.
+        #expect(await run.sampler.capabilities(of: "facts") == Resting.table)
+        #expect(await run.sampler.nextWake() ?? 60 <= 12)
+        await clock.waitForSleepers(until: [12])
+        clock.advance(to: 12)
+        #expect(await run.next(1) == [run.sampled("facts", at: 12, value: 1)])
+
+        // What a read from after says counts, as for any source.
+        await source.setReadsUnavailable(.interfaceMissing)
+        await clock.waitForSleepers(until: [14])
+        clock.advance(to: 14)
+        #expect(await run.next(2) == [
+            .missed("facts", VitalsSamplerTests.gap(clock, 14, 16, .sourceFailed)),
+            .capabilitiesChanged("facts", .unavailable(.interfaceMissing)),
+        ])
+        await run.stop()
+    }
+
+    static func until(_ source: TableSource, reads count: Int) async {
+        while !Task.isCancelled, await source.reads < count {
+            await Task.yield()
+        }
+    }
+
     @Test func `the new request waits until it has let go, even when an older one ends first`() async {
         let source = await Self.source()
         await source.setLetGoHeld()

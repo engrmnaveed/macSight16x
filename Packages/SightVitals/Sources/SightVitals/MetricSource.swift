@@ -51,9 +51,9 @@ public protocol MetricSource: Sendable {
     ///
     /// For a source that is used only while watched, the order after it is fixed. Once this has returned, and someone
     /// looks again, the source is asked for its capabilities, and finds what it needs anew; once it has answered, it is
-    /// read, for its figures or its facts. The sampler does not act on what a request from before answers. For any
-    /// source, a call that began before can still be under way while this runs, and the source must not keep what such
-    /// a call opened.
+    /// read, for its figures or its facts. The sampler does not act on what a request from before answers, nor on a
+    /// read from before that says the source is unavailable. For any source, a call that began before can still be
+    /// under way while this runs, and the source must not keep what such a call opened.
     func letGo() async
 }
 

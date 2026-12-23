@@ -128,8 +128,7 @@ public actor ComponentPowerSource: MetricSource {
     /// reads after a subscription have none to compare with, and give every figure as unknown.
     ///
     /// Without a subscription a read fails, and asks macOS for nothing. It never says that the source is unavailable:
-    /// said late, by a read from before the source let go, that would hold up the figures of someone who looks again
-    /// (docs/engineering/vitals/README.md rule 18).
+    /// only a new subscription shows whether the counters are gone, and `capabilities()` makes one.
     public func sample(context: SampleContext) async throws(SampleFailure) -> MetricReadings {
         guard let subscription else { throw .readFailed }
         let beginning = beginnings
