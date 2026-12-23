@@ -207,7 +207,8 @@ struct VitalsSamplerRestingTests {
 
         run.clock.advance(to: 10.5)
         await run.sampler.setAttention(VitalsAttention(watched: ["sensors"]))
-        #expect(await run.sampler.capabilityAsks.isRemembered("sensors"))
+        #expect(await run.sampler.capabilityAsks.hasDue)
+        #expect(await run.sampler.nextWake() == nil)
         #expect(await source.asks == 1)
         await source.releaseLetGo()
         await Asking.until(source, askedTimes: 2)
@@ -228,14 +229,16 @@ struct VitalsSamplerRestingTests {
         run.clock.advance(to: 10)
         await Self.untilLetGo(source, times: 1)
 
-        // The answer comes after all. It is not read on the strength of it, now or when it is watched again: it has let
-        // go since, and is asked first.
+        // The answer comes after all. It is void: the source has let go since, and is asked again before anything is
+        // known of it or read from it.
         await source.releaseAsks()
-        #expect(await run.next(1) == [.capabilitiesChanged("sensors", Self.table)])
+        await VitalsSamplerLettingGoTests.untilAnswered(run.sampler, of: "sensors")
+        #expect(await run.sampler.capabilities(of: "sensors") == nil)
         await run.clock.waitForSleepers(until: [3610])
         run.clock.advance(to: 10.5)
         await run.sampler.setAttention(VitalsAttention(watched: ["sensors"]))
-        await Asking.until(source, askedTimes: 2)
+        #expect(await run.next(1) == [.capabilitiesChanged("sensors", Self.table)])
+        #expect(await source.asks == 2)
         await run.clock.waitForSleepers(until: [11])
         #expect(await source.reads == 0)
         await run.stop()

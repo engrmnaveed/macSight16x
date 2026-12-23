@@ -5,6 +5,11 @@ import SightVitals
 /// Reports the capabilities and returns the readings the test sets, counts the requests for its capabilities, and
 /// keeps every `SourceRequests` it is handed. Its answers can take time on the test's clock.
 actor TableSource: MetricSource {
+    /// What happened on the source, for tests of the order.
+    enum Step {
+        case asked, answered, read, factsRead, toldToLetGo, hasLetGo
+    }
+
     nonisolated let id: MetricSourceID
     private let clock: ManualClock?
     private var table: SourceCapabilities
@@ -47,6 +52,8 @@ actor TableSource: MetricSource {
     private var holdsLetGo = false
     private var heldLetGos: [CheckedContinuation<Void, Never>] = []
     nonisolated let isUsedOnlyWhileWatched: Bool
+    /// Every step but `connect(_:)`, oldest first.
+    private(set) var steps: [Step] = []
 
     init(
         _ id: MetricSourceID,
@@ -84,9 +91,11 @@ actor TableSource: MetricSource {
 
     func letGo() async {
         letGos += 1
+        steps.append(.toldToLetGo)
         if holdsLetGo {
             await withCheckedContinuation { heldLetGos.append($0) }
         }
+        steps.append(.hasLetGo)
     }
 
     func set(table: SourceCapabilities) {
@@ -124,9 +133,9 @@ actor TableSource: MetricSource {
         heldFrom = first
     }
 
-    /// Lets every held request answer, and holds no more.
-    func releaseAsks() {
-        heldFrom = nil
+    /// Lets every held request answer, and holds no more, or only those from the `next`-th on.
+    func releaseAsks(butHoldFrom next: Int? = nil) {
+        heldFrom = next
         let waiting = held
         held = []
         for continuation in waiting {
@@ -163,6 +172,7 @@ actor TableSource: MetricSource {
     }
 
     func readFacts() async throws(SampleFailure) -> (any VitalsFacts)? {
+        steps.append(.factsRead)
         factReads += 1
         factReadsUnderWay += 1
         mostFactReadsUnderWay = max(mostFactReadsUnderWay, factReadsUnderWay)
@@ -188,10 +198,14 @@ actor TableSource: MetricSource {
             // The first request since the source was last connected.
             connectedBeforeAsked[connectedBeforeAsked.count - 1] = true
         }
+        steps.append(.asked)
         asks += 1
         asksUnderWay += 1
         mostAsksUnderWay = max(mostAsksUnderWay, asksUnderWay)
-        defer { asksUnderWay -= 1 }
+        defer {
+            asksUnderWay -= 1
+            steps.append(.answered)
+        }
         if saysChangedWhenAsked {
             received.last?.capabilitiesChanged()
         }
@@ -207,6 +221,7 @@ actor TableSource: MetricSource {
     }
 
     func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
+        steps.append(.read)
         reads += 1
         if let unavailableReads {
             throw .unavailable(unavailableReads)

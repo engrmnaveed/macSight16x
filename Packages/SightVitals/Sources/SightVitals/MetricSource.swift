@@ -45,9 +45,13 @@ public protocol MetricSource: Sendable {
     func readFacts() async throws(SampleFailure) -> (any VitalsFacts)?
 
     /// Lets go of everything the source holds open in the system. Called only on a source that is used only while
-    /// watched: some seconds after the watching stopped, and when a run ends. The source is asked for its capabilities
-    /// again before it is next read, and finds what it needs anew. It does nothing by default. A source that has
-    /// something to let go of declares its method `async`, as for `connect(_:)`.
+    /// watched: some seconds after the watching stopped, and when a run ends. It does nothing by default. A source that
+    /// has something to let go of declares its method `async`, as for `connect(_:)`.
+    ///
+    /// The order after it is fixed. Once this has returned, and someone looks again, the source is asked for its
+    /// capabilities, and finds what it needs anew; once it has answered, it is read, for its figures or its facts. A
+    /// call that began before can still be under way while this runs. The sampler does not act on what a request from
+    /// before answers, and the source must not keep what such a call opened.
     func letGo() async
 }
 

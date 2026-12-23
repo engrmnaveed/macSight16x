@@ -60,6 +60,9 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// second at which it is told to let go of what it holds.
     let usedOnlyWhileWatched: [MetricSourceID]
     var letGoAt: [MetricSourceID: Int64] = [:]
+    /// Those of them that have not answered a request made since the run started, or since they were last told to let
+    /// go. What they could tell before is kept, but they hold nothing to read.
+    var unanswered: Set<MetricSourceID> = []
 
     /// Each request for capabilities is numbered, so an older answer never replaces a newer one.
     var askCount = 0

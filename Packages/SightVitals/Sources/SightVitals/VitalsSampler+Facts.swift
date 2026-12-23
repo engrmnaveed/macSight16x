@@ -18,8 +18,8 @@ extension VitalsSampler {
 
     /// Starts a facts read for each source waiting for one that may be read now, each in its own task of the run, so
     /// a read that never returns holds only its own source's facts. A source that is not read, because it is
-    /// unavailable, has its facts read only once an answer says it is available again: a request for them ends at
-    /// once.
+    /// unavailable, or because it has let go and not answered since, has its facts read only once an answer says it is
+    /// available again: a request for them ends at once.
     func startFactReads(at now: Duration, in group: inout DiscardingTaskGroup) {
         factAsks.recheck(at: now)
         guard let requestLine else { return }
@@ -30,7 +30,7 @@ extension VitalsSampler {
             }
         }
         for id in factAsks.start(at: now) {
-            guard let source = sources[id], sourceCapabilities[id]?.isAvailable == true else {
+            guard let source = sources[id], sourceCapabilities[id]?.isAvailable == true, !unanswered.contains(id) else {
                 factAsks.finished(id)
                 endedUnread = true
                 continue

@@ -139,19 +139,28 @@ struct CapabilityAsksTests {
         #expect(asks.start(at: .seconds(1)) == [Self.battery])
     }
 
-    @Test func `what holds a request's place keeps the next one waiting, and none is held while one is under way`() {
+    @Test func `while a source is held no request to it starts or wakes the sampler, whatever is under way`() {
         var asks = CapabilityAsks()
-        let held = [asks.hold(Self.battery), asks.hold(Self.battery)]
-        #expect(held == [true, false])
+        asks.hold(Self.battery)
         let request = asks.want(Self.battery)
+        #expect(asks.nextStart() == nil)
         #expect(asks.start(at: .zero).isEmpty)
-        asks.finished(Self.battery)
         #expect(!asks.hasEnded(request, to: Self.battery))
+        asks.release(Self.battery)
+        #expect(asks.nextStart() == 0)
         #expect(asks.start(at: .zero) == [Self.battery])
-        let heldDuringRequest = asks.hold(Self.battery)
-        #expect(!heldDuringRequest)
+
+        // Held twice while a request is under way: the one that follows waits for that request and for both.
+        asks.hold(Self.battery)
+        asks.hold(Self.battery)
+        asks.want(Self.battery)
+        asks.release(Self.battery)
         asks.finished(Self.battery)
         #expect(asks.hasEnded(request, to: Self.battery))
+        #expect(asks.nextStart() == nil)
+        #expect(asks.start(at: .seconds(1)).isEmpty)
+        asks.release(Self.battery)
+        #expect(asks.start(at: .seconds(1)) == [Self.battery])
     }
 
     // MARK: - Bounds
