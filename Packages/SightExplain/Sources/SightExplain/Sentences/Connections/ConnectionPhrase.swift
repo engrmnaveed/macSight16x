@@ -71,7 +71,7 @@ enum ConnectionPhrase: WordsKey {
         case .atLeast:
             LocalizedStringResource(
                 "at least \(first)",
-                comment: "An amount that may be short of the whole. The argument is a size, such as 1.2 MB."
+                comment: "An amount that may be short of the whole. The argument is '1.2 MB', '9 services' or a count."
             )
         }
     }

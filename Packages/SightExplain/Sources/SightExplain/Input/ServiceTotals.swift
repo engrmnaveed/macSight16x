@@ -6,9 +6,9 @@ import SightCore
 /// how much it sent. A run's, the apps' or macOS's.
 ///
 /// Every number is a `Figure`, as in `SessionSummary`: unknown where Sight could not count it, with the coverage it was
-/// counted under, and a line says a figure only when it is known and exact, never as zero or as a guess. The Apps and
-/// macOS rows say no count of new services (B6; the copy guide's §8 gives none), so theirs is not read. It is not
-/// `Codable`: it is made again from the connections Activity reads, so the two agree.
+/// counted under. A line says an exact one as it is and a lower bound with "at least", and never says one not known as
+/// zero or as a guess. The Apps and macOS rows say no count of new services (B6; the copy guide's §8 gives none), so
+/// theirs is not read. It is not `Codable`: it is made again from the connections Activity reads, so the two agree.
 public struct ServiceTotals: Sendable, Equatable {
     /// How many services it talked to.
     public let services: Figure<Int>

@@ -6,8 +6,8 @@ import SightCore
 /// talked to and sent (`ServiceTotals`, whose count of new services this row does not say).
 ///
 /// It takes its figures as values and decides nothing about which apps they count: how a browser counts there is
-/// decided where the figures are made (the owner's ruling of 16 December 2026, Q20). Every figure that is not known or
-/// not exact is left out of the row's words. It is not `Codable`.
+/// decided where the figures are made (the owner's ruling of 16 December 2026, Q20). A figure that is not known or
+/// is worked out is left out of the row's words, and a lower bound is said with "at least". It is not `Codable`.
 public struct AppsSummary: Sendable, Equatable {
     /// How many apps were online today.
     public let apps: Figure<Int>

@@ -56,21 +56,58 @@ struct AgentsListSentenceTests {
             Sentence.appDetail(actor, context: Self.context).text
                 == "Another account on this Mac · 1 connection · sent 12 KB"
         )
+        #expect(try Self.line(of: other, to: [place], seen: .sampled)
+            == "Another account on this Mac · at least 1 connection · sent at least 1.0 MB")
+        #expect(try Self.line(of: other, to: [place], seen: .inferred) == "Another account on this Mac")
         let sampled = try SampleDay.record(
             other, place, bytes: .unknown(.notCovered), from: Clock.at(0), seen: Clock.at(1), sampled: true
         )
         let blind = try #require(ActorsToday([sampled]).actor(other))
-        #expect(Sentence.appDetail(blind, context: Self.context).text == "Another account on this Mac")
+        #expect(
+            Sentence.appDetail(blind, context: Self.context).text
+                == "Another account on this Mac · at least 1 connection"
+        )
     }
 
-    @Test func `with no figure known exactly an app was online today, and nothing more is said`() throws {
+    /// The line of an app with a connection to each of `destinations`, of 1.0 MB each, all seen with one coverage.
+    static func line(of subject: Subject, to destinations: [Destination], seen existence: Coverage) throws -> String {
+        var coverage = ConnectionActivityTests.exactCoverage
+        coverage.existence = existence
+        let inputs = try destinations.map { destination in
+            try BurstGrouper.Input.connection(ConnectionActivity(
+                id: ConnectionID(), subject: subject, tool: .subjectItself, destination: destination,
+                remote: Flow.remote(of: destination), direction: .known(.outbound),
+                bytes: .known(ByteCounts(sent: 1_000_000, received: 0)),
+                firstSeen: Clock.at(0), firstSeenIsStart: true, lastSeen: Clock.at(1), end: nil,
+                firstContact: Flow.firstContact(with: destination), verdict: nil, reason: nil, hold: nil,
+                coverage: coverage, interval: nil
+            ))
+        }
+        return try Sentence.appDetail(#require(ActorsToday(inputs).actor(subject)), context: context).text
+    }
+
+    /// An app seen only in part: each figure is a lower bound, and is said as one (the lead's ruling on the feed).
+    @Test func `an app seen in part reads "at least", and a browser by its connections`() throws {
         let app = try Subjects.observed("app-a")
+        let places = try [Places.service("svc-a"), Places.service("svc-b")]
+        #expect(try Self.line(of: app, to: places, seen: .sampled) == "At least 2 services · sent at least 2.0 MB")
+        #expect(try Self.line(of: app, to: places, seen: .exact) == "2 services · sent 2.0 MB")
+        let browser = try Subjects.observed("Safari")
+        #expect(try Self.line(of: browser, to: [.notKept, .notKept], seen: .sampled)
+            == "At least 2 connections · sent at least 2.0 MB")
+        #expect(try Self.line(of: browser, to: [.notKept], seen: .sampled)
+            == "At least 1 connection · sent at least 1.0 MB")
         let sampled = try SampleDay.record(
-            app, Places.service("svc-a"), bytes: .unknown(.notCovered), from: Clock.at(0), seen: Clock.at(1),
-            sampled: true
+            app, places[0], bytes: .unknown(.notCovered), from: Clock.at(0), seen: Clock.at(1), sampled: true
         )
         let actor = try #require(ActorsToday([sampled]).actor(app))
-        #expect(Sentence.appDetail(actor, context: Self.context) == Sentence.onlineToday)
+        #expect(Sentence.appDetail(actor, context: Self.context).text == "At least 1 service")
+    }
+
+    @Test func `with only figures worked out an app was online today, and nothing more is said`() throws {
+        #expect(try Self.line(of: Subjects.observed("app-a"), to: [Places.service("svc-a")], seen: .inferred)
+            == "Online today")
+        #expect(try Self.line(of: Subjects.observed("Safari"), to: [.notKept], seen: .inferred) == "Online today")
         #expect(Sentence.onlineToday.text == "Online today")
     }
 
@@ -94,6 +131,10 @@ struct AgentsListSentenceTests {
             services: Agents.exact(1), newServices: Agents.exact(0), sent: Agents.notKnown(UInt64.self)
         )
         #expect(Sentence.sentToday(notKnown, context: Self.context) == nil)
+        let part = try ServiceTotals(
+            services: Agents.exact(1), newServices: Agents.exact(0), sent: Agents.atLeast(640_000)
+        )
+        #expect(Sentence.sentToday(part, context: Self.context)?.text == "sent at least 640 KB")
     }
 
     /// A person must not read "more rows" as all calm when one of them may be an agent or can be reached.

@@ -5,8 +5,8 @@ import SightCore
 @testable import SightExplain
 import Testing
 
-/// The totals beside a row, and the Apps and macOS rows: unknown or inexact figures left out, never shown as zero, and
-/// "0 new" never said.
+/// The totals beside a row, and the Apps and macOS rows: a figure not known left out and never shown as zero, a lower
+/// bound said with "at least", and "0 new" never said.
 struct AgentTotalsSentenceTests {
     static func totals(_ services: Figure<Int>, new: Figure<Int>, sent: Figure<UInt64>) throws -> String? {
         try Sentence.serviceTotals(
@@ -42,22 +42,55 @@ struct AgentTotalsSentenceTests {
         let none = try Self.totals(Self.count(6), new: Self.count(0), sent: sent)
         #expect(none == "6 services · sent 1.1 MB")
         #expect(try Self.totals(Self.count(6), new: Agents.notKnown(Int.self), sent: sent) == none)
-        #expect(try Self.totals(Self.count(6), new: Figure(.known(2), coverage: .sampled), sent: sent) == none)
+        #expect(try Self.totals(Self.count(6), new: Agents.atLeast(0), sent: sent) == none)
     }
 
-    @Test func `a figure that is not known or not exact is left out, and the rest still said`() throws {
+    @Test func `a figure that is not known or worked out is left out, and the rest still said`() throws {
         let sent = try Self.bytes(Self.size)
         let notKnown = try Agents.notKnown(UInt64.self)
         #expect(try Self.totals(Self.count(14), new: Self.count(2), sent: notKnown) == "14 services, 2 new")
         #expect(try Self.totals(Agents.notKnown(Int.self), new: Self.count(2), sent: sent) == "Sent 3.4 MB")
-        let sampled = try Figure<Int>(.known(14), coverage: .sampled)
-        #expect(try Self.totals(sampled, new: Self.count(2), sent: sent) == "Sent 3.4 MB")
+        let guessed = try Figure<Int>(.known(14), coverage: .inferred)
+        #expect(try Self.totals(guessed, new: Self.count(2), sent: sent) == "Sent 3.4 MB")
+        #expect(try Self.totals(Self.count(14), new: guessed, sent: sent) == "14 services · sent 3.4 MB")
         let inferred = try Figure<UInt64>(.known(Self.size), coverage: .inferred)
         #expect(try Self.totals(Self.count(14), new: Self.count(0), sent: inferred) == "14 services")
-        let tooLarge = try Self.bytes(UInt64(Int64.max) + 1)
-        #expect(try Self.totals(Self.count(14), new: Self.count(0), sent: tooLarge) == "14 services")
+        let tooLarge = UInt64(Int64.max) + 1
+        #expect(try Self.totals(Self.count(14), new: Self.count(0), sent: Self.bytes(tooLarge)) == "14 services")
+        #expect(try Self.totals(Self.count(14), new: Self.count(0), sent: Agents.atLeast(tooLarge)) == "14 services")
         let none = try Figure<UInt64>(.unknown(.notCovered), coverage: .unavailable)
         #expect(try Self.totals(Agents.notKnown(Int.self), new: Self.count(2), sent: none) == nil)
+    }
+
+    /// The lead's ruling on the feed's hand-back: a total that is only a lower bound is said, with "at least", and
+    /// never as if it were the whole.
+    @Test func `a lower bound is said with "at least", each figure for itself`() throws {
+        let sent = try Self.bytes(Self.size)
+        let none = try Self.count(0)
+        #expect(try Self.totals(Agents.atLeast(9), new: Agents.atLeast(0), sent: Agents.atLeast(640_000))
+            == "At least 9 services · sent at least 640 KB")
+        #expect(try Self.totals(Agents.atLeast(9), new: none, sent: sent) == "At least 9 services · sent 3.4 MB")
+        #expect(try Self.totals(Self.count(14), new: Self.count(2), sent: Agents.atLeast(Self.size))
+            == "14 services, 2 new · sent at least 3.4 MB")
+        #expect(try Self.totals(Agents.atLeast(9), new: Agents.atLeast(2), sent: sent)
+            == "At least 9 services, at least 2 new · sent 3.4 MB")
+        #expect(try Self.totals(Self.count(9), new: Agents.atLeast(2), sent: sent)
+            == "9 services, at least 2 new · sent 3.4 MB")
+        #expect(try Self.totals(Agents.atLeast(1), new: Self.count(1), sent: sent)
+            == "At least 1 service, 1 new · sent 3.4 MB")
+        #expect(try Self.totals(Agents.atLeast(1), new: none, sent: Agents.notKnown(UInt64.self))
+            == "At least 1 service")
+        #expect(try Self.totals(Agents.notKnown(Int.self), new: none, sent: Agents.atLeast(Self.size))
+            == "Sent at least 3.4 MB")
+    }
+
+    /// "At least 0" says nothing, and would read as a zero Sight does not know to be one.
+    @Test func `a lower bound of zero is left out, and an exact zero is said`() throws {
+        let none = try Self.count(0)
+        #expect(try Self.totals(Agents.atLeast(9), new: none, sent: Agents.atLeast(0)) == "At least 9 services")
+        #expect(try Self.totals(Agents.atLeast(0), new: none, sent: Self.bytes(0)) == "Sent 0 bytes")
+        #expect(try Self.totals(Agents.atLeast(0), new: none, sent: Agents.atLeast(0)) == nil)
+        #expect(try Self.totals(none, new: none, sent: Self.bytes(0)) == "0 services · sent 0 bytes")
     }
 
     // MARK: Apps and macOS
@@ -82,13 +115,11 @@ struct AgentTotalsSentenceTests {
         let both = try Self.apps(twelve, online: five, totals: all)
         #expect(both.title == "Apps (12)")
         #expect(both.line == "5 online now · 9 services · sent 5.2 MB")
-        let sampled = try Figure<Int>(.known(12), coverage: .sampled)
-        #expect(try Self.apps(sampled, online: five, totals: all).title == "Apps")
         #expect(try Self.apps(unknown, online: five, totals: all).title == "Apps")
         #expect(try Self.apps(twelve, online: unknown, totals: all).line == "9 services · sent 5.2 MB")
-        // A lower bound from sampling is not said (the lead's ruling F8 on the review).
-        let sampledOnline = try Figure<Int>(.known(5), coverage: .sampled)
-        #expect(try Self.apps(twelve, online: sampledOnline, totals: all).line == "9 services · sent 5.2 MB")
+        let guessed = try Figure<Int>(.known(5), coverage: .inferred)
+        let worked = try Self.apps(guessed, online: guessed, totals: all)
+        #expect(worked.title == "Apps" && worked.line == "9 services · sent 5.2 MB")
         let noServices = try ServiceTotals(services: unknown, newServices: Self.count(0), sent: Self.bytes(5_200_000))
         #expect(try Self.apps(twelve, online: five, totals: noServices).line == "5 online now · sent 5.2 MB")
         #expect(try Self.apps(twelve, online: unknown, totals: noServices).line == "Sent 5.2 MB")
@@ -101,6 +132,24 @@ struct AgentTotalsSentenceTests {
         #expect(try Self.apps(twelve, online: unknown, totals: nothing).line == nil)
         #expect(try Self.apps(Self.count(1), online: Self.count(1), totals: Agents.totals(1, sent: 512)).line
             == "1 online now · 1 service · sent 512 bytes")
+    }
+
+    /// The same ruling for the Apps row's own counts, which takes the place of F8's on the review: a sampled "online
+    /// now" was left out.
+    @Test func `the Apps row says "at least" for a count of apps, or of those online, seen in part`() throws {
+        let part = try ServiceTotals(
+            services: Agents.atLeast(9), newServices: Agents.atLeast(3), sent: Agents.atLeast(5_200_000)
+        )
+        let seen = try Self.apps(Agents.atLeast(12), online: Agents.atLeast(5), totals: part)
+        #expect(seen.title == "Apps (at least 12)")
+        #expect(seen.line == "At least 5 online now · at least 9 services · sent at least 5.2 MB")
+        // None of those seen is online: others may be, so nothing is said of it.
+        let quiet = try Self.apps(Agents.atLeast(12), online: Agents.atLeast(0), totals: part)
+        #expect(quiet.line == "At least 9 services · sent at least 5.2 MB")
+        let exact = try Self.apps(Self.count(12), online: Self.count(0), totals: Agents.totals(9, sent: 5_200_000))
+        #expect(exact.line == "0 online now · 9 services · sent 5.2 MB")
+        #expect(Sentence.macOSTotals(part, context: AgentsWords.context)?.text
+            == "At least 9 services · sent at least 5.2 MB")
     }
 
     @Test func `the Apps and macOS rows never say a count of new services`() throws {
