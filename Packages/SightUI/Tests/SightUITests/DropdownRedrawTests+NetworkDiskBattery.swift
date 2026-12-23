@@ -17,7 +17,7 @@ extension DropdownRedrawTests {
     /// The rates move every second, so the header does; the chart moves once a step; the address never.
     @Test func `over a minute each part of the network dropdown is built only when what it shows changes`() {
         let models = (0 ... 60).map(LiveDropdown.network(at:))
-        let updates = Self.updates(models.map { AnyView(MetricDropdownView(.network($0), onBack: {})) })
+        let views = models.map { AnyView(MetricDropdownView(.network($0), onBack: {})) }
         let changed = Self.changed(models.count, [
             (.chart, { index in
                 let model = models[index]
@@ -32,7 +32,7 @@ extension DropdownRedrawTests {
             }),
             (.privateAddress, { AnyHashable(models[$0].privateAddress) }),
         ])
-        Self.check(updates, changed: changed)
+        Self.check(views, changed: changed)
         #expect(changed.count { $0.contains(.chart) } == 10)
         #expect(changed.count { $0.contains(.privateAddress) } == 0)
     }
@@ -41,7 +41,7 @@ extension DropdownRedrawTests {
     /// read of the space, the row of rates every second, the top users once a pass.
     @Test func `over a minute each part of the disk dropdown is built only when what it shows changes`() {
         let models = (0 ... 60).map(LiveDropdown.disk(at:))
-        let updates = Self.updates(models.map { AnyView(MetricDropdownView(.disk($0), onBack: {})) })
+        let views = models.map { AnyView(MetricDropdownView(.disk($0), onBack: {})) }
         let changed = Self.changed(models.count, [
             (.chart, { AnyHashable(Self.picture(models[$0].chartSeries, window: models[$0].window)) }),
             (.header, { AnyHashable(Pair(
@@ -55,7 +55,7 @@ extension DropdownRedrawTests {
             (.rates, { AnyHashable(models[$0].rateRows(Self.formatter)) }),
             (.topUsers, { AnyHashable(models[$0].topUsers) }),
         ])
-        Self.check(updates, changed: changed)
+        Self.check(views, changed: changed)
         #expect(changed.count { $0.contains(.chart) } == 10)
         #expect(changed.count { $0.contains(.volumes) } == 6)
         #expect(changed.count { $0.contains(.topUsers) } == 30)
@@ -65,7 +65,7 @@ extension DropdownRedrawTests {
     /// changes, a few times in the minute.
     @Test func `over a minute each part of the battery dropdown is built only when what it shows changes`() {
         let models = (0 ... 60).map(LiveDropdown.battery(at:))
-        let updates = Self.updates(models.map { AnyView(MetricDropdownView(.battery($0), onBack: {})) })
+        let views = models.map { AnyView(MetricDropdownView(.battery($0), onBack: {})) }
         let changed = Self.changed(models.count, [
             (.chart, { index in
                 let model = models[index]
@@ -81,7 +81,7 @@ extension DropdownRedrawTests {
             (.batteryRows, { AnyHashable(models[$0].rows(Self.formatter)) }),
             (.topUsers, { AnyHashable(models[$0].topUsers) }),
         ])
-        Self.check(updates, changed: changed)
+        Self.check(views, changed: changed)
         #expect(changed.count { $0.contains(.chart) } == 10)
         #expect((1 ... 5).contains(changed.count { $0.contains(.batteryRows) }))
         #expect(changed.count { $0.contains(.topUsers) } == 30)

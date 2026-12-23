@@ -53,10 +53,9 @@ struct DropdownOverflowTests {
         }
     }
 
-    /// How many times each part was built over some updates, a model a second given to one renderer, under a height
-    /// limit: the first drawing and the ten after it, which SwiftUI spends settling (`DropdownRedrawTests.check`), are
-    /// left out.
-    static func builds(_ kind: Kind, limit: CGFloat, updates: Int = 30) -> [DropdownBuilds.Part: Int] {
+    /// How many times each part was built over some updates, a model a second given to one renderer after its first
+    /// drawing, under a height limit.
+    static func builds(_ kind: Kind, limit: CGFloat, updates: Int) -> [DropdownBuilds.Part: Int] {
         let builds = DropdownBuilds()
         let frame = { (second: Int) in
             GlancePreviewFrame(scheme: .dark) { kind.view(at: second) }
@@ -65,34 +64,39 @@ struct DropdownOverflowTests {
         }
         let renderer = ImageRenderer(content: frame(0))
         renderer.scale = 2
-        for second in 0 ... 10 {
-            renderer.content = frame(second)
-            _ = renderer.cgImage
-        }
-        let settled = builds.counts
-        for second in 11 ..< 11 + updates {
+        _ = renderer.cgImage
+        let first = builds.counts
+        for second in 1 ... updates {
             renderer.content = frame(second)
             _ = renderer.cgImage
         }
         return builds.counts.reduce(into: [:]) { counts, part in
-            counts[part.key] = part.value - settled[part.key, default: 0]
+            counts[part.key] = part.value - first[part.key, default: 0]
         }
     }
 
-    /// Each part of the middle is built at an update once at most, whether the middle overflows or not, and as often
-    /// when it overflows as when it is drawn whole, give or take the few builds SwiftUI spends on its own.
+    /// Each part of the middle is built at an update once at most, whether the middle overflows or not, and exactly as
+    /// often when it overflows as when it is drawn whole. The two are drawn again until they agree, since SwiftUI
+    /// builds parts without need while it settles in a new process (`DropdownRedrawTests.check`); a middle built twice
+    /// is built twice in every pass.
     @Test(arguments: Kind.allCases)
     func `a middle that overflows is built once, as one that fits is`(kind: Kind) {
         let limit: CGFloat = 480
         #expect(FrameCheck.size(of: kind.view(at: 0).environment(\.dropdownHeightLimit, limit)).height == limit)
         let updates = 30
-        let whole = Self.builds(kind, limit: .infinity, updates: updates)
-        let overflowing = Self.builds(kind, limit: limit, updates: updates)
+        var (whole, overflowing) = ([DropdownBuilds.Part: Int](), [DropdownBuilds.Part: Int]())
+        for _ in 1 ... DropdownRedrawTests.passes {
+            whole = Self.builds(kind, limit: .infinity, updates: updates)
+            overflowing = Self.builds(kind, limit: limit, updates: updates)
+            if whole == overflowing {
+                break
+            }
+        }
         #expect(overflowing[.topUsers, default: 0] > 0, "the scrolling middle was not built at all")
         for part in DropdownBuilds.Part.allCases {
             let (once, scrolled) = (whole[part, default: 0], overflowing[part, default: 0])
             #expect(scrolled <= updates, "\(part.rawValue) was built \(scrolled) times in \(updates) updates")
-            #expect(abs(scrolled - once) <= 3, "\(part.rawValue): \(scrolled) overflowing, \(once) whole")
+            #expect(scrolled == once, "\(part.rawValue): \(scrolled) overflowing, \(once) whole")
         }
     }
 

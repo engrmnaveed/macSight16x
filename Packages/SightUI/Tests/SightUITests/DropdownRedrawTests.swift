@@ -201,28 +201,41 @@ struct DropdownRedrawTests {
         }
     }
 
-    /// Checks the parts each update built against the parts whose inputs changed in it, worked out here from the models
-    /// (`changed`), leaving out the dropdown's own view: a part whose input changed is always built again, and a part
-    /// whose input did not is built again at no more than `spare` updates in all.
+    /// How often a run of updates is drawn at most before a part that is built without need counts as a fault.
+    static let passes = 10
+
+    /// Draws the views as updates and checks the parts each one built against the parts whose inputs changed in it,
+    /// worked out here from the models (`changed`), leaving out the dropdown's own view. The two are the same at every
+    /// update: a part whose input changed is built again, and no other is.
     ///
-    /// The spare updates are SwiftUI's: at the first change after the first drawing, and in some runs at the next few
-    /// as well, it builds parts again whose inputs did not change (seen on macOS 27.2 in every run, a different few
-    /// parts each time; why is not known). A part built again at every update fails, as does one built at more than a
-    /// few.
-    static func check(_ updates: [Set<DropdownBuilds.Part>], changed: [Set<DropdownBuilds.Part>], spare: Int = 5) {
+    /// The second half holds once SwiftUI has settled. In a new process it builds parts again whose inputs did not
+    /// change, from the first update on (seen on macOS 27.2: at one update, at three, at ten, more on a busy Mac), and
+    /// then stops for good; why is not known. So the updates are drawn again, from the first, until a pass builds
+    /// nothing without need. A part that is built without need for a reason of its own is built so in every pass, at
+    /// however few updates, and fails.
+    static func check(_ views: [AnyView], changed: [Set<DropdownBuilds.Part>]) {
         let names = { (parts: Set<DropdownBuilds.Part>) in parts.map(\.rawValue).sorted() }
-        var extra = 0
-        for (index, (all, inputs)) in zip(updates, changed).enumerated() {
-            let built = all.subtracting([.dropdown])
-            let missing = inputs.subtracting(built)
-            if !missing.isEmpty {
-                Issue.record("update \(index + 1) did not build \(names(missing)), whose inputs changed")
+        var spare: [String] = []
+        for _ in 1 ... passes {
+            spare = []
+            var isMissing = false
+            for (index, (all, inputs)) in zip(updates(views), changed).enumerated() {
+                let built = all.subtracting([.dropdown])
+                let missing = inputs.subtracting(built)
+                if !missing.isEmpty {
+                    isMissing = true
+                    Issue.record("update \(index + 1) did not build \(names(missing)), whose inputs changed")
+                }
+                let unneeded = built.subtracting(inputs)
+                if !unneeded.isEmpty {
+                    spare.append("update \(index + 1) built \(names(unneeded))")
+                }
             }
-            if !built.subtracting(inputs).isEmpty {
-                extra += 1
+            if isMissing || spare.isEmpty {
+                return
             }
         }
-        #expect(extra <= spare, "\(extra) updates built a part whose inputs did not change")
+        Issue.record("in each of \(passes) passes a part was built whose inputs did not change, last: \(spare)")
     }
 
     /// The parts whose inputs changed at each update.
@@ -240,24 +253,13 @@ struct DropdownRedrawTests {
         zip(values, values.dropFirst()).count { $0 != $1 }
     }
 
-    /// Two inputs of a part, compared together.
-    struct Pair<First: Hashable, Second: Hashable>: Hashable {
-        let first: First
-        let second: Second
-
-        init(_ first: First, _ second: Second) {
-            self.first = first
-            self.second = second
-        }
-    }
-
     /// A minute of the live CPU dropdown, a model a second: each update builds the parts whose inputs changed in it,
     /// worked out here from the models, and no other. Over the minute the chart changes ten times, once a step, the
     /// load averages twelve, the top users thirty, once a pass; the cores, the user and system row and the header
     /// change with the readings, every second here.
     @Test func `over a minute each part of the CPU dropdown is built only when what it shows changes`() {
         let models = (0 ... 60).map(LiveDropdown.cpu(at:))
-        let updates = Self.updates(models.map { AnyView(MetricDropdownView(.cpu($0), onBack: {})) })
+        let views = models.map { AnyView(MetricDropdownView(.cpu($0), onBack: {})) }
         let value = { (metric: VitalMetric, model: CPUDropdown) in
             VitalReadout.dropdownValue(metric, at: model.now, formatter: Self.formatter)
         }
@@ -275,7 +277,7 @@ struct DropdownRedrawTests {
             (.loadAndUptime, { index in AnyHashable(models[index].loadAverages.map { value($0, models[index]) }) }),
             (.topUsers, { AnyHashable(Pair(models[$0].topUsers, models[$0].topUsersWhole)) }),
         ])
-        Self.check(updates, changed: changed)
+        Self.check(views, changed: changed)
         #expect(changed.count { $0.contains(.chart) } == 10)
         #expect(changed.count { $0.contains(.loadAndUptime) } == 12)
         #expect(changed.count { $0.contains(.topUsers) } == 30)
@@ -285,7 +287,7 @@ struct DropdownRedrawTests {
     /// does not change at all.
     @Test func `over a minute each part of the memory dropdown is built only when what it shows changes`() {
         let models = (0 ... 60).map(LiveDropdown.memory(at:))
-        let updates = Self.updates(models.map { AnyView(MetricDropdownView(.memory($0), onBack: {})) })
+        let views = models.map { AnyView(MetricDropdownView(.memory($0), onBack: {})) }
         let value = { (metric: VitalMetric, model: MemoryDropdown) in
             VitalReadout.dropdownValue(metric, at: model.now, formatter: Self.formatter)
         }
@@ -309,7 +311,7 @@ struct DropdownRedrawTests {
             (.pressure, { AnyHashable(models[$0].pressure) }),
             (.topUsers, { AnyHashable(Pair(models[$0].topUsers, models[$0].topUsersWhole)) }),
         ])
-        Self.check(updates, changed: changed)
+        Self.check(views, changed: changed)
         #expect(changed.count { $0.contains(.chart) } <= 10)
         #expect(changed.count { $0.contains(.pressure) } == 0)
         #expect(changed.count { $0.contains(.topUsers) } == 30)
@@ -318,7 +320,20 @@ struct DropdownRedrawTests {
     /// The same model again and again: the dropdown is given it, and no part is built again.
     @Test func `the same model again builds no part again`() {
         let model = LiveDropdown.cpu(at: 3)
-        let updates = Self.updates(Array(repeating: AnyView(CPUDropdownView(model)), count: 8))
-        Self.check(updates, changed: Array(repeating: [], count: updates.count))
+        let views = Array(repeating: AnyView(CPUDropdownView(model)), count: 8)
+        Self.check(views, changed: Array(repeating: [], count: views.count - 1))
+    }
+}
+
+extension DropdownRedrawTests {
+    /// Two inputs of a part, compared together.
+    struct Pair<First: Hashable, Second: Hashable>: Hashable {
+        let first: First
+        let second: Second
+
+        init(_ first: First, _ second: Second) {
+            self.first = first
+            self.second = second
+        }
     }
 }
