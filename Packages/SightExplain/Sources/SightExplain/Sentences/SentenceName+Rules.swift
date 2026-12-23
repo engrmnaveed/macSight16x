@@ -19,11 +19,10 @@ extension SentenceName {
     /// when there is none.
     static let objectReplacement: UInt32 = 0xFFFC
 
-    /// What steps 1 to 3 leave of a name, and whether a character of more than `maximumScalarsPerCharacter` scalars
-    /// ended it early.
+    /// What steps 1 to 3 leave of a name, and whether a stack of marks (`isStack`) ended it early.
     struct Readable {
         /// The text cleaned for display, with single spaces and no combining mark or joiner first or after white
-        /// space, up to its first character of more than `maximumScalarsPerCharacter` scalars, never empty.
+        /// space, up to its first stack of marks, never empty.
         let text: String
         /// Whether such a character ended the text, so that the name is cut there and shows the cut's mark.
         let endsEarly: Bool
@@ -31,18 +30,15 @@ extension SentenceName {
 
     /// Steps 1 to 3, or `nil` when nothing readable is left.
     ///
-    /// The text ends at its first character of more than `maximumScalarsPerCharacter` scalars, where step 4 already
-    /// ended what is shown (the lead's ruling G7 on M2-10). Every later pass (the reserved-name reading, the marks)
-    /// then reads characters of at most that many scalars, so each is linear in the name's length: compatibility
-    /// folding sorts the marks of one character, and one character of 4 KiB of marks in descending combining class
-    /// cost tens of milliseconds a sentence when folded whole.
+    /// The text ends at its first stack of marks, where step 4 already ended what is shown (the lead's ruling G7 on
+    /// M2-10). Every later pass (the reserved-name reading, the marks) then reads characters of at most
+    /// `maximumScalarsPerCharacter` scalars, so each is linear in the name's length: compatibility folding sorts the
+    /// marks of one character, and one character of 4 KiB of marks in descending combining class cost tens of
+    /// milliseconds a sentence when folded whole.
     static func readable(_ text: ObservedString) -> Readable? {
         guard let whole = cleaned(text) else { return nil }
-        guard whole.unicodeScalars.count > maximumScalarsPerCharacter else {
-            // No character can have more scalars than the text has.
-            return Readable(text: whole, endsEarly: false)
-        }
-        guard let stack = whole.firstIndex(where: { $0.unicodeScalars.count > maximumScalarsPerCharacter }) else {
+        // No ASCII character is a mark, and most names are ASCII.
+        guard whole.utf8.contains(where: { $0 >= 0x80 }), let stack = whole.firstIndex(where: isStack) else {
             return Readable(text: whole, endsEarly: false)
         }
         var scalars = whole[..<stack].unicodeScalars

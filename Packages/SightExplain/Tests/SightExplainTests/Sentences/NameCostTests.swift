@@ -10,8 +10,9 @@ import Testing
 /// The lead's ruling G7 on M2-10: every pass over a name is linear in its length, so no name of the 4 KiB an observed
 /// string holds costs a sentence more than a few milliseconds. The worst name the independent review found is one
 /// character of 4 KiB of combining marks in descending combining class, which compatibility folding sorts: folding it
-/// whole cost tens of milliseconds a sentence. The readable text now ends at the first character of more than
-/// `SentenceName.maximumScalarsPerCharacter` scalars, where the cut already ended what is shown.
+/// whole cost tens of milliseconds a sentence. The readable text now ends at the first stack of marks, where the cut
+/// already ended what is shown, so no character it holds has more than `SentenceName.maximumScalarsPerCharacter`
+/// scalars.
 ///
 /// The test reads growth, not the clock (ruling G12). A busy machine slows a 1 KiB name and a 4 KiB name alike, so the
 /// second's time against the first's says whether the passes are linear, where a bound in milliseconds said how busy

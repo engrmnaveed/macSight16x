@@ -24,11 +24,12 @@ import SightNet
 /// own marks
 ///    cannot imitate the quotation marks a sentence puts around a name (the lead's rulings N3 and G6 on M2-10). Then it
 ///    is cut to `maximumCharacters` characters, its ellipsis included, never inside a character as a person sees it.
-///    A character of more than `maximumScalarsPerCharacter` scalars, a stack of marks no script needs, ends the name
-///    where it stands. Any cut leaves no white space, joiner or quotation mark before the ellipsis, which a name
-///    changed for any reason shows, so a name is never changed without it. A name of quotation marks alone has no
-///    text, as in step 3. A host is cut differently: from the left, at a dot, never inside its registrable domain.
-///    `SentenceName+Marks.swift` states the classes of characters this step and step 7 read.
+///    A letter with more marks than one of any script needs, which would draw over the lines above and below, ends the
+///    name where it stands (`isStack`, `SentenceName+Stacks.swift`). Any cut leaves no white space, joiner or
+///    quotation mark before the ellipsis, which a name changed for any reason shows, so a name is never changed
+///    without it. A name of quotation marks alone has no text, as in step 3. A host is cut differently: from the left,
+///    at a dot, never inside its registrable domain. `SentenceName+Marks.swift` states the classes of characters this
+///    step and step 7 read.
 /// 5. A name with any character beyond ASCII is wrapped in a first-strong isolate and a pop directional isolate, so
 ///    that it cannot reorder the sentence around it. Step 1 took every direction character out of the name, so the
 ///    name cannot break the pair. An ASCII name is left as it is.
@@ -52,9 +53,10 @@ public struct SentenceName: Sendable {
     /// then shown whole.
     public static let maximumCharacters = 40
 
-    /// The most Unicode scalars one character may have: more than any letter or emoji needs (the longest emoji
-    /// sequences have about a dozen), and room for a letter and the 30 combining marks in a row that Unicode's
-    /// stream-safe text format allows (UAX #15).
+    /// The most Unicode scalars one character may have, whatever they are: more than any letter or emoji needs (the
+    /// longest emoji sequences have about a dozen). The marks of one letter have closer limits
+    /// (`SentenceName+Stacks.swift`); this one bounds what they do not count, such as spacing marks and joined
+    /// letters.
     public static let maximumScalarsPerCharacter = 32
 
     /// The name as a sentence shows it, its isolates and ellipsis included, or `nil` when nothing readable is left.
