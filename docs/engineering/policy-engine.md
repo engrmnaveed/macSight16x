@@ -500,21 +500,35 @@ So beside a very large policy, a pause can take the app a noticeable part of a s
 - **What it answers** (`Decision`): the verdict and its reason; whether it rests only on what is confirmed (§2); the rule, the grant or the scope that gave it, and that scope's setting for something new; the session around the flow's own that made it stricter, with that session's own reason; and, in Watch, what Guard would have done.
 - **How it is tested.** `TableReference`, in the package's tests, reads the same table from its records alone and applies §2 to §4 plainly, with no index and no early end. The two agree on every part of the decision over random tables, flows and moments, and §10 lists the properties that hold besides.
 
-**What bounds its work.** Nothing it reads grows with time. A flow has at most 16 names of each source, each of at most 253 bytes, and at most 8 sessions around its own: 4 that its key names and 4 that the table's record of the session does. The table's own caps (§8.5) bound the rest: most lookups are binary searches in the table's order, and what a flow goes through one by one is the rules that may cover it, the grants for its session and its actor, and the scopes of its agent. Two cases are longer than the rest, and measured below: rules for everyone on addresses or categories, which are all tried, and an agent with many scopes whose session's bounds are not fully known, since every one of its scopes is then read (§2).
+**What bounds its work.** Nothing it reads grows with time. A flow has at most 16 names of each source, each of at most 253 bytes, and at most 8 sessions around its own: 4 that its key names and 4 that the table's record of the session does. The table's own caps (§8.5) bound the rest: most lookups are binary searches in the table's order. What a flow goes through one by one makes it long: the rules that name its actor and those for everyone on addresses or categories, the grants for its session and its actor, a list's entries on anywhere, and every scope of an agent whose session's bounds are not fully known (§2). All of it but the rules for everyone is gone through again for each session around the flow's own, and in Watch the rules and the grants twice, since a decision there carries what Guard would have done. **Near the caps that passes the 1 ms `handleNewFlow` may take**, as measured below.
 
-**The index** (`TableIndex`) is worked out from a table once, with the evaluator: where each list's and each rule's entries start, which lengths of address blocks the table holds, which rules name each subject, and which rules for everyone are on one host or domain, by its name, so that a flow meets only those on a name it is known by. It takes 0.3 ms in the median and 46 KB for the stated large policy of §8.5, and in the median less than 1 ms for the other tables measured; the slowest single one took 6 ms on a busy Mac.
+**The index** (`TableIndex`) is worked out from a table once, with the evaluator: where each list's and each rule's entries start, which lengths of address blocks the table holds, which rules name each subject, and which rules for everyone are on one host or domain, by its name, so that a flow meets only those on a name it is known by. It takes 0.3 ms in the median and 46 KB for the stated large policy of §8.5, and in the median less than 1 ms for the other tables measured; the slowest single one of several runs took 8 ms on a busy Mac.
 
 **Measured** (`EvaluatorCostTests`, `SIGHT_MEASURE=policy`, release build with `-enable-testing`, 23 December 2026, on one Mac with much other work running), signals and decision together, in microseconds of processor time:
 
 | Flows and table | Median | 99th percentile | 99th percentile of single decisions |
 |---|---|---|---|
-| 100,000 flows on the stated large policy | 7.0 | 19.7 | 23.3 |
-| Those of them inside four other sessions (3,833) | 17.5 | 23.1 | 32.8 |
-| 4,096 rules for everyone, each on an address | 36.6 | 38.0 | 51.5 |
-| 131,000 addresses, and anywhere on 30,000 ports, in one scope | 4.3 | 4.3 | 4.6 |
-| 131,072 services in 437 scopes of one agent whose session's bounds are not known | 58.4 | 64.4 | 124.9 |
+| 100,000 flows on the stated large policy | 6.5 | 18.7 | 21.0 |
+| Those of them inside four other sessions (3,833) | 16.2 | 21.5 | 26.8 |
+| A flow with 48 names of 127 parts, the most and longest it can have, on that policy | 57.2 | 57.4 | 69.1 |
+| 4,096 rules for everyone, each on an address, and a flow whose address is known | 35.3 | 35.8 | 44.5 |
+| 131,000 addresses, and anywhere on 30,000 ports, in one scope | 4.1 | 4.1 | 4.3 |
+| 131,072 services in 437 scopes of one agent whose session's bounds are not known | 68.8 | 74.4 | 131.4 |
 
-Each flow is decided in five passes. The first two columns take the least time of each flow, which is nearest to what deciding it costs; the last takes every single decision, to which a busy Mac adds. The target is 20 µs at the 99th percentile of the least times on the stated large policy, a fiftieth of the 1 ms `handleNewFlow` may take, and the test fails past it. It is met by little, so whatever adds a lookup to every flow has to be measured. The flows are drawn at random: four in five from an agent's session, one in five of those inside up to four others, with up to three names of which some are listed, some known and some neither. A million decisions leave no memory behind.
+Each flow is decided in five passes. The first two columns take the least time of each flow, which is nearest to what deciding it costs; the last takes every single decision, to which a busy Mac adds. The table is one run. Over the runs of that day the 99th percentile on the stated large policy was 18.5 to 20.4 µs by the least times and 20.0 to 23.3 µs by every single decision. **Verify** both on a quiet Mac. The test fails if the first of them passes 20 µs. That bound is a guard against slowdowns, close above the figure, and not a target met: whatever adds a lookup to every flow has to be measured again. The flows are drawn at random: four in five from an agent's session, one in five of those inside up to four others, with up to three names of which some are listed, some known and some neither. A million decisions leave no memory behind.
+
+**The longest found so far** take more than the filter has. The same test measures policies near the caps, each of which admission takes, for a session whose bounds are not fully known, alone and with eight other sessions of the same agent around it. In milliseconds of processor time, by the least times, and in the last column the 99th percentile of the single decisions in nine sessions, in the slower mode:
+
+| Policy and flow | One session: Guard | Watch | In eight others: Guard | Watch | Single decisions |
+|---|---|---|---|---|---|
+| 3,840 scopes of one agent, each on 33 names; a flow with 48 names | 1.5 | 1.3 | 12.6 | 12.6 | 14.9 |
+| 4,096 Hold rules and 4,096 grants of one agent, and its 3,840 scopes; address not known | 0.7 | 0.9 | 6.1 | 8.0 | 9.0 |
+| The 3,840 scopes alone, three entries each | 0.5 | 0.5 | 4.4 | 4.4 | 6.0 |
+| The 4,096 Hold rules for the agent alone | 0.2 | 0.4 | 1.9 | 3.7 | 4.3 |
+| 4,096 Hold rules for everyone instead | 0.2 | 0.3 | 0.9 | 1.7 | 1.9 |
+| One scope that reaches anywhere on 100,000 ranges of ports, none of them the flow's | 0.1 | 0.1 | 0.9 | 0.9 | 1.1 |
+
+So the worst case found is about 13 ms, against the 1 ms `handleNewFlow` may take, and nothing shows that there is none longer. A person is unlikely to write such a policy, but the caps allow it. The filter does not ask the evaluator yet. Before it does (M3-15), the worst case has to come under 1 ms for everything the caps allow, or the caps have to come down; from the first release they can only be raised (§8.5).
 
 ### 8.7 What the next pull requests must take from the table
 
