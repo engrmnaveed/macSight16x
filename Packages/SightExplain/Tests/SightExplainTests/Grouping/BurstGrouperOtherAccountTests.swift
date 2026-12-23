@@ -109,8 +109,102 @@ struct BurstGrouperOtherAccountTests {
                 }
                 let notices = ConnectionTimeline
                     .lines(of: bursts, at: watermark, depth: .glance, context: Words.context).map(\.notice)
-                #expect(notices == [isNew ? .new : nil], "a first contact alone is worth a look")
+                #expect(notices == [nil], "nothing of it is worth a look")
             }
+        }
+    }
+
+    /// The words that tell of a first contact, or of there having been one before, in any sentence, cell or lead.
+    static let firstContactWords = ["new", "first", "seen before"]
+
+    /// What a record can say of a first contact: every pair that `ConnectionActivity.FirstContact` takes.
+    static var firstContacts: [ConnectionActivity.FirstContact] {
+        let answers: [Observed<Bool>] = [
+            .known(true), .known(false), .unknown(.notReported), .unknown(.notCovered),
+        ]
+        return answers.flatMap { forActor in
+            answers.compactMap { try? ConnectionActivity.FirstContact(forActor: forActor, forMac: $0) }
+        }
+    }
+
+    /// One connection's inputs with a first contact: open and ended, in one record and in two, and through a tool.
+    static func inputs(_ contact: ConnectionActivity.FirstContact, subject: Subject) throws -> [[BurstGrouper.Input]] {
+        let address = try Places.address(Destinations.codexAddress)
+        return try [(nil, false), (3.0, false), (nil, true), (3.0, true)].map { end, isLater in
+            let id = ConnectionID()
+            let before = try Flow.record(
+                id, subject: subject, destination: address, firstSeen: 0, firstContact: contact
+            )
+            let record = try Flow.record(
+                id, subject: subject, destination: address, tool: .named(ObservedString("curl")),
+                firstSeen: 0, lastSeen: 3, end: end, firstContact: contact
+            )
+            return (isLater ? [.connection(before)] : []) + [.connection(record), Marks.watermark(4)]
+        }
+    }
+
+    /// Ruled for the day's ledger and for every line: another account's connection has no "New" mark and no time, and
+    /// says "Not known" where a field must say something.
+    @Test func `another account's connection says nothing of a first contact, whatever its record says`() throws {
+        let other = try Self.other()
+        let watermark = Marks.watermark(at: 4)
+        for contact in Self.firstContacts {
+            for inputs in try Self.inputs(contact, subject: other) {
+                let bursts = BurstGrouper.group(inputs)
+                let burst = try #require(bursts.first)
+                #expect(!burst.firstContact.forActor.isKnown && !burst.firstContact.forMac.isKnown)
+                let row = try #require(ConnectionRow(burst, session: nil, context: Words.context))
+                #expect(row.detail.firstSeen.kind == .notKnown && row.detail.firstSeen.text == "Not known")
+                let said = try Self.said(of: burst, at: watermark)
+                let time = Words.context.formatter.clockTime(burst.firstSighting.time)
+                for word in Self.firstContactWords + [time] {
+                    #expect(!said.contains { $0.lowercased().contains(word.lowercased()) }, "\(word)")
+                }
+                let notices = ConnectionTimeline
+                    .lines(of: bursts, at: watermark, depth: .glance, context: Words.context).map(\.notice)
+                #expect(notices == [nil])
+                var reference = ReferenceGrouper(configuration: .standard)
+                reference.apply(inputs)
+                #expect(reference.all == bursts)
+            }
+        }
+    }
+
+    /// The same connections of the person's own say so, with the time, so the check above can fail.
+    @Test func `the person's own connections say what is known of a first contact`() throws {
+        let person = try Subjects.observed("helperd", kind: .program)
+        let watermark = Marks.watermark(at: 4)
+        var untold = Set(Self.firstContactWords + [Words.context.formatter.clockTime(Clock.at(0)).lowercased()])
+        for contact in Self.firstContacts {
+            for inputs in try Self.inputs(contact, subject: person) {
+                let burst = try #require(BurstGrouper.group(inputs).first)
+                let said = try Self.said(of: burst, at: watermark)
+                untold = untold.filter { word in !said.contains { $0.lowercased().contains(word) } }
+            }
+        }
+        #expect(untold.isEmpty, "never said: \(untold.sorted())")
+    }
+
+    /// A record can name another subject than the last did: nothing of the first contact goes with the connection into
+    /// another account's line, and the person's own has what the record that names it says.
+    @Test func `a first contact is the person's alone, whichever record names the account first`() throws {
+        let person = try Subjects.observed("helperd", kind: .program)
+        let other = try Self.other(id: person.id)
+        let new = try ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(true))
+        for (first, second) in [(person, other), (other, person)] {
+            let id = ConnectionID()
+            let inputs: [BurstGrouper.Input] = try [first, second].enumerated().map { index, subject in
+                try .connection(Flow.record(
+                    id, subject: subject, destination: Places.address(Destinations.codexAddress), firstSeen: 0,
+                    lastSeen: Double(index), firstContact: new
+                ))
+            } + [Marks.watermark(2)]
+            let last = try #require(BurstGrouper.group(inputs).last)
+            #expect(last.connections == 1 && last.subject.account == second.account)
+            #expect((last.firstContact.forActor == .known(true)) == (second.account == .person))
+            var reference = ReferenceGrouper(configuration: .standard)
+            reference.apply(inputs)
+            #expect(reference.all == BurstGrouper.group(inputs))
         }
     }
 

@@ -20,6 +20,12 @@ enum JoinPhrase: WordsKey {
     case namesAndOthers
     /// "Claude Code, through curl,": the actor and the one tool behind its connections, at 16× (B10).
     case throughTool
+    /// "sync-helper, in another account on this Mac,": the actor of another account's connection, whose sentence says
+    /// whose it is (`../decisions.md` #62 a). The lead's words, for the guide.
+    case inAnotherAccount
+    /// "sync-helper, in another account on this Mac, through curl,": the same with the one tool behind its connections,
+    /// at 16×. Proposal.
+    case inAnotherAccountThroughTool
     /// "a program left over from Claude Code's session (node)": an actor phrase and the one tool behind its
     /// connections.
     /// Proposal (plan part 5).
@@ -48,6 +54,16 @@ enum JoinPhrase: WordsKey {
             LocalizedStringResource(
                 "\(first), through \(second),",
                 comment: "Who did something and the program it used, before the verb. Args: the actor, the program."
+            )
+        case .inAnotherAccount:
+            LocalizedStringResource(
+                "\(first), in another account on this Mac,",
+                comment: "Who did something, a program that runs as another user of this Mac, before the verb."
+            )
+        case .inAnotherAccountThroughTool:
+            LocalizedStringResource(
+                "\(first), in another account on this Mac, through \(second),",
+                comment: "Who did something as another user of this Mac, and the program it used, before the verb."
             )
         case .withTool:
             LocalizedStringResource(

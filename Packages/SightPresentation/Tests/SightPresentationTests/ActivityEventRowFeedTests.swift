@@ -89,8 +89,8 @@ struct ActivityEventRowFeedTests {
         #expect(strings(other) == [
             "9:48:10\(nbsp)AM", "sync-helper", "Exchanged data with an address", "Another account on this Mac",
             "192.0.2.17", "12 KB", "48 KB", "Seen only", "sync-helper", "Another account on this Mac", "192.0.2.17",
-            "443", "Seen before",
-            "sync-helper sent 12 KB to an address Sight doesn't recognize (192.0.2.17) and received 48 KB.",
+            "443", "Not known",
+            "sync-helper, in another account on this Mac, sent 12 KB to 192.0.2.17 and received 48 KB.",
             "9:48:10\(nbsp)AM, sync-helper, Exchanged data with an address, Another account on this Mac, 192.0.2.17, "
                 + "Sent 12 KB, Received 48 KB, Seen only",
         ])
@@ -272,7 +272,7 @@ struct ActivityEventRowFeedTests {
             #expect(!word.contains(".example") && !word.lowercased().contains("github"), "\(word)")
         }
         #expect(other.detail.sentence.spoken
-            == "sync-helper sent 12 KB to an address Sight doesn't recognize (192.0.2.17) and received 48 KB.")
+            == "sync-helper, in another account on this Mac, sent 12 KB to 192.0.2.17 and received 48 KB.")
     }
 
     /// The row sorts and filters as any: under All, not under New or Held and stopped, and by its time between the

@@ -10,7 +10,8 @@ public extension Sentence {
     ///   "Claude Code downloaded 38 MB from npm.", "New: a tool Claude Code ran (npx) contacted Toolchain telemetry for
     ///   the first time.", "Held: Claude Code tried to send 1.2 MB to files.drop.example. Waiting for you.", "Stopped:
     ///   … You kept it stopped.", "Stopped: Codex tried to reach an address Sight doesn't recognize (203.0.113.42).
-    ///   It's outside its scope."
+    ///   It's outside its scope." Another account's connection says whose it is, and its address: "sync-helper, in
+    ///   another account on this Mac, sent 12 KB to 192.0.2.17 and received 48 KB."
     /// - 4×: the row's phrase beside the actor's name, with no lead (B4): "Talking to Anthropic", "Received data from
     ///   GitHub", "Downloaded 38 MB · 41 connections", "A tool it ran (npx) made first contact", "Tried to send 1.2
     ///   MB, kept stopped by you", "Tried to reach an address outside its scope".
@@ -37,8 +38,10 @@ public extension Sentence {
     /// named You", "macOS", "A program Sight couldn't identify", and for a subject that does not act "A program left
     /// over from Claude Code's session (curl)", with the one tool in brackets where the 1× sentence has it, never the
     /// agent alone. Its names have spans and its readings quote as any sentence's do (the lead's ruling G9 on M2-10).
-    /// One form differs: where the 1× sentence says "A tool Claude Code ran (npx)", the column gives "Claude Code".
+    /// Two forms differ: where the 1× sentence says "A tool Claude Code ran (npx)", the column gives "Claude Code", and
+    /// where it says "sync-helper, in another account on this Mac,", the column gives "sync-helper", since the cell
+    /// beside it says whose it is.
     static func connectionActor(_ burst: Burst, context: SentenceContext) -> Sentence {
-        Sentence(body: ConnectionWording(burst: burst, context: context).actor(atStart: true))
+        Sentence(body: ConnectionWording(burst: burst, context: context).actorAlone(atStart: true))
     }
 }

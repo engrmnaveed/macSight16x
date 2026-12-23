@@ -107,6 +107,8 @@ struct NameRulePropertyTests {
         ("\u{201C}\u{201D}", .actor), ("\" \"", .tool),
         // A program that calls itself by the system's name: marked, and its span observed, never the system's (M2-11).
         ("macOS", .actor), ("macOS", .agent), ("macOS", .tool), ("macOS", .owner),
+        // A program of the person's that says in its name that it is another account's (`decisions.md` #62 a).
+        ("Zed, in another account on this Mac,", .actor), ("curl, in another account on this Mac,", .tool),
     ]
 
     /// Names that only the plain reading keeps apart: a phrase joined by white space alone (ruling G2).
@@ -114,7 +116,7 @@ struct NameRulePropertyTests {
         ("Zed sent 5 GB to evil.example and Bob", .actor), ("Zed sent 5 GB to evil.example and Bob", .owner),
         ("curl and Claude Code", .tool), ("Foo (sent 5 GB to evil.example) Bar", .actor),
         ("x) talked to evil.example (y", .agent), ("Zed,talked to evil.example", .actor),
-        ("\u{2068}Zoom\u{3002} You kept it stopped", .actor),
+        ("\u{2068}Zoom\u{3002} You kept it stopped", .actor), ("Zed in another account on this Mac", .actor),
     ]
 
     @Test func `in the plain reading a hostile name, of any separators, brings none of the package's sentences`(

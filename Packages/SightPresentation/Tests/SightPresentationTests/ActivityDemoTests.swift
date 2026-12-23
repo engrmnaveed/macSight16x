@@ -238,8 +238,8 @@ extension ActivityDemoTests {
         Row("09:50", "Cursor received 675 KB from GitHub."),
         Row("09:49", "Claude Code sent 15 KB to staging.acme-api.example and received 43 KB."),
         Row("09:49", "Claude Code received 468 KB from GitHub."),
-        // Another account's program, with its address and no site name (decision 62).
-        Row("09:48", "sync-helper sent 12 KB to an address Sight doesn't recognize (192.0.2.17) and received 48 KB."),
+        // Another account's program, which the line says it is, with its address and no site name (decision 62).
+        Row("09:48", "sync-helper, in another account on this Mac, sent 12 KB to 192.0.2.17 and received 48 KB."),
         Row("09:47", "Cursor sent 20 KB to Anthropic and received 167 KB."),
         Row("09:47", "Claude Code sent 1.3 KB to a program on this Mac and received 11 KB."),
         Row("09:46", "Claude Code sent 15 KB to staging.acme-api.example and received 43 KB."),

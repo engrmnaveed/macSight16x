@@ -10,9 +10,11 @@ extension NameRulePropertyTests {
     /// Every sentence a name stands in for its slot, at every depth.
     static func sentences(_ name: String, _ slot: Slot) throws -> [Sentence] {
         let bursts: [Burst] = switch slot {
-        case .actor: try actorBursts(Subjects.observed(name))
-        case .agent: try agentBursts(name)
-        case .tool: try toolBursts(name)
+        case .actor: try actorBursts(Subjects.observed(name)) + otherAccountBursts(Subjects.observed(name))
+        case .agent:
+            try agentBursts(name)
+                + otherAccountBursts(Subjects.agent(name, rootRunning: .known(false)), tools: ["curl"])
+        case .tool: try toolBursts(name) + otherAccountBursts(Subjects.bot("OpenClaw"), tools: [name])
         case .owner: try ownerBursts(Subjects.observed(name))
         }
         let watermark = SampleTime.watermark(SampleTime.now)
@@ -166,6 +168,18 @@ extension NameRulePropertyTests {
             ]
         }
         return bursts
+    }
+
+    /// A subject whose program runs as another account, whose sentence says so after its name (`decisions.md` #62 a):
+    /// talked to, amounts, and the neutral words.
+    static func otherAccountBursts(_ subject: Subject, tools: [String] = []) throws -> [Burst] {
+        let other = try subject.ofAnotherAccount()
+        let address = try Places.address(.ipv4(192, 0, 2, 17))
+        return [
+            Bursts.make(subject: other, destination: address, bytes: unknown, tools: tools),
+            Bursts.make(subject: other, destination: address, tools: tools),
+            Bursts.make(subject: other, destination: address, notOutbound: 1, tools: tools),
+        ]
     }
 
     /// The scope's owner, in a hold you answered by adding the destination to its scope, in both families of words.

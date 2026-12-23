@@ -70,9 +70,10 @@ extension ConnectionWording {
 
     /// A first contact, or a contact with no amount: in the helper form at 1× when one tool an agent ran made every
     /// connection, else with the actor alone ("contacted … for the first time", "talked to"). In the neutral family a
-    /// first contact "talked to … for the first time".
+    /// first contact "talked to … for the first time". Another account's agent is never put in the helper form, which
+    /// has no place to say whose it is.
     private func contact(isNew: Bool, through: Bool) -> String {
-        if !through, let tool = helperTool {
+        if !through, !isAnotherAccounts, let tool = helperTool {
             let helper = Subject.bracketedToolPhrase(tool, context: context)
             let key: any WordsKey = switch (isNew, isNeutral) {
             case (true, false): FlowingKey.toolContactedForTheFirstTime

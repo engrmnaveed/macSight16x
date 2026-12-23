@@ -20,5 +20,23 @@ public extension ConnectionActivity {
             self.forActor = forActor
             self.forMac = forMac
         }
+
+        private init() {
+            forActor = .unknown(.notReported)
+            forMac = .unknown(.notReported)
+        }
+
+        /// Nothing known of a first contact.
+        static let notKnown = FirstContact()
+    }
+}
+
+extension ConnectionActivity {
+    /// The first contact as a line, a card or the inspector may tell it: the record's, and nothing known for another
+    /// account's connection, whatever its record says. Such a connection is there to be seen and no more
+    /// (`../decisions.md` #62 a): it has no "New" mark, no "Seen before" and no time, and a field that must say
+    /// something says "Not known".
+    var shownFirstContact: FirstContact {
+        subject.account == .person ? firstContact : .notKnown
     }
 }

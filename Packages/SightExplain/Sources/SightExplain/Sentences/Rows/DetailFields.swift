@@ -16,8 +16,9 @@ import SightCore
 /// - **Host:** the Destination cell's host or address (`DestinationCell.detail`); `nil` when the destination is not
 ///   kept.
 /// - **First seen:** "New · first seen 09:26" for the actor's first contact, at the time the line was first seen;
-///   "Seen before" when it is known not to be one; "Not kept" when the destination is not kept; "Not known" otherwise.
-///   It carries which of the four it is beside its text (`FirstSeenField.Kind`).
+///   "Seen before" when it is known not to be one; "Not kept" when the destination is not kept; "Not known" otherwise,
+///   as always for another account's connection, which tells nothing of a first contact. It carries which of the four
+///   it is beside its text (`FirstSeenField.Kind`).
 /// - **Port:** the port of the burst's far end (`Burst.remote`, the opening record's) through the formatter ("443"),
 ///   when it is known; `nil` when it is not (as for a destination not kept), or when it cannot be right (0). Never
 ///   "0". B4's
@@ -69,7 +70,7 @@ public struct DetailFields: Sendable, Hashable {
     }
 
     private static func who(_ burst: Burst, session: SessionStart?, context: SentenceContext) -> String {
-        let actor = ConnectionWording(burst: burst, context: context).actor(atStart: true)
+        let actor = ConnectionWording(burst: burst, context: context).actorAlone(atStart: true)
         guard let session, let id = session.subject.session, id == burst.subject.session,
               session.subject.id == burst.subject.id,
               case let .known(project) = session.project,

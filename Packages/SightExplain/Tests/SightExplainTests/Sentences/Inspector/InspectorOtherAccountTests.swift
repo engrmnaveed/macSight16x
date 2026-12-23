@@ -64,4 +64,40 @@ struct InspectorOtherAccountTests {
         #expect(untold.isEmpty, "never said: \(untold.sorted())")
         #expect(labels.contains("Held for"))
     }
+
+    /// What the inspector's First seen says of a connection with a first contact, and with the dates a source holds
+    /// that can stand beside it.
+    static func firstSeen(_ contact: ConnectionActivity.FirstContact, subject: Subject) throws -> [String] {
+        let connection = try ConnectionActivityTests.activity(
+            subject: subject,
+            destination: Places.address(.ipv4(192, 0, 2, 17)),
+            firstSeen: Inspections.heldFrom,
+            lastSeen: Inspections.heldUntil,
+            firstContact: contact
+        )
+        // A first contact's date is the connection's own, and the actor's is never before the Mac's.
+        let isMacs = contact.forMac == .known(true)
+        let isActors = isMacs || contact.forActor == .known(true)
+        let dates = ConnectionInspection.FirstSightings(
+            forActor: .known(isActors ? Inspections.heldFrom : SampleTime.at(8, 5)),
+            forMac: .known(isMacs ? Inspections.heldFrom : SampleTime.at(-24, 0))
+        )
+        return try [dates, .init(forActor: .unknown(.notReported), forMac: .unknown(.notReported))].flatMap {
+            try Inspections.content(Inspections.make(connection, firstSightings: $0)).lines(.firstSeen)
+        }
+    }
+
+    /// No "New", no "Seen before", no day and no time, even where a source holds one; the person's own has them.
+    @Test func `the inspector says nothing of a first contact for another account's`() throws {
+        let other = try Rules.other()
+        let person = try Subjects.observed("helperd", kind: .program)
+        var persons: Set<String> = []
+        for contact in Rules.firstContacts {
+            #expect(try Self.firstSeen(contact, subject: other) == ["Not known", "Not known"])
+            try persons.formUnion(Self.firstSeen(contact, subject: person))
+        }
+        for word in ["New", "Seen before", "08:05:00", "Yesterday"] {
+            #expect(persons.contains { $0.contains(word) }, "\(word)")
+        }
+    }
 }

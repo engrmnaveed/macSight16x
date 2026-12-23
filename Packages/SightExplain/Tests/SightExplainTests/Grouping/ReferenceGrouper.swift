@@ -257,7 +257,13 @@ struct ReferenceGrouper {
         isStart: Bool,
         contact: ConnectionActivity.FirstContact
     ) {
-        let joining = Joining(record: record, time: time, isStart: isStart, firstContact: contact)
+        // Nothing is said of a first contact for another account's.
+        let joining = Joining(
+            record: record,
+            time: time,
+            isStart: isStart,
+            firstContact: record.subject.account == .another ? .notKnown : contact
+        )
         items[index].members.append(record.id)
         items[index].placed[record.id] = joining
         items[index].joinings.append(joining)
