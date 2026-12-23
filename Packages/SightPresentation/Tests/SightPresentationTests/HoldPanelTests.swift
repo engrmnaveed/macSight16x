@@ -58,7 +58,7 @@ struct HoldPanelTests {
         #expect(try bench.press(choice) == nil)
         bench.wait(microseconds: 1)
         let prompt = try bench.prompt
-        #expect(try bench.press(choice) == PromptAnswer(prompt: prompt, choice: choice))
+        #expect(try bench.press(choice) == PromptAnswer(prompt: prompt, choice: choice, adding: nil))
     }
 
     @Test func `the pause waits its second too, and names whom it covers`() throws {
@@ -109,12 +109,14 @@ struct HoldPanelTests {
         #expect(try bench.press(choice) != nil)
     }
 
-    /// How a hold can come to let go more than was read.
-    enum Growth: CaseIterable, Sendable {
-        case anotherFlow, anotherPort, largerAmount, amountNotKnown, anotherSession, backAfterAllClosed
+    /// How the program that is held can change the prompt. With one flow less an answer lets less go, but a line goes
+    /// with it.
+    enum Difference: CaseIterable, Sendable {
+        case oneFlowLess, anotherFlow, anotherPort, largerAmount, amountNotKnown, anotherSession, backAfterAllClosed
 
         func happen(to bench: inout PanelBench) throws {
             switch self {
+            case .oneFlowLess: try bench.close(#require(bench.prompt.flows.first))
             case .anotherFlow: try bench.hold(amount: .midFlow(alreadySent: 0, attempted: .known(5)))
             case .anotherPort: try bench.hold(port: 22, amount: .midFlow(alreadySent: 0, attempted: .known(5)))
             case .largerAmount: try bench.hold(amount: .midFlow(alreadySent: 0, attempted: .known(9000)))
@@ -129,16 +131,22 @@ struct HoldPanelTests {
         }
     }
 
-    /// The person can always stop it at once: a program that keeps adding flows only delays being allowed.
-    @Test(arguments: Growth.allCases)
-    func `an answer that allows waits again when the hold grows, and Keep stopped does not`(_ growth: Growth) throws {
+    /// The person can always stop it at once: a program that opens and closes flows only delays being allowed.
+    @Test(arguments: Difference.allCases)
+    func `an answer that allows waits again with every change, and Keep stopped and the pause do not`(
+        _ difference: Difference
+    ) throws {
         var bench = PanelBench()
         try bench.hold(amount: .midFlow(alreadySent: 0, attempted: .known(5)))
+        try bench.hold(amount: .midFlow(alreadySent: 0, attempted: .known(5)))
         bench.wait()
-        try growth.happen(to: &bench)
+        let before = try bench.prompt
+        try difference.happen(to: &bench)
+        #expect(try bench.prompt != before)
         #expect(try bench.press(.allowOnce) == nil)
         #expect(try bench.press(.allowForSession) == nil)
         var other = bench
+        #expect(try other.panel.pressPause(on: bench.prompt.hold, at: bench.now.steady) != nil)
         #expect(try other.press(.keepStopped) != nil)
         bench.wait(microseconds: PanelBench.second - 1)
         #expect(try bench.press(.allowOnce) == nil)
@@ -148,7 +156,36 @@ struct HoldPanelTests {
         #expect(prompt == bench.queue.prompt)
     }
 
-    /// The last flow closing takes Allow once away, and what comes after it moves up under the pointer.
+    /// The step's own button is an answer that allows.
+    @Test(arguments: Difference.allCases)
+    func `an Add to scope waits again with every change, and the step stays open`(_ difference: Difference) throws {
+        var bench = PanelBench()
+        try bench.hold(amount: .midFlow(alreadySent: 0, attempted: .known(5)))
+        try bench.hold(amount: .midFlow(alreadySent: 0, attempted: .known(5)))
+        _ = try bench.setAddingToScope(true)
+        bench.wait()
+        try difference.happen(to: &bench)
+        #expect(bench.panel.isAddingToScope)
+        bench.wait(microseconds: PanelBench.second - 1)
+        #expect(try bench.press(.addToScope) == nil)
+        bench.wait(microseconds: 1)
+        #expect(try bench.press(.addToScope) != nil)
+    }
+
+    /// Its agent exits, or the knowledge base is another: the prompt is as it was, and what is read on it is not.
+    @Test func `an answer that allows waits again once the words are others, and Keep stopped does not`() throws {
+        var bench = try Self.ready()
+        bench.panel.reworded(at: bench.now.steady)
+        #expect(try bench.press(.allowOnce) == nil)
+        var other = bench
+        #expect(try other.press(.keepStopped) != nil)
+        bench.wait(microseconds: PanelBench.second - 1)
+        #expect(try bench.press(.allowForSession) == nil)
+        bench.wait(microseconds: 1)
+        #expect(try bench.press(.allowForSession) != nil)
+    }
+
+    /// The last flow closing takes Allow once away.
     @Test func `an answer that allows waits again when one goes from beside it`() throws {
         var bench = try Self.ready()
         let flows = try bench.prompt.flows
@@ -160,16 +197,6 @@ struct HoldPanelTests {
         bench.wait()
         #expect(try bench.press(.allowOnce) == nil)
         #expect(try bench.press(.allowForSession) != nil)
-    }
-
-    /// One flow of several closing lets go less, and moves nothing.
-    @Test func `an answer that allows does not wait again when the hold shrinks`() throws {
-        var bench = PanelBench()
-        let flow = try bench.hold().flow
-        try bench.hold()
-        bench.wait()
-        #expect(bench.close(flow) == .redraw)
-        #expect(try bench.press(.allowOnce)?.prompt.flowsWaiting == 1)
     }
 
     // MARK: Out of sight

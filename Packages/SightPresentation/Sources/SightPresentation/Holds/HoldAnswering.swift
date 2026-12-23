@@ -21,6 +21,9 @@ public struct HoldAnswering: Sendable {
         /// No reply came, and nothing of the answer stands: the change it needs was refused, or could not be stored or
         /// sent, or nobody could be told of the answer. The hold waits on, if anything still holds it.
         case refused
+        /// Nothing was changed, stored, sent or answered: with what the policy is compiled with now, an entry would be
+        /// for something else than the step for the scope named. The hold waits on, and the step is read again.
+        case mustReadAgain
     }
 
     /// An outcome, with the policy as it is left.
@@ -59,7 +62,8 @@ public struct HoldAnswering: Sendable {
     private let send: Send
     private let resolve: Resolve
 
-    /// Makes one from what the policy is compiled with, and the steps that are the caller's.
+    /// Makes one from what the policy is compiled with, and the steps that are the caller's. The prompt's words are
+    /// made with the same compiler (`HoldText`), and made again when it changes (`HoldPanel.reworded`).
     public init(
         compiler: PolicyCompiler,
         compile: @escaping Compile,
@@ -108,13 +112,18 @@ public struct HoldAnswering: Sendable {
         return Result(outcome: reply.map(Outcome.replied) ?? .refused, policy: policy, mustSendAgain: false)
     }
 
-    /// An answer that lasts.
+    /// An answer that lasts. What an entry is for depends on the compiler, and the person's yes is to what they read:
+    /// with another compiler than the step was worded with, an entry for one host could have become one for a whole
+    /// service.
     private func changeThenReply(
         to answer: PromptAnswer,
         inForce policy: AdmittedPolicy,
         at moment: PolicyTime,
         newID: () -> UUID
     ) async -> Result {
+        if answer.choice == .addToScope, answer.prompt.reach(of: .addToScope, with: compiler) != answer.adding {
+            return Result(outcome: .mustReadAgain, policy: policy, mustSendAgain: false)
+        }
         let untouched = Result(outcome: .refused, policy: policy, mustSendAgain: false)
         let preset = answer.prompt.owner.map(compiler.startingPreset(of:)) ?? .custom
         let made = answer.prompt.change(

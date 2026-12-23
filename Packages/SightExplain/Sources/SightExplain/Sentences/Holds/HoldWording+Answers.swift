@@ -157,6 +157,7 @@ extension HoldWording {
         let named = try added(target)
         let place = direction == .known(.inbound) ? HoldPhrase.connectionsFrom.text(named) : named
         return HoldText.ScopeStep(
+            target: target,
             opens: Sentence(body: HoldAnswerKey.addToScopeStep.text()),
             sentence: Sentence(body: adds(place)),
             confirm: Sentence(body: HoldAnswerKey.addToScope.text()),

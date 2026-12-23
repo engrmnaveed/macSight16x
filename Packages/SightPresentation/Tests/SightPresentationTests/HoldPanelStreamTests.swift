@@ -11,8 +11,8 @@ import Testing
 /// goes out of sight, clicks at any moment on this hold or one that has gone, and replies that come late.
 ///
 /// Each click is judged by a second record of what was on screen and since when (`Eye`), which shares nothing with the
-/// panel but what it draws. A click that counts must be for what the eye had a whole second to read; a click on a
-/// panel where nothing has changed for a second must count.
+/// panel but what it draws. An answer that allows counts exactly where the eye had a whole second to read everything as
+/// it stands, and Keep stopped exactly where nothing moved under the pointer for a second, whatever changed.
 struct HoldPanelStreamTests {
     static let runs: UInt64 = 300
     static let steps = 150
@@ -20,6 +20,7 @@ struct HoldPanelStreamTests {
     @Test func `no answer goes to a hold or a flow that was not on screen for a second`() throws {
         var counted: [HoldChoice: Int] = [:]
         var refused = 0
+        var busy = 0
         for seed in 0 ..< Self.runs {
             var run = Run(seed: seed)
             for step in 0 ..< Self.steps {
@@ -30,12 +31,14 @@ struct HoldPanelStreamTests {
             }
             counted.merge(run.counted) { $0 + $1 }
             refused += run.refused
+            busy += run.busy
         }
-        // The runs reach every answer, and clicks that do not count.
+        // The runs reach every answer, clicks that do not count, and prompts that keep changing.
         for choice in HoldChoice.allCases {
             #expect(counted[choice, default: 0] > 50, "\(choice): \(counted[choice, default: 0])")
         }
         #expect(refused > 1000)
+        #expect(busy > 100, "\(busy)")
     }
 }
 
@@ -44,11 +47,10 @@ private struct Eye {
     private(set) var prompt: HoldPrompt?
     private var isInSight = true
     private var isInStep = false
-    /// Since when each flow and each other hold is on the prompt.
-    private var flows: [ConnectionID: Int64] = [:]
-    private var others: [HoldID: Int64] = [:]
-    private var choicesSince: Int64 = 0
-    /// Since when nothing under the pointer moved, and since when nothing at all changed.
+    private var refusal: HoldNotice?
+    /// Every moment at which the prompt was another than before, the hold's first drawing being the first.
+    private var changes: [Int64] = []
+    /// Since when nothing under the pointer moved, and since when everything on the prompt says what it says.
     private var still: Int64 = 0
     private var same: Int64 = 0
 
@@ -58,54 +60,64 @@ private struct Eye {
         if case let .hold(prompt)? = panel.content {
             drawn = prompt
         }
-        if drawn != prompt || inSight != isInSight || panel.isAddingToScope != isInStep {
+        if drawn?.hold != prompt?.hold {
+            changes = []
+            still = now
+        }
+        if drawn != prompt {
+            // A prompt that goes out of sight or comes back has another deadline, which is no change of the program's.
+            if inSight == isInSight || changes.isEmpty {
+                changes.append(now)
+            }
             same = now
         }
-        if drawn?.hold != prompt?.hold {
-            flows = [:]
-            others = [:]
-            choicesSince = now
-            still = now
+        if panel.refusal != refusal {
+            same = now
         }
         if (inSight && !isInSight) || panel.isAddingToScope != isInStep {
             still = now
         }
-        if drawn?.choices != prompt?.choices {
-            choicesSince = now
-        }
-        flows = Self.since(flows, drawn?.flows ?? [], now)
-        others = Self.since(others, drawn?.alsoWaiting ?? [], now)
         prompt = drawn
         isInSight = inSight
         isInStep = panel.isAddingToScope
+        refusal = panel.refusal
     }
 
+    /// The panel moved.
     mutating func disturb(at now: Int64) {
         still = now
-        same = now
     }
 
-    /// An answer that could not be carried out: the panel says so, and asks again.
-    mutating func askedAgain(at now: Int64) {
+    /// An answer that could not be carried out: the panel asks again, if the hold it was for is still on it. The step
+    /// for the scope may have new words.
+    mutating func askedAgain(_ hold: HoldID, isStepNew: Bool = false, at now: Int64) {
+        guard prompt?.hold == hold else { return }
         same = now
+        still = isStepNew ? now : still
     }
 
-    /// Whether an answer may count, and whether it must.
-    func judge(_ choice: HoldChoice, now: Int64, isOut: Bool) -> (may: Bool, must: Bool) {
+    /// Whether an answer counts.
+    func counts(_ choice: HoldChoice, now: Int64, isOut: Bool) -> Bool {
         guard let prompt, prompt.choices.contains(choice), isInStep == (choice == .addToScope), !isOut,
               now < prompt.deadline
-        else { return (false, false) }
+        else { return false }
         let limit = now - PolicyTime.microsecondsPerSecond
-        var may = still <= limit
-        if choice != .keepStopped {
-            may = may && isInSight && choicesSince <= limit
-                && flows.values.allSatisfy { $0 <= limit } && others.values.allSatisfy { $0 <= limit }
-        }
-        return (may, may && same <= limit)
+        return still <= limit && (choice == .keepStopped || isInSight && same <= limit)
     }
 
-    private static func since<Key: Hashable>(_ old: [Key: Int64], _ keys: [Key], _ now: Int64) -> [Key: Int64] {
-        Dictionary(keys.map { ($0, old[$0] ?? now) }) { first, _ in first }
+    /// Whether the panel has to say that the prompt keeps changing: changes with less than two seconds from each to
+    /// the next, and now, go back three seconds from the last.
+    func isBusy(now: Int64, isAnswered: Bool) -> Bool {
+        let second = PolicyTime.microsecondsPerSecond
+        guard let prompt, prompt.choices != [.keepStopped], !isAnswered, let last = changes.last,
+              now - last < 2 * second
+        else { return false }
+        var first = last
+        for change in changes.reversed() {
+            guard first - change < 2 * second else { break }
+            first = change
+        }
+        return last - first >= 3 * second
     }
 }
 
@@ -120,6 +132,8 @@ private struct Run {
     private var answered: Set<HoldID> = []
     private(set) var counted: [HoldChoice: Int] = [:]
     private(set) var refused = 0
+    /// How often the panel said that its prompt keeps changing.
+    private(set) var busy = 0
 
     init(seed: UInt64) {
         random = SplitMix64(seed: seed)
@@ -135,18 +149,29 @@ private struct Run {
         case 4:
             guard let flow = flows.randomElement(using: &random) else { return nil }
             change = bench.close(flow)
-        case 5 ..< 9: bench.wait(microseconds: Int64.random(in: 0 ... 1_600_000, using: &random))
+        case 5 ..< 9:
+            bench.wait(microseconds: Int64.random(in: 0 ... 1_600_000, using: &random))
+            change = bench.panel.advance(to: bench.now.steady)
         case 9:
             bench.wait(seconds: Int64.random(in: 5 ... 35, using: &random))
-            change = bench.endDue()
+            change = bench.panel.advance(to: bench.now.steady) ?? bench.endDue()
         case 10: change = disturb()
         case 11: change = try pause()
         case 12: change = toggleStep()
-        case 13 ..< 18: problem = press()
+        case 13 ..< 18: problem = try press()
         default: (change, problem) = try reply()
         }
         look()
-        return problem ?? Self.incoherent(change, before, bench.panel.content)
+        return problem ?? Self.incoherent(change, before, bench.panel.content) ?? misjudged()
+    }
+
+    /// The line about a prompt that keeps changing is there exactly while it does.
+    private mutating func misjudged() -> String? {
+        let isSaid = bench.panel.lines.contains { $0 == .keepsChanging || $0 == .keepsChangingInStep }
+        busy += isSaid ? 1 : 0
+        let isAnswered = eye.prompt.map { answered.contains($0.hold) } ?? false
+        guard isSaid != eye.isBusy(now: bench.now.steady, isAnswered: isAnswered) else { return nil }
+        return isSaid ? "a prompt that stands is said to keep changing" : "nothing says that the prompt keeps changing"
     }
 
     private mutating func look() {
@@ -194,22 +219,21 @@ private struct Run {
     }
 
     /// A click on the hold on screen, or now and then on one that was there before.
-    private mutating func press() -> String? {
+    private mutating func press() throws -> String? {
         let isStale = Int.random(in: 0 ..< 6, using: &random) == 0
         guard let hold = isStale ? holds.randomElement(using: &random) : eye.prompt?.hold else { return nil }
         let choice: HoldChoice = bench.panel.isAddingToScope
             ? .addToScope : HoldChoice.allCases.randomElement(using: &random) ?? .keepStopped
         let now = bench.now.steady
         let isOver = answered.contains(hold)
-        let verdict = eye.judge(choice, now: now, isOut: out != nil || isOver)
-        let isShown = hold == eye.prompt?.hold
-        let drawn = eye.prompt
-        guard let answer = bench.panel.press(choice, on: hold, at: now) else {
+        let counts = eye.counts(choice, now: now, isOut: out != nil || isOver) && hold == eye.prompt?.hold
+        let named = try PanelBench.target(of: choice, on: eye.prompt)
+        guard let answer = bench.panel.press(choice, adding: named, on: hold, at: now) else {
             refused += 1
-            return isShown && verdict.must ? "a click on \(choice) that had to count did not" : nil
+            return counts ? "a click on \(choice) that had to count did not" : nil
         }
-        guard isShown, verdict.may else { return "a click on \(choice) counted that must not" }
-        guard answer == PromptAnswer(prompt: drawn ?? answer.prompt, choice: choice), answer.prompt.hold == hold else {
+        guard counts, let drawn = eye.prompt else { return "a click on \(choice) counted that must not" }
+        guard answer == PromptAnswer(prompt: drawn, choice: choice, adding: named) else {
             return "the answer is not for what was drawn"
         }
         out = answer
@@ -227,14 +251,16 @@ private struct Run {
         let isKept = isLasting && Int.random(in: 0 ..< 3, using: &random) == 0
         guard Int.random(in: 0 ..< 5, using: &random) != 0 else {
             answered.remove(answer.prompt.hold)
-            eye.askedAgain(at: bench.now.steady)
+            let isStepNew = answer.choice == .addToScope && !isKept && Bool.random(using: &random)
+            eye.askedAgain(answer.prompt.hold, isStepNew: isStepNew, at: bench.now.steady)
+            guard !isStepNew else { return (bench.tell(answer, .mustReadAgain), nil) }
             let change = bench.tell(answer, .refused, mustSendAgain: isKept)
             return (change, isKept ? unsaid(answer.choice) : nil)
         }
         let reply = try bench.resolve(answer)
         if reply.result == .choiceNotOffered || reply.result == .grantDoesNotFit {
             answered.remove(answer.prompt.hold)
-            eye.askedAgain(at: bench.now.steady)
+            eye.askedAgain(answer.prompt.hold, at: bench.now.steady)
         }
         let once = reply.ends.filter { $0.ending == .allowedOnce }
         let isWithin = once.allSatisfy { end in

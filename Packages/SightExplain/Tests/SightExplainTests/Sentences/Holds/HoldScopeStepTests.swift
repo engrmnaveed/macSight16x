@@ -109,6 +109,8 @@ struct HoldScopeStepTests {
                 Issue.record("no addition for \(added)")
                 continue
             }
+            // What the step gives an answer to carry is what it names.
+            #expect(try words.text().scopeStep?.target == prompt.reach(of: .addToScope, with: compiler), "\(added)")
             #expect(addition.owner == prompt.owner)
             #expect(addition.project == HeldActor.project)
             #expect((addition.entry.direction == .inbound) == added.hasPrefix("connections from "))

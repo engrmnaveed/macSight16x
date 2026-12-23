@@ -13,9 +13,14 @@ import SightPolicy
 /// - A click counts once what is under the pointer has stood still for a second (`settlesAfter`): since the hold was
 ///   first drawn, since the panel moved, since the prompt came back in sight, and since the step for the scope opened
 ///   or closed. Before that, the controls look the same and do nothing.
-/// - An answer that allows waits its second again each time the hold grows, and none is taken while the prompt cannot
-///   be seen. Keep stopped does not wait again, so a program that keeps adding flows can only delay being allowed.
-/// - An answer is for the hold and the flows that were drawn. A click on a hold that has gone answers nothing.
+/// - An answer that allows waits its second again with every change of the prompt, whatever it is, and none is taken
+///   while the prompt cannot be seen. **Keep stopped and the pause do not wait again**: the program that is held can
+///   cause those changes by opening and closing connections, and could else keep the person from ever stopping it. A
+///   click that lands on either by mistake only stops something.
+/// - So the same program can keep the answers that allow from counting. Once that has gone on for three seconds a line
+///   says so (`lines`), and that it can be kept stopped at once.
+/// - An answer is for the hold and the flows that were drawn, and an Add to scope for what its step named. A click on
+///   a hold that has gone answers nothing.
 /// - One answer is out at a time, whichever hold it was for. At the deadline the answers stop taking clicks, and
 ///   whoever decides ends the hold.
 public struct HoldPanel: Sendable, Equatable {
@@ -25,7 +30,7 @@ public struct HoldPanel: Sendable, Equatable {
     /// How long a notice stands in place of a hold that has ended: four seconds.
     public static let noticeLasts: Int64 = 4 * PolicyTime.microsecondsPerSecond
 
-    /// How long the notice of a change that could not be taken back stands by itself: ten seconds, for its three
+    /// How long the notice of a change that could not be taken back stands by itself: ten seconds, for its two
     /// sentences.
     public static let undoNoticeLasts: Int64 = 10 * PolicyTime.microsecondsPerSecond
 
@@ -41,7 +46,7 @@ public struct HoldPanel: Sendable, Equatable {
     public enum Change: Sendable, Equatable {
         /// Come on screen, with `content`.
         case show
-        /// Stay where it is and draw `content` again.
+        /// Stay where it is and draw `content` again, the words of a hold made anew.
         case redraw
         /// Go. Whoever holds the words of the prompt drops them now.
         case close
@@ -49,24 +54,8 @@ public struct HoldPanel: Sendable, Equatable {
 
     private enum State: Sendable, Equatable {
         case closed
-        case hold(Drawn)
+        case hold(DrawnHold)
         case notice(HoldNotice, until: Int64)
-    }
-
-    /// A hold on screen.
-    private struct Drawn: Sendable, Equatable {
-        var prompt: HoldPrompt
-        var isInSight: Bool
-        /// Since when nothing under the pointer has moved.
-        var still: Int64
-        /// Since when an answer that allows would let go what it would now.
-        var settled: Int64
-        var isAddingToScope = false
-        /// What the person answered, unless that could not be carried out and they may answer again.
-        var answered: HoldChoice?
-        var wasRefused = false
-        /// What there will be to say if the answer that is out was not taken: the queue has ended the hold meanwhile.
-        var late: HoldNotice?
     }
 
     private var state = State.closed
@@ -95,22 +84,38 @@ public struct HoldPanel: Sendable, Equatable {
         drawn?.isAddingToScope ?? false
     }
 
-    /// The line on a hold, which still waits, about the last answer: that it could not be carried out, or, whichever
-    /// hold it was for, that what it changed may still apply. `nil` when there is nothing to say.
-    public var refusal: HoldNotice? {
+    /// The lines on a hold, which still waits, in the order they are read: what came of an earlier answer, that the
+    /// step for the scope says something new, and that the prompt keeps changing. Most often there is none.
+    public var lines: [HoldNotice] {
+        [refusal, drawn?.setback == .stepChanged ? .stepChanged : nil, busy].compactMap(\.self)
+    }
+
+    /// The line on a hold about the last answer that lasts: that it could not be carried out, or, whichever hold it was
+    /// for, that what it changed may still apply.
+    var refusal: HoldNotice? {
         guard let drawn else { return nil }
-        guard owed == nil, drawn.wasRefused else { return owed }
+        guard owed == nil, drawn.setback == .changeRefused else { return owed }
         return drawn.prompt.choices.contains(.allowOnce) ? .changeRefused : .changeRefusedNothingWaits
+    }
+
+    /// Why the answers that allow do not count, where the prompt keeps changing. Its own coming and going makes no
+    /// answer wait.
+    private var busy: HoldNotice? {
+        guard let drawn, drawn.isBusy, drawn.answered == nil, drawn.offersToAllow else { return nil }
+        return drawn.isAddingToScope ? .keepsChangingInStep : .keepsChanging
     }
 
     /// The steady reading at which `advance` has something to do with nothing else happening, or `nil`. The countdown
     /// is not among them: it is drawn from the prompt's own deadline.
     public var nextMoment: Int64? {
-        guard case let .notice(_, until) = state else { return nil }
-        return until
+        switch state {
+        case .closed: nil
+        case let .hold(drawn): drawn.busyUntil
+        case let .notice(_, until): until
+        }
     }
 
-    private var drawn: Drawn? {
+    private var drawn: DrawnHold? {
         guard case let .hold(drawn) = state else { return nil }
         return drawn
     }
@@ -127,40 +132,53 @@ public extension HoldPanel {
     ///   - now: The moment.
     mutating func follow(_ queue: HoldQueue, ends: [HoldEnd] = [], at now: Int64) -> Change? {
         guard let prompt = queue.prompt else { return leave(ends, at: now) }
+        let isInSight = queue.sight == .inSight
         // The next hold comes at once, and what became of the last one is not said on it: it would read as this one's.
         guard var drawn, drawn.prompt.hold == prompt.hold else {
             let wasClosed = state == .closed
-            state = .hold(Drawn(prompt: prompt, isInSight: queue.sight == .inSight, still: now, settled: now))
+            state = .hold(DrawnHold(prompt, isInSight: isInSight, at: now))
             return wasClosed ? .show : .redraw
         }
         let before = drawn
-        if Self.grew(drawn.prompt, to: prompt) {
-            drawn.settled = now
-        }
-        if queue.sight == .inSight, !drawn.isInSight {
-            drawn.still = now
-        }
-        drawn.prompt = prompt
-        drawn.isInSight = queue.sight == .inSight
+        drawn.follow(prompt, isInSight: isInSight, at: now)
         guard drawn != before else { return nil }
         state = .hold(drawn)
         return .redraw
     }
 
-    /// Takes in the time alone: a notice that has stood long enough goes.
+    /// Takes in that the words of the hold were made anew and say something else, though the prompt is as it was: its
+    /// actor has exited, or what the policy is compiled with has changed. The answers that allow wait again.
+    mutating func reworded(at now: Int64) {
+        guard var drawn else { return }
+        drawn.change(at: now)
+        state = .hold(drawn)
+    }
+
+    /// Takes in the time alone: a notice that has stood long enough goes, and so does the line on a hold that kept
+    /// changing, once it does not.
     mutating func advance(to now: Int64) -> Change? {
-        guard case let .notice(notice, until) = state, now >= until else { return nil }
-        if notice == owed {
-            owed = nil
+        switch state {
+        case .closed:
+            return nil
+        case var .hold(drawn):
+            let line = busy
+            guard drawn.advance(to: now) else { return nil }
+            state = .hold(drawn)
+            return line == nil ? nil : .redraw
+        case let .notice(notice, until):
+            guard now >= until else { return nil }
+            if notice == owed {
+                owed = nil
+            }
+            state = .closed
+            return .close
         }
-        state = .closed
-        return .close
     }
 
     /// Takes in that the panel moved: the item did, or a display came or went.
     mutating func moved(at now: Int64) {
         guard var drawn else { return }
-        drawn.still = now
+        drawn.move(at: now)
         state = .hold(drawn)
     }
 
@@ -182,7 +200,7 @@ public extension HoldPanel {
             return .redraw
         case var .hold(drawn):
             if let answered = drawn.answered, let end = ends.first(where: { $0.hold == drawn.prompt.hold }) {
-                drawn.late = Self.notice(end.ending, answered)
+                drawn.late = .late(end.ending, answered)
             }
             if drawn.late != nil, isAnswerOut {
                 state = .hold(drawn)
@@ -198,44 +216,7 @@ public extension HoldPanel {
     }
 
     private mutating func stand(_ notice: HoldNotice, for time: Int64, at now: Int64) {
-        let until = now.addingReportingOverflow(time)
-        state = .notice(notice, until: until.overflow ? .max : until.partialValue)
-    }
-
-    /// What to say of a hold that nobody's answer ended, though the person gave one, or `nil` where it came to what
-    /// they asked for. That nothing was added or allowed is true once the change was taken back; where it could not
-    /// be, `owed` is said instead.
-    private static func notice(_ ending: HoldEnding, _ answered: HoldChoice) -> HoldNotice? {
-        switch ending {
-        case .keptStopped, .allowedOnce, .allowedForSession, .addedToScope, .stoppedByPause: nil
-        case .timedOut(.stop), .noApp(.stop), .noRoom(.stop): stopped(answered)
-        case .timedOut(.pass), .noApp(.pass), .noRoom(.pass): wentThrough(answered)
-        }
-    }
-
-    private static func stopped(_ answered: HoldChoice) -> HoldNotice? {
-        switch answered {
-        case .keepStopped: nil
-        case .allowOnce: .alreadyStopped
-        case .allowForSession: .alreadyStoppedNotForSession
-        case .addToScope: .alreadyStoppedNotAdded
-        }
-    }
-
-    private static func wentThrough(_ answered: HoldChoice) -> HoldNotice? {
-        switch answered {
-        case .keepStopped: .alreadyWentThrough
-        case .allowOnce: nil
-        case .allowForSession: .alreadyWentThroughNotForSession
-        case .addToScope: .alreadyWentThroughNotAdded
-        }
-    }
-
-    /// Whether an answer that allows would now let go more than before, or stands somewhere else. A flow's port and
-    /// amount are fixed as it joins, so a new port or a larger amount is always a new flow's.
-    private static func grew(_ old: HoldPrompt, to new: HoldPrompt) -> Bool {
-        !Set(new.flows).isSubset(of: old.flows) || !Set(new.alsoWaiting).isSubset(of: old.alsoWaiting)
-            || new.choices != old.choices
+        state = .notice(notice, until: now.addingCapped(time))
     }
 }
 
@@ -243,25 +224,33 @@ public extension HoldPanel {
 
 public extension HoldPanel {
     /// Takes a click on an answer, and gives the answer to carry out, or `nil` for a click that does not count.
-    /// `answered` takes in what came of it.
+    ///
+    /// After one that counts, the window draws the panel again, since the lines about an earlier answer go. `answered`
+    /// takes in what came of it.
     ///
     /// - Parameters:
     ///   - choice: What the control answers.
+    ///   - target: What the step for the scope names (`HoldText.ScopeStep.target`). An Add to scope does not count
+    ///     without it, and no other answer has one.
     ///   - hold: The hold the control was drawn for (`HoldText.hold`).
     ///   - now: The moment.
-    mutating func press(_ choice: HoldChoice, on hold: HoldID, at now: Int64) -> PromptAnswer? {
+    mutating func press(
+        _ choice: HoldChoice,
+        adding target: AnswerTarget? = nil,
+        on hold: HoldID,
+        at now: Int64
+    ) -> PromptAnswer? {
         guard var drawn = still(hold, at: now), !isAnswerOut, drawn.answered == nil,
               drawn.prompt.choices.contains(choice), drawn.isAddingToScope == (choice == .addToScope),
-              now < drawn.prompt.deadline
+              (target != nil) == (choice == .addToScope), now < drawn.prompt.deadline
         else { return nil }
         if choice != .keepStopped {
-            guard drawn.isInSight, Self.hasStood(since: drawn.settled, at: now) else { return nil }
+            guard drawn.isInSight, now.since(drawn.settled) >= Self.settlesAfter else { return nil }
         }
-        drawn.answered = choice
-        drawn.wasRefused = false
+        drawn.answer(choice)
         state = .hold(drawn)
         isAnswerOut = true
-        return PromptAnswer(prompt: drawn.prompt, choice: choice)
+        return PromptAnswer(prompt: drawn.prompt, choice: choice, adding: target)
     }
 
     /// Takes a click on the pause, and gives whom to pause, or `nil` for a click that does not count. It is no answer
@@ -276,13 +265,15 @@ public extension HoldPanel {
         guard var drawn, drawn.prompt.hold == hold, drawn.answered == nil, drawn.isAddingToScope != isAdding,
               !isAdding || drawn.prompt.choices.contains(.addToScope)
         else { return nil }
-        drawn.isAddingToScope = isAdding
-        drawn.still = now
+        drawn.setAddingToScope(isAdding, at: now)
         state = .hold(drawn)
         return .redraw
     }
 
     /// Takes in what came of an answer. The hold it was for may have gone from the panel by then.
+    ///
+    /// Where nothing was added because the step had named something else, the step stands to be read again. The window
+    /// makes its words with the compiler the answer was to be carried out with (`HoldAnswering`).
     ///
     /// - Parameters:
     ///   - answer: The answer, as `press` gave it.
@@ -303,39 +294,38 @@ public extension HoldPanel {
         } else if outcome.sentPolicy(for: answer.choice) {
             owed = nil
         }
-        let change = follow(queue, ends: outcome.ends, at: now)
+        let followed = follow(queue, ends: outcome.ends, at: now)
+        let relined = lineChanged(from: line, at: now)
         guard var drawn, drawn.prompt.hold == answer.prompt.hold, outcome.mayAnswerAgain else {
-            return change ?? (refusal == line ? nil : .redraw)
+            return followed ?? relined
         }
-        drawn.answered = nil
-        drawn.wasRefused = outcome.isChangeRefused
-        drawn.settled = now
-        if drawn.isAddingToScope {
-            // The line speaks of the answers, so they take the step's place again.
-            drawn.isAddingToScope = false
-            drawn.still = now
-        }
+        drawn.askAgain(outcome.setback, at: now)
         state = .hold(drawn)
         return .redraw
     }
 
     /// Takes in that a change which could not be taken back has been since, everywhere. The line about it goes from a
     /// hold. A notice that stands already stands its time.
-    mutating func undone() -> Change? {
+    mutating func undone(at now: Int64) -> Change? {
         let line = refusal
         owed = nil
-        return refusal == line ? nil : .redraw
+        return lineChanged(from: line, at: now)
+    }
+
+    /// Where the line about the last answer is another than it was, or gone, the answers that allow wait again.
+    private mutating func lineChanged(from line: HoldNotice?, at now: Int64) -> Change? {
+        guard refusal != line else { return nil }
+        if var drawn {
+            drawn.changeLine(at: now)
+            state = .hold(drawn)
+        }
+        return .redraw
     }
 
     /// The hold a control was drawn for, if it is still the one on screen and has stood long enough.
-    private func still(_ hold: HoldID, at now: Int64) -> Drawn? {
-        guard let drawn, drawn.prompt.hold == hold, Self.hasStood(since: drawn.still, at: now) else { return nil }
+    private func still(_ hold: HoldID, at now: Int64) -> DrawnHold? {
+        guard let drawn, drawn.prompt.hold == hold, now.since(drawn.still) >= Self.settlesAfter else { return nil }
         return drawn
-    }
-
-    private static func hasStood(since start: Int64, at now: Int64) -> Bool {
-        let stood = now.subtractingReportingOverflow(start)
-        return !stood.overflow && stood.partialValue >= settlesAfter
     }
 }
 
@@ -343,7 +333,7 @@ private extension HoldAnswering.Outcome {
     /// The holds that ended by the time of the reply, if one came.
     var ends: [HoldEnd] {
         switch self {
-        case .refused: []
+        case .refused, .mustReadAgain: []
         case let .replied(reply): reply.ends
         }
     }
@@ -352,7 +342,7 @@ private extension HoldAnswering.Outcome {
     /// end is on its way to the panel.
     var mayAnswerAgain: Bool {
         switch self {
-        case .refused: true
+        case .refused, .mustReadAgain: true
         case let .replied(reply): reply.result == .choiceNotOffered || reply.result == .grantDoesNotFit
         }
     }
@@ -361,16 +351,18 @@ private extension HoldAnswering.Outcome {
     /// lasts did where a reply came, since it changes the policy before the hold is answered.
     func sentPolicy(for choice: HoldChoice) -> Bool {
         switch (self, choice) {
-        case (.refused, _), (_, .keepStopped), (_, .allowOnce): false
+        case (.refused, _), (.mustReadAgain, _), (_, .keepStopped), (_, .allowOnce): false
         case (.replied, .allowForSession), (.replied, .addToScope): true
         }
     }
 
-    /// Whether the change to the policy that the answer needs was not made.
-    var isChangeRefused: Bool {
+    /// What the person is told as they are asked again, or `nil` where the prompt's own words say it: its flows had
+    /// closed.
+    var setback: DrawnHold.Setback? {
         switch self {
-        case .refused: true
-        case let .replied(reply): reply.result == .grantDoesNotFit
+        case .refused: .changeRefused
+        case .mustReadAgain: .stepChanged
+        case let .replied(reply): reply.result == .grantDoesNotFit ? .changeRefused : nil
         }
     }
 }
