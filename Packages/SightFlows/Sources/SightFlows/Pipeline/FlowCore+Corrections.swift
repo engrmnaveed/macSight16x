@@ -33,18 +33,29 @@ extension FlowCore {
     }
 
     /// What an answer says of the connections handed over before it, or `nil` when it changes nothing.
+    ///
+    /// An answer that names a session and does not know its program takes nothing back from what was written for that
+    /// session: what is remembered of those connections still knows it, and there are never two programs of one session
+    /// (actors-and-agents §4). What was written under another name goes: whose it was is known to be wrong, and nothing
+    /// says that the session it was of is no browser's.
     private mutating func correction(of process: ProcessKey, _ answer: FlowAnswer) -> FlowCorrection? {
         guard answer.answer != nil else { return nil }
         let awaited = open.provisional(of: process)
         let over = ended.flows(of: process)
+        let program = rootProgram(of: answer, remembered: awaited.compactMap { open[$0]?.owner } + over.map(\.owner))
         // How each was joined is all that differs between them, so the answer is made into a few attributions. One is
         // made though none is awaited, for what it says of the process.
         let joined = Set(awaited.compactMap { open[$0]?.joinFlags } + over.map(\.joinFlags) + [.provisional])
         var openings: [JoinFlags: FlowAttribution] = [:]
         var revisions: [JoinFlags: FlowAttribution] = [:]
         for joinFlags in joined {
-            openings[joinFlags] = try? attribution(of: process, joined: joinFlags, answer)
-            revisions[joinFlags] = try? attribution(of: process, joined: joinFlags, answer, isRevision: true)
+            let kept = joinFlags.subtracting([.provisional, .afterWait, .mayHaveLostSession])
+            openings[joinFlags] = try? joiner.attribution(
+                of: .known(process), answer, circumstances(kept, of: answer, program)
+            )
+            revisions[joinFlags] = try? joiner.attribution(
+                of: .known(process), answer, circumstances(kept.union(.revised), of: answer, program)
+            )
         }
         let isAwaited = !awaited.isEmpty || !over.isEmpty
         guard let sample = openings.values.first, openings.count == joined.count, revisions.count == joined.count else {
@@ -52,29 +63,19 @@ extension FlowCore {
             return nil
         }
         let decision = decision(for: sample)
-        guard answer.isFinal || decision == .browser, isAwaited || !decision.isKept else { return nil }
+        // What had its final answer is not of this session. Only that the session is a browser's counts for it, and not
+        // that nothing says so.
+        let clearsSettled = sample.session == nil ? !decision.isKept : decision == .browser
+        guard answer.isFinal || decision == .browser, isAwaited || clearsSettled else { return nil }
         return FlowCorrection(
             process: process,
             isFinal: answer.isFinal,
             keepsFarEnds: decision.isKept,
+            clearsSettled: clearsSettled,
             awaited: Set(awaited + over.map(\.connection)),
             openings: openings,
             revisions: revisions
         )
-    }
-
-    /// Who a connection of a process is attributed to by a later answer than the one it was joined by.
-    private func attribution(
-        of process: ProcessKey,
-        joined joinFlags: JoinFlags,
-        _ answer: FlowAnswer,
-        isRevision: Bool = false
-    ) throws(FlowValueRefusal) -> FlowAttribution {
-        let kept = joinFlags.subtracting([.provisional, .afterWait, .mayHaveLostSession])
-        return try joiner.attribution(of: .known(process), answer, FlowJoiner.Circumstances(
-            joinFlags: isRevision ? kept.union(.revised) : kept,
-            rootRunning: answer.answer?.attribution.session.flatMap { sessions.isRootRunning($0) }
-        ))
     }
 
     /// Those that are open. Gives how many keep their far end by the final answer.
@@ -90,11 +91,11 @@ extension FlowCore {
                 counts.revisions += 1
             } else if isTakenBack || (correction.isFinal && room >= 1) {
                 given = correction.revisions[flow.joinFlags].flatMap {
-                    revise(connection, of: flow.actor, $0, keepsFarEnd: keepsFarEnd, isTakenBack: isTakenBack)
+                    revise(connection, of: flow.owner, $0, keepsFarEnd: keepsFarEnd, isTakenBack: isTakenBack)
                 }
             }
             guard let given else { continue }
-            open.revise(connection, actor: given.actor.key, joinFlags: given.joinFlags, keepsFarEnd: keepsFarEnd)
+            open.revise(connection, given, keepsFarEnd: keepsFarEnd)
             kept += keepsFarEnd ? 1 : 0
         }
         return kept
@@ -111,7 +112,7 @@ extension FlowCore {
             if corrected.take(flow.connection) {
                 counts.revisions += 1
             } else if !correction.keepsFarEnds, let given = correction.revisions[flow.joinFlags] {
-                _ = revise(flow.connection, of: flow.actor, given, keepsFarEnd: false, isTakenBack: true)
+                _ = revise(flow.connection, of: flow.owner, given, keepsFarEnd: false, isTakenBack: true)
             }
         }
         let before = ended.count
@@ -119,11 +120,11 @@ extension FlowCore {
         return correction.keepsFarEnds ? before - ended.count : 0
     }
 
-    /// Hands over the revision of a connection of an actor's, and gives who it is from then on, or `nil` if the store
+    /// Hands over the revision of a connection of an owner's, and gives who it is from then on, or `nil` if the store
     /// could not hold it. One that takes a far end back is written at once.
     private mutating func revise(
         _ connection: ConnectionID,
-        of actor: ActorKey,
+        of owner: FlowOwner,
         _ attribution: FlowAttribution,
         keepsFarEnd: Bool,
         isTakenBack: Bool
@@ -137,7 +138,7 @@ extension FlowCore {
             return nil
         }
         counts.revisions += 1
-        queue.append(.change(.revised(revision), actor: actor))
+        queue.append(.change(.revised(revision), owner: owner))
         if isTakenBack {
             counts.farEndsTakenBack.afterStored += 1
             isCommitDue = true
@@ -170,13 +171,13 @@ extension FlowCore {
     mutating func remember(
         ended connection: ConnectionID,
         of process: ProcessKey?,
-        _ actor: ActorKey,
+        _ owner: FlowOwner,
         _ joinFlags: JoinFlags,
         at moment: FlowMoment
     ) {
         guard let process, joinFlags.contains(.provisional) else { return }
         ended.add(EndedFlow(
-            connection: connection, process: process, actor: actor, joinFlags: joinFlags, ended: moment.elapsed
+            connection: connection, process: process, owner: owner, joinFlags: joinFlags, ended: moment.elapsed
         ))
         asks.ask(process, at: moment.elapsed + limits.askForFinal)
     }

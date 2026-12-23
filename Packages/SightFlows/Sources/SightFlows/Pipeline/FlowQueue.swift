@@ -5,9 +5,8 @@ import SightNet
 
 /// One thing that waits to be written.
 enum FlowItem: Sendable, Hashable {
-    /// A change of a connection, and the actor its row has just before it, or `nil` for a row of an earlier run of
-    /// Sight.
-    case change(FlowChange, actor: ActorKey?)
+    /// A change of a connection, and whose its row is just before it, or `nil` for a row of an earlier run of Sight.
+    case change(FlowChange, owner: FlowOwner?)
     case exit(FlowProcessExit)
     case gap(FlowGap)
     case session(FlowSession)
@@ -38,7 +37,8 @@ enum FlowItem: Sendable, Hashable {
 
     /// The process of a first record whose far end goes once that process is found to be a browser's, though the record
     /// has its final answer. What an agent's or a bot's session did has none: it stays theirs, whatever program the
-    /// process runs later (`BrowserRule`).
+    /// process runs later (`BrowserRule`). What the session was recognized by does not change either, so a session
+    /// that is no browser's becomes one only by a new list, which is asked about the record itself.
     var processToClear: ProcessKey? {
         guard opensWithFarEnd, let opening, opening.attribution.actor.key.kind != .registryAgent else { return nil }
         return opening.facts.process.value
@@ -52,35 +52,36 @@ enum FlowItem: Sendable, Hashable {
 
     /// The same item with nothing in it of where its connection goes.
     func farEndNotKept() -> FlowItem {
-        guard case let .change(change, actor) = self else { return self }
+        guard case let .change(change, owner) = self else { return self }
         switch change {
         case let .opened(opening):
             let facts = opening.facts.farEndNotKept()
             let cleared = try? FlowOpening(
                 run: opening.run, facts: facts, attribution: opening.attribution, destination: facts.destination
             )
-            return cleared.map { .change(.opened($0), actor: actor) } ?? self
+            return cleared.map { .change(.opened($0), owner: owner) } ?? self
         case let .updated(facts):
-            return .change(.updated(facts.farEndNotKept()), actor: actor)
+            return .change(.updated(facts.farEndNotKept()), owner: owner)
         case let .revised(revision):
             let cleared = try? FlowRevision(
                 connection: revision.connection, attribution: revision.attribution, keepsFarEnd: false
             )
-            return cleared.map { .change(.revised($0), actor: actor) } ?? self
+            return cleared.map { .change(.revised($0), owner: owner) } ?? self
         case .endedInsideGap:
             return self
         }
     }
 
     /// The same item once its connection is attributed otherwise: a first record says so itself, and a later one is of
-    /// the row that actor then has.
+    /// the row it then has.
     func attributed(to attribution: FlowAttribution) -> FlowItem {
         guard case let .change(change, _) = self else { return self }
-        guard let opening else { return .change(change, actor: attribution.actor.key) }
+        let owner = FlowOwner(attribution)
+        guard let opening else { return .change(change, owner: owner) }
         let given = try? FlowOpening(
             run: opening.run, facts: opening.facts, attribution: attribution, destination: opening.destination
         )
-        return given.map { .change(.opened($0), actor: attribution.actor.key) } ?? self
+        return given.map { .change(.opened($0), owner: owner) } ?? self
     }
 }
 
@@ -196,7 +197,7 @@ struct FlowQueue: Sendable {
         var corrected = FlowCorrected()
         var attributions: [ConnectionID: FlowAttribution] = [:]
         var takenBack: Set<ConnectionID> = []
-        if !correction.keepsFarEnds, items[..<inFlight].contains(where: { $0.processToClear == correction.process }) {
+        if correction.clearsSettled, items[..<inFlight].contains(where: { $0.processToClear == correction.process }) {
             browsers.insert(correction.process)
         }
         for index in inFlight ..< items.count {

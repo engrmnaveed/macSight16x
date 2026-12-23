@@ -157,6 +157,52 @@ struct FlowJoinerTests {
         #expect(!FlowAnswer.notYet.isFinal)
     }
 
+    /// A program a session was recognized by, and what the records say of the root: nothing, or a record of it.
+    struct RootWait: Sendable {
+        let program: SessionRootProgram
+        var root: MadeProcess?
+        let isFinal: Bool
+
+        /// The root, still running the program it was recognized by.
+        static let running = MadeProcess(pid: 9, path: "/opt/example/bin/example-agent", signedAt: nil)
+
+        static func root(_ change: (inout MadeProcess) -> Void) -> MadeProcess {
+            var root = running
+            change(&root)
+            return root
+        }
+    }
+
+    static let rootWaits: [RootWait] = [
+        RootWait(program: RootKind.agent.unsigned, isFinal: false),
+        RootWait(program: RootKind.agent.unsigned, root: RootWait.running, isFinal: false),
+        // Its record has the signature, and the session's program will have it next.
+        RootWait(program: RootKind.agent.unsigned, root: RootWait.root { $0.signedAt = 0 }, isFinal: false),
+        RootWait(program: RootKind.agent.unsigned, root: RootWait.root { $0.exitAt = 0 }, isFinal: true),
+        RootWait(
+            program: RootKind.agent.unsigned,
+            root: RootWait.root { ($0.path, $0.signedAt) = ("/opt/example/bin/another", 0) },
+            isFinal: true
+        ),
+        RootWait(program: RootKind.agent.program, isFinal: true),
+        RootWait(
+            program: SessionRootProgram(path: RootKind.agent.program.path, signing: .unknown(.notCovered)),
+            isFinal: true
+        ),
+        RootWait(program: .notKnown, isFinal: true),
+    ]
+
+    /// The root need not be among the records, as when a process between has exited.
+    @Test(arguments: rootWaits) func `an answer waits for the signature its session's program lacks`(test: RootWait) {
+        let process = RootKind.agent.process(10)
+        let answered = SessionAttribution.answered(ProcessAnswer(attribution: Attribution(
+            process: process.key, actor: process.actor, enclosing: SessionChain.none, link: .ancestor(depth: 1),
+            walkEnd: .launchd, responsibility: .itself
+        ), mayHaveLostSession: false, rootProgram: test.program))
+        let records = [process.record(at: 0)] + (test.root.map { [$0.record(at: 0)] } ?? [])
+        #expect(FlowAnswer(answered, records, answered, of: process.key).isFinal == test.isFinal)
+    }
+
     // MARK: - Asking
 
     @Test func `each process is asked about once, the longest due first`() {

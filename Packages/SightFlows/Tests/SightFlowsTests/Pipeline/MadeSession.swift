@@ -14,6 +14,18 @@ struct MadeSession {
         signing: .known(MadeProcess.signature("com.example.agent", team: "EXAMPLETEAM"))
     )
 
+    /// A program with the signature of the listed program, under another name (`MadeProcess.browsers`).
+    static let listedProgram = SessionRootProgram(
+        path: .known(ObservedString("/opt/example/bin/web-agent")),
+        signing: .known(MadeProcess.helper(1).signing)
+    )
+
+    /// The example browser's own program, which is listed by its bundle alone.
+    static let openerProgram = SessionRootProgram(
+        path: .known(ObservedString("/Applications/Example Browser.app/Contents/MacOS/Example")),
+        signing: .known(MadeProcess.browser(1).signing)
+    )
+
     /// The key of an agent the person added, as the engine makes it.
     static let toldKey = AgentKey(
         toldFor: ProgramSignature(storedTeam: "EXAMPLETM1", storedIdentifier: "com.example.told")!

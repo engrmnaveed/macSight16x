@@ -15,6 +15,10 @@ struct FlowCorrection: Sendable {
     /// Whether where its connections go may be stored.
     let keepsFarEnds: Bool
 
+    /// Whether those of its first records that wait with a final answer lose where they go too. Never with
+    /// `keepsFarEnds`.
+    let clearsSettled: Bool
+
     /// The connections handed over on a provisional answer that are still remembered. Any other of the process was
     /// handed over on a final answer, and stays whose it is.
     let awaited: Set<ConnectionID>
@@ -28,7 +32,7 @@ struct FlowCorrection: Sendable {
     /// Whether a first record that waits may no longer say where its connection goes.
     func takesBack(_ item: FlowItem) -> Bool {
         guard !keepsFarEnds, item.opensWithFarEnd, let opening = item.opening else { return false }
-        return awaited.contains(opening.facts.connection) || item.processToClear == process
+        return awaited.contains(opening.facts.connection) || (clearsSettled && item.processToClear == process)
     }
 
     /// Who a first record is attributed to from now on, or `nil` when it stays whose it is.

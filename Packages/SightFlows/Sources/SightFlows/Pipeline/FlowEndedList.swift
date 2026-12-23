@@ -12,8 +12,8 @@ struct EndedFlow: Sendable {
     /// Its process, which the answer to come is about.
     let process: ProcessKey
 
-    /// The actor its row has once all that waits is written.
-    let actor: ActorKey
+    /// Whose its row is once all that waits is written.
+    let owner: FlowOwner
 
     /// How it was joined, as its row says.
     let joinFlags: JoinFlags

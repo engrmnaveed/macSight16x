@@ -41,8 +41,12 @@ struct FlowAnswer: Sendable, Equatable {
     /// still to be read. A signature decides whether a process is an agent, so for a session every process up to its
     /// root counts, and without one every process there is a record of. One that has exited is not read again, and one
     /// the provider cannot read ("not covered") never comes.
+    ///
+    /// A session's root counts though its record is not among these, as when a process between has exited: the program
+    /// the answer gives for it says whether its signature is still to come. Of a program that is not known at all
+    /// nothing is waited for here: it seldom comes, and an answer without it takes nothing back.
     var isFinal: Bool {
-        guard let answer else { return false }
+        guard let answer, !awaitsRootSignature else { return false }
         for record in records {
             if record.exit == nil, record.signing == .unknown(.notReported) {
                 return false
@@ -52,6 +56,16 @@ struct FlowAnswer: Sendable, Equatable {
             }
         }
         return true
+    }
+
+    /// Whether the signature of the program that the answer's session was recognized by may still be added to it: the
+    /// program was found by its path, and nothing says that the root has exited or left that program.
+    private var awaitsRootSignature: Bool {
+        guard let session = answer?.attribution.session, let program = answer?.rootProgram, program.path.isKnown,
+              program.signing == .unknown(.notReported)
+        else { return false }
+        guard let root = records.first(where: { $0.key == session.process }) else { return true }
+        return root.exit == nil && root.executablePath == program.path
     }
 }
 

@@ -68,7 +68,7 @@ struct FlowQueueTests {
         let flows = (1 ... 2).map { MadeFlow($0, MadeProcess(pid: 1)) }
         for flow in [flows[0], flows[1], flows[0]] {
             let facts = try FlowFacts(flow.record(), sighted: true) { $0 }
-            queue.append(.change(.updated(facts), actor: nil))
+            queue.append(.change(.updated(facts), owner: nil))
         }
         queue.removeChanges(of: flows[0].id)
         #expect(queue.items.map(\.connection) == [flows[1].id])
@@ -100,15 +100,16 @@ struct FlowQueueTests {
             let joiner = FlowJoiner(personUserID: 501, agents: .none)
             let answer = process.answer(at: 0)
             let given = try joiner.attribution(of: .known(process.key), answer, .init(joinFlags: []))
+            let owner = FlowOwner(given)
             opened = try .change(.opened(FlowOpening(
                 run: FlowRunID(rawValue: 1), facts: facts, attribution: given, destination: facts.destination
-            )), actor: given.actor.key)
-            updated = .change(.updated(facts), actor: given.actor.key)
+            )), owner: owner)
+            updated = .change(.updated(facts), owner: owner)
             takenBack = try .change(.revised(FlowRevision(
                 connection: facts.connection,
                 attribution: joiner.attribution(of: .known(process.key), answer, .init(joinFlags: .revised)),
                 keepsFarEnd: keepsFarEnd
-            )), actor: given.actor.key)
+            )), owner: owner)
         }
     }
 
@@ -179,6 +180,7 @@ struct FlowQueueTests {
             process: process.key,
             isFinal: isFinal,
             keepsFarEnds: keepsFarEnds,
+            clearsSettled: !keepsFarEnds,
             awaited: isAwaited ? [MadeFlow(number, process).id] : [],
             openings: given([]),
             revisions: given(.revised)

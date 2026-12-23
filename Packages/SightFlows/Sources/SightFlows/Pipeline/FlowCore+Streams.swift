@@ -251,7 +251,7 @@ extension FlowLeftovers {
                 bytes: left.run.bytesReasonInsideGap,
                 lastSeen: left.progress.latestLook.map { min($0, read) }
             )
-            return end.map { .change(.endedInsideGap($0), actor: nil) }
+            return end.map { .change(.endedInsideGap($0), owner: nil) }
         }
         let progress = try? FlowRunProgress(
             run: left.id,

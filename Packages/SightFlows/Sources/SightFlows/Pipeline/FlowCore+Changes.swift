@@ -34,20 +34,20 @@ extension FlowCore {
         var cleared: Set<ConnectionID> = []
         let isKept = { BrowserRule.decision(for: BrowserEvidence($0), in: list).isKept }
         queue.rewrite { item in
-            guard case let .change(change, actor) = item, let connection = item.connection else { return item }
+            guard case let .change(change, owner) = item, let connection = item.connection else { return item }
             let isBrowsers = switch change {
             case let .opened(opening): !isKept(opening.attribution)
             case let .revised(revision): !isKept(revision.attribution)
             case .updated, .endedInsideGap: false
             }
-            if isBrowsers || actor.map(list.holds) == true {
+            if isBrowsers || owner?.isBrowsers(by: list) == true {
                 cleared.insert(connection)
             }
             return cleared.contains(connection) ? item.farEndNotKept() : item
         }
         _ = queue.takeBackFarEnds()
-        open.forgetFarEnds { cleared.contains($0) || list.holds($1.actor) }
-        ended.remove { cleared.contains($0.connection) || list.holds($0.actor) }
+        open.forgetFarEnds { cleared.contains($0) || $1.owner.isBrowsers(by: list) }
+        ended.remove { cleared.contains($0.connection) || $0.owner.isBrowsers(by: list) }
     }
 
     // MARK: - The agents
