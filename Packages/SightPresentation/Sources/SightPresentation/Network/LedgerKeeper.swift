@@ -24,6 +24,10 @@ import SightUI
 /// **The pages have an order.** A page is made at a read, and again from the ledger held when "Show all" is chosen,
 /// which may be while a read is out. Each has a number, larger than that of every page made before it, and the rows'
 /// numbers are given here, one page after another, so no two pages give one number to two places.
+///
+/// **The day can begin again** (`begin(_:)`): at an erase and at midnight the feed goes over to another day, and all
+/// that was kept of the one before is let go of. Its days are numbered, so that a read or a page asked for before then,
+/// whenever its turn comes, neither gives nor leaves anything of the day before.
 actor LedgerKeeper {
     private let source: LedgerSource
     private let context: SentenceContext
@@ -33,6 +37,8 @@ actor LedgerKeeper {
     private var identities = NetworkIdentities()
     private var isOffline = false
     private var pages: UInt64 = 0
+    /// Which of the feed's days all of this is of.
+    private var day = 0
 
     /// The ledger of a book, as far as it was told.
     private struct Held {
@@ -67,31 +73,54 @@ actor LedgerKeeper {
         self.context = context
     }
 
-    /// The page at a moment, or `nil` when there is none to give: the read was told to stop, or its source gave what
-    /// it was not asked for. `isOpen` says that "Show all" was chosen, `isOffline` that the Mac was offline then.
-    func read(at moment: Date, isOpen: Bool = false, isOffline: Bool = false) async -> Read? {
-        guard let held = await catchUp(at: moment) else { return nil }
+    /// The page at a moment, or `nil` when there is none to give: the read was told to stop, its source gave what it
+    /// was not asked for, or its day is over. `isOpen` says that "Show all" was chosen, `isOffline` that the Mac was
+    /// offline then, and `day` which of the feed's days it is asked for.
+    func read(at moment: Date, isOpen: Bool = false, isOffline: Bool = false, of day: Int = 0) async -> Read? {
+        guard begin(day), let held = await catchUp(at: moment) else { return nil }
         self.isOffline = isOffline
         return read(of: held, isOpen: isOpen)
     }
 
-    /// The page made again from the ledger held, asking the source for nothing, or `nil` while none is held or the day
-    /// has been told only in part: the read that is out, or the next one, then gives the page.
-    func page(isOpen: Bool) -> Read? {
-        guard let held, held.isWhole else { return nil }
+    /// The page made again from the ledger held, asking the source for nothing, or `nil` while none is held, while the
+    /// day has been told only in part (the read that is out, or the next one, then gives the page), or once it is over.
+    func page(isOpen: Bool, of day: Int = 0) -> Read? {
+        guard begin(day), let held, held.isWhole else { return nil }
         return read(of: held, isOpen: isOpen)
+    }
+
+    /// Goes over to one of the feed's days, letting go of the ledger, the rows and their places when it is a later one,
+    /// and says whether it is the day kept now: one that is over is not gone back to. The rows' numbers go on, so none
+    /// is given twice.
+    @discardableResult
+    func begin(_ day: Int) -> Bool {
+        if day > self.day {
+            self.day = day
+            held = nil
+            rows = [:]
+            wordedWith = nil
+            identities.keep([])
+        }
+        return day == self.day
+    }
+
+    /// Whether nothing of any day is kept: no ledger, no row and no place. For tests.
+    var keepsNothing: Bool {
+        held == nil && rows.isEmpty && identities.isEmpty
     }
 
     // MARK: - The ledger
 
     /// Asks the source until it has told the day as it stands, and gives the ledger of it, or `nil` when the read was
-    /// told to stop or the source gave what cannot be gone on from.
+    /// told to stop, its day ended meanwhile, or the source gave what cannot be gone on from.
     private func catchUp(at moment: Date) async -> Held? {
+        let day = day
         while !Task.isCancelled {
             let asked = held?.position
             let given = await source.inputs(asked, moment)
-            // While it waited, the read may have been dropped, and another may have gone on from the same position.
-            guard !Task.isCancelled, held?.position == asked else { return nil }
+            // While it waited, the read may have been dropped, the day may have begun again, and another read may have
+            // gone on from the same position.
+            guard !Task.isCancelled, day == self.day, held?.position == asked else { return nil }
             guard given.follows == nil || given.follows == asked else {
                 // Nothing can be made of inputs that go on from somewhere else. The day is asked for from its start,
                 // once: with nothing held, an answer that goes on from anywhere is refused for good.

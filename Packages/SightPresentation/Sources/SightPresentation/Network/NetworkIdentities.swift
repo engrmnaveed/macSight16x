@@ -29,6 +29,11 @@ struct NetworkIdentities: Sendable {
         return last
     }
 
+    /// Whether no place has a number now.
+    var isEmpty: Bool {
+        numbers.isEmpty
+    }
+
     /// Forgets every place but those the day lists.
     mutating func keep(_ places: [LedgerPlace]) {
         var kept: [LedgerPlace: UInt64] = [:]
