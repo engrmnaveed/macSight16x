@@ -55,22 +55,31 @@ struct GlanceWindowTests {
         }
     }
 
+    /// A window that hangs ends its process after ten minutes, and that fails the test. A time limit on the test would
+    /// say so, and go on waiting for the process.
     @Test(arguments: Shown.allCases)
     func `a window lays out and draws what stands under VoiceOver's focus`(shown: Shown) async {
         await #expect(processExitsWith: .success) { [shown] in
+            alarm(600)
             try await Self.check(shown)
         }
     }
 
     /// Hosts what Glance shows in a window and checks each part and region of it.
+    ///
+    /// The footer stands outside the focus, so a window that works draws it on every release. Without it, or without
+    /// the modifier, the test stops and says that it cannot tell; only past that is a missing part a fault of the
+    /// product.
     static func check(_ shown: Shown) throws {
         let hosted = HostedGlance(GlanceViewTests.glance(shown.content))
         #expect(!hosted.panel.isVisible)
-        #expect(hosted.rects["readingFocus"] != nil, "the modifier is not in the window: the test asks nothing")
+        try #require(hosted.rects["readingFocus"] != nil, "cannot tell: the modifier is not in the window")
+        let footer = try #require(hosted.rects["footer"], "cannot tell: the window did not lay out its footer")
+        let pixels = try #require(hosted.pixels(), "cannot tell: the window gave no drawing")
+        try #require(Self.drawn(pixels, in: footer) > 100, "cannot tell: the window did not draw its footer")
         for part in shown.parts {
             #expect(hosted.rects[part] != nil, "\(part) was not laid out")
         }
-        let pixels = try #require(hosted.pixels())
         for name in shown.regions {
             let region = try #require(hosted.rects[name], "\(name) was not laid out")
             // The back button stands in the header's region and not under the focus.
