@@ -2906,6 +2906,19 @@ An address that two lines cannot hold at the smallest window takes three: "2001:
 
 **The fix round** (the independent review's findings; the lead's rulings F1 to F8). **F1**, a number cut in Data today: the column is 100, from the widest form with every unit ("At least 999 bytes", 96), the room taken from the Service column, and the narrow rule's arithmetic and threshold carried through (840; 148 for the Service column at the smallest window). **F2**, a host cut inside its registrable domain: first a host wrapped onto up to four lines before it was cut at its head, on the belief that SightExplain bounds a host at 40 characters; the check of the fix round showed a registrable domain of 68 characters still cut, so (**H1**) a host has no line limit and is never cut, and "Why a host has no line limit" says why and what the height becomes. **F3**, an address cut: an address (`Content.address`, new beside `host`) wraps by character onto the lines it needs and is never cut; three lines hold the longest at the smallest window. **F4**: second lines in words wrap to two lines too, and every place text can still be cut is in the table above and on the Verify list. **F5**, the source scan: rules as functions with fixtures (above), and (**H3**) `localizedString(forKey:)` refused in every file. **F6**, checks that do not depend on a reference image: a status word's weight, a service's line cut at its end, an address cut at neither end. **F7**: the marks are the actors given (another account's row has none), `NetworkLedger.omitted` counts the rows left out, and an empty ledger is not the empty state. **F8**: the static checks and the whole `SightUI` run, and the reference images: all eight of the first round's changed (the Data and Service columns moved) and two are new (`network-1x-long-minimum`, light and dark). **H4**: `network-1x-minimum` was clipped, since the rows grew and another account's row fell below the frame of the smallest window's content (548 high; its card ends at 568). The two images at the smallest width are now 600 and 760 high, as tall as their rows need, a test holds that no reference is clipped, and only these two images changed (light and dark): the first-window, contrast and kinds images are as recorded.
 
+### 15.4 The card's feed (N4)
+
+**From a place's words to its row** (`NetworkRow+Destination.swift`, `SightPresentation/Network`): one to one, every word taken whole, nothing counted or left out.
+
+| `NetworkRow` | From `DestinationRow` | Where the two differ |
+|---|---|---|
+| `group` | `LedgerGroup`, kind and title | the guide's "Your own services" has a kind on the card and no group in the ledger yet, so no row is in it |
+| `form` | the group | on one line a recognized service and this Mac; over two lines what is not recognized, what is not kept and another account's |
+| `title`, `detail` | each line's sentence and what it holds | drawn from the styled reading, spoken from the plain one; a host and an address in the data type |
+| `users` | the users the ledger lists, each by its kind's mark, and their one line | with users it did not list, at least one more than those: "63+". Another account's programs are not named, so their row has no mark and no count |
+| `data`, `firstSeen` | the cell's kind and words | none |
+| `status` | `VerdictWord` | held and then answered in a way Sight does not know is drawn as Held, and its word says so; with nothing decided it is Seen only |
+
 ### 15.7 B10: what the inspector shows without capture (N7)
 
 What the connection inspector says of one connection at 16×, as values and words: the path diagram, the one-sentence summary, and the facts of Who, Where and How much. §15.8 has the view that draws it (N8); nothing live makes one, and How (transport, TLS, certificate), Packets and the Decision section are M4-06's.
