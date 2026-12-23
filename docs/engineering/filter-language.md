@@ -1,6 +1,6 @@
 # The filter language
 
-One language picks connections in the connections list (B5, X4) and packets in a recording (B11): the plain chips and the expert syntax of INS-6 are both filters in it. Ticket M4-03. This document covers its first three pieces. The first is the parser, the value it parses into, the printer, the limits and errors, "Copy as filter", and the strict reader of address text it uses. The second is putting a filter to a record, and the match count (§11). The third is the capture scope: what a recording started from a filter may take in, and what is refused (§12).
+One language picks connections in the connections list (B5, X4) and packets in a recording (B11): the plain chips and the expert syntax of INS-6 are both filters in it. Ticket M4-03. This document covers its four pieces. The first is the parser, the value it parses into, the printer, the limits and errors, "Copy as filter", and the strict reader of address text it uses. The second is putting a filter to a record, and the match count (§11). The third is the capture scope: what a recording started from a filter may take in, and what is refused (§12). The fourth is what a filter reads of a decoded packet, and what a packet never gives away (§11.7).
 
 **Status:** the code is in `Packages/SightCapture/Sources/SightCapture/Filter/` and `Scope/` beside it, and `Packages/SightNet/Sources/SightNet/AddressPrefix.swift` with `AddressTextReader.swift`, with their tests. Nothing in the app calls it yet.
 
@@ -253,6 +253,10 @@ On this system, `inet_pton` is laxer than this reader in three ways, each refuse
 | `FilterConnectionTests` | What a filter reads of a provider's record: a far end the row shows in part or not at all, a name from each source, a direction by each coverage, port 0 over each transport, each protocol over each transport, IPv4-mapped addresses, durations and byte counts for connections open, lost, ended and first seen part-way, times that cannot be, a sum too large to hold; every relation against amounts with one bound, two and none |
 | `FilterSoundnessTests` | Seeds 0 to 59,999: a filter over a record known in full answers as a plain reading of it does; with facts then hidden, names cut, amounts bounded and ends left either way round, it gives the same answer or "not known", never the other one |
 | `FilterAdapterTests` | The same through the adapter, seeds 0 to 59,999: a true connection, what a provider that is told or one that looks saw of it (the start or the end missed, a wrong direction inferred, bytes counted in part), and what the row shows. Seeds 0 to 29,999: two records of a browser that differ only in where it went give every filter the same count |
+| `FilterPacketTests` | What a filter reads of a decoded packet: its far end over each transport, in packets inside packets, in fragments, in an ICMP error, and cut at every byte; its direction from the recording, from the connection and from two that disagree; its length; whom it belongs to |
+| `FilterPacketProtocolTests` | Every protocol of 30 packets, whole, carrying data, cut, split, encrypted and malformed: there, known not to be, or not known |
+| `FilterPacketWithheldTests` | A site named in a packet's TLS or HTTP bytes is not found when its connection's row holds the name back, for another account's connection and for a browser's. Seeds 0 to 29,999: two packets of a browser that differ only in where they went give every filter the same count. Seeds 0 to 9,999: two that differ only in what they carry give every filter the same answer |
+| `FilterPacketSoundnessTests` | Seeds 0 to 59,999: a true packet, in others or not, cut, split or encrypted, with or without its direction, joined to a connection that holds some facts back or to none, gives the answer the truth gives or "not known", never the other one |
 | `CaptureScopeTests` | The filters that give a scope, with whom it names, what narrows it and the text it prints, which gives the same scope again; a program that shows an agent's identifier as its name; what an identifier may be; one connection of each kind, run as the person, as root by the person, under another person's login, as root by another person, and not known |
 | `CaptureScopeRefusalTests` | Every reason with the text it marks, that the first from the left is given, every word of `protocol:`, and the wider scopes that are offered and those that are not; where a filter's terms stand in a text of it |
 | `CaptureScopeSoundnessTests` | Seeds 0 to 19,999: a scope takes in only connections its filter picks and that may be recorded, and leaves out none of them but those picked by a shown name alone, a program in a session being the session's whatever user it runs as; an offered scope takes in at least those; each prints as text that gives it again. Seeds 0 to 2,999 of hostile project names: a copied name picks its own session and no other |
@@ -276,7 +280,7 @@ So `not host:github.com` does not match a connection whose host is not known. No
 
 ### 11.2 What each key reads
 
-`FilterFacts` is the protocol a record meets, one fact for each key. `FilterConnection` meets it for a connection: it is made from a provider's `ObservedConnection` and coverage, from the destination as the row shows it (`FilterDestination`), and from the words other packages work out and the caller gives (the actor's names, the process's name, the session, the TLS version, the verdict, the rule). A packet will meet it when packets are decoded (§13). Which kind a record is, and the facts only that kind has, are in `FilterRecordKind`.
+`FilterFacts` is the protocol a record meets, one fact for each key. `FilterConnection` meets it for a connection: it is made from a provider's `ObservedConnection` and coverage, from the destination as the row shows it (`FilterDestination`), and from the words other packages work out and the caller gives (the actor's names, the process's name, the session, the TLS version, the verdict, the rule). `FilterPacket` meets it for a packet (§11.7). Which kind a record is, and the facts only that kind has, are in `FilterRecordKind`.
 
 | Key | Answers |
 |---|---|
@@ -361,6 +365,40 @@ Measured on 23 December 2026 with `FilterCostTests`, a release build on an Apple
 | a name of 4,096 `a`, against a star, 2,047 `a`, a `b` and a star | 1,000 | 6.7 ms |
 
 10,412 is the number of connections in the X4 frame.
+
+### 11.7 What a packet says
+
+`FilterPacket` meets `FilterFacts` for a packet. It is made from the packet's layers (`LayerTree`, [architecture.md](architecture.md) §10.2), the direction its recording states, and the `FilterConnection` it was joined to, if any. The caller joins them; nothing here guesses which connection a packet belongs to. It keeps the facts below and none of the packet's bytes.
+
+| Key | Read from |
+|---|---|
+| `actor`, `process`, `pid`, `session` | the connection. Without one, not known. The process numbers a capture file gives a packet are not read: they are of processes that could have sent it |
+| `host` | the connection, and for a joined packet **never the packet's bytes** (below) |
+| `address`, `port` | the packet's own far end (`PacketEnds`) |
+| `dir` | which way the packet went: what the recording states, else what the connection's far end gives, when one end of the packet is it and the other is not. Not known when the two disagree |
+| `protocol` | the packet's layers |
+| `length` | the bytes that were kept and those that were not |
+
+**A packet says no more of where it went than its connection's row does.** Its bytes always hold both addresses, and the first ones often name the site: the server name of a TLS ClientHello, or HTTP's `Host`. The row may hold that back (§11.2). So:
+
+- The host is the connection's. When the row shows none, as for another account's connection (`../decisions.md` #62), it is not known, whatever the bytes name.
+- The packet shows an address only when the connection's is known, and a port only when that is. For a browser's connection outside an agent's session (`notKept`, #98) neither is, so neither end of the packet is, this Mac's included, nor the protocols that would tell of it: IPv4, IPv6, ICMP, ICMPv6, mDNS and DHCP. The capture scope never records such a connection (§12.3). This is a second lock, not the first.
+
+**A packet joined to no connection** shows its own ends. It could name a host only by a claim in its bytes, one Sight has not tied to an address, and then only the server name of a TLS ClientHello or HTTP's `Host`, never the name a DNS query asks about: the far end there is the resolver. No decoder gives such a name yet, so its host is not known.
+
+**The contents are not searched.** No key reads what a packet carries, and plain text looks only in the actor's names, the process's name, the session and the host. So a credential in a packet cannot be found by asking for it.
+
+**The ends** are those of the innermost IP packet. One around it only takes it part of the way, and one that an ICMP error quotes is another packet. They are not known when a header says that an IP packet is inside it and that one was not read, or when the header ends before it says what is inside. A tunnel that no decoder reads, or an encrypted one, may hold a packet that nothing here can see; the ends are then those of the packet around it. ARP has neither address nor port here, and ICMP has no port. A later fragment's ports, and those of a protocol with no decoder, are not known.
+
+**A protocol** that was decoded is yes, also when its layer is cut short or malformed. It is known not to be there only for a reason:
+
+- The packet was read to its end: decoding came to TCP, UDP or ICMP, every layer was decoded, and no byte is missing. Then nothing else is there. A TCP segment with no data is known to carry no TLS, also when its connection uses TLS.
+- Decoding came to the transport. Then the protocols up to it are settled, and mDNS, DHCP and QUIC run over UDP only.
+- An IP packet is no ARP frame, and nothing runs over ARP.
+
+Any other is not known. So until there are decoders for them, `protocol:dns`, `protocol:tls` and `protocol:http` are not known for every packet that carries data.
+
+**What it costs**, measured as in §11.6: 1.7 µs to read a decoded packet's facts, and 0.2 µs to answer `port:443 protocol:tcp` for it. Decoding it first is measured in [architecture.md](architecture.md) §10.2.
 
 ## 12. The capture scope
 
@@ -458,7 +496,8 @@ A scope is a value. Nothing of it is put into a command, a capture expression, a
 
 ## 13. Left for the next pieces
 
-- **P4, packets.** The packet adapter, after M4-02 (a): a type that meets `FilterFacts` from a decoded packet. Its host is the name of the connection the recording joined it to, else one the packet itself carries, else not known. A protocol is known not to be there only when the packet was decoded to its end.
+- **M4-02, each new decoder.** A new kind of layer gets its line in `PacketProtocols`, where the compiler asks for it. The TLS and HTTP decoders may give `FilterPacket` a host for a packet joined to **no** connection, from the ClientHello's server name or the `Host` header alone, as a name the packet claims (§11.7). For a joined packet the host stays the connection's: `FilterPacketWithheldTests` holds that with the name in the bytes.
+- **M4-05, the packet list.** It makes each `FilterPacket` with the connection the packet belongs to, as that one's row shows it, and gives none only when there is no record of one, never because the row holds something back. The Source and Destination columns take their ends from `PacketEnds`, as the filter does, so they are empty where it holds them back, and they never show an end the filter does not read.
 - **M4-05.** The caller of `FilterConnection`: it gives the words other packages work out, and only what the row may show: `notKept` for a browser's destination outside an agent's session, and no name for another account's (§11.2). It gives the provider's coverage, the name of a program's file and not the system's short name (§11.3), and the latest look as `asOf` (§11.4). The count's words, and a way to show the records this filter could not check, from the count's third part (§11.5). The count is made a page at a time (§11.6). Completion from `FilterKey` (its subjects and relations), the bar's marks from `FilterError.range(in:)`, the chips as filters (`verdict:new`; `verdict:held or verdict:stopped`), and "Copy as filter" for addresses, ports and rows. **Done when** the bar draws each term in its own left-to-right isolate, by text attributes and never by characters put into the string, checked on `actor:"\u{5D0}" "\u{5D1}"` and `not \u{5D0} \u{5D1}` (§14). For Record: the candidates of §12.2 from the registry, the session engine and the list of browsers; the refusals, their marks and the offer; completion that writes an actor's identifier, not its name; and a line that says programs Sight knows to run under another person's login are not recorded.
 - **M4-08, the capture engine.** It asks the scope about each connection (§12.1): whether it is another person's, by the one definition the product has for that; the signature rule that recognized the actor, from the attribution and never from a name; the sessions' processes as they start, whatever user they run as; and `narrowing` through `FilterEvaluator`, where only yes is recorded. It never makes a scope from anything but the two initializers. And:
   - **It asks again whenever a connection's record changes**, its host above all, and stops recording the connection at the first answer that is not yes. A host can be learned late, and it can change, so `not host:a.example` may be yes at first and no later.

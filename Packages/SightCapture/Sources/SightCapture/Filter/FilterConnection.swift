@@ -89,25 +89,13 @@ public struct FilterConnection: FilterFacts {
     /// whether TLS was seen. What it carried, or what link it went over, a record does not say.
     public func uses(_ value: FilterProtocol) -> Observed<Bool> {
         switch value {
-        case .tcp: .known(transport == .tcp)
-        case .udp: .known(transport == .udp)
+        case _ where value.isRuledOut(over: transport): .known(false)
+        case .tcp, .udp: .known(true)
         case .ipv4: family.map { $0 == .ipv4 }
         case .ipv6: family.map { $0 == .ipv6 }
         case .tls: tls.map { $0 != nil }
-        // Carried by UDP only.
-        case .mdns, .dhcp, .quic: unsettled(if: transport == .udp)
-        // Beside TCP and UDP, not within them.
-        case .icmp, .icmpv6: unsettled(if: transport == .other)
-        // Beside IP, where there are no connections.
-        case .arp: .known(false)
-        case .ethernet, .dns, .http: unsettled(if: true)
+        case .ethernet, .arp, .icmp, .icmpv6, .dns, .mdns, .dhcp, .http, .quic: .unknown(.notCovered)
         }
-    }
-
-    /// Not known when the record leaves room for the protocol, else known not to be used.
-    private func unsettled(if isPossible: Bool) -> Observed<Bool> {
-        guard isPossible else { return .known(false) }
-        return .unknown(.notCovered)
     }
 
     public var kind: FilterRecordKind {

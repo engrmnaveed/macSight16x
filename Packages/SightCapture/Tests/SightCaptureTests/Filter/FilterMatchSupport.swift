@@ -132,7 +132,8 @@ enum SampleConnection {
     )
 }
 
-/// A packet as a filter reads one, made by hand: the shape a decoded packet will give.
+/// A packet as a filter reads one, made by hand, so that each fact can be set on its own. `FilterPacket` is the real
+/// one.
 struct SamplePacket: FilterFacts {
     var actor: Observed<FilterActorNames> = .unknown(.notReported)
     var processName: Observed<ObservedString> = .unknown(.notReported)
