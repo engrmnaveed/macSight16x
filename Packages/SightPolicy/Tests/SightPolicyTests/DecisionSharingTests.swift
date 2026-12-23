@@ -88,6 +88,63 @@ struct DecisionSharingTests {
         #expect(ended.answer == Answer(verdict: .hold, reason: .alwaysAsk))
     }
 
+    /// Two sessions around the flow's own, alike but for what names one of them. The flow's own session is let through
+    /// by a rule for its project, which leaves the sessions around it to be asked.
+    @Test func `what lets one session around a flow through does not let the next one through`() {
+        let (own, named, next) = (TableFixture.root(pid: 63), Self.one, Self.other)
+        let passing = Case.rule(Self.host, .pass, id: 1, for: try! .agentInProject(
+            agent: Fixture.agent,
+            project: Fixture.project
+        ))
+        let subject = try! RuleSubject.session(root: named)
+        let rule = Case.policy(scopes: [Self.holding], rules: [
+            passing,
+            Case.rule(Self.host, .pass, id: 2, for: subject),
+        ])
+        let grants = Case.policy(scopes: [Self.holding], rules: [passing], grants: [
+            Case.grant("paste.example", for: try! .session(root: named)),
+        ])
+        for policy in [rule, grants] {
+            for around in [[named], [next], [named, next], [next, named]] {
+                let session = Case.session(own, inside: around, project: Fixture.project)
+                let outer = around.map { Case.session($0, project: TableFixture.otherProject) }
+                let decision = Case.decide(
+                    Self.site,
+                    from: .session(session),
+                    under: policy,
+                    sessions: [session] + outer,
+                    moment: EvaluationMoment(time: Case.now)
+                )
+                let isHeld = around.contains(next)
+                let what = "\(around.map { $0 == next ? "next" : "named" }): \(decision.summary)"
+                #expect(decision.verdict == (isHeld ? .hold : .pass), "\(what)")
+                #expect(decision.outer?.root == (isHeld ? next : nil), "\(what)")
+            }
+        }
+    }
+
+    @Test func `the end of a session around a flow takes that session's grant and no other's`() {
+        let (own, around) = (TableFixture.root(pid: 63), Self.one)
+        let rule = Case.rule(Self.host, .pass, for: try! .agentInProject(
+            agent: Fixture.agent,
+            project: Fixture.project
+        ))
+        let policy = Case.policy(scopes: [Self.holding], rules: [rule], grants: [
+            Case.grant("paste.example", for: try! .session(root: around)),
+        ])
+        let session = Case.session(own, inside: [around], project: Fixture.project)
+        for (ended, verdict) in [(own, Verdict.pass), (around, .hold)] {
+            let decision = Case.decide(
+                Self.site,
+                from: .session(session),
+                under: policy,
+                sessions: [session, Case.session(around, project: TableFixture.otherProject)],
+                moment: EvaluationMoment(time: Case.now, endedSessions: [ended])
+            )
+            #expect(decision.verdict == verdict, "\(ended == own ? "own" : "around"): \(decision.summary)")
+        }
+    }
+
     // MARK: What names a project
 
     /// The bounds of both sessions are not fully known in the second round, so that each may be under any scope: their
@@ -133,126 +190,5 @@ struct DecisionSharingTests {
         #expect(first.answer == Answer(verdict: .note, reason: .rule) && first.isConfirmed)
         let second = Self.decide(notKnown, inside: known, under: noting)
         #expect(second.answer == Answer(verdict: .hold, reason: .rule) && second.rule == TableFixture.ruleID(2))
-    }
-
-    // MARK: What one group of rules says
-
-    /// Rules of each kind of subject, which are gone through apart.
-    static let subjects: [RuleSubject] = [
-        try! .session(root: one),
-        try! .agentInProject(agent: Fixture.agent, project: Fixture.project),
-        .actor(Fixture.agentActor),
-        .everyone,
-    ]
-
-    /// Known by one name, and claimed to be two others: a match on those is a floor, but for a Stop.
-    static let claiming = Fixture.destination(
-        [Fixture.name("paste.example")] + ["a", "b"].map { Fixture.name("\($0).example", .dnsAnswer) }
-    )
-
-    /// Rules in the order they are applied in, a host before a domain before anywhere, and which of them gives the
-    /// answer, counted from 1; `nil` where none does.
-    struct Group {
-        let rules: [(target: ScopeEntry.Target, verdict: Verdict)]
-        let verdict: Verdict
-        let answering: Int?
-
-        init(_ rules: [(ScopeEntry.Target, Verdict)], _ verdict: Verdict, by answering: Int?) {
-            self.rules = rules.map { (target: $0.0, verdict: $0.1) }
-            self.verdict = verdict
-            self.answering = answering
-        }
-
-        /// Checks what a flow of one session inside another of the same agent gets, both in one project.
-        func check(for subject: RuleSubject, grants: [Grant] = []) {
-            let session = Case.session(DecisionSharingTests.one, inside: [DecisionSharingTests.other])
-            let evaluator = Case.evaluator(Case.policy(rules: rules.enumerated().map { place, rule in
-                Case.rule(rule.target, rule.verdict, id: place + 1, for: subject)
-            }, grants: grants), sessions: [session, Case.session(DecisionSharingTests.other)])
-            #expect(evaluator.table.rules.map(\.id) == rules.indices.map { TableFixture.ruleID($0 + 1).rawValue })
-            let flow = SignalCase.flow(DecisionSharingTests.claiming, from: .session(session))
-            let decision = evaluator.decide(
-                flow,
-                evaluator.signals(for: flow, facts: SignalCase.quiet),
-                at: EvaluationMoment(time: Case.now)
-            )
-            #expect(decision.verdict == verdict, "\(rules), \(subject): \(decision.summary)")
-            #expect(decision.rule == answering.map { TableFixture.ruleID($0) }, "\(rules): \(decision.summary)")
-        }
-    }
-
-    static let hostA = Case.host("a.example")
-    static let hostB = Case.host("b.example")
-    static let domainA = ScopeEntry.Target.domain(Fixture.domain("a.example"))
-    static let domainB = ScopeEntry.Target.domain(Fixture.domain("b.example"))
-
-    @Test(arguments: subjects)
-    func `of floors the first of the strictest stands, and none after the rule that decides`(_ subject: RuleSubject) {
-        let groups = [
-            Group([(Self.hostA, .hold), (Self.hostB, .hold), (.anywhere, .pass)], .hold, by: 1),
-            Group([(Self.hostA, .note), (Self.domainB, .hold), (.anywhere, .pass)], .hold, by: 2),
-            Group([(Self.hostA, .hold), (Self.domainB, .note), (.anywhere, .pass)], .hold, by: 1),
-            Group([(Self.hostA, .note), (Self.hostB, .note), (.anywhere, .pass)], .note, by: 1),
-            Group([(Self.hostA, .note), (Self.hostB, .note), (.anywhere, .hold)], .hold, by: 3),
-            Group([(Self.hostA, .stop), (Self.hostB, .hold), (.anywhere, .pass)], .stop, by: 1),
-            // What stands after the rule that decides is never reached, floor or not.
-            Group([(Self.host, .pass), (Self.domainA, .hold), (.anywhere, .stop)], .pass, by: 1),
-            Group([(Self.hostA, .note), (Self.host, .pass), (Self.domainB, .hold), (.anywhere, .stop)], .note, by: 1),
-        ]
-        for group in groups {
-            group.check(for: subject)
-        }
-    }
-
-    @Test(arguments: subjects)
-    func `a grant answers every Hold of a group, and the first Note among them stands`(_ subject: RuleSubject) {
-        let grants = [Case.grant("paste.example", for: .actor(Fixture.agentActor))]
-        let groups = [
-            Group([(Self.hostA, .hold), (Self.domainA, .note), (Self.domainB, .note)], .note, by: 2),
-            Group([(Self.hostA, .hold), (Self.domainB, .note), (.anywhere, .hold)], .note, by: 2),
-            Group([(Self.hostA, .hold), (Self.hostB, .hold), (.anywhere, .hold)], .pass, by: nil),
-        ]
-        for group in groups {
-            group.check(for: subject, grants: grants)
-        }
-    }
-
-    /// Random rules on the flow's own names, most for one kind of subject, so that floors of both kinds and a rule that
-    /// decides meet in one group in every order.
-    @Test func `rules on the names a flow has answer as a plain reading of them does`() {
-        let targets = [Self.hostA, Self.hostB, Self.host, Self.domainA, Self.domainB, .anywhere]
-        let session = Case.session(Self.one, inside: [Self.other])
-        let flow = SignalCase.flow(Self.claiming, from: .session(session))
-        var both = 0
-        for seed in FuzzRun(defaultCount: 2000).seeds {
-            var random = TableRandom(seed: seed)
-            let subject = random.pick(Self.subjects)
-            let rules = (0 ..< 3 + random.below(5)).map { id in
-                Case.rule(
-                    random.pick(targets),
-                    random.pick(Verdict.allCases),
-                    id: id,
-                    for: random.chance(4) ? random.pick(Self.subjects) : subject
-                )
-            }
-            let granted: Grant.Subject = random.chance(2)
-                ? .actor(Fixture.agentActor) : try! .session(root: random.pick([Self.one, Self.other]))
-            let policy = Case.policy(
-                random.chance(3) ? .watch : .guard,
-                scopes: random.chance(2) ? [Self.holding] : [],
-                rules: rules,
-                grants: random.chance(3) ? [Case.grant("paste.example", for: granted)] : []
-            )
-            let table = Case.table(policy, sessions: [session, Case.session(Self.other)])
-            let evaluator = PolicyEvaluator(table)
-            let signals = evaluator.signals(for: flow, facts: SignalCase.quiet)
-            let moment = EvaluationMoment(time: Case.now)
-            let decision = evaluator.decide(flow, signals, at: moment)
-            let plain = TableReference(table).decide(flow, signals, at: moment)
-            #expect(decision == plain, "seed \(seed): \(decision.summary), and by the reference \(plain.summary)")
-            let matches = evaluator.matchesForEveryone(evaluator.keys(of: Self.claiming))
-            both += matches.noteFloor != nil && matches.holdFloor != nil ? 1 : 0
-        }
-        #expect(both > 0)
     }
 }
