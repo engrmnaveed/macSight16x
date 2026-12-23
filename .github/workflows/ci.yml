@@ -4,6 +4,8 @@
 # formatting, lint, import rules, project generation, a Debug build with no
 # warnings, the tests of every package, and the build and tests of the probe tool
 # (Scripts/probe). Any failure fails the run, and so does any compiler warning.
+# One difference: a pull request that changes nothing the two spike steps read is
+# built without them (Scripts/check --changed-since). A build of main never is.
 #
 # Safe for pull requests from forks: it runs on `pull_request` (never
 # `pull_request_target`), with a read-only token and no secrets.
@@ -65,6 +67,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The commit under test and its parents. On a pull request the commit is GitHub's merge of it into main, and
+          # its first parent is that commit of main: the step below compares the two.
+          fetch-depth: 2
 
       - name: Check the Xcode version
         run: |
@@ -128,8 +133,16 @@ jobs:
           expect XcodeGen "$XCODEGEN_VERSION" "$(xcodegen --version | sed 's/^Version: //')"
           exit "$status"
 
+      # A pull request that changes nothing the two spike steps read is built without them; Scripts/spikes-unchanged
+      # decides, and everything runs unless it is certain. A build of main runs everything, always.
+      # Scripts/test-spikes-unchanged reads this step from here and runs it with stand-ins.
       - name: Run Scripts/check
-        run: Scripts/check
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            Scripts/check --changed-since 'HEAD^1'
+          else
+            Scripts/check
+          fi
 
       - name: Keep the logs of a failed run
         if: failure()

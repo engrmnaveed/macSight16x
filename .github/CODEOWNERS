@@ -32,6 +32,10 @@
 /Scripts/check                  @engrmnaveed
 /Scripts/check-packages         @engrmnaveed
 
+# The script that decides when a pull request is built without the spikes' two steps, and its tests
+/Scripts/spikes-unchanged       @engrmnaveed
+/Scripts/test-spikes-unchanged  @engrmnaveed
+
 # The policy evaluator and the interfaces between the app, the filter and the helper
 /Packages/SightPolicy/          @engrmnaveed
 /Packages/SightIPC/             @engrmnaveed
