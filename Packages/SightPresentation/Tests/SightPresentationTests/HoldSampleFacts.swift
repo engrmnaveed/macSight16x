@@ -170,7 +170,11 @@ struct HoldSampleFacts {
     // MARK: Its words
 
     func text() throws -> HoldText {
-        let prompt = try #require(queue.prompt)
+        try text(of: #require(queue.prompt))
+    }
+
+    /// The words of a prompt of this subject's flows, on whichever queue they wait.
+    func text(of prompt: HoldPrompt) throws -> HoldText {
         let decision = try DecisionFacts(
             verdict: .hold, reason: prompt.first.reason, outer: nil, actor: subject.kind, onNew: nil, history: .whole,
             signals: signals, hold: nil, canEnforce: .known(true)
@@ -190,7 +194,7 @@ struct HoldSampleFacts {
 // MARK: - The samples' holds
 
 extension HoldSampleFacts {
-    static let drop = InternetAddress.ipv4(203, 0, 113, 9)
+    static let drop = InternetAddress.ipv4(203, 0, 113, 77)
     static let dropHost = "files.drop.example"
     static let upload = HoldAmount.midFlow(alreadySent: 0, attempted: .known(1_200_000))
 

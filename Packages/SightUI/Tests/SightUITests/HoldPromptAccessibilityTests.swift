@@ -58,7 +58,7 @@ struct HoldPromptAccessibilityTests {
 
     private static let c1Details: [String] = [
         "AXButton | Hide details",
-        "AXStaticText | Address and port | 203.0.113.9:443",
+        "AXStaticText | Address and port | 203.0.113.77:443",
         "AXStaticText | Decision | \(c1Decision)",
         "AXStaticText | Allow for this session | At most 24 hours.",
     ]

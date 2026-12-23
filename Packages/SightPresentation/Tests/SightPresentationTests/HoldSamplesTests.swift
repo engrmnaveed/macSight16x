@@ -57,7 +57,7 @@ struct HoldSamplesTests {
     }
 
     /// The same prompt under a sample's identity, and with its signals.
-    private static func with(
+    static func with(
         id: HoldID,
         signals: [HoldPromptDetails.Signal],
         _ prompt: HoldPromptContent

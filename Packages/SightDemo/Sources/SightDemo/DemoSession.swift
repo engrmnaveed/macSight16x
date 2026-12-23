@@ -9,7 +9,7 @@ public struct DemoSession: Sendable {
     /// The sample day.
     public let scenario: DemoScenario
 
-    /// Demo time. Only `start()` and tests move it.
+    /// Demo time. Only `start()`, `startAtHold()` and tests move it.
     public let clock: DemoClock
 
     /// The sample day's connections.
@@ -46,5 +46,11 @@ public struct DemoSession: Sendable {
     /// Plays the sample day up to its "now". Call it once the consumers are listening.
     public func start() {
         clock.advance(to: scenario.now)
+    }
+
+    /// Plays the sample day up to the hold prompt's moment, 09:40:13, and no further (`DemoHold`), so that every screen
+    /// shows the hold that the prompt is about, still waiting.
+    public func startAtHold() {
+        clock.advance(to: DemoHold.asked(in: scenario))
     }
 }

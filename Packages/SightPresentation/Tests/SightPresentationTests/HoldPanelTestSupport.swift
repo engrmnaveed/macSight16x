@@ -37,6 +37,34 @@ enum Held {
         )
     }
 
+    /// A flow the policy holds, by the session or the actor given.
+    static func flow(
+        _ id: ConnectionID,
+        by actor: FlowActor? = nil,
+        to host: String = host,
+        port: UInt16 = 443,
+        amount: HoldAmount = .atStart,
+        at moment: HoldMoment
+    ) throws -> HeldFlow {
+        try HeldFlow(
+            flow: id,
+            key: FlowKey(
+                actor: actor ?? session(),
+                destination: destination(host, port: port),
+                transport: .tcp,
+                historyIsNotKept: false,
+                isOtherAccount: false
+            ),
+            process: .known(ProcessKey(pid: 77, startMicroseconds: 1_796_000_000_000_000)),
+            isOtherAccount: false,
+            isBrowser: false,
+            reason: .scored,
+            rule: nil,
+            amount: amount,
+            paused: moment
+        )
+    }
+
     /// The sample day's hold queue and what its policy is compiled with, for the changes an answer makes.
     static let review: DemoReview? = try? {
         let scenario = ActivityDemoTests.scenario
@@ -140,23 +168,7 @@ struct PanelBench {
         amount: HoldAmount = .atStart
     ) throws -> (flow: ConnectionID, change: HoldPanel.Change?) {
         let flow = ConnectionID(rawValue: id())
-        let held = try HeldFlow(
-            flow: flow,
-            key: FlowKey(
-                actor: actor ?? Held.session(),
-                destination: Held.destination(host, port: port),
-                transport: .tcp,
-                historyIsNotKept: false,
-                isOtherAccount: false
-            ),
-            process: .known(ProcessKey(pid: 77, startMicroseconds: 1_796_000_000_000_000)),
-            isOtherAccount: false,
-            isBrowser: false,
-            reason: .scored,
-            rule: nil,
-            amount: amount,
-            paused: now
-        )
+        let held = try Held.flow(flow, by: actor, to: host, port: port, amount: amount, at: now)
         let ends = queue.hold(held, newHold: HoldID(rawValue: id())).ends
         return (flow, panel.follow(queue, ends: ends, at: now.steady))
     }

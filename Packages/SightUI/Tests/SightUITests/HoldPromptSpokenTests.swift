@@ -11,6 +11,14 @@ struct HoldPromptSpokenTests {
         #expect(strip == SpokenElement(label: "Held", value: "Goes through by itself in 0:24"))
     }
 
+    /// A name is read as it is, with no mark round it, and the countdown as it stands when the prompt comes.
+    @Test func `a hold is told of in three sentences, as it comes`() {
+        #expect(HoldSamples.upload.announcement(countdown: HoldSamples.countdown) == "Held. Claude Code tried to send "
+            + "1.2 MB to an address Sight doesn't recognize. Stops by itself in 0:24.")
+        #expect(HoldSamples.address.announcement(countdown: HoldSamples.passing.countdown) == "Held. "
+            + "\(HoldSamples.address.sentence.spoken) Goes through by itself in 0:24.")
+    }
+
     /// What it is is said for an agent and a bot, whose chip is the only place that has it.
     @Test func `who is a name, then what it is, the project and the program`() {
         let name = HoldSamples.body(.name("Example"))

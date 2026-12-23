@@ -90,7 +90,7 @@ public struct HoldAnswering: Sendable {
         _ answer: PromptAnswer,
         inForce policy: AdmittedPolicy,
         at moment: PolicyTime,
-        newID: () -> UUID
+        newID: @Sendable () -> UUID
     ) async -> Result {
         switch answer.choice {
         case .keepStopped:
@@ -119,7 +119,7 @@ public struct HoldAnswering: Sendable {
         to answer: PromptAnswer,
         inForce policy: AdmittedPolicy,
         at moment: PolicyTime,
-        newID: () -> UUID
+        newID: @Sendable () -> UUID
     ) async -> Result {
         if answer.choice == .addToScope, answer.prompt.reach(of: .addToScope, with: compiler) != answer.adding {
             return Result(outcome: .mustReadAgain, policy: policy, mustSendAgain: false)
