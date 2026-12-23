@@ -8,7 +8,9 @@ import Testing
 
 /// The tasks around the core: they read, ask, write and wait, and never do two of the store's steps at once. Time is
 /// moved by hand; every wait is bounded.
-@Suite(.timeLimit(.minutes(1)))
+/// The limit is a ceiling for a test that hangs, not a time the tests are held to: on a three-core machine a test
+/// here can wait longer than a minute for a thread while the package's long tests run.
+@Suite(.timeLimit(.minutes(10)))
 struct FlowPipelineTests {
     private static let app = MadeProcess.app(10)
     private static let browser = MadeProcess.browser(11)

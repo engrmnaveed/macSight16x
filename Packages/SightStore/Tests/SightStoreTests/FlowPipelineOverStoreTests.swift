@@ -9,7 +9,9 @@ import Testing
 
 /// The pipeline's own tasks over the real store: where a browser went is in none of its files once Sight has quit,
 /// though its program was first taken for another (store.md §15.9).
-@Suite(.timeLimit(.minutes(1)))
+/// The limit is a ceiling for a test that hangs, not a time the tests are held to: on a three-core machine a test
+/// here can wait longer than a minute for a thread while the package's long tests run.
+@Suite(.timeLimit(.minutes(10)))
 struct FlowPipelineOverStoreTests {
     /// Where the connection is when the signature shows whose it is.
     enum Place: CaseIterable {
