@@ -120,7 +120,8 @@ struct HeapWalk {
     }
 }
 
-/// The bytes of this process's heap in use now, exact: the allocator's own count.
+/// The bytes of this process's heap in use now, by the allocator's own count. On some machines that is out by as much
+/// as 81,920 bytes (`PcapngMemoryBoundTests.readers`).
 func heapInUse() -> Int {
     var statistics = malloc_statistics_t()
     malloc_zone_statistics(nil, &statistics)
