@@ -349,6 +349,19 @@ extension ActorsTodayTests {
         #expect(ActorsToday([open]).appsSummary?.onlineNow.value == .unknown(.notReported))
     }
 
+    /// Of two watermarks "online now" goes by the one given last and not by the later one (views.md §14.5), where how
+    /// far the connections were read is the later (`CoveredTimeReadThroughTests`). A connection seen at 100, by looks
+    /// five seconds apart, is open as of 100 and no longer as of 1,000.
+    @Test func `online now is of the watermark given last, not of the latest`() throws {
+        let looked = try BurstGrouper.Input.connection(Flow.record(
+            subject: Subjects.observed("app-a"), destination: Places.service("svc-a"), firstSeen: 0, lastSeen: 100,
+            interval: .seconds(5)
+        ))
+        let marks = [Marks.watermark(1000), Marks.watermark(100)]
+        #expect(ActorsToday([looked] + marks).appsSummary?.onlineNow.value == .known(1))
+        #expect(ActorsToday([looked] + marks.reversed()).appsSummary?.onlineNow.value == .known(0))
+    }
+
     @Test func `nothing of a day is printed`() throws {
         let app = try Subjects.observed("do-not-print")
         let today = try ActorsToday([Flow.ended(app, Places.service("svc-a"), from: 0, to: 1)])

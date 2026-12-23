@@ -103,6 +103,18 @@ struct SessionGeometryTests {
         expectRect(rects, "notice", width: window.size.width - 48, height: 14)
     }
 
+    /// The timeline and the ledger have figures of their own, so the line stands with no sentence over it too.
+    @Test func `a page with no sentence has the line all the same, under its header`() throws {
+        let page = AgentSessionPage(
+            id: .init(1), header: SessionSamples.header, notice: SessionSamples.readLessFar,
+            ledger: SessionSamples.behind.ledger
+        )
+        let rects = rects(page)
+        #expect(rects["summary"] == nil)
+        try expectRect(rects, "notice", left: 24, top: part(rects, "header").maxY + 16)
+        try expectRect(rects, "ledger", left: 24, top: part(rects, "notice").maxY + 16)
+    }
+
     // MARK: The timeline
 
     @Test(arguments: windows)
