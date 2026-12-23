@@ -26,14 +26,16 @@ public struct ReviewProposal: Sendable {
 
 /// What an action on the review queue, or the undoing of one, does to the policy in force when this was worked out.
 ///
-/// The caller admits `policy` (`AdmittedPolicy`), compiles it, stores it and sends its table, tells the filter what is
-/// `allowed` now, and only then hands the change to `ReviewQueue.accept`. If the policy is refused at either of the
-/// first two steps the caller drops the change: the policy in force is as it was, and so is the queue.
+/// The caller admits `policy` (`PolicyCompiler.admit(_:changedFrom:)`), compiles it, stores it and sends its table,
+/// tells the filter what is `allowed` now, and only then hands the change to `ReviewQueue.accept`. If the policy is
+/// refused at either of the first two steps the caller drops the change: the policy in force is as it was, and so is
+/// the queue.
 public struct ReviewChange: Sendable, Equatable {
     /// The changed policy.
     public let policy: Policy
 
-    /// The items it decides, each of whose flows `policy` gives the verdict the action names; or those it brings back.
+    /// The items it decides, each of whose flows `policy` gives the verdict the action names once no pause stops it
+    /// (`pauses`); or those it brings back.
     public let items: [ReviewItemID]
 
     /// The items it does not decide, and what overrules the action for each. They wait on.
@@ -45,6 +47,10 @@ public struct ReviewChange: Sendable, Equatable {
     /// The live grants Stop ends, since a grant is read before Never. One for the whole agent held in its other
     /// projects too, so the words beside Stop must name it.
     public let ends: [Grant]
+
+    /// The pauses that still stop flows of the items it decides, each once. The words that say what the person allowed
+    /// must say that these hold. None for an undo, whose items say it themselves (`ReviewLine.pauses`).
+    public let pauses: [ReviewPause]
 
     /// What accepting it does to the queue.
     let step: Step
