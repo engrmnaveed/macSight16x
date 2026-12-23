@@ -161,6 +161,24 @@ public struct DestinationClasses: Sendable, Hashable {
         return nil
     }
 
+    /// The services a destination is confirmed to belong to: for each name bound to its address, the one that owns the
+    /// longest domain the name is, or is under, unless many customers share that domain; and the one whose block is the
+    /// longest that holds the address. `DestinationGroups` works the same out from a compiled table.
+    ///
+    /// - Parameter namesOnly: Whether only a name that is itself such a domain counts, as while the public suffix list
+    ///   is not known.
+    func owners(of destination: FlowDestination, namesOnly: Bool) -> [Service] {
+        let byName = destination.boundNames.compactMap { name -> Service? in
+            guard let match = match(name), !match.isShared, !namesOnly || match.domain.host == name else { return nil }
+            return match.service
+        }
+        guard let address = destination.address else { return byName }
+        let byBlock = services.compactMap { service in
+            service.blocks.filter { $0.contains(address) }.map(\.length).max().map { (length: $0, service: service) }
+        }
+        return byName + [byBlock.max { $0.length < $1.length }?.service].compactMap(\.self)
+    }
+
     /// Whether a domain is listed, itself, as one that many customers share.
     func isShared(_ domain: HostName) -> Bool {
         names[domain]?.isShared ?? false

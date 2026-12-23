@@ -33,8 +33,8 @@ struct DestinationKeys {
     let names: KeyTable
 
     /// The categories and services the destination belongs to, in the pool's order and each once: through every domain
-    /// of theirs a name is under and every block of theirs that holds the address, never only the longest, and never
-    /// through a domain many customers share.
+    /// of theirs a name is under and every block of theirs that holds the address, and never through a domain many
+    /// customers share. Only unconfirmed where another's lies closer (`DestinationGroups`).
     let groups: KeyTable
 
     /// The remote address, if it is known.
@@ -61,28 +61,15 @@ struct DestinationKeys {
         }
         self.names = KeyTable(names)
 
-        var groups: [Key] = []
-        func add(_ service: UInt32, exact: MatchBasis?, under: MatchBasis?) {
-            let service = table.services[Int(service)]
-            groups.append(Key(place: service.key, exact: exact, under: under))
-            groups.append(Key(place: service.category, exact: exact, under: under))
-        }
-        for name in self.names.keys {
-            if let found = table.nameClass(name.place), !found.isShared {
-                add(found.service, exact: name.exact, under: name.under)
-            }
-        }
+        var groups = DestinationGroups(table)
+        groups.add(places, domains: self.names.keys)
         address = destination.address
         carried = destination.nat64Address
         for (address, basis) in [(address, MatchBasis.confirmed), (carried, .unconfirmed)] {
             guard let address else { continue }
-            for length in index.classes.lengths(address.family) {
-                if let service = table.service(holding: address, length: length) {
-                    add(service, exact: basis, under: nil)
-                }
-            }
+            groups.add(address, basis, lengths: index.classes.lengths(address.family))
         }
-        self.groups = KeyTable(groups)
+        self.groups = KeyTable(groups.keys)
         port = destination.port
         direction = if case let .known(direction) = destination.direction {
             direction
