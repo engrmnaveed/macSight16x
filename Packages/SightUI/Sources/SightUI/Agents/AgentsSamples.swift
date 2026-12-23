@@ -8,12 +8,18 @@ import SwiftUI
 
     /// The copy guide's sample day (§8) as B6 and F3 draw it at 10:02, for previews and the frame checks: hand-built
     /// values, since nothing feeds the Agents section yet. Every name is given as the whole of a cell or as a part of
-    /// one, so its place comes from how the cell is put together, never from searching the text, and the sample names
-    /// are the registry's or of one word, so the plain reading is the same text. Illustrative values for design only
-    /// (copy guide §8); the per-app figures of the Apps row are made up to add up to its totals.
+    /// one, so its place comes from how the cell is put together, never from searching the text. The sample names are
+    /// the registry's or of one word, so but for a project's (`project(_:)`) the plain reading is the same text.
+    /// Illustrative values for design only (copy guide §8); the per-app figures of the Apps row are made up to add up
+    /// to its totals.
     enum AgentsSamples {
         static func name(_ text: String) -> AgentWords {
             AgentWords(name: text)
+        }
+
+        /// A project, heard in quotation marks as the list's feed gives every project (views.md §14.1).
+        static func project(_ text: String) -> AgentWords {
+            AgentWords(name: text, spoken: "“\(text)”")
         }
 
         static func plain(_ text: String) -> AgentWords {
@@ -38,7 +44,7 @@ import SwiftUI
                 kind: kind,
                 name: Self.name(name),
                 state: plain(state),
-                project: project.map(Self.name),
+                project: project.map(Self.project),
                 totals: totals.map(plain),
                 sent: sent.map(plain),
                 exposure: exposure.map(plain),

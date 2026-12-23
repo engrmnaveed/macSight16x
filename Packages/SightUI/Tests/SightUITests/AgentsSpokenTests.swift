@@ -11,10 +11,10 @@ struct AgentsSpokenTests {
 
     @Test func `an agent's row is its name, state, project and totals, in the order drawn`() {
         #expect(AgentsSpoken.row(Samples.claudeCode, showsScope: false) == SpokenElement(
-            label: "Claude Code, Working for 50 min, acme-api, 14 services, 2 new · sent 3.4 MB"
+            label: "Claude Code, Working for 50 min, “acme-api”, 14 services, 2 new · sent 3.4 MB"
         ))
         #expect(AgentsSpoken.row(Samples.codex, showsScope: false).label
-            == "Codex, Idle 22 min · active 1 h 35 min today, infra-scripts, 4 services · sent 210 KB")
+            == "Codex, Idle 22 min · active 1 h 35 min today, “infra-scripts”, 4 services · sent 210 KB")
     }
 
     @Test func `a bot's row ends with its exposure, in words`() {
@@ -25,10 +25,10 @@ struct AgentsSpokenTests {
     @Test func `the scope is read where its column is drawn, and only there`() {
         let row = Samples.claudeCodeWithScope
         let drawn = AgentsSpoken.row(row, showsScope: true).label
-        #expect(drawn == "Claude Code, Working for 50 min, acme-api, 14 services, 2 new · sent 3.4 MB, "
+        #expect(drawn == "Claude Code, Working for 50 min, “acme-api”, 14 services, 2 new · sent 3.4 MB, "
             + "Coding agent scope, 11 services allowed")
         #expect(AgentsSpoken.row(row, showsScope: false).label
-            == "Claude Code, Working for 50 min, acme-api, 14 services, 2 new · sent 3.4 MB")
+            == "Claude Code, Working for 50 min, “acme-api”, 14 services, 2 new · sent 3.4 MB")
         #expect(!AgentsSpoken.row(row, showsScope: true).label.contains("0.25"), "the sparkline is not read")
         // A row with no scope in a card that has some reads as it is drawn.
         #expect(AgentsSpoken.row(Samples.claudeCode, showsScope: true).label
@@ -66,13 +66,13 @@ struct AgentsSpokenTests {
                 id: AgentRow.Identity(1),
                 kind: kind,
                 name: AgentsSamples.name(name),
-                project: project.map(AgentsSamples.name)
+                project: project.map(AgentsSamples.project)
             )
         }
         let second = AgentsSpoken.help(row("acme-platform-billing-service-v2", project: "storefront-web"))
         let third = AgentsSpoken.help(row("acme-platform-billing-service-v3", project: "storefront-web"))
-        #expect(second == "acme-platform-billing-service-v2, storefront-web")
-        #expect(third == "acme-platform-billing-service-v3, storefront-web" && second != third)
+        #expect(second == "acme-platform-billing-service-v2, “storefront-web”")
+        #expect(third == "acme-platform-billing-service-v3, “storefront-web”" && second != third)
         let alone = AgentsSpoken.help(row("acme-platform-billing-service-v2"))
         #expect(alone == "acme-platform-billing-service-v2")
         let quoted = AgentRow(
@@ -96,7 +96,7 @@ struct AgentsSpokenTests {
         let row = AgentsSamples.row(
             1, .agent, "Claude Code", state: "Idle 14 min", project: "search-indexer", sent: "sent 1.2 MB"
         )
-        #expect(AgentsSpoken.compact(row).label == "Claude Code, search-indexer, Idle 14 min, sent 1.2 MB")
+        #expect(AgentsSpoken.compact(row).label == "Claude Code, “search-indexer”, Idle 14 min, sent 1.2 MB")
         #expect(AgentsSpoken.compact(Samples.aider).label
             == "aider, Possible agent, Talks to a model provider and runs other tools.")
     }
