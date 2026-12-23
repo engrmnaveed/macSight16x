@@ -12,9 +12,9 @@ import Testing
 /// From the frames and tokens: Glance is 360 wide (`size-popover`) with a 6 pt rim and `radius-xl` (16) corners; the
 /// solid content inside is 348 wide with 10 pt corners (16 − 6), with a 1 pt `line` around it (`.pop > .in`). With
 /// Increase Contrast or Reduce Transparency the rim is opaque `surface-0` and Glance gains a 1 pt `line-strong`
-/// outline (tokens.json, `increaseContrast.rules`). The glass is the system's: a render here does not draw it, so
-/// whether it draws in the panel is a **Verify** item. Corners are checked against the shapes' own paths, pixel by
-/// pixel along the diagonal, so a radius that changes fails here.
+/// outline (tokens.json, `increaseContrast.rules`). The glass is the system's: a render here draws it over nothing
+/// (`HostedProcess`), so how it looks in the panel is a **Verify** item. Corners are checked against the shapes' own
+/// paths, pixel by pixel along the diagonal, so a radius that changes fails here.
 @MainActor
 struct GlanceChromeTests {
     /// Glance as the app shows it in M1: the header, the strip and the footer with "Open 16x Sight" in the chrome.
@@ -107,7 +107,8 @@ struct GlanceChromeTests {
         #expect(rim != rgba(.surface0, scheme), "the rim is drawn as opaque surface-0")
         let edge = try #require(pixels[0, Self.stripRow])
         #expect(edge != rgba(.lineStrong, scheme), "the rim has Increase Contrast's outline")
-        #expect(pixels[0, 0]?[3] == 0, "the window shows outside its corner")
+        // Outside the corner there is the glass's own faint shade, 7 of 255 in light and 11 in dark, and no more.
+        #expect(try #require(pixels[0, 0])[3] <= 20, "the window shows outside its corner")
     }
 
     /// Increase Contrast and Reduce Transparency each make the rim opaque `surface-0` with a 1 pt `line-strong`
@@ -220,6 +221,7 @@ struct GlanceChromeTests {
         increasedContrast: Bool = false,
         reducedTransparency: Bool = false
     ) throws -> Pixels {
+        HostedProcess.begin()
         // Set inside the preview frame, which fixes both to off for every other render.
         let framed = GlancePreviewFrame(scheme: scheme, width: GlanceWindow.width) {
             view

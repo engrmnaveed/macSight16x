@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+
+@testable import SightUI
+import SwiftUI
+
+/// The accessibility tree SwiftUI makes of a view, as VoiceOver, Voice Control and Switch Control get it: each
+/// element's role, label, value and whether it can be pressed (views.md §5.4).
+///
+/// SwiftUI makes the tree only for a view that is hosted, and only while something reads it. The view is hosted by
+/// SwiftUI's own `NSHostingView` in a window that is never shown, and `accessibilityEnabled`, the environment value
+/// that says something reads it, is set. No assistive program runs, and nothing outside the test process is asked.
+@MainActor
+final class AccessibilityTree {
+    /// One element, with the elements in it after it.
+    struct Element {
+        let role: String
+        let label: String
+        let value: String
+        let help: String
+        let isEnabled: Bool
+        /// Where it stands, from the top of the view.
+        let frame: CGRect
+        fileprivate let object: AnyObject
+
+        /// What it says, for a table of expected elements.
+        var words: String {
+            [role, label, value].filter { !$0.isEmpty }.joined(separator: " | ")
+        }
+
+        /// Presses it, as VoiceOver does. Gives whether it could be pressed.
+        @MainActor @discardableResult
+        func press() -> Bool {
+            object.accessibilityPerformPress?() ?? false
+        }
+    }
+
+    private let hosting: NSHostingView<AnyView>
+    private let window: NSWindow
+    private let size: CGSize
+
+    /// Hosts a view in a room of `size`, from its top.
+    init(_ view: some View, size: CGSize = CGSize(width: 480, height: 1200)) {
+        self.size = size
+        hosting = NSHostingView(rootView: Self.root(view, size: size))
+        hosting.frame = CGRect(origin: .zero, size: size)
+        window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        settle()
+    }
+
+    /// Draws another state of the view in the same place, as when its model changes.
+    func show(_ view: some View) {
+        hosting.rootView = Self.root(view, size: size)
+        settle()
+    }
+
+    private static func root(_ view: some View, size: CGSize) -> AnyView {
+        AnyView(
+            view
+                .modifier(FixedRendering(scheme: .light))
+                .environment(\.accessibilityEnabled, true)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+        )
+    }
+
+    /// Lays the view out, and again for a state it set while it was laid out.
+    private func settle() {
+        for _ in 0 ..< 3 {
+            hosting.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: .now)
+        }
+    }
+
+    /// Every element SwiftUI made, each before those in it, in the order they are read. The host itself is not one.
+    var elements: [Element] {
+        var found: [Element] = []
+        collect(hosting, into: &found)
+        return found
+    }
+
+    /// The buttons among them.
+    var buttons: [Element] {
+        elements.filter { $0.role == "AXButton" }
+    }
+
+    /// The one button of a name.
+    func button(_ label: String) -> Element? {
+        let named = buttons.filter { $0.label == label }
+        return named.count == 1 ? named[0] : nil
+    }
+
+    private func collect(_ object: AnyObject, into found: inout [Element]) {
+        for child in object.accessibilityChildren?() ?? [] {
+            let child = child as AnyObject
+            found.append(element(child))
+            collect(child, into: &found)
+        }
+    }
+
+    private func element(_ object: AnyObject) -> Element {
+        let frame = window.convertFromScreen(object.accessibilityFrame?() ?? .zero)
+        let value = (object.accessibilityValue as (() -> Any?)?)?()
+        return Element(
+            role: object.accessibilityRole?()?.rawValue ?? "",
+            label: object.accessibilityLabel?() ?? "",
+            value: value as? String ?? "",
+            help: object.accessibilityHelp?() ?? "",
+            isEnabled: object.isAccessibilityEnabled?() ?? false,
+            frame: CGRect(
+                x: frame.minX, y: size.height - frame.maxY, width: frame.width, height: frame.height
+            ),
+            object: object
+        )
+    }
+
+    // MARK: The keyboard
+
+    /// Whether the view asked for the keyboard: something other than the window itself would get what is typed.
+    var tookFocus: Bool {
+        window.firstResponder !== window
+    }
+
+    /// Gives the view a key as a shortcut, as a window does before anything else gets it, and gives whether it took it.
+    func takesShortcut(_ key: String, code: UInt16, command: Bool = false) -> Bool {
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: command ? .command : [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
+            isARepeat: false, keyCode: code
+        )
+        return event.map { hosting.performKeyEquivalent(with: $0) } ?? false
+    }
+}

@@ -136,6 +136,7 @@ enum ReferenceImages {
 
     /// A view as it is, at the references' scale.
     static func image(of view: some View, drawing: Drawing) throws -> CGImage {
+        HostedProcess.begin()
         let renderer = ImageRenderer(content: view)
         renderer.scale = scale
         switch drawing {

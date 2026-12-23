@@ -134,6 +134,15 @@ An image without the modifier cannot say whether a **window** draws what stands 
 - **Perceptual hashes.** Blind to a one-pixel line or a wrong token.
 - **Masking text as blocks.** Adds a test-only path through every text view, and still moves when a font's advance widths change.
 
+### 5.4 The accessibility tree
+
+`AccessibilityTree` in `SightUI`'s tests gives what VoiceOver, Voice Control and Switch Control get of a view: each element's role, label, value and place, in the order they are read. It can press an element as they do, and it shows whether the view took the keyboard or answers a key. The hold prompt is the first view held by it (§12.13). The older sections say that SwiftUI builds no tree without an assistive program (§13.10, §15.8 and others); that is so by default, and it does with the environment value below.
+
+- **How.** The view is hosted by SwiftUI's `NSHostingView` in a window that is never shown, with `\.accessibilityEnabled` set to `true`, the public environment value that says something reads the tree. No assistive program runs, no permission is asked for, and nothing outside the test process is read.
+- **What it imports.** No test imports AppKit. The hosting view, the window and the key event come through `import SwiftUI`, which re-exports it on macOS.
+- **What it changes for the other checks.** SwiftUI draws the system's glass into an image only in a process that has hosted a view, and from then on it does so until the process ends. Tests run in any order, so whatever draws pixels to check hosts a view first (`HostedProcess`) and draws the same every time. Only `GlanceChrome` has glass in what is drawn, and `GlanceChromeTests` now sees it.
+- **What it does not show.** How a panel that is not key behaves, what is announced, and the order Tab takes: the test window is never key. Those stay with a person at a Mac (M1-17).
+
 ## 6. Where the build departs from the frames
 
 ### 6.1 Glance (M1-11)
@@ -1443,7 +1452,7 @@ Where a browser connected, outside an agent's or a bot's session, is shown live 
 
 ### 12.11 The hold prompt in words (M3-10)
 
-Everything C1 says, made once for the view to draw as it is (`HoldText`). No view exists yet: the panel's view and the panel come after it.
+Everything C1 says, made once for the view to draw as it is (`HoldText`). The view is §12.13's; the panel comes after it.
 
 - **What it takes and gives.**
   - `HoldPromptFacts` joins the queue's prompt (`HoldPrompt`), who opened the flows (`Subject`), the tool, the project's name as observed, and the decision about the first flow (`DecisionFacts`). It refuses parts that are not of one hold (`HoldTextRefusal`): another account's, for which there is never a prompt; a subject with a session for a flow with none, or the reverse, or the registry's name for another agent; a decision that is not a hold's, or gives another reason.
@@ -1464,7 +1473,7 @@ Everything C1 says, made once for the view to draw as it is (`HoldText`). No vie
 - **Names** follow §12.2, each in a span. A long host keeps its end in the lines, never less than its registrable domain, and the details have it whole; the line that counts ports has at most three, and the details have them all.
 - **Who tried what is told as it was when the first flow was held** (`HoldPromptFacts.subject`), and stays so while the hold waits: the name, the chip and the sentence do not change under the person's eyes when the agent exits. What an answer does is told as it is now: once the session's root is known to have exited (`hasSinceExited`), Keep stopped and Allow for this session speak of what its session left running.
 - **What a hold can come to say while it waits** is given with the words (`HoldText.Forms`): every sentence and every answer's line that flows which join and close, or a session's root that exits, can bring, with the longest amount and count. They are the same from the first drawing to the last, so the view keeps their room from the start and no change moves an answer (§12.12). Nothing else above the answers changes with what the program does.
-- **What the view must do** (C1's next pull request): draw the styled reading with every span in its own style; speak the plain one; join name, project and tool with " · "; drop the text when the hold ends, and put none of it in a log, a window title or saved state, since it can name where a browser connected.
+- **What whoever draws it must do** (§12.13, and the panel): draw the styled reading with every span in its own style; speak the plain one; join name, project and tool with " · "; drop the text when the hold ends, and put none of it in a log, a window title or saved state, since it can name where a browser connected.
 - **Tests.** `CopyGuideHoldTests` the guide's sample hold and C1's words, read from the two documents, and the whole prompt line for line; `HoldTextTests` each sentence, actor and place; `HoldTextWaitingTests` the counts, the ports, the program that gave up and the countdown; `HoldTextAmountTests` each amount as the sum it is, or "at least", also over a seeded stream of flows that join and close; `HoldTextRefusalTests` the parts refused; `HoldAnswerWordsTests` every actor, destination, direction and reason with a flow waiting and with none, which reach all eight combinations of answers, and why one is missing; `HoldScopeStepTests` the step's words against the entry the answer adds; `HoldFormsTests` that nothing is said in any state of a seeded stream which is not among the forms; `HoldNameRuleTests` the properties of §12.2 for hostile names in each of its slots; `SentenceSourcesTests` the table below.
 - **Every key of the words, and where its sentence comes from**, as in §12.9, with one source more: `C1` where only the screen spec's description of C1 has it. The words the prompt shares with other lines are in §12.7 and §12.9.
 
@@ -1562,7 +1571,7 @@ What the panel shows, which clicks on it are an answer, and where it stands, in 
 - **An answer that allows waits again with every change of what is read** (policy-engine §6 has why): any difference in the prompt, one flow less included; words made anew that say something else with the prompt as it was (`HoldPanel.reworded`: its session's root exited, or the knowledge base is another); and a line about an earlier answer that comes or goes. It is never taken while the prompt cannot be seen.
 - **Keep stopped and the pause do not wait again for those**, since the program that is held causes them. They do wait again when the panel moves or the prompt comes back in sight, which a program may be able to cause as well, and no line says so (policy-engine §6).
 - **Where the prompt keeps changing, a line says why no answer allows** (`HoldNotice.keepsChanging`, `keepsChangingInStep`), so that nobody goes on clicking a button that does nothing. It comes once changes have followed each other for three seconds, the first drawing included, with less than two from each to the next: the second in which the answers wait, and less than one to click in. It goes two seconds after the last change (`HoldPanel.nextMoment`, `advance`). Its coming and going makes no answer wait, and what the person or this Mac does to the panel counts for nothing in it.
-- **The window keeps the answers where they are** while a prompt is up. What is above them changes inside room that is kept for it, and what can come and go, these lines among them, stands under them (`HoldPanel.lines`). That is the view's part, held by its geometry tests.
+- **The window keeps the answers where they are** while a prompt is up. What is above them changes inside room that is kept for it, and what can come and go, these lines among them, stands under them (`HoldPanel.lines`). That is the view's part (§12.13), held by its tests.
 - **An answer is for what was drawn.** Each control names the hold it was drawn for, and a click for one that has gone answers nothing. The answer carries the prompt as it was drawn (`PromptAnswer`), so an Allow once passes those flows and no others (policy-engine §6).
 - **An Add to scope is for what its step named** (`HoldText.ScopeStep.target`, `PromptAnswer.adding`). The words are made with the compiler that the answer is carried out with. Where that is another by the time of the click, and an entry would be for something else, `HoldAnswering` changes nothing (`mustReadAgain`): the step stays open with its new words, says that what it adds has changed, and waits its second.
 - **One answer is out at a time**, whichever hold it was for. From the deadline on, the answers take no click; whoever decides ends the hold, and the panel stands until that word comes. Pause waits its second and then always works.
@@ -1577,6 +1586,50 @@ What the panel shows, which clicks on it are an answer, and where it stands, in 
 - **`HoldPlacement`** stands the panel under the item, as Glance stands (§6.4). When the item cannot be seen it is at the top right of the display the person works on. The top edge is the fixed one, so a panel that grows moves none of its answers.
 - **What it does not stop.** Another program that is allowed to control this Mac may still click for the person. Whether such a click can be told from a hand's is a **Verify** on the test Mac ([security-privacy.md](security-privacy.md) §2), and nothing here claims to.
 - **Tests.** `HoldPanelTests` each rule about a click, at the last microsecond before it counts and the first at which it does; `HoldPanelAnswerTests` what follows an answer, taken, late and refused; `HoldPanelUndoTests` what is said of a change that could not be taken back; `HoldPanelBusyTests` a program that changes its prompt twice a second for as long as the hold waits, and when the line about it stands; `HoldPanelStreamTests` 300 seeded runs, where a second record of what was on screen judges every click both ways, and that line; `HoldAnsweringTests` the order, and a failure at each step, after which the policy and the hold are as they were; `HoldStepAnswerTests` that what the step for the scope named is added or nothing is; `HoldPlacementTests` the displays of Glance's tests.
+
+### 12.13 The hold prompt's view (M3-10)
+
+C1b in SwiftUI, in `SightUI/Holds/`. No window shows it yet, and nothing feeds it: the panel, `--demo-hold`, the announcements and what turns §12.11's words into the view's inputs come with the ticket's last pull request.
+
+**What is built.**
+
+- `HoldPromptView` draws a prompt, `HoldNoticeView` what is said once a hold has ended. Both stand on the panel's own surface (`HoldChrome`); the shadow is the window's.
+- The inputs are plain values, since `SightUI` does not know `SightExplain`: `HoldPromptContent` with its `HoldPromptForms` and `HoldPromptDetails`, each text with its names' places (`ActivityCellText`), and `HoldPromptState`, which has the countdown, whether the step for the scope is open, and the panel's lines (§12.12). Printing or dumping any of them shows no word. `HoldPromptActions` gives each press back with the hold its control was drawn for. Whether it counts is `HoldPanel`'s to say, and the view draws nothing differently while it does not.
+- Sizes that are not tokens are in `HoldLayout`, fixed words in `HoldPromptText`, VoiceOver's in `HoldPromptSpoken`.
+
+**Nothing the held program can do moves an answer** (policy-engine §6, "Which clicks are an answer", has why).
+
+- The sentence and each answer have, from the first drawing on, the room of the longest they can come to say while the hold waits (`HoldText.Forms`). The other forms are laid out behind the one that is read, and are neither drawn nor in the accessibility tree. In C1 every form needs what the frame's own words need, so its heights are the frame's.
+- An answer that is not offered now leaves its place empty. "Allow once" goes when the program gives up, and "Allow for this session" does not take its place.
+- Whatever else can come and go stands **under** the answers, where no frame draws anything: the panel's lines in `body` and `ink`, then why an answer is missing, then the lines about what waits, in `caption` and `ink-2`. When they come they push the footer down; when they go it stays where it is. So the footer's controls never move up, and what comes under a pointer that rested on one is words.
+- The step for the scope stands in the answers' place and keeps their room. The answers under it are not drawn, take no click and are out of the accessibility tree. "Add to scope…" is left out the same way while the step is open, so that the pause does not grow into its place.
+- The details open under the footer, at most 240 high, past which they scroll.
+- What Sight itself learns while a hold waits, as a service's name for a host, is not among the forms. Words that grow shorter by it pull nothing up. Words that grow longer move the answers, and then no answer that allows counts for a second (§12.12).
+- A new hold is a new view: a press begun on the last one ends in nothing, its room is forgotten and its details are closed.
+
+**The keyboard and VoiceOver.** "No focus" (C1) means that the prompt never takes the keyboard by itself, so that nothing typed in another program answers it: the view asks for no focus, has no default and no cancel button, and answers no key. It does not mean that only a pointer can answer.
+
+- Every control is a button. Once a person has brought the keyboard to the panel, Tab reaches each control in the order it is read and Space presses it, as in any window. How the panel gets the keyboard at the person's own act is the panel's part (C1's last pull request, and Glance's card for a hold, A4 in M3-11).
+- VoiceOver, Voice Control and Switch Control need no keyboard focus: they read and press the elements of a panel that is not key. The panel is a group, "Held connection" (the frame's `aria-label`). In it: the strip, "Held" with the countdown as its value; who, with what it is, the project and the program; the sentence, a heading; Where; Why it was held; each answer, a button with its name and what it does as its value; the lines under the answers; and the footer's controls.
+- **The countdown's state** can be read at any moment on the strip, which is marked as an element that changes often, so that it is not read again each second. What is announced, and when, is the panel's part.
+- What an answer does is its **value**, not a hint: a person can turn hints off, and this is what they choose by.
+- An element put together from parts is given the static-text trait. Without a trait SwiftUI gives it no role, and its value as a description only.
+
+**Where it departs from C1b**, beyond the lines under the answers:
+
+- The ring is just inside the panel's edge, so that the panel is 440 wide with it; the frame draws it outside.
+- Names are at weight 600 wherever they stand (§12.3), and in the sentence, which is at 600 itself, heavier than the words around them (`ActivityStyle.nameInTitle`). The program's is in `caption` like the words around it. The frame has the project at 400, the program in `data-small` and the sentence in one weight.
+- The actor's tile is the timeline's neutral glyph with its badge, not a monogram, and the glyphs are SF Symbols.
+- A project, a program or a chip that does not fit beside the actor's name goes on a further line. No name is cut but in the pause's label, at its end, where the prompt has it whole above.
+- A known host has the service's name on a line under it, in `caption` and `ink`.
+
+**Sizes that no frame gives**, proposals: 12 between the answers and the lines under them, 8 between the panel's lines, and the details' insets and their 240. With every name as long as names come, the answers still end within a display of 1024 by 640, the largest text a MacBook Air offers; what stands under them then may not.
+
+**Words proposed**: “Where”, “Why it was held” and “Held connection” are the frame's; “Decision”, over the reason and the signals in the details, is B10's section.
+
+**Tests.** `HoldPromptGeometryTests` C1b's numbers, the other shapes, and the longest prompt with no line cut; `HoldPromptStillTests` every form of four prompts, with Allow once and without and with lines under the answers, drawn anew in each state, and C1's hold through its states on one view; `HoldPromptFillTests` the fills and inks in light, dark and Increase Contrast; `HoldPromptSpokenTests` the spoken words, and that printing shows none; `HoldPromptAccessibilityTests` the accessibility tree (§5.4): the prompt read whole in its order, every answer pressed, the step, the details, the countdown, and no key that answers and no focus taken; `HoldPromptSourceTests` the folder's sources against a list of what they must not spell: a shortcut, a focus state, a style of the system's, an animation, a literal size or color; `HoldPromptReferenceTests` the pictures.
+
+**Rules no test holds.** The hover fill, which needs a pointer. That the samples say what `SightExplain` says: the last pull request holds them to it, since `SightPresentation` knows both. The real panel with VoiceOver, Voice Control and the keyboard is a **Verify** with a person at a Mac (M1-17).
 
 ## 13. Activity (M2-11)
 

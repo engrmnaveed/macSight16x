@@ -300,7 +300,7 @@ struct ActivityTableRowView: View {
     /// Host field, at its head, and every other cell at its end.
     nonisolated static func truncation(_ style: ActivityCellText.Style) -> Text.TruncationMode {
         switch style {
-        case .body, .caption: .tail
+        case .body, .caption, .title: .tail
         case .dataSmall, .data: .head
         }
     }
