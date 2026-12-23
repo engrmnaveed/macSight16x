@@ -22,10 +22,10 @@ The first sitting drills rungs 1 to 3, with a time for each, while everything wo
 
 | Rung | Who | What to do | What you should see |
 |---|---|---|---|
-| 1 | At the ordinary end of a sitting, a listed step: the agent may click this one button, under the sitting's one yes. When the client is faulty, or the Mac hangs or misbehaves: the owner | In the host's window: **Deactivate**. Nothing else is part of this rung | The event list shows `deactivationAsked`, then `deactivationCompleted`; or `deactivationCompletesAfterRestart`, and then the Mac is restarted, and the owner logs in. `deactivationNeedsApproval` means that macOS waits in System Settings: what it asks for there is the owner's to answer. `deactivationFailed`, or no answer in five minutes, means rung 2. Whatever it showed, the client is gone only when `systemextensionsctl list` has no line for it. The client's row may still stand in the Full Disk Access list afterwards: taking it out there is the owner's too |
+| 1 | At the ordinary end of a sitting, a listed step: the agent may click this one button, under the sitting's one yes. When the client is faulty, or the Mac hangs or misbehaves: the owner | In the host's window: **Deactivate**. Nothing else is part of this rung | The event list shows `deactivationAsked`, then `deactivationCompleted` or `deactivationCompletesAfterRestart`. Whichever it was, the client is gone only when `systemextensionsctl list` has no line for it. One may stay that says it waits for a restart: after a plain `deactivationCompleted`, spike S1 saw its filter's old copy stand there as "terminated waiting to uninstall on reboot". Then the owner restarts the Mac and logs in, and the list is read again. A line that is still there after the restart, or one in any other state after `deactivationCompleted`, means rung 2. So does `deactivationFailed`, or no answer in five minutes. `deactivationNeedsApproval` means that macOS waits in System Settings: what it asks for there is the owner's to answer. The client's row may still stand in the Full Disk Access list afterwards: taking it out there is the owner's too |
 | 2 | The owner, always | System Settings → Privacy & Security → Full Disk Access: switch "16x Sight (S6 spike)" off | The client is still installed and may still run, but the next time it starts, the system refuses it a client. Whether one that is already running stops being told of events at once is not known: write down what you see |
 | 3 | The owner, always | System Settings → General → Login Items & Extensions. The documentation has Endpoint Security Extensions there, with an ⓘ button. Spike S1 saw another layout for its filter on macOS 27.2.1: Extensions, then the "By App" tab, which opens first, the row "16x Sight" and its ⓘ button; or the "By Category" tab and the extension's kind. In either, switch the entry off ("16x Sight", or "16x Sight (S6 spike)"), and write down which one you found | Asks for your administrator password. The switch stays off: the client is installed and does not run. For its filter, spike S1 saw System Settings add that turning it off may not end the extension at once; look for the same here |
-| 4 | The owner, always | Quit the host. Move `/Applications/16x Sight.app` to the Trash. Restart the Mac, and log in. Then, in Terminal: `systemextensionsctl list` (it only reads; no `sudo`) | No line for `com.16xbrains.sight.endpointsecurity`. If there still is one, write down the state it gives, with the team replaced by `TEAM`: that is a finding to hand back. Then do rung 3, so that the client does not run, put the host back from its archive, and do rung 1 with it (step 3.10 has this in order). If there is a line even then, leave the switch off, and go to rung 5 |
+| 4 | The owner, always | Quit the host. Move `/Applications/16x Sight.app` to the Trash. Restart the Mac, and log in. Then, in Terminal: `systemextensionsctl list` (it only reads; no `sudo`) | No line for `com.16xbrains.sight.endpointsecurity`. If there still is one, write down the state it gives, with the team replaced by `TEAM`: that is a finding to hand back. Then do rung 3, so that the client does not run, put the host back from its archive, do rung 1 with it, and restart once more (step 3.10 has this in order). If there is a line even after that restart, leave the switch off, and go to rung 5 |
 | 5 | The owner, always | The Mac does not respond, or cannot be used. **First turn it off:** hold the power button (on a laptop with Touch ID, the Touch ID button) for up to 10 seconds, until the Mac is off. What was not saved is lost. **Then, from off, start it in Safe Mode:** press the button again and hold it until the startup options appear, let go, choose the disk (usually Macintosh HD), hold Shift, click "Continue in Safe Mode", and log in. Then do rung 4, or rung 1 if the host opens | "Safe Boot" or "Safe Mode" shows at the top right of the screen. Apple says that Safe Mode keeps extensions macOS does not need from loading; whether that covers a system extension like this client is not known (**Verify**): hope for it, and do not count on it. Rung 4's restart leaves Safe Mode |
 | 6 | The owner, always, and the owner's choice alone | The last resort on a Mac that still works, on the dedicated test Mac only (whether macOS offers it in Safe Mode too is not known: **Verify**): System Settings → General → Transfer or Reset → Erase All Content and Settings | Asks for the account's password and may ask for the Apple Account's. Everything on the Mac is erased but macOS itself |
 | 7 | The owner, always, and the owner's choice alone | The last way that remains when Safe Mode does not help either: macOS Recovery. Turn the Mac off as in rung 5; from off, press the power button and hold it until the disk and **Options** appear; click Options, then Continue; choose the disk if asked, choose an administrator and type the password. First try **Reinstall macOS**, onto the same disk. If the Mac still cannot be used: **Disk Utility**, Macintosh HD, Erase (Erase Volume Group if it is offered), then Reinstall macOS | Both need an internet connection. **Reinstall macOS** keeps the files and settings, and takes as long as a download of macOS and its installation; whether it takes the client away is not known (**Verify**). **Erasing costs everything on that Mac**: every account, file, app and setting. The Mac then has to be activated over the internet, macOS installed and the Mac set up again, which may ask for the Apple Account it belongs to |
@@ -218,6 +218,8 @@ Below, "you" is the owner, and "the agent" is the coding agent that works on the
 | Before 3 | The browsers' signatures, read on the test Mac, and a second signed build that knows them (steps P1 to P3) | Not one sitting: a review comes between P2 and P3 | About 20 minutes |
 | 3 | What the client costs: a fixed workload without it and with it, an hour of ordinary use by the agent, and rung 4 | About 2 and a half hours | About 15 minutes |
 
+**In all, about 105 minutes of your own time.** That leaves out what comes before sitting 1: the first signed build (steps B0 to B4 above), and taking spike S1's filter and host off the test Mac. It also leaves out what only comes when something is left after a removal: a restart at the start of a sitting, or the way back in 3.10.
+
 ### Who does what
 
 **One yes from you at the start of a sitting** (`docs/decisions.md` #99), in chat on that Mac, covers that sitting's steps marked as the agent's: **Activate**, **Deactivate** at the sitting's ordinary end, the clicks in the permission prompts the spike measures, the lab tool's scenarios and the workload. The agent lists the steps by number when it asks.
@@ -229,6 +231,7 @@ Below, "you" is the owner, and "the agent" is the coding agent that works on the
 - Full Disk Access on or off, for the client, the host or Terminal;
 - a yes before a switch in System Settings is changed for one of the other permissions, one yes for each place, asked for before the first click there. The yes names every change of that place. The agent then does the clicking, and nothing the yes did not name;
 - anything with `sudo` or `tccutil` in it, which you type yourself and only if you want to;
+- looking up a process's number, in 2.12 and P2;
 - the restarts, and the login after each;
 - every rung of the ladder past the first, and every rung, the first included, when something is wrong: the table below says when that is;
 - anything that is not in this runbook.
@@ -241,7 +244,7 @@ A switch of Full Disk Access is always flipped by your own hand. The agent never
 
 **Go to the ladder yourself, and end the sitting,** when the Mac hangs, or gets so slow that it cannot be used, or does something odd it did not do before the client was loaded. If the agent stops answering, look at the Mac first: it may be the Mac and not the agent.
 
-**The agent goes by what it reads, never by its own judgement.** A client that is faulty is not the agent's to remove. When a line of this table that says **Stop** fits, the agent clicks nothing more in the host or in System Settings, writes down the time and what it read, and tells you which line it was. From then on every rung is yours, the first included. Open the ladder, and go to the sitting's last steps: in 1.16 and 2.13 the click on **Deactivate** is then yours; in sitting 3 you click it before 3.9, and 3.10 follows.
+**The agent goes by what it reads, never by its own judgement.** A client that is faulty is not the agent's to remove. When a line of this table that says **Stop** fits, the agent writes down the time and what it read, and tells you which line it was. It clicks nothing more in the host or in System Settings until you have removed the client. From then on every rung is yours, the first included. Open the ladder, and go to the sitting's last steps: in 1.16 and 2.13 the click on **Deactivate** is then yours; in sitting 3 you click it before 3.9, and 3.10 follows.
 
 | What the agent reads | What it means | What the agent does |
 |---|---|---|
@@ -251,7 +254,8 @@ A switch of Full Disk Access is always flipped by your own hand. The agent never
 | `clientNotReporting` with a first number above 150 at the end of a wait | The client wrote reports, and has stopped. While you have it switched off in 1.14 or 1.15, that is the answer the step asks for, and the step goes on | **Stop** |
 | The time after `clientStarted` changes from one click on **Status** to the next, and no step had just ended the client | The client ends by itself, and macOS starts it again | **Stop** |
 | `deactivationFailed`, or no answer five minutes after **Deactivate** | The client was not removed | **Stop**: the next rung is yours |
-| At the start of sitting 2 or 3, or after the restart that ends a removal, a line for the client in `systemextensionsctl list`, or `statusFound` | The last removal did not reach its end | **Stop**: no step comes before the rungs, from the first on |
+| After a removal, or at the start of sitting 2 or 3: the client's line in `systemextensionsctl list` says that it waits for a restart, or there is no line and **Status** still gives `statusFound`, or `deactivationCompletesAfterRestart` has just shown | The client is removed but for a restart. Spike S1 saw this after `deactivationCompleted`: "terminated waiting to uninstall on reboot" | Not faulty: you restart the Mac, as in 1.16, and the agent looks again |
+| After `deactivationCompleted`, or at the start of sitting 2 or 3, a line for the client in `systemextensionsctl list` in any other state; or, once that restart is done, any line, or `statusFound` | The last removal did not reach its end | **Stop**: no step comes before the rungs, from the first on |
 | `clientNotReporting` with a first number of 150 or less at the end of a wait | The client is at work and writes its report. macOS refuses it Endpoint Security: the third and the fifth number say how often | Not faulty: go on as the step says |
 | `activationFailed`, and then `statusNone` after a click on **Status** | Nothing was loaded, and there is nothing to remove | Write down the code, click **Save report**, quit the host and hand back: the sitting is over. If `statusFound` shows instead: **Stop** |
 
@@ -288,7 +292,7 @@ The notes go into `notes.txt` in that folder: each step's time, what the lists s
 | 1.9 Full Disk Access for the client | 2 minutes |
 | 1.14 Rung 2, off and on | 5 minutes |
 | 1.15 Rung 3, off and on | 5 minutes |
-| 1.16 What macOS asks for at the removal: nothing, an approval, or a restart and the login | 5 minutes |
+| 1.16 What the removal needs of you: nothing, an approval, or a restart and the login | 5 minutes |
 
 **1.1 Your yes for the sitting.** *You.*
 
@@ -401,13 +405,13 @@ The agent: wait until the client reports, and write down the time. If the five m
 If the agent has stopped, by the table under "When something is wrong", point 1 is left out and the click of point 2 is yours, with the ladder open. The rest is the same.
 
 1. Click **Save report**. Do not wait for one more report first: nothing holds up the removal.
-2. Click **Deactivate**, and write down the time until `deactivationCompleted` shows, five minutes at most. `deactivationNeedsApproval` says that macOS waits for something only you may answer. After `deactivationCompletesAfterRestart` the client may stay loaded until the restart, which comes after point 5. `deactivationFailed`, or no answer in five minutes: stop, as the table says.
-3. `systemextensionsctl list`: no line for `com.16xbrains.sight.endpointsecurity`, or, before a restart, one that says it goes at the next one. Write down the state, never the line. Then click **Status**: `statusNone`, or, before a restart, a `statusFound` whose third number is 1.
+2. Click **Deactivate**, and write down the time until `deactivationCompleted` shows, five minutes at most. `deactivationNeedsApproval` says that macOS waits for something only you may answer. After `deactivationCompletesAfterRestart` the client may stay loaded until the restart of point 6. `deactivationFailed`, or no answer in five minutes: stop, as the table says.
+3. `systemextensionsctl list`: is there a line for `com.16xbrains.sight.endpointsecurity`? Write down yes or no, and the state it gives, never the line. A line that says it waits for a restart is no failure, whichever event showed: after `deactivationCompleted`, spike S1 saw its filter's line as "terminated waiting to uninstall on reboot". A line in any other state after `deactivationCompleted`: stop, as the table says. Then click **Status**, and write down what it gives: `statusNone`, or, while a restart is awaited, perhaps a `statusFound` whose third number is 1 (**Verify**).
 4. Click **Save report** once more, for the events, and quit the host. The events are now in a file, and a restart loses none.
 5. `cp ~/Library/Application\ Support/com.16xbrains.sight/S6/s6-*.json "$RESULTS/"`.
-6. If there was a restart: set the names again, open the host, and do point 3 once more. Now there must be no line, and `statusNone`. Write down that it is so, and quit the host. Anything else: stop, as the table says.
+6. If point 3 gave no line and `statusNone`, the client is gone, and the sitting is over. If there was a line, or `statusFound`, or if `deactivationCompletesAfterRestart` showed: say that the Mac needs a restart now, whether or not macOS asks for one. After it, set the names again, open the host, and do point 3 once more. Now there must be no line, and `statusNone`. Write down that it is so, and quit the host. Anything else after the restart: stop, as the table says.
 
-**Yours:** what macOS may ask for while the client is removed: an answer in System Settings after `deactivationNeedsApproval`, or a restart and the login after `deactivationCompletesAfterRestart`, once the agent has done point 5. They are yours because the first decides about a program that runs as root, and the second takes your password and ends the agent, which you then start again. What waits on them is the end of the sitting: until the agent has told you that the list shows no line, the client may still be loaded, so stay within reach. If the agent has stopped because the removal failed, go on down the ladder, from rung 2 to rung 4, until there is no line. The sitting is not over before that.
+**Yours:** what the removal may need of you: an answer in System Settings after `deactivationNeedsApproval`; and, when the agent says so in point 6, a restart from the Apple menu and the login after it. They are yours because the first decides about a program that runs as root, and the second takes your password and ends the agent, which you then start again. What waits on them is the end of the sitting, and the next one, which cannot start while the list has a line: until the agent has told you that the list shows no line, the client may still be loaded, so stay within reach. If the agent has stopped because the removal failed, go on down the ladder, from rung 2 to rung 4, until there is no line. The sitting is not over before that.
 
 The host stays in `/Applications` for the next sitting, and so do the decoys.
 
@@ -422,6 +426,7 @@ The folder, as "What to hand back" below says.
 | Your steps | About |
 |---|---|
 | 2.1 Your yes | 2 minutes |
+| 2.2 A restart and the login, only if the last removal still waits for them | None, or 5 minutes |
 | 2.3 The client's approval, if macOS asks again | 2 minutes |
 | 2.4 A yes for each row of the table, and the passwords | 10 minutes |
 | 2.5 Full Disk Access for the host | 3 minutes |
@@ -430,19 +435,21 @@ The folder, as "What to hand back" below says.
 | 2.9 The startup item, only if it was not removed | 1 minute |
 | 2.10 A restart, and the login | 5 minutes |
 | 2.12 Ending the client by hand, only if you want to | 3 minutes |
-| 2.13 What macOS asks for at the removal, as after sitting 1 | 5 minutes |
+| 2.13 What the removal needs of you, as after sitting 1 | 5 minutes |
 
 **2.1 Your yes for the sitting.** *You.*
 
 **Yours:** as in 1.1, one yes in chat for the steps marked as the agent's. It is yours because the client is loaded again. The whole sitting waits on it.
 
-**2.2 The Mac and the build.** *The agent.*
+**2.2 The Mac and the build.** *The agent, then you.*
 
-`mkdir -p ~/S6-results/sitting-2`, and set the three names again. Write down what `sw_vers` prints.
+The agent: `mkdir -p ~/S6-results/sitting-2`, and set the three names again. Write down what `sw_vers` prints.
 
-First, no client may be loaded: `systemextensionsctl list` has no line for `com.16xbrains.sight.endpointsecurity`, and in the host a click on **Status** gives `statusNone`. Write down that it is so. If there is a line, or `statusFound` shows, the last removal did not reach its end: stop, as the table says, before anything else is done.
+First, no client may be loaded: `systemextensionsctl list` has no line for `com.16xbrains.sight.endpointsecurity`, and in the host a click on **Status** gives `statusNone`. Write down that it is so. If the line says that it waits for a restart, or there is no line and `statusFound` shows, the last removal lacks only the restart: quit the host, say so, and after the restart look once more. A line in any other state, or anything left after the restart: stop, as the table says, before anything else is done.
 
-If a new build was made since sitting 1, check and extract it as in 1.3, quit the host, and in Finder replace the app in `/Applications`; write down what macOS says to that. Open the host.
+**Yours, and only if the agent says so:** a restart from the Apple menu, and the login after it, as in 1.16. It is yours because the login takes your password, and the restart ends the agent, which you then start again. The whole sitting waits on it: no client is loaded beside what is left of the last one.
+
+The agent, once nothing is left: if a new build was made since sitting 1, check and extract it as in 1.3, quit the host, and in Finder replace the app in `/Applications`; write down what macOS says to that. Open the host.
 
 **2.3 Activate.** *The agent, then you.*
 
@@ -579,7 +586,7 @@ If you leave this step out, the agent writes that down and goes on to 2.13.
 
 As 1.16.
 
-**Yours:** what macOS may ask for while the client is removed, as in 1.16: an answer in System Settings, or a restart and the login; and every rung if the agent has stopped. They are yours because they decide about a program that runs as root, or take your password. What waits on them is the end of the sitting: stay within reach until the agent has told you that the list shows no line.
+**Yours:** what the removal may need of you, as in 1.16: an answer in System Settings; a restart and the login, whenever something of the client is left; and every rung if the agent has stopped. They are yours because they decide about a program that runs as root, or take your password. What waits on them is the end of the sitting: stay within reach until the agent has told you that the list shows no line.
 
 **2.14 Hand back.** *The agent.*
 
@@ -587,12 +594,12 @@ The folder, as "What to hand back" below says.
 
 ### Before sitting 3: the browsers, and a second signed build
 
-**Sitting 3 does not start without this.** Question 4 asks who opens the files in a browser's profile, and the client knows a browser only by its signature: its signing identifier, with who signed it. Those are read from real installs and never guessed (`CLAUDE.md`, hard rule 8), so the first build cannot have them. They are read once the probe can find a program by its exact name (`docs/planning/backlog.md`, M0-21): until then it takes a process number, which no agent may look up. No client is loaded for these steps, and they can come any time after sitting 1.
+**Sitting 3 does not start without this.** Question 4 asks who opens the files in a browser's profile, and the client knows a browser only by its signature: its signing identifier, with who signed it. Those are read from real installs and never guessed (`CLAUDE.md`, hard rule 8), so the first build cannot have them. They are read with the probe (`Scripts/probe`), which takes a process number, and no agent may look one up (`docs/decisions.md` #64). A probe that finds a program by its exact name waits on a decision of yours and is not built (`docs/planning/backlog.md`, M0-21). Nothing here waits for it: P2 is written for the probe as it is. No client is loaded for these steps, and they can come any time after sitting 1.
 
 | Your steps | About |
 |---|---|
 | P1 A yes for two browsers | 2 minutes |
-| P2 Two facts for each browser, handed back | 5 minutes |
+| P2 A few lines typed in Terminal, and three facts for each browser handed back | 8 minutes |
 | P3 The second signed build | 10 minutes |
 
 **P1 Chrome and Firefox on the test Mac.** *You, then the agent.*
@@ -603,11 +610,22 @@ The agent, after the yes: install both in `/Applications`, and open each once. S
 
 **P2 The browsers' signatures.** *The agent, then you.*
 
-The agent: open Safari, Chrome and Firefox, and read each with `Scripts/probe`, by its exact name, as the probe's own README then says. The reports go into `~/S6-work/browsers/`, and stay on that Mac.
+The agent: build the probe as `Scripts/probe/README.md` says, make the folder `~/S6-work/browsers`, open Safari, Chrome and Firefox with one page each, and say where the probe is.
 
-**Yours:** you read those reports, and hand back two things for each browser: its signing identifier, and its team, or for Safari that it is part of macOS and has none. It is yours because the reports hold more than that, and nothing else in them leaves that Mac. The second build waits on it.
+**Yours:** you type these lines in Terminal, as in session 0 of spike S1, with the probe's place in the first. They are yours because each looks up a process's number, which this repository refuses to an agent. The three reports wait on them.
 
-Then the signatures go into the spike's code (`BrowserSigning`, in `Shared/ProcessClassifier.swift`), as a small change of its own, with its test and its pins, and the full independent review reads it. That happens away from the test Mac.
+```
+PROBE="<the probe's place>"
+"$PROBE" $(pgrep -x Safari) > ~/S6-work/browsers/safari.txt
+"$PROBE" $(pgrep -x "Google Chrome") > ~/S6-work/browsers/chrome.txt
+"$PROBE" $(pgrep -x firefox) > ~/S6-work/browsers/firefox.txt
+```
+
+**Yours too:** you read the three reports, which stay on that Mac, and hand back three facts for each browser: its signing identifier; its team, or for Safari that it is part of macOS and has none; and, yes or no, whether any process below it in the report has another signing identifier. It is yours because the reports hold more than these facts, and nothing else in them leaves that Mac. The second build waits on it.
+
+If the probe can find a program by its exact name by then, the agent makes the three reports, and only the reading is yours.
+
+Then the signatures go into the spike's code (`BrowserSigning`, in `Shared/ProcessClassifier.swift`), as a small change of its own, with its test and its pins, and the full independent review reads it. That happens away from the test Mac. The code has room for one signature for each browser. If the third fact is a yes, it is decided before the second build whether it needs room for more: without it, what those other processes open is counted as another team's or as Apple's, and the result says so.
 
 **P3 The second signed build.** *You.*
 
@@ -618,6 +636,7 @@ Then the signatures go into the spike's code (`BrowserSigning`, in `Shared/Proce
 | Your steps | About |
 |---|---|
 | 3.1 Your yes | 2 minutes |
+| 3.2 A restart and the login, only if the last removal still waits for them | None, or 5 minutes |
 | 3.4 A yes for one permission | 1 minute |
 | 3.5 The client's approval, if macOS asks again | 2 minutes |
 | 3.9 Rung 4: the host to the Trash, a restart, the login | 5 minutes |
@@ -627,9 +646,13 @@ Then the signatures go into the spike's code (`BrowserSigning`, in `Shared/Proce
 
 **Yours:** as in 1.1, one yes in chat for the steps marked as the agent's. It is yours because the client is loaded a last time. The whole sitting waits on it.
 
-**3.2 The Mac, the build and the workload's folder.** *The agent.*
+**3.2 The Mac, the build and the workload's folder.** *The agent, then you.*
 
-As 2.2, with a folder for sitting 3. The check comes first here too: `systemextensionsctl list` has no line for `com.16xbrains.sight.endpointsecurity`, and **Status** gives `statusNone`. The three runs of 3.3 rest on it. Then put the second build (P3) in place of the first. Put the copy of this repository at `~/S6-work/repository`, at the commit the second build was made from.
+The agent: as 2.2, with a folder for sitting 3. The look comes first here too: `systemextensionsctl list` has no line for `com.16xbrains.sight.endpointsecurity`, and **Status** gives `statusNone`. The three runs of 3.3 rest on it. What is left is told apart as in 2.2: what waits for a restart gets one, and anything else, or anything left after it, means stop.
+
+**Yours, and only if the agent says so:** a restart and the login, as in 2.2. It is yours because the login takes your password, and the restart ends the agent, which you then start again. The whole sitting waits on it.
+
+The agent, once nothing is left: put the second build (P3) in place of the first, as 2.2 does it. Put the copy of this repository at `~/S6-work/repository`, at the commit the second build was made from.
 
 **3.3 The workload without the client (questions 4 and 5).** *The agent.*
 
@@ -693,7 +716,7 @@ It writes down when the hour began and ended, and every ten minutes what it was 
 
 The agent: `systemextensionsctl list`. Expected: no line for `com.16xbrains.sight.endpointsecurity`. Write down that it is so. If there is a line, write down its state, never the line, and stop: say so at once, while the owner is there.
 
-**Yours, and only if there is a line:** the client is still installed and may still run, as root, and you take it away before anyone leaves the Mac. First rung 3: switch it off in System Settings → General → Login Items & Extensions, so that it does not run. Then put the host back from its archive, as in 1.3, open it, and click **Deactivate** yourself: rung 1. If it asks for a restart, do that and log in. The agent then looks at the list once more. It is yours because every rung is, once something is wrong. What waits on it is that nothing of the spike stays on that Mac. If there is a line even then, leave the switch off, use the Mac for nothing else, tell the lead the same day, and go on with the ladder from rung 5: the spike is not over while there is a line. The host then goes to the Trash again.
+**Yours, and only if there is a line:** the client is still installed and may still run, as root, and you take it away before anyone leaves the Mac. First rung 3: switch it off in System Settings → General → Login Items & Extensions, so that it does not run. Then put the host back from its archive, as in 1.3, open it, and click **Deactivate** yourself: rung 1. Then restart the Mac, whether or not macOS asks for it, log in, and start the agent again: until that restart the list may still have a line, as in 1.16. The agent then looks at the list once more. It is yours because every rung is, once something is wrong. What waits on it is that nothing of the spike stays on that Mac. If there is a line even after that restart, leave the switch off, use the Mac for nothing else, tell the lead the same day, and go on with the ladder from rung 5: the spike is not over while there is a line. The host then goes to the Trash again.
 
 **Yours, whatever the list showed:** the client's row in System Settings → Privacy & Security → Full Disk Access, if it is still there: switch it off, and take it out with −. It is yours because it is Full Disk Access. Nothing else waits on it: it leaves the Mac as it was before the spike.
 
@@ -724,7 +747,7 @@ After each sitting, its folder in `~/S6-results/`, which is kept outside the rep
 - `notes.txt`: the times, what was shown and what was expected, what macOS said and where it sent you, yes and no for each rung, and anything odd;
 - the macOS version and build number;
 - before sitting 1, the yes and no lines of `Scripts/inspect-profile` (B2) and the lines `build --signed` printed (B3), never its log. Before sitting 3, those lines of the second build;
-- from P2, for each browser its signing identifier and its team, and nothing else of the probe's reports.
+- from P2, for each browser its signing identifier, its team, and the yes or no about the processes below it, and nothing else of the probe's reports.
 
 A picture of one of macOS's windows only if you took it and cropped it yourself.
 
@@ -882,7 +905,7 @@ The folders whose file opens client F is told of (`Shared/WatchList.swift`). The
 | | `~/.config/gcloud/` | [Google Cloud](https://docs.cloud.google.com/sdk/docs/configurations) |
 | | `~/.azure/` | [Microsoft Learn](https://learn.microsoft.com/en-us/cli/azure/azure-cli-configuration) |
 | | `~/.kube/` | [Kubernetes](https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/) |
-| `safariProfile` | `~/Library/Safari/`, and `Safari/` and `Cookies/` in `~/Library/Containers/com.apple.Safari/Data/Library/` | No page of Apple's that names them was found. They are the folders [Chromium's importer of Safari's data](https://chromium.googlesource.com/chromium/src/+/main/chrome/common/importer/safari_importer_utils.mm) names, in its public source |
+| `safariProfile` | `~/Library/Safari/`, and `Safari/` and `Cookies/` in `~/Library/Containers/com.apple.Safari/Data/Library/` | No page of Apple's that names them was found. They are the folders [Chromium's importer of Safari's data](https://chromium.googlesource.com/chromium/src/+/main/chrome/common/importer/safari_importer_utils.mm) names, in its public source. It names one more, `~/Library/Cookies/`, for a Mac whose container has no cookies file of its own: that one is not watched |
 | `chromeProfile` | `~/Library/Application Support/Google/Chrome/` | [Chromium's documentation](https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md) |
 | `firefoxProfile` | `~/Library/Application Support/Firefox/Profiles/` | [Firefox Source Docs](https://source.firefox.dev/docs/toolkit/profile/) |
 

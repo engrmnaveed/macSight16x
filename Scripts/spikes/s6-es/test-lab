@@ -23,8 +23,9 @@ Run it as Scripts/check does (`python3 -I`) or by its first line. Neither the ho
   5. The runbook keeps to who does what, as far as words show it. An agent's part of a step holds no command of the
      owner's and nothing of Full Disk Access, and reaches System Settings only after a yes; a step that is the agent's
      alone does not speak to the owner; the owner's own list is whole. Every wait on the client has an end, and the
-     table of what is wrong stops the agent at each of its signs. Sittings 1 and 2 end with the removal and a look
-     after it, sitting 3 with rung 4 and what follows if it fails, and sittings 2 and 3 start with that look.
+     table of what is wrong stops the agent at each of its signs. Sittings 1 and 2 end with the removal, with no wait
+     before it, a look after it, and a restart and a second look while anything is left; sitting 3 ends with rung 4 and
+     what follows if it fails, and sittings 2 and 3 start with that look.
      Each test of 4 and 5 is shown to notice edits that break it (RUNBOOK_EDITS).
 
 What this cannot show: that a step is right, or safe, or complete, and that a sentence means what its words seem to say.
@@ -88,8 +89,9 @@ WHOSE = {"The agent.", "You.", "The agent, then you.", "You, then the agent.", "
 OWNERS_LIST = [
     "every password and Touch ID", "the client's approval in System Settings",
     "Full Disk Access on or off, for the client, the host or Terminal", "one yes for each place",
-    "which you type yourself", "the restarts, and the login after each", "every rung of the ladder past the first",
-    "the first included, when something is wrong", "anything that is not in this runbook",
+    "which you type yourself", "looking up a process's number", "the restarts, and the login after each",
+    "every rung of the ladder past the first", "the first included, when something is wrong",
+    "anything that is not in this runbook",
 ]
 # The bullet of that list that names the commands only the owner types. They are read from there and not written here,
 # where Scripts/check-notify-only refuses a tool's name.
@@ -107,15 +109,24 @@ STOPS = ["`notNotify`", "`notOnList`", "`activationCompleted` has not shown", "`
 # list of its extensions, by a pattern, for the same reason as above.
 LIST = r"`\w+ctl list`"
 REMOVALS = {
-    "1.16": [r"Click \*\*Deactivate\*\*", LIST + ": no line", "`statusNone`", r"Click \*\*Save report\*\*",
-             "If there was a restart", "there must be no line"],
-    "2.2": ["no client may be loaded", LIST + " has no line", "`statusNone`", "stop"],
-    "2.13": [r"As 1\.16\."],
-    "3.2": [LIST + " has no line", "`statusNone`"],
+    "1.16": [r"Click \*\*Deactivate\*\*", LIST + ": is there a line", "waits for a restart is no failure",
+             "`statusNone`", r"Click \*\*Save report\*\*",
+             "If there was a line, .* a restart now, whether or not macOS asks", "there must be no line",
+             r"\*\*Yours:\*\* .* a restart from the Apple menu"],
+    "2.2": ["no client may be loaded", LIST + " has no line", "`statusNone`", "waits for a restart",
+            "lacks only the restart", "stop", r"\*\*Yours, .*:\*\* a restart"],
+    "2.13": [r"As 1\.16\.", "a restart and the login, whenever something of the client is left"],
+    "3.2": [LIST + " has no line", "`statusNone`", "waits for a restart gets one", r"\*\*Yours, .*:\*\* a restart"],
     "3.9": ["to the Trash", "Restart"],
     "3.10": [LIST, "no line", "switch it off in System Settings", r"click \*\*Deactivate\*\*",
-             "looks at the list once more"],
+             "Then restart the Mac, whether or not macOS asks", "looks at the list once more",
+             "even after that restart"],
 }
+# In the table of what is wrong, the sign of a removal that only waits for a restart, and what is then done: no rung.
+RESTART_ROW = re.compile(r"(?m)^\| [^|]* says that it waits for a restart,[^|]*\|[^|]*\| "
+                         r"Not faulty: you restart the Mac")
+# A wait, but for "do not wait": none may stand before the removal in 1.16.
+WAITS = re.compile(r"(?i)(?<!not )\bwait (?:for|until)\b")
 # Edits of the README that a runbook test must notice: what it is, the text and what takes its place, once, and the
 # test that must find it. COMMAND stands for the first command that is only the owner's.
 COMMAND = "<the owner's command>"
@@ -143,8 +154,18 @@ RUNBOOK_EDITS = [
      "| The client is getting events nobody asked for | **Stop** |",
      "| The client is getting events nobody asked for | Go to the sitting's end |", WAIT_TEST),
     ("a sitting ends without the removal", "2. Click **Deactivate**, and write down", "2. Write down", REMOVAL_TEST),
-    ("nobody looks whether the client is gone", "`: no line for `com.16xbrains.sight.endpointsecurity`, or, before",
-     "`, or, before", REMOVAL_TEST),
+    ("nobody looks whether the client is gone", "`: is there a line for `com.16xbrains.sight.endpointsecurity`?", "`.",
+     REMOVAL_TEST),
+    ("the removal waits for a report", "Click **Save report**. Do not wait for one more report first",
+     "Wait for the next report, and click **Save report**", REMOVAL_TEST),
+    ("the Mac is restarted only when macOS asks for it", "a restart now, whether or not macOS asks for one.",
+     "a restart, if macOS asks for one.", REMOVAL_TEST),
+    ("a line that waits for a restart is taken for a failure", "Not faulty: you restart the Mac, as in 1.16",
+     "**Stop**: you go down the ladder", REMOVAL_TEST),
+    ("sitting 2 stops at a line that waits for a restart", "the last removal lacks only the restart:",
+     "the last removal failed:", REMOVAL_TEST),
+    ("nobody restarts the Mac after rung 4 failed", "Then restart the Mac, whether or not macOS asks for it, log in,",
+     "Then", REMOVAL_TEST),
     ("nobody looks again after the restart", "Now there must be no line, and `statusNone`.", "", REMOVAL_TEST),
     ("sitting 2 ends without the removal", "As 1.16.\n", "Quit the host.\n", REMOVAL_TEST),
     ("sitting 2 starts with no look for a client", "First, no client may be loaded:", "First,", REMOVAL_TEST),
@@ -419,9 +440,14 @@ def wait_problems(readme, runbook):
 
 
 def removal_problems(runbook):
-    """What a sitting's last steps, or the next one's first, lack of the client's removal, each in its order."""
+    """What a sitting's last steps, or the next one's first, lack of the client's removal, each in its order; a wait
+    before it; and a table that takes a removal that only waits for a restart for a failure."""
     steps = {step.name: step.text for step in steps_of(runbook)}
     problems = []
+    if WAITS.search(steps.get("1.16", "").split("Click **Deactivate**")[0]):
+        problems.append("1.16 waits before the removal")
+    if not RESTART_ROW.search(section(runbook, WRONG_HEADING, "### ")):
+        problems.append("the table does not say that a line that waits for a restart needs one, and is no failure")
     for name, held in REMOVALS.items():
         at = 0
         for pattern in held:
