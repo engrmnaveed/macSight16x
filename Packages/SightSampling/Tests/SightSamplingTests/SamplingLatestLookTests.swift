@@ -10,7 +10,7 @@ import Testing
 /// The latest look in the connection capabilities (M2-00's seventh part): not known before the first look; the moment
 /// of the latest look that completed without stopping at a cap, events or none; never moved by a round, a failed look
 /// or a capped one; and never reported before that look's events are in every subscriber's buffer.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.hangCeiling)
 struct SamplingLatestLookTests {
     static let tool = Fixture.key(40, started: 3)
     static let helper = Fixture.key(41, started: 4)
@@ -139,11 +139,12 @@ struct SamplingLatestLookTests {
         let clock = SteppedClock(continuous: .seconds(100))
         let tree = TreeProcesses([Fixture.facts(Self.tool)])
         let reads = GatedReads()
+        let signing = NotedSigning()
         let provider = SamplingProvider(
             configuration: Fixture.configuration(),
             processes: tree,
             sockets: LimitedSockets([Self.helper: [Fixture.connected(1)]]),
-            signing: NotedSigning(),
+            signing: signing,
             queue: reads,
             clock: clock
         )
@@ -162,18 +163,15 @@ struct SamplingLatestLookTests {
         tree.set([Fixture.facts(Self.tool), Fixture.facts(Self.helper, parent: Self.tool)])
         reads.holdNext()
         clock.advance(to: .seconds(105))
-        #expect(await eventually { reads.isHolding })
+        #expect(await reads.waitUntilHolding())
         let held = await provider.latestLookAndPending([0, 1])
         #expect(held.latestLook == .known(Fixture.at(0)))
         #expect(held.pending == [0, 0])
         reads.release()
-        // Read in one turn of the provider: once the look's moment is reported, its events wait for both subscribers.
-        // Polled as `eventually` polls, at most 500 times.
-        var reported = held
-        for _ in 0 ..< 500 where reported.latestLook != .known(Fixture.at(5)) {
-            try? await Task.sleep(for: .milliseconds(10))
-            reported = await provider.latestLookAndPending([0, 1])
-        }
+        // Read in one turn of the provider, the first once the look's pass has ended: with the look's moment reported,
+        // its events wait for both subscribers.
+        #expect(await signing.waitForPasses(2))
+        let reported = await provider.latestLookAndPending([0, 1])
         #expect(reported.latestLook == .known(Fixture.at(5)))
         #expect(reported.pending == [1, 2])
         #expect(await processEvents.next()?.summary == "appeared 41")

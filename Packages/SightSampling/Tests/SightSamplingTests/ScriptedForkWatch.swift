@@ -69,6 +69,11 @@ final class ScriptedForkWatch: ForkWatch {
         wake?()
     }
 
+    /// Leaves a notice with the watch and wakes no one: the test runs what the wake would have started.
+    func leave(_ notice: ForkNotice) {
+        state.withLock { $0.notices.append(notice) }
+    }
+
     func takeNotices() -> ForkNotices {
         state.withLock { state in
             defer {

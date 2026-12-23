@@ -2,10 +2,10 @@
 
 import Foundation
 import SightSampling
-import Synchronization
 
 /// A clock the test moves by hand, whose sleepers wake when it reaches their deadline. With `wakesEarly`, the next
-/// sleeper wakes at once, as a timer that fires before its time.
+/// sleeper wakes at once, as a timer that fires before its time. It knows who sleeps and whether it was read, so a test
+/// waits for what the provider did with it, never for time (`WatchedState`).
 final class SteppedClock: SamplingClock {
     private struct Sleeper {
         let deadline: Duration
@@ -19,12 +19,14 @@ final class SteppedClock: SamplingClock {
         var wakesEarly = false
         var asked: [Duration] = []
         var afterWaking: (@Sendable () async -> Void)?
+        /// How often the time was read since the test last moved the clock.
+        var readsSinceMoved = 0
     }
 
-    private let state: Mutex<State>
+    private let state: WatchedState<State>
 
     init(continuous: Duration) {
-        state = Mutex(State(now: continuous))
+        state = WatchedState(State(now: continuous))
     }
 
     func wallTime() -> Date {
@@ -32,11 +34,14 @@ final class SteppedClock: SamplingClock {
     }
 
     func continuousTime() -> Duration {
-        state.withLock(\.now)
+        state.update { state in
+            state.readsSinceMoved += 1
+            return state.now
+        }
     }
 
     func sleep(until deadline: Duration, tolerance _: Duration) async throws {
-        let token = state.withLock { state -> UInt64 in
+        let token = state.update { state -> UInt64 in
             state.nextToken += 1
             return state.nextToken
         }
@@ -45,11 +50,11 @@ final class SteppedClock: SamplingClock {
                 wait(token, until: deadline, continuation)
             }
         } onCancel: {
-            let sleeper = state.withLock { $0.sleepers.removeValue(forKey: token) }
+            let sleeper = state.update { $0.sleepers.removeValue(forKey: token) }
             sleeper?.continuation.resume(throwing: CancellationError())
         }
         // A sleeper that has woken runs the hook, once, before it returns to the timer that slept.
-        if let hook = state.withLock({ state in
+        if let hook = state.update({ state in
             defer { state.afterWaking = nil }
             return state.afterWaking
         }) {
@@ -60,34 +65,35 @@ final class SteppedClock: SamplingClock {
     /// Runs `hook` once, in the next sleeper that wakes, after it wakes and before it returns: for something that must
     /// happen between a timer firing and the look it starts.
     func afterNextWake(_ hook: @escaping @Sendable () async -> Void) {
-        state.withLock { $0.afterWaking = hook }
+        state.update { $0.afterWaking = hook }
     }
 
     /// Wakes the sleeper at once if its task is cancelled, its deadline has come, or the clock is to wake it early;
-    /// otherwise keeps it until `advance(to:)` reaches its deadline.
+    /// otherwise keeps it until `advance(to:)` reaches its deadline. Whether the task is cancelled is asked under the
+    /// lock: a cancellation before that finds no sleeper to let go.
     private func wait(_ token: UInt64, until deadline: Duration, _ continuation: CheckedContinuation<Void, any Error>) {
-        if Task.isCancelled {
-            continuation.resume(throwing: CancellationError())
-            return
-        }
-        let wakeNow = state.withLock { state -> Bool in
+        let answer = state.update { state -> Result<Void, any Error>? in
+            if Task.isCancelled {
+                return .failure(CancellationError())
+            }
             state.asked.append(deadline)
             if deadline <= state.now || state.wakesEarly {
                 state.wakesEarly = false
-                return true
+                return .success(())
             }
             state.sleepers[token] = Sleeper(deadline: deadline, continuation: continuation)
-            return false
+            return nil
         }
-        if wakeNow {
-            continuation.resume()
+        if let answer {
+            continuation.resume(with: answer)
         }
     }
 
     /// Moves the clock to `time` and wakes every sleeper whose deadline it reached.
     func advance(to time: Duration) {
-        let woken = state.withLock { state -> [Sleeper] in
+        let woken = state.update { state -> [Sleeper] in
             state.now = max(state.now, time)
+            state.readsSinceMoved = 0
             let due = state.sleepers.filter { $0.value.deadline <= state.now }
             for token in due.keys {
                 state.sleepers[token] = nil
@@ -99,27 +105,37 @@ final class SteppedClock: SamplingClock {
 
     /// Lets the next sleeper wake at once, before its deadline.
     func wakeNextEarly() {
-        state.withLock { $0.wakesEarly = true }
+        state.update { $0.wakesEarly = true }
     }
 
     /// The deadlines of the sleepers now waiting.
     var waiting: [Duration] {
-        state.withLock { $0.sleepers.values.map(\.deadline).sorted() }
+        state.now.sleepers.values.map(\.deadline).sorted()
     }
 
     /// Every deadline asked for, in order.
     var asked: [Duration] {
-        state.withLock(\.asked)
+        state.now.asked
     }
 
-    /// Waits until a sleeper waits for `deadline`, or a second has passed.
+    /// How often the time was read since the test last moved the clock.
+    var readsSinceMoved: Int {
+        state.now.readsSinceMoved
+    }
+
+    /// Waits until a sleeper waits for `deadline`; `false` when the test is cancelled first, as its time limit does.
     func waitForSleeper(at deadline: Duration) async -> Bool {
-        for _ in 0 ..< 1000 {
-            if waiting.contains(deadline) {
-                return true
-            }
-            try? await Task.sleep(for: .milliseconds(1))
-        }
-        return false
+        await state.wait { $0.sleepers.values.contains { $0.deadline == deadline } }
+    }
+
+    /// Waits until `count` sleeps were asked for in all, answered or not; `false` when the test is cancelled first.
+    func waitForSleeps(_ count: Int) async -> Bool {
+        await state.wait { $0.asked.count >= count }
+    }
+
+    /// Waits until the time was read since the test last moved the clock; `false` when the test is cancelled first.
+    /// The provider reads it on its actor, so what the reading is part of is done once the actor answers again.
+    func waitUntilRead() async -> Bool {
+        await state.wait { $0.readsSinceMoved > 0 }
     }
 }

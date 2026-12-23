@@ -21,11 +21,11 @@ extension SamplingProviderForkWatchTests {
         #expect(await setup.provider.looksCompleted == 1)
         setup.processes.set([Fixture.facts(Self.shell), Fixture.facts(Self.child, parent: Self.shell)])
         setup.clock.advance(to: Self.origin + .milliseconds(5300))
-        setup.watch.post(.forked(Self.shell))
-        try? await Task.sleep(for: .milliseconds(50))
+        await setup.postAndServe(.forked(Self.shell))
         // The fork is left with the watch: no round, and no poll timer beside the look's.
         #expect(setup.watch.waiting == 1)
         #expect(await setup.provider.forkWatchCounts.rounds == rounds)
+        #expect(await setup.provider.pollDeadline == nil)
         #expect(setup.clock.waiting == [Self.origin + .seconds(10)])
         setup.processes.setListFails(false)
         setup.clock.advance(to: Self.origin + .seconds(10))

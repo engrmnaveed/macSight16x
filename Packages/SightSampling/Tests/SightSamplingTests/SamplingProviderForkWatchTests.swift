@@ -48,7 +48,7 @@ final class TreeProcesses: ProcessReader {
 }
 
 /// A read queue that runs reads at once, on the caller; one the test holds reads at once too, but returns only when the
-/// test lets it go, as a read that takes long.
+/// test lets it go, as a read that takes long. A held read does not answer cancellation, as a real one does not.
 final class GatedReads: SamplingReadQueue {
     private struct State {
         var holdNext = false
@@ -56,16 +56,21 @@ final class GatedReads: SamplingReadQueue {
         var calls = 0
     }
 
-    private let state = Mutex(State())
+    private let state = WatchedState(State())
 
     /// Holds the next read until `release()`.
     func holdNext() {
-        state.withLock { $0.holdNext = true }
+        state.update { $0.holdNext = true }
+    }
+
+    /// Waits until a read is held; `false` when the test is cancelled first.
+    func waitUntilHolding() async -> Bool {
+        await state.wait { $0.held != nil }
     }
 
     /// Lets the held read go on.
     func release() {
-        let held = state.withLock { state -> CheckedContinuation<Void, Never>? in
+        let held = state.update { state -> CheckedContinuation<Void, Never>? in
             defer { state.held = nil }
             return state.held
         }
@@ -74,15 +79,15 @@ final class GatedReads: SamplingReadQueue {
 
     /// Whether a read is held now.
     var isHolding: Bool {
-        state.withLock { $0.held != nil }
+        state.now.held != nil
     }
 
     var calls: Int {
-        state.withLock(\.calls)
+        state.now.calls
     }
 
     func perform<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
-        let hold = state.withLock { state -> Bool in
+        let hold = state.update { state -> Bool in
             state.calls += 1
             defer { state.holdNext = false }
             return state.holdNext
@@ -90,7 +95,7 @@ final class GatedReads: SamplingReadQueue {
         let value = work()
         if hold {
             await withCheckedContinuation { continuation in
-                state.withLock { $0.held = continuation }
+                state.update { $0.held = continuation }
             }
         }
         return value
@@ -114,7 +119,7 @@ final class PriorityNotingReads: SamplingReadQueue {
 
 /// The provider with a scripted fork watch on a clock moved by hand: rounds between looks, notices that wait for a
 /// look, a look that waits for a round, and a poll timer that is not the look's.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.hangCeiling)
 struct SamplingProviderForkWatchTests {
     static let origin = Duration.seconds(100)
     static let shell = Fixture.key(10)
@@ -128,6 +133,7 @@ struct SamplingProviderForkWatchTests {
             SamplingProviderForkWatchTests.child,
         ])
         let reads = GatedReads()
+        let signing = NotedSigning()
         let provider: SamplingProvider
 
         init(budget: WatchBudget = .proposed) {
@@ -135,7 +141,7 @@ struct SamplingProviderForkWatchTests {
                 configuration: Fixture.configuration(),
                 processes: processes,
                 sockets: LimitedSockets([SamplingProviderForkWatchTests.child: [Fixture.connected(1)]]),
-                signing: NotedSigning(),
+                signing: signing,
                 queue: reads,
                 clock: clock,
                 forkWatch: watch,
@@ -158,10 +164,15 @@ struct SamplingProviderForkWatchTests {
             // clock moves.
             clock.advance(to: SamplingProviderForkWatchTests.origin + .milliseconds(1))
             // The round's reads run off the provider's actor: wait until the round has completed, not only read.
-            for _ in 0 ..< 500 where await provider.forkWatchCounts.rounds < 1 {
-                try? await Task.sleep(for: .milliseconds(10))
-            }
+            guard await signing.waitForPasses(2) else { return false }
             return await provider.forkWatchCounts.rounds == 1 && watch.watched == [SamplingProviderForkWatchTests.shell]
+        }
+
+        /// Leaves a notice with the watch and runs to its end what the watch's wake starts in the provider, so the test
+        /// can say at once what the notice did not do. The other tests post theirs, and the watch wakes the provider.
+        func postAndServe(_ notice: ForkNotice) async {
+            watch.leave(notice)
+            await provider.noticesArrived()
         }
     }
 
@@ -229,14 +240,13 @@ struct SamplingProviderForkWatchTests {
         setup.reads.holdNext()
         setup.processes.set([Fixture.facts(Self.shell, program: "example-b")])
         setup.clock.advance(to: Self.origin + .seconds(5))
-        #expect(await eventually { setup.reads.isHolding })
+        #expect(await setup.reads.waitUntilHolding())
         // The look's reads are held: a fork now is noticed, and waits.
         setup.processes.set([
             Fixture.facts(Self.shell, program: "example-b"),
             Fixture.facts(Self.child, parent: Self.shell),
         ])
-        setup.watch.post(.forked(Self.shell))
-        try? await Task.sleep(for: .milliseconds(50))
+        await setup.postAndServe(.forked(Self.shell))
         #expect(await setup.provider.forkWatchCounts.rounds == roundsBefore)
         setup.clock.advance(to: Self.origin + .seconds(5) + .milliseconds(10))
         setup.reads.release()
@@ -262,11 +272,13 @@ struct SamplingProviderForkWatchTests {
         setup.processes.set([Fixture.facts(Self.shell), Fixture.facts(Self.child, parent: Self.shell)])
         setup.reads.holdNext()
         setup.watch.post(.forked(Self.shell))
-        #expect(await eventually { setup.reads.isHolding })
+        #expect(await setup.reads.waitUntilHolding())
         let callsDuringRound = setup.reads.calls
-        // The look's slot comes while the round's reads are held: it waits, and reads nothing yet.
+        // The look's slot comes while the round's reads are held: it waits, and reads nothing yet. The first thing it
+        // does is read the clock.
         setup.clock.advance(to: Self.origin + .seconds(5))
-        try? await Task.sleep(for: .milliseconds(50))
+        #expect(await setup.clock.waitUntilRead())
+        #expect(await setup.provider.looksWaiting == 1)
         #expect(setup.reads.calls == callsDuringRound)
         setup.processes.set([
             Fixture.facts(Self.shell, program: "example-c"),
@@ -294,25 +306,16 @@ struct SamplingProviderForkWatchTests {
         setup.processes.set([Fixture.facts(Self.shell), Fixture.facts(Self.child, parent: Self.shell)])
         setup.watch.post(.forked(Self.shell))
         _ = await Self.take(1, from: &iterator)
+        // Both timers sleep: the poll's, for the child's next read, and the look's. Turning off lets go of both.
+        #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(302)))
+        #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(5)))
         await setup.provider.switchOff()
         #expect(Set(setup.watch.stopped) == [Self.shell, Self.child])
         #expect(setup.watch.watched.isEmpty)
-        try? await Task.sleep(for: .milliseconds(20))
         #expect(setup.clock.waiting.isEmpty)
-        // A notice after that wakes nothing.
-        setup.watch.post(.forked(Self.shell))
-        try? await Task.sleep(for: .milliseconds(20))
+        // A notice after that starts nothing.
+        await setup.postAndServe(.forked(Self.shell))
         #expect(await setup.provider.forkWatchCounts.rounds == 2)
+        #expect(await setup.provider.pollDeadline == nil)
     }
-}
-
-/// Waits, up to five seconds, until `condition` holds.
-func eventually(_ condition: () -> Bool) async -> Bool {
-    for _ in 0 ..< 500 {
-        if condition() {
-            return true
-        }
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-    return condition()
 }
