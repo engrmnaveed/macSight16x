@@ -17,7 +17,8 @@ enum FlowRefusal: Error, PubliclyLoggable, Hashable, CaseIterable {
     case outsideCoverage
     /// A record that says it ended inside a gap: only `FlowChange.endedInsideGap`, which names the gap, may say so.
     case endInsideGapWithoutGap
-    /// A change of a connection the store has no open row for.
+    /// A change of a connection the store has no open row for, nor, for a revision that does not keep the far end, an
+    /// ended one whose answer is still provisional.
     case noOpenRow
     /// A record that would change what a row's first write fixed: either end or the host, or whether they are kept.
     case farEndWouldChange
