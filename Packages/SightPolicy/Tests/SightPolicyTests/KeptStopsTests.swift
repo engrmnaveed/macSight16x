@@ -103,9 +103,12 @@ struct KeptStopsTests {
         #expect(bench.hold(bench.flow()).request != nil)
     }
 
-    @Test func `it stands with no app connected, where the default would let an app pass`() throws {
+    @Test(arguments: PromptSight.allCases)
+    func `it stands whether or not anybody can be asked, where the default would let an app pass`(
+        _ sight: PromptSight
+    ) throws {
         var (bench, hold) = try Self.kept(Holder.signedApp)
-        _ = bench.queue.setApp(connected: false, at: bench.clock.now)
+        bench.setSight(sight)
         #expect(bench.hold(bench.flow(Holder.signedApp)).keptStop?.hold == hold)
     }
 

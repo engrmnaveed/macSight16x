@@ -52,7 +52,7 @@ struct ReviewItemTests {
             .held(.timedOut(.stop), wasShown: true),
             .held(.timedOut(.stop), wasShown: false),
         ])
-        var alone = HoldBench(hasApp: false)
+        var alone = HoldBench(sight: .noApp)
         let end = try #require(alone.hold(alone.flow()).ends.first)
         let item = ReviewItem(id: ReviewItemID(rawValue: Fixture.id(2)), end)
         #expect(item.cause == .held(.noApp(.stop), wasShown: false))

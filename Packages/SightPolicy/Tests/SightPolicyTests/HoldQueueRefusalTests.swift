@@ -84,31 +84,36 @@ struct HoldQueueRefusalTests {
         let hold = try bench.wait(bench.flow(offer.actor, to: offer.destination, reason: offer.reason))
         let prompt = try #require(bench.queue.prompt)
         #expect(prompt.choices == offer.choices)
-        for answer in Self.answers where !offer.choices.contains(answer.choice) {
-            #expect(bench.change(answer.choice) == nil)
+        for choice in HoldChoice.allCases where !offer.choices.contains(choice) {
+            #expect(bench.change(choice) == nil)
+            let answer = Self.answer(choice, to: hold, on: bench)
             #expect(bench.answer(hold, answer) == HoldReply(result: .choiceNotOffered, ends: []))
         }
         #expect(bench.queue.prompt == prompt)
     }
 
-    /// One answer for each choice, in their order. The grant fits the bench's usual flow.
-    static let answers: [HoldResolution.Answer] = [
-        .keepStopped, .allowOnce,
-        .allowForSession(try! Grant.forSession(
-            id: GrantID(rawValue: Fixture.id(1)),
-            root: Holder.root(),
-            destination: .host(Fixture.domain("drop.example")),
-            issued: ManualClock().now.wall
-        )),
-        .addToScope,
-    ]
+    /// The answer a choice gives to a hold with every flow that is on it. The grant fits the bench's usual flow.
+    static func answer(_ choice: HoldChoice, to hold: HoldID, on bench: HoldBench) -> HoldResolution.Answer {
+        switch choice {
+        case .keepStopped: .keepStopped
+        case .allowOnce: bench.allowOnce(hold)
+        case .allowForSession:
+            .allowForSession(try! Grant.forSession(
+                id: GrantID(rawValue: Fixture.id(1)),
+                root: Holder.root(),
+                destination: .host(Fixture.domain("drop.example")),
+                issued: ManualClock().now.wall
+            ))
+        case .addToScope: .addToScope
+        }
+    }
 
-    @Test(arguments: answers)
-    func `an answer at the deadline or after it changes nothing`(_ answer: HoldResolution.Answer) throws {
+    @Test(arguments: HoldChoice.allCases)
+    func `an answer at the deadline or after it changes nothing`(_ choice: HoldChoice) throws {
         var bench = HoldBench()
         let hold = try bench.wait(bench.flow())
         bench.clock.advance(seconds: 30)
-        let reply = bench.answer(hold, answer)
+        let reply = bench.answer(hold, Self.answer(choice, to: hold, on: bench))
         #expect(reply.result == .notWaiting)
         #expect(reply.ends.map(\.ending) == [.timedOut(.stop)])
         #expect(bench.queue.keptStopCount == 0)
@@ -116,20 +121,18 @@ struct HoldQueueRefusalTests {
         var early = HoldBench()
         let other = try early.wait(early.flow())
         early.clock.advance(microseconds: 29_999_999)
-        #expect(early.answer(other, answer).result == .taken)
+        #expect(early.answer(other, Self.answer(choice, to: other, on: early)).result == .taken)
     }
 
-    @Test(arguments: answers, answers)
-    func `a second answer to one hold changes nothing`(
-        _ first: HoldResolution.Answer,
-        second: HoldResolution.Answer
-    ) throws {
+    @Test(arguments: HoldChoice.allCases, HoldChoice.allCases)
+    func `a second answer to one hold changes nothing`(_ first: HoldChoice, second: HoldChoice) throws {
         var bench = HoldBench()
         let hold = try bench.wait(bench.flow())
         let next = try bench.wait(bench.flow(to: Fixture.named("other.example")))
-        #expect(bench.answer(hold, first).result == .taken)
+        #expect(bench.answer(hold, Self.answer(first, to: hold, on: bench)).result == .taken)
         let before = bench.queue
-        #expect(bench.answer(hold, second) == HoldReply(result: .notWaiting, ends: []))
+        let again = Self.answer(second, to: hold, on: bench)
+        #expect(bench.answer(hold, again) == HoldReply(result: .notWaiting, ends: []))
         #expect(bench.queue == before)
         #expect(bench.queue.prompt?.hold == next)
     }
@@ -137,7 +140,7 @@ struct HoldQueueRefusalTests {
     @Test func `an answer to a hold there never was changes nothing`() throws {
         var bench = HoldBench()
         let hold = try bench.wait(bench.flow())
-        #expect(bench.answer(HoldID(rawValue: Fixture.id(1)), .allowOnce).result == .notWaiting)
+        #expect(bench.answer(HoldID(rawValue: Fixture.id(1)), bench.allowOnce(hold)).result == .notWaiting)
         #expect(bench.queue.prompt?.hold == hold)
     }
 

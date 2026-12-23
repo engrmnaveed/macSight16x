@@ -15,13 +15,18 @@ struct KeptStopsEndTests {
     @Test func `no other ending is remembered, a timeout least of all`() throws {
         let endings: [(String, @Sendable (inout HoldBench, HoldID) throws -> Void)] = [
             ("timeout", { bench, _ in bench.clock.advance(seconds: 30) }),
-            ("allow once", { bench, hold in bench.answer(hold, .allowOnce) }),
+            ("allow once", { bench, hold in bench.allowOnce(all: hold) }),
             ("session", { bench, hold in try bench.answer(hold, .allowForSession(bench.grant())) }),
             ("scope", { bench, hold in bench.answer(hold, .addToScope) }),
             ("pause", { bench, _ in _ = bench.queue.pause(nil, at: bench.clock.now) }),
             ("no app", { bench, _ in
-                _ = bench.queue.setApp(connected: false, at: bench.clock.now)
-                _ = bench.queue.setApp(connected: true, at: bench.clock.now)
+                bench.setSight(.noApp)
+                bench.setSight(.inSight)
+            }),
+            ("out of sight", { bench, _ in
+                bench.setSight(.outOfSight)
+                bench.clock.advance(seconds: 60)
+                bench.setSight(.inSight)
             }),
         ]
         for (what, end) in endings {

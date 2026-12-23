@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import SightCore
+import SightNet
 
 /// What the filter tells the app of each flow that waits: the hold it waits on, and that hold's terms.
 ///
@@ -32,12 +33,14 @@ public struct HoldResolution: Sendable, Equatable, Codable {
     public enum Answer: Sendable, Equatable, Codable {
         /// Keep it stopped.
         case keepStopped
-        /// Let the flows that wait on it through.
-        case allowOnce
-        /// Let them through under this grant. It is in force already, so a flow that comes a moment later is not held
-        /// again.
+        /// Let these flows through: those the prompt had drawn when the person chose (`HoldPrompt.flows`). One that has
+        /// closed since is passed over. One that joined since, which the person did not see, stays held, on a hold of
+        /// its own.
+        case allowOnce([ConnectionID])
+        /// Let every flow that waits on it through under this grant. It is in force already, so a flow that comes a
+        /// moment later is not held again, and one that came a moment before is let through as well.
         case allowForSession(Grant)
-        /// Let them through. The entry is in force already.
+        /// Let every flow that waits on it through. The entry is in force already, as a grant is.
         case addToScope
 
         /// The choice it answers with.
@@ -65,6 +68,8 @@ public struct HoldResolution: Sendable, Equatable, Codable {
 }
 
 /// What came of an answer, with every hold that ended by the time it was given.
+///
+/// `ends` may be stored as a `HoldEnd` may be. `left` is shown and never stored, as every request is.
 public struct HoldReply: Sendable, Equatable, Codable {
     /// Whether the answer was taken.
     public enum Result: String, Sendable, Codable, Hashable, CaseIterable {
@@ -72,7 +77,8 @@ public struct HoldReply: Sendable, Equatable, Codable {
         case taken
         /// The hold does not wait: it timed out, it was answered already, or there never was one. Nothing changed.
         case notWaiting
-        /// The choice would not change the outcome, so it is not one the hold offers. The hold still waits.
+        /// The choice would not change the outcome, so it is not one the hold offers: for an Allow once, none of the
+        /// flows it names still waits. The hold still waits.
         case choiceNotOffered
         /// The grant is not for this hold's session and destination, or is not live. The hold still waits.
         case grantDoesNotFit
@@ -83,6 +89,16 @@ public struct HoldReply: Sendable, Equatable, Codable {
 
     /// The holds that ended, in the order they did: first any that had timed out, then those the answer ended.
     public let ends: [HoldEnd]
+
+    /// The flows of the answered hold that an Allow once did not name. They wait on, all on one hold of their own,
+    /// which the last of `ends` made room for.
+    public let left: [HoldRequest]
+
+    init(result: Result, ends: [HoldEnd], left: [HoldRequest] = []) {
+        self.result = result
+        self.ends = ends
+        self.left = left
+    }
 }
 
 /// What became of a flow the evaluator answered Hold for, with every hold that ended by then.

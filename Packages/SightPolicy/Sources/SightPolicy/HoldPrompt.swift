@@ -2,6 +2,7 @@
 
 import Foundation
 import SightCore
+import SightNet
 
 /// What the one hold prompt shows (C1): the hold it asks about, what waits on it and what the person can answer.
 ///
@@ -16,8 +17,9 @@ public struct HoldPrompt: Sendable, Equatable {
     /// and the very rule or reason that held it.
     public let first: HeldFlow
 
-    /// How many flows wait on it.
-    public let flowsWaiting: Int
+    /// The flows that wait on it, which everything below is said of. An Allow once names them, so that a flow which
+    /// joined after the person saw the prompt does not go through with them (`HoldResolution.Answer.allowOnce`).
+    public let flows: [ConnectionID]
 
     /// Every port the waiting flows reach, each once, the lowest first. At most one for each flow.
     public let ports: [UInt16]
@@ -32,7 +34,8 @@ public struct HoldPrompt: Sendable, Equatable {
     /// reason, or flows past the most one hold takes. Keep stopped covers them too.
     public let alsoWaiting: [HoldID]
 
-    /// The steady reading it ends at if nobody answers.
+    /// The steady reading it ends at if nobody answers: its countdown's end, or its cap while the prompt cannot be
+    /// seen.
     public let deadline: Int64
 
     /// What its flows become then. The settings alone do not say it: a hold the person asked for that has less than
@@ -45,7 +48,7 @@ public struct HoldPrompt: Sendable, Equatable {
     init(_ waiting: WaitingHold, alsoWaiting: [HoldID]) {
         hold = waiting.id
         first = waiting.first
-        flowsWaiting = waiting.flows.count
+        flows = waiting.flows.map(\.flow)
         ports = Set(waiting.flows.compactMap(\.port)).sorted()
         hasPortNotKnown = waiting.flows.contains { $0.port == nil }
         amounts = HoldAmounts(waiting)
@@ -53,6 +56,11 @@ public struct HoldPrompt: Sendable, Equatable {
         deadline = waiting.deadline
         onTimeout = waiting.unanswered(at: waiting.deadline)
         choices = waiting.choices
+    }
+
+    /// How many flows wait on it.
+    public var flowsWaiting: Int {
+        flows.count
     }
 
     /// Where a choice reaches, which the words on its control must name, or `nil` for one the prompt does not offer.

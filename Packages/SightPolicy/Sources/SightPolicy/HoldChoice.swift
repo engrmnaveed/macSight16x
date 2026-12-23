@@ -4,7 +4,8 @@
 public enum HoldChoice: String, Sendable, Codable, Hashable, CaseIterable {
     /// Its flows are dropped, and so are the program's retries for a time (`KeptStops`). The policy does not change.
     case keepStopped
-    /// The flows waiting on this hold go through, and nothing else. The next one is held again.
+    /// The flows the prompt had drawn on this hold go through, and nothing else. The next one is held again, and one
+    /// that joined after the prompt was drawn stays held.
     case allowOnce
     /// They go through, and so does this session's next flow to the same destination, until the session ends.
     case allowForSession

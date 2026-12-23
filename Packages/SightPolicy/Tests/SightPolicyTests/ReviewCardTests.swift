@@ -144,7 +144,7 @@ struct ReviewCardTests {
         let ruled = try bench.flows.wait(
             bench.flows.flow(to: Fixture.named("b.example"), reason: .rule, rule: rule.id)
         )
-        bench.end(bench.flows.answer(ruled, .allowOnce).ends)
+        bench.end(bench.flows.allowOnce(all: ruled).ends)
         let card = try #require(bench.cards.first)
         #expect(card.lines.map(\.offers) == [[.allowForSession, .allowForOneHour], ReviewAction.allCases])
         #expect(card.lines.first?.overruler(of: .stop) == .rule(rule.id))

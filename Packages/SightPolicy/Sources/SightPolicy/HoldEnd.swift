@@ -15,7 +15,8 @@ public struct HoldEnd: Sendable, Equatable, Codable {
     /// The flows that still waited. Each gets the ending's verdict.
     public let flows: [ConnectionID]
 
-    /// How many flows joined it in all, with those the program gave up on.
+    /// How many flows joined it in all, with those the program gave up on. A flow that an Allow once left waiting is
+    /// counted on the hold it waits on from then on.
     public let joined: Int
 
     /// How it ended.
@@ -24,14 +25,15 @@ public struct HoldEnd: Sendable, Equatable, Codable {
     /// When it ended. One that nobody answered ended at its deadline, however late that was noticed.
     public let ended: HoldMoment
 
-    /// Whether the person was asked: the prompt named it for its whole countdown, or they ended it themselves by an
-    /// answer or a pause. If not, nobody was asked, or not for as long as they should have been.
+    /// Whether the person was asked: the prompt named it for its whole countdown and could be seen all that time, or
+    /// they ended it themselves by an answer or a pause. If not, nobody was asked, or not for as long as they should
+    /// have been.
     public let wasShown: Bool
 
     init(_ waiting: WaitingHold, _ ending: HoldEnding, at moment: HoldMoment) {
         hold = waiting.id
         record = HoldRecord(waiting.first)
-        flows = waiting.flows.map(\.id)
+        flows = waiting.flows.map(\.flow)
         joined = waiting.joined
         self.ending = ending
         ended = moment
