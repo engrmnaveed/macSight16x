@@ -397,6 +397,7 @@ def changes_on_github(sandbox, depth):
     answer("a pull request that changes a package", True)
     answer("one that changes a spike", False, change=(PACKAGE, "Scripts/spikes/s6-es/Client/Core/Made.swift"))
     answer("one into another branch", False, target="release")
+    answer("one into a branch whose name only starts with main's", False, target="main-old")
     answer("a push to main", False, event="push")
     answer("a build of another event", False, variables={"GITHUB_EVENT_NAME": "merge_group"})
     answer("a build whose event has no name", False, without=("GITHUB_EVENT_NAME",))
@@ -484,12 +485,18 @@ def reading_cases(folders):
                  '"../Tests/x"']:
         expect("the names are found in: " + line, naming.search(line) is not None)
     paths = [os.path.join(HERE, "check-watch-only"), os.path.join(HERE, "check-notify-only")]
+    places = paths + [os.path.join(ROOT, "project.yml"), os.path.join(HERE, "check")]
     for top in [os.path.join(ROOT, "Config"), os.path.join(HERE, "spikes", "s1-filter"),
                 os.path.join(HERE, "spikes", "s6-es")]:
+        places.append(top)
         for folder, inside, files in os.walk(top):
             inside[:] = sorted(name for name in inside if name not in (".build", "DerivedData")
                                and not name.endswith(".xcodeproj"))
+            places += [os.path.join(folder, name) for name in inside + sorted(files)]
             paths += [os.path.join(folder, name) for name in sorted(files) if not name.endswith((".md", ".DS_Store"))]
+    links = [os.path.relpath(place, ROOT) for place in places if os.path.islink(place)]
+    expect("nothing that the two steps read is a link, which could lead to a folder that may change", not links,
+           ", ".join(links))
     found = []
     for path in paths:
         with open(path, "r", encoding="utf-8", errors="replace") as handle:
