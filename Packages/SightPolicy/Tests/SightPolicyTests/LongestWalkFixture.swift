@@ -34,7 +34,7 @@ enum LongestWalk {
         /// The agents the sessions are of, in turn.
         let agents: [AgentKey]
 
-        private var roots: [SessionRoot] {
+        var roots: [SessionRoot] {
             (0 ..< 9).map { TableFixture.root(pid: Int32(700 + $0), agent: agents[$0 % agents.count]) }
         }
 
@@ -42,8 +42,11 @@ enum LongestWalk {
             DecisionCase.session(roots[0], inside: Array(roots[1 ... 4]), project: nil)
         }
 
-        var record: FlowSession {
-            DecisionCase.session(roots[0], inside: Array(roots[5 ... 8]), project: nil, isComplete: false)
+        /// The table's record of the flow's own session, and of each around it.
+        var records: [FlowSession] {
+            roots.enumerated().map { place, root in
+                DecisionCase.session(root, inside: place == 0 ? Array(roots[5 ... 8]) : [], project: nil)
+            }
         }
     }
 
@@ -228,14 +231,19 @@ enum LongestWalk {
     static func grants(_ actors: [ActorRef], _ names: Names) -> [Grant] {
         let claimed = names.claimed.map(Fixture.domain)
         return (0 ..< TableBudget.mostInPolicy(.grants)).map { place in
-            try! Grant(
-                id: TableFixture.grantID(place),
-                subject: .actor(actors[place % actors.count]),
-                destination: .host(claimed[place % claimed.count]),
-                kind: .untilTime,
-                issued: TableFixture.issued,
-                expires: TableFixture.issued.adding(microseconds: 3600 * PolicyTime.microsecondsPerSecond)
-            )
+            grant(place, actors[place % actors.count], claimed[place % claimed.count])
         }
+    }
+
+    /// A live grant for an actor on a host.
+    static func grant(_ id: Int, _ actor: ActorRef, _ host: DomainName) -> Grant {
+        try! Grant(
+            id: TableFixture.grantID(id),
+            subject: .actor(actor),
+            destination: .host(host),
+            kind: .untilTime,
+            issued: TableFixture.issued,
+            expires: TableFixture.issued.adding(microseconds: 3600 * PolicyTime.microsecondsPerSecond)
+        )
     }
 }

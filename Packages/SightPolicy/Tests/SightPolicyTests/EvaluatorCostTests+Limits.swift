@@ -11,13 +11,14 @@ import Testing
 extension EvaluatorCostTests {
     /// A flow, and all that is read to decide it.
     struct Longest {
-        let name: String
-        let policy: Policy
+        var name: String
+        var policy: Policy
         let destination: FlowDestination
         var classes = DestinationClasses.none
         var history = DestinationHistory.none
         var actor = FlowActor.session(LongestWalk.nineAgents.key)
-        var record = LongestWalk.nineAgents.record
+        var records = LongestWalk.nineAgents.records
+        var moment = EvaluationMoment(time: DecisionCase.now)
 
         /// What gives the verdict in Guard, for the flow's own actor or for a session around it. It is the last thing
         /// asked, after every list, rule and grant: none of those ended the walk early.
@@ -49,8 +50,20 @@ extension EvaluatorCostTests {
             classes: LongestWalk.classes(names),
             history: LongestWalk.history(names, of: actors),
             actor: .session(around.key),
-            record: around.record
+            records: around.records
         )
+    }
+
+    /// The longest decision found, by the review: everything at once on the names the program only claimed, with the
+    /// knowledge base and the grants full of names beside the flow's, and a grant for each session, all of them ended.
+    static func besideSiblings() throws -> Longest {
+        let (around, names) = (LongestWalk.nineAgents, LongestWalk.longNames)
+        var longest = try everything(on: .claimed)
+        longest.name = "beside its names' siblings, all sessions ended: " + longest.name
+        longest.policy.grants = try LongestWalk.siblingGrants(around, names)
+        longest.classes = try LongestWalk.fullClasses(names)
+        longest.moment = try LongestWalk.moment(around, names)
+        return longest
     }
 
     /// An app has one scope and no session around it, so its lists may be as long as the policy's shares.
@@ -83,6 +96,7 @@ extension EvaluatorCostTests {
     static func longest() throws -> [Longest] {
         let agents = try LongestWalk.agents.map { try RuleSubject.actor(.agent(key: $0)) }
         var all = try [
+            besideSiblings(),
             everything(names: LongestWalk.Names(labels: 4, of: "abcdefghijklmnop")),
             everything(names: LongestWalk.Names(labels: 16, of: "a")),
             everything(names: LongestWalk.Names(labels: 127, of: "a")),
@@ -103,7 +117,8 @@ extension EvaluatorCostTests {
     }
 
     /// The filter may take 1 ms for a flow (`handleNewFlow`). Only here is a time compared with it, in a run that is
-    /// asked for: only a Mac with nothing else to do can hold the evaluator to it.
+    /// asked for: only a Mac with nothing else to do can hold the evaluator to it. On a busy one the first of these has
+    /// gone past it at the 99th percentile (policy-engine §8.6), and the test then fails.
     @Test func `the longest decisions within the caps`() throws {
         for item in try Self.longest() {
             _ = try AdmittedPolicy(item.policy)
@@ -112,17 +127,16 @@ extension EvaluatorCostTests {
                 classes: item.classes,
                 suffixes: TableFixture.suffixes
             )
-            let table = try compiler.compile(item.policy, sessions: [item.record], history: item.history)
+            let table = try compiler.compile(item.policy, sessions: item.records, history: item.history)
             let flow = SignalCase.flow(item.destination, from: item.actor)
             let asked = Array(repeating: Asked(flow: flow, facts: SignalCase.quiet), count: 200)
             for mode in [Mode.guard, .watch] {
                 let evaluator = PolicyEvaluator(table.with(header: table.header.with(mode: mode)))
                 if mode == .guard {
-                    let moment = EvaluationMoment(time: DecisionCase.now)
-                    let decision = evaluator.evaluate(flow, facts: SignalCase.quiet, at: moment).decision
+                    let decision = evaluator.evaluate(flow, facts: SignalCase.quiet, at: item.moment).decision
                     #expect((decision.outer?.reason ?? decision.reason) == item.reason, "\(item.name)")
                 }
-                let times = Self.times(evaluator, asked, DecisionCase.now)
+                let times = Self.times(evaluator, asked, item.moment)
                 Self.report("\(item.name), \(mode)", times)
                 let slow = times.processor[times.processor.count * 99 / 100]
                 #expect(slow < 1000, "\(item.name), \(mode): \(slow) us at the 99th percentile")

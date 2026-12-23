@@ -13,9 +13,9 @@ import Testing
 ///     SIGHT_MEASURE=policy swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightPolicy --filter EvaluatorCostTests
 ///
-/// The results are printed and compared with nothing, since a busy Mac takes longer: the figures in
-/// docs/engineering/policy-engine.md §8.6 come from this test. What a decision reads of its table is counted in every
-/// run, by `EvaluatorReadTests`.
+/// The results are printed, and only those of `the longest decisions within the caps` are compared with a time, since a
+/// busy Mac takes longer: the figures in docs/engineering/policy-engine.md §8.6 come from this test. What a decision
+/// reads of its table is counted in every run, by `EvaluatorReadTests`.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "policy"))
 struct EvaluatorCostTests {
     struct Asked {
@@ -95,8 +95,7 @@ struct EvaluatorCostTests {
         static let passes = 5
     }
 
-    static func times(_ evaluator: PolicyEvaluator, _ asked: [Asked], _ time: PolicyTime) -> Times {
-        let moment = EvaluationMoment(time: time)
+    static func times(_ evaluator: PolicyEvaluator, _ asked: [Asked], _ moment: EvaluationMoment) -> Times {
         var least = [Double](repeating: .infinity, count: asked.count)
         var processor: [Double] = []
         var passed: [Double] = []
@@ -137,7 +136,7 @@ struct EvaluatorCostTests {
         let evaluator = try PolicyEvaluator(Self.large())
         var random = TableRandom(seed: 1)
         let asked = (0 ..< 100_000).map { _ in Self.asked(&random) }
-        let now = TableFixture.issued.adding(microseconds: 1)
+        let now = EvaluationMoment(time: TableFixture.issued.adding(microseconds: 1))
         _ = Self.times(evaluator, Array(asked.prefix(5000)), now)
         let times = Self.times(evaluator, asked, now)
         Self.report("The stated large policy", times)
@@ -149,7 +148,7 @@ struct EvaluatorCostTests {
     }
 
     /// Tables with one long part each, for a flow inside no other session and with its address known. They are not the
-    /// longest walks there are: those are in `the longest decisions within the caps`.
+    /// longest walks found: those are in `the longest decisions within the caps`.
     @Test func `deciding a flow on tables with one long part`() throws {
         let session = DecisionCase.session()
         let elsewhere = Asked(
@@ -161,7 +160,7 @@ struct EvaluatorCostTests {
         )
         func report(_ name: String, _ table: DecisionTable) {
             let asked = Array(repeating: elsewhere, count: 2000)
-            Self.report(name, Self.times(PolicyEvaluator(table), asked, DecisionCase.now))
+            Self.report(name, Self.times(PolicyEvaluator(table), asked, EvaluationMoment(time: DecisionCase.now)))
         }
         // Rules on addresses: those on one name are only looked at for a flow known by it.
         let rules = (0 ..< TableSection.rules.maximumCount).map { index in
