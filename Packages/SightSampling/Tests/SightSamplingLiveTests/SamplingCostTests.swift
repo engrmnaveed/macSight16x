@@ -185,25 +185,22 @@ struct SamplingCostTests {
         #expect(counts.checked > 0)
     }
 
-    /// What the second question costs a program of macOS: a child the test starts, and no other process.
+    /// What the two questions cost a program of macOS: a child the test starts, and no other process. The stand-in
+    /// answers both at once, so what is left is the rest of the check.
     @Test(.enabled(if: SamplingCostTests.measure == "platform-flag"))
-    func `the check of a program of macOS, with and without the question whether it is Apple's own`() async throws {
+    func `the check of a program of macOS, with and without the system's answers to its two questions`() async throws {
         let child = try ChildProcess("/bin/sleep", ["60"])
         defer { child.stop() }
         try #require(await eventually { (try? AppleAnchorCheck.check(pid: child.pid).get())?.isPlatformBinary == true })
         let times = 1000
         for round in 1 ... 3 {
-            let one = Measure.cpu(times: times) {
-                _ = AppleAnchorCheck.guest(pid: child.pid).flatMap { guest in
-                    AppleAnchorCheck.validity(of: guest, against: .appleIssued).flatMap { validity in
-                        AppleAnchorCheck.information(of: guest, validity: validity)
-                    }
-                }
+            let rest = Measure.cpu(times: times) {
+                _ = AppleAnchorCheck.check(pid: child.pid) { _, _, _ in errSecSuccess }
             }
-            let both = Measure.cpu(times: times) { _ = AppleAnchorCheck.check(pid: child.pid) }
+            let whole = Measure.cpu(times: times) { _ = AppleAnchorCheck.check(pid: child.pid) }
             print(String(
-                format: "platform flag, round %d: %.3f ms CPU a check with one question, %.3f ms with both",
-                round, one * 1000, both * 1000
+                format: "platform flag, round %d: %.3f ms CPU a check, %.3f ms without the system's two answers",
+                round, whole * 1000, rest * 1000
             ))
         }
     }

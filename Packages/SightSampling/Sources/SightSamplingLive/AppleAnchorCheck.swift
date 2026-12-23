@@ -77,10 +77,16 @@ enum AppleAnchorCheck {
     }
 
     /// The signature of the program the process on `pid` runs, checked, with the platform flag only if it stands.
-    static func check(pid: pid_t) -> Result<Signature, Failure> {
+    ///
+    /// `checkValidity` is the system's own call, named here and nowhere else; a test hands over another to see what
+    /// the whole check asks the system.
+    static func check(
+        pid: pid_t,
+        checkValidity: ValidityCall = SecCodeCheckValidity
+    ) -> Result<Signature, Failure> {
         guest(pid: pid).flatMap { guest in
             signature(
-                asking: { requirement in validity(of: guest, against: requirement) },
+                asking: { requirement in validity(of: guest, against: requirement, checkValidity: checkValidity) },
                 reading: { validity in information(of: guest, validity: validity) }
             )
         }
@@ -137,7 +143,7 @@ enum AppleAnchorCheck {
     static func validity(
         of guest: SecCode,
         against text: Requirement,
-        checkValidity: ValidityCall = SecCodeCheckValidity
+        checkValidity: ValidityCall
     ) -> Result<Validity, Failure> {
         var requirement: SecRequirement?
         let made = text.make(&requirement)

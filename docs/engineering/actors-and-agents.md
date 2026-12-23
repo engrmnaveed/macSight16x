@@ -365,7 +365,7 @@ The proposal appears once, in Agents and as a quiet notice, with the evidence. T
 ### Verify
 
 - Whether the apps Apple sells in the App Store carry the platform flag. If they do not, they are judged like any other app. Seen on a development Mac: Xcode from the App Store has no flag and does not satisfy `anchor apple`.
-- Whether macOS lets a program signed with a Developer ID carry the platform flag at all. If it does, the program is judged like any other (§3); this only says whether anyone can try.
+- Whether macOS runs a program signed with a Developer ID that carries the platform flag. Only on the test Mac, with the owner signing. No documented way to set the flag is known (`man codesign` names none), so this may stay unseen. If such a program is made: whether it starts at all, and that Sight does not call it part of macOS. By the code it is judged like any other (§3), so the answer says only whether anyone can try.
 - Which path a provider reports for a script started through a `#!` line: the interpreter's, as the rule assumes. The rule reads the path only, never the short name.
 - Whether an interpreter installed as a framework runs from a bundle of its own (`Python.app`), as the fixtures assume. The rule gives the same answer either way.
 - The constants, on real installs: how soon after a contact a real agent starts its tools, and how many ordinary apps pass the rule in a day.
