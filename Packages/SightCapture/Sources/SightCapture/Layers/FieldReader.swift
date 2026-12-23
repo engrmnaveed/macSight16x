@@ -263,10 +263,12 @@ struct FieldReader {
         return try body(&self)
     }
 
-    /// Reads options up to `end`, or as far as there are bytes here when nothing says where they end. Each is a group
-    /// named `name`, until `one` returns false for the option that ends the list. Each takes one from `budget`; with
-    /// none left, the rest are recorded as `notRead`. `one` reads at least the option's first byte, or stops. Returns
-    /// whether the list was read to its end.
+    /// Reads options up to `end`. Each is a group named `name`, until `one` returns false for the option that ends the
+    /// list. Each takes one from `budget`; with none left, the rest are recorded as `notRead`. `one` reads at least the
+    /// option's first byte, or stops. Returns whether the list was read to its end.
+    ///
+    /// Without an `end`, nothing here says where the options end: they go on in a later fragment. They are read as far
+    /// as there are bytes, and then the layer is cut short.
     @discardableResult
     mutating func options(
         until end: Int?,
@@ -275,7 +277,7 @@ struct FieldReader {
         budget: inout Int,
         _ one: (inout FieldReader) throws(LayerStop) -> Bool
     ) throws(LayerStop) -> Bool {
-        try within(end) { reader throws(LayerStop) in
+        let isWhole = try within(end) { reader throws(LayerStop) in
             let end = end ?? reader.limit.end
             while reader.offset < end {
                 guard budget > 0 else {
@@ -287,6 +289,8 @@ struct FieldReader {
             }
             return true
         }
+        guard end != nil else { throw .cutShort }
+        return isWhole
     }
 
     // MARK: The end of a layer

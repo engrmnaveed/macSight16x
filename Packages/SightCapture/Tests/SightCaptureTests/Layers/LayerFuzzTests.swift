@@ -102,12 +102,8 @@ enum LayerCut {
         }
         var differences: [String] = []
         for (layer, wholeLayer) in zip(layers, wholeLayers) {
-            // The options of a message whose end is not known end with the bytes. Cut between two options, it is whole
-            // as far as it goes and says that it may go on, though the packet's next option may have the fault.
-            let mayGoOn = layer.condition == .decoded && layer.missingBytes == .unknown(.notReported)
-                && layer.range.upperBound == cut.bytes.count
             let isSame = layer.kind == wholeLayer.kind
-                && (layer.condition == wholeLayer.condition || layer.condition == .cutShort || mayGoOn)
+                && (layer.condition == wholeLayer.condition || layer.condition == .cutShort)
             if !isSame {
                 differences.append("\(LayerTally.outcome(layer)) was \(LayerTally.outcome(wholeLayer))")
             }
