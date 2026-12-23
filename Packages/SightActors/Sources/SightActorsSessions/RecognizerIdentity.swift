@@ -10,8 +10,8 @@ public struct RecognizerIdentity: Sendable, Hashable {
     /// The registry file.
     public let registry: RegistryIdentity
 
-    /// What the person said that makes it recognize something else than the file does. An answer that changes nothing,
-    /// such as "just an app" about a program the file starts no session from, is left out.
+    /// What the person said that makes it recognize something else than the file does. An answer that changes nothing
+    /// is left out: "just an app" about a program the file starts no session from, or the kind the file itself gives.
     public let answers: [ProgramSignature: PersonsAnswer]
 
     /// Makes the identity of a recognizer that reads this file and these answers, by default none.

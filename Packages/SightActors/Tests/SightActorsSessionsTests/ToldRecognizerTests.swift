@@ -117,11 +117,11 @@ struct ToldRecognizerTests {
         answers: [PersonsAnswer],
         kind: SessionKind
     ) {
-        let rules = #"{"kind":"codeSignature","teamId":"EXAMPLETM9","signingId":"com.example.helper"},"# +
-            #"{"kind":"codeSignature","teamId":"EXAMPLETM4","signingId":"com.example.search"}"#
-        let matcher = EngineRegistry.matcher(adding: Fixture.entry("agent", startsSessions: true, rules))
         let programs = [Fixture.helper, Fixture.signature(of: .search)]
-        let recognizer = ToldRecognizer(matcher, answers: Dictionary(uniqueKeysWithValues: zip(programs, answers)))
+        let recognizer = ToldRecognizer(
+            Fixture.matcherOfTwo(),
+            answers: Dictionary(uniqueKeysWithValues: zip(programs, answers))
+        )
 
         #expect(recognizer.facts(of: Fixture.listed)?.kind == kind)
     }
@@ -234,14 +234,33 @@ struct ToldRecognizerTests {
     }
 
     @Test func `each answer that changes what is recognized is another identity, and the file's own stays`() {
-        let matcher = Fixture.matcher(.agent)
-        let identities = ([nil] + PersonsAnswer.allCases).map { Fixture.recognizer(.agent, said: $0).fullIdentity }
+        let matcher = Fixture.matcher(.nothing)
+        let identities = ([nil] + PersonsAnswer.allCases).map { Fixture.recognizer(said: $0).fullIdentity }
 
         #expect(Set(identities).count == identities.count)
         #expect(identities.allSatisfy { $0.registry == matcher.identity })
         let bot = Fixture.recognizer(.agent, said: .bot).fullIdentity
         #expect(Fixture.recognizer(.agent, said: .bot).fullIdentity == bot)
         #expect(Fixture.recognizer(.agent, sequence: 2, said: .bot).fullIdentity != bot)
+    }
+
+    /// What the file says of the helper, the answer, and whether the answer says anything the file does not.
+    @Test(arguments: [
+        (ToldFixture.Listing.agent, PersonsAnswer.agent, false), (.agent, .bot, true),
+        (.bot, .bot, false), (.bot, .agent, true),
+        (.partOfAnAgent, .agent, true), (.app, .agent, true),
+        // The file knows it at one place alone; the answer is about it at any.
+        (.agentByPath, .agent, true),
+    ])
+    func `saying what the file says already is no change of file`(
+        listing: ToldFixture.Listing,
+        answer: PersonsAnswer,
+        isChange: Bool
+    ) {
+        let said = Fixture.recognizer(listing, said: answer)
+
+        #expect((said.fullIdentity != Fixture.matcher(listing).fullIdentity) == isChange)
+        #expect(said.answer(about: Fixture.record(.helper)) == answer)
     }
 
     @Test(arguments: ToldFixture.Listing.allCases)
@@ -273,17 +292,17 @@ struct ToldRecognizerTests {
             .agent.at("/opt/example/tools/path-agent"), .otherAgent, .search, .pathAgent, .shell, .unreadable,
         ]
         let signatures = [Fixture.helper, Fixture.signature(of: .agent), Fixture.signature(of: .search)]
-        var seen: [RecognizerIdentity: [AgentMatch?]] = [:]
+        var seen: [RecognizerIdentity: (found: [AgentMatch?], facts: [SessionAgentFacts?])] = [:]
         var shared = 0
-        let files = [.empty, EngineRegistry.matcher(), EngineRegistry.matcher(agentPath: true)]
+        let files = [.empty, EngineRegistry.matcher(), EngineRegistry.matcher(agentPath: true), Fixture.matcherOfTwo()]
             + ToldFixture.Listing.allCases.flatMap { [Fixture.matcher($0), Fixture.onlyMatcher($0)] }
         for matcher in files {
             for said in Self.everyAnswer(to: signatures) {
                 let recognizer = ToldRecognizer(matcher, answers: said)
                 let found = programs.map { recognizer.sessionRoot(Fixture.record($0)) }
                 let facts = found.map { $0.flatMap { recognizer.facts(of: $0.agent) } }
-                if let before = seen.updateValue(found, forKey: recognizer.fullIdentity) {
-                    #expect(before == found)
+                if let before = seen.updateValue((found, facts), forKey: recognizer.fullIdentity) {
+                    #expect(before.found == found && before.facts == facts)
                     shared += 1
                 }
                 // What it recognizes, it has facts of.

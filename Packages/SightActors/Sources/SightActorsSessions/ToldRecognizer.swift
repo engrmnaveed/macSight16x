@@ -29,33 +29,30 @@ public struct ToldRecognizer: SessionAgentRecognizer {
     /// What the person said each told key's agent is, by the key's bytes.
     private let toldKinds: [[UInt8]: SessionKind]
 
-    /// What the person said the registry's agents are, by the bytes of their keys.
-    private let listedKinds: [[UInt8]: SessionKind]
+    /// The registry's agents of which the person said another kind than the registry does, by the bytes of their keys.
+    private let changedKinds: [[UInt8]: SessionKind]
 
     /// Makes a recognizer from a registry and what the person said, which may be nothing.
     public init(_ registry: AgentMatcher, answers: [ProgramSignature: PersonsAnswer]) {
         self.registry = registry
         self.answers = answers
+        let changedKinds = Self.changedKinds(answers, registry)
+        self.changedKinds = changedKinds
         fullIdentity = RecognizerIdentity(registry: registry.identity, answers: answers.filter { signature, answer in
-            answer != .app || registry.mayStartSession(from: signature)
+            guard answer != .app else { return registry.mayStartSession(from: signature) }
+            guard let entry = registry.entry(signedBy: signature), entry.isSessionRoot else { return true }
+            return changedKinds[Self.bytes(of: entry.key)] != nil
         })
         var toldKeys: [ProgramSignature: AgentKey] = [:]
         var toldKinds: [[UInt8]: SessionKind] = [:]
-        var said: [[UInt8]: Set<SessionKind>] = [:]
         for (signature, answer) in answers {
             guard let kind = answer.sessionKind else { continue }
             let key = AgentKey(toldFor: signature)
             toldKeys[signature] = key
             toldKinds[Self.bytes(of: key)] = kind
-            if let entry = registry.entry(signedBy: signature), entry.isSessionRoot {
-                said[Self.bytes(of: entry.key), default: []].insert(kind)
-            }
         }
         self.toldKeys = toldKeys
         self.toldKinds = toldKinds
-        // One agent has one kind. Where the person said both of programs the registry has as one agent, the registry's
-        // kind stands.
-        listedKinds = said.compactMapValues { $0.count == 1 ? $0.first : nil }
     }
 
     /// The registry file alone. What tells one recognizer from another is `fullIdentity`.
@@ -88,8 +85,27 @@ public struct ToldRecognizer: SessionAgentRecognizer {
             return SessionAgentFacts(kind: kind, surface: nil, defaultScope: nil)
         }
         guard let facts = registry.facts(of: agent) else { return nil }
-        guard let kind = listedKinds[key] else { return facts }
+        guard let kind = changedKinds[key] else { return facts }
         return SessionAgentFacts(kind: kind, surface: facts.surface, defaultScope: facts.defaultScope)
+    }
+
+    /// The kind each of the registry's agents has by what the person said, where that is not the registry's own.
+    private static func changedKinds(
+        _ answers: [ProgramSignature: PersonsAnswer],
+        _ registry: AgentMatcher
+    ) -> [[UInt8]: SessionKind] {
+        var said: [[UInt8]: Set<SessionKind>] = [:]
+        var own: [[UInt8]: SessionKind] = [:]
+        for (signature, answer) in answers {
+            guard let kind = answer.sessionKind, let entry = registry.entry(signedBy: signature), entry.isSessionRoot
+            else { continue }
+            let key = bytes(of: entry.key)
+            said[key, default: []].insert(kind)
+            own[key] = SessionKind(registry: entry.kind)
+        }
+        // One agent has one kind. Where the person said both, of two programs the registry has as one agent, the
+        // registry's kind stands.
+        return said.compactMapValues { $0.count == 1 ? $0.first : nil }.filter { own[$0.key] != $0.value }
     }
 
     /// A key's bytes: two keys are one only byte for byte.

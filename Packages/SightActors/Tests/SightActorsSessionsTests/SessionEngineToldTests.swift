@@ -97,6 +97,17 @@ struct SessionEngineToldTests {
         #expect(scene.engine.memory.registryChanges == 0)
     }
 
+    @Test func `confirming what the registry says of a running agent leaves nothing in doubt`() {
+        var scene = Scene(Fixture.recognizer(.agent, said: nil))
+        let before = scene.engine
+
+        scene.change(to: Fixture.recognizer(.agent, said: .agent))
+
+        #expect(scene.engine.sessions == before.sessions)
+        #expect(scene.engine.sessions.values.allSatisfy { $0.chain.isComplete })
+        #expect(scene.engine.doubts == before.doubts)
+    }
+
     @Test func `a program told to be an app inside an agent's session stays that agent's work`() {
         var world = EngineWorld()
         let agent = world.start(700, .agent)
