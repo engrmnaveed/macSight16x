@@ -158,8 +158,7 @@ public final class NetworkFeed {
     }
 
     /// "Show all" was chosen: every place the day lists, or the first of a great many (`LedgerFold.rowsOpened`).
-    /// Nothing
-    /// happens where the page has no such button.
+    /// It does nothing where the page has no such button.
     public func showAll() {
         guard case let .list(list) = page, list.fold?.showAll != nil else { return }
         open(true)

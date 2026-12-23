@@ -170,8 +170,8 @@ struct NetworkWrapTests {
     // MARK: An amount is never cut
 
     /// What was sent to a place Sight does not recognize says so, "At least 999 bytes sent", which is wider than the
-    /// column: it wraps before "sent" and is whole, ending where the column ends, and a place's row holds its two lines
-    /// at its own height. An amount that fits stays on one line.
+    /// column: it wraps and is whole, ending where the column ends, and a place's row holds its two lines at its own
+    /// height. An amount that fits stays on one line.
     @Test func `an amount wider than its column wraps and is never cut`() throws {
         let amounts = [
             (NetworkSamples.atLeast("999 bytes sent"), CGFloat(28)), (NetworkSamples.atLeast("180 KB sent"), 28),

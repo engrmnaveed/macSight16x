@@ -2791,7 +2791,7 @@ From the guide, not proposals: "Owner not known", and the names of the categorie
 
 **For the pieces that follow:**
 
-- "At least 999 KB sent" is wider than the Data today column and wraps before "sent" (§15.3), so that it is whole. Whether the column, or the form of the words, is to change is for the look at the page (N5).
+- "At least 999 KB sent" is wider than the Data today column and wraps, so that it is whole (§15.3).
 - Where the footer, "Show all", the summary, its lines and the places not listed stand on the page is §15.5's.
 - What the day covers is its source's to give, or the day's sentence claims hours Sight did not watch (§15.1, §15.4): the day's start, the gap before Sight first ran, and the stretches in which it only looked.
 
@@ -2853,7 +2853,7 @@ Weight 600 beside `caption` (the category's name, `.lbl`, and a status in a stat
 
 | Text | Lines | When there are more |
 |---|---|---|
-| An amount (Data today) | one, for every form of an amount alone; with “sent” after it (§15.2) the widest take two, "At least 180 KB" over "sent" | **never cut**: a place's row holds two lines at its own 44 |
+| An amount (Data today) | one, for every form of an amount alone; with “sent” after it (§15.2) "At least" takes two, "At least 180" over "KB sent": the text system breaks the line there, and leaves no line with one short word | **never cut**: a place's row holds two lines at its own 44 |
 | An address (a title in `data`, or a second line in `data-small`) | as many as it needs, wrapped by character | **never cut**: a cut at the head loses the network, and at the end the host or the port; for another account's row the address is all the row says |
 | A host (a title in `data`) | as many as it needs, wrapped after a hyphen where it can and by character where it cannot | **never cut**: a registrable domain can be as long as its registrant chose (one DNS label up to 63 characters, and `SentenceName` shows a domain longer than 40 whole), so a cut anywhere can fall inside it; the row grows |
 | A title in words (`body`) | up to two | cut at its end |
