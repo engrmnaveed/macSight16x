@@ -215,32 +215,29 @@ struct SessionRootProgramTests {
         }
     }
 
-    /// What the root ran in its place before it exited, and whether its last record still tells the first program.
-    static let ranBeforeTheEnd: [(programs: [EngineProgram], isKnown: Bool)] = [
-        ([], true),
-        // The agent again, from another place: the record fits the session and is not its program.
-        ([.agentElsewhere], false),
-        ([.shell], false),
-        ([.otherAgent], false),
-        ([.shell, .node, .curl, .tmux, .bot, .agentElsewhere], false),
+    /// What the root ran in its place before it exited.
+    static let ranBeforeTheEnd: [[EngineProgram]] = [
+        [],
+        // The agent again, from another place: the root's last record fits the session and is not its program.
+        [.agentElsewhere],
+        [.shell],
+        [.otherAgent],
+        [.shell, .node, .curl, .tmux, .bot, .agentElsewhere],
     ]
 
     @Test(arguments: ranBeforeTheEnd)
-    func `a process that first names a dropped session gives its program, or says that it is not known`(
-        row: (programs: [EngineProgram], isKnown: Bool)
-    ) {
-        // Nothing holds the program any more but the answers of before: the late process has only the root's record.
+    func `a process that first names a session once it was dropped gives its program too`(programs: [EngineProgram]) {
         var limits = SessionEngineLimits()
         limits.endedSessionLimit = 0
         var family = Family(limits: limits)
-        family.run.exec(family.agent, row.programs)
+        family.run.exec(family.agent, programs)
         family.exit(family.agent, family.tool, family.server)
         #expect(family.run.engine.sessions[engineRoot(family.agent)] == nil)
         let late = family.run.world.start(703, .curl, parent: family.server)
         family.run.run()
 
         #expect(family.run.engine.answer(for: late)?.attribution.session == engineRoot(family.agent))
-        #expect(family.run.program(late) == .some(row.isKnown ? EngineProgram.agent.ofASession : .notKnown))
+        #expect(family.run.program(late) == .some(EngineProgram.agent.ofASession))
         #expect(family.run.program(family.server) == .some(EngineProgram.agent.ofASession))
     }
 

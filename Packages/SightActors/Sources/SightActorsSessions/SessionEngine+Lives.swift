@@ -69,9 +69,13 @@ extension SessionEngine {
         endedOrder.removeAll { dropping.contains($0) }
     }
 
-    /// Lets go of a session everywhere: its maps, and its project in the ledger once no kept session has it.
+    /// Lets go of a session everywhere: its maps, and its project in the ledger once no kept session has it. Only the
+    /// program it was recognized by stays, as long as the table holds its root's record.
     mutating func drop(_ root: SessionRoot) {
         guard let session = sessions.removeValue(forKey: root) else { return }
+        if table.process(root.process) != nil {
+            droppedPrograms[root.process, default: []].append((root, session.rootProgram))
+        }
         membership[root] = nil
         rootedAt[root.process]?.removeAll { $0 == root }
         if rootedAt[root.process]?.isEmpty == true {
