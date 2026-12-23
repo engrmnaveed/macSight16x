@@ -49,14 +49,12 @@ struct DestinationKeys {
     /// Which side opened the flow, if it is known.
     let direction: Direction?
 
-    init(_ destination: FlowDestination, table: DecisionTable, index: TableIndex) {
+    init(_ destination: FlowDestination, _ places: DestinationPlaces, table: DecisionTable, index: TableIndex) {
         var names: [Key] = []
-        let given = [(destination.boundNames, MatchBasis.confirmed), (destination.claimedNames, .unconfirmed)]
-        for (given, basis) in given {
+        for (given, basis) in [(places.bound, MatchBasis.confirmed), (places.claimed, .unconfirmed)] {
             for name in given {
-                let places = table.pool.places(of: name)
-                for place in places.domains {
-                    let isWhole = place == places.name
+                for place in name.domains {
+                    let isWhole = place == name.name
                     names.append(Key(place: place, exact: isWhole ? basis : nil, under: isWhole ? nil : basis))
                 }
             }

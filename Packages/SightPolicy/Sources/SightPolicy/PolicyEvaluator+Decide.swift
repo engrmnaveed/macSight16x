@@ -12,12 +12,15 @@ public extension PolicyEvaluator {
             let shown = Decision(Finding(verdict: .pass, reason: .otherAccount))
             return mode == .watch ? shown.watched(inGuard: shown) : shown
         }
-        let keys = DestinationKeys(flow.destination, table: table, index: index)
+        let places = DestinationPlaces(flow.destination, in: table.pool)
+        let keys = DestinationKeys(flow.destination, places, table: table, index: index)
         let members = table.members(of: flow.actor)
+        let reading = members.count > 1
+            ? DestinationReading(flow.destination, places, table: table, index: index) : nil
         let question = Question(
             destination: flow.destination,
             keys: keys,
-            reading: members.count > 1 ? DestinationReading(flow.destination, table: table, index: index) : nil,
+            reading: reading,
             signals: signals,
             isBrowsers: flow.isBrowsers,
             moment: moment,
@@ -71,6 +74,10 @@ extension PolicyEvaluator {
         var strictest = answer.finding
         var outer: Decision.Outer?
         for member in question.members.dropFirst() {
+            // Nothing is stricter than a Stop, and of equals the first session is named.
+            if outer != nil, strictest.verdict == .stop {
+                break
+            }
             let found: Finding? = answer.isSessionsOwn
                 ? stop(namedFor: member, question)
                 : outcome(for: member, question, in: mode).finding

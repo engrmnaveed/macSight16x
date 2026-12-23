@@ -67,9 +67,14 @@ struct TablePool: Equatable {
 
     /// The bytes of the string at `place`: a view of the pool's run, not a copy.
     func bytes(_ place: Int) -> ArraySlice<UInt8> {
+        run[bounds(place)]
+    }
+
+    /// Where the bytes of the string at `place` stand in `run`.
+    func bounds(_ place: Int) -> Range<Int> {
         let word = words[place]
         let start = Int(word >> Self.startShift)
-        return run[start ..< start + Int(word & 0xFF)]
+        return start ..< start + Int(word & 0xFF)
     }
 
     /// Adds a string after the last. A string of no bytes or of more than 255, or one that would take the pool past

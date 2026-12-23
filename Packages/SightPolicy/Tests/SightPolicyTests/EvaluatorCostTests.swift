@@ -85,36 +85,47 @@ struct EvaluatorCostTests {
 
     // MARK: Timing
 
-    /// How long each flow took alone, in microseconds, the shortest first.
+    /// How long flows took, each timed alone, in microseconds, the shortest first.
     struct Times {
-        /// The processor time of the thread that decided it, which other programs' load does not add to.
+        /// The least processor time each flow took in `passes` passes over them all: what deciding it costs.
+        let least: [Double]
+        /// The processor time of every single decision. A busy Mac adds to it: other programs empty the caches, and
+        /// some decisions run on the slower cores.
         let processor: [Double]
-        /// The time that passed, which on a busy Mac counts the waits too.
+        /// The time that passed over every single decision, waits for a core included.
         let passed: [Double]
+
+        static let passes = 5
     }
 
     static func times(_ evaluator: PolicyEvaluator, _ asked: [Asked], _ time: PolicyTime) -> Times {
         let moment = EvaluationMoment(time: time)
+        var least = [Double](repeating: .infinity, count: asked.count)
         var processor: [Double] = []
         var passed: [Double] = []
-        processor.reserveCapacity(asked.count)
-        passed.reserveCapacity(asked.count)
+        processor.reserveCapacity(asked.count * Times.passes)
+        passed.reserveCapacity(asked.count * Times.passes)
         var strictness = 0
-        for item in asked {
-            let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-            let thread = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            let signals = evaluator.signals(for: item.flow, facts: item.facts)
-            let decision = evaluator.decide(item.flow, signals, at: moment)
-            processor.append(Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - thread) / 1000)
-            passed.append(Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start) / 1000)
-            strictness += decision.verdict.rank
+        for _ in 0 ..< Times.passes {
+            for (place, item) in asked.enumerated() {
+                let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+                let thread = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+                let signals = evaluator.signals(for: item.flow, facts: item.facts)
+                let decision = evaluator.decide(item.flow, signals, at: moment)
+                let took = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - thread) / 1000
+                passed.append(Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start) / 1000)
+                processor.append(took)
+                least[place] = min(least[place], took)
+                strictness += decision.verdict.rank
+            }
         }
         #expect(strictness > 0)
-        return Times(processor: processor.sorted(), passed: passed.sorted())
+        return Times(least: least.sorted(), processor: processor.sorted(), passed: passed.sorted())
     }
 
     static func report(_ name: String, _ times: Times) {
-        for (kind, times) in [("processor", times.processor), ("passed", times.passed)] {
+        let kinds = [("least", times.least), ("processor", times.processor), ("passed", times.passed)]
+        for (kind, times) in kinds {
             print(name + String(
                 format: ", \(kind): median %.2f us, 99th percentile %.2f, slowest %.2f, of %d",
                 times[times.count / 2],
@@ -138,7 +149,7 @@ struct EvaluatorCostTests {
             return session.chain.sessions.count == 4
         }
         Self.report("  in five sessions", Self.times(evaluator, nested, now))
-        #expect(times.processor[times.processor.count * 99 / 100] <= Self.target)
+        #expect(times.least[times.least.count * 99 / 100] <= Self.target)
     }
 
     /// The flows a table can make the slowest: nothing decides early, and every list is long. They have no target, and

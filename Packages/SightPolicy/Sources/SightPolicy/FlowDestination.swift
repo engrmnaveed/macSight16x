@@ -31,7 +31,7 @@ public struct FlowDestination: Sendable, Equatable, Codable {
     /// The names tied to the address that pass matching's rules, but for `contradictedNames`.
     let boundNames: [HostName]
 
-    /// The names the program supplied that pass matching's rules, and `contradictedNames`: they only tighten.
+    /// The names the program supplied that pass matching's rules, and after them `contradictedNames`: they only tighten.
     let claimedNames: [HostName]
 
     /// The names that would be tied to the address if the flow's server name were not another one

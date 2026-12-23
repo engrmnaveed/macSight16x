@@ -43,28 +43,47 @@ extension TablePool {
         var start = 0
         while start < wanted.count {
             let end = wanted[start...].firstIndex(of: dot) ?? wanted.count
-            let label = wanted[start ..< end]
-            let place = TableSearch.first(in: run) {
-                bytes($0).dropFirst(start).lexicographicallyPrecedes(label)
-            }
-            if place < run.upperBound, bytes(place).dropFirst(start).elementsEqual(label) {
+            let place = TableSearch.first(in: run) { order($0, wanted, start ..< end) == .before }
+            if place < run.upperBound, order(place, wanted, start ..< end) == .same {
                 found.domains.append(UInt32(place))
                 if end == wanted.count {
                     found.name = UInt32(place)
                 }
             }
             guard end < wanted.count else { break }
-            let under = wanted[start ... end]
-            let first = TableSearch.first(in: place ..< run.upperBound) {
-                bytes($0).dropFirst(start).lexicographicallyPrecedes(under)
+            let first = TableSearch.near(place, below: run.upperBound) {
+                order($0, wanted, start ..< end + 1) == .before
             }
             let last = TableSearch.first(in: first ..< run.upperBound) {
-                bytes($0).dropFirst(start).starts(with: under)
+                order($0, wanted, start ..< end + 1) != .after
             }
             guard first < last else { break }
             run = first ..< last
             start = end + 1
         }
         return found
+    }
+
+    /// How a string of the pool stands to a part of a name.
+    private enum Order {
+        case before
+        case same
+        /// It starts with the part and goes on.
+        case under
+        case after
+    }
+
+    /// Compares the string at `place` with one part of a name, whose earlier bytes it is known to start with. It
+    /// copies nothing.
+    private func order(_ place: Int, _ name: [UInt8], _ part: Range<Int>) -> Order {
+        let held = bounds(place)
+        for index in part {
+            let byte = held.lowerBound + index
+            guard byte < held.upperBound else { return .before }
+            if run[byte] != name[index] {
+                return run[byte] < name[index] ? .before : .after
+            }
+        }
+        return held.count == part.upperBound ? .same : .under
     }
 }

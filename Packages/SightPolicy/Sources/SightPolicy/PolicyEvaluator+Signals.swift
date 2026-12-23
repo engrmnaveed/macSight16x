@@ -9,7 +9,8 @@ public extension PolicyEvaluator {
     /// A signal that cannot be evaluated contributes nothing. The same arguments always give the same signals.
     func signals(for flow: FlowKey, facts: SignalFacts) -> FlowSignals {
         let destination = flow.destination
-        let reading = DestinationReading(destination, table: table, index: index)
+        let places = DestinationPlaces(destination, in: table.pool)
+        let reading = DestinationReading(destination, places, table: table, index: index)
         let history = history(for: flow)
         let newForActor = newness(of: reading, in: history)
         return FlowSignals(
@@ -143,16 +144,15 @@ private extension PolicyEvaluator {
     /// Whether a name was reached. Its own record as an exact host always says so. Otherwise it is read as history is
     /// keyed: by its service or, with none, by a registrable domain above it, but never past a domain many customers
     /// share. While the suffix list is not known only the exact host counts (policy-engine §8.7).
-    func hasReached(_ name: NamePlaces, _ owner: UInt32) -> Bool {
-        if let whole = name.name, table.holds(.host, whole, for: owner) {
+    func hasReached(_ name: DestinationReading.Name, _ owner: UInt32) -> Bool {
+        if let whole = name.places.name, table.holds(.host, whole, for: owner) {
             return true
         }
         guard !table.header.suffixListNotKnown else { return false }
-        let found = table.longestClass(name)
-        if let found, !found.isShared {
+        if let found = name.found, !found.isShared {
             return table.holds(.service, table.services[Int(found.service)].key, for: owner)
         }
-        return name.domains.reversed().prefix { $0 != found?.domain }
+        return name.places.domains.reversed().prefix { $0 != name.found?.domain }
             .contains { table.holds(.registrableDomain, $0, for: owner) }
     }
 
