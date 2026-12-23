@@ -3,6 +3,10 @@
 /// How the entries of one list or rule match a flow (policy-engine §3.1, §8.2). Each answer is the strongest match any
 /// of the entries makes; `MatchUse` then says how far it counts.
 extension PolicyEvaluator {
+    /// The most entries on addresses that are looked at one by one. A longer list is searched, one block length after
+    /// another.
+    static let fewEntries = 16
+
     /// The strongest match of a list's entries, whatever they name.
     func match(_ list: EntryListIndex.Place, _ keys: DestinationKeys) -> MatchBasis? {
         let named = matchNamed(list, keys)
@@ -122,9 +126,6 @@ private extension PolicyEvaluator {
         }
         return best
     }
-
-    /// How many entries are looked at one by one rather than searched.
-    static let fewEntries = 16
 
     func weaker(_ one: MatchBasis?, _ other: MatchBasis?) -> MatchBasis? {
         guard let one, let other else { return nil }

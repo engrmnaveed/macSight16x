@@ -143,6 +143,17 @@ struct DecisionGrantTests {
         }
     }
 
+    /// The fault: a grant that answers the Hold that decides takes a floor met before it along.
+    @Test func `a Note a claimed name met before a Hold stands when a grant answers the Hold`() {
+        let rules = [
+            Case.rule(Case.host("claimed.example"), .note, id: 1, for: .actor(Fixture.agentActor)),
+            Case.rule(.anywhere, .hold, id: 2, for: .actor(Fixture.agentActor)),
+        ]
+        let site = Fixture.destination([Fixture.name("paste.example"), Fixture.name("claimed.example", .dnsAnswer)])
+        let decision = Case.decide(site, under: Case.policy(rules: rules, grants: [Case.grant("paste.example")]))
+        #expect(decision.answer == Answer(verdict: .note, reason: .rule) && decision.rule == TableFixture.ruleID(1))
+    }
+
     @Test func `a grant answers a scope's Hold whether its entry matches the name or a claim, and its Never too`() {
         let site = Fixture.destination([Fixture.name("paste.example"), Fixture.name("claimed.example", .dnsAnswer)])
         for target in [Case.host("paste.example"), Case.host("claimed.example")] {

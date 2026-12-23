@@ -127,7 +127,7 @@ struct RandomDecision {
         return EvaluationMoment(
             time: PolicyTime(microseconds: random.chance(4) ? near + Int64(random.below(86_400_000_000)) : near),
             waitingGrants: waiting,
-            endedSessions: random.chance(4) ? [random.pick(roots)] : []
+            endedSessions: random.chance(4) ? (0 ... random.below(3)).map { _ in random.pick(roots) } : []
         )
     }
 
@@ -178,6 +178,20 @@ extension RandomInputs {
         sessions.flatMap { [$0.root] + $0.chain.sessions }
     }
 
+    /// Entries on narrow blocks near the addresses random flows go to, more than are looked at one by one, so that the
+    /// list is searched.
+    static func manyAddresses(_ random: inout TableRandom) -> [ScopeEntry] {
+        (0 ... PolicyEvaluator.fewEntries + random.below(40)).map { _ in
+            let address = address(&random).ipv4MappedAsIPv4
+            let lengths: [UInt8] = address.family == .ipv4 ? [24, 28, 30, 31, 32] : [64, 120, 126, 127, 128]
+            return ScopeEntry(
+                DecisionListTests.block(address, random.pick(lengths)),
+                ports: random.pick([nil, PortRange(443), PortRange(22)]),
+                direction: random.chance(4) ? .inbound : .outbound
+            )
+        }
+    }
+
     /// Inputs with at least one session, some of whose enclosing sessions the table knows too, with rules and grants
     /// that name them, and with nobody paused in most.
     init(decisionsFrom draw: inout RandomDraw) {
@@ -217,6 +231,13 @@ extension RandomInputs {
         }
         for index in 0 ..< draw.random.below(6) {
             policy.grants.append(RandomDecision.grant(0x80000 + index, of: draw.random.pick(roots), &draw.random))
+        }
+        policy.scopes = policy.scopes.map { scope in
+            guard draw.random.chance(3) else { return scope }
+            var scope = scope
+            let lists: [WritableKeyPath<Scope, [ScopeEntry]>] = [\.never, \.alwaysAsk, \.mayReach]
+            scope[keyPath: draw.random.pick(lists)] += Self.manyAddresses(&draw.random)
+            return scope
         }
         self.init(policy: policy, classes: draw.classes, sessions: sessions, history: draw.history())
     }

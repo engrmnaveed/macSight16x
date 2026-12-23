@@ -49,4 +49,50 @@ extension DecisionOuterTests {
         let inside = Self.decide(site, inside: [Self.unlisted], history: history)
         #expect(inside.answer == Answer(verdict: .hold, reason: .outerSession) && inside.outer?.reason == .scored)
     }
+
+    /// The signals of a flow of the fixture's session as an outer session's agent has them, and those that agent's own
+    /// flow has.
+    private static func signals(
+        asOf outer: SessionRoot,
+        _ facts: SignalFacts,
+        sessions: [FlowSession],
+        history: DestinationHistory
+    ) -> (inside: FlowSignals, own: FlowSignals) {
+        let site = Fixture.named("some.example")
+        let evaluator = Case.evaluator(Case.policy(), sessions: sessions, history: history)
+        let flow = SignalCase.flow(site, from: .session(Case.session(inside: [outer])))
+        let places = DestinationPlaces(site, in: evaluator.table.pool)
+        let reading = DestinationReading(site, places, table: evaluator.table, index: evaluator.index)
+        let inner = evaluator.signals(for: flow, facts: facts, reading)
+        let alone = SignalCase.flow(site, from: .session(Case.session(outer)))
+        return (
+            evaluator.signals(inner, asOf: try? .agent(key: outer.agent), reading),
+            evaluator.signals(for: alone, facts: facts, reading)
+        )
+    }
+
+    /// The fault: the outer agent's upload is compared with what the inner agent usually sends.
+    @Test func `an upload is held to what the outer agent usually sends, not to what the inner one does`() {
+        let facts = SignalFacts(
+            sentBytes: .known(100_000),
+            localDevicesInLastMinute: .known(0),
+            screenIsLocked: .known(false),
+            idleTime: .known(.zero)
+        )
+        let history = DestinationHistory(
+            byActor: [Fixture.agentActor: [], Case.unlistedActor: []],
+            onThisMac: [],
+            usualUpload: [Fixture.agentActor: 1_000_000, Case.unlistedActor: 1000]
+        )
+        let sessions = [Case.session(inside: [Self.unlisted]), Case.session(Self.unlisted)]
+        let outer = Self.signals(asOf: Self.unlisted, facts, sessions: sessions, history: history)
+        #expect(outer.inside == outer.own && outer.own.upload?.isOverKnownUsual == true)
+    }
+
+    /// The fault: an agent the table has no record of counts as one nothing can be said of.
+    @Test func `an outer agent the table does not name has reached nothing`() {
+        #expect(Case.evaluator(Case.policy(), sessions: []).table.place(of: Case.unlistedActor) == nil)
+        let outer = Self.signals(asOf: Self.unlisted, SignalCase.quiet, sessions: [], history: .none)
+        #expect(outer.inside.newForActor == .new && outer.inside == outer.own)
+    }
 }
