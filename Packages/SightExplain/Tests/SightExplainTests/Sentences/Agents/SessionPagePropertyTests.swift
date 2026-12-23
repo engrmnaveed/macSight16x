@@ -266,6 +266,28 @@ struct SessionPagePropertyTests {
     }
 }
 
+/// The fold over many calm places, which the ledger's generated days rarely have in more groups than one.
+extension SessionPagePropertyTests {
+    /// Up to twenty services of four categories, all in scope, with sizes that often repeat.
+    @Test func `of many calm places the largest are in sight, whatever their group`() throws {
+        let categories: [CategoryKey] = [.modelProviders, .codeHosting, .messaging, .analytics]
+        for seed in 0 ..< UInt64(max(100, BurstGrouperPropertyTests.count)) {
+            var random = SplitMix(seed: seed)
+            let records = try (0 ..< Int.random(in: 1 ... 20, using: &random)).map { number in
+                let category = try #require(categories.randomElement(using: &random))
+                let place = try LedgerWords.service("s\(number)", "S\(number)", owner: nil, category: category)
+                return try Sessions.record(place, sent: 0, received: .random(in: 1 ... 12, using: &random))
+            }
+            let fold = try SessionFold(Sessions.day(records), context: Sessions.context)
+            let largest = fold.all.compactMap(Self.size).sorted(by: >).prefix(SessionFold.rows)
+            #expect(fold.shown.compactMap(Self.size).sorted(by: >) == Array(largest), "seed \(seed)")
+            let hidden = records.count - largest.count
+            let line = hidden == 0 ? nil : hidden == 1 ? "1 more, in scope." : "\(hidden) more, all in scope."
+            #expect(fold.line?.text == line, "seed \(seed)")
+        }
+    }
+}
+
 /// The page beside the Agents list it opens from.
 extension SessionPagePropertyTests {
     /// The inputs as the Agents list is given them, which begin with the day: every connection but those over before
