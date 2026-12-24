@@ -123,7 +123,7 @@ struct DemoSampledDayTests {
             .filter { Day.scenario.destination(of: $0.id)?.category != .notKept }
             .compactMap(\.remote.knownValue?.address)
             .filter { $0.addressClass == .other }
-        #expect(summary.headline?.text == "Sight saw this Mac talk to \(Set(addresses).count) addresses today.")
+        #expect(summary.headline?.text == "Sight saw this Mac connect to \(Set(addresses).count) addresses today.")
         #expect(summary.stopped == nil && summary.closing == nil)
         #expect(summary.notes.map(\.text) == [
             "Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted.",

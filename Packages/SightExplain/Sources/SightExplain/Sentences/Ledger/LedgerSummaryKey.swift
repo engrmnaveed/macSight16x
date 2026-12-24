@@ -19,6 +19,9 @@ enum LedgerSummaryKey: WordsKey {
     /// "Sight saw this Mac talk to 26 services today.": where something may have been missed, or places that are not
     /// kept or are another account's are not counted. Proposal (the lead's ruling Q7 on M2-13).
     case sawToday
+    /// "Sight saw this Mac connect to 214 addresses today.": where no source counts what a connection carries, so that
+    /// one was open and nothing more is known. Proposal (the lead's ruling A2 on M2-13).
+    case sawConnected
     /// "Nothing yet." (F4, Empty).
     case nothingYet
     /// "Sight has seen nothing go online today.": where something may have been missed. Proposal.
@@ -31,6 +34,8 @@ enum LedgerSummaryKey: WordsKey {
     case talkedSince
     /// "Sight has seen this Mac talk to 26 services since 14:00." Proposal.
     case sawSince
+    /// "Sight has seen this Mac connect to 214 addresses since 14:00." Proposal.
+    case sawConnectedSince
     /// "Nothing since 14:00." Proposal.
     case nothingSince
     /// "Sight has seen nothing go online since 14:00." Proposal.
@@ -118,6 +123,11 @@ enum LedgerSummaryKey: WordsKey {
                 "Sight saw this Mac talk to \(first) today.",
                 comment: "The day's summary when some may have been missed. The argument is such as '26 services'."
             )
+        case .sawConnected:
+            LocalizedStringResource(
+                "Sight saw this Mac connect to \(first) today.",
+                comment: "The day's summary when no amounts are known. The argument is such as '214 addresses'."
+            )
         case .nothingYet:
             LocalizedStringResource(
                 "Nothing yet.",
@@ -137,6 +147,11 @@ enum LedgerSummaryKey: WordsKey {
             LocalizedStringResource(
                 "Sight has seen this Mac talk to \(first) since \(second).",
                 comment: "The same when some may have been missed. Such as '26 services', and a time."
+            )
+        case .sawConnectedSince:
+            LocalizedStringResource(
+                "Sight has seen this Mac connect to \(first) since \(second).",
+                comment: "The same when no amounts are known. Such as '214 addresses', and a time."
             )
         case .nothingSince:
             LocalizedStringResource(

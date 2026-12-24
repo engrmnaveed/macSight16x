@@ -41,6 +41,7 @@ struct LedgerWordsSourceTests {
             "readOnlyThrough": ["08:00"],
             "looked": ["5 seconds", "03:00", "03:25"], "lookedAtIntervals": ["03:00", "03:25"],
             "talkedSince": ["26 services", "14:00"], "sawSince": ["26 services", "14:00"],
+            "sawConnected": ["214 addresses"], "sawConnectedSince": ["214 addresses", "14:00"],
             "nothingSince": ["14:00"], "nothingSeenSince": ["14:00"], "erased": ["14:00"],
             // LedgerFoldKey
             "moreServices": ["29"], "moreService": ["1"], "moreAddresses": ["202"], "moreAddress": ["1"],
