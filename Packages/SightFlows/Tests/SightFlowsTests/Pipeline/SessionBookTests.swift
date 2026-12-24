@@ -61,6 +61,32 @@ struct SessionBookTests {
         #expect(bench.sink.sessions[atHome.root]?.hostName == .absent)
     }
 
+    /// What was known of it says whether the session is a browser's, and must not be lost to a later word that knows
+    /// less, whichever way the feed says it.
+    @Test(arguments: [SessionRootProgram.notKnown, RootKind.agent.unsigned])
+    func `a session's row keeps what was known of its program`(less: SessionRootProgram) throws {
+        var bench = Self.bench()
+        let known = FlowRootProgram(MadeSession.agentProgram, of: Fixture.root)
+        bench.subscribeToSessions([MadeSession().session])
+        bench.commit()
+        #expect(bench.sink.sessions[Fixture.root]?.rootProgram == known)
+        let later = MadeSession(rootProgram: less)
+        bench.pass(1)
+        bench.tell(.changed(later.session, at: CoreBench.streamTime(1)))
+        bench.commit()
+        #expect(bench.sink.sessions[Fixture.root]?.rootProgram == known)
+        bench.pass(1)
+        bench.subscribeToSessions([later.session])
+        bench.commit()
+        #expect(bench.sink.sessions[Fixture.root]?.rootProgram == known)
+        bench.pass(1)
+        bench.tell(.ended(later.ended(lastSeen: 2, foundGone: 3).session, at: CoreBench.streamTime(3)))
+        bench.commit()
+        let over = try #require(bench.sink.sessions[Fixture.root])
+        #expect(over.end != nil)
+        #expect(over.rootProgram == known)
+    }
+
     @Test func `an end is stored as the feed gives it`() throws {
         var bench = Self.bench()
         bench.subscribeToSessions([MadeSession().session])
