@@ -34,6 +34,7 @@ final class DemoActivityFeeds {
     /// session's project. With no activity (`DemoDay`), Activity has no source.
     private static func source(of activity: DemoActivity) -> ActivitySource {
         ActivitySource(
+            isOwnProcessesOnly: activity.isOwnProcessesOnly,
             inputs: { activity.inputs(through: $0) },
             sessionStarts: { activity.sessionStarts(through: $0) },
             sensitiveReads: { activity.sensitiveReads(through: $0) }

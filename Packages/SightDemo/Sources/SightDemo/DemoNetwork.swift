@@ -38,14 +38,13 @@ public struct DemoNetwork: Sendable {
         // one's. So how many were told is how far the day was told.
         let mark = UInt64(inputs.count - 1)
         let seen = activity.observer.capabilities
-        let isOwnProcessesOnly = seen.scope == .sameUser
         guard let position, position.book == book, position.mark <= mark else {
             return LedgerInputs(
                 book: book,
                 mark: mark,
                 inputs: inputs,
                 coverage: seen.coverage.existence,
-                isOwnProcessesOnly: isOwnProcessesOnly
+                isOwnProcessesOnly: activity.isOwnProcessesOnly
             )
         }
         return LedgerInputs(
@@ -53,7 +52,7 @@ public struct DemoNetwork: Sendable {
             mark: mark,
             inputs: Array(inputs.dropFirst(Int(position.mark))),
             coverage: seen.coverage.existence,
-            isOwnProcessesOnly: isOwnProcessesOnly
+            isOwnProcessesOnly: activity.isOwnProcessesOnly
         )
     }
 }

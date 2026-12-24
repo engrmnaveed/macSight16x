@@ -32,8 +32,23 @@ struct ActivityNotesTests {
         expectRect(rects, "chips", left: 24, top: 20)
         expectRect(rects, "note.0", left: 24, top: chips.maxY + 12, height: 14)
         expectRect(rects, "note.1", left: 24, top: chips.maxY + 12 + 14 + 2, height: 14)
-        expectRect(rects, "card", left: 24, top: chips.maxY + 12 + 30 + 12, width: 924)
+        expectRect(rects, "covers", left: 24, top: chips.maxY + 12 + 30 + 8, height: 14)
+        expectRect(rects, "card", left: 24, top: chips.maxY + 12 + 30 + 8 + 14 + 12, width: 924)
         #expect(rects["note.2"] == nil)
+    }
+
+    /// Whose processes the day covers stands under the notes, and in their place where there are none.
+    @Test func `whose processes the day covers is said with notes and without, on an empty day too`() throws {
+        for lines in [[], [State.line(1, secondsAgo: 60)]] {
+            let alone = rects(ActivityTimeline(
+                lines: lines, now: State.now, depth: .glance, covers: .yourProcesses
+            ))
+            let chips = try #require(alone["chips"])
+            expectRect(alone, "covers", left: 24, top: chips.maxY + 12, height: 14)
+            let below = try #require(alone[lines.isEmpty ? "empty" : "card"])
+            #expect(below.minY >= chips.maxY + 12 + 14 + 12)
+            #expect(rects(Self.timeline(lines))["covers"] == nil, "with nothing given nothing is said")
+        }
     }
 
     /// With none, the page is as B3 has it.
@@ -41,7 +56,7 @@ struct ActivityNotesTests {
         let rects = rects(ActivitySamples.timeline)
         let chips = try #require(rects["chips"])
         expectRect(rects, "card", top: chips.maxY + 12)
-        #expect(rects["note.0"] == nil)
+        #expect(rects["note.0"] == nil && rects["covers"] == nil)
     }
 
     /// "Nothing yet." is where silence is most easily read as nothing having happened.
@@ -70,7 +85,8 @@ struct ActivityNotesTests {
 
     /// Lines worded at one depth are not drawn at another, and nor is what is said over them.
     @Test func `the notes of another depth are not drawn`() {
-        #expect(rects(ActivitySamples.looks, depth: .detail)["note.0"] == nil)
+        let rects = rects(ActivitySamples.looks, depth: .detail)
+        #expect(rects["note.0"] == nil && rects["covers"] == nil)
     }
 
     /// "That's everything so far today." is never said where something may have been missed.

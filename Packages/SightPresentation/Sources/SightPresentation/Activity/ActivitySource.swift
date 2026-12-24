@@ -17,6 +17,10 @@ import SightExplain
 ///
 /// `sensitiveReads(moment)` gives the reads of a thing a person keeps secret that had happened by that moment, each a
 /// line at 1× and a row of the 4× table. A source that has none gives none.
+///
+/// `isOwnProcessesOnly` says that the connections are the person's own processes' and no others', as a sampling
+/// provider's are (`LedgerInputs.isOwnProcessesOnly`, which says it of the same day to Network). The page then says
+/// whose it covers, so every source that sees no more must say it.
 public struct ActivitySource: Sendable {
     /// The inputs at a moment.
     let inputs: @Sendable (Date) -> [BurstGrouper.Input]
@@ -27,13 +31,18 @@ public struct ActivitySource: Sendable {
     /// The reads of a thing a person keeps secret that had happened by a moment.
     let sensitiveReads: @Sendable (Date) -> [SensitiveRead]
 
+    /// Whether the connections are only those of the person's own processes.
+    let isOwnProcessesOnly: Bool
+
     /// Makes a source that reads the inputs at a moment, the sessions that had started by then and the reads that had
     /// happened by then.
     public init(
+        isOwnProcessesOnly: Bool = false,
         inputs: @escaping @Sendable (Date) -> [BurstGrouper.Input],
         sessionStarts: @escaping @Sendable (Date) -> [SessionStart] = { _ in [] },
         sensitiveReads: @escaping @Sendable (Date) -> [SensitiveRead] = { _ in [] }
     ) {
+        self.isOwnProcessesOnly = isOwnProcessesOnly
         self.inputs = inputs
         self.sessionStarts = sessionStarts
         self.sensitiveReads = sensitiveReads
