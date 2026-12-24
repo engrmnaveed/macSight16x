@@ -220,7 +220,8 @@ struct ConnectionNameTests {
             of: day.bursts(through: SampleTime.now),
             at: Self.watermark,
             depth: .glance,
-            context: Words.context
+            context: Words.context,
+            verb: .talking
         )
         for line in lines {
             let printed = String(describing: line) + String(reflecting: line)

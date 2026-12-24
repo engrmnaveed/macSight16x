@@ -138,7 +138,8 @@ struct ConnectionDirectionTests {
             of: bursts,
             at: Marks.watermark(at: 400),
             depth: .glance,
-            context: Words.context
+            context: Words.context,
+            verb: .talking
         )
         let peerText = "an address on a private network (192.168.1.20)"
         #expect(lines.map(\.sentence.text) == [
@@ -150,7 +151,8 @@ struct ConnectionDirectionTests {
             of: bursts,
             at: Marks.watermark(at: 400),
             depth: .detail,
-            context: Words.context
+            context: Words.context,
+            verb: .talking
         )
         #expect(rows.map(\.sentence.text) == [
             "Had a connection with an address, nothing sent or received",

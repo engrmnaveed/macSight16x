@@ -46,7 +46,8 @@ struct ActivityTableFeedTests {
             of: Self.bursts(at: Base.scenario.now),
             at: DemoActivity.watermark(at: Base.scenario.now),
             depth: .glance,
-            context: Base.context
+            context: Base.context,
+            verb: .talking
         ).flatMap(\.bursts).map(\.serial)
         #expect(Set(table.rows.map(\.id.rawValue)) == Set(covered))
         #expect(table.rows.count == covered.count, "one row for each burst")
@@ -68,7 +69,7 @@ struct ActivityTableFeedTests {
         let moment = Base.scenario.now
         let bursts = try Self.bursts(at: moment)
         let lines = ConnectionTimeline.lines(
-            of: bursts, at: DemoActivity.watermark(at: moment), depth: .detail, context: Base.context
+            of: bursts, at: DemoActivity.watermark(at: moment), depth: .detail, context: Base.context, verb: .talking
         )
         let rows = Dictionary(uniqueKeysWithValues: table.rows.map { ($0.id.rawValue, $0) })
         #expect(lines.count == table.rows.count)

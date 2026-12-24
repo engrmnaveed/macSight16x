@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightDemo
+@testable import SightExplain
+import SightNet
+@testable import SightPresentation
+import SightUI
+import Testing
+
+/// The Activity page of a day that only the sampling provider saw (views.md §12.4, §13.8), through the feed as the app
+/// makes it: a line for what one program was connected to and not for each address, in words that claim no more than
+/// that a connection was open, and what Sight may have missed said once.
+@Suite(.timeLimit(.minutes(10)))
+@MainActor
+struct ActivitySampledDayTests {
+    typealias Base = ActivityFeedTests
+    typealias Demo = ActivityDemoTests
+    typealias Row = ActivityDemoTests.Row
+
+    static let looks = "Sight looks every 5 seconds, so short connections can be missed."
+    static let noNames = "Sight can't see lookups on this Mac, so it has no names for these addresses."
+
+    /// A feed of a day as one observer saw it, its session starts among the lines or not.
+    static func feed(
+        seenBy observer: DemoObserver = .sampler,
+        withSessions: Bool = false,
+        _ clock: Base.Clock = Base.Clock(Demo.scenario.now)
+    ) throws -> ActivityFeed {
+        let activity = try Demo.activity(seenBy: observer)
+        return feed(
+            ActivitySource(
+                inputs: { activity.inputs(through: $0) },
+                sessionStarts: { withSessions ? activity.sessionStarts(through: $0) : [] }
+            ),
+            clock
+        )
+    }
+
+    static func feed(_ source: ActivitySource, _ clock: Base.Clock = Base.Clock(Demo.scenario.now)) -> ActivityFeed {
+        ActivityFeed(source: source, context: Demo.context, now: { clock.now })
+    }
+
+    /// The timeline a feed shows once it is read again.
+    static func read(_ feed: ActivityFeed, depth: Depth = .glance) async throws -> ActivityTimeline {
+        feed.setDepth(depth)
+        feed.setShown(true)
+        feed.refresh()
+        await feed.settle()
+        guard case let .timeline(timeline) = feed.page else {
+            throw NoTimeline()
+        }
+        return timeline
+    }
+
+    struct NoTimeline: Error {}
+
+    static func rows(_ timeline: ActivityTimeline) -> [Row] {
+        timeline.lines.map { Row(Demo.formatter.clockTime($0.time), String($0.text.characters)) }
+    }
+
+    // MARK: The lines
+
+    /// Pinned whole, so that a change to the inputs, the rule or the words shows here and is made knowingly. An address
+    /// is worded as `SightExplain` names one.
+    @Test func `the sampled day at 10:02 reads as pinned`() async throws {
+        let rows = try await Self.rows(Self.read(Self.feed(withSessions: true)))
+        #expect(rows.count == Self.pinned.count)
+        for (index, (row, pin)) in zip(rows, Self.pinned).enumerated() {
+            #expect(row == pin.row, "line \(index + 1)")
+        }
+        // What a line for each burst would come to, beside these 39 and the three sessions' starts.
+        let inputs = try Demo.activity(seenBy: .sampler).inputs(through: Demo.scenario.now)
+        #expect(BurstGrouper.group(inputs).count == 135)
+    }
+
+    /// A line of the day: its time, and its words up to the one address it names, if it names one.
+    struct Pin: Sendable {
+        let time: String
+        let words: String
+        let address: InternetAddress?
+
+        init(_ time: String, _ words: String, _ address: InternetAddress? = nil) {
+            self.time = time
+            self.words = words
+            self.address = address
+        }
+
+        var row: Row {
+            guard let address else { return Row(time, words) }
+            let naming = Destination.Naming.address(address, nameUnknown: .notCovered)
+            let place = Destination(naming: naming, claim: nil, category: nil, ownerKnown: false)
+            return Row(time, "\(words) \(place.sentencePhrase(ActivityDemoTests.context)).")
+        }
+    }
+
+    static let pinned = [
+        Pin("10:01", "Claude Code is connected to", .ipv4(198, 51, 100, 10)),
+        Pin("10:00", "Cursor is connected to", .ipv4(198, 51, 100, 10)),
+        Pin("09:50", "Cursor was connected to 2 addresses."),
+        Pin("09:40", "A tool Claude Code ran (curl) was connected to", .ipv4(203, 0, 113, 77)),
+        Pin("09:39", "Codex was connected to", .ipv4(198, 51, 100, 21)),
+        Pin("09:30", "OpenClaw is connected to", .ipv4(198, 51, 100, 70)),
+        Pin("09:21", "Claude Code was connected to a program on this Mac."),
+        Pin("09:21", "Codex was connected to", .ipv4(198, 51, 100, 21)),
+        Pin("09:20", "Safari was online."),
+        Pin("09:18", "A tool Claude Code ran (curl) was connected to", .ipv4(198, 51, 100, 40)),
+        Pin("09:16", "A tool Claude Code ran (psql) was connected to a program on this Mac."),
+        Pin("09:15", "Spotify was connected to", .ipv4(192, 0, 2, 23)),
+        Pin("09:14", "A tool Claude Code ran (npm) was connected to", .ipv4(104, 16, 3, 35)),
+        Pin("09:13", "A tool Claude Code ran (git) was connected to", .ipv4(198, 51, 100, 21)),
+        Pin("09:12", "Claude Code was connected to 13 addresses."),
+        Pin("09:12", "Claude Code started working in acme-api."),
+        Pin("09:10", "OpenClaw was connected to", .ipv4(198, 51, 100, 60)),
+        Pin("09:05", "Slack was connected to", .ipv4(192, 0, 2, 20)),
+        Pin("09:02", "Codex was connected to", .ipv4(198, 51, 100, 21)),
+        Pin("09:02", "Mail was connected to", .ipv4(198, 51, 100, 60)),
+        Pin("08:48", "Cursor was connected to 6 addresses."),
+        Pin("08:47", "Cursor started working in storefront-web."),
+        Pin("08:43", "Codex was connected to", .ipv4(198, 51, 100, 21)),
+        Pin("08:41", "Xcode was connected to 3 addresses."),
+        Pin("08:34", "aider was connected to", .ipv4(198, 51, 100, 10)),
+        Pin("08:30", "Mail was connected to", .ipv4(192, 0, 2, 21)),
+        Pin("08:30", "OpenClaw was connected to", .ipv4(198, 51, 100, 60)),
+        Pin("08:20", "Safari was online."),
+        Pin("08:15", "Spotify was connected to", .ipv4(192, 0, 2, 22)),
+        Pin("08:06", "Codex was connected to 4 addresses."),
+        Pin("08:05", "Codex started working in infra-scripts."),
+        Pin("08:05", "Slack was connected to", .ipv4(192, 0, 2, 19)),
+        Pin("08:02", "Mail was connected to", .ipv4(198, 51, 100, 60)),
+        Pin("07:50", "OpenClaw was connected to", .ipv4(198, 51, 100, 60)),
+        Pin("03:10", "OpenClaw was connected to 2 addresses."),
+        Pin("02:55", "OpenClaw was connected to", .ipv4(192, 0, 2, 17)),
+        Pin("02:30", "OpenClaw was connected to", .ipv4(192, 0, 2, 16)),
+        Pin("02:05", "OpenClaw was connected to", .ipv4(192, 0, 2, 15)),
+        Pin("01:40", "OpenClaw was connected to", .ipv4(192, 0, 2, 14)),
+        Pin("01:15", "OpenClaw was connected to", .ipv4(192, 0, 2, 13)),
+        Pin("00:50", "OpenClaw was connected to", .ipv4(192, 0, 2, 12)),
+        Pin("00:25", "OpenClaw was connected to", .ipv4(192, 0, 2, 11)),
+    ]
+
+    /// No line of such a day claims that anything was said over a connection, or who opened it.
+    @Test func `each line says that a connection was open, and no more`() async throws {
+        let timeline = try await Self.read(Self.feed())
+        for line in timeline.lines {
+            for claim in ["talk", "contacted", " sent ", " received ", "New:"] {
+                #expect(!line.spoken.contains(claim), "\(claim)")
+            }
+            let says = [" is connected to ", " was connected to ", " was online.", " is online.", " was last seen "]
+            #expect(says.contains { line.spoken.contains($0) })
+        }
+        #expect(!timeline.lines.isEmpty)
+    }
+
+    /// Each minute of the morning told as it comes, through one feed, is the day told at once by a new one.
+    @Test func `told minute by minute, the lines are the day's told at once`() async throws {
+        let clock = Base.Clock(Demo.scenario.now)
+        let kept = try Self.feed(clock)
+        for minute in stride(from: 90.0, through: 0, by: -1) {
+            clock.set(Demo.scenario.now.addingTimeInterval(-minute * 60))
+            let told = try await Self.read(kept)
+            let fresh = try await Self.read(Self.feed(clock))
+            #expect(Self.compared(told) == Self.compared(fresh), "\(minute) min before")
+        }
+        #expect(kept.burstsWorded > 0)
+    }
+
+    /// A line as compared: its identity, when it stands, and its words.
+    static func compared(_ timeline: ActivityTimeline) -> [String] {
+        timeline.lines.map { "\($0.id.rawValue) \($0.time.timeIntervalSince1970) \($0.spoken)" }
+    }
+
+    /// The lines of what is over are not worded again while nothing joins them.
+    @Test func `a minute later only what is open is worded again`() async throws {
+        let activity = try Demo.activity(seenBy: .sampler)
+        let changes = activity.inputs(through: Demo.scenario.now).filter {
+            if case .watermark = $0 {
+                return false
+            }
+            return true
+        }
+        let clock = Base.Clock(Demo.scenario.now)
+        let feed = Self.feed(
+            ActivitySource { changes + [.watermark(DemoActivity.watermark(at: $0))] }, clock
+        )
+        let before = try await Self.read(feed)
+        let first = feed.burstsWorded
+        clock.set(Demo.scenario.now.addingTimeInterval(60))
+        let after = try await Self.read(feed)
+        let open = BurstGrouper.group(changes + [.watermark(DemoActivity.watermark(at: clock.now))])
+            .filter(ActivityWording.readsAgainstTime)
+        #expect(!open.isEmpty && open.count < first)
+        #expect(feed.burstsWorded - first == open.count)
+        #expect(after.lines.count == before.lines.count)
+    }
+
+    // MARK: The notes
+
+    @Test func `what Sight may have missed is said once, at 1×`() async throws {
+        let feed = try Self.feed()
+        #expect(try await Self.read(feed).notes == [Self.looks, Self.noNames])
+        #expect(try await Self.read(feed, depth: .detail).notes.isEmpty)
+        #expect(try await Self.read(Self.feed(seenBy: .everything)).notes.isEmpty)
+    }
+
+    /// A day looked at and with nothing seen yet says that it was looked at.
+    @Test func `an empty day of looks says that Sight looks`() async throws {
+        let start = Demo.scenario.dayStart
+        let looked = try #require(LookedOnly(from: start, to: nil, interval: .seconds(5)))
+        let timeline = try await Self.read(Self.feed(ActivitySource { moment in
+            [.lookedOnly(looked), .watermark(DemoActivity.watermark(at: moment))]
+        }))
+        #expect(timeline.lines.isEmpty && timeline.notes == [Self.looks])
+    }
+
+    // MARK: The verb
+
+    /// The verb goes by the day: once a source that counts what a connection carries has told of one, every line of
+    /// the day is worded again by it.
+    @Test func `a source that counts changes the words of the whole day`() async throws {
+        let now = Demo.scenario.now
+        let sampled = try Demo.activity(seenBy: .sampler).inputs(through: now)
+        let counted = try #require(Demo.activity().inputs(through: now).first { input in
+            if case let .connection(connection) = input {
+                return connection.end != nil
+            }
+            return false
+        })
+        let clock = Base.Clock(now)
+        let feed = Self.feed(ActivitySource { $0 > now ? sampled + [counted] : sampled }, clock)
+        let before = try await Self.read(feed)
+        #expect(before.lines.contains { $0.spoken.contains(" was connected to ") })
+        clock.set(now.addingTimeInterval(1))
+        let after = try await Self.read(feed)
+        #expect(!after.lines.contains { $0.spoken.contains("connected to ") })
+        #expect(after.lines.contains { $0.spoken.contains(" talked to 2 addresses.") })
+        // Set back, the day is a day of looks again.
+        clock.set(now)
+        #expect(try await Self.compared(Self.read(feed)) == Self.compared(before))
+    }
+}

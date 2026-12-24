@@ -33,7 +33,8 @@ struct DemoActivityTimelineTests {
             of: BurstGrouper.group(activity.inputs(through: moment)),
             at: DemoActivity.watermark(at: moment),
             depth: .glance,
-            context: Activity.context
+            context: Activity.context,
+            verb: .talking
         )
         return lines.map { Row(Day.formatter.clockTime($0.time), $0.sentence.reading(kind).text) }
     }

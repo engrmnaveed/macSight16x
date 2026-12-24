@@ -107,8 +107,7 @@ struct BurstGrouperOtherAccountTests {
                 for word in Self.decisionWords {
                     #expect(!said.contains { $0.lowercased().contains(word) }, "\(decided.verdict): \(word)")
                 }
-                let notices = ConnectionTimeline
-                    .lines(of: bursts, at: watermark, depth: .glance, context: Words.context).map(\.notice)
+                let notices = ConnectionTimelineTests.lines(bursts, at: watermark).map(\.notice)
                 #expect(notices == [nil], "nothing of it is worth a look")
             }
         }
@@ -160,8 +159,7 @@ struct BurstGrouperOtherAccountTests {
                 for word in Self.firstContactWords + [time] {
                     #expect(!said.contains { $0.lowercased().contains(word.lowercased()) }, "\(word)")
                 }
-                let notices = ConnectionTimeline
-                    .lines(of: bursts, at: watermark, depth: .glance, context: Words.context).map(\.notice)
+                let notices = ConnectionTimelineTests.lines(bursts, at: watermark).map(\.notice)
                 #expect(notices == [nil])
                 var reference = ReferenceGrouper(configuration: .standard)
                 reference.apply(inputs)

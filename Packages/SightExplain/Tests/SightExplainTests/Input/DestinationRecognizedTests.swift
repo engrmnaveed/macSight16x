@@ -153,7 +153,8 @@ struct DestinationRecognizedTests {
             of: bursts,
             at: watermark,
             depth: .glance,
-            context: CopyGuideTimelineTests.context
+            context: CopyGuideTimelineTests.context,
+            verb: .talking
         )
         #expect(lines.map(\.sentence.text) == [
             "Zed made a connection to Example Code Host. Nothing was sent or received.",

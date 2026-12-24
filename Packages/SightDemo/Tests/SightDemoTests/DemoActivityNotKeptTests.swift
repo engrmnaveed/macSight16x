@@ -109,7 +109,8 @@ struct DemoActivityNotKeptTests {
             of: bursts,
             at: DemoActivity.watermark(at: Day.now),
             depth: depth,
-            context: Activity.context
+            context: Activity.context,
+            verb: .talking
         )
         let expected = depth == .detail ? "Received data" : "Safari received 11 MB."
         #expect(lines.map(\.sentence.text) == Array(repeating: expected, count: 8))

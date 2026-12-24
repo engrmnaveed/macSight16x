@@ -21,10 +21,16 @@ import SightPolicy
 /// ruling R6 on its templates). Flowing bursts of one subject that would each read "talked to" a recognized service
 /// (no amount, no first contact, no connection open, no helper form) with the same words for the subject (a tool in
 /// brackets included) and overlap in time are one line: "OpenClaw talked to Gmail and Telegram.". A line with an
-/// amount, a first contact, a hold or a stop, an address or a host, stays a line of its own, so that nothing worth a
-/// look is folded into a list. Bursts overlap when one's first sighting is no later than the latest activity of those
-/// before it; a service is named once. At 4× and 16× every burst has a line of its own, so each destination has its
-/// own row.
+/// amount, a first contact, a hold or a stop, or a host, stays a line of its own, so that nothing worth a look is
+/// folded into a list, and so does one with an address Sight does not recognize. Bursts overlap when one's first
+/// sighting is no later than the latest activity of those before it; a service is named once. At 4× and 16× every
+/// burst has a line of its own, so each destination has its own row.
+///
+/// Addresses with no name because no source can have one share lines by a rule of their own: "Claude Code was
+/// connected to 13 addresses." (`ConnectionTimeline+Sharing.swift`).
+///
+/// **The verb** is the day's (`ConnectionVerb`): whoever gives the bursts takes it from what the day's sources cover,
+/// as `TimelineCoverage` adds it up.
 ///
 /// Gaps have lines of their own, made from the gap inputs, not from bursts; none is made here.
 public enum ConnectionTimeline {
@@ -33,13 +39,20 @@ public enum ConnectionTimeline {
         of bursts: [Burst],
         at watermark: Watermark,
         depth: Depth,
-        context: SentenceContext
+        context: SentenceContext,
+        verb: ConnectionVerb
     ) -> [ConnectionLine] {
         var lines: [ConnectionLine] = []
         var talked: [Who: [Burst]] = [:]
-        for burst in bursts {
+        var rest = bursts
+        if depth == .glance {
+            let shared = sharing(bursts, at: watermark, context: context, verb: verb)
+            lines = shared.lines.compactMap { sharedLine($0, at: watermark, context: context, verb: verb) }
+            rest = shared.rest
+        }
+        for burst in rest {
             guard let form = ConnectionForm(burst, at: watermark, formatter: context.formatter) else { continue }
-            let wording = ConnectionWording(burst: burst, context: context)
+            let wording = ConnectionWording(burst: burst, context: context, verb: verb)
             if depth == .glance, form == .flowing(.talked), wording.helperTool == nil,
                burst.destination.isRecognizedService
             {
@@ -54,23 +67,22 @@ public enum ConnectionTimeline {
             ))
         }
         for group in talked.values {
-            lines += overlapping(group).map { talkedLine($0, context: context) }
+            lines += overlapping(group).map { talkedLine($0, context: context, verb: verb) }
         }
         return lines.sorted(by: comesBefore)
     }
 
-    /// What bursts that may share a line must share in its words: the subject's identity, and the tool a subject that
-    /// does not act carries in brackets (`ConnectionWording.bracketedTool`), told apart by the bytes of its name, so
-    /// that a joined line never names one burst's tool for another's connections.
-    private struct Who: Hashable {
-        let actor: ActorID
-        let session: SessionID?
+    /// What bursts that may share a line must share in its words: the subject's identity, and the tool the line names,
+    /// told apart by the bytes of its name, so that a joined line never names one burst's tool for another's
+    /// connections. That is the tool a subject that does not act carries in brackets
+    /// (`ConnectionWording.bracketedTool`), and in a line of addresses the one the helper form names too.
+    struct Who: Hashable {
+        let subject: BurstKey.Subject
         let tool: [UInt8]?
         let toolIsCut: Bool
 
         init(_ subject: Subject, tool: ObservedString?) {
-            actor = subject.id
-            session = subject.session
+            self.subject = BurstKey.Subject(subject)
             self.tool = tool.map { Array($0.untrusted.utf8) }
             toolIsCut = tool?.isTruncated ?? false
         }
@@ -121,20 +133,22 @@ public enum ConnectionTimeline {
     }
 
     /// The line at 1× of a run of "talked to" bursts: as the burst alone would read, or the services named together.
-    static func talkedLine(_ run: [Burst], context: SentenceContext) -> ConnectionLine {
-        let first = ConnectionWording(burst: run[0], context: context)
-        let time = run.map(\.firstSighting.time).min() ?? run[0].firstSighting.time
-        guard run.count > 1 else {
-            let sentence = first.sentence(.flowing(.talked), depth: .glance)
-            return ConnectionLine(time: time, sentence: sentence, bursts: [run[0].id], notice: nil)
-        }
+    static func talkedLine(_ run: [Burst], context: SentenceContext, verb: ConnectionVerb) -> ConnectionLine {
         var seen: Set<ServiceKey> = []
         let names = run.compactMap { burst -> String? in
             guard case let .service(key, _, _) = burst.destination.naming, seen.insert(key).inserted else { return nil }
             return burst.destination.sentencePhrase(context)
         }
-        let body = FlowingKey.talkedTo.text(first.actor(atStart: true), Self.list(names, context.formatter))
-        return ConnectionLine(time: time, sentence: Sentence(body: body), bursts: run.map(\.id), notice: nil)
+        let wording = ConnectionWording(
+            burst: run[0], context: context, verb: verb,
+            places: names.count > 1 ? Self.list(names, context.formatter) : nil
+        )
+        return ConnectionLine(
+            time: run.map(\.firstSighting.time).min() ?? run[0].firstSighting.time,
+            sentence: wording.sentence(.flowing(.talked), depth: .glance),
+            bursts: run.map(\.id),
+            notice: nil
+        )
     }
 
     /// Services named together: "Gmail", "Gmail and Telegram", "Gmail, Telegram, and Slack", or the first two and a

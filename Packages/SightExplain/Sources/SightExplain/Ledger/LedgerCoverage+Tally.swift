@@ -13,11 +13,16 @@ struct LedgerCoverageTally: Sendable {
     private(set) var longestInterval: Duration?
 
     mutating func count(_ connection: LedgerConnection) {
-        existence.insert(connection.coverage.existence)
-        processes.insert(connection.coverage.process)
-        names.insert(connection.coverage.hostName)
-        bytes.insert(connection.coverage.bytes)
-        if let interval = connection.interval {
+        count(connection.coverage, every: connection.interval)
+    }
+
+    /// Counts what a connection's provider covers, and the time between two of its looks if it looks at intervals.
+    mutating func count(_ coverage: ConnectionCoverage, every interval: Duration?) {
+        existence.insert(coverage.existence)
+        processes.insert(coverage.process)
+        names.insert(coverage.hostName)
+        bytes.insert(coverage.bytes)
+        if let interval {
             longestInterval = max(longestInterval ?? interval, interval)
         }
     }

@@ -147,7 +147,8 @@ struct ConnectionAmountTests {
                 of: [empty],
                 at: Self.watermark,
                 depth: .glance,
-                context: Words.context
+                context: Words.context,
+                verb: .talking
             )
             #expect(lines.isEmpty)
         }
@@ -181,7 +182,8 @@ struct ConnectionAmountTests {
             of: bursts,
             at: Marks.watermark(at: 6),
             depth: .glance,
-            context: Words.context
+            context: Words.context,
+            verb: .talking
         )
         #expect(lines
             .map(\.sentence.text) == ["Held: app-a tried to send 600 bytes to files.drop.example. Waiting for you."])
@@ -199,7 +201,7 @@ struct ConnectionAmountTests {
         let one = Bursts.make(id: 1, subject: agent, destination: drop, line: line, open: 1)
         let address = try Places.address(.ipv4(203, 0, 113, 77))
         let two = Bursts.make(id: 2, subject: agent, destination: address, line: line, open: 1)
-        let lines = ConnectionTimeline.lines(of: [one, two], at: Self.watermark, depth: .glance, context: Words.context)
+        let lines = ConnectionTimelineTests.lines([one, two])
         #expect(lines.count == 2)
         #expect(lines.allSatisfy { $0.notice == .held })
     }
