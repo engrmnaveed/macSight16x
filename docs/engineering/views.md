@@ -3059,7 +3059,7 @@ Above it: “Sight saw this Mac talk to 26 services today.” and “At least 1 
 
 Proposed already for the Agents list (§14.5), and the same words here, one key each: "1 connection", "1 service", "2 addresses", "1 address", and "Sight doesn't keep where browsers connect.".
 
-From the guide, not proposals: "Owner not known", and the names of the categories and "Sight can't see lookups on this Mac, so it has no name for this address.", which are the inspector's keys (§5; `CategoryWord`, `InspectorKey`). The inspector said "Names are not available until network visibility is turned on." of such an address before, which is not true of a Sight with nothing to turn on (the lead's ruling R4); the guide has both lines. From B9 and F4: every other word in straight quotation marks above.
+From the guide, not proposals: "Owner not known", and the names of the categories and "Sight can't see lookups on this Mac, so it has no name for this address.", which are the inspector's keys (§5; `CategoryWord`, `InspectorKey`). The inspector said "Names are not available until network visibility is turned on." of such an address before, which is not true of a Sight with nothing to turn on (the lead's ruling R4), and the guide has that line no more. From B9 and F4: every other word in straight quotation marks above.
 
 **For the pieces that follow:**
 
