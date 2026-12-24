@@ -171,13 +171,14 @@
 // its reason. A second one in that file, or the same in another, is refused. An address that the person's browser opens
 // is a constant of `SightProduct`, written out there. The rule is proved on its own fixture
 // (Scripts/fixtures/network-request-violations.swift), read as each of those files and as others. It fails if one of
-// them does not exist, unless its ticket is still awaited, or no longer holds what is excused. What it cannot see: a
+// them does not exist, unless its ticket is still awaited, or no longer holds what is excused. A source in another
+// language is refused in these folders, and so is a target that is no test and is built from a package's folder Tests,
+// but for the one program that SightStore's crash test starts (`TestsFolderCheck`). What the rule cannot see: a
 // way that is on none of the lists; what the system asks for by itself inside a call; what the update library asks for,
 // which its package's tests hold; a listed name written another way, such as `.init(url:)` where only the type says
 // what is made; code after a pattern literal that holds a quote, which `SourceCleaner` takes for a string; a method
 // reached by a selector, or a function taken as a value under its bare name (`let make = socket`); `lines` of an
-// address that is not called a URL, outside `for try await`; a link inside a text; and a source that is not Swift, of
-// which these folders hold none.
+// address that is not called a URL, outside `for try await`; and a link inside a text.
 //
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
@@ -502,6 +503,7 @@ enum ImportCheck {
         }
         violations += OutsideDependencyCheck.check(manifest, packageName: packageName, packageURL: packageURL)
         violations += BinaryArchiveCheck.check(manifest, packageName: packageName, location: location)
+        violations += TestsFolderCheck.check(manifest, packageName: packageName, location: location)
         let packagesPath = packageURL.deletingLastPathComponent().standardizedFileURL.path
         for path in manifest.localDependencyPaths {
             let parent = URL(filePath: path).deletingLastPathComponent().standardizedFileURL.path
@@ -3223,6 +3225,11 @@ enum LoginItemsCheck {
 
     /// Every Swift file under a folder, but for what a build leaves there.
     static func swiftFiles(in folder: URL) -> [URL] {
+        files(in: folder).filter { $0.pathExtension == "swift" }
+    }
+
+    /// Every file and folder under a folder, but for what a build leaves there.
+    static func files(in folder: URL) -> [URL] {
         guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else {
             return []
         }
@@ -3230,11 +3237,115 @@ enum LoginItemsCheck {
         for case let url as URL in enumerator {
             if built.contains(url.lastPathComponent) {
                 enumerator.skipDescendants()
-            } else if url.pathExtension == "swift" {
+            } else {
                 files.append(url)
             }
         }
         return files.sorted { $0.path < $1.path }
+    }
+}
+
+/// Only tests are built from a package's folder Tests, which the rule on requests over the network does not read: a
+/// target that ships could ask for anything from there. The one other target that may be is named here.
+/// The rule runs on made-up manifests too, and fails unless it refuses each deliberate mistake and lets the right ones
+/// through.
+enum TestsFolderCheck {
+    /// By package, a program that a test starts, and its folder. SightStore's crash test kills this one part-way
+    /// through a write. Nothing links it: no target but a test may depend on a program (`ImportCheck.checkTarget`).
+    static let programs = [
+        "SightStore": (target: "SightStoreCrashWriter", path: "Tests/SightStoreCrashWriter"),
+    ]
+
+    static func check(_ manifest: PackageManifest, packageName: String, location: String) -> [Violation] {
+        manifest.targets.filter { target in
+            guard target.type != "test", !target.isBinary, reachesTests(target) else { return false }
+            guard let program = programs[packageName], target.type == "executable" else { return true }
+            return target.name != program.target || target.path != program.path || target.sources != nil
+        }.map { target in
+            Violation(
+                location: location,
+                message: "\(target.name) is not a test and is built from the folder Tests, which the rule on requests "
+                    + "over the network does not read (docs/engineering/security-privacy.md §5)"
+            )
+        }
+    }
+
+    /// Whether a target compiles a file of the folder Tests, however its path is written: a part of it, or a folder
+    /// that holds it.
+    static func reachesTests(_ target: ManifestTarget) -> Bool {
+        let folder = target.path ?? "Sources/\(target.name)"
+        return (target.sources ?? ["."]).contains { source in
+            var parts: [Substring] = []
+            for part in "\(folder)/\(source)".split(separator: "/") where part != "." {
+                if part != ".." {
+                    parts.append(part)
+                } else if parts.popLast() == nil {
+                    return true
+                }
+            }
+            // The disk of a Mac takes `tests` for `Tests`.
+            return parts.first.map { $0.lowercased() == "tests" } ?? true
+        }
+    }
+
+    /// A target made up, as a package's manifest gives it: a library of SightIPC's where nothing else is said.
+    struct Case {
+        var package = "SightIPC"
+        var name = "SightIPC"
+        var type = "regular"
+        var path: String?
+        var sources: [String]?
+
+        var manifest: PackageManifest? {
+            let target: [String: Any?] = ["name": name, "type": type, "path": path, "sources": sources]
+            return ImportCheck.manifest(from: [
+                "name": package, "dependencies": [[String: Any]](), "targets": [target.compactMapValues(\.self)],
+            ])
+        }
+    }
+
+    static let writer = Case(
+        package: "SightStore", name: "SightStoreCrashWriter", type: "executable", path: "Tests/SightStoreCrashWriter"
+    )
+
+    static let passing = [
+        writer,
+        Case(),
+        Case(path: "Sources/SightIPC/Tests"),
+        Case(name: "SightIPCTests", type: "test"),
+        Case(name: "Made", type: "test", path: "Tests/Made"),
+    ]
+
+    static let refused = [
+        Case(name: writer.name, type: writer.type, path: writer.path),
+        Case(package: writer.package, name: writer.name, path: writer.path),
+        Case(package: writer.package, name: writer.name, type: writer.type, path: "Tests"),
+        Case(package: writer.package, name: writer.name, type: writer.type, path: writer.path, sources: ["../Made"]),
+        Case(package: writer.package, name: "Made", type: writer.type, path: writer.path),
+        Case(path: "Tests/SightIPC"),
+        Case(path: "./Tests/SightIPC/"),
+        Case(path: "Sources/../Tests/SightIPC"),
+        Case(path: "tests/SightIPC"),
+        Case(path: "Tests"),
+        Case(path: "."),
+        Case(path: ".", sources: ["Sources/SightIPC", "Tests/Made.swift"]),
+        Case(path: "../SightIPC/Tests"),
+        Case(sources: ["../../Tests/Made.swift"]),
+    ]
+
+    static func selfTest() -> [Violation] {
+        let location = "Scripts/check-imports.swift"
+        func isRefused(_ test: Case) -> Bool? {
+            guard let manifest = test.manifest, manifest.targets.count == 1 else { return nil }
+            return !check(manifest, packageName: test.package, location: location).isEmpty
+        }
+        let wrong = passing.filter { isRefused($0) != false } + refused.filter { isRefused($0) != true }
+        if wrong.isEmpty {
+            print("Refused all \(refused.count) deliberate manifests that build more than tests from the folder Tests.")
+        }
+        return wrong.map {
+            Violation(location: location, message: "the rule on the folder Tests is wrong about \($0)")
+        }
     }
 }
 
@@ -3273,7 +3384,8 @@ enum NetworkRequestCheck {
         var isOnce = false
         /// The constant of `SightProduct` that `code` gives as the address: its value must be written out there.
         var address: String?
-        /// Whether the file may still be missing: its ticket is not on `main` yet. Once it is there, all of this holds.
+        /// Whether the file is still missing: its ticket is not on `main` yet, and takes this away as it brings the
+        /// file. All of the above holds from then on.
         var isAwaited = false
     }
 
@@ -3285,9 +3397,15 @@ enum NetworkRequestCheck {
             try? String(contentsOf: root.appending(path: path), encoding: .utf8)
         }
         var violations = selfTest(root: root) + placeViolations(exceptions, text: text)
-        for file in LoginItemsCheck.folders.flatMap({ LoginItemsCheck.swiftFiles(in: root.appending(path: $0)) }) {
+        for file in LoginItemsCheck.folders.flatMap({ LoginItemsCheck.files(in: root.appending(path: $0)) }) {
             let path = ImportCheck.relativePath(of: file, root: root)
-            guard reads(path) else { continue }
+            if cannotRead(path) {
+                violations.append(Violation(
+                    location: path,
+                    message: "the rule on requests over the network reads Swift, and cannot say what this file asks for"
+                ))
+            }
+            guard file.pathExtension == "swift", reads(path) else { continue }
             guard let text = text(of: path) else {
                 violations.append(Violation(location: path, message: "could not read the file"))
                 continue
@@ -3303,6 +3421,17 @@ enum NetworkRequestCheck {
     static func reads(_ path: String) -> Bool {
         let folders = path.split(separator: "/")
         return !(folders.count > 2 && folders[0] == "Packages" && folders[2] == "Tests")
+    }
+
+    /// Endings of files that hold code, or bring it in, in a form the rule does not read.
+    static let unreadEndings: Set<String> = [
+        "a", "c", "cc", "cpp", "cxx", "dylib", "framework", "h", "hpp", "m", "mm", "modulemap", "o", "s", "swiftmodule",
+        "tbd", "xcframework",
+    ]
+
+    /// Whether a file is one of those. It is refused in every one of the folders, a package's tests too.
+    static func cannotRead(_ path: String) -> Bool {
+        unreadEndings.contains(URL(filePath: path).pathExtension.lowercased())
     }
 
     /// Why a finding is refused.
@@ -3455,7 +3584,8 @@ extension NetworkRequestCheck {
     }
 
     /// A violation for each file an exception names that is missing, or that no longer holds what is excused there: an
-    /// exception for nothing is a way open to whoever comes next. And one where an address is not written out.
+    /// exception for nothing is a way open to whoever comes next. One for a file that is there and still said to be
+    /// awaited, since it could go again and nothing would say so. And one where an address is not written out.
     static func placeViolations(_ exceptions: [Exception], text: (String) -> String?) -> [Violation] {
         exceptions.flatMap { exception -> [Violation] in
             guard let found = text(exception.file) else {
@@ -3465,17 +3595,23 @@ extension NetworkRequestCheck {
                 )]
             }
             let source = Source(found)
-            let unused = exception.code.filter { places(of: $0, in: source).isEmpty }.map {
+            var violations = exception.code.filter { places(of: $0, in: source).isEmpty }.map {
                 Violation(
                     location: exception.file,
                     message: "the rule on requests over the network excuses `\($0)` here (\(exception.reason)), and it "
                         + "does not stand here"
                 )
             }
-            guard let address = exception.address, !isWrittenOut(address, in: text(product) ?? "") else {
-                return unused
+            if exception.isAwaited {
+                violations.append(Violation(
+                    location: exception.file,
+                    message: "this file is here now: take `isAwaited` off its exception in `NetworkRequestCheck`"
+                ))
             }
-            return unused + [Violation(
+            guard let address = exception.address, !isWrittenOut(address, in: text(product) ?? "") else {
+                return violations
+            }
+            return violations + [Violation(
                 location: product,
                 message: "`\(address)` is an address that \(exception.file) opens: it must be written out here as a "
                     + "constant, whole or after `repository`"
@@ -3779,11 +3915,16 @@ extension NetworkRequestCheck {
             ("a file that is missing", found(nil) == 1),
             ("a file that is awaited", found(nil, isAwaited: true) == 0),
             ("a file that no longer holds it", found("open(other)") == 1),
-            ("an awaited file that does not hold it", found("open(other)", isAwaited: true) == 1),
+            ("an awaited file that is there", found("open(page)", isAwaited: true) == 1),
+            ("an awaited file that is there and does not hold it", found("open(other)", isAwaited: true) == 2),
             ("an address made at run time", found("open(page)", constant: "static var repository: String { a }") == 1),
             ("a package's test", !reads("Packages/SightUpdates/Tests/SightUpdatesTests/LoopbackServer.swift")),
             ("a source in a folder called Tests", reads("Packages/SightUI/Sources/SightUI/Tests/Made.swift")),
-        ]
+        ] + ["Made.c", "Made.M", "Made.mm", "Made.cpp", "Made.h", "module.modulemap"].map {
+            ("a file it cannot read, \($0)", cannotRead("App/" + $0))
+        } + ["Made.swift", "Info.plist", "Made.sql"].map {
+            ("a file with nothing to read, \($0)", !cannotRead("App/" + $0))
+        }
         return cases.filter { !$0.holds }.map { wrong(about: $0.what) }
     }
 
@@ -3838,6 +3979,7 @@ let violations = (
         + AppImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
         + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root) + RegistryCheck.run(root: root)
         + AnswerCheck.run(root: root) + LoginItemsCheck.run(root: root) + NetworkRequestCheck.run(root: root)
+        + TestsFolderCheck.selfTest()
 ).sorted()
 for violation in violations {
     print("\(violation.location): error: \(violation.message)")
