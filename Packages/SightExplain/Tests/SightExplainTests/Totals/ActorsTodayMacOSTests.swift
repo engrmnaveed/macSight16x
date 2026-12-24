@@ -12,8 +12,7 @@ import Testing
 /// stands, and all the rest is one entry of the Apps row, as in Glance's line of what else is online.
 struct ActorsTodayMacOSTests {
     static let context = AgentsWords.context
-    static let one = "A program that looks like part of macOS"
-    static let several = "Programs that look like part of macOS"
+    static let name = "Software that looks like part of macOS"
 
     /// macOS on some ground. A source gives every program of macOS one identifier, whatever each was read on.
     static func system(
@@ -61,11 +60,11 @@ struct ActorsTodayMacOSTests {
         let system = try Self.system(strength, ActorID())
         let today = try Self.today([app, system])
         #expect(today.macOS == nil)
-        #expect(Self.names(today.appsRow) == ["app-a", Self.one])
-        #expect(Self.words(today) == ["Apps (2)", "0 online now · 2 addresses · sent 200 bytes", nil])
+        #expect(Self.names(today.appsRow) == ["app-a", Self.name])
+        #expect(Self.words(today) == ["Apps (at least 2)", "2 addresses · sent 200 bytes", nil])
         // It alone is still a row of the page.
         let alone = try Self.today([system])
-        #expect(alone.macOS == nil && Self.names(alone.appsRow) == [Self.one])
+        #expect(alone.macOS == nil && Self.names(alone.appsRow) == [Self.name])
     }
 
     @Test func `what was read as macOS has the row, and only that is in it`() throws {
@@ -77,7 +76,7 @@ struct ActorsTodayMacOSTests {
             let today = try Self.today(subjects)
             #expect(today.actors.count == 1)
             #expect(today.macOS?.sent.exact == 100 && today.macOS?.addresses.exact == 1)
-            #expect(Self.names(today.appsRow) == [Self.several])
+            #expect(Self.names(today.appsRow) == [Self.name])
             #expect(today.apps.first?.connections.exact == 2 && today.apps.first?.totals.sent.exact == 200)
             let words = ["Apps (at least 1)", "2 addresses · sent 200 bytes", "1 address · sent 100 bytes"]
             #expect(Self.words(today) == words)
@@ -101,29 +100,28 @@ struct ActorsTodayMacOSTests {
         let macOS = ActorID()
         let system = try Self.system(.incomplete, macOS)
         let apps = try ["app-a", "app-b"].map { try Subjects.observed($0) }
-        #expect(try Self.names(Self.today([system] + apps).apps) == ["app-a", "app-b", Self.one])
-        #expect(try Self.names(Self.today([system, system] + apps).apps) == [Self.several, "app-a", "app-b"])
+        #expect(try Self.names(Self.today([system] + apps).apps) == ["app-a", "app-b", Self.name])
+        #expect(try Self.names(Self.today([system, system] + apps).apps) == [Self.name, "app-a", "app-b"])
     }
 
-    // MARK: One and several
+    // MARK: How many programs
 
-    /// One connection is one program's. Of more, nothing says how many programs made them, since they are all one
-    /// actor: the words are then those for several, and every count they are in is the least there were.
-    @Test func `one connection is a program's, and more are said of programs, with a count that may be short`() throws {
+    /// Nothing says how many programs made the connections, since they are all one actor's: the words are the same
+    /// however many there were, and claim no number, and every count they are in is the least there may be.
+    @Test func `the entry has one form, and makes the count of apps the least there may be`() throws {
         let macOS = ActorID()
-        for (count, name, title) in [
-            (1, Self.one, "Apps (1)"), (2, Self.several, "Apps (at least 1)"), (3, Self.several, "Apps (at least 1)"),
-        ] {
-            let today = try Self.today((0 ..< count).map { _ in try Self.system(.incomplete, macOS) })
-            #expect(Self.names(today.appsRow) == [name])
-            #expect(Self.words(today).first == title)
+        for count in 1 ... 3 {
+            for account in [Subject.Account.person, .another] {
+                let today = try Self.today((0 ..< count).map { _ in
+                    try Self.system(.incomplete, macOS, account: account)
+                })
+                #expect(Self.names(today.appsRow) == [Self.name])
+                #expect(Self.words(today).first == "Apps (at least 1)")
+            }
         }
-        // Two that are told apart are several, and still one entry.
+        // Two that are told apart are still one entry.
         let apart = try Self.today([Self.system(.incomplete, ActorID()), Self.system(.remembered, ActorID())])
-        #expect(Self.names(apart.appsRow) == [Self.several])
-        // Another account's are named by the same rule.
-        let others = try Self.today((0 ..< 2).map { _ in try Self.system(.incomplete, macOS, account: .another) })
-        #expect(Self.names(others.appsRow) == [Self.several])
+        #expect(Self.names(apart.appsRow) == [Self.name])
     }
 
     // MARK: Glance
@@ -135,12 +133,13 @@ struct ActorsTodayMacOSTests {
         let weak = try Self.system(.incomplete, macOS)
         let apps = try ["app-a", "app-b"].map { try Subjects.observed($0) }
         for (subjects, line, names) in [
-            (apps + [weak], "3 apps are also online.", ["app-a", "app-b", Self.one]),
-            (apps + [weak, weak], "At least 3 apps are also online.", [Self.several, "app-a", "app-b"]),
-            (apps + [weak, read], "3 apps and macOS are also online.", ["app-a", "app-b", Self.one]),
-            ([read, weak], "1 app and macOS are also online.", [Self.one]),
-            ([weak, read], "1 app and macOS are also online.", [Self.one]),
-            ([weak], "1 app is also online.", [Self.one]),
+            (apps + [weak], "At least 3 apps are also online.", ["app-a", "app-b", Self.name]),
+            (apps + [weak, weak], "At least 3 apps are also online.", [Self.name, "app-a", "app-b"]),
+            (apps + [weak, read], "At least 3 apps and macOS are also online.", ["app-a", "app-b", Self.name]),
+            ([read, weak], "At least 1 app and macOS are also online.", [Self.name]),
+            ([weak, read], "At least 1 app and macOS are also online.", [Self.name]),
+            ([weak], "At least 1 app is also online.", [Self.name]),
+            (apps + [read], "2 apps and macOS are also online.", ["app-a", "app-b"]),
             ([read], "macOS is also online.", []),
         ] {
             let today = try Self.today(subjects, open: subjects.count)

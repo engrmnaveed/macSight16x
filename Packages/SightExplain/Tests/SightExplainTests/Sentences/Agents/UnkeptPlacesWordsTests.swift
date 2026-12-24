@@ -56,7 +56,7 @@ struct UnkeptPlacesWordsTests {
 
     @Test func `the agent's row in the list says it too`() throws {
         #expect(try Self.row(Self.told("Example Browser"))
-            == "Sight treats Example Browser as a browser and doesn't keep what it is connected to.")
+            == "Sight treats Example Browser as a browser and doesn't keep what it's connected to.")
     }
 
     @Test func `where the recent ones are shown is said with its limit`() {

@@ -28,7 +28,7 @@ public extension Sentence {
     }
 
     /// Under the agent's row in the list, whose count is of connections and not of services: "Sight treats Example
-    /// Browser as a browser and doesn't keep what it is connected to."
+    /// Browser as a browser and doesn't keep what it's connected to."
     static func treatedAsBrowser(_ agent: Subject, context: SentenceContext) -> Sentence {
         Sentence(body: UnkeptPlacesKey.treatedAsBrowser.text(agent.agentPhrase(atStart: false, context: context)))
     }

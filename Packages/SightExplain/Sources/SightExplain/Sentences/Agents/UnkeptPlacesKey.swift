@@ -9,7 +9,7 @@ import Foundation
 /// connected to, since Sight does not see who opened a connection. All of them are proposals (`../decisions.md` #98),
 /// listed in `docs/engineering/views.md` §14.9.
 enum UnkeptPlacesKey: WordsKey {
-    /// "Sight treats Example Browser as a browser and doesn't keep what it is connected to.": the agent's row in the
+    /// "Sight treats Example Browser as a browser and doesn't keep what it's connected to.": the agent's row in the
     /// list. Proposal.
     case treatedAsBrowser
     /// "Sight treats Example Browser as a browser, so it doesn't keep what this session was connected to. Its times are
@@ -34,7 +34,7 @@ enum UnkeptPlacesKey: WordsKey {
         switch self {
         case .treatedAsBrowser:
             LocalizedStringResource(
-                "Sight treats \(first) as a browser and doesn't keep what it is connected to.",
+                "Sight treats \(first) as a browser and doesn't keep what it's connected to.",
                 comment: "In the Agents list, under an agent. Not 'is a browser': that is not known. Args: the agent."
             )
         case .sessionTreatedAsBrowser:

@@ -94,7 +94,7 @@ struct AgentsPageMakerTests {
             }
             return try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(inputs: inputs)))
         }
-        let name = "Programs that look like part of macOS"
+        let name = "Software that looks like part of macOS"
         let alone = try await list { $0.kind == .system }
         #expect(alone.others.map(\.kind) == [.apps] && alone.status == "No agents found.")
         #expect(alone.others.first?.title == "Apps (at least 1)")

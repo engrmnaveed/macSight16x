@@ -5,11 +5,11 @@ import SightCore
 public extension Sentence {
     /// An app's name in the Apps row once it is open (B6; the lead's ruling Q20 on M2-12): its program's through the
     /// name rules, with its span, as Activity names an actor. Another account's program is named the same way. What
-    /// only looks like part of macOS is one entry, "A program that looks like part of macOS", or "Programs that look
-    /// like part of macOS" once it made more than one connection (`ActorToday.isSeveralLikeMacOS`).
+    /// only looks like part of macOS is one entry, "Software that looks like part of macOS", since nothing says how
+    /// many programs it is.
     static func appName(_ actor: ActorToday, context: SentenceContext) -> Sentence {
-        Sentence(body: actor.isSeveralLikeMacOS
-            ? AgentsListKey.programsLikeMacOS.text()
+        Sentence(body: actor.onlyLooksLikeMacOS
+            ? AgentsListKey.softwareLikeMacOS.text()
             : actor.subject.actorPhrase(atStart: true, tool: nil, context: context))
     }
 
