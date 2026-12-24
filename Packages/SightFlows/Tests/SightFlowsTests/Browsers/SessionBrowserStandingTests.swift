@@ -161,6 +161,9 @@ struct SessionBrowserStandingTests {
             let attribution = try Self.attribution(of: program, path: path, signing: signing)
             #expect(BrowserRule.decision(for: BrowserEvidence(attribution), in: Self.list) == expected)
             #expect(FlowOwner(attribution).isBrowsers(by: Self.list) == standing.isBrowser)
+            // What is stored of it is told but where the list says or may say that it is a browser's.
+            let isTold = standing == .notABrowser || standing == .pathGoneByAge
+            #expect(Self.list.clearsFarEnd(of: attribution) == !isTold)
             // On screen what a session does is the agent's, though its far ends are not kept.
             #expect(!Self.list.isKnownBrowser(attribution))
         }

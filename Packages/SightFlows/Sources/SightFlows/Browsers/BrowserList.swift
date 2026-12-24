@@ -93,6 +93,20 @@ public struct BrowserList: Sendable, Hashable {
             && (holds(evidence.actor) || evidence.isActorsOwnProgram)
     }
 
+    /// Whether nobody may be told where a stored connection went, by what this list says of it today: it is a
+    /// browser's, or may be one's. It is what the store clears (store.md §15.8), asked of one connection by itself. The
+    /// store may have the place for a while yet: a connection is stored by what was known then, and the store looks
+    /// for these when it starts, with each list and once a day.
+    ///
+    /// Of a session its program says it (`SessionBrowserStanding.clearsFarEnds`).
+    public func clearsFarEnd(of attribution: FlowAttribution) -> Bool {
+        let evidence = BrowserEvidence(attribution)
+        guard let program = evidence.rootProgram else {
+            return holds(evidence.actor) || !keepsFarEnds(ofProgramAt: evidence.path, signing: evidence.signing)
+        }
+        return standing(of: program).clearsFarEnds
+    }
+
     /// Whether a path is one of the bundles or lies inside one.
     func holds(_ path: some Collection<UInt8>) -> Bool {
         Self.lies(path, in: bundles)
