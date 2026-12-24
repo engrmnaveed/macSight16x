@@ -491,7 +491,7 @@ Times, counts, bytes, the process, the actor and the attribution stay. A second 
 
 A connection whose answer changed takes a new revision, so that a reader meets it again. An answer that was not known stays so.
 
-**A clearing cannot be undone, so it rests on the list being right.** It runs every day and goes by path as well, and a wrong list would clear for good where programs went that are no browsers. The list is to be made only from the signatures that ship with Sight and from the apps the system lists as able to open web links (`../decisions.md` #98). Nothing fetches a list today, and nothing in the app makes one yet.
+**A clearing cannot be undone, so it rests on the list being right.** It runs every day and goes by path as well, and a wrong list would clear for good where programs went that are no browsers. The list is to be made only from the signatures that ship with Sight, the person's own default browser, and the apps the person added in Settings (`../decisions.md` #175, which narrows #98). That an app has registered itself as able to open web links puts it on no list. Nothing fetches a list today, and nothing in the app makes one yet (M2-34).
 
 **What clearing by program cannot find:**
 - A renamed copy whose signature was never read at that path. Its far ends go with the connection's record, by its age (§15.11).
