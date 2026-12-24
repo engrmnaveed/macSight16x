@@ -3606,3 +3606,51 @@ What stands under the vitals (A3 §3 and §4, F1's six states) and the place abo
 - VoiceOver by ear: each row, then what its button does, then the places of an open row with both amounts; after a press the new words of the same button.
 - "11 more services in Agents" and the chevron of the line for the rest close Glance and open the window at the Agents list.
 - The accent shows on agents and bots only, in light and dark, with Increase Contrast and with Reduce Transparency.
+
+## 17. Settings (M1-15)
+
+E1 and E2 as release 1.0 has them, from the lead's rulings on M1-15's plan (24 December 2026). **What stands so far** is the first piece: what a person can choose, where it is kept, and the row for opening at login, as models with their tests. No window shows them yet.
+
+### 17.1 Where a choice is kept
+
+`AppSettings` (`SightPresentation`) holds the choices, and the app makes one at launch over the user's defaults. These are all the names it uses:
+
+| Key | Values, the default first | Type |
+|---|---|---|
+| `Appearance` | `system`, `light`, `dark` | `AppearanceChoice` |
+| `Meter.order` | The four rows from the top, the ones that are off too: `cpu`, `memory`, `network`, `agents` | `MeterRow`, in a `MeterArrangement` |
+| `Meter.hidden` | None, or the names of the rows that are off | The same |
+| `Meter.interval` | `1`, `5` (seconds) | `MeterPace` |
+
+- **Everything is under the app's one identifier,** beside the main window's section and frame (§7.1), so what removes that one domain removes every choice.
+- **A choice is written when it is made, and at no other time:** not when a window closes and not at a quit. So nothing puts a setting back after it was cleared.
+- **A choice at its default leaves no key.** A later version can change a default for everyone who never chose.
+- **The file can be edited by hand.** A value that is not one of those above counts as the default and is left as it is. A row that the order does not name goes last, one named twice keeps its first place, and a name that is no row is passed over. With every row off, all are on.
+- **One row at least is on** (`MeterArrangement.canChange(_:)`): the item is the way into Sight, and an empty picture would leave nothing to click. A row that is off keeps its place in the order.
+- **Not kept here:** whether Sight opens at login (§17.2), the tab last shown, and the value beside the meter, which is not in 1.0. An app that a person adds to the list of browsers is not a setting either (`../decisions.md` #175).
+- **Demo mode** gives `AppSettings` no storage. It reads and writes nothing, and a choice holds until the app quits.
+
+A test never touches a preferences file, since even a suite of its own would leave one behind: `SettingsStorage` is played in memory (`AppSettingsTests`), and what the user's defaults can hold is read from values made in the test and from a volatile domain (`SettingsStorageTests`).
+
+### 17.2 Open at login
+
+**macOS keeps the answer, and Sight keeps none.** A copy would be wrong as soon as the person changes it in System Settings. `LoginItemModel` (`SightPresentation`) reads it when the window opens, when Sight becomes active again and after each change, and never on a timer. It is off until the person turns it on, a departure from E1, which draws it on: Sight never adds itself.
+
+| What macOS says | The switch | The line under it |
+|---|---|---|
+| Sight opens at login | On | "It starts in the menu bar. No window opens." |
+| It does not | Off | The same |
+| It is off in System Settings | Off | “Off in System Settings, so Sight doesn't open at login.” · Open Login Items |
+| Turned on, and it still does not | Back to off | “macOS didn't add Sight to the login items.” · Open Login Items |
+| Turned off, and it still does | Back to on | “macOS didn't take Sight off the login items. Turn it off in System Settings.” · Open Login Items |
+| It does not, and Sight runs from a disk image | Off, and cannot be used | “Move Sight to Applications first.” |
+| Demo mode | Off, and cannot be used | “Demo mode doesn't change this Mac's login items.” |
+
+- **A change is judged by what macOS says after it,** not by whether the call failed: turning on what is on already comes back as an error too. A line that says a change did not take goes as soon as macOS says something else, or when the window opens again.
+- **One change at a time.** While macOS works on one, the switch stands where it was put and cannot be used. A look that began before a change says nothing after it. A call that never returned would leave the switch that way until Sight is started again: there is no deadline.
+- **From a disk image,** an item that is on can still be turned off: it may belong to a copy elsewhere.
+- **The seam is `LoginItemService`.** Only the app will have one that reaches macOS, in one file, and removing Sight goes through the same one (M6-03). Demo mode is given none, and tests play it (`ScriptedLoginItem`), so neither can add or remove a login item.
+
+**Words proposed**, kept in `SettingsText`: those in “these marks” above, and “Open Login Items”. "Off in System Settings" is said rather than "turned off", since macOS answers the same when it only waits for the person's yes.
+
+**Verify**, once a build can be tried: what macOS answers before Sight was ever added; whether it takes an app that is signed only to run on the Mac that built it; whether the answer after a change is already the new one; which copy opens when a Mac has two; and whether macOS opens Sight at login with the switch off when it was running at the logout, as it can reopen any app.
