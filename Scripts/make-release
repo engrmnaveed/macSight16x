@@ -39,10 +39,12 @@ The steps:
                 holds each to the digest that the commit has of it. git is not asked what changed: its answer goes
                 through settings and filters that can be set to say that nothing did;
   4. the app    takes the app out of the archive, takes the update library's two services out of it, which Sight does
-                not use, refuses a library in it that is not, file for file, the pinned archive's, and an app that does
-                not name the address and the key that step 1 read (or, without a tag, that names one). Of a version's
-                app it then asks Scripts/check-update-key.swift too, on this finished app, and a no from it stops the run.
-                Nothing in the app is changed after that. Writes unsigned-files.txt, the list of every file with its
+                not use, refuses a library in it that is not, file for file, the pinned archive's, an app that is not
+                what a release must be (Scripts/check-release-app: its version, build number and commit, its programs, what
+                they load, the license and the notices, and nothing more), and one that does not name the address and the
+                key that step 1 read (or, without a tag, that names one). Of a version's app it then asks
+                Scripts/check-update-key.swift too. Each looks at this finished app, a no from any stops the run, and
+                nothing in the app is changed after that. Writes unsigned-files.txt, the list of every file with its
                 SHA-256.
 
 What the pinned archives hold is digested as they are unpacked, before anything of the commit has run, and kept in memory:
@@ -119,6 +121,7 @@ USAGE = "usage: Scripts/make-release TAG COMMIT | --unsigned TAG [COMMIT] | --un
 # Where this script and the ones it runs stand, from the repository's top.
 OWN_PLACE = "Scripts/make-release"
 PACKAGES_PLACE = "Scripts/check-app-packages"
+APP_PLACE = "Scripts/check-release-app"
 COMPARE_PLACE = "Scripts/compare-builds"
 UPDATES_PLACE = "Scripts/check-update-key.swift"
 OUTPUT_PLACE = ".build/releases"
@@ -469,10 +472,12 @@ def place_of(tag):
 
 class Source:
     """What is built: the commit, what its own files say of the version, and the settings of the app's updates, which only
-    a version's app has."""
+    a version's app has. `switches` are the build settings that such an app is built with, beside every app's: the updates
+    are switched on only for it, and any other must never ask for one."""
 
     def __init__(self, commit, version, number, product, updates):
         self.commit, self.version, self.number, self.product, self.updates = commit, version, number, product, updates
+        self.switches = ["=".join(switch) for switch in UPDATES_ON.items()] if updates else []
 
 
 def find_commit(request, checkout):
@@ -693,10 +698,10 @@ def contents(folder, digest=lambda data: hashlib.sha256(data).hexdigest(), left_
 
 class Library:
     """Third-party code that comes built, as its pinned archive has it: the package of ours whose manifest names it, its
-    name there, and what the archive held, by path."""
+    name there, where the archive lies, and what it held, by path."""
 
-    def __init__(self, package, name, files):
-        self.package, self.name, self.files = package, name, files
+    def __init__(self, package, name, archive, files):
+        self.package, self.name, self.archive, self.files = package, name, archive, files
 
     def framework(self):
         """The library for a Mac, as the archive has it."""
@@ -723,8 +728,8 @@ def the_libraries(checkout, work, tools):
         for name, address, sha256 in found:
             folder = os.path.join(work, "pinned", package, name)
             os.makedirs(folder)
-            archive = fetch("a library that comes built", address, sha256, folder + ".zip", folder, tools)
-            libraries.append(Library(package, name, archive.files))
+            unpacked = fetch("a library that comes built", address, sha256, folder + ".zip", folder, tools)
+            libraries.append(Library(package, name, folder + ".zip", unpacked.files))
     return libraries
 
 
@@ -767,14 +772,13 @@ def the_build(source, checkout, xcodegen, libraries, work, tools):
     started = time.monotonic()
     # Both folders for the packages are new and this run's own, so that no copy that lay on this Mac is built, fetched or
     # unpacked earlier. The commit is the one that was found in step 1, not what a tool finds: seven characters, as the
-    # About panel shows it. The updates are switched on only for a version's app: any other must never ask for one.
-    switches = ["=".join(switch) for switch in UPDATES_ON.items()] if source.updates else []
+    # About panel shows it.
     status, _, said = tools.run(
         [XCODEBUILD, "-project", PROJECT, "-scheme", "Sight", "-configuration", "Release",
          "-destination", "generic/platform=macOS", "-derivedDataPath", derived,
          "-packageCachePath", os.path.join(work, "package-cache"), "-archivePath", archive, "archive",
          "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "SIGHT_BUILD_COMMIT=" + source.commit[:7], "SIGHT_BUILD_MODIFIED=",
-         *switches],
+         *source.switches],
         minutes=BUILD, cwd=checkout.folder)
     if status != 0:
         raise Failed("the build failed. The log's last lines say why")
@@ -842,6 +846,18 @@ def refuse_other_libraries(app, libraries):
     say("The libraries in the app are the ones in the pinned archives: yes")
 
 
+def refuse_what_no_release_is(app, source, checkout, libraries, tools):
+    """Refuses an app that is not what a release must be: the commit's own check asks it for its version, its build number
+    and its commit, for every program and every library, for the license and the notices, and for anything more. It holds
+    the libraries to their archives a second time, by the SHA-256 in the manifests; `refuse_other_libraries` has what this
+    script kept in memory from before the build."""
+    tools.expect([sys.executable, "-I", os.path.join(checkout.folder, APP_PLACE), app, source.commit, *source.switches,
+                  *[library.archive for library in libraries]],
+                 "the app is not what a release must be, or that could not be found out. The log says which question got a "
+                 "no. Do not use what was built")
+    say("The app is what a release must be, before it is signed: yes")
+
+
 def refuse_other_updates(app, source, checkout, xcodegen, tools):
     """Refuses an app that does not name, for its updates, exactly the address and the key that step 1 read; and one of a
     commit without a tag that names any. What the sources say is not enough: the settings pass through Xcode, a script in
@@ -878,6 +894,7 @@ def the_app(source, archive, checkout, xcodegen, libraries, unfinished, tools):
     shutil.copytree(os.path.join(products, "Applications", name), app, symlinks=True)
     without_services(app)
     refuse_other_libraries(app, libraries)
+    refuse_what_no_release_is(app, source, checkout, libraries, tools)
     refuse_other_updates(app, source, checkout, xcodegen, tools)
     text = tools.expect([sys.executable, "-I", os.path.join(checkout.folder, COMPARE_PLACE), "--list", app],
                         "the app's files could not be listed")

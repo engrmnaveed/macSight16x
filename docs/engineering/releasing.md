@@ -2,7 +2,7 @@
 
 Version 1.0 of 16x Sight is to be built and signed on the maintainer's Mac, not by GitHub ([decisions](../decisions.md) #172). So nobody but the maintainer sees it being made. What anybody can do instead is build the same commit with the same script, and compare the two builds file by file. This document says how both work.
 
-**What there is today (M6-01, first piece):** the half of the script that needs no certificate. It builds the app from a commit on `main` and lists its files. No version has been released, and the half that signs, sends the app to Apple and packs it is not written. Asked for a release, the script says so and stops. The runbook for a release will be added here with that half.
+**What there is today (M6-01, the first two pieces):** the half of the script that needs no certificate. It builds the app from a commit on `main`, checks that the app is what a release must be, and lists its files. No version has been released, and the half that signs, sends the app to Apple and packs it is not written. Asked for a release, the script says so and stops. The runbook for a release will be added here with that half.
 
 ## 1. The script
 
@@ -21,7 +21,7 @@ What it does, step by step, and everything it refuses, is at the top of [`Script
 1. **The source.** It clones the public repository anew, so it builds what everybody can fetch. It refuses a commit that is not on `main`. For a tag it also asks the questions below.
 2. **The tools.** It refuses another Xcode than CI's, and fetches the XcodeGen that CI uses, by its SHA-256.
 3. **The build.** Release, for any Apple silicon Mac, with signing off, in new folders that only this run uses. A warning stops it, and so does a third-party package at another commit than the pinned one ([store.md](store.md) §13). Before the build and after it, the script digests every file of the checkout itself and holds each to the digest that the commit has of it; one that was changed, added or removed stops it. It does not ask git what changed, because a person's own settings can make git say that nothing did.
-4. **The app.** It takes the app out of the archive, takes out what Sight does not use, holds the libraries in it to their archives, and holds the app to the address and the key for its updates. After that nothing in the app is changed. Then it writes the list of its files (§2).
+4. **The app.** It takes the app out of the archive, takes out what Sight does not use, holds the libraries in it to their archives, refuses an app that is not what a release must be (§4), and holds it to the address and the key for its updates. After that nothing in the app is changed. Then it writes the list of its files (§2).
 
 **What it asks of a tag:**
 
@@ -92,7 +92,7 @@ Everything `assetutil` lists of the two copies must be equal, each picture's dig
 
 **What this hides.** Whoever made one of the two builds could have chosen the characters in those names, some 400 of them, digits and the letters A to F only, which of its two values that one byte has, and the order of the appearances' names. We know of nothing that reads those characters.
 
-**Measured with Xcode 27.3 alone** (§3). With another compiler, a name of another shape or a third value of the byte is different by itself. That is not enough to rely on: before the first release made with a new Xcode, these parts are measured again (§4).
+**Measured with Xcode 27.3 alone** (§3). With another compiler, a name of another shape or a third value of the byte is different by itself. That is not enough to rely on: before the first release made with a new Xcode, these parts are measured again (§5).
 
 Of two catalogs that are different, the script says which case it met:
 
@@ -138,10 +138,40 @@ A second trial on the same day, made anew by whoever reviewed the first, says mo
 
 Two different Macs have not been compared yet. Builds on two versions of macOS may differ in more than the `macos` part: `Assets.car` names a version of one of Apple's libraries, for one.
 
-## 4. Changing the tools
+## 4. What a release's app must be
+
+`Scripts/check-release-app` looks at the app that step 4 took out of the archive, before anything is signed. It asks seven questions, prints a yes or a no for each and, under a no, what is wrong. One no stops the release.
+
+| Question | What gets a no, for example |
+|---|---|
+| Its `Info.plist` says what the source says, and nothing else | Another version, build number, identifier, copyright line or commit; local changes; another icon, or one that is not in the app; a key that neither `App/Info.plist` nor `project.yml` sets, unless it is one Xcode always adds |
+| Its libraries are, file for file, the ones in the pinned archives | A byte changed, a file more, a file missing |
+| The one other program in it is the app's own, for Apple silicon alone | A second program, whatever its name, place or permissions; a script; a half for Intel; another oldest macOS than the one in `project.yml` |
+| It loads libraries from macOS and from inside the app alone | A folder of the Mac it was built on among the places it looks in, as a Debug build has |
+| Nothing is in it that a release does not have | A system extension, a helper, a service, a file for `launchd`, a provisioning profile, a link; a file or folder that others than its owner may change |
+| The license and the notices are in it | See below |
+| No file of ours names a folder of the Mac that built it | A path under `/Users` |
+
+What the app is held to is read from the commit's own files, so a new version number or a new setting needs no change to the script. What the build was given on its command line is told to the check in the same words, `NAME=VALUE`, and goes before what `project.yml` sets, as it does for Xcode; that is how it knows whether this app should have an address for its updates. Something new in kind does need a change: when a version brings a system extension, the script has to be told.
+
+The libraries are held to their archives twice, by two scripts that do not lean on each other: `make-release` compares with what it kept in memory from before the build, and this check with the archives themselves, by the SHA-256 in the manifests.
+
+**The programs of a library that comes built** may be for Intel too, and may name the folders their publisher built them in. This exception is for the bytes of the pinned archive, and not for a name or a place: a program that differs from the archive's by one byte is held to every question, wherever it lies.
+
+**The license and the notices.** The app carries two texts, byte for byte the repository's: `Contents/Resources/LICENSE` and `Contents/Resources/NOTICE`. `NOTICE` holds our copyright line, and the name, the address and the license of everything third-party in the app. The check asks that it names the address of every package and library that a manifest under `Packages/` names, that it holds the whole license text of each pinned archive, and that its copyright line is the one the app shows. It does not compare the license of a package that is built from its sources: only that the package is named.
+
+```bash
+python3 -I Scripts/check-release-app --source
+```
+
+This form needs no app, and asks what can be asked of the repository alone. `Scripts/check` runs it, so a package without its notice stops a pull request and not a release.
+
+**What a yes does not say:** that the app was made from the commit (the other steps of `Scripts/make-release` see to that, and §2 lets anybody check it), that the sources are good, or anything about a signature.
+
+## 5. Changing the tools
 
 The versions of Xcode and XcodeGen, and XcodeGen's SHA-256, stand in `.github/workflows/ci.yml` and in `Scripts/make-release`. `Scripts/test-make-release` fails when the two files do not say the same. The script also names the build of Xcode (`27C47`), which GitHub's list of what is on its machines gives.
 
-**A new Xcode means measuring again, before the first release made with it:** build the app twice, compile the icon ten times, look at every byte that differs, and write the result into §3. `ICON_MEASURED_WITH` in `Scripts/compare-builds` names the version the icon's parts were measured with. `Scripts/test-compare-builds` fails when the release script asks for another, so that the change cannot be forgotten. Do not raise that number without the measurement.
+**A new Xcode means measuring again, before the first release made with it:** build the app twice, compile the icon ten times, look at every byte that differs, and write the result into §3. `ICON_MEASURED_WITH` in `Scripts/compare-builds` names the version the icon's parts were measured with. `Scripts/test-compare-builds` fails when the release script asks for another, so that the change cannot be forgotten. Do not raise that number without the measurement. If the new Xcode adds a key of its own to `Info.plist`, the check of §4 refuses the app until the key is on its list.
 
-`Scripts/check` runs the tests of both scripts, with made-up repositories and stand-ins for the tools. They show what the scripts do with an answer, not that the real tools give it. The cases on the project's own icon are the exception: they ask Xcode's compiler and `assetutil`, and run only with the Xcode that was measured. Two cases run `make-release` on this repository's own files, with stand-ins only for what fetches and builds: once as they are, by their commit alone, and once with a made-up version, a change log and what a tag needs. So a file here that the script cannot read, or a version in `project.yml` that it would refuse, fails a test before anybody needs a release.
+`Scripts/check` runs the tests of all three scripts, with made-up repositories and stand-ins for the tools. They show what the scripts do with an answer, not that the real tools give it. The cases on the project's own icon are the exception: they ask Xcode's compiler and `assetutil`, and run only with the Xcode that was measured. Three cases run `make-release` on this repository's own files, with stand-ins only for what fetches and builds: as they are, by their commit alone; with a made-up version, a change log and what a tag needs; and with an app that lacks its notices, which must be refused. The check of §4 is the real one in all three. So a file here that the script cannot read, or a version in `project.yml` that it would refuse, fails a test before anybody needs a release.
