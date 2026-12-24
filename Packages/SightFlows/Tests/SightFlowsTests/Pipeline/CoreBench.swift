@@ -216,7 +216,7 @@ struct CoreBench {
     /// Sight stops with no notice and starts again after a while, on the same store.
     mutating func crash(for seconds: Double = 30) {
         var next = CoreBench(
-            Array(capabilities.values),
+            capabilities.values.sorted { $0.provider.rawValue < $1.provider.rawValue },
             browsers: core.browsers,
             limits: core.limits,
             sink: sink,

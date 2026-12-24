@@ -91,12 +91,18 @@ struct FlowWorld {
         start()
     }
 
+    /// Its providers, always in one order: a dictionary's own differs from one making of a world to the next, and what
+    /// is drawn for each in turn would then be another's.
+    private var sources: [ConnectionProviderID] {
+        flows.keys.sorted { $0.rawValue < $1.rawValue }
+    }
+
     /// Sight starts: every provider begins to look, and is subscribed to.
     private mutating func start() {
-        for (source, flows) in flows {
+        for source in sources {
             let now = bench.now
             // A provider that just began knows nothing of what was over, and has new names for what is open.
-            let left = flows.filter { $0.closes > now }.map { flow in
+            let left = (flows[source] ?? []).filter { $0.closes > now }.map { flow in
                 WorldFlow(
                     flow: flow.flow, opens: max(flow.opens, now), closes: flow.closes, blinks: flow.blinks,
                     farEndKnown: flow.farEndKnown
@@ -146,7 +152,7 @@ struct FlowWorld {
         let end = bench.now + seconds
         while let next = (Array(lookAt.values) + Array(subscribeAt.values)).min(), next <= end {
             bench.pass(max(0, next - bench.now))
-            for source in providers.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
+            for source in sources {
                 if let due = lookAt[source], due <= bench.now {
                     providers[source]?.look(at: bench.now, &random)
                     lookAt[source] = bench.now + (providers[source]?.step ?? 1)
@@ -172,7 +178,7 @@ struct FlowWorld {
 
     /// Reads some events of each provider, as far as there is room for them.
     private mutating func deliver(_ most: Int) {
-        for source in providers.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
+        for source in sources {
             var count = 0
             while count < most, bench.core.canRead(source), let event = providers[source]?.next(&random) {
                 ledgers[source]?.take(event, at: bench.now)
@@ -211,7 +217,7 @@ struct FlowWorld {
         case .failingStore:
             bench.sink.failures = [[.writeFailed, .notOpen].randomElement(using: &random) ?? .notOpen]
         case .endedStream:
-            providers.keys.randomElement(using: &random).map { endStream($0) }
+            sources.randomElement(using: &random).map { endStream($0) }
         case .newBrowsers:
             hasNewBrowsers = true
             bench.core.use(bench.core.browsers == Self.longerList ? MadeProcess.browsers : Self.longerList)
@@ -236,7 +242,7 @@ struct FlowWorld {
     private mutating func crash() {
         checkSteps()
         lostToRoom += bench.core.counts.farEndsNotKept.roomLimit
-        for source in providers.keys {
+        for source in sources {
             providers[source]?.endStream()
             violations += providers[source]?.violations.count ?? 0
             flows[source] = flows[source]?.map { flow in
@@ -259,7 +265,7 @@ struct FlowWorld {
         bench.answerStore()
         checkSteps()
         #expect(bench.sink.refusals.isEmpty, "seed \(seed)")
-        for source in providers.keys {
+        for source in sources {
             endStream(source)
             ledgers[source]?.erase(at: bench.now)
         }
@@ -281,7 +287,7 @@ struct FlowWorld {
     mutating func quit() {
         bench.sink.failures = []
         bench.answerStore()
-        for source in providers.keys {
+        for source in sources {
             endStream(source)
         }
         bench.quit()

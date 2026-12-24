@@ -7,7 +7,7 @@ import SightNet
 import Testing
 
 /// A seeded generator, so that a failing world can be made again from its seed.
-struct SeededGenerator: RandomNumberGenerator {
+struct SeededGenerator: RandomNumberGenerator, Equatable {
     private var state: UInt64
 
     init(seed: UInt64) {

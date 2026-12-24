@@ -53,8 +53,8 @@ extension FlowCore {
         if leftovers == nil {
             return .readLeftovers
         }
-        for (source, lane) in lanes where !isQuitting {
-            if lane.phase == .awaitingRun, let run = lane.opening {
+        for source in sources where !isQuitting {
+            if let lane = lanes[source], lane.phase == .awaitingRun, let run = lane.opening {
                 return .openRun(source, run)
             }
         }
@@ -111,7 +111,8 @@ extension FlowCore {
     /// they end now.
     private mutating func take(_ found: FlowLeftovers, at moment: FlowMoment) {
         leftovers = found
-        for source in Set(found.runs.map(\.run.source)) where lanes[source] == nil {
+        let left = Set(found.runs.map(\.run.source)).sorted { $0.rawValue < $1.rawValue }
+        for source in left where lanes[source] == nil {
             effects += found.ending(source, at: moment.store, processes: sessions.source == source)
         }
         let read = found.runs.filter { $0.run.source == sessions.source }.map(\.progress.readThrough).max()
@@ -139,14 +140,16 @@ extension FlowCore {
 
     /// Each run's minutes of coverage that are not written yet.
     private var coverage: [CoverageReading] {
-        lanes.values.flatMap(\.coverage.values)
+        sources.flatMap { source in
+            (lanes[source]?.coverage ?? [:]).values.sorted { $0.minute < $1.minute }
+        }
     }
 
     /// How far each run was read, as far as the store has all of it once this batch is written: never past a
     /// connection that is still held.
     private var progress: [FlowRunProgress] {
-        lanes.compactMap { source, lane in
-            guard let run = lane.run, let reached = lane.reached else { return nil }
+        sources.compactMap { source in
+            guard let lane = lanes[source], let run = lane.run, let reached = lane.reached else { return nil }
             let read = min(reached, waiting.readBefore(source) ?? reached)
             return try? FlowRunProgress(
                 run: run.id,
@@ -208,7 +211,7 @@ extension FlowCore {
     mutating func takePoll() -> [ConnectionProviderID] {
         guard isPollDue else { return [] }
         isPollDue = false
-        return lanes.filter { $0.value.run != nil && $0.value.phase != .notSubscribed }.map(\.key)
+        return sources.filter { lanes[$0]?.run != nil && lanes[$0]?.phase != .notSubscribed }
     }
 
     /// Takes in what a provider says of itself, for the minute it is.

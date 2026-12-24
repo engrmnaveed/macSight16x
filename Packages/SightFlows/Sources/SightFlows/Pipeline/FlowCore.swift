@@ -33,6 +33,10 @@ struct FlowCore: Sendable {
     var joiner: FlowJoiner
     var browsers: BrowserList
 
+    /// The providers, in the order they take turns. No order that a dictionary or a set happens to have decides what is
+    /// written first, so that the same events always make the same batches.
+    let sources: [ConnectionProviderID]
+
     // What it holds.
     var lanes: [ConnectionProviderID: FlowLane]
     var sessions: SessionBook
@@ -94,6 +98,7 @@ struct FlowCore: Sendable {
             sources.map { ($0, FlowLane(subscribed: moment.store)) },
             uniquingKeysWith: { first, _ in first }
         )
+        self.sources = lanes.keys.sorted { $0.rawValue < $1.rawValue }
         self.sessions = SessionBook(source: sessions)
         ended = FlowEndedList(limit: limits.ended)
         queue = FlowQueue(limit: limits.queue, batch: limits.batch, clearings: limits.clearings)

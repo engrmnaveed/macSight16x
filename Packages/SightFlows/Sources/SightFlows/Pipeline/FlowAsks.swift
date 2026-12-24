@@ -96,9 +96,14 @@ struct FlowAsks: Sendable {
         due[process] = min(due[process] ?? time, time)
     }
 
-    /// Takes the process that has been due longest, if one is due.
+    /// Takes the process that has been due longest, if one is due: of those due at one moment, the one that started
+    /// first.
     mutating func take(at elapsed: Duration) -> ProcessKey? {
-        guard asking == nil, let next = due.min(by: { $0.value < $1.value }), next.value <= elapsed else { return nil }
+        guard asking == nil else { return nil }
+        let longest = due.min {
+            ($0.value, $0.key.startMicroseconds, $0.key.pid) < ($1.value, $1.key.startMicroseconds, $1.key.pid)
+        }
+        guard let next = longest, next.value <= elapsed else { return nil }
         due[next.key] = nil
         asking = next.key
         return next.key

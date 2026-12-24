@@ -175,7 +175,7 @@ extension FlowCore {
         looked: Date?
     ) {
         let restated = lanes[source]?.restated ?? FlowRestated()
-        let missing = connections(of: source).filter { !restated.contains($0) }
+        let missing = connections(of: source).filter { !restated.contains($0) }.sorted { $0.rawValue < $1.rawValue }
         if gap.from < gap.to || !missing.isEmpty,
            let stored = try? FlowGap(source: source, stream: .connections, gap: gap)
         {
