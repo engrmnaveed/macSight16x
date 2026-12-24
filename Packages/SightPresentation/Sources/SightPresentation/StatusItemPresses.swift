@@ -21,11 +21,11 @@ public enum StatusItemPress: Equatable, Sendable {
 /// Decides what a press of the menu bar item does, and opens the item's menu once the press is over
 /// (docs/engineering/architecture.md §7).
 ///
-/// AppKit's button follows a secondary press in an event loop of its own, until a button of the mouse goes up or down.
+/// AppKit's button follows such a press in an event loop of its own, until a button of the mouse goes up or down.
 /// A menu opened from inside has a loop of its own too and takes that release for itself. The press then waits for
-/// another one, and until it comes the app answers no request to quit. So the menu is opened from the run loop's
-/// default mode, which goes on only once no such loop runs. A task would not do: the main queue is served inside those
-/// loops as well.
+/// another one, and until it comes the app answers no request to quit. That was seen after a secondary click and after
+/// a Control-click, so for both the menu is opened from the run loop's default mode, which goes on only once no such
+/// loop runs. A task would not do: the main queue is served inside those loops as well.
 @MainActor
 public final class StatusItemPresses {
     private let onPrimaryClick: () -> Void
