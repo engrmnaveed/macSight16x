@@ -114,6 +114,25 @@ struct UpdateLinesTests {
         #expect(row(failed) == UpdateLine(text: text, action: .update, isEnabled: true))
     }
 
+    /// Nothing offers one that this Mac can't take, so the row says both: what went wrong, and what is known.
+    @Test(arguments: [
+        (UpdateFault.noAnswer, "Couldn't check."),
+        (.listNotSigned, "The list of versions didn't carry Sight's signature, so it wasn't used."),
+    ])
+    func `with a newer version out of reach, a failed check hides neither thing`(fault: UpdateFault, text: String) {
+        let failed = Fixture.run(
+            [.launched, .began, .failed(fault), .ended],
+            in: Fixture.model(answer: Fixture.outOfReach(date: Fixture.yesterday))
+        ).model
+        #expect(row(failed) == UpdateLine(
+            text: "Version 1.0.0. \(text) Version 1.0.1 needs macOS 27 or later. Last checked yesterday at 09:02.",
+            action: .checkNow, isEnabled: true
+        ))
+        // For the same two days.
+        #expect(row(failed, now: Fixture.now.addingTimeInterval(24 * 3600)).text
+            == "Version 1.0.0. \(text) Last checked Mar 11 at 09:02.")
+    }
+
     /// The window can be closed while an update goes on, so what became of it is also said in the row.
     @Test(arguments: [
         (UpdateFault.downloadFailed, "Couldn't download version 1.0.1.", UpdateAction.update),

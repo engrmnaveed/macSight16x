@@ -173,6 +173,26 @@ struct UpdateWindowContentTests {
         ))
     }
 
+    /// One that this Mac can't take is known all the same, for the two days that the row says so.
+    @Test(arguments: [
+        (UpdateFault.noAnswer, "Couldn't check."),
+        (.listNotSigned, "The list of versions didn't carry Sight's signature, so it wasn't used."),
+    ])
+    func `with a newer version out of reach, a check that failed names it`(fault: UpdateFault, headline: String) {
+        func content(hoursAgo: Double, on macOS: UpdateMacOS = Fixture.macOS) -> UpdateWindowContent? {
+            let date = Fixture.now.addingTimeInterval(-hoursAgo * 3600)
+            let known = Fixture.model(Fixture.setup(macOS: macOS), answer: Fixture.outOfReach(date: date))
+            return self.content([.launched, .pressedUpdate, .failed(fault)], in: known)
+        }
+        #expect(content(hoursAgo: 25) == UpdateWindowContent(
+            headline: headline, detail: "Version 1.0.1 needs macOS 27 or later. Last checked yesterday at 09:02.",
+            actions: [.tryAgain, .close]
+        ))
+        #expect(content(hoursAgo: 48.1)?.detail == "Last checked Mar 10 at 09:56.")
+        // The person has that macOS by now.
+        #expect(content(hoursAgo: 25, on: Fixture.system("27.0.0"))?.detail == "Last checked yesterday at 09:02.")
+    }
+
     @Test func `a window left open tells of the next day's find`() {
         let left = content([
             .launched, .pressedUpdate, .nothingNewer(date: Fixture.yesterday), .ended, .began,

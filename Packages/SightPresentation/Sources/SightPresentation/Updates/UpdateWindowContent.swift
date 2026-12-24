@@ -129,13 +129,13 @@ public extension UpdateModel {
         )
     }
 
-    /// What stays true when a check failed: the newer version that an earlier one found, as the row in Settings goes on
-    /// saying, and when the last answer came. `nil` before any answer.
+    /// What stays true when a check failed: the newer version that an earlier one found, also one that this copy can't
+    /// take, as the row in Settings goes on saying, and when the last answer came. `nil` before any answer.
     private func whatIsKnown(now: Date, formatter: SightFormatter) -> String? {
         guard let answer else { return nil }
+        let known = newer.map { UpdateText.isAvailable($0, over: setup.running) } ?? stillOutOfReach(now: now)
         let last = UpdateText.lastChecked(answer.date, now: now, formatter: formatter)
-        guard let newer else { return last }
-        return "\(UpdateText.isAvailable(newer, over: setup.running)) \(last)"
+        return [known, last].compactMap(\.self).joined(separator: " ")
     }
 
     // MARK: - Amounts

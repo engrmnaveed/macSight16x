@@ -119,7 +119,7 @@ public extension UpdateModel {
         let last = answer.map { UpdateText.lastChecked($0.date, now: now, formatter: formatter) }
         if let fault {
             let said = UpdateText.fault(fault, release: nil, running: setup.running)
-            return [said, last].compactMap(\.self).joined(separator: " ")
+            return [said, stillOutOfReach(now: now), last].compactMap(\.self).joined(separator: " ")
         }
         guard let answer, let last else { return UpdateText.notChecked }
         guard stillHolds(answer, now: now) else { return last }
@@ -135,5 +135,12 @@ public extension UpdateModel {
     /// What is said of a newer release that this copy can't take.
     internal func words(for beyond: UpdateOutOfReach) -> String {
         UpdateText.outOfReach(beyond.release, beyond.obstacle, over: setup.running)
+    }
+
+    /// The same words for the release the last answer named, or `nil` where it named none or no longer holds. A check
+    /// that failed since says nothing about that release, so they go on being said beside the fault.
+    internal func stillOutOfReach(now: Date) -> String? {
+        guard let answer, stillHolds(answer, now: now) else { return nil }
+        return outOfReach(in: answer).map(words(for:))
     }
 }
