@@ -32,11 +32,13 @@ EXAMPLE = "Config/Signing.local.xcconfig.example"
 
 
 class Repo:
-    """A throwaway repository, with git told to ignore the user's own configuration."""
+    """A throwaway repository. Its git and the check get an environment of this test's own: where the tools are, no
+    configuration of the user's, and nothing else that this test was started with, such as the GIT_DIR of a git hook."""
 
     def __init__(self, folder):
         self.folder = folder
-        self.env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, HOME=folder)
+        self.env = {name: os.environ[name] for name in ("DEVELOPER_DIR", "PATH", "TMPDIR") if name in os.environ}
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, HOME=folder)
         self.git("init", "--quiet")
 
     def git(self, *args):
@@ -238,7 +240,17 @@ def staged_local_team(folder):
     return repo
 
 
-def main():
+def files_of(folder):
+    """What every file under a folder holds, git's own among them."""
+    held = {}
+    for place, _, names in os.walk(folder):
+        for name in names:
+            with open(os.path.join(place, name), "rb") as handle:
+                held[os.path.join(place, name)] = handle.read()
+    return held
+
+
+def cases():
     case("a clean repository passes", clean_repo, 0, ["none found"])
     case("a missing ignore rule fails", missing_ignore, 1, ["ignore-rule", LOCAL])
     case("an ignore rule that swallows the example fails", ignores_the_example, 1, ["ignore-rule", EXAMPLE])
@@ -267,6 +279,17 @@ def main():
     case("--staged ignores a file that is not staged", unstaged_problem, 0, ["(staged)"], args=["--staged"])
     case("--staged finds the local team in a staged file", staged_local_team, 1, ["notes.md:1: local-team"],
          args=["--staged"])
+
+
+def main():
+    # A git hook may start what it runs with these two set, for the repository of whoever committed. Here they name a
+    # made-up one, so that a git that is handed them works on that one and fails on every machine.
+    with tempfile.TemporaryDirectory() as folder:
+        clean(folder)
+        before = files_of(folder)
+        os.environ.update(GIT_DIR=os.path.join(folder, ".git"), GIT_WORK_TREE=folder)
+        cases()
+        expect("the repository that this test was started from is as it was", files_of(folder) == before)
 
     if failures:
         print("\n{} case(s) failed.".format(len(failures)))
