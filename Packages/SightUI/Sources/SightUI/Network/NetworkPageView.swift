@@ -121,32 +121,10 @@ struct NetworkSummaryView: View {
                     .accessibilityAddTraits(.isHeader)
                     .frameProbe("summary.sentence")
             }
-            NetworkNotes(notes: list.notes)
+            DayNotes(notes: list.notes)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frameProbe("summary")
-    }
-}
-
-/// The lines that say what the day's sentence leaves out or may have missed, one under another.
-struct NetworkNotes: View {
-    let notes: [String]
-    /// Whether the lines are centred, as under F4's centred words, or at the leading edge, as over the card.
-    var isCentered = false
-
-    var body: some View {
-        if !notes.isEmpty {
-            VStack(alignment: isCentered ? .center : .leading, spacing: NetworkLayout.noteGap) {
-                ForEach(notes.indices, id: \.self) { place in
-                    Text(verbatim: notes[place])
-                        .sightType(.caption)
-                        .foregroundStyle(SightColor.ink2)
-                        .multilineTextAlignment(isCentered ? .center : .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frameProbe("note.\(place)")
-                }
-            }
-        }
     }
 }
 

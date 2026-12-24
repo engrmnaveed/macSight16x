@@ -170,13 +170,13 @@ struct SessionRowView: View {
 }
 
 /// What the rows leave out or cannot say, one line under another in `caption` and `ink-2`, as the destinations page has
-/// its own (`NetworkNotes`), with a name in one set apart as in a cell. No frame draws them. Each wraps where it does
+/// its own (`DayNotes`), with a name in one set apart as in a cell. No frame draws them. Each wraps where it does
 /// not fit, and is one element for VoiceOver.
 struct SessionNotes: View {
     let notes: [AgentWords]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: NetworkLayout.noteGap) {
+        VStack(alignment: .leading, spacing: DayNotes.gap) {
             ForEach(notes.indices, id: \.self) { place in
                 Text(notes[place].drawn(.caption))
                     .sightType(.caption)

@@ -66,7 +66,7 @@ private struct NetworkCentered: View {
                     .frame(maxWidth: NetworkLayout.stateTextWidth)
                     .frameProbe("\(probe).detail")
             }
-            NetworkNotes(notes: notes, isCentered: true)
+            DayNotes(notes: notes, isCentered: true)
                 .frame(maxWidth: NetworkLayout.stateTextWidth)
             if let covers {
                 NetworkCovers(scope: covers)

@@ -96,11 +96,8 @@ enum NetworkLayout {
     /// closing line. F4's crops have 12, in a drawing smaller than a window.
     static let pageGap = SightSpacing.space4
 
-    /// Between the day's sentence and the lines under it, which no frame draws.
+    /// Between the day's sentence and the lines under it (`DayNotes`), which no frame draws.
     static let summaryGap = SightSpacing.space2
-
-    /// Between those lines.
-    static let noteGap: CGFloat = 2
 
     /// Between the lines of the card's last row, where it has more than one.
     static let foldLineGap: CGFloat = 2

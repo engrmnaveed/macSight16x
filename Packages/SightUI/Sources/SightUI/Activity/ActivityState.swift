@@ -11,7 +11,7 @@ import SightCore
 /// | Loading | before the feed's first page, or while lines worded at another depth are all there is |
 /// | Unavailable | the build has no source of connections (ruling D8) |
 /// | Empty | the timeline has no line, row or gap |
-/// | Very little | under All with no gap, `fewLines` lines or rows or fewer, all of today: a closing sentence follows |
+/// | Very little | under All with no gap or note, `fewLines` lines or rows or fewer, all today: a closing sentence |
 /// | Very much | at 1×, a day of more than 200 lines is grouped by hour (`ActivityGroups`); at 4× it does not apply |
 /// | Offline | the Mac had no network path at the timeline's moment: a banner above the rest |
 ///
@@ -80,10 +80,13 @@ struct ActivityState: Equatable {
     }
 
     /// Whether "That's everything so far today." is true of what is shown: the whole day's list is shown (All is in
-    /// force), it holds no gap, since a gap says Sight may not have seen everything, and it is `fewLines` lines or rows
-    /// or fewer, all of today. Never under a chip that filters, which shows only part of the day.
+    /// force), it holds no gap and the page has no note (`ActivityTimeline.notes`), since either says Sight may not
+    /// have seen everything, and it is `fewLines` lines or rows or fewer, all of today. Never under a chip that
+    /// filters, which shows only part of the day.
     private static func isComplete(_ timeline: ActivityTimeline, filter: ActivityFilter, calendar: Calendar) -> Bool {
-        guard filter.inForce(timeline.counts) == .all, timeline.gaps.isEmpty else { return false }
+        guard filter.inForce(timeline.counts) == .all, timeline.gaps.isEmpty, timeline.notes.isEmpty else {
+            return false
+        }
         let today = calendar.startOfDay(for: timeline.now)
         return timeline.eventCount <= fewLines && timeline.eventTimes.allSatisfy { $0 >= today }
     }
