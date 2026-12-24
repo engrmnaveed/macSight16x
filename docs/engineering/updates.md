@@ -20,7 +20,7 @@ How Sight replaces itself with a newer release (M6-02). It uses Sparkle 2, a lib
 | SHA-256 | `4c2e48a3e50ebcc2c88a58a4c7264a1a99c3c31857ce754357afb9cdb323022a`, computed from the file. It is the one in Sparkle's own `Package.swift` at the tag |
 | License | MIT. Its license file also holds the notices of the code inside it: bsdiff (BSD), sais-lite (MIT), an Ed25519 implementation (zlib) and a signature verifier (BSD). All are in `NOTICE` |
 | Its dependencies | None |
-| Who links it | The app alone. `Scripts/check-imports.swift` lets only `SightUpdates` import `Sparkle`, only the app import `SightUpdates`, and only the app's target in `project.yml` link it. Code that runs as root (the network filter, any other system extension, the helper) may do neither |
+| Who links it | The app alone. `Scripts/check-imports.swift` lets only `SightUpdates` import `Sparkle`, only the app import `SightUpdates`, and only the app's target in `project.yml` link it. Code that runs as root (the network filter, any other system extension, the helper) may do neither, nor link `Sparkle.framework` by its name: a framework named so must be one of the macOS SDK's |
 
 ### 2.1 Why the archive is pinned here
 
@@ -87,15 +87,18 @@ The archive's programs are signed ad hoc, by no identity. A build made with no r
 
 **Only a release.** Every other build, one from source among them, has neither, so it has nothing to ask and nothing to check an update with. Xcode's *Release* configuration alone does not change that.
 
-Five lines of `project.yml` hold it:
+Seven settings in `project.yml` hold it:
 
 | Setting | What it holds |
 |---|---|
 | `SIGHT_UPDATES` | The switch. Empty in the file. Only the script that makes a release passes `YES`, on the command line |
 | `SIGHT_UPDATE_FEED_YES`, `SIGHT_UPDATE_KEY_YES` | The two places: the address of the list of versions, and the public half of the update key. Both are empty until the maintainer gives them, together |
+| `SIGHT_UPDATE_FEED_`, `SIGHT_UPDATE_KEY_` | What a build without the switch reads instead of the two places. Always empty. They have to be set: a name that nothing sets can be given a value by an environment variable, or by a person's own `Config/Signing.local.xcconfig` |
 | `SIGHT_UPDATE_FEED`, `SIGHT_UPDATE_KEY` | What a build gets: with the switch, what stands in the two places; without it, nothing |
 
 `App/Info.plist` takes the last two as `SUFeedURL` and `SUPublicEDKey`. On December 24, 2026 this was tried with made-up values in both places: a plain build held neither, and a build with the switch held both.
+
+**The command line decides, and one other thing with it.** Xcode lets the settings file that the environment variable `XCODE_XCCONFIG_FILE` names go before the project's settings, as it does the command line. Nothing in `project.yml` can shut that out. So whoever sets that variable to a file with the switch in it asks for a release's settings on purpose, and the script that makes a release is to unset it. `--built` (§3.3) finds an app that came of it.
 
 The address stands in `project.yml` and nowhere else. It is written `https://<host name>/<number>/appcast.xml`; the number lets a later release ask for another list while older ones go on asking for theirs.
 
@@ -105,35 +108,41 @@ They are in `App/Info.plist`, the same in every build.
 
 | Key | Value | Why |
 |---|---|---|
-| `SURequireSignedFeed` | yes | A list that the update key did not sign is not believed |
+| `SURequireSignedFeed` | yes | A list that the update key did not sign is not believed, for the first 20 days (below) |
 | `SUVerifyUpdateBeforeExtraction` | yes | A download is checked before it is unpacked. The library needs it for the line above |
 | `SUAllowsAutomaticUpdates` | no | Nothing is downloaded or installed before the person asks for it |
 | `SUEnableAutomaticChecks` | yes | The check is on until the person turns it off, and the library does not ask in a window of its own |
 | `SUScheduledCheckInterval` | 86400 | Once a day |
 
-- **The first three and the public key are read from this file alone.** The last two are what holds until the person chooses otherwise.
+- **The first three and the public key are read from the app itself**, and from no preference. The last two are what holds until the person chooses otherwise.
 - **The address is not.** The library looks in the app's preferences first, where another program of the same person could write one. The code that starts the updater must answer with the address in this file, and must make no updater where the file has none.
+- **In the app, two other files go before `Info.plist`.** The library asks for each setting with `objectForInfoDictionaryKey:`, and that call gives the text of a localized `InfoPlist.strings` first, or of the `InfoPlist.loctable` that Xcode may make of it. (`infoDictionary` gives the value in `Info.plist` whatever a strings file says, so a test that reads that one would see nothing wrong.) The library takes a text for a yes or no as well, so `"NO"` there would turn a lock off. And the system reads a whole `Info-macos.plist`, if there is one, in place of `Info.plist`. All of this but the library's own reading was tried on a made-up app on December 24, 2026; what the library does is read in its source at the pinned tag. So no strings file, in any language, may hold a name of the library's settings, nor a build number or a version, which the library reads the same way; and no such second file may exist (§3.3).
+- **What happens after 20 days.** When a list fails its signature, the library notes the day. If every list since then has failed too, and 20 days (1,728,000 seconds) have passed, it reads the list all the same: without its words and links, and with no update marked as urgent. This is its way back for an app whose maintainer has lost the update key. What such a list offers must still be a newer version, and the download must still be signed with the update key or, failing that, with a Developer ID of the app's own team. `SUSignedFeedFailureExpirationInterval` could change the wait. It is left out on purpose, and the check refuses it.
 - **Two settings are owed.** `SURequireFeedBundleIdentifier` and `SUAllowsPackageUpdates` come with 2.11.0 (§2.2). The check refuses them while 2.10.1 is pinned, and asks for them once the pin moves.
 - **One is left out on purpose.** `SUAllowsKeyRotationBeforeExtraction` would close the way back from a lost update key: a new key, brought by an update that is signed with the same Developer ID and notarized.
 
 ### 3.3 The check
 
-`swift Scripts/check-update-key.swift` runs in `Scripts/check`. Its first lines say what it holds, rule by rule. It first tries itself on made-up repositories with deliberate mistakes.
+`swift Scripts/check-update-key.swift` runs in `Scripts/check`. Its first lines say what it holds, rule by rule. It first tries itself on made-up repositories, projects and apps with deliberate mistakes.
 
 | Run as | What it looks at |
 |---|---|
-| with nothing | The repository: the five lines, the two places, `App/Info.plist`, and that no other file sets the switch or names the host |
+| with nothing | The repository: the seven settings and the two places, `App/Info.plist`, every strings file, and every other file |
 | `--built APP` | A built app that is no release: it must have no address and no key. `Scripts/check` asks this of the app it has just built |
-| `--release APP` | A release: it must have the address and the key in `project.yml`, and no other setting of the library than the ones above |
+| `--release APP` | A release: it must have the address and the key in `project.yml`, and no other setting of the library than the ones above. It looks at the repository too, as with nothing |
+
+**It asks what a build gets, and does not trust what a file seems to say.** A setting can reach a build in more ways than a search for its name would find: a file that `project.yml` includes, a template, a target's own settings file, a name written with an escaped letter. So the check has XcodeGen generate the project in a temporary folder, looks at every configuration of the project and of each target there, and then asks Xcode for the settings it reads. For that it sets each of the seven in the environment, the switch turned on, and gives both places a made-up value. Without the switch on the command line, no target may get either. It builds nothing, and fetches no package.
+
+**Every other file is searched by its bytes**, whatever its kind and encoding, for the names of the seven settings: each file that git keeps or would keep. Only the ones that the script lists may hold them, and documents (`.md`), from which no build takes a setting. A file that cannot be read, or a link out of the repository, is a failure and not a file left out.
 
 **A key with one wrong letter** is mostly still a sound key, and no look at the key alone finds it. An app released with it could never be updated by the right one. So the maintainer signs `Config/Updates/key-check.txt` once with the update key, and the signature stands beside it as `key-check.signature`. The check refuses a key that did not make that signature.
 
-**What it cannot tell** is whether the address and the key are the maintainer's. A change that fills or replaces both, with a signature that fits, passes. The maintainer has to see such a change before merging it; GitHub does not ask for that look today (§2.1).
+**What it cannot tell** is whether the address and the key are the maintainer's. A change that fills or replaces both, with a signature that fits, passes. The maintainer has to see such a change before merging it; GitHub does not ask for that look today (§2.1). Nor does it see a script that puts the name of the switch together from parts. An app built by one is for `--built` to find.
 
 ### 3.4 A trial of how the key is kept
 
 The private half of the update key is to stand in a keychain file of its own, with a password of its own, and locked but for the moment a release is signed. Sparkle's tools have no option that names a keychain, so whether they can make a key there and use it hangs on how macOS behaves. **Verify.**
 
-`.github/workflows/try-update-keychain.yml` finds out, on one of GitHub's machines, with a key that is made in the run and is good for nothing. A maintainer starts it by hand. It runs on no pull request and on no push, has no secret, and its token can only read. `Scripts/try-update-keychain` asks the questions and prints each with a yes or a no: whether the key lands in that file and in no other, whether a copy of the file opens elsewhere with the same key, whether a signature made with it fits, and whether the key is of no use while the file is locked or before somebody allows it. The script starts nothing on any other machine, because it changes which keychain is the default one.
+`.github/workflows/try-update-keychain.yml` finds out, on one of GitHub's machines, with a key that is made in the run and is good for nothing. A maintainer starts it by hand. It runs on no pull request and on no push, has no secret, and its token can only read. `Scripts/try-update-keychain` asks the questions and prints each with a yes or a no: whether the key lands in that file and in no other, whether a copy of the file opens elsewhere with the same key, whether a signature made with it fits, and whether the key is of no use while the file is locked or before somebody allows it. The script starts nothing on any other machine, because it changes which keychain is the default one. It knows GitHub's machine by two variables and by the account's home as the system gives it, which no variable can change; its first lines say what it would change on a person's Mac.
 
 It has not been run yet. Its answers are written here once it has, and it is run again when the pin moves.
