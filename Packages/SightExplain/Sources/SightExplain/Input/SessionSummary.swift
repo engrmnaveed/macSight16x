@@ -31,7 +31,7 @@ public struct SessionSummary: Sendable, Equatable {
 
     /// How many connections it made, where none of the places it reached is kept and so no service can be counted;
     /// `nil` otherwise. The page says them in place of the services, as the Agents list does
-    /// (`ServiceTotals.connections`); the sentence leaves them out.
+    /// (`ServiceTotals.connections`), and so does the sentence: "had 8 connections".
     public let connections: Figure<Int>?
 
     /// How many bytes it sent.

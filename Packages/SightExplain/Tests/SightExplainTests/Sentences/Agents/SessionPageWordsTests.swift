@@ -61,7 +61,9 @@ struct SessionPageWordsTests {
     @Test func `with no place kept the connections are counted, and no service is`() throws {
         let summary = try Sessions.summary([Sessions.record(.notKept), Sessions.record(.notKept)])
         #expect(Self.words(summary) == [
-            "In this session Claude Code sent 200 bytes and received 400 bytes.", "2 connections", "2 connections",
+            "In this session Claude Code had 2 connections, sent 200 bytes, and received 400 bytes.",
+            "2 connections",
+            "2 connections",
         ])
     }
 
@@ -199,12 +201,12 @@ struct SessionPageWordsTests {
         #expect(Sentence.filesNotWatched.text == "Sight isn't watching files.")
     }
 
-    /// The sentence's own keys are the copy guide's session summary's, but for the two this page needed, which
+    /// The sentence's own keys are the copy guide's session summary's, but for the three this page needed, which
     /// `docs/engineering/views.md` §14.9 lists among its proposals.
     @Test func `the words the sentence gained are listed as proposals`() throws {
         let section = try AgentsWordsSourceTests.section()
         let today = SummaryKey.today.text("Claude Code", "talked to 14 services")
-        for words in [today, SummaryKey.talkedTo.text("2 addresses")] {
+        for words in [today, SummaryKey.talkedTo.text("2 addresses"), SummaryKey.had.text("8 connections")] {
             #expect(section.contains("\u{201C}\(words)\u{201D}"), "not listed as a proposal: \(words)")
         }
     }

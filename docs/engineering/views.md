@@ -2701,11 +2701,28 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 - **The sentence always says that it is of one session.** Its ledger holds no other, and the sentence is also read alone, by VoiceOver or in a copy of the line. "Today OpenClaw talked to …" would then read as all that OpenClaw did, and with a second session that day it would say less than that.
 - **Addresses with no name are no services**, and are counted beside them, as in the list: "talked to 3 services (1 new) and 2 addresses".
 
-**A place not kept has a row of its own.** A connection inside a session is the agent's, and where it went is kept even if a browser made it (decision #98). But a connection can be written before Sight knows whose it is, its place not kept, and be given to the session by a later answer. Then:
+**A place not kept has a row of its own.** A connection inside a session is the agent's, and where it went is kept even if a browser made it (decision #98), unless the program that started the session is itself on the list of browsers (below). But a connection can be written before Sight knows whose it is, its place not kept, and be given to the session by a later answer. Then:
 
 - the row reads "Not kept", with how many there were: "Sight couldn't keep where 3 connections went." These are the words of the destinations card for such a place (§15.2) with the count added, since a session's page is where the count can be read against the agent's others;
 - **it never names a browser**, whichever program made the connection: inside the session it is the agent's. One given as a browser's is read there as any other whose place is not kept (§12.10), so a session has one such row and never two;
 - it is never out of sight, and **it is never counted as a service**. The services are then the least there were, on the page and in the list; with no place kept at all, the connections are counted in their place.
+
+**A session with no place kept says whose doing that is** (M2-30, `UnkeptPlaces`). A person can say that a browser is an agent, or an agent's own app can open web links. Sight keeps no place such a session connects to ([store.md](store.md) §15.9), and with nothing said the page would read as if it had connected nowhere.
+
+| Where | From | Says |
+|---|---|---|
+| The agent's row in the list (§14.5), under its count of connections | `Sentence.treatedAsBrowser(_:context:)` | "Sight treats Example Browser as a browser and doesn't keep where it connects." |
+| The page, in place of the rows of "Talked to" | `Sentence.placesNotKept(_:of:context:)`, `.treatedAsBrowser` | "Sight treats Example Browser as a browser, so it doesn't keep where this session connected. Its times and amounts are kept." |
+| The page, for more detail | `Sentence.whyTreatedAsBrowser(_:)` | "macOS lists it as an app that opens web links." or "Its signature is on Sight's list of browsers." |
+| The page, while a connection of it is open or ended less than ten minutes ago | `Sentence.recentConnectionsInNetwork` | "Recent connections are shown in Network until ten minutes after they end." |
+| The page of a session whose first program was not known in time | the same function, `.notToldInTime` | "Sight couldn't tell in time which program started this session, so it didn't keep where it connected." |
+| The page, when the program was on the list and is not now | the same function, `.noReasonNow` | "Sight didn't keep where this session connected." |
+| The session's sentence | `Sentence.sessionSummary` | "In this session Example Browser had 8 connections, sent 3.4 MB, received 61 MB, and ran 212 commands." |
+
+- **"Treats … as a browser", never "is a browser".** An app is on the list of its own accord once it tells macOS that it opens web links, so all that Sight knows is what Sight does.
+- **They stand in place of the row above**, which says that Sight *couldn't* keep the places. Here it could, and does not.
+- **The caller says which it is**, from the program stored for the session and the list of browsers in use (`BrowserList.standing(of:)`). `SightExplain` holds no list.
+- **The session's sentence has its connections where its services would stand** whenever no place of it is kept, whatever the reason, as the row in the list has them. It left them out before.
 
 **One amount a row**, where the destinations card has a column for both ways together:
 
@@ -2717,9 +2734,10 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 
 **Departures from B7,** on the sample day at 10:02 (`DemoSessionWordsTests`): Postgres is "This Mac" with "this Mac only"; Acme staging reads as the host it is, under "Unrecognized", and so says what was sent to it; the upload the person kept stopped reads "Stopped by you"; sizes have the formatter's digits ("sent 8.0 KB"). The groups stand in the destinations card's order, which puts This Mac after Analytics. The caption has no "drag to select a range…", since nothing can be dragged yet.
 
-**Words proposed,** each on its key in `SessionKey` or `SummaryKey`, for the owner's batch:
+**Words proposed,** each on its key in `SessionKey`, `SummaryKey` or `UnkeptPlacesKey`, for the owner's batch:
 
-- The sentence: “Today in this session Claude Code talked to 14 services.” (of a session that began before today), “talked to 2 addresses”, and "at least" before any of its figures.
+- The sentence: “Today in this session Claude Code talked to 14 services.” (of a session that began before today), “talked to 2 addresses”, “had 8 connections” (no place is kept), and "at least" before any of its figures.
+- A session with no place kept: “Sight treats Example Browser as a browser and doesn't keep where it connects.”, “Sight treats Example Browser as a browser, so it doesn't keep where this session connected. Its times and amounts are kept.”, “macOS lists it as an app that opens web links.”, “Its signature is on Sight's list of browsers.”, “Recent connections are shown in Network until ten minutes after they end.”, “Sight couldn't tell in time which program started this session, so it didn't keep where it connected.”, “Sight didn't keep where this session connected.”.
 - A row: “Sight couldn't keep where 3 connections went.”, “Sight couldn't keep where 1 connection went.”, “nothing was sent yet” (a connection is open), “nothing was sent or received”, “not known”.
 - The rows out of sight: “1 more, in scope.”, “6 more.”.
 - The lanes: “1 command”, “3 sensitive reads”, “Commands aren't being watched.”, “Connections aren't being watched.”.
@@ -2737,7 +2755,7 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 - A total that is `nil` has no count to say. It is not zero.
 - The category of a place not kept is "Not kept" (`LedgerGroup.notKept`), which the page's groups must have beside the frame's.
 
-**Tests.** In `SightExplain`: `SessionPlaceRowTests` (each kind of place, the one amount, a place not kept), `SessionFoldTests` (the order, what stays in sight, the line), `SessionPageWordsTests` (the figures from a ledger, the caption, the lanes, the time) and `SessionSummarySentenceTests` (the sentence, character for character with the copy guide's). `SessionPagePropertyTests` holds every session of the ledger's generated days to a plain reading of its rules, and to the session's row in the Agents list, figure by figure and with none left out, those that ran over midnight among them; one of its tests makes sessions with connections that were given to them late, their places not kept, another sessions with many calm places in several groups, and a third reads each session's connections up to now, 119, 120 and 121 seconds less far, an hour less, only until the day began, and never: the page and the row then agree on every figure, and both have the line or neither. `AgentsReadThroughTests` has the words of the same edges. `AgentsWordsSourceTests` holds the words above to this list. In `SightDemo`: `DemoSessionWordsTests`, the sample day's session against B7 and each of the day's four sessions against its row, at 10:02 and read an hour late.
+**Tests.** In `SightExplain`: `SessionPlaceRowTests` (each kind of place, the one amount, a place not kept), `SessionFoldTests` (the order, what stays in sight, the line), `SessionPageWordsTests` (the figures from a ledger, the caption, the lanes, the time) and `SessionSummarySentenceTests` (the sentence, character for character with the copy guide's); `UnkeptPlacesWordsTests` has a session with no place kept, and that no sentence calls an agent a browser. `SessionPagePropertyTests` holds every session of the ledger's generated days to a plain reading of its rules, and to the session's row in the Agents list, figure by figure and with none left out, those that ran over midnight among them; one of its tests makes sessions with connections that were given to them late, their places not kept, another sessions with many calm places in several groups, and a third reads each session's connections up to now, 119, 120 and 121 seconds less far, an hour less, only until the day began, and never: the page and the row then agree on every figure, and both have the line or neither. `AgentsReadThroughTests` has the words of the same edges. `AgentsWordsSourceTests` holds the words above to this list. In `SightDemo`: `DemoSessionWordsTests`, the sample day's session against B7 and each of the day's four sessions against its row, at 10:02 and read an hour late.
 
 **Rules broken once, and the tests that caught them** (each change made, the suites run, the change undone):
 

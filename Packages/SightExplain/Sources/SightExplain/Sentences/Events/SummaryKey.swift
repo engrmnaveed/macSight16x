@@ -23,6 +23,8 @@ enum SummaryKey: WordsKey {
     case service
     /// "talked to 2 addresses": of a session that reached no service. Proposal, listed in §14.9.
     case talkedTo
+    /// "had 8 connections": of a session with no place kept. Proposal, listed in §14.9.
+    case had
     /// "sent 3.4 MB" (§3).
     case sent
     /// "received 61 MB" (§3).
@@ -69,6 +71,11 @@ enum SummaryKey: WordsKey {
             LocalizedStringResource(
                 "talked to \(first)",
                 comment: "Part of a session's summary. The argument is such as '2 addresses'."
+            )
+        case .had:
+            LocalizedStringResource(
+                "had \(first)",
+                comment: "Part of a session's summary. The argument is such as '8 connections'."
             )
         case .sent:
             LocalizedStringResource("sent \(first)", comment: "Part of a session's summary. The argument is a size.")

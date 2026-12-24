@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/// Why nothing says where an agent's session connected, though its connections are listed. The caller works it out from
+/// what is stored of the program that started the session and from the list of browsers in use.
+public enum UnkeptPlaces: Sendable, Hashable {
+    /// What makes Sight treat a program as a browser.
+    public enum BrowserGround: Sendable, Hashable, CaseIterable {
+        /// macOS lists its app among those that open web links.
+        case opensWebLinks
+        /// Its signature is on Sight's list of browsers.
+        case listedSignature
+    }
+
+    /// Sight treats the program that started the session as a browser, and keeps no place a browser connects to
+    /// (`../decisions.md` #98).
+    case treatedAsBrowser(BrowserGround)
+
+    /// Sight could not tell in time which program started the session, so it may have been a browser.
+    case notToldInTime
+
+    /// Nothing says why any more, as when the program was on the list of browsers then and is not now.
+    case noReasonNow
+}
