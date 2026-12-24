@@ -9,7 +9,8 @@
 
   The settings of the update library (M6-02), SU…: the address and the public key come from project.yml, and are empty
   in every build but a release. The others are the same in every build. The library reads the key, the two rules on
-  signatures and the ban on automatic installation from here alone, never from a person's preferences.
+  signatures and the ban on automatic installation from the app and never from a person's preferences. A strings file in
+  the app would go before this one, so none may hold a name of the library's (docs/engineering/updates.md §3.2).
   Scripts/check-update-key.swift holds this file to exactly these keys and values, and says why each is there: a key
   that is added, changed or left out fails it.
 -->

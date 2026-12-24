@@ -17,8 +17,12 @@
 //
 // - update-setting: the seven settings that say what a build has. The address and the key are in a slot each, and reach
 //   the app only through the switch SIGHT_UPDATES, which is empty. They are the project's, the same in every
-//   configuration, and no target and no other setting of the project names them. A settings file that the project or a
-//   target takes more from is one of `baseFiles` below;
+//   configuration, and nothing else in the generated project names them: no target, no other setting, no scheme and no
+//   other part. A settings file that the project or a target takes more from is one of `baseFiles` below. And nothing
+//   there holds a ${…}, into which XcodeGen puts a text from the environment unless it is asked not to;
+// - update-script: a build of the project runs nothing of its own: no script phase, no build rule, no other build tool,
+//   no package's plugin, and no action before or after one of a scheme's. A script there has every setting in its
+//   environment, the address and the key among them, and need not name them;
 // - update-build: what every target gets in every configuration, with made-up values in both slots. Without the switch
 //   on the command line it is neither an address nor a key, whatever stands in the environment or in a person's own
 //   Config/Signing.local.xcconfig; with it, both reach the app;
@@ -53,7 +57,9 @@
 //
 // What it does not see: whether the address and the key are the maintainer's. A change that replaces both, with a
 // signature that fits, passes, and is for the maintainer to see before merging it (docs/engineering/updates.md §3.3).
-// And a script that puts the name of the switch together from parts, which only `--built` finds, on the app it made.
+// And a script of the repository, run by hand or by another script, that puts the name of the switch together from
+// parts, or writes an address and a key into a finished app and names no setting. `--built` finds an app they made, and
+// `--release` on the very app that is published is the last word on it.
 //
 // Prints one line per problem and exits with status 1 if there is any.
 
@@ -65,6 +71,7 @@ import Foundation
 
 enum Rule: String {
     case setting = "update-setting"
+    case script = "update-script"
     case build = "update-build"
     case switchElsewhere = "update-switch"
     case strings = "update-strings"
@@ -104,9 +111,9 @@ let publicKeyKey = "SUPublicEDKey"
 /// How every name of a setting of ours that has to do with updates starts, the switch included.
 let settingStem = "SIGHT_UPDATE"
 
-/// The files that may name the switch or the slots, beside documents (`isForPeople`). The script that makes a release
-/// is
-/// added here when there is one: it alone passes SIGHT_UPDATES=YES.
+/// The files that may name the switch or the slots, beside documents (`isForPeople`). project.yml is judged as it is
+/// generated, every part of it. The script that makes a release is added here when there is one: it alone passes
+/// SIGHT_UPDATES=YES.
 let mayNameTheSwitch: Set<String> = [projectPath, plistPath, scriptPath]
 
 /// The settings that hold one value and no other. The two that end in an underscore are what a build without the switch
@@ -380,11 +387,24 @@ struct RepositoryFile {
 struct Project {
     var configurations: [Configuration]
     var targets: [Target]
+    /// Everything else that XcodeGen generates: every other object of the project file, and every file beside it.
+    var parts: [Part] = []
 
     struct Target {
         let name: String
         let isApp: Bool
         var configurations: [Configuration]
+    }
+
+    struct Part {
+        /// The target or the scheme it is of, or `the project`.
+        let owner: String
+        /// What Xcode calls its kind, or the file's name.
+        let kind: String
+        /// Everything it says.
+        let contents: Data
+        /// Whether a build runs it, or a scheme before or after one. True too where this check cannot tell.
+        let isRun: Bool
     }
 }
 
@@ -458,6 +478,9 @@ func settingFindings(_ configuration: Configuration, at place: String, mayHoldTh
                 + "value: in settings, base, of \(projectPath)"
         ))
     }
+    if configuration.settings.contains(where: { ($0.key + " " + $0.value).contains(fromEnvironment) }) {
+        findings.append(Finding(place: place, rule: .setting, message: fromEnvironmentMessage))
+    }
     if let file = configuration.baseFile, !baseFiles.contains(file) {
         findings.append(Finding(
             place: place, rule: .setting,
@@ -467,6 +490,51 @@ func settingFindings(_ configuration: Configuration, at place: String, mayHoldTh
     }
     return findings
 }
+
+/// The kinds of object that make up a project file and run nothing of their own. The files they lead to are the
+/// repository's, which are searched by their bytes.
+let quietKinds: Set<String> = [
+    "PBXAggregateTarget", "PBXBuildFile", "PBXContainerItemProxy", "PBXCopyFilesBuildPhase", "PBXFileReference",
+    "PBXFrameworksBuildPhase", "PBXGroup", "PBXNativeTarget", "PBXProject", "PBXResourcesBuildPhase",
+    "PBXSourcesBuildPhase", "PBXTargetDependency", "PBXVariantGroup", "XCBuildConfiguration", "XCConfigurationList",
+    "XCLocalSwiftPackageReference", "XCSwiftPackageProductDependency",
+]
+
+/// Every part of the project beside its settings that names one of the seven, and every one that a build would run.
+///
+/// What a build runs has every setting in its environment, so it can take the address and the key and name neither.
+/// So the names are not enough there, and the project may hold nothing that is run.
+func partFindings(_ project: Project) -> [Finding] {
+    project.parts.flatMap { part -> [Finding] in
+        let place = "\(projectPath): \(part.owner), \(part.kind)"
+        var findings: [Finding] = []
+        if part.contents.range(of: Data(settingStem.utf8)) != nil {
+            findings.append(Finding(
+                place: place, rule: .setting,
+                message: "it names a setting of the app's updates, which only the settings of the project may"
+            ))
+        }
+        if part.contents.range(of: Data(fromEnvironment.utf8)) != nil {
+            findings.append(Finding(place: place, rule: .setting, message: fromEnvironmentMessage))
+        }
+        if part.isRun {
+            findings.append(Finding(
+                place: place, rule: .script,
+                message: "a build would run this, or this check does not know it as something that runs nothing "
+                    + "(`quietKinds`). What a build runs can take the address and the key from its environment without "
+                    + "naming them, so the project runs nothing. If it has to, this check needs a rule for it first"
+            ))
+        }
+        return findings
+    }.sorted { ($0.place, $0.message) < ($1.place, $1.message) }
+}
+
+/// How XcodeGen's own way to take a text from the environment starts: `${NAME}`. This script asks it to leave such a
+/// text alone, and so do Scripts/build-app and Scripts/check. A person who generates the project by hand does not.
+let fromEnvironment = "${"
+
+let fromEnvironmentMessage = "it holds a ${…}. Where XcodeGen runs without --no-env it puts a text from the "
+    + "environment there, which could be the name of a setting of the app's updates. A setting is named $(NAME)"
 
 /// Every configuration in which the app takes another file than App/Info.plist, or changes what is read of it.
 func plistSettingFindings(_ project: Project) -> [Finding] {
@@ -582,7 +650,9 @@ func stringsFindings(_ path: String, _ contents: Data?) -> [Finding] {
     guard let contents, let names = names(inStringsFile: contents, ending: ending) else {
         return [Finding(place: path, rule: .strings, message: "this file of texts cannot be read")]
     }
-    return names.filter { $0.hasPrefix("SU") || otherNamesInNoStringsFile.contains($0) }.sorted().map { name in
+    // By their beginnings: a name can carry an ending for one system, as in CFBundleVersion-macos.
+    let starts = otherNamesInNoStringsFile.union(["SU"])
+    return names.filter { name in starts.contains { name.hasPrefix($0) } }.sorted().map { name in
         Finding(
             place: path, rule: .strings,
             message: "it holds \(name). A text of that name in a strings file goes before the value in Info.plist, "
@@ -677,6 +747,7 @@ func slotFindings(_ settings: ProjectSettings, in repository: Repository) -> [Fi
 func findings(in repository: Repository) -> [Finding] {
     let settings = projectSettings(in: repository.project)
     var findings = settings.findings
+        + partFindings(repository.project)
         + slotFindings(settings, in: repository)
         + plistSettingFindings(repository.project)
         + plistFindings(repository.plist, release: repository.release)
@@ -847,6 +918,27 @@ func generate(_ spec: URL, in folder: URL) throws -> (file: URL, list: [String: 
     return (file, list)
 }
 
+/// Every file that XcodeGen writes beside the project file: the schemes, and what else it may write there.
+func parts(beside file: URL) throws -> [Project.Part] {
+    let folder = file.deletingLastPathComponent()
+    let paths = FileManager.default.enumerator(atPath: folder.path)?.compactMap { $0 as? String } ?? []
+    return try paths.compactMap { path in
+        let beside = folder.appending(path: path)
+        let isFolder = (try? beside.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        guard path != file.lastPathComponent, !isFolder else { return nil }
+        guard let contents = try? Data(contentsOf: beside) else {
+            throw CannotRead(reason: "\(path), which xcodegen made, cannot be read")
+        }
+        let isScheme = beside.pathExtension == "xcscheme"
+        return Project.Part(
+            owner: isScheme ? beside.deletingPathExtension().lastPathComponent : "the project",
+            kind: beside.lastPathComponent, contents: contents,
+            // What a scheme runs before or after one of its actions.
+            isRun: contents.range(of: Data("ExecutionAction".utf8)) != nil
+        )
+    }
+}
+
 /// The objects of a project file, by their identifiers.
 struct ProjectObjects {
     let root: String
@@ -915,6 +1007,41 @@ struct ProjectObjects {
                 )
             }.sorted { $0.name < $1.name }
         )
+    }
+
+    /// Every object of the project file, without the settings of a configuration, which are judged by themselves.
+    func parts() -> [Project.Part] {
+        var owners: [String: String] = [:]
+        for (identifier, target) in all where isTarget(target) {
+            let parts = ["buildPhases", "buildRules", "dependencies"].flatMap { target[$0] as? [String] ?? [] }
+            let products = parts.compactMap { all[$0]?["productRef"] as? String }
+            for part in [identifier] + parts + products {
+                owners[part] = target["name"] as? String ?? "?"
+            }
+        }
+        return all.map { identifier, object in
+            var object = object
+            let kind = object["isa"] as? String ?? "?"
+            if kind == "XCBuildConfiguration" {
+                object["buildSettings"] = nil
+            }
+            // A package's plugin runs in a build. Xcode writes it as a product of that name.
+            let isPlugin = (object["productName"] as? String)?.hasPrefix("plugin:") == true
+            return Project.Part(
+                owner: owners[identifier] ?? "the project", kind: kind,
+                contents: Data(texts(in: object).joined(separator: "\n").utf8),
+                isRun: isPlugin || !quietKinds.contains(kind)
+            )
+        }
+    }
+
+    /// Every text in a value, at every depth, the names in it too.
+    private func texts(in value: Any) -> [String] {
+        switch value {
+        case let dictionary as [String: Any]: dictionary.keys + dictionary.values.flatMap(texts)
+        case let list as [Any]: list.flatMap(texts)
+        default: ["\(value)"]
+        }
     }
 
     /// The same project with its settings and nothing to build: no source, no package, no dependency. Asked for the
@@ -1026,7 +1153,8 @@ func judge(_ spec: URL, repository: URL, onlyRelease: Bool = false) throws -> (p
     try withTemporaryFolder { folder in
         let (file, list) = try generate(spec, in: folder)
         let objects = try ProjectObjects(list)
-        let project = objects.project(in: folder, repository: repository)
+        var project = objects.project(in: folder, repository: repository)
+        project.parts = try objects.parts() + parts(beside: file)
         var reduced = list
         reduced["objects"] = objects.onlySettings()
         try PropertyListSerialization.data(fromPropertyList: reduced, format: .xml, options: 0).write(to: file)
@@ -1170,6 +1298,13 @@ func appMistake(_ what: String, _ name: String, _ value: String?, _ rule: Rule =
     Mistake(what, rule, madeUp(nil)) { $0.project.targets[0].configurations[1].settings[name] = value }
 }
 
+/// A part more in the project, beside its settings.
+func partMistake(_ what: String, _ rule: Rule, _ kind: String, _ text: String, isRun: Bool = false) -> Mistake {
+    Mistake(what, rule, madeUp(nil)) {
+        $0.project.parts.append(Project.Part(owner: "Made", kind: kind, contents: Data(text.utf8), isRun: isRun))
+    }
+}
+
 /// A file more, or in the place of the one of that path.
 func fileMistake(_ what: String, _ rule: Rule, _ file: RepositoryFile) -> Mistake {
     Mistake(what, rule, madeUp(nil)) { repository in
@@ -1292,6 +1427,10 @@ func settingMistakes() -> [Mistake] {
             $0.project.configurations[1].baseFile = "docs/updates.md"
         },
         Mistake("a project with no app", .setting, madeUp(nil)) { $0.project.targets.removeFirst() },
+        appMistake("a setting whose name XcodeGen takes from the environment", "${MADE_UP}", "YES"),
+        partMistake("a scheme that names a slot", .setting, "Made.xcscheme", "<A value = \"$(\(feedSlot))\"/>"),
+        partMistake("a text that XcodeGen takes from the environment", .setting, "PBXGroup", "${MADE_UP}"),
+        partMistake("a script that names nothing", .script, "PBXShellScriptBuildPhase", "env", isRun: true),
         appMistake("another Info.plist in one configuration", "INFOPLIST_FILE", "App/Other.plist", .plist),
         appMistake("no Info.plist", "INFOPLIST_FILE", nil, .plist),
         appMistake("another Info.plist for one kind of processor", "INFOPLIST_FILE[arch=arm64]", "App/O.plist", .plist),
@@ -1327,6 +1466,9 @@ func fileMistakes() -> [Mistake] {
             path: "Resources/InfoPlist.loctable", contents: list
         )),
         ("a localized build number", RepositoryFile("App/InfoPlist.strings", "\"CFBundleVersion\" = \"0\";")),
+        ("a build number for one system", RepositoryFile(
+            "App/InfoPlist.strings", "\"CFBundleVersion-macos\" = \"0\";"
+        )),
         ("a file of texts that cannot be read", RepositoryFile("App/Made.strings", "\"half")),
     ]
     let switches: [(String, RepositoryFile)] = [
@@ -1474,13 +1616,13 @@ let emptyEnds = """
     SIGHT_UPDATE_KEY_: ""
 """
 
-/// A project of deliberate mistakes, which goes through XcodeGen and Xcode as ours does. Each target but `Right` and
-/// `RightTool` turns the switch on for itself or takes another Info.plist, in a way that a search of this text for the
-/// switch would mostly not find, and is named for it.
+/// A project of deliberate mistakes, which goes through XcodeGen and Xcode as ours does. Each target and scheme but
+/// those named `Right…` does something it may not, and is named for it. Those here turn the switch on for themselves or
+/// take another Info.plist, in a way that a search of this text for the switch would mostly not find.
 func madeUpSpec(_ lines: String) -> String {
     #"""
     name: Mistakes
-    include: [more.yml]
+    include: [more.yml, runners.yml]
     configFiles: {Debug: Config/Signing.xcconfig, Release: Config/Signing.xcconfig}
     settings:
       base:
@@ -1511,9 +1653,58 @@ func madeUpSpec(_ lines: String) -> String {
     """#
 }
 
+/// More of it, in a file that it includes: targets and schemes that have a build run something, or that name a slot
+/// outside the settings.
+let madeUpRunners = #"""
+packages: {MadePackage: {path: MadePackage}}
+targets:
+  AScriptPhase:
+    templates: [Tool]
+    settings: {ENABLE_USER_SCRIPT_SANDBOXING: false}
+    postBuildScripts:
+      - name: Copy the texts
+        script: |
+          /usr/libexec/PlistBuddy -c "Set :SUFeedURL $SIGHT_UPDATE_FEED_YES" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
+  AScriptThatNamesNothing:
+    templates: [Tool]
+    preBuildScripts: [{script: "env > \"$DERIVED_FILE_DIR/all\""}]
+  ABuildRule:
+    templates: [Tool]
+    buildRules: [{filePattern: "*.made", script: "echo $\x53IGHT_UPDATE_KEY_YES", outputFiles: [made]}]
+  ABuildTool:
+    type: ""
+    platform: macOS
+    legacy: {toolPath: /usr/bin/make, arguments: "KEY=$(SIGHT_UPDATE_KEY_YES)", passSettings: true}
+  APlugin:
+    templates: [Tool]
+    buildToolPlugins: [{plugin: Made, package: MadePackage}]
+schemes:
+  RightScheme: {build: {targets: {Right: all}}, run: {environmentVariables: {MADE_UP: "1"}}}
+  AnActionAfter:
+    build:
+      targets: {Right: all}
+      postActions:
+        - settingsTarget: Right
+          script: >-
+            /usr/libexec/PlistBuddy -c "Set :SUFeedURL $SIGHT_UPDATE_FEED_YES"
+            -c "Set :SUPublicEDKey $SIGHT_UPDATE_KEY_YES" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
+  AnActionBefore:
+    build:
+      targets: {Right: all}
+      preActions: [{settingsTarget: Right, script: "env > /tmp/made-up"}]
+  AVariableOfAScheme:
+    build: {targets: {Right: all}}
+    run: {environmentVariables: {MADE_UP: $(SIGHT_UPDATE_KEY_YES)}}
+  ATextFromTheEnvironment:
+    build: {targets: {Right: all}}
+    run: {environmentVariables: {MADE_UP: "${HOME}"}}
+"""#
+
 /// The files beside it. The last one is a person's own, in which the switch and the two ends are set.
 let madeUpSpecFiles = [
     "more.yml": "targets: {AnIncludedFile: {type: tool, platform: macOS, settings: {SIGHT_UPDATES: \"YES\"}}}\n",
+    "runners.yml": madeUpRunners,
+    "MadePackage/Package.swift": "",
     "App/Updates.xcconfig": "SIGHT_UPDATES = YES\n",
     "Config/Signing.xcconfig": "#include? \"Signing.local.xcconfig\"\n",
     "Config/Signing.local.xcconfig": "SIGHT_UPDATES = YES\nSIGHT_UPDATE_FEED_ = $(SIGHT_UPDATE_FEED_YES)\n"
@@ -1526,15 +1717,34 @@ let writingLines = [
     ("a command", "options: {postGenCommand: \"touch Written\"}"),
 ]
 
+/// The targets of the made-up project whose settings are wrong.
+let wrongSettings: Set = [
+    "AnEscapedName", "ATemplate", "AGroup", "ASettingsFile", "AnotherPlist", "AnIncludedFile",
+]
+
+/// The targets and the schemes of the made-up project that are wrong in something else.
+let wrongParts: Set = [
+    "AScriptPhase", "AScriptThatNamesNothing", "ABuildRule", "ABuildTool", "APlugin", "AnActionAfter",
+    "AnActionBefore", "AVariableOfAScheme", "ATextFromTheEnvironment",
+]
+
+/// The targets and the schemes that findings are about, or `the project`.
+func owners(of findings: [Finding]) -> Set<String> {
+    Set(findings.compactMap { finding in
+        finding.place.firstMatch(of: #/^project\.yml: ([^,]+), /#).map { String($0.output.1) }
+    })
+}
+
+/// Every target and scheme of the made-up project that is wrong and not reported, or reported and not wrong.
+func misses(_ what: String, _ findings: [Finding], wrong: Set<String>) -> [String] {
+    owners(of: findings).symmetricDifference(wrong).sorted().map { name in
+        "the made-up project, \(what): \(name) is "
+            + (wrong.contains(name) ? "not reported" : "reported, and nothing is wrong")
+    }
+}
+
 /// What the reading of a generated project misses, or reports with nothing wrong, on the made-up one.
 func generatedFailures() -> [String] {
-    let wrong: Set = [
-        "AnEscapedName", "ATemplate", "AGroup", "ASettingsFile", "AnotherPlist", "AnIncludedFile",
-    ]
-    // The targets that findings are about.
-    func targets(_ findings: [Finding], _ project: Project) -> Set<String> {
-        Set(project.targets.map(\.name).filter { name in findings.contains { $0.place.contains(": \(name), ") } })
-    }
     do {
         return try withTemporaryFolder { folder in
             for (path, text) in madeUpSpecFiles {
@@ -1547,21 +1757,14 @@ func generatedFailures() -> [String] {
             let (closed, open) = (folder.appending(path: "closed.yml"), folder.appending(path: "open.yml"))
             try Data(madeUpSpec(emptyEnds).utf8).write(to: closed)
             try Data(madeUpSpec("").utf8).write(to: open)
-            var failures: [String] = []
             let (project, readings) = try judge(closed, repository: folder, onlyRelease: true)
-            let asWritten = projectSettings(in: project).findings + plistSettingFindings(project)
-            for (what, found) in [("generated", asWritten), ("Xcode reads", buildFindings(readings, of: project))] {
-                for name in targets(found, project).symmetricDifference(wrong).sorted() {
-                    failures.append("the made-up project as \(what) it: \(name) is "
-                        + (wrong.contains(name) ? "not reported" : "reported, and nothing is wrong"))
-                }
-            }
-            if asWritten.contains(where: { $0.place.contains("the project") }) || project.targets.count != 8 {
-                failures.append("the made-up project as generated: reported, and nothing is wrong, or not all read")
-            }
+            let generated = projectSettings(in: project).findings + plistSettingFindings(project)
+            var failures = misses("its settings as XcodeGen makes them", generated, wrong: wrongSettings)
+                + misses("its settings as Xcode reads them", buildFindings(readings, of: project), wrong: wrongSettings)
+                + misses("everything else in it", partFindings(project), wrong: wrongParts)
             let (leaking, leakingReadings) = try judge(open, repository: folder, onlyRelease: true)
-            if !targets(buildFindings(leakingReadings, of: leaking), leaking).contains("RightTool")
-                || !projectSettings(in: leaking).findings.contains(where: { $0.place.contains("the project") })
+            if !owners(of: buildFindings(leakingReadings, of: leaking)).contains("RightTool")
+                || !owners(of: projectSettings(in: leaking).findings).contains("the project")
             {
                 failures.append("the made-up project without the two empty ends: not reported")
             }
@@ -1625,7 +1828,8 @@ func tryItself(withProject: Bool) {
     }
     print("Refused all \(mistakes.count) deliberate mistakes with the update key, the address and the settings, "
         + "\(cases.count(where: { !$0.isRight })) made-up apps"
-        + (withProject ? ", and 6 targets of a generated project." : "."))
+        + (withProject
+            ? ", and \(wrongSettings.count + wrongParts.count) targets and schemes of a generated project." : "."))
 }
 
 // MARK: - The repository
