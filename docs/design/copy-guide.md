@@ -10,7 +10,7 @@ This guide holds the patterns, the vocabulary and the strings that recur. The ar
 - **Short.** One sentence per event. Two for an explanation.
 - **Factual.** Describe, do not judge. "New for this agent", never "suspicious". Signals are stated as what was observed.
 - **Calm.** No exclamation marks. No "threat", "attack", "breach", "alert" or "warning" as labels. "Stopped" and "Held" are the strongest words the product uses.
-- **Direct about limits.** "Sight shows who was talking and how much, never what was said."
+- **Direct about limits.** "Sight shows who was talking and how much, never what was said." On a live day of 1.0 this is not true, since no amount is shown there: no screen or help page of 1.0 says “how much” (M6-12).
 - **Second person for the reader, name for the product.** "Waiting for you." "Sight held this connection." The short name in sentences is "Sight", never "the Sight".
 - **Never overclaim.** No "fully protected", "blocks everything" or "impossible". Say what was seen and what was done.
 - **Never sound like the system.** Sight reports and holds limits. It does not "grant", "authorize" or "allow access to your Mac".
@@ -151,7 +151,7 @@ The Watch line is the owner's (`../decisions.md` #51): a pause and the person's 
 - *New* — The first time this agent has contacted this service. New isn't bad. It's worth a look.
 - *Held* — Sight paused this connection before any data left. It's waiting for your decision.
 - *Scope* — The list of services an agent may reach. Anything outside it is noted, held or stopped, depending on your settings.
-- *Encrypted* — Sight shows who is talking and how much, not what is said.
+- *Encrypted* — Sight shows who is talking and how much, not what is said. (Not in 1.0, which shows no amounts: M6-12.)
 - *Name hidden* — Sight couldn't see which site this connection goes to. It can only show the address.
 - *Not visible* — macOS gives no signal when this permission is used. Sight can show that the app has it, not what the app does with it.
 - *Through Terminal* — Programs started from an app share its permissions. Anything you run in Terminal can do what Terminal is allowed to do.
@@ -174,7 +174,7 @@ The Watch line is the owner's (`../decisions.md` #51): a pause and the person's 
 | No lookup seen | None of the above, and lookups are visible | Sight saw no lookup for this address. It may have been encrypted, or made before Sight started. |
 | Lookups not visible | The same, where lookups cannot be seen | Sight can't see lookups on this Mac, so it has no name for this address. |
 
-Not hidden, and said otherwise: a connection still waiting for its first bytes reads "Not named yet."; where names are not covered at all, "Names are not available until network visibility is turned on."; a name sent beside Encrypted Client Hello is shown with "It sent this name with Encrypted Client Hello, so it may stand in for the real one." Words about Encrypted Client Hello always say "may". Under "Name from" (B5, B10), a name the connection itself carried reads "Connection", beside "DNS answer" and "TLS server name".
+Not hidden, and said otherwise: a connection still waiting for its first bytes reads "Not named yet."; where names are not covered at all, "Names are not available until network visibility is turned on."; a name sent beside Encrypted Client Hello is shown with "It sent this name with Encrypted Client Hello, so it may stand in for the real one." Words about Encrypted Client Hello always say "may". Under "Name from" (B5, B10), a name the connection itself carried reads "Connection", beside "DNS answer" and "TLS server name". 1.0 has no network visibility to turn on, so it does not say the line that offers it: where names are not covered, an address has the last line of the table, and a page of addresses the same line said of several (`../decisions.md` #183; not on `main` yet).
 
 **Empty and unavailable states:**
 
@@ -290,6 +290,8 @@ VoiceOver reads each of these as one element, its label and then its value, in t
 
 - **A list with a limit.** Where a list has more places than it may show, its button reads “Show the first 200” and never says all. The 200 are the ones the folded list would choose, not the first 200 of the order, and a line says how many more there are. There is no button to fold the list again. (Network)
 - **Read less far than now, or never.** While the connections a page counts were last read more than two minutes ago, every figure is said with "at least", and one line says why: “Sight has read connections only through 08:00, so any made since then may not be counted.”, or, where they were never read, “Sight hasn't read the latest connections, so some may not be counted.” An empty list is a claim too, so the line stands under it as well (`../decisions.md` #157). (Network, the Agents list and a session's page; in the list, “At least 14 services, at least 2 new · sent at least 3.4 MB”)
+- **A gap whose reason is not known** claims none (`../decisions.md` #187; not on `main` yet): “Sight wasn't looking from 3:25 AM to 7:41 AM.”, and where a page counts connections, “Sight wasn't looking from 3:25 AM to 7:41 AM, so any connections made then may not be counted.” That Sight “wasn't running” is said only of the time between two runs of Sight that the store has. (Activity, Network)
+- **A day of addresses.** Where the day's sources give no names, one line says it for the whole page: “Sight can't see lookups on this Mac, so it has no names for these addresses.” (`../decisions.md` #183; not on `main` yet). (Network)
 - **An answer the hold prompt holds back** (`../decisions.md` #122). When what the prompt says keeps changing: “This keeps changing. You can keep it stopped now, or allow it after a second with no change.” In the step that adds to the scope: “This keeps changing. You can go back and keep it stopped, or add it after a second with no change.” The line has a place of its own above the answers, so nothing moves when it comes or goes. When the prompt was moved or hidden, or the displays changed (#160): “This may have moved or been hidden. Keep it stopped, or wait a second.”, and in that step: “This may have moved or been hidden. Add it in a second, or go back.” It says may, since macOS does not say which. (The view, its window and these words are on `main`, in demo mode.)
 - **An answer that came too late** says what had happened, then what the answer did not do: “It had already stopped by itself. Nothing was allowed.”; for the other two answers, “Nothing was added.” or “Nothing new is allowed for this session.” in place of the second sentence; or “It had already gone through by itself.”
 - **A change that may still apply:** “Your Add to scope didn't count, but what it added may still apply. Sight keeps trying to undo it.”, and the same for Allow for this session.

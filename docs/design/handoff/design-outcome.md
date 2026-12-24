@@ -244,3 +244,12 @@ Added after the record above, which is left as written.
 - B6 says 12 apps, while §8 names five.
 - B9 lists Postgres under "Your own services", while §8 says "This Mac only".
 - §8 counts 14 services for Claude Code and names eight (B8 says "8 of 14"). Demo mode fills in the other six as hosts under reserved `.example` names (`cdn.static-assets.example` and five more, `../../engineering/views.md` §13.9).
+
+**A departure for 1.0: Network by program (24 December 2026, decision #183).** Not built yet, and to be shown to the owner on screen. B9 draws Network by destination, in groups of services. On a live day of 1.0 Sight has no names and no amounts, so the page lists programs instead. No frame draws it. It is built from parts the design has:
+
+- A row for each program, with how many addresses it reached and the newest few of them under it. An address shows at 1× here because it is all that Sight knows, as B9 already shows the host of an unrecognized destination.
+- This Mac's own ports are one row. It is not in the count of addresses.
+- Category, Data today and Status have no column, and neither has any other that would say one thing in every row. What the day's source covers decides it, never what the rows hold.
+- Above the list, the day's sentence counts addresses, and one line each says why there are no names and no amounts. Under it, "Covers" with "Your processes", as the lists of top users have it (decision #33).
+
+B9 as it is drawn stays for the sample day, and for 1.1.
