@@ -26,9 +26,9 @@ public final class DeleteEverythingModel {
     /// Where the row is.
     public private(set) var stage = Stage.idle
 
-    /// Whether the last try deleted nothing. It is said until the person has seen it and closed the window, or tries
-    /// again.
-    public private(set) var hasFailed = false
+    /// Why the last try deleted nothing, or `nil` when it did not fail. It is said until the person has seen it and
+    /// closed the window, or tries again.
+    public private(set) var failure: EraseFailure?
 
     @ObservationIgnored private let eraser: (any RecordEraser)?
 
@@ -49,7 +49,9 @@ public final class DeleteEverythingModel {
     public func line(now: Date, formatter: SightFormatter) -> String? {
         guard let eraser else { return DeleteEverythingText.demoMode }
         guard stage != .deleting else { return DeleteEverythingText.deleting }
-        guard !hasFailed || !isOpen else { return DeleteEverythingText.nothingDeleted }
+        if let failure, isOpen {
+            return failure.text
+        }
         return DeleteEverythingText.line(eraser.standing, now: now, formatter: formatter)
     }
 
@@ -79,9 +81,9 @@ public final class DeleteEverythingModel {
             return
         }
         stage = .deleting
-        hasFailed = false
+        failure = nil
         task = Task {
-            hasFailed = await !eraser.erase()
+            failure = await eraser.erase()
             stage = .idle
         }
     }
@@ -91,7 +93,7 @@ public final class DeleteEverythingModel {
     public func closed() {
         cancel()
         guard stage == .idle else { return }
-        hasFailed = false
+        failure = nil
     }
 
     private var isOpen: Bool {

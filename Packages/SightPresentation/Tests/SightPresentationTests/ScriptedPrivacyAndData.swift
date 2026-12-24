@@ -49,6 +49,9 @@ final class ScriptedEraser: RecordEraser {
     /// How the record stands after the next erase, or `nil` for one that deletes nothing.
     @ObservationIgnored var afterErasing: RecordStanding?
 
+    /// Why an erase that deletes nothing does not.
+    @ObservationIgnored var failure = EraseFailure.other
+
     @ObservationIgnored let gate = CallGate()
     @ObservationIgnored private(set) var erasures = 0
     @ObservationIgnored private(set) var looks = 0
@@ -62,12 +65,12 @@ final class ScriptedEraser: RecordEraser {
         looks += 1
     }
 
-    func erase() async -> Bool {
+    func erase() async -> EraseFailure? {
         erasures += 1
         await gate.pass()
-        guard let afterErasing else { return false }
+        guard let afterErasing else { return failure }
         standing = afterErasing
-        return true
+        return nil
     }
 }
 

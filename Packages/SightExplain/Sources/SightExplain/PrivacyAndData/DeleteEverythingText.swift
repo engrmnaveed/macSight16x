@@ -3,7 +3,8 @@
 import Foundation
 import SightCore
 
-/// The words of "Delete everything" in Settings, Privacy and data (E5, M6-16), but for its question.
+/// The words of "Delete everything" in Settings, Privacy and data (E5, M6-16), but for its question and for why it
+/// deleted nothing (`EraseFailure`).
 ///
 /// "Deleted" is said once the rows are gone. Copies can stay in the files for a while after that, and then the line
 /// names them. They can as well be copies of something else, so the line never says that they are that deletion's. No
@@ -34,14 +35,6 @@ public enum DeleteEverythingText {
     public static let deleting = String(
         localized: "Deleting. This can take a few minutes.",
         comment: "Settings, Privacy and data: what the app recorded is being deleted."
-    )
-
-    /// It failed, and all of it is still there.
-    public static let nothingDeleted = String(
-        localized: """
-        Nothing was deleted: Sight couldn't change its record. Quit Sight, open it again, then try once more.
-        """,
-        comment: "Settings, Privacy and data: deleting all the app recorded failed, and everything is still there."
     )
 
     /// In demo mode, where the button is off.

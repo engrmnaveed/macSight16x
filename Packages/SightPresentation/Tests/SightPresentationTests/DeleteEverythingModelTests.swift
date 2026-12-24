@@ -62,21 +62,23 @@ struct DeleteEverythingModelTests {
         #expect(Self.line(model) == Self.words(Self.clearing))
     }
 
-    @Test func `a try that failed says so until the window closes, and the next try can work`() async {
+    @Test(arguments: EraseFailure.allCases)
+    func `a try that failed says why until the window closes, and the next try can work`(why: EraseFailure) async {
         let eraser = ScriptedEraser(Self.never)
+        eraser.failure = why
         let model = DeleteEverythingModel(eraser: eraser)
         model.ask()
         model.confirm()
         await model.task?.value
-        #expect(model.hasFailed)
-        #expect(Self.line(model) == DeleteEverythingText.nothingDeleted)
+        #expect(model.failure == why)
+        #expect(Self.line(model) == why.text)
         #expect(model.canAsk)
 
         eraser.afterErasing = Self.clearing
         model.ask()
         model.confirm()
         await model.task?.value
-        #expect(!model.hasFailed)
+        #expect(model.failure == nil)
         #expect(Self.line(model) == Self.words(Self.clearing))
     }
 
@@ -102,7 +104,7 @@ struct DeleteEverythingModelTests {
         eraser.gate.letGo()
         await model.task?.value
         #expect(eraser.erasures == 1)
-        #expect(Self.line(model) == DeleteEverythingText.nothingDeleted)
+        #expect(Self.line(model) == EraseFailure.other.text)
     }
 
     @Test func `the window closes at the question: nothing is deleted`() async {
