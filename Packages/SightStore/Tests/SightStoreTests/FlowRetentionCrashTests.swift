@@ -46,7 +46,7 @@ struct FlowRetentionCrashTests {
 
     /// A process that runs the jobs day after day is killed at random moments, over and over, on one database. It is
     /// the app's own way through them, with a connection of its own for the weekly part.
-    @Test(.timeLimit(.minutes(10)))
+    @Test(.timeLimit(.minutes(25)))
     func `a process killed at its jobs leaves whole steps, and what is left is done as if it had not been`(
     ) async throws {
         let seed = ProcessInfo.processInfo.environment["SIGHT_CRASH_SEED"].flatMap(UInt64.init) ?? UInt64

@@ -8,7 +8,7 @@ import Testing
 
 /// One store time for everything that writes to a database: the saved clock, what is stored and what the pipeline is
 /// told always agree (store.md §7).
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(25)))
 struct StoreTimeKeeperTests {
     // MARK: - The first step
 

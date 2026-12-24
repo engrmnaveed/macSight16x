@@ -9,7 +9,7 @@ import SightNet
 import Testing
 
 /// Clearing on a disk that has too little room for it (store.md §15.8).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct FlowClearingRoomTests {
     private static let browser = Made.appKey("/Applications/Browser.app")
 

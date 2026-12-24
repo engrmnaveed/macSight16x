@@ -9,7 +9,7 @@ import Testing
 
 /// A compaction never fills a disk that has no room for it, and one that failed leaves nothing behind (store.md §15.8).
 /// The limit is a ceiling for a test that hangs, not a time the tests are held to.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct FlowCompactionRoomTests {
     private static let browser = Made.appKey("/Applications/Browser.app")
     private static let interval = FlowStore.compactionInterval

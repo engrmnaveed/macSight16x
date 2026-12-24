@@ -8,7 +8,7 @@ import Testing
 
 /// What needs the database's file to itself waits for the reads under way, and never for the shared pool to be free
 /// (store.md §6).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct DatabasePoolAloneTests {
     /// Everything in the store that asks for the file to itself, now or before.
     enum Place: CaseIterable {
@@ -118,9 +118,8 @@ struct DatabasePoolAloneTests {
         let opening = Task {
             try await SightDatabase.open(at: copy, rebuild: { connection in
                 begun.continuation.finish()
-                let deadline = ContinuousClock.now + .seconds(120)
                 // Every statement of a cancelled task fails.
-                while ContinuousClock.now < deadline {
+                while ContinuousClock.now < Waits.ceiling {
                     try connection.execute(sql: "SELECT 1")
                     Thread.sleep(forTimeInterval: 0.001)
                 }

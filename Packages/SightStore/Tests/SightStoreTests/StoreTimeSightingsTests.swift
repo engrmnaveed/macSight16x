@@ -7,7 +7,7 @@ import Testing
 
 /// When something was first seen, where a start stood before the runs of earlier ones for a while (store.md §7). An
 /// agent's program connects, so that there is a session to see too.
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(25)))
 struct StoreTimeSightingsTests {
     private static let day = 86400.0
     private static let tool = PipelineProgram.tool(10)

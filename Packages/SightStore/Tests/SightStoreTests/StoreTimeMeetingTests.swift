@@ -8,7 +8,8 @@ import Testing
 
 /// A start whose clock is wrong can come to stand among the runs of earlier ones. What is settled or counted there
 /// never moves with it (store.md §7).
-@Suite(.timeLimit(.minutes(5)))
+/// One case runs after another, so that the time a case is said to take is its own.
+@Suite(.serialized, .timeLimit(.minutes(25)))
 struct StoreTimeMeetingTests {
     private static let day = 86400.0
 

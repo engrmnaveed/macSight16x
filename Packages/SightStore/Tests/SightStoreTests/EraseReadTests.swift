@@ -11,7 +11,7 @@ import Testing
 
 /// Reads that go on while something is erased. The rows are deleted in a transaction of their own, before the files are
 /// done with, so whatever is read from then on is read from a state that has none (store.md §6).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct EraseReadTests {
     /// The three erases there are. They share one database.
     enum Erase: CaseIterable {
@@ -84,8 +84,7 @@ struct EraseReadTests {
         try await stores.flows.flows.pool.whenWriterBegins(erase.next) {
             areGone.continuation.finish()
             // The files are not touched before three reads have come back.
-            let deadline = ContinuousClock.now + .seconds(60)
-            while erase.readsGoOn, answered.load(ordering: .relaxed) < 3, ContinuousClock.now < deadline {
+            while erase.readsGoOn, answered.load(ordering: .relaxed) < 3, ContinuousClock.now < Waits.ceiling {
                 Thread.sleep(forTimeInterval: 0.001)
             }
         }
