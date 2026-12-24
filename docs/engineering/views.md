@@ -3660,7 +3660,7 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 | What it is doing now | its `line` | "Talking to Anthropic", "Always on · 19 days", "Idle 22 min"; in Now "Talking to Anthropic." |
 | What it reached (Now) | its `places` | "14 services, 2 new", “Today: at least 9 services” |
 | What VoiceOver hears of the button that opens it (Glance) | its `opens`: `show`, `hide` | "Show what Claude Code is talking to" |
-| The places it reached the most | `TopPlaces(_:context:)`: `rows`, `more`, `period` | npm, GitHub and Anthropic; "11 more services in Agents" |
+| The places it reached the most | `TopPlaces(_:knowing:context:)`: `rows`, `more`, `period` | npm, GitHub and Anthropic; "11 more services in Agents" |
 | One of them | `TopPlaceRow`: `title`, `detail`, `received`, `sent`, `spoken`, `amount` | "GitHub", "github.com and 2 more", "14 MB", "2.1 MB" |
 | What else is online | `AlsoOnline(_:followsRows:isOffline:context:)`: `line`, `programs`, `more` | none; A3 has "5 apps and macOS are also online." |
 
@@ -3688,7 +3688,16 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 
 **What else is online** is the Agents list's Apps row with a connection open now, by the row's own rule for its count, and macOS where Sight read it as macOS. A possible agent has a row of its own in the list and none here, so here it is one of the apps, named by its program and never called an agent. The line opens to the programs it counts, 40 at most and then how many more. At 10:02 the sample day has no app and nothing of macOS online, so demo mode has no line, where A3 draws one (ruling R4): the day stays as it is, and the line is tested apart.
 
-**With no names and no amounts**, as where connections are only sampled (`ProviderCapabilities.sampling`), every row still has its words (`GlanceSampledTests`): "Talking to an address Sight can't name yet (198.51.100.10)", "At least 5 addresses", "Not named yet" under a place, "At least 2 more addresses in Agents", "At least 3 apps and macOS are also online." What a frame shows and such a day cannot, with what is said today. A look sees that a program runs and that a connection is open. It does not see talk, work or idleness, so the first four are to have words of their own for such a day, in the piece that gives the header its words for one.
+**With no names and no amounts**, as where connections are only sampled (`ProviderCapabilities.sampling`), every row still has its words (`GlanceSampledTests`): "Talking to an address Sight can't name yet (198.51.100.10)", "At least 5 addresses", "At least 2 more addresses in Agents", "At least 3 apps and macOS are also online."
+
+**The places of such a day** take their form from what its sources can know (`DayKnowledge`, §14.11), as the session's page does, and never from what a row happens to hold (`TopPlacesKnowledgeTests`):
+
+- **An address stands alone,** with nothing under it: it is all that is known of any place there, and nothing says that a name is still to come (ruling N3). On a day that can know names, one whose own source gives none reads "Not named yet".
+- **No amount is drawn or said:** the row has none (`nil`). On a day that counts data, a place whose amount is not known says so (ruling N7).
+- **This Mac is one row, after every address,** however many of its ports the session used and however often. Each would read "This Mac", "this Mac only", and with the most connections they took all three rows from the addresses.
+- **The line for the rest counts addresses alone,** since a port of this Mac is no service. With this Mac alone out of sight it reads "More in Agents".
+
+What a frame shows and such a day cannot, with what is said today. A look sees that a program runs and that a connection is open. It does not see talk, work or idleness, so what says that an agent talks or works is to have words of its own for such a day, in the piece that gives the header its words for one.
 
 - **That an agent is talking.** A row says "Talking to" of a connection that was open at the last look, whether or not anything goes over it.
 - **"Idle 22 min"** (A3): the list calls nobody idle where nothing counts what a connection carries (§14.5). An agent whose one connection was opened 50 minutes ago and has carried nothing since reads "Talking to…". One with none open reads "Running for 59 min", or "Working for 59 min" when something of it was seen in the last five minutes. Each stands under "Working now" in the Now view.
@@ -3724,7 +3733,9 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 
 The headings and the buttons with no name and no number in them are the views' own, as Activity's are (§13): Glance's are in §16.2, and Now's come with its view.
 
-**Tests.** `ActorsTodayTalkingTests`: who an actor is talking to, over generated days against the timeline's own lines. `ActiveRunsTests` and `ActiveRunRowTests`: the order, the line for the rest in every form, each state in each place, offline and behind, names that pass for another's. `TopPlacesTests`: which places show, the line for the rest, each kind of place and amount. `AlsoOnlineTests`: every form of the line, and its count against the Apps row's. `GlanceSampledTests`: a day with no names and no amounts. `GlanceWordsSourceTests`: every word is a frame's or the guide's whole string, or a proposal listed here. `DemoGlanceWordsTests` (`SightDemo`): the table above.
+**Tests.** `ActorsTodayTalkingTests`: who an actor is talking to, over generated days against the timeline's own lines. `ActiveRunsTests` and `ActiveRunRowTests`: the order, the line for the rest in every form, each state in each place, offline and behind, names that pass for another's. `TopPlacesTests`: which places show, the line for the rest, each kind of place and amount. `AlsoOnlineTests`: every form of the line, and its count against the Apps row's. `GlanceSampledTests`: a day with no names and no amounts. `TopPlacesKnowledgeTests`: the places by what a day can know, and that each part goes by its own fact. `GlanceWordsSourceTests`: every word is a frame's or the guide's whole string, or a proposal listed here. `DemoGlanceWordsTests` (`SightDemo`): the table above.
+
+**Rules broken once, and the tests that caught them** (four at a time, the tests run, the changes undone), in the places by what a day can know: what stands under an address by whether data is counted, the amounts by whether there are names, and this Mac as one row wherever there are no names (`each part goes by its own fact`); "Not named yet" on no day (`nothing stands under an address where names cannot be known`); an amount left out for a row that has none (`where no source counts data no place has an amount, by the day and not by the row`); this Mac's row where its connections put it, or a row for each of its ports (`on a day of looks this Mac is one row, after the addresses`; the second in the page's own tests too); a port of this Mac counted as a service (`on a day of looks the line for the rest counts no port of this Mac as a service`).
 
 ### 16.2 Glance's regions as views
 

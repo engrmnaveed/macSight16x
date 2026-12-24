@@ -13,10 +13,12 @@ struct TopPlacesTests {
         and others: [BurstGrouper.Input] = [],
         start: AgentRun.Start = .began(Clock.at(0)),
         dayStart: Double = 0,
-        limits: DestinationLedger.Limits = .standard
+        limits: DestinationLedger.Limits = .standard,
+        knowing knowledge: DayKnowledge = .everything
     ) throws -> TopPlaces {
         try TopPlaces(
             Sessions.day(records, and: others, start: start, dayStart: dayStart, limits: limits),
+            knowing: knowledge,
             context: Sessions.context
         )
     }
@@ -280,8 +282,8 @@ struct TopPlacesTests {
         let row = try Self.row(Sessions.record(Places.service("npm"), sent: 120_000, received: 38_000_000))
         #expect(row.received == "38 MB" && row.sent == "120 KB")
         #expect(row.spoken == "received 38 MB and sent 120 KB")
-        #expect(row.amount.text == "received 38 MB")
-        #expect(try Frames.draws(row.amount.text, in: ActiveRunRowTests.window))
+        #expect(row.amount?.text == "received 38 MB")
+        #expect(try Frames.draws(#require(row.amount).text, in: ActiveRunRowTests.window))
         let nothing = try Self.row(Sessions.record(Places.service("npm"), sent: 0, received: 0))
         #expect(nothing.received == "0 bytes" && nothing.sent == "0 bytes")
         #expect(nothing.spoken == "nothing was sent or received")
@@ -296,7 +298,7 @@ struct TopPlacesTests {
         #expect(short.spoken == "received at least 3.0 MB")
         let blind = try Self.row(Sessions.service("npm").with { $0.bytes = .unknown(.notReported) })
         #expect(blind.received == nil && blind.sent == nil)
-        #expect(blind.spoken == "not known" && blind.amount.kind == .notKnown)
+        #expect(blind.spoken == "not known" && blind.amount?.kind == .notKnown)
         let past = try Self.row(Sessions.record(Places.service("npm"), sent: .max, received: 5))
         #expect(past.sent == nil && past.received == "5 bytes")
     }
