@@ -80,6 +80,45 @@ extension UninstallerTests {
         #expect(await Self.ending(Self.run(parts, .keepData)) == .recordNotOpen)
     }
 
+    /// Sight would otherwise stop first, and only then find that nothing can be deleted.
+    @Test func `with the data to be deleted, a record that is out of reach is said before anything is touched`() async {
+        let before = Mac(update: .canBeCancelled)
+        let parts = ScriptedUninstall(before)
+        parts.isWithinReach = false
+        let uninstaller = await Self.run(parts, .deleteData)
+        #expect(Self.ending(uninstaller) == .recordOutOfReach)
+        #expect(parts.steps == [.resumeUpdates])
+        #expect(parts.mac == before)
+        #expect(uninstaller.allowsWindows)
+        uninstaller.closeNotice()
+        #expect(uninstaller.state == .idle)
+
+        parts.isWithinReach = true
+        #expect(await Self.ending(Self.run(parts, .deleteData))
+            == .finished(app: .inTrash, record: .deleted, leftovers: []))
+    }
+
+    @Test func `a disk that goes away during a wait is missed before Sight begins to go`() async {
+        let parts = ScriptedUninstall(Mac(update: .canBeCancelled))
+        parts.during = {
+            if $0 == .stopUpdates {
+                parts.isWithinReach = false
+            }
+        }
+        let uninstaller = await Self.run(parts, .deleteData)
+        #expect(Self.ending(uninstaller) == .recordOutOfReach)
+        #expect(parts.steps == [.stopUpdates, .resumeUpdates])
+        #expect(Self.isWhole(parts.mac) && parts.mac.isRunning)
+    }
+
+    /// A record that did open needs no look: keeping it touches nothing of it.
+    @Test func `a record that is kept is asked for its reach only where it did not open`() async {
+        let parts = ScriptedUninstall()
+        #expect(await Self.ending(Self.run(parts, .keepData))
+            == .finished(app: .inTrash, record: .kept, leftovers: []))
+        #expect(!parts.calls.contains(.look(.recordReach)))
+    }
+
     @Test func `a link that is made during a wait is seen before Sight begins to go`() async {
         let parts = ScriptedUninstall(Mac(update: .canBeCancelled))
         parts.during = {
@@ -110,7 +149,7 @@ extension UninstallerTests {
         let parts = ScriptedUninstall()
         _ = await Self.run(parts, .deleteData)
         let mayStart: [Call] = [.look(.updateStage), .look(.anotherCopy)]
-        let mayDelete = mayStart + [.look(.recordLink)]
+        let mayDelete = mayStart + [.look(.recordLink), .look(.recordReach)]
         let question = mayStart + [.look(.app)]
         // The stage once more, to say what is waited for.
         let updates = mayDelete + [.look(.updateStage), .step(.stopUpdates)]
