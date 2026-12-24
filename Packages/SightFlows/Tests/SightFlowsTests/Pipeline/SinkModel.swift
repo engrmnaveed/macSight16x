@@ -52,6 +52,8 @@ struct SinkModel {
 
     /// Every batch it took, in order.
     private(set) var batches: [FlowBatch] = []
+    /// The browsers it had been told when it took each of them.
+    private(set) var browsersOfBatches: [BrowserList?] = []
     /// Every step it was asked for, by name.
     private(set) var steps: [String] = []
     /// What was refused by its own rules.
@@ -90,6 +92,7 @@ struct SinkModel {
             }
             self = next
             batches.append(batch)
+            browsersOfBatches.append(browsers)
             return .done
         }
     }

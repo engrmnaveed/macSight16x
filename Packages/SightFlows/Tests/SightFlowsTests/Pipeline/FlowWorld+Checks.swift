@@ -19,13 +19,17 @@ extension FlowWorld {
         }
     }
 
-    /// No batch may hold the far end of a connection whose question is open, or of a browser's.
+    /// No batch may hold the far end of a connection whose question is open, or of a browser's by the list the store
+    /// had when it took the batch.
     private mutating func checkBatches() {
-        for batch in bench.sink.batches[checkedBatches...] {
-            for change in batch.changes {
+        for place in checkedBatches ..< bench.sink.batches.count {
+            let isLonger = bench.sink.browsersOfBatches[place] == Self.longerList
+            for change in bench.sink.batches[place].changes {
                 guard let process = keptFarEnd(of: change) else { continue }
-                #expect(!process.isBrowser, "seed \(seed): a browser's far end was handed to the store")
-                #expect(process.settles.map { $0 <= bench.now } == true, "seed \(seed): it was not settled")
+                let isBrowser = isLonger ? process.isBrowserByLongerList : process.isBrowser
+                let isSettled = process.settles.map { $0 <= bench.now } == true
+                #expect(!isBrowser, "seed \(seed): the far end of \(process.kind) was handed to the store")
+                #expect(isSettled, "seed \(seed): \(process.kind) was not settled")
             }
         }
         checkedBatches = bench.sink.batches.count
@@ -137,16 +141,16 @@ extension FlowWorld {
             #expect(row.facts.isFarEndNotKept, "seed \(seed): nobody knows whose it is")
             return 0
         }
-        if process.isBrowser || (process.kind == .app && bench.core.browsers == Self.longerList) {
-            #expect(row.facts.isFarEndNotKept, "seed \(seed): a browser's far end is stored")
+        if process.isBrowser || (process.isBrowserByLongerList && bench.core.browsers == Self.longerList) {
+            #expect(row.facts.isFarEndNotKept, "seed \(seed): the far end of \(process.kind) is stored")
             return 0
         }
-        guard row.facts.isFarEndNotKept, !(process.kind == .app && hasNewBrowsers),
+        guard row.facts.isFarEndNotKept, !(process.isBrowserByLongerList && hasNewBrowsers),
               !(process.kind == .renamed && process.isSignatureRead)
         else { return 0 }
-        // It is asked about every second, the first time after four tenths of one, for fifteen.
-        let isInTime = process.settles.map { $0 <= entry.taken + 13 } ?? false
-        return isInTime ? 1 : 0
+        // Nothing is asked before the store has taken the run, and while it is slow what is known now may be forgotten.
+        guard process.made.rootForgottenAt == nil || allowed.isEmpty else { return 0 }
+        return process.settlesInTime(for: entry.taken) ? 1 : 0
     }
 
     /// Whether a row has the far end of a renamed copy of a browser though something should have cleared it: once

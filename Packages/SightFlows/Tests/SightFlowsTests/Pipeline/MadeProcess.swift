@@ -25,6 +25,10 @@ struct MadeProcess {
     var signedAt: Double? = 0
     /// When it exits, in seconds of the pipeline's clock.
     var exitAt: Double?
+    /// When the seam knows the signature of its session's program; `nil` when it never does.
+    var rootSignedAt: Double? = 0
+    /// From when on the seam says nothing of that program any more, whatever it said before.
+    var rootForgottenAt: Double?
 
     var key: ProcessKey {
         ProcessKey(pid: pid, startMicroseconds: 1_799_990_000_000_000 + Int64(pid))
@@ -108,9 +112,19 @@ struct MadeProcess {
     func answer(at elapsed: Double) -> FlowAnswer {
         guard let knownAt, knownAt <= elapsed else { return .notYet }
         let answered = SessionAttribution.answered(ProcessAnswer(
-            attribution: attribution, mayHaveLostSession: false, rootProgram: session == nil ? nil : rootProgram
+            attribution: attribution, mayHaveLostSession: false,
+            rootProgram: session == nil ? nil : rootProgram(at: elapsed)
         ))
         return FlowAnswer(answered, [record(at: elapsed)], answered, of: key)
+    }
+
+    /// What the seam knows at a moment of the program its session was recognized by.
+    func rootProgram(at elapsed: Double) -> SessionRootProgram {
+        guard rootForgottenAt.map({ elapsed < $0 }) ?? true else { return .notKnown }
+        guard let rootSignedAt, rootSignedAt <= elapsed else {
+            return SessionRootProgram(path: rootProgram.path, signing: .unknown(.notReported))
+        }
+        return rootProgram
     }
 
     private var attribution: Attribution {

@@ -15,6 +15,12 @@ struct WorldSessions {
         let root: SessionRoot
         let opens: Double
         let closes: Double
+        /// A process of it, which says what is known of the program it was recognized by, and when.
+        var member: MadeProcess?
+
+        func program(at now: Double) -> SessionRootProgram {
+            member?.rootProgram(at: now) ?? MadeSession.agentProgram
+        }
     }
 
     /// What the store should say of a session.
@@ -36,11 +42,16 @@ struct WorldSessions {
     private(set) var told: [SessionRoot: Told] = [:]
     private(set) var violations = 0
 
-    init(_ random: inout SeededGenerator) {
-        lives = (301 ... Int32(306)).map { pid in
+    /// Makes sessions that no process of the world is in, and tells of some that one is in. Of a session whose program
+    /// no answer knows, or not for long, the feed says nothing either.
+    init(of processes: [WorldProcess], _ random: inout SeededGenerator) {
+        let told = processes.filter { $0.made.session?.process.pid ?? 0 > 1000 && $0.made.rootForgottenAt == nil }
+        let roots = (301 ... Int32(306)).map { (MadeSession.root($0), MadeProcess?.none) }
+            + told.compactMap { process in process.made.session.map { ($0, process.made) } }
+        lives = roots.map { root, member in
             let opens = random.seconds(0 ... FlowWorld.length)
             let closes = opens + (random.oneIn(3) ? 1000 : random.seconds(1 ... 60))
-            return Life(root: MadeSession.root(pid), opens: opens, closes: closes)
+            return Life(root: root, opens: opens, closes: closes, member: member)
         }
         latest = 0
     }
@@ -107,12 +118,16 @@ struct WorldSessions {
                     told[life.root] = Self.end(of: ended).map { .ended($0) }
                 }
             } else if made == nil {
-                let made = MadeSession(root: life.root, firstSeen: now)
+                let made = MadeSession(root: life.root, rootProgram: life.program(at: now), firstSeen: now)
                 running[life.root] = made
                 events.append(.opened(made.session, at: CoreBench.streamTime(now)))
                 if isTold {
                     told[life.root] = .goingOn
                 }
+            } else if var made, made.rootProgram != life.program(at: now) {
+                made.rootProgram = life.program(at: now)
+                running[life.root] = made
+                events.append(.changed(made.session, at: CoreBench.streamTime(now)))
             }
         }
         latest = now
@@ -147,6 +162,10 @@ struct WorldSessions {
             case let .ended(end): #expect(stored[root]?.end == end, "seed \(seed)")
             case .missing: #expect(stored[root]?.end?.isExact == false, "seed \(seed)")
             }
+        }
+        for made in running.values where told[made.root] == .goingOn {
+            let program = FlowRootProgram(made.rootProgram, of: made.root)
+            #expect(stored[made.root]?.rootProgram == program, "seed \(seed)")
         }
     }
 }

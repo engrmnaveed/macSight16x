@@ -8,57 +8,6 @@ import SightCore
 import SightNet
 import Testing
 
-/// A made-up process, with what the pipeline can find out about it and when.
-struct WorldProcess {
-    enum Kind: CaseIterable {
-        case app, tool, program, browser, helper
-        /// A program that is no browser's, whose file is called what a listed one's is.
-        case lookalike
-        /// A copy of a listed browser's program under another name, which only its signature shows.
-        case renamed
-    }
-
-    let kind: Kind
-    var made: MadeProcess
-
-    init(_ kind: Kind, _ pid: Int32) {
-        self.kind = kind
-        made = switch kind {
-        case .app: .app(pid)
-        case .tool: .tool(pid)
-        case .program: MadeProcess(pid: pid)
-        case .browser: .browser(pid)
-        case .helper: .helper(pid)
-        case .lookalike: MadeProcess(pid: pid, path: "/opt/example/bin/web-helper")
-        case .renamed: .renamed(pid)
-        }
-    }
-
-    /// Whether where it connects may never be stored, by the list every world starts with. A renamed copy's may, until
-    /// its signature is known.
-    var isBrowser: Bool {
-        kind == .browser || kind == .helper
-    }
-
-    /// Whether its signature becomes known: it comes, and before the process is gone.
-    var isSignatureRead: Bool {
-        made.knownAt != nil && made.signedAt.map { $0 <= made.exitAt ?? .infinity } == true
-    }
-
-    /// When it can first be known whether it is a browser; `nil` when it never can.
-    var settles: Double? {
-        guard let known = made.knownAt else { return nil }
-        guard kind == .helper || kind == .lookalike else { return known }
-        return isSignatureRead ? made.signedAt.map { max(known, $0) } : nil
-    }
-
-    /// When nothing more can be learned of it; `nil` when that never comes.
-    var isFinal: Double? {
-        guard let known = made.knownAt else { return nil }
-        return [made.signedAt, made.exitAt].compactMap(\.self).min().map { max(known, $0) }
-    }
-}
-
 /// A made-up while: processes that become known late or never, connections that come and go, readers that fall behind,
 /// streams that end, a store that is slow or fails, and what the person and the app may do meanwhile. Everything in it
 /// comes from one seed.
@@ -127,7 +76,7 @@ struct FlowWorld {
         default: [.sampling]
         }
         bench = CoreBench(sources, limits: limits)
-        let made = Self.processes(&random)
+        let made = WorldProcess.made(&random)
         processes = Dictionary(uniqueKeysWithValues: made.map { ($0.made.key, $0) })
         for process in made {
             bench.add(process.made)
@@ -136,7 +85,7 @@ struct FlowWorld {
         for (place, source) in sources.enumerated() {
             flows[source.provider] = Self.flows(of: made, source.provider, from: place * 1000, &random)
         }
-        sessions = WorldSessions(&random)
+        sessions = WorldSessions(of: made, &random)
         bufferLimit = random.oneIn(2) ? 500 : Int.random(in: 6 ... 30, using: &random)
         self.random = random
         start()
@@ -343,24 +292,6 @@ struct FlowWorld {
 // MARK: - Making it
 
 private extension FlowWorld {
-    static func processes(_ random: inout SeededGenerator) -> [WorldProcess] {
-        (100 ..< Int32(114)).map { pid in
-            // Two renamed copies at the least, whose signatures come late: the rarest case to be put right in time.
-            let drawn = WorldProcess.Kind.allCases.randomElement(using: &random) ?? .app
-            var process = WorldProcess(pid < 102 ? .renamed : drawn, pid)
-            let known: Double? = switch Int.random(in: 0 ..< 10, using: &random) {
-            case 0: nil
-            case 1 ... 4: random.seconds(0 ... length)
-            default: 0
-            }
-            process.made.knownAt = known
-            let isSignedLate = random.oneIn(2) || process.kind == .renamed
-            process.made.signedAt = random.oneIn(6) ? nil : (known ?? 0) + (isSignedLate ? random.seconds(0 ... 40) : 0)
-            process.made.exitAt = random.oneIn(4) ? random.seconds(0 ... length) : nil
-            return process
-        }
-    }
-
     static func flows(
         of processes: [WorldProcess],
         _ source: ConnectionProviderID,
