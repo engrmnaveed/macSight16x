@@ -109,8 +109,8 @@ private enum Words {
     /// The answers about programs join the list with the question that takes them, in a later version.
     static let record = String(
         localized: """
-        What it recorded is yours to delete or keep: which apps and agents connected where and when, and this Mac's \
-        vitals.
+        What it recorded is yours to delete or keep: what each program was connected to and when, agents' sessions, \
+        and this Mac's vitals.
         """,
         comment: "Question before uninstalling: what the app recorded, which the choices below delete or keep."
     )

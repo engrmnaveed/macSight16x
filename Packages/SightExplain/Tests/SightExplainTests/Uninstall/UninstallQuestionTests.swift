@@ -7,8 +7,8 @@ import Testing
 /// The question before an uninstall, word for word: what goes, what the person decides, and what is said first where
 /// the app can't be moved.
 struct UninstallQuestionTests {
-    static let record = "What it recorded is yours to delete or keep: which apps and agents connected where and when, "
-        + "and this Mac's vitals."
+    static let record = "What it recorded is yours to delete or keep: what each program was connected to and when, "
+        + "agents' sessions, and this Mac's vitals."
     static let settings = "Its settings are deleted, and it no longer opens at login."
 
     @Test func `the question says what goes, then what is the person's to decide`() {
@@ -64,5 +64,15 @@ struct UninstallQuestionTests {
         #expect(demo.note == "Demo mode removes nothing.")
         #expect(demo.choices.map(\.label) == live.choices.map(\.label))
         #expect(demo.lines == live.lines)
+    }
+
+    /// Sight looks at which connections there are, and does not see who opened one. So a program *was connected* to a
+    /// place, and never connected to it.
+    @Test(arguments: UninstallApp.allCases)
+    func `the question never says that a program opened a connection`(app: UninstallApp) {
+        let question = UninstallQuestion(app: app, isDemo: false)
+        let words = (question.lines + question.choices.map(\.consequence)).joined(separator: " ")
+        #expect(words.matches(of: /was connected/).count == 1)
+        #expect(words.matches(of: /connect/.ignoresCase()).count == 1)
     }
 }
