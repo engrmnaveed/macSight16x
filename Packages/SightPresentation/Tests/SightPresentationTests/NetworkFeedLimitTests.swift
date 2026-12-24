@@ -93,9 +93,9 @@ struct NetworkFeedLimitTests {
 
     @Test func `a source that gives what it was not asked for is said not to be read, at once`() async throws {
         let input = try NetworkDay.connection(after: 60)
-        let elsewhere = LedgerInputs(book: NetworkDay.book(), mark: 7, inputs: [], coverage: nil).position
+        let elsewhere = LedgerInputs.onward(nil, mark: 7, []).position
         let source = ScriptedLedger([
-            { _ in LedgerInputs(after: elsewhere, mark: 8, inputs: [input], coverage: .exact) },
+            { _ in .onward(elsewhere, mark: 8, [input]) },
             { .onward($0, mark: 1, [input]) },
         ])
         let feed = NetworkDay.feed(source.inputs)

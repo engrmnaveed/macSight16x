@@ -279,7 +279,7 @@ struct NetworkFeedTests {
         let next = NetworkDay.book(midnight: NetworkDay.midnight.addingTimeInterval(86400))
         let source = ScriptedLedger([
             { .onward($0, mark: 1, [input]) },
-            { _ in LedgerInputs(book: next, mark: 0, inputs: [], coverage: .exact) },
+            { _ in .onward(nil, in: next, mark: 0, []) },
         ])
         let feed = NetworkDay.feed(source.inputs)
         feed.setShown(true)

@@ -70,7 +70,7 @@ struct DemoNetworkTests {
             LedgerBook(midnight: Day.scenario.dayStart, erased: nil, edition: 2),
             LedgerBook(midnight: Day.scenario.dayStart.addingTimeInterval(-86400), erased: nil, edition: 1),
         ] {
-            let other = LedgerInputs(book: book, mark: mark, inputs: [], coverage: nil)
+            let other = LedgerInputs(book: book, mark: mark, inputs: [], coverage: nil, isOwnProcessesOnly: false)
             #expect(network.inputs(after: other.position, at: Day.now).follows == nil)
         }
     }

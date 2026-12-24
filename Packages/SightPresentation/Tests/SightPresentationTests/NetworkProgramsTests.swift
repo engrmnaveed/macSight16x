@@ -210,8 +210,7 @@ struct NetworkProgramsTests {
     /// With nothing new from the source the facts of the row are the same, and only how far the day was read is not.
     @Test func `once the day is read less far than now, no row says Now`() async throws {
         let inputs = try [Self.connection(by: Self.subject("program-x"), isOpen: true)]
-        let given = LedgerInputs(book: NetworkDay.book(), mark: 1, inputs: inputs, coverage: .sampled)
-            .read(through: NetworkDay.now)
+        let given = LedgerInputs.onward(nil, mark: 1, inputs, coverage: .sampled).read(through: NetworkDay.now)
         let keeper = NetworkDay.keeper { position, _ in position == nil ? given : .onward(position, mark: 1, []) }
         let first = try await LedgerKeeperTests.read(keeper)
         #expect(try NetworkDay.programs(first.page).rows.map(\.lastSeen) == ["Now"])
@@ -224,7 +223,7 @@ struct NetworkProgramsTests {
     @Test func `the list folds, opens, and gives each program one number`() async throws {
         let programs = try (0 ..< 15).map { try Self.connection(by: Self.subject("program-\($0)")) }
         let local = try Self.connection(by: Self.subject("program-15"), to: Self.port(5000))
-        let given = LedgerInputs(book: NetworkDay.book(), mark: 1, inputs: programs + [local], coverage: .sampled)
+        let given = LedgerInputs.onward(nil, mark: 1, programs + [local], coverage: .sampled)
         let keeper = NetworkDay.keeper { given.read(through: $1) }
         let folded = try await LedgerKeeperTests.read(keeper).page
         let open = try #require(await keeper.page(isOpen: true)).page

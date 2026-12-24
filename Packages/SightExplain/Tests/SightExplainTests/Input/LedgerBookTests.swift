@@ -35,21 +35,24 @@ struct LedgerBookTests {
     /// into another.
     @Test func `inputs go on in the book they were asked about, or begin one`() {
         let book = LedgerBook(midnight: Clock.start, erased: nil, edition: 1)
-        let begun = LedgerInputs(book: book, mark: 3, inputs: [], coverage: .exact, hasMore: true)
-        #expect(begun.follows == nil && begun.position == LedgerPosition(book: book, mark: 3) && begun.hasMore)
-        let next = LedgerInputs(after: begun.position, mark: 5, inputs: [], coverage: .sampled)
-        #expect(next.follows == begun.position && next.position == LedgerPosition(book: book, mark: 5))
-        #expect(!next.hasMore && next.coverage == .sampled)
-        // Whose processes a source sees is said by one that is limited to the person's own, and by no other.
-        #expect(!begun.isOwnProcessesOnly && !next.isOwnProcessesOnly)
-        let own = LedgerInputs(after: next.position, mark: 5, inputs: [], coverage: .sampled, isOwnProcessesOnly: true)
-        #expect(own.isOwnProcessesOnly && own.follows == next.position)
+        for isOwn in [false, true] {
+            let begun = LedgerInputs(
+                book: book, mark: 3, inputs: [], coverage: .exact, hasMore: true, isOwnProcessesOnly: isOwn
+            )
+            #expect(begun.follows == nil && begun.position == LedgerPosition(book: book, mark: 3) && begun.hasMore)
+            let next = LedgerInputs(
+                after: begun.position, mark: 5, inputs: [], coverage: .sampled, isOwnProcessesOnly: isOwn
+            )
+            #expect(next.follows == begun.position && next.position == LedgerPosition(book: book, mark: 5))
+            #expect(!next.hasMore && next.coverage == .sampled)
+            #expect(begun.isOwnProcessesOnly == isOwn && next.isOwnProcessesOnly == isOwn)
+        }
     }
 
     @Test func `printing inputs shows none of them`() throws {
         let record = try Record(Actors.agent(ActorID(), session: SessionID()), Places.host("shown.example")).input
         let book = LedgerBook(midnight: Clock.start, erased: nil, edition: 1)
-        let inputs = LedgerInputs(book: book, mark: 1, inputs: [record], coverage: nil)
+        let inputs = LedgerInputs(book: book, mark: 1, inputs: [record], coverage: nil, isOwnProcessesOnly: false)
         #expect("\(inputs)" == "<ledger inputs>" && String(reflecting: inputs) == "<ledger inputs>")
         var dumped = ""
         dump(inputs, to: &dumped)

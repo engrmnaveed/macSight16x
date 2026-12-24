@@ -251,15 +251,19 @@ extension NetworkFeed {
 
 extension LedgerInputs {
     /// What a book gained since the position a source was asked with, or the book from its start when it was asked with
-    /// none.
+    /// none. The source sees every process.
     static func onward(
         _ position: LedgerPosition?, in book: LedgerBook = NetworkDay.book(), mark: UInt64,
         _ inputs: [BurstGrouper.Input], coverage: Coverage? = .exact, hasMore: Bool = false
     ) -> LedgerInputs {
         guard let position else {
-            return LedgerInputs(book: book, mark: mark, inputs: inputs, coverage: coverage, hasMore: hasMore)
+            return LedgerInputs(
+                book: book, mark: mark, inputs: inputs, coverage: coverage, hasMore: hasMore, isOwnProcessesOnly: false
+            )
         }
-        return LedgerInputs(after: position, mark: mark, inputs: inputs, coverage: coverage, hasMore: hasMore)
+        return LedgerInputs(
+            after: position, mark: mark, inputs: inputs, coverage: coverage, hasMore: hasMore, isOwnProcessesOnly: false
+        )
     }
 
     /// The same, ending as every source's do: with how far the connections were read.
