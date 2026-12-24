@@ -25,7 +25,7 @@ struct StoreTimeMeetingTests {
     }
 
     /// Whether the minutes count each connection that is stored once.
-    private func expectCountedOnce(_ time: TimedStore) async throws {
+    func expectCountedOnce(_ time: TimedStore) async throws {
         let counted = try await time.number("SELECT sum(connections) FROM flow_minute")
         let stored = try await time.number("SELECT count(*) FROM flow")
         #expect(counted == stored)
@@ -224,40 +224,5 @@ struct StoreTimeMeetingTests {
             == before.2.prefix(19) + [[time.elapsed - 17 * 60]])
         #expect(try await time.settled() == Array(repeating: 0, count: 20) + [1])
         try await expectCountedOnce(time)
-    }
-
-    // MARK: - After a crash
-
-    /// How far a run was read is never past a connection that is still held, so what was stored after that one lies
-    /// later. The next start, whose clock is behind, begins after all of it.
-    @Test func `what a crash left past the end of its run is not taken along`() async throws {
-        let first = try await TimedStore.make()
-        // Nobody can say yet whose the second program is, so a connection of its is held.
-        var (app, slow) = (PipelineProgram.app(10), PipelineProgram.app(11, "Slow"))
-        slow.knownAt = nil
-        var bench = StoreBench(first.store, [app, slow], at: 0, by: first)
-        await bench.subscribe([PipelineFlow(1, app)])
-        try await first.pass(&bench, minutes: 20)
-        await bench.appear(PipelineFlow(2, slow, at: first.elapsed))
-        await bench.pass(5)
-        await bench.appear(PipelineFlow(3, app, at: first.elapsed))
-        await bench.pass(5)
-        await bench.commit()
-        try await first.runJobs()
-        let before = try await Stored(first, run: 1)
-        let (read, last) = try (#require(before.run[1]), #require(before.connections.last?[0]))
-        #expect(last > read, "a connection that was seen after the run was read")
-
-        first.setWall(aheadBy: -5400)
-        let second = try await first.relaunched(after: 5)
-        #expect(try #require(second.storeTime) > last)
-        bench = await second.bench(4)
-        try await second.pass(&bench, minutes: 2)
-        second.setWall(aheadBy: 0)
-        try await second.pass(&bench, minutes: 14)
-        #expect(second.storeTime == second.elapsed)
-        let after = try await Stored(second, run: 1)
-        #expect(after.connections.map(\.first) == before.connections.map(\.first))
-        try await expectCountedOnce(second)
     }
 }

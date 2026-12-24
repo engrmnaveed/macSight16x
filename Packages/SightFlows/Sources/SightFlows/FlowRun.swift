@@ -100,7 +100,8 @@ public struct FlowRunProgress: Sendable, Hashable {
     /// held. So a reader takes an open, sighted connection's last sighting from it capped at `readThrough`.
     public let latestLook: Date?
 
-    /// When the run ended, or `nil` while it goes on.
+    /// When the run ended, or `nil` while it goes on. The store puts it no earlier than the last moment it has stored
+    /// under the run, which after a crash can be later than `readThrough`.
     public let ended: Date?
 
     /// Makes the progress of `flowRun`, or refuses a time before the run started or one that is not a number.

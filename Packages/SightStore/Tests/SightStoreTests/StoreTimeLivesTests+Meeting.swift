@@ -24,10 +24,11 @@ extension StoreTimeLivesTests {
         SELECT count(*) FROM flow JOIN flow_run ON flow_run.id = flow.run
         WHERE flow.first_seen < flow_run.started - 0.01
         """,
-        // A crash can leave what was stored while one more was held, and what was looked at in the last quarter minute.
+        // Until the next start has ended a run, a crash can leave what was stored while one more was held, and what was
+        // looked at in the last quarter minute.
         "connections from after their run": """
         SELECT count(*) FROM flow JOIN flow_run ON flow_run.id = flow.run
-        WHERE flow.first_seen > flow_run.read_through + 31
+        WHERE flow.first_seen > ifnull(flow_run.ended, flow_run.read_through + 31)
         """,
         // A connection that went on for long is kept when its minute no longer is.
         "minutes that do not count what is stored": """
@@ -78,24 +79,7 @@ extension StoreTimeLivesTests {
         var fixed: [String: [Double]] = [:]
         for life in 1 ... 7 {
             var bench = await time.bench(life * 100)
-            for minute in 1 ... Int.random(in: 2 ... 22, using: &random) {
-                if Int.random(in: 0 ..< 5, using: &random) == 0 {
-                    try await time.setWall(aheadBy: Self.error(time, &random))
-                }
-                if Bool.random(using: &random) {
-                    await bench.appear(PipelineFlow(life * 100 + minute, .app(10), at: time.elapsed))
-                }
-                try await time.pass(&bench, minutes: 1)
-                let now = try await Self.fixed(time)
-                let moved = fixed.filter { now[$0.key] != $0.value }.keys.sorted()
-                #expect(moved == [], "life \(life), minute \(minute)")
-                fixed = now
-                for (rule, query) in Self.rules {
-                    #expect(try await time.number(query) == 0, "\(rule): life \(life), minute \(minute)")
-                }
-            }
-            #expect(bench.core.counts.writesFailed == 0)
-            #expect(bench.core.counts.changesRefused == 0)
+            try await live(life, &bench, time, &fixed, &random)
             if Bool.random(using: &random) {
                 _ = await bench.quit()
             }
@@ -104,5 +88,77 @@ extension StoreTimeLivesTests {
                 time.setWall(aheadBy: Self.errors.randomElement(using: &random) ?? 0)
             }
         }
+    }
+
+    /// The same where Sight crashes at the end of each life with a connection held, and the next clock says, half of
+    /// the time, a moment close to what that left.
+    @Test(arguments: UInt64(0) ..< 60)
+    func `what a crash left never moves either, wherever the next clock says it is`(seed: UInt64) async throws {
+        var random = SeededGenerator(state: seed &+ 5000)
+        var time = try await TimedStore.make()
+        var fixed: [String: [Double]] = [:]
+        for life in 1 ... 7 {
+            var bench = await time.bench(life * 100)
+            try await live(life, &bench, time, &fixed, &random)
+            let read = time.elapsed
+            try await cutOff(life, &bench, time, &random)
+            let pause = Self.pauses.randomElement(using: &random) ?? 5
+            if Bool.random(using: &random), let stored = time.storeTime {
+                let says = stored - time.elapsed + read + .random(in: 0 ... 12, using: &random)
+                time.setWall(aheadBy: says - pause - time.elapsed)
+            }
+            time = try await time.relaunched(after: pause)
+        }
+    }
+
+    /// Nobody can say whose a connection is, so it is held while two more are seen and stored. Then Sight is cut off,
+    /// half of the time just after a pull and the jobs.
+    private func cutOff(
+        _ life: Int,
+        _ bench: inout StoreBench,
+        _ time: TimedStore,
+        _ random: inout SeededGenerator
+    ) async throws {
+        var slow = PipelineProgram.app(11, "Slow")
+        slow.knownAt = nil
+        bench.programs[slow.key] = slow
+        await bench.appear(PipelineFlow(life * 100 + 50, slow, at: time.elapsed))
+        for number in 51 ... 52 {
+            await bench.pass(Double(Int.random(in: 1 ... 6, using: &random)))
+            await bench.appear(PipelineFlow(life * 100 + number, .app(10), at: time.elapsed))
+        }
+        await bench.commit()
+        if Bool.random(using: &random) {
+            try await time.pull()
+            try await time.runJobs()
+        }
+    }
+
+    /// Some minutes of a life, with what may never be looked for after each.
+    private func live(
+        _ life: Int,
+        _ bench: inout StoreBench,
+        _ time: TimedStore,
+        _ fixed: inout [String: [Double]],
+        _ random: inout SeededGenerator
+    ) async throws {
+        for minute in 1 ... Int.random(in: 2 ... 22, using: &random) {
+            if Int.random(in: 0 ..< 5, using: &random) == 0 {
+                try await time.setWall(aheadBy: Self.error(time, &random))
+            }
+            if Bool.random(using: &random) {
+                await bench.appear(PipelineFlow(life * 100 + minute, .app(10), at: time.elapsed))
+            }
+            try await time.pass(&bench, minutes: 1)
+            let now = try await Self.fixed(time)
+            let moved = fixed.filter { now[$0.key] != $0.value }.keys.sorted()
+            #expect(moved == [], "life \(life), minute \(minute)")
+            fixed = now
+            for (rule, query) in Self.rules {
+                #expect(try await time.number(query) == 0, "\(rule): life \(life), minute \(minute)")
+            }
+        }
+        #expect(bench.core.counts.writesFailed == 0)
+        #expect(bench.core.counts.changesRefused == 0)
     }
 }

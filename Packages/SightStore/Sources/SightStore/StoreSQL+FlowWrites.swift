@@ -15,14 +15,20 @@ extension StoreSQL {
     UPDATE flow_progress SET contacts_since = min(ifnull(contacts_since, :started), :started) WHERE id = 1
     """
 
-    /// Moves a run on. Nothing goes back, a run that ended stays ended, and its end is never before what was read.
+    /// Moves a run on. Nothing goes back, a run that ended stays ended, and its end is never before what was read, nor
+    /// before the last moment that is stored under it. After a crash that can be the later one: a run is not read past
+    /// a connection that is still held. An end inside a gap is the next start's to set, and is none of the run's. The
+    /// pipeline holds fewer changes than are looked through here.
     static let runAdvance = """
     UPDATE flow_run SET
       read_through = max(read_through, :read_through),
       latest_look = CASE WHEN latest_look IS NULL OR :latest_look > latest_look
         THEN :latest_look ELSE latest_look END,
       ended = CASE WHEN ended IS NULL AND :ended IS NULL THEN NULL
-        ELSE max(ifnull(ended, :ended), ifnull(:ended, ended), read_through, :read_through) END
+        ELSE max(ifnull(ended, :ended), ifnull(:ended, ended), read_through, :read_through, ifnull(
+          (SELECT max(iif(end_in_gap, last_seen, ifnull(end_time, last_seen)))
+            FROM (SELECT run, last_seen, end_time, end_in_gap FROM flow ORDER BY rev DESC LIMIT 20000)
+            WHERE run = :run), started)) END
     WHERE id = :run
     """
 
