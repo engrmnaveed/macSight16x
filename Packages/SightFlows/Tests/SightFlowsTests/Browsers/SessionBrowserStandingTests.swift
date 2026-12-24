@@ -135,11 +135,13 @@ struct SessionBrowserStandingTests {
     }
 
     /// The program that connects is not asked about: a browser an agent starts is the agent's, and a tool a browser's
-    /// session starts is the browser's.
+    /// session starts is the browser's. Where a row went is forgotten only where the list says that it is one's: the
+    /// store may still have it where it only may be, and would then refuse its later records.
     @Test(arguments: cases, [Agent.registry, .told])
     func `a session's connections are its root's, whatever program makes them`(test: Case, agent: Agent) throws {
         let program = Self.program(test, agent, .codeSignature)
-        let expected: BrowserDecision = switch agent == .told ? test.told : test.registry {
+        let standing = agent == .told ? test.told : test.registry
+        let expected: BrowserDecision = switch standing {
         case .listedBySignature, .opensWebLinks: .browser
         case .notABrowser: .kept(.session)
         case .mayBeABrowser: .mayBeBrowser
@@ -152,6 +154,7 @@ struct SessionBrowserStandingTests {
         for (path, signing) in programs {
             let attribution = try Self.attribution(of: program, path: path, signing: signing)
             #expect(BrowserRule.decision(for: BrowserEvidence(attribution), in: Self.list) == expected)
+            #expect(FlowOwner(attribution).isBrowsers(by: Self.list) == standing.isBrowser)
         }
     }
 
