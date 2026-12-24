@@ -20,8 +20,10 @@ What it does, step by step, and everything it refuses, is at the top of [`Script
 
 1. **The source.** It clones the public repository anew, so it builds what everybody can fetch. It refuses a commit that is not on `main`. For a tag it also asks that the tag names the version in `project.yml`, that the build number is above that of every earlier tag, that `CHANGELOG.md` has a text for the version, and that the app has an address and a key for its updates. **No tag passes these today:** there is no change log, and the app has no updates yet.
 2. **The tools.** It refuses another Xcode than CI's, and fetches the XcodeGen that CI uses, by its SHA-256.
-3. **The build.** Release, for any Apple silicon Mac, with signing off. A warning stops it, and so does a third-party package at another commit than the pinned one ([store.md](store.md) §13), or a checkout in which any file was changed or added.
+3. **The build.** Release, for any Apple silicon Mac, with signing off, in new folders that only this run uses. A warning stops it, and so does a third-party package at another commit than the pinned one ([store.md](store.md) §13), or a checkout in which any file was changed or added.
 4. **The app.** It takes the app out of the archive and writes the list of its files (§2).
+
+**A library that comes built** is one whose publisher gives an archive of finished programs and not its sources. A manifest under `Packages/` names it by an address and a SHA-256. There is none on `main` yet; the update library will be the first. SwiftPM compares the SHA-256 when it unpacks the archive, and never looks at the unpacked files again: an app builds without a word from a copy in which a file was changed afterwards. So the script fetches the archive once more itself, and compares file by file, twice: what Xcode unpacked, and what lies in the finished app. Two things may be missing from the app, and nothing else: what only a compiler reads (`Headers`, `PrivateHeaders`, `Modules`), which Xcode leaves out, and the update library's two services, which the script takes out. A build in Xcode or by `Scripts/check` makes no such comparison.
 
 What it leaves in `.build/releases/`:
 

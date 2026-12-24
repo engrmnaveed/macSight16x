@@ -27,13 +27,17 @@ The steps:
                 updates. For a commit without a tag, the questions about a tag, the change log and the updates are not
                 asked. It also refuses to go on when it is not, byte for byte, that commit's own copy of this script;
   2. the tools  refuses another Xcode than the one CI builds with. Fetches XcodeGen from the address CI fetches it from,
-                refuses it unless it has the same SHA-256, and runs that copy;
+                refuses it unless it has the same SHA-256, and runs that copy. Fetches each library that comes built, by
+                the address and the SHA-256 in the manifest that names it, and unpacks it to compare with;
   3. the build  generates the project and archives the app for any Mac: Release, arm64, signing off, the commit recorded
-                in it. Refuses a failure or a warning, a third-party package at another commit than the pinned one
-                (Scripts/check-app-packages), and a checkout that is not exactly that commit, which it looks at before
-                the build and after it;
+                in it. Every folder it builds in is new, so nothing that was fetched, unpacked or built earlier is used.
+                Refuses a failure or a warning, a third-party package at another commit than the pinned one
+                (Scripts/check-app-packages), a library that comes built of which Xcode's unpacked copy is not, file for
+                file, the pinned archive's, and a checkout that is not exactly that commit, which it looks at before the
+                build and after it;
   4. the app    takes the app out of the archive, takes the update library's two services out of it, which Sight does
-                not use, and writes unsigned-files.txt, the list of every file with its SHA-256.
+                not use, refuses a library in it that is not, file for file, the pinned archive's, and writes
+                unsigned-files.txt, the list of every file with its SHA-256.
 
 Nothing that looks finished is left behind by a refusal, an interrupt, a crash or a power cut. While it works there are
 two folders in .build/releases/ (git ignores .build), one named work-… and one named unfinished-…. Giving the second its
@@ -101,6 +105,9 @@ PROJECT = "Sight.xcodeproj"
 # Sparkle's two services, for apps in the sandbox. Sight is not in it, and leaves them out of what it ships.
 LIBRARY = "Contents/Frameworks/Sparkle.framework"
 SERVICES = ("Downloader.xpc", "Installer.xpc")
+# What a library in the app does not have of the one in its archive: what only a compiler reads, which Xcode leaves out,
+# and the services.
+LEFT_OUT = ("Headers", "Modules", "PrivateHeaders", "XPCServices")
 
 NUMBER = r"(?:0|[1-9][0-9]{0,3})"
 VERSION = re.compile(NUMBER + r"\." + NUMBER + r"\." + NUMBER)
@@ -108,6 +115,9 @@ TAG = re.compile(r"v(" + VERSION.pattern + r")(?:-rc\.[1-9][0-9]{0,3})?")
 BUILD_NUMBER = re.compile(r"[1-9][0-9]{0,8}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 PRODUCT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ]{0,39}")
+# Built code that a package's manifest names: the name, the address of its archive and the archive's SHA-256.
+BUILT_CODE = re.compile(r'\.binaryTarget\(\s*name: "([A-Za-z0-9]+)",\s*url: "(https://[^"\s\\]+)",\s*'
+                        r'checksum: "([0-9a-f]{64})",?\s*\)')
 WARNING = re.compile(r"(^|: )warning: ", re.MULTILINE)
 TOTAL = re.compile(r"# To compare: ([0-9a-f]{64})\n\Z")
 
@@ -468,42 +478,91 @@ def the_tools(work, tools):
     if said.splitlines() != ["Xcode " + XCODE_VERSION, "Build version " + XCODE_BUILD]:
         raise Failed("the Xcode in use is not {} ({}), the one CI builds with. Two versions of Xcode make two different "
                      "apps. Point DEVELOPER_DIR at that one".format(XCODE_VERSION, XCODE_BUILD))
-    archive = os.path.join(work, "xcodegen.zip")
-    # -q first, so that curl does not read the caller's own settings.
-    tools.expect(["curl", "-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir",
-                  "=https", "--retry", "3", "--output", archive, XCODEGEN_ADDRESS],
-                 "XcodeGen could not be fetched. Look at the internet connection and try again", minutes=DOWNLOAD)
-    if digest_of(archive) != XCODEGEN_SHA256:
-        raise Failed("the XcodeGen that was fetched is not the one CI uses: its SHA-256 is another. Do not use it, and say "
-                     "so in an issue")
     folder = os.path.join(work, "xcodegen")
-    tools.expect(["unzip", "-q", archive, "-d", folder], "XcodeGen could not be unpacked. Look at the free space and try "
-                 "again")
+    fetch("XcodeGen", XCODEGEN_ADDRESS, XCODEGEN_SHA256, os.path.join(work, "xcodegen.zip"), folder, tools)
     say("The tools are the ones CI uses: yes")
     return os.path.join(folder, "xcodegen", "bin", "xcodegen")
 
 
+def fetch(what, address, sha256, archive, folder, tools):
+    """Fetches an archive, and unpacks it only when it has the SHA-256 it is pinned by."""
+    # -q first, so that curl does not read the caller's own settings.
+    tools.expect(["curl", "-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir",
+                  "=https", "--retry", "3", "--output", archive, address],
+                 what + " could not be fetched. Look at the internet connection and try again", minutes=DOWNLOAD)
+    if digest_of(archive) != sha256:
+        raise Failed(what + " is not the one that is pinned: the SHA-256 of what was fetched is another. Do not use it, "
+                     "and say so in an issue")
+    tools.expect(["unzip", "-q", archive, "-d", folder], what + " could not be unpacked. Look at the free space and try "
+                 "again")
+
+
 def digest_of(path):
     digest = hashlib.sha256()
-    try:
-        with open(path, "rb") as handle:
-            for part in iter(lambda: handle.read(1 << 20), b""):
-                digest.update(part)
-    except OSError:
-        return None
+    with open(path, "rb") as handle:
+        for part in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(part)
     return digest.hexdigest()
+
+
+def contents(folder):
+    """Every file and every link in a folder, by its path there: the SHA-256 of the file and whether it can be run, or
+    where the link points. A folder that is not there holds nothing; one that cannot be listed is an error."""
+    def unlisted(error):
+        if not isinstance(error, FileNotFoundError):
+            raise error
+
+    found = {}
+    for place, folders, names in os.walk(folder, onerror=unlisted):
+        for path in [os.path.join(place, name) for name in names + folders]:
+            shown = os.path.relpath(path, folder)
+            if os.path.islink(path):
+                found[shown] = ("link", os.readlink(path))
+            elif not os.path.isdir(path):
+                found[shown] = (digest_of(path), bool(os.stat(path).st_mode & 0o111))
+    return found
+
+
+class Library:
+    """Third-party code that comes built, as its pinned archive has it: the package of ours whose manifest names it, its
+    name there, and the folder where this script unpacked it."""
+
+    def __init__(self, package, name, folder):
+        self.package, self.name, self.folder = package, name, folder
+
+    def framework(self):
+        """The library for a Mac, as the archive has it."""
+        kinds = os.path.join(self.folder, self.name + ".xcframework")
+        for_macs = [kind for kind in os.listdir(kinds) if kind.startswith("macos-")]
+        if len(for_macs) != 1:
+            raise Failed("a library that comes built has not exactly one form for a Mac. What this app needs of it has to "
+                         "be looked at again")
+        return contents(os.path.join(kinds, for_macs[0], self.name + ".framework"))
+
+
+def the_libraries(checkout, work, tools):
+    """Step 2, the libraries that come built. Each is fetched here once more, by the address and the SHA-256 in the
+    manifest that names it, only to compare with: SwiftPM holds an archive to its SHA-256 when it unpacks it, and never
+    looks at the unpacked files again."""
+    libraries = []
+    for package in sorted(os.listdir(os.path.join(checkout.folder, "Packages"))):
+        manifest = checkout.read("Packages/{}/Package.swift".format(package)) or ""
+        found = BUILT_CODE.findall(manifest)
+        if manifest.count("binaryTarget") != len(found):
+            raise Failed("a manifest under Packages/ names built code in another way than by a name, an address and a "
+                         "SHA-256, so it cannot be held to anything")
+        for name, address, sha256 in found:
+            folder = os.path.join(work, "pinned", package, name)
+            os.makedirs(folder)
+            fetch("a library that comes built", address, sha256, folder + ".zip", folder, tools)
+            libraries.append(Library(package, name, folder))
+    return libraries
 
 
 # MARK: Step 3, the build
 
 
-def files_in(folder):
-    """The SHA-256 of every file in a folder, by path."""
-    return {path: digest_of(path) for path in (os.path.join(place, name) for place, _, names in os.walk(folder)
-                                               for name in names)}
-
-
-def the_build(source, checkout, xcodegen, work, tools):
+def the_build(source, checkout, xcodegen, libraries, work, tools):
     """Step 3. Gives the path of the archive."""
     changed = ("the checkout is not exactly the commit any more {}: a file was changed, added or removed. Nothing but this "
                "script may touch its folders while it runs. Start again")
@@ -514,12 +573,13 @@ def the_build(source, checkout, xcodegen, work, tools):
     if not checkout.is_exactly(source.commit):
         raise Failed(changed.format("before the build"))
     say("The files are exactly the commit's: yes")
-    project = files_in(os.path.join(checkout.folder, PROJECT))
+    project = contents(os.path.join(checkout.folder, PROJECT))
 
     derived, archive = os.path.join(work, "derived"), os.path.join(work, "Sight.xcarchive")
     started = time.monotonic()
-    # Its own package cache, so that no copy of a package that lay on this Mac is built. The commit is the one that was
-    # found in step 1, not what a tool finds: seven characters, as the About panel shows it.
+    # Both folders for the packages are new and this run's own, so that no copy that lay on this Mac is built, fetched or
+    # unpacked earlier. The commit is the one that was found in step 1, not what a tool finds: seven characters, as the
+    # About panel shows it.
     status, _, said = tools.run(
         ["xcodebuild", "-project", PROJECT, "-scheme", "Sight", "-configuration", "Release",
          "-destination", "generic/platform=macOS", "-derivedDataPath", derived,
@@ -532,13 +592,20 @@ def the_build(source, checkout, xcodegen, work, tools):
         raise Failed("the build has warnings, and a release has none. Look for \"warning:\" in the log")
     say("Built, with no warnings. This took {:.0f} minutes.".format((time.monotonic() - started) / 60))
 
-    after = files_in(os.path.join(checkout.folder, PROJECT))
-    if not checkout.is_exactly(source.commit) or any(after.get(path) != digest for path, digest in project.items()):
+    after = contents(os.path.join(checkout.folder, PROJECT))
+    if not checkout.is_exactly(source.commit) or any(after.get(path) != what for path, what in project.items()):
         raise Failed(changed.format("after the build"))
     say("The files are still exactly the commit's: yes")
-    tools.expect([*check_packages, pins, os.path.join(derived, "SourcePackages")],
+    packages = os.path.join(derived, "SourcePackages")
+    tools.expect([*check_packages, pins, packages],
                  "the app was not built from exactly the third-party packages that are pinned. The log says which one "
                  "differs. Do not use what was built")
+    # SwiftPM unpacks each archive into a folder named after the package's own, in small letters, and the library.
+    pinned = {"{}/{}/{}".format(library.package.lower(), library.name, path): what
+              for library in libraries for path, what in contents(library.folder).items()}
+    if contents(os.path.join(packages, "artifacts")) != pinned:
+        raise Failed("the built code that Xcode unpacked is not, file for file, what is in the pinned archives. Do not use "
+                     "what was built")
     say("The third-party packages are the ones that are pinned: yes")
     return archive
 
@@ -565,7 +632,23 @@ def without_services(app):
                      "to be looked at again") from None
 
 
-def the_app(source, archive, checkout, unfinished, tools):
+def refuse_other_libraries(app, libraries):
+    """Refuses an app whose libraries are not, file for file, the ones in their pinned archives, but for what Xcode and
+    this script leave out of them; and one with anything more among its libraries, or anything less."""
+    def shipped(path):
+        parts = path.split("/")
+        inside = parts[2:] if parts[0] == "Versions" and len(parts) > 2 else parts
+        return inside[0] not in LEFT_OUT
+
+    pinned = {"{}.framework/{}".format(library.name, path): what for library in libraries
+              for path, what in library.framework().items() if shipped(path)}
+    if contents(os.path.join(app, "Contents", "Frameworks")) != pinned:
+        raise Failed("the libraries in the app are not, file for file, the ones in the pinned archives. Do not use what was "
+                     "built")
+    say("The libraries in the app are the ones in the pinned archives: yes")
+
+
+def the_app(source, archive, checkout, libraries, unfinished, tools):
     """Step 4. Gives the one SHA-256 that says what was built."""
     products = os.path.join(archive, "Products")
     name = source.product + ".app"
@@ -579,6 +662,7 @@ def the_app(source, archive, checkout, unfinished, tools):
     # A copy, so that the archive stays whole: a crash report of this build can be read only with it.
     shutil.copytree(os.path.join(products, "Applications", name), app, symlinks=True)
     without_services(app)
+    refuse_other_libraries(app, libraries)
     text = tools.expect([sys.executable, "-I", os.path.join(checkout.folder, COMPARE_PLACE), "--list", app],
                         "the app's files could not be listed")
     total = TOTAL.search(text)
@@ -674,12 +758,13 @@ def make(request, root):
         source = the_source(request, root, checkout)
         step = "2, the tools"
         xcodegen = the_tools(work, tools)
+        libraries = the_libraries(checkout, work, tools)
         step = "3, the build"
-        archive = the_build(source, checkout, xcodegen, work, tools)
+        archive = the_build(source, checkout, xcodegen, libraries, work, tools)
         step = "4, the app"
-        total = the_app(source, archive, checkout, unfinished, tools)
+        total = the_app(source, archive, checkout, libraries, unfinished, tools)
         write(os.path.join(unfinished, "facts.txt"), facts(request, source, tools))
-        for folder in ("derived", "package-cache", "xcodegen", "checkout"):
+        for folder in ("derived", "package-cache", "pinned", "xcodegen", "checkout"):
             shutil.rmtree(os.path.join(work, folder), ignore_errors=True)
         on_the_disk(unfinished)
         if os.path.lexists(finished):

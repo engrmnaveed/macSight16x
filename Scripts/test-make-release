@@ -8,8 +8,9 @@ Usage:
 Each case makes a small public repository in a temporary folder (an earlier version with its tag, the version to build,
 a commit after it and one beside main) and a caller's clone with the script, and runs the script there. The stand-ins
 build nothing and fetch nothing. They record every call with its arguments and its environment, and do what the case
-tells them: fail, warn, answer with another version, change a file while they "build", or never come back. The stand-in
-for git hands the call to the real one, with the public address replaced by the made-up repository.
+tells them: fail, warn, answer with another version, change a file while they "build", hand over a library in which a
+file was changed after it was unpacked, or never come back. The stand-in for git hands the call to the real one, with
+the public address replaced by the made-up repository.
 
 What is held: the calls of a good run, argument for argument and in their order; the environment of every tool; every
 refusal, by its step and its sentence; that the caller's git settings and hooks take no part; that a tool's words are
@@ -41,7 +42,15 @@ GIT = shutil.which("git")
 ADDRESS = "https://github.com/engrmnaveed/macSight16x.git"
 XCODEGEN = "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"
 OUTSIDE = "https://example.com/made-up/Outside.git"
-ZIP = b"a made-up archive of XcodeGen"
+SPARKLE = "https://example.com/made-up/Sparkle.zip"
+
+
+def packed(files):
+    """A made-up archive: the stand-in for unzip writes the files it names. A text that begins with an arrow is a link."""
+    return json.dumps(files, sort_keys=True).encode()
+
+
+ZIP = packed({"xcodegen/bin/xcodegen": "THE STAND-IN"})
 # What every stand-in says on standard error: the script must never repeat it.
 TOOLS_WORDS = "words of a tool, in /Users/nobody"
 KEY = "bWFkZSB1cCwgYW5kIG5vdCBhIGtleSBhdCBhbGwuLi4="
@@ -100,6 +109,20 @@ def change(files):
         else:
             write(path, text)
 
+def write_all(folder, files):
+    for path, text in files.items():
+        path = os.path.join(folder, path)
+        if text.startswith("-> "):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            os.symlink(text[3:], path)
+            continue
+        if text == "THE STAND-IN":
+            with open(os.path.abspath(sys.argv[0])) as handle:
+                text = handle.read()
+        write(path, text)
+        # The made-up programs have names without a dot.
+        os.chmod(path, 0o644 if "." in os.path.basename(path) else 0o755)
+
 if name == "git":
     env = os.environ
     if args[0] == "clone":
@@ -113,12 +136,10 @@ if name in plan["hangs"]:
 if name in plan["fails"]:
     sys.exit(1)
 if name == "curl":
-    write(option("--output"), bytes.fromhex(plan["zip"]))
+    write(option("--output"), bytes.fromhex(plan["downloads"][args[-1]]))
 if name == "unzip":
-    place = os.path.join(option("-d"), "xcodegen", "bin", "xcodegen")
-    with open(os.path.abspath(sys.argv[0])) as handle:
-        write(place, handle.read())
-    os.chmod(place, 0o755)
+    with open(args[1]) as handle:
+        write_all(option("-d"), json.load(handle))
 if name == "xcodegen":
     write("Sight.xcodeproj/project.pbxproj", "made up")
     change(plan["generating"])
@@ -137,21 +158,16 @@ elif name == "xcodebuild":
     checkout = os.path.join(packages, "checkouts", "Outside")
     subprocess.run([{git!r}, "clone", "--quiet", {outside!r}, checkout], check=True)
     subprocess.run([{git!r}, "-C", checkout, "checkout", "--quiet", plan["resolved"]], check=True)
-    write(os.path.join(packages, "workspace-state.json"), json.dumps({{"object": {{"artifacts": [], "dependencies": [
+    updates = {{"packageRef": {{"identity": "updates", "kind": "root", "location": os.path.abspath("Packages/Updates")}}}}
+    write(os.path.join(packages, "workspace-state.json"), json.dumps({{"object": {{
+        "artifacts": [updates] if plan["artifacts"] else [], "dependencies": [
         {{"packageRef": {{"identity": "outside", "kind": "remoteSourceControl", "location": {outside_address!r}}},
           "state": {{"checkoutState": {{"revision": plan["resolved"]}}, "name": "sourceControlCheckout"}},
           "subpath": "Outside"}}]}}, "version": 7}}))
+    write_all(os.path.join(packages, "artifacts"), plan["artifacts"])
     products = os.path.join(option("-archivePath"), "Products", "Applications")
     os.makedirs(products)
-    for path, text in plan["products"].items():
-        path = os.path.join(products, path)
-        if text.startswith("-> "):
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            os.symlink(text[3:], path)
-        else:
-            write(path, text)
-            if "/MacOS/" in path:
-                os.chmod(path, 0o755)
+    write_all(products, plan["products"])
     change(plan["building"])
     if plan["building_git"]:
         subprocess.run([{git!r}, *plan["building_git"]], check=True)
@@ -289,11 +305,11 @@ class Sandbox:
 
     def run(self, arguments, plan, isolated=True, script=None):
         write(os.path.join(self.stand_ins, "plan.json"), json.dumps({
-            "signal": None, "fails": [], "hangs": [], "zip": ZIP.hex(), "generating": {}, "building": {},
-            "building_git": [], "building_says": "note: made up", "xcode": "Xcode 27.3\nBuild version 27C47",
+            "signal": None, "fails": [], "hangs": [], "downloads": {XCODEGEN: ZIP.hex()}, "generating": {},
+            "building": {}, "building_git": [], "building_says": "note: made up",
+            "xcode": "Xcode 27.3\nBuild version 27C47",
             "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t26.4.1\nBuildVersion:\t\t25E253",
-            "resolved": self.pinned, "products": {"Made Up.app/Contents/MacOS/Made Up": "program",
-                                                  "Made Up.app/Contents/Info.plist": "settings"}, **plan}))
+            "resolved": self.pinned, "artifacts": {}, "products": APP, **plan}))
         env = {"PATH": self.bin + ":/usr/bin:/bin", "HOME": self.home, "USER": "made-up", "TMPDIR": self.folder,
                # None of these may reach a tool.
                "XCODE_XCCONFIG_FILE": "/nowhere/evil.xcconfig", "GIT_DIR": "/nowhere", "OTHER_LDFLAGS": "-evil",
@@ -378,9 +394,14 @@ def environment_problems(sandbox):
     return sorted(found)
 
 
-def calls_expected(tag, commit):
+def calls_expected(tag=True, commit=True, library=False):
     """Every call of a good run, in order: the name of the tool, its arguments and the folder it runs in. A change to a
     call in the script is a change here too, made on purpose."""
+    def fetches(address, archive, folder):
+        return [["curl", ["-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir",
+                          "=https", "--retry", "3", "--output", archive, address], "/"],
+                ["unzip", ["-q", archive, "-d", folder], "/"]]
+
     inside = ["-C", "WORK/checkout", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
 
     def asks(*arguments):
@@ -400,9 +421,8 @@ def calls_expected(tag, commit):
         *([asks("for-each-ref", "--format=%(refname:strip=2)", "refs/tags/"), commit_of("refs/tags/v0.9.0"),
            asks("merge-base", "--is-ancestor", "VERSION", "EARLIER"), asks("show", "EARLIER:project.yml")] if tag else []),
         ["xcodebuild", ["-version"], "/"],
-        ["curl", ["-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https",
-                  "--retry", "3", "--output", "WORK/xcodegen.zip", XCODEGEN], "/"],
-        ["unzip", ["-q", "WORK/xcodegen.zip", "-d", "WORK/xcodegen"], "/"],
+        *fetches(XCODEGEN, "WORK/xcodegen.zip", "WORK/xcodegen"),
+        *(fetches(SPARKLE, "WORK/pinned/Updates/Sparkle.zip", "WORK/pinned/Updates/Sparkle") if library else []),
         ["xcodegen", ["generate", "--quiet"], "WORK/checkout"],
         *exactly,
         ["xcodebuild", ["-project", "Sight.xcodeproj", "-scheme", "Sight", "-configuration", "Release",
@@ -415,14 +435,14 @@ def calls_expected(tag, commit):
     ]
 
 
-def good_run(tag=True, commit=True):
+def good_run(tag=True, commit=True, library=False):
     """What a good run leaves: exactly the calls expected, and a finished folder that holds the app, its list and the
     facts, each as it should be."""
     def look(sandbox, said):
-        found = []
+        found = services_gone(sandbox) if library else []
         calls = [[name, [sandbox.shown(argument) for argument in arguments], sandbox.shown(folder)]
                  for name, arguments, folder, _ in sandbox.calls()]
-        expected = calls_expected(tag, commit)
+        expected = calls_expected(tag, commit, library)
         if calls != expected:
             where = next((number for number, pair in enumerate(zip(calls, expected)) if pair[0] != pair[1]),
                          min(len(calls), len(expected)))
@@ -468,25 +488,85 @@ def not_built(sandbox, _):
 
 UNSIGNED = ["--unsigned", "v1.0.0", "version"]
 ONLY_COMMIT = ["--unsigned", "version"]
+APP = {"Made Up.app/Contents/MacOS/Made Up": "program", "Made Up.app/Contents/Info.plist": "settings"}
 FRAMEWORK = "Made Up.app/Contents/Frameworks/Sparkle.framework/"
+# What a made-up archive of the update library holds, shaped as the real one's.
+FOR_MACS = "Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework/"
 LIBRARY = {
-    "Made Up.app/Contents/MacOS/Made Up": "program",
-    FRAMEWORK + "Versions/B/Sparkle": "library",
-    FRAMEWORK + "Versions/B/XPCServices/Installer.xpc/Contents/MacOS/Installer": "program",
-    FRAMEWORK + "Versions/B/XPCServices/Downloader.xpc/Contents/MacOS/Downloader": "program",
-    FRAMEWORK + "Versions/Current": "-> B",
-    FRAMEWORK + "Sparkle": "-> Versions/Current/Sparkle",
-    FRAMEWORK + "XPCServices": "-> Versions/Current/XPCServices",
+    "LICENSE.txt": "made up",
+    "Sparkle.xcframework/Info.plist": "one form, for a Mac",
+    FOR_MACS + "Versions/B/Sparkle": "library",
+    FOR_MACS + "Versions/B/Autoupdate": "program",
+    FOR_MACS + "Versions/B/Headers/Sparkle.h": "header",
+    FOR_MACS + "Versions/B/Resources/Info.plist": "settings",
+    FOR_MACS + "Versions/B/XPCServices/Installer.xpc/Contents/MacOS/Installer": "program",
+    FOR_MACS + "Versions/B/XPCServices/Downloader.xpc/Contents/MacOS/Downloader": "program",
+    FOR_MACS + "Versions/Current": "-> B",
+    FOR_MACS + "Sparkle": "-> Versions/Current/Sparkle",
+    FOR_MACS + "Autoupdate": "-> Versions/Current/Autoupdate",
+    FOR_MACS + "Headers": "-> Versions/Current/Headers",
+    FOR_MACS + "Resources": "-> Versions/Current/Resources",
+    FOR_MACS + "XPCServices": "-> Versions/Current/XPCServices",
 }
+MANIFEST = """targets: [
+    .binaryTarget(
+        name: "Sparkle",
+        url: "https://example.com/made-up/Sparkle.zip",
+        checksum: "{}"
+    ),
+]
+"""
 
 
-def services_gone(sandbox, _):
-    app = os.path.join(sandbox.folders("unsigned")[0], "Made Up.app")
-    listed = sorted(os.listdir(os.path.join(app, "Contents/Frameworks/Sparkle.framework")))
-    inside = os.listdir(os.path.join(app, "Contents/Frameworks/Sparkle.framework/Versions/B"))
+def with_library(unpacked=None, shipped=None, manifest=MANIFEST, archive=None, fetched=None):
+    """A version with a library that comes built. `unpacked` changes files of the copy that Xcode unpacks, `shipped` of
+    the one it puts into the app: a path, and its text or None. `fetched` comes in place of the pinned archive."""
+    def changed(files, changes):
+        return {path: text for path, text in {**files, **(changes or {})}.items() if text is not None}
+
+    archive = archive or LIBRARY
+    # Xcode leaves the headers out of the app.
+    in_app = {path[len(FOR_MACS):]: text for path, text in archive.items()
+              if path.startswith(FOR_MACS) and "Headers" not in path}
+    return {
+        "files": {"Packages/Updates/Package.swift": manifest.format(hashlib.sha256(packed(archive)).hexdigest())},
+        "plan": {
+            "downloads": {XCODEGEN: ZIP.hex(), SPARKLE: (fetched or packed(archive)).hex()},
+            "artifacts": {"updates/Sparkle/" + path: text for path, text in changed(archive, unpacked).items()},
+            "products": {**APP, **{FRAMEWORK + path: text for path, text in changed(in_app, shipped).items()}},
+        },
+    }
+
+
+def services_gone(sandbox):
+    finished = sandbox.folders("unsigned")
+    if not finished:
+        return ["no finished folder"]
+    library = os.path.join(finished[0], FRAMEWORK)
+    listed, inside = (sorted(os.listdir(os.path.join(library, place))) for place in ("", "Versions/B"))
     archive = os.path.join(sandbox.folders("work")[0], "Sight.xcarchive/Products/Applications", FRAMEWORK, "XPCServices")
-    return [] if listed == ["Sparkle", "Versions"] and inside == ["Sparkle"] and len(os.listdir(archive)) == 2 else [
-        "the services are still in the app, or gone from the archive too"]
+    if listed == ["Autoupdate", "Resources", "Sparkle", "Versions"] and inside == ["Autoupdate", "Resources", "Sparkle"] \
+            and len(os.listdir(archive)) == 2:
+        return []
+    return ["the services are still in the app, or gone from the archive too"]
+
+
+EARLIER_RUN = "work-v1.0.0-20200101-000000"
+
+
+def earlier_run(sandbox):
+    """An earlier run's folder, with a changed copy of the library that was unpacked then."""
+    write(os.path.join(sandbox.outputs, EARLIER_RUN, "derived/SourcePackages/artifacts/updates/Sparkle", FOR_MACS,
+                       "Versions/B/Autoupdate"), "evil", True)
+
+
+def earlier_run_left_alone(sandbox, _):
+    used = any(EARLIER_RUN in argument for _, arguments, _, _ in sandbox.calls() for argument in arguments)
+    finished = sandbox.folders("unsigned")
+    if not finished:
+        return ["no finished folder"]
+    program = os.path.join(finished[0], FRAMEWORK, "Versions/B/Autoupdate")
+    return ["a folder of an earlier run was used"] if used or read(program) != "program" else []
 
 
 def changelog(text):
@@ -556,8 +636,11 @@ def good_cases():
              tags={"v0.9.0": "earlier", "v1.0.0-rc.1": "version"}),
         Case("a version built again after a later one is out", UNSIGNED, 0, "above every earlier one: yes",
              tags={"v0.9.0": "earlier", "v1.0.0": "version", "v1.1.0": "later"}),
-        Case("the update library's two services are taken out", UNSIGNED, 0, "nothing is signed",
-             plan={"products": LIBRARY}, look=services_gone),
+        Case("a library that comes built: held to its archive, its two services taken out", UNSIGNED, 0,
+             "The libraries in the app are the ones in the pinned archives: yes", look=good_run(library=True),
+             **with_library()),
+        Case("nothing that an earlier run unpacked is used", UNSIGNED, 0, before=earlier_run, look=earlier_run_left_alone,
+             **with_library()),
     ]
 
 
@@ -622,9 +705,43 @@ def tool_cases():
         case("another version of Xcode", "is not 27.3 (27C47)", xcode="Xcode 27.2\nBuild version 27C47"),
         case("another build of the same version", "is not 27.3 (27C47)", xcode="Xcode 27.3\nBuild version 27C48"),
         case("XcodeGen cannot be fetched", "could not be fetched", fails=["curl"]),
-        case("an XcodeGen with one byte changed", "its SHA-256 is another", zip=(ZIP[:-1] + b"m").hex()),
+        case("an XcodeGen with one byte more", "XcodeGen is not the one that is pinned",
+             downloads={XCODEGEN: (ZIP + b" ").hex()}),
         case("XcodeGen cannot be unpacked", "could not be unpacked", fails=["unzip"]),
+        *[Case(name, UNSIGNED, 1, says, step=2, look=not_built, **how) for name, says, how in (
+            ("a library whose archive has one byte more", "a library that comes built is not the one that is pinned",
+             with_library(fetched=packed(LIBRARY) + b" ")),
+            ("a library that is named with no SHA-256", "in another way than",
+             with_library(manifest=re.sub(r",\n +checksum: .*", "", MANIFEST))),
+            ("a library that is named by a folder", "in another way than",
+             with_library(manifest='.binaryTarget(name: "Sparkle", path: "Sparkle.xcframework")')),
+            ("a library whose address is not HTTPS", "in another way than",
+             with_library(manifest=MANIFEST.replace("https:", "http:"))))],
     ]
+
+
+def library_cases():
+    """Steps 3 and 4, with a library that comes built. SwiftPM asks for an archive's SHA-256 when it unpacks it, and never
+    again: whatever changes after that must be noticed here."""
+    program, header = "Versions/B/Autoupdate", "Versions/B/Headers/Sparkle.h"
+    service = "Versions/B/XPCServices/More.xpc/Contents/MacOS/More"
+    unpacked, in_app = "the built code that Xcode unpacked is not", "the libraries in the app are not"
+    return [Case(name, UNSIGNED, 1, says, step=step, **with_library(**how)) for name, step, says, how in (
+        ("a program changed in the unpacked copy of a library", 3, unpacked,
+         {"unpacked": {FOR_MACS + program: "evil"}, "shipped": {program: "evil"}}),
+        ("a header changed in the unpacked copy of a library", 3, unpacked, {"unpacked": {FOR_MACS + header: "evil"}}),
+        ("a file more in the unpacked copy of a library", 3, unpacked, {"unpacked": {FOR_MACS + "More": "evil"}}),
+        ("a link moved in the unpacked copy of a library", 3, unpacked,
+         {"unpacked": {FOR_MACS + "Versions/Current": "-> ../../more"}}),
+        ("a program of a library changed in the app alone", 4, in_app, {"shipped": {program: "evil"}}),
+        ("a program more in a library in the app", 4, in_app, {"shipped": {"Versions/B/More": "evil"}}),
+        ("a program missing from a library in the app", 4, in_app, {"shipped": {program: None}}),
+        ("a library with two forms for a Mac", 4, "exactly one form for a Mac",
+         {"archive": {**LIBRARY, "Sparkle.xcframework/macos-x86_64/Sparkle.framework/Sparkle": "more"}}),
+        ("an update library with a third service", 4, "the two services", {"shipped": {service: "program"}}),
+        ("an update library whose services are elsewhere", 4, "the two services",
+         {"shipped": {"XPCServices": "-> ../../MacOS"}}),
+    )]
 
 
 def build_cases():
@@ -654,10 +771,11 @@ def build_cases():
         case("an archive with a second app", "nothing else", step=4, products={
             "Made Up.app/Contents/Info.plist": "settings", "More.app/Contents/Info.plist": "settings"}),
         case("an app of another name", "nothing else", step=4, products={"More.app/Contents/Info.plist": "settings"}),
-        case("an update library with a third service", "the two services", step=4, products={
-            **LIBRARY, FRAMEWORK + "Versions/B/XPCServices/More.xpc/Contents/MacOS/More": "program"}),
-        case("an update library whose services are elsewhere", "the two services", step=4, products={
-            **LIBRARY, FRAMEWORK + "XPCServices": "-> ../../MacOS"}),
+        case("a library in the app that no manifest names", "the libraries in the app are not", step=4, products={
+            **APP, "Made Up.app/Contents/Frameworks/More.framework/More": "program"}),
+        case("built code unpacked that no manifest names", "the built code that Xcode unpacked is not",
+             artifacts={"updates/More/More.xcframework/Info.plist": "made up"}),
+        *library_cases(),
         case("an app with a file that cannot be listed", "could not be listed", step=4, products={
             "Made Up.app/Contents/two\nlines": "made up"}),
         case("macOS does not say its version", "did not say its version", step=4, macos="nothing"),
@@ -719,8 +837,19 @@ def broken(cases):
         ("only the version of Xcode", ('["Xcode " + XCODE_VERSION, "Build version " + XCODE_BUILD]',
                                        '["Xcode " + XCODE_VERSION, said.splitlines()[-1]]'),
          "another build of the same version"),
-        ("no look at XcodeGen", ("if digest_of(archive) != XCODEGEN_SHA256:", "if False:"),
-         "an XcodeGen with one byte changed"),
+        ("no look at XcodeGen", ("if digest_of(archive) != sha256:", "if False:"), "an XcodeGen with one byte more"),
+        ("no look at a library's archive", ("if digest_of(archive) != sha256:", "if False:"),
+         "a library whose archive has one byte more"),
+        ("a manifest that is not understood let through", ('if manifest.count("binaryTarget") != len(found):', "if False:"),
+         "a library that is named with no SHA-256"),
+        ("folders that the runs share", ('os.path.join(work, "derived"), os.path.join(work, "Sight',
+                                         'os.path.join(work, "../derived"), os.path.join(work, "Sight'), good),
+        ("no look at what Xcode unpacked", ('if contents(os.path.join(packages, "artifacts")) != pinned:', "if False:"),
+         "a header changed in the unpacked copy of a library"),
+        ("no look at the libraries in the app", ('if contents(os.path.join(app, "Contents", "Frameworks")) != pinned:',
+                                                 "if False:"), "a program of a library changed in the app alone"),
+        ("only the names in a library compared", ("found[shown] = (digest_of(path), ", "found[shown] = (True, "),
+         "a program changed in the unpacked copy of a library"),
         ("no look before the build", ('    if not checkout.is_exactly(source.commit):\n', "    if False:\n"),
          "a file added that git ignores"),
         ("no look after the build", ("if not checkout.is_exactly(source.commit) or any(", "if any("),
@@ -729,15 +858,15 @@ def broken(cases):
                                    'env=env)', "env, read = {}, 0"),
          "a file changed while it builds, and git told not to look"),
         ("ignored files not looked at", (', "--ignored=matching"', ""), "a file added while it builds that git ignores"),
-        ("no look at the generated project", (" or any(after.get(path) != digest for path, digest in project.items())", ""),
+        ("no look at the generated project", (" or any(after.get(path) != what for path, what in project.items())", ""),
          "the project changed while it builds"),
         ("warnings let through", ("if WARNING.search(said):", "if False:"), "the build warns"),
         ("a failed build let through", ("        minutes=BUILD, cwd=checkout.folder)\n    if status != 0:",
                                         "        minutes=BUILD, cwd=checkout.folder)\n    if False:"), "the build fails"),
-        ("no look at the packages", ('[*check_packages, pins, os.path.join(derived, "SourcePackages")]',
-                                     '[sys.executable, "-I", "-c", ""]'), "a third-party package at another commit"),
-        ("the services left in", ("    without_services(app)\n    text", "    text"),
-         "the update library's two services are taken out"),
+        ("no look at the packages", ("[*check_packages, pins, packages]", '[sys.executable, "-I", "-c", ""]'),
+         "a third-party package at another commit"),
+        ("the services left in", ("    without_services(app)\n    refuse", "    refuse"),
+         "a library that comes built: held to its archive, its two services taken out"),
         ("a finished folder written over", ("    if os.path.lexists(finished):\n        raise Failed(\"there is",
                                             "    if False:\n        raise Failed(\"there is"),
          "a finished folder is there already"),
