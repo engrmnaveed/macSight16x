@@ -14,21 +14,30 @@ A made-up catalog is none to Apple's tool, so a stand-in answers for it: with th
 of the colors and, as the real one does, the date of the file it is given; or with what the case tells it to. Then the
 script is broken in one place at a time, and a case must notice each.
 
-Exit status: 0 when every case passes, 1 when any fails.
+What is left out of the icon's catalog is also tried on the real one: App/AppIcon.icon, compiled here by Xcode's actool
+more than once, and then with one thing changed, in the icon or in the bytes of its catalog. Only that is asked of
+Apple's own tools. It needs the Xcode the parts were measured with. With another one those cases do not run, and the last
+line says so. The Xcode of a release must be that one, which a case holds, so on CI they always run.
 
-Uses only the Python 3 standard library.
+Exit status: 0 when every case that ran passes, 1 when any fails.
+
+Uses only the Python 3 standard library, macOS's assetutil and Xcode's actool.
 """
 
 import hashlib
 import json
 import os
+import plistlib
+import re
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 
-TOOL = os.path.join(os.path.dirname(os.path.realpath(__file__)), "compare-builds")
+HERE = os.path.dirname(os.path.realpath(__file__))
+TOOL = os.path.join(HERE, "compare-builds")
+REAL_ICON = os.path.join(HERE, "..", "App", "AppIcon.icon")
 APPLES_TOOL = 'ASSETUTIL = "/usr/bin/assetutil"'
 STAND_IN = "#!" + sys.executable + """ -I
 import hashlib, json, os, sys
@@ -49,6 +58,11 @@ SETTINGS = "Contents/Info.plist"
 PLAIN = "Contents/Resources/list.dat"
 LINK = "Contents/Current"
 NAMES = (b"Dark", b"HighContrast", b"System")
+# The pictures that Apple's compiler renders of an icon, and what it wrote into their names in two runs. The number in the
+# middle is a process's, and has one digit to five.
+SIZES = (16, 32, 64, 128, 256, 512, 1024)
+RUN = "0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9-97531-0123456789ABCDEF"
+RERUN = "F9E8D7C6-B5A4-9382-7160-5F4E3D2C1B0A-301-FEDCBA9876543210"
 
 failures = []
 
@@ -124,6 +138,23 @@ def catalog(order=(0, 1, 2), stands_for=(1, 6, 0), names=NAMES, colors=b"colors"
     return bytes(data)
 
 
+def icon(run=RUN, byte=b"\xf5", beside=b"\xc1\x1a", picture=b"picture", sizes=SIZES, name="AppIcon", look="System", after=b"",
+         more=b"more"):
+    """What an icon's catalog holds that the colors' does not: seven pictures, each under its name in a field of 128
+    bytes, and the entry of the icon's name with the one byte in it. `after` ends each field, `more` follows it all."""
+    fields = [("{0}{1}x{1}_NSAppearanceName{2}_{3}.png".format(name, size, look, run)).encode() for size in sizes]
+    return b"".join(field + bytes(128 - len(field) - len(after)) + after + picture for field in fields) \
+        + b"\0\0\0\0\3\0\1\0\x55\0\2\0" + byte + b"\0\x11\0" + beside + more
+
+
+def icons(order=(0, 1, 2), run=RUN, answer=None, **how):
+    """An icon's catalog. Asked about it, the stand-in says another digest for each run, as the real tool does, whose
+    digests cover the pictures' names. Asked about the copy whose names have nothing of the run, it says nothing of the
+    one byte, or `answer`."""
+    catalog(order, colors=icon("", **how), answer=answer or (0, listing(colors=icon("", **{**how, "byte": b""}))))
+    return catalog(order, colors=icon(run, **how))
+
+
 def settings(macos="26B131", version="1", extra=""):
     return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n"
             "\t<key>BuildMachineOSBuild</key>\n\t<string>{}</string>\n{}"
@@ -181,9 +212,10 @@ def with_stand_in(folder, edits, there):
     return os.path.join(folder, "tool/compare-builds")
 
 
-def problems_of(answer, path, change, first=None, there=True, edits=(), why=""):
+def problems_of(answer, path, change, first=None, there=True, edits=(), why="", also=()):
     """What a case finds wrong. `change` is made to the second app, and `first` to the first. `answer` is what must be
-    said of the file at `path`: None for the same, the words for a named part, or "different", with its `why`."""
+    said of the file at `path`: None when it is equal, the words for a named part, or "different", with its `why`. `also`
+    is what the comparison must say besides."""
     with tempfile.TemporaryDirectory() as folder:
         one, other = make_app(os.path.join(folder, "one")), make_app(os.path.join(folder, "other"))
         change(other)
@@ -200,9 +232,13 @@ def problems_of(answer, path, change, first=None, there=True, edits=(), why=""):
         problems.append("exit {}".format(code))
     lines = [line for line in said.splitlines() if path in line]
     if answer is None and lines:
-        problems.append("said something of a file that is the same")
+        problems.append("said something of a file that is equal")
     if answer is not None and (len(lines) != 1 or not lines[0].startswith(answer) or why not in lines[0]):
         problems.append("did not say so of the file, and of it alone")
+    if not all(words in said for words in also) or bool(also) != ("Not compared" in said):
+        problems.append("did not say what was not compared, or said it of what was")
+    if re.search(r"\bsame\b|identical", said):
+        problems.append("called something the same")
     if by_list != (code, said):
         problems.append("the lists do not give the answer that the apps do")
     if (total(lists[0]) == total(lists[1])) != (code == 0):
@@ -217,9 +253,9 @@ def case(name, answer, path, change, **how):
     expect(name, not problems, "; ".join(problems))
 
 
-def broken(name, old, new, answer, change, first=None, path=CATALOG, why=""):
+def broken(name, old, new, answer, change, path=CATALOG, **how):
     """The script with one place broken: the case, which passes without that, must fail."""
-    problems = problems_of(answer, path, change, first=first, why=why, edits=[(old, new)])
+    problems = problems_of(answer, path, change, edits=[(old, new)], **how)
     expect("broken: " + name, problems and not any("traceback" in problem for problem in problems),
            "no case noticed it, or the script stopped on an error of its own")
 
@@ -238,17 +274,145 @@ def file_for_link(app):
     write(app, LINK, b"MacOS")
 
 
+def set_byte(data, place, value):
+    return data[:place] + bytes([value]) + data[place + 1:]
+
+
+def one_unit_more(icon_folder):
+    """A mark of one unit, in a drawing of 1024 by 1024."""
+    path = os.path.join(icon_folder, "Assets", sorted(os.listdir(os.path.join(icon_folder, "Assets")))[0])
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    write("", path, text.replace("</svg>", '<rect x="512" y="512" width="1" height="1" fill="#000000"/></svg>').encode())
+
+
+def another(change):
+    """The icon with its description changed."""
+    def made(icon_folder):
+        path = os.path.join(icon_folder, "icon.json")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        changed = change(text, icon_folder)
+        json.loads(changed)
+        if changed == text:
+            raise AssertionError("the icon has nothing of this to change")
+        write("", path, changed.encode())
+    return made
+
+
+def one_step_in(look):
+    """One step of 255 in the red of the first color for this look."""
+    def change(text, _):
+        def step(match):
+            red = float(match[2]) + (1 / 255 if float(match[2]) < 0.5 else -1 / 255)
+            return "{}{:.5f}".format(match[1], red)
+        return re.sub(r'("appearance" : "' + look + r'",\s+"value" : \{\s+"solid" : "srgb:)([0-9.]+)', step, text, count=1)
+    return another(change)
+
+
+def less_opaque(text, _):
+    return re.sub(r'("opacity" : )(0\.[0-9]+)', lambda match: "{}{:.5f}".format(match[1], float(match[2]) + 1 / 255), text,
+                  count=1)
+
+
+def another_image(text, icon_folder):
+    old = sorted(os.listdir(os.path.join(icon_folder, "Assets")))[0]
+    os.rename(os.path.join(icon_folder, "Assets", old), os.path.join(icon_folder, "Assets", "x" + old))
+    return text.replace('"{}"'.format(old), '"x{}"'.format(old))
+
+
+def compiled(change=None, name="AppIcon"):
+    """The bytes of the catalog that Xcode's compiler makes of the project's icon, as the app's build has it made."""
+    with tempfile.TemporaryDirectory() as folder:
+        source = os.path.join(folder, name + ".icon")
+        shutil.copytree(REAL_ICON, source)
+        if change:
+            change(source)
+        made = os.path.join(folder, "made")
+        os.makedirs(made)
+        result = subprocess.run(
+            ["xcrun", "actool", source, "--compile", made, "--platform", "macosx", "--minimum-deployment-target", "26.0",
+             "--target-device", "mac", "--app-icon", name, "--output-partial-info-plist", os.path.join(folder, "info.plist"),
+             "--output-format", "xml1"], capture_output=True, text=True, timeout=600)
+        if result.returncode:
+            raise RuntimeError("actool could not compile the icon: " + result.stdout[-300:])
+        with open(os.path.join(made, "Assets.car"), "rb") as handle:
+            return handle.read()
+
+
+def version_of_actool():
+    """The version of the Xcode whose compiler would be asked, or None when there is none."""
+    try:
+        said = subprocess.run(["xcrun", "actool", "--version"], capture_output=True, timeout=600).stdout
+        return plistlib.loads(said)["com.apple.actool.version"]["short-bundle-version"]
+    except (OSError, ValueError, LookupError, plistlib.InvalidFileException, subprocess.TimeoutExpired):
+        return None
+
+
+def the_real_icon(equal, says):
+    """The cases on the project's own icon. `says` is what must be said each time two of its catalogs pass."""
+    def answers_with(name, one, other, ends, *words):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "one.car", one)
+            write(folder, "other.car", other)
+            code, said = run(os.path.join(folder, "one.car"), os.path.join(folder, "other.car"))
+        ok = code == ends and all(word in said for word in words) and ("Not compared" in said) == (ends == 0)
+        expect(name, ok, "exit {}: {}".format(code, said))
+
+    one, other = compiled(), compiled()
+    name = re.search(rb"AppIcon16x16_NSAppearanceNameSystem_", other)
+    entry = re.search(rb"\0\0\0\0\x03\0\x01\0\x55\0\x02\0([\xdc\xf5])\0\x11\0", other)
+    expect("two compilations are not equal byte for byte", one != other)
+    answers_with("the icon compiled twice", one, other, 0, equal, *says)
+    answers_with("the one byte with the other of its two values", one,
+                 set_byte(other, entry.start(1), 0xDC + 0xF5 - entry[1][0]), 0, equal, *says)
+    more, layout = "different: Assets.car (more than", "different: Assets.car (not laid out as this script expects"
+    for size in SIZES:
+        field = other.index("AppIcon{0}x{0}_".format(size).encode())
+        answers_with("a bit in the picture of {}".format(size), one, set_byte(other, field + 600, other[field + 600] ^ 1), 1,
+                     more)
+    for what, changed in (
+            ("another size in a picture's name", other.replace(b"AppIcon16x16_", b"AppIcon17x17_")),
+            ("another look in a picture's name", other.replace(b"AppIcon16x16_NSAppearanceNameSystem_",
+                                                               b"AppIcon16x16_NSAppearanceNameSysten_")),
+            ("a letter in a picture's name that is no hex digit", set_byte(other, name.end(), ord("G"))),
+            ("a third value of the one byte", set_byte(other, entry.start(1), 0xDD)),
+            ("another number beside the one byte", set_byte(other, entry.start(1) + 4, other[entry.start(1) + 4] ^ 1))):
+        answers_with(what, one, changed, 1, layout)
+    answers_with("a byte after a picture's name", one, set_byte(other, name.start() + 127, 1), 1, more)
+    answers_with("the icon's own name", one, other.replace(b"AppIcon\0", b"AppIcom\0", 1), 1, more)
+    for what, change in (("a mark of one unit in the drawing", one_unit_more), ("the dark color", one_step_in("dark")),
+                         ("the tinted color", one_step_in("tinted")), ("the opacity", another(less_opaque)),
+                         ("the name of an image", another(another_image))):
+        answers_with("compiled with one thing changed: " + what, one, compiled(change), 1, more)
+    answers_with("compiled with another name for the icon", one, compiled(name="AppIcom"), 1, layout)
+
+
+def constant(script, name):
+    with open(os.path.join(HERE, script), encoding="utf-8") as handle:
+        return re.search(r'^{} = "([^"]+)"$'.format(name), handle.read(), re.MULTILINE)[1]
+
+
 def main():
-    linker = "the same but for the linker's identifier and the page digests that cover it"
-    order = "the same but for the order of the appearances' names"
-    macos = "the same but for the build of macOS that made it"
-    case("two builds that are the same", None, "Contents", lambda app: None)
+    linker = "equal but for the linker's identifier and the page digests that cover it"
+    order = "equal but for the order of the appearances' names"
+    macos = "equal but for the build of macOS that made it"
+    anew = "equal but for what Apple's compiler makes anew in the icon's catalog"
+    case("two builds that are equal", None, "Contents", lambda app: None)
 
     print("The parts that differ from build to build, each named:")
     case("another identifier in the program, and so another digest in its signature", linker, PROGRAM,
          put(PROGRAM, program(b"\x22" * 16), True))
     case("the appearances' names written in another order", order, CATALOG, put(CATALOG, catalog(order=(2, 0, 1))))
     case("another build of macOS", macos, SETTINGS, put(SETTINGS, settings("26A434")))
+    says = ("is not equal byte for byte. Not compared:", "in the names of seven pictures", "at most 413 characters",
+            "one byte, which has one of two values and of which Apple's assetutil reports nothing",
+            "the order in which the appearances' names were written",
+            "Everything assetutil lists of the two without those parts is equal, and so is every other byte.")
+    its = {"first": put(CATALOG, icons()), "path": CATALOG}
+    again = put(CATALOG, icons((2, 0, 1), RERUN, byte=b"\xdc"))
+    case("the icon compiled again", anew, change=again, also=says, **its)
+    case("two apps with one and the same catalog of the icon", None, change=put(CATALOG, icons()), **its)
 
     print("Everything else is different:")
     case("one byte of the program's code", "different", PROGRAM,
@@ -280,6 +444,33 @@ def main():
     case("a link to somewhere else", "different", LINK, relink)
     case("a file in a link's place", "different", LINK, file_for_link)
 
+    print("In the icon's catalog too, right beside what is left out:")
+    more_differs, layout = "more than the parts left out of the icon's catalog differs", "not laid out as this script expects"
+
+    def planted(**how):
+        return put(CATALOG, icons((2, 0, 1), RERUN, **how))
+
+    third, letter = planted(byte=b"\xf6"), put(CATALOG, icons(run="G" + RERUN[1:]))
+    # Of these two and the third value the tool says nothing.
+    silence = (0, listing(colors=icon("", byte=b"")))
+    beside, eighth = planted(beside=b"\xc2\x1a", answer=silence), planted(sizes=(*SIZES, 1024))
+    unsaid = planted(more=b"mode", answer=silence)
+    for name, change, why in (
+            ("a picture", planted(picture=b"pictore"), more_differs),
+            ("a byte after a picture's name", planted(after=b"x"), more_differs),
+            ("a byte of which the tool says nothing", unsaid, more_differs),
+            ("the icon's name", planted(name="AppIcom"), layout),
+            ("another size in a picture's name", planted(sizes=(17, *SIZES[1:])), layout),
+            ("another look in the pictures' names", planted(look="Dark"), "only one of the two holds the icon's pictures"),
+            ("a letter in a picture's name that is no hex digit", letter, layout),
+            ("small letters in a picture's name", put(CATALOG, icons(run=RERUN.lower())), layout),
+            ("a process number of six digits", put(CATALOG, icons(run=RERUN.replace("-301-", "-301301-"))), layout),
+            ("an eighth picture", eighth, layout), ("a picture less", planted(sizes=SIZES[:-1]), layout),
+            ("a third value of the one byte", third, layout), ("another number beside the one byte", beside, layout),
+            ("the one byte's entry a second time", planted(more=icon()[-22:]), layout),
+            ("the colors in its place", put(CATALOG, catalog()), "only one of the two holds the icon's pictures")):
+        case(name, "different", change=change, why=why, **its)
+
     print("Apple's tool is the judge of a catalog, and what cannot be read is never the same:")
     another = put(CATALOG, catalog(order=(2, 0, 1)))
 
@@ -296,16 +487,25 @@ def main():
     newer_color = put(CATALOG, catalog(order=(0, 2, 1), colors=b"colors" * 9 + b"colour",
                                        answer=(0, listing(colors=b"colors" * 9 + b"colour", version=1012.2))))
     no_version = listing(version="made up")
-    not_the_same, undecided = "Apple's assetutil does not say the same of the two", "not decided. Apple's assetutil is of"
-    case("only the order differs, but the tool says something else of the two", "different", CATALOG, more,
-         why=not_the_same)
+    otherwise, undecided = "Apple's assetutil does not list the two alike", "not decided. Apple's assetutil is of"
+    listed_otherwise = put(CATALOG, icons((1, 0, 2), RERUN, more=b"else", answer=(0, listing(More="made up"))))
+    its_else = {"first": put(CATALOG, icons(more=b"else", answer=(0, listing()))), "path": CATALOG}
+    newer_icon = put(CATALOG, icons((0, 2, 1), RERUN, answer=(0, listing(colors=icon("", byte=b""), version=1012.2))))
+    unread = put(CATALOG, icons((1, 2, 0), RERUN, answer=(1, "")))
+    case("only the order differs, but the tool says something else of the two", "different", CATALOG, more, why=otherwise)
+    case("only what is left out of the icon's differs, but the tool says something else of the two", "different",
+         change=listed_otherwise, why=otherwise, **its_else)
+    case("the icon compiled again, and the tool is of another version on the second Mac", "different", change=newer_icon,
+         why=undecided + " version 1011.4 on one Mac and 1012.2 on the other", **its)
+    case("the icon compiled again, and the tool cannot read it", "different", change=unread, why=layout, **its)
     case("only the order differs, and the tool is of another version on the second Mac", "different", CATALOG, newer,
          why=undecided + " version 1011.4 on one Mac and 1012.2 on the other")
     case("a color differs, and so does the version of the tool", "different", CATALOG, newer_color,
          why="more than the order of the appearances' names differs")
     case("two of which the tool gives a list without its version", "different", CATALOG, **answered(0, no_version))
     case("a color differs, of which the tool says nothing", "different", CATALOG, silent)
-    case("two that the tool cannot read", "different", CATALOG, **answered(1, ""))
+    case("two that the tool cannot read", "different", CATALOG, why=layout + ", or not listed by Apple's assetutil",
+         **answered(1, ""))
     case("two of which the tool gives the same list, and an error", "different", CATALOG, **answered(1, listing()))
     case("two of which the tool gives an empty list", "different", CATALOG, **answered(0, "[]"))
     alone = json.dumps(json.loads(listing())[:1])
@@ -318,12 +518,24 @@ def main():
     case("two that are the same file, and no tool", None, CATALOG, lambda app: None, there=False)
 
     print("The script, broken in one place at a time:")
-    reads = 'path.endswith(".car"), in_index_order)'
-    broken("the tool not asked", "said = apples_listing(data) if", 'said = ("1", "0") if', "different", more)
-    broken("the tool alone asked", reads, 'path.endswith(".car"), lambda data: in_index_order(data) and b"-")', "different",
-           silent)
-    broken("a layout that is not known let through", reads,
-           'path.endswith(".car"), lambda data: in_index_order(data) or b"-")', "different", **unknown)
+    reads = "kept = in_index_order(rest)"
+    broken("the tool not asked", "said = apples_listing(asked) if", 'said = ("1", "0") if', "different", more)
+    broken("the tool not asked of the icon's", "said = apples_listing(asked) if", 'said = ("1", "0") if', "different",
+           change=listed_otherwise, **its_else)
+    broken("the tool alone asked", reads, 'kept = in_index_order(rest) and b"-"', "different", silent)
+    broken("the tool alone asked of the icon's", reads, 'kept = in_index_order(rest) and b"-"', "different", change=unsaid,
+           **its)
+    broken("the tool asked of the icon's as it is", "return blank, ICON_ENTRY", "return data, ICON_ENTRY", anew, change=again,
+           also=says, **its)
+    broken("a layout that is not known let through", reads, 'kept = in_index_order(rest) or b"-"', "different", **unknown)
+    broken("any value of the one byte let through", r"[\xdc\xf5]", r"[\x00-\xff]", "different", change=third, **its)
+    broken("the one byte looked for with any number beside it", r"\0\xc1\x1a)", r"\0[\x00-\xff]{2})", "different",
+           change=beside, why=layout, **its)
+    broken("any letter in a picture's name let through", "([0-9A-F]{8}", "([0-9A-Z]{8}", "different", change=letter, **its)
+    broken("any number of pictures let through", " or sizes != ICON_SIZES", "", "different", change=eighth, why=layout, **its)
+    broken("the one byte's entry let through twice", "len(ICON_ENTRY.findall(data)) != 1", "False", "different",
+           change=planted(more=icon()[-22:]), why=layout, **its)
+    broken("what was not compared not said", "print(NOT_COMPARED_OF_ICON)", "pass", anew, change=again, also=says, **its)
     broken("no answer let through", "            return None\n    listed = ", '            return "1", "0"\n    listed = ',
            "different", **answered(1, ""))
     broken("an error let through", "result.returncode == 0 and ", "", "different", **answered(1, listing()))
@@ -345,16 +557,31 @@ def main():
         for name, file, code, says in (
                 ("another order", catalog(order=(2, 0, 1)), 0, order + ": Assets.car"),
                 ("another color", catalog(colors=b"colors" * 9 + b"colour"), 1, "different: Assets.car (more than"),
-                ("the same file", catalog(), 0, "1 the same, ")):
+                ("the same file", catalog(), 0, "1 equal, ")):
             write(folder, "other.car", file)
             script = with_stand_in(folder, (), True)
             its, said = run(os.path.join(folder, "one.car"), os.path.join(folder, "other.car"), script=script)
             expect(name, its == code and says in said, "exit {}: {}".format(its, said))
 
+    print("The project's own icon, by Apple's own tools:")
+    measured, here = constant("compare-builds", "ICON_MEASURED_WITH"), version_of_actool()
+    expect("a release is built with the Xcode the icon's parts were measured with",
+           measured == constant("make-release", "XCODE_VERSION"), "measure again: docs/engineering/releasing.md §4")
+    if here == measured:
+        the_real_icon(anew, says)
+    else:
+        print("NOT RUN: this Xcode is {}, and the icon's parts were measured with {}".format(here or "missing", measured))
+
     print("What it cannot compare, it says so:")
     with tempfile.TemporaryDirectory() as folder:
         app = make_app(folder)
+        expect("the list says nothing of the icon's catalog when there is none",
+               "Not compared" not in listed(app, with_stand_in(folder, (), True)))
+        again(app)
         text = listed(app, with_stand_in(folder, (), True))
+        note = [line for line in text.splitlines() if line.startswith("# Not compared")] or ["none"]
+        expect("the list says what is not compared of the icon's catalog", len(note) == 1 and all(
+            words in note[0] for words in ("seven pictures", "at most 413 characters", "one byte")), text)
         good = os.path.join(folder, "good")
         write(folder, "good", text.encode())
         for name, changed in (
@@ -364,6 +591,7 @@ def main():
                 ("a list without what Apple's tool said", "\n".join(
                     line for line in text.splitlines() if "of which assetutil" not in line)),
                 ("a list with another version of the tool", text.replace("assetutil 1011.4 says", "assetutil 1012.2 says")),
+                ("a list that does not say what is not compared", text.replace(note[0] + "\n", "")),
                 ("a list cut short", text[:len(text) // 2]),
                 ("something that is not a list", "hello\n"),
                 ("an empty file", "")):
@@ -395,7 +623,8 @@ def main():
     if failures:
         print("{} case(s) failed.".format(len(failures)))
         return 1
-    print("Every case passed.")
+    print("Every case passed." if here == measured else "Every case that ran passed. The ones on the real icon did not run: "
+          "they need Xcode {}.".format(measured))
     return 0
 
 

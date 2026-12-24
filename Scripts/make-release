@@ -60,12 +60,14 @@ What it prints. Fixed lines of its own, each a yes, and on a refusal one sentenc
 expected and what to do. It never prints a word that a tool said, or a path outside the repository. What the tools said
 is in the work folder's log.txt, which only its owner can open, and which names folders of this Mac.
 
-What a tool is given. An environment made here (tool_environment), with nothing of the caller's but four names that say
-who and where they are: xcodebuild, for one, reads build settings from it (XCODE_XCCONFIG_FILE names a file whose settings
-win over all others). The home folder in it is a new and empty one, since git finds a person's own rules for files there,
-also when it is told to read no settings. Apple's tools are run by their full paths, so that no folder on the caller's
-PATH can put another in their place. No standard input. A session of its own, which the script ends whole when it is
-interrupted or when the tool takes longer than its limit.
+What a tool is given. An environment that starts empty and is made here (tool_environment), with nothing of the caller's
+but four names that say who and where they are. No other is left out by its name, so none can be forgotten. It matters
+most for XCODE_XCCONFIG_FILE, which names a file whose build settings win over all others: it could switch the updates on
+and give them another address and key, with no file of the repository changed. Xcode's tools also document TOOLCHAINS,
+SDKROOT, CPATH and LIBRARY_PATH. The home folder is a new and empty one, since git finds a person's own rules for files
+there, also when it is told to read no settings. Apple's tools are run by their full paths, so that no folder on the
+caller's PATH can put another in their place. No standard input. A session of its own, which the script ends whole when it
+is interrupted or when the tool takes longer than its limit.
 
 What it takes on trust: macOS, Python, and the Xcode at DEVELOPER_DIR, of which it asks only the version.
 
@@ -153,6 +155,8 @@ BUILT_CODE = re.compile(r'\.binaryTarget\(\s*name: "([A-Za-z0-9]+)",\s*url: "(ht
                         r'checksum: "([0-9a-f]{64})",?\s*\)')
 WARNING = re.compile(r"(^|: )warning: ", re.MULTILINE)
 TOTAL = re.compile(r"# To compare: ([0-9a-f]{64}(?: with assetutil [0-9.]{1,20})?)\n\Z")
+# What the list of the app's files says was left out of an asset catalog, in fixed words of Scripts/compare-builds.
+NOT_COMPARED = re.compile(r"^# (Not compared in the [ -~]{1,400})$", re.MULTILINE)
 
 # The variables of the caller's environment that a tool is given, when they are set, and the ones it always gets: a fixed
 # PATH and language, no color, and none of the caller's git settings, neither for this script's calls nor for SwiftPM's.
@@ -812,7 +816,8 @@ def refuse_other_updates(app, source, checkout, tools):
 
 
 def the_app(source, archive, checkout, libraries, unfinished, tools):
-    """Step 4. Gives the one SHA-256 that says what was built."""
+    """Step 4. Gives the one SHA-256 that says what was built, and after it a line for what that one leaves out of the
+    icon's catalog: whoever compares by the SHA-256 alone reads it here."""
     products = os.path.join(archive, "Products")
     name = source.product + ".app"
     try:
@@ -833,7 +838,7 @@ def the_app(source, archive, checkout, libraries, unfinished, tools):
     if not total:
         raise Failed("the list of the app's files is not complete")
     write(os.path.join(unfinished, "unsigned-files.txt"), text)
-    return total.group(1)
+    return "\n".join([total.group(1), *NOT_COMPARED.findall(text)])
 
 
 def facts(request, source, tools):

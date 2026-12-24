@@ -9,16 +9,16 @@ Usage:
 The first prints a list. The second takes two of them, each a built app or a file that holds a list, and gives each file
 one of three answers:
 
-  - the same;
-  - the same but for a named part, one of those below;
+  - equal, byte for byte;
+  - equal but for a named part, one of those below;
   - different, or in only one of the two. Of an asset catalog it also says why, or that it could not be decided.
 
 It also takes two single asset catalogs, whose names end with .car.
 
 It exits with 0 when no file is different, 1 when one is or could not be decided, and 2 when it could not compare.
 
-Two builds of one commit are not the same file for file: the first two of these parts come out otherwise each time, even
-on one Mac, and the third on a Mac with another build of macOS. They are left out of a second SHA-256, and only they:
+Two builds of one commit are not equal file for file: the first three of these parts come out otherwise each time, even
+on one Mac, and the fourth on a Mac with another build of macOS. They are left out of a second SHA-256, and only they:
 
   linker   in a program, the identifier the linker gives it (LC_UUID), blanked, and in the ad hoc signature the linker
            puts at its end the digests of the program's pages, which cover that identifier. They are blanked only when
@@ -26,18 +26,26 @@ on one Mac, and the third on a Mac with another build of macOS. They are left ou
   order    in a compiled asset catalog (Assets.car), the order in which the names of the appearances (dark, high
            contrast) were written, which is another at each run of Apple's compiler. The names and what each stands for
            count, and so does every other byte.
+  icon     in the compiled catalog of the app's icon, that order, and two things more that are others at each run of
+           Apple's compiler: in the name of each of the seven pictures it renders of the icon, a random identifier, the
+           number of a process and a clock; and one byte beside the icon's name, which is one of two values. Of that byte
+           Apple's tool says nothing, and we do not know what it means. The names are found by their whole shape, all
+           seven of them, and the byte by the 17 bytes around it and by its two values.
   macos    in an Info.plist, the build of macOS that made it (BuildMachineOSBuild), blanked.
 
 A file in which such a part is not where it is expected is compared whole, so that two that differ are different.
 
-The catalog of the app's icon differs at each build in more than the order, and those parts have no name here yet. So it
-is called different each time.
-
 Apple does not document how an asset catalog is laid out, so Apple's own tool is the judge of one: two that differ are
-the same but for the order only when all that `assetutil --info` says of them is equal. What this script reads in the
-file itself is a second condition, which can only refuse: the bytes that differ must lie where that order is written.
-When the tool gives no answer, or the file is not laid out as this script expects, after a change of Xcode for one, two
-that differ are different. They are never called the same because something could not be read.
+equal but for a named part only when all that `assetutil --info` lists of them is equal. Its list holds the names of the
+icon's pictures, and digests that cover them, so of an icon's catalog the tool is given a copy with those parts of the
+seven names blanked. What this script reads in the file itself is a second condition, which can only refuse: the bytes
+that differ must lie in the parts left out. When the tool gives no answer, or the file is not laid out as this script
+expects, after a change of Xcode for one, two that differ are different. They never pass because something could not be
+read.
+
+What the part named icon hides: whoever made one of the builds could have chosen some 400 characters in the names of the
+seven pictures, digits and the letters A to F only, and that one byte. We know of nothing that reads them. So whenever a
+catalog passes this way, this script says what was not compared, and so does a list that holds one.
 
 The tool is macOS's, and two versions of it may say two things of one file. So the version that answered stands in the
 list, beside the SHA-256 of what it said. When two catalogs differ and two versions of the tool answered, this script
@@ -45,10 +53,10 @@ does not decide: it says so, and ends with 1 as for a difference. On one Mac, on
 two catalogs there.
 
 The list has a line for each file and each link, in the order of their paths: the SHA-256 of the file, the SHA-256 with
-the named part left out (the same one when nothing was), its size, what it is (file, executable or link; of a link, the
-SHA-256 is that of the path it points at), the name of the part left out or a dash, and its path. After an asset
+the named part left out (the first one again when nothing was), its size, what it is (file, executable or link; of a
+link, the SHA-256 is that of the path it points at), the name of the part left out or a dash, and its path. After an asset
 catalog's comes a line with what Apple's tool said of it. The last line is one SHA-256 over what is compared in all the
-others, and names the version of the tool if one was asked. Two builds with the same last line have no file that is
+others, and names the version of the tool if one was asked. When two builds have one and the same last line, no file is
 different, so two people can compare theirs by that line alone. When the lines differ, compare the lists: they say which
 file it is. When the lines name two versions of the tool, they differ for that alone, and say nothing.
 
@@ -58,8 +66,8 @@ found come from builds of this app with Xcode 27.3, and the layout of the catalo
 Apple does not document it. docs/engineering/releasing.md §3 has the measurements.
 
 Uses only the Python 3 standard library and macOS's assetutil. It changes nothing in what it compares. It writes one
-thing, a copy of the catalog in a temporary folder, with a fixed date: assetutil also says the date of the file it reads,
-which is not in the file.
+thing, that copy of a catalog in a temporary folder, with a fixed date: assetutil also says the date of the file it
+reads, which is not in the file.
 """
 
 import sys
@@ -84,14 +92,46 @@ ASSETUTIL_LIMIT = 300
 USAGE = "usage: python3 -I Scripts/compare-builds --list APP | ONE OTHER"
 HEADING = "# Every file of an app built without a signature. Scripts/compare-builds says what each column is."
 TOTAL = "# To compare: "
-ROW = re.compile(r"([0-9a-f]{64})  ([0-9a-f]{64})  (\d{1,15})  (file|executable|link)  (-|linker|order|macos)  (.+)\Z")
+ROW = re.compile(r"([0-9a-f]{64})  ([0-9a-f]{64})  (\d{1,15})  (file|executable|link)  (-|linker|order|icon|macos)  "
+                 r"(.+)\Z")
 SAID = "  of which assetutil {} says: {}"
 SAID_ROW = re.compile(r"  of which assetutil ([0-9.]{1,20}) says: ([0-9a-f]{64})\Z")
 PARTS = {
     "linker": "the linker's identifier and the page digests that cover it",
     "order": "the order of the appearances' names",
+    "icon": "what Apple's compiler makes anew in the icon's catalog",
     "macos": "the build of macOS that made it",
 }
+# The parts of a catalog, which Apple's tool judges, and what is said when something else in the file differs.
+MORE = {
+    "order": "more than the order of the appearances' names differs",
+    "icon": "more than the parts left out of the icon's catalog differs",
+}
+
+# What Apple's compiler makes anew each time it compiles the app's icon, by its whole shape. Measured with this version of
+# Xcode on 24 December 2026, over ten compilations and two builds of the app (docs/engineering/releasing.md §3). A release
+# is made with no other Xcode until it is measured again: Scripts/test-compare-builds holds this version to the release
+# script's.
+ICON_MEASURED_WITH = "27.3"
+# The sizes of the pictures the compiler renders, each named once.
+ICON_SIZES = [16, 32, 64, 128, 256, 512, 1024]
+ICON_MARK = b"_NSAppearanceNameSystem_"
+# A picture's name: the icon's, the size twice, the appearance; then the random identifier, the number of the process and
+# the clock; and zeros to the end of its field.
+ICON_NAME = re.compile(rb"(AppIcon([1-9][0-9]{1,3})x\2_NSAppearanceNameSystem_)"
+                       rb"([0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}-[0-9]{1,5}-[0-9A-F]{16})(\.png)(\0+)")
+# The one byte, with the 12 bytes before it and the 5 after it.
+ICON_ENTRY = re.compile(rb"(\0\0\0\0\x03\0\x01\0\x55\0\x02\0)[\xdc\xf5](\0\x11\0\xc1\x1a)")
+# What must be said each time such a catalog passes. 413 is seven times the longest such part of a name.
+NOT_COMPARED_OF_ICON = """\
+    The icon's compiled catalog is not equal byte for byte. Not compared:
+    - in the names of seven pictures, a part that Apple's compiler makes anew each time: at most 413 characters;
+    - one byte, which has one of two values and of which Apple's assetutil reports nothing;
+    - the order in which the appearances' names were written.
+    Everything assetutil lists of the two without those parts is equal, and so is every other byte."""
+NOTE = ("# Not compared in the icon's catalog: in the names of seven pictures a part that Apple's compiler makes anew each "
+        "time, at most 413 characters; and one byte, which has one of two values and of which Apple's assetutil reports "
+        "nothing.")
 # A list is short. Anything longer is not one.
 LIST_BYTES = 10_000_000
 
@@ -231,6 +271,29 @@ def in_index_order(data):
         return None
 
 
+def without_the_run(data):
+    """Two copies of the icon's catalog: one for Apple's tool, with what is made anew blanked in the seven names, and one
+    for the rest of the bytes, without the one byte either. None when not all of it is there, once, in its whole shape."""
+    sizes = sorted(int(name[2]) for name in ICON_NAME.finditer(data))
+    if len(ICON_ENTRY.findall(data)) != 1 or sizes != ICON_SIZES:
+        return None
+    blank = ICON_NAME.sub(lambda name: name[1] + name[4] + bytes(len(name[3]) + len(name[5])), data)
+    return blank, ICON_ENTRY.sub(rb"\1\0\2", blank)
+
+
+def catalog(data):
+    """What is left out of an asset catalog, by its name, what is kept of it, and what Apple's tool said of it. Nothing is
+    left out of one that is not laid out as expected, or of which the tool gave no list."""
+    part, copies = ("icon", without_the_run(data)) if ICON_MARK in data else ("order", (data, data))
+    if copies:
+        asked, rest = copies
+        kept = in_index_order(rest)
+        said = apples_listing(asked) if kept is not None else None
+        if said:
+            return part, kept, said
+    return "-", None, None
+
+
 MACOS_BUILD = re.compile(rb"(<key>BuildMachineOSBuild</key>\s*<string>)[0-9A-Za-z]{1,16}(</string>)")
 
 
@@ -254,30 +317,34 @@ class Row:
         """The row of a file with these bytes. Nothing is left out unless it was found where it is expected, and of an
         asset catalog only when Apple's tool answered too."""
         part, kept, said = "-", None, None
-        if kind != "link":
+        if kind != "link" and path.endswith(".car"):
+            part, kept, said = catalog(data)
+        elif kind != "link":
             for name, applies, leave_out in (("linker", True, without_linker),
-                                             ("order", path.endswith(".car"), in_index_order),
                                              ("macos", os.path.basename(path) == "Info.plist", without_macos)):
                 kept = leave_out(data) if applies else None
-                said = apples_listing(data) if name == "order" and kept is not None else None
-                if kept is not None and (name != "order" or said is not None):
+                if kept is not None:
                     part = name
                     break
         whole = hashlib.sha256(data).hexdigest()
         return cls(whole, whole if part == "-" else hashlib.sha256(kept).hexdigest(), len(data), kind, part, said)
 
-    def difference(self, other):
-        """Why this file and another build's are different, or None when they are the same but for the named part."""
-        if self.part == other.part == "order":
+    def difference(self, other, path):
+        """Why this file and another build's are different, or None when they are equal but for the named part."""
+        if self.part == other.part and self.part in MORE:
             if self.kept != other.kept:
-                return "more than the order of the appearances' names differs"
+                return MORE[self.part]
             if self.said[0] != other.said[0]:
                 return ("not decided. Apple's assetutil is of version {} on one Mac and {} on the other, and may say two "
                         "things of one file. Compare the two files on one Mac".format(self.said[0], other.said[0]))
             if self.said[1] != other.said[1]:
-                return "Apple's assetutil does not say the same of the two"
-        same = self.part != "-" and (self.kept, self.kind, self.part) == (other.kept, other.kind, other.part)
-        return None if same else ""
+                return "Apple's assetutil does not list the two alike"
+        elif self.part in MORE and other.part in MORE:
+            return "only one of the two holds the icon's pictures"
+        elif path.endswith(".car") and "link" not in (self.kind, other.kind):
+            return "not laid out as this script expects, or not listed by Apple's assetutil"
+        equal = self.part != "-" and (self.kept, self.kind, self.part) == (other.kept, other.kind, other.part)
+        return None if equal else ""
 
 
 def rows_of_app(app):
@@ -325,7 +392,13 @@ def text_of(rows):
         lines.append("{}  {}  {}  {}  {}  {}".format(row.whole, row.kept, row.size, row.kind, row.part, path))
         if row.said:
             lines.append(SAID.format(*row.said))
-    return "\n".join([*lines, TOTAL + total(rows)]) + "\n"
+    return "\n".join([*lines, *notes(rows), TOTAL + total(rows)]) + "\n"
+
+
+def notes(rows):
+    """The line that a list with an icon's catalog has before its last one: whoever compares by the last line alone passes
+    that catalog without this script's words."""
+    return [NOTE] if any(row.part == "icon" for row in rows.values()) else []
 
 
 def rows_of_list(path):
@@ -337,10 +410,11 @@ def rows_of_list(path):
         raise CouldNotRun("a list could not be read") from None
     rows = {}
     last = None
+    noted = lines[-2:-1] == [NOTE]
     if len(data) <= LIST_BYTES and len(lines) >= 3 and lines[0] == HEADING:
-        for line in lines[1:-1]:
+        for line in lines[1:-2 if noted else -1]:
             said = SAID_ROW.match(line)
-            if said and last and last.part == "order" and not last.said:
+            if said and last and last.part in MORE and not last.said:
                 last.said = said.groups()
                 continue
             match = ROW.match(line)
@@ -349,8 +423,8 @@ def rows_of_list(path):
             whole, kept, size, kind, part, path = match.groups()
             last = rows[path] = Row(whole, kept, int(size), kind, part)
         else:
-            answered = all((row.part == "order") == bool(row.said) for row in rows.values())
-            if answered and lines[-1] == TOTAL + total(rows):
+            answered = all((row.part in MORE) == bool(row.said) for row in rows.values())
+            if answered and noted == bool(notes(rows)) and lines[-1] == TOTAL + total(rows):
                 return rows
     raise CouldNotRun("a list is not one that this script wrote, or was changed or cut short since")
 
@@ -366,9 +440,9 @@ def rows_of(path):
 
 
 def compare(one, other):
-    """Prints an answer for every file that is not the same in both, and how many there are of each kind. Gives whether
-    no file is different."""
-    same = named = different = 0
+    """Prints an answer for every file that is not equal in both, and how many there are of each kind. Gives whether no
+    file is different."""
+    equal = named = different = 0
     for path in sorted(set(one) | set(other)):
         if path not in one or path not in other:
             different += 1
@@ -376,17 +450,19 @@ def compare(one, other):
             continue
         first, second = one[path], other[path]
         if (first.whole, first.size, first.kind) == (second.whole, second.size, second.kind):
-            same += 1
+            equal += 1
             continue
-        why = first.difference(second)
+        why = first.difference(second, path)
         if why is None:
             named += 1
-            print("the same but for {}: {}".format(PARTS[first.part], path))
+            print("equal but for {}: {}".format(PARTS[first.part], path))
+            if first.part == "icon":
+                print(NOT_COMPARED_OF_ICON)
         else:
             different += 1
             print("different: " + path + (" ({})".format(why) if why else ""))
-    print("{} files: {} the same, {} the same but for a named part, {} different.".format(
-        same + named + different, same, named, different))
+    print("{} files: {} equal, {} equal but for a named part, {} different.".format(
+        equal + named + different, equal, named, different))
     return different == 0
 
 
