@@ -3,8 +3,8 @@
 import SightCore
 import SwiftUI
 
-/// Who a session talked to (B7: "Talked to"), or on a day only looked at what it connected to: the title with its
-/// caption, a row a destination grouped by category, a line for the rows out of sight with "Show all", which draws
+/// Who a session talked to (B7: "Talked to"), or on a day only looked at what it was connected to: the title with
+/// its caption, a row a destination grouped by category, a line for the rows out of sight with "Show all", which draws
 /// every row in its place, and the ledger's notes under a hairline, or in the rows' place where there is none.
 ///
 /// The rows are the ledger's, in its order. "Show all" is drawn only while a row is out of sight, and it does not come

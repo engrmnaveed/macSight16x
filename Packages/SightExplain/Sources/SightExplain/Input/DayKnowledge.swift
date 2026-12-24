@@ -18,7 +18,7 @@ public struct DayKnowledge: Sendable, Hashable {
     public let names: Bool
 
     /// Whether a source counts what a connection carries. Where none does, Sight sees that a connection was open and
-    /// not that anything was said over it, so the words are "connected to" and never "talked to".
+    /// not that anything was said over it, so the words are "was connected to" and never "talked to".
     public let amounts: Bool
 
     /// Whether a source decides on connections, so that each has a status.

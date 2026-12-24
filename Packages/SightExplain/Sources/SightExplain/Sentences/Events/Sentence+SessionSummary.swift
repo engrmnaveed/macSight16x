@@ -24,8 +24,8 @@ public extension Sentence {
     /// it connected at all.
     ///
     /// The verb goes by what the day's sources can know and never by a figure (`SessionSummary.knowsAmounts`): where
-    /// none counts data Sight saw that connections were open and no talk, so it says "connected to at least 15
-    /// addresses".
+    /// none counts data Sight saw that connections were open, and neither talk nor who opened them, so it says "was
+    /// connected to at least 15 addresses".
     static func sessionSummary(_ summary: SessionSummary, depth _: Depth, context: SentenceContext) -> Sentence? {
         let formatter = context.formatter
         var parts = [talkedTo(summary, formatter)].compactMap(\.self) + carried(summary, formatter)
@@ -56,8 +56,8 @@ public extension Sentence {
     }
 
     /// "talked to 14 services (2 new)", "talked to at least 3 services and 2 addresses", "talked to 2 addresses", or
-    /// `nil` when no count is known. Where no source counts data, "connected to at least 15 addresses", and where no
-    /// place is kept, "had 8 connections".
+    /// `nil` when no count is known. Where no source counts data, "was connected to at least 15 addresses", and where
+    /// no place is kept, "had 8 connections".
     private static func talkedTo(_ summary: SessionSummary, _ formatter: SightFormatter) -> String? {
         if let connections = summary.connections {
             return connectionsPart(connections, leading: false, formatter).map { SummaryKey.had.text($0) }

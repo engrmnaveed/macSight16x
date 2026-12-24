@@ -15,8 +15,8 @@ enum SummaryKey: WordsKey {
     /// "talked to 14 services (2 new)" (§3), "talked to 2 addresses". Without a new one, "talked to 14 services" is a
     /// proposal, listed in `docs/engineering/views.md` §12.7.
     case talkedTo
-    /// "connected to at least 15 addresses": where no source counts what a connection carries. Proposal, listed in
-    /// §14.9.
+    /// "was connected to at least 15 addresses": where no source counts what a connection carries. Never "connected
+    /// to" alone, which would say who opened it. Proposal, listed in §14.9.
     case connectedTo
     /// "14 services (2 new)", after "talked to" (§3).
     case servicesWithNew
@@ -53,7 +53,7 @@ enum SummaryKey: WordsKey {
             )
         case .connectedTo:
             LocalizedStringResource(
-                "connected to \(first)",
+                "was connected to \(first)",
                 comment: "Part of a session's summary, where Sight can't tell talk. The argument is as '2 addresses'."
             )
         case .servicesWithNew:

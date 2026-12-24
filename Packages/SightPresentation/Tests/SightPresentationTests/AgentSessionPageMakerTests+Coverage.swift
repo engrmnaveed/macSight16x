@@ -13,7 +13,7 @@ extension AgentSessionPageMakerTests {
 
     static let sampledLines = [
         "Claude Code | acme-api | Working for 50 min",
-        "In this session Claude Code connected to at least 16 addresses and ran at least 212 commands.",
+        "In this session Claude Code was connected to at least 16 addresses and ran at least 212 commands.",
         "Sight looks every 5 seconds, so short connections can be missed.",
         "Timeline: 09:12 to now",
         "Commands: At least 212 commands",
@@ -111,7 +111,7 @@ extension AgentSessionPageMakerTests {
         #expect(try Day.lines(Day.page(Day.reading("Cursor"))).contains("Commands: 0 commands"))
         let sampled = try Day.lines(Day.page(Day.reading("Cursor").sampled()))
         #expect(sampled.contains("Sight hasn't seen any commands."))
-        #expect(sampled.contains("In this session Cursor connected to at least 6 addresses."))
+        #expect(sampled.contains("In this session Cursor was connected to at least 6 addresses."))
         #expect(!sampled.contains { $0.contains("no total") })
         let older = try Day.lines(Day.page(Day.reading("OpenClaw").sampled()))
         #expect(older.contains("Sight hasn't seen any commands today."))

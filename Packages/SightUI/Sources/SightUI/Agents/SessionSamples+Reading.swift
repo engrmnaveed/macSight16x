@@ -74,7 +74,7 @@ import SwiftUI
             summary: summary([
                 ("In this session ", false),
                 ("Claude Code", true),
-                (" connected to at least 16 addresses and ran at least 212 commands.", false),
+                (" was connected to at least 16 addresses and ran at least 212 commands.", false),
             ]),
             notice: "Sight looks every 5 seconds, so short connections can be missed.",
             timeline: timeline(

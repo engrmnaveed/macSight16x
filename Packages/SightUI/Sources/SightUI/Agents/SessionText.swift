@@ -271,7 +271,7 @@ enum SessionText {
             String(
                 localized: "Connected to",
                 bundle: .module,
-                comment: "Title of the list of addresses a session connected to, where Sight sees no data move."
+                comment: "Title of the list of addresses a session was connected to, where Sight sees no data move."
             )
         }
     }
