@@ -792,6 +792,15 @@ Refs: M6-01, `../decisions.md` #172 and #182, M0-19.
 State (24 Dec 2026): both are built with M6-01's first piece, and not on `main` yet. `SightStore`'s manifest names GRDB's commit, a check looks at what the app was built from, and CI moves to Xcode 27.3, which GitHub lists for its macOS 27 machines. No run there has shown it yet.
 Done when: a build that resolved another revision of GRDB fails the check, with a test that shows it; CI, `project.yml`, `CONTRIBUTING.md` and the release script name one version of Xcode; and the script refuses another.
 
+**M6-20 How an address of a local network reads.** In 1.0 an address is all that a sentence can say of a place, and "an address Sight doesn't recognize" is a poor name for one from the ranges set aside for local and private networks. So a sentence at 1× and 16× says what the address alone says: a link-local one is "an address on a local network (169.254.7.12)", a private one "an address on a private network (192.168.1.20)".
+- **What it does not claim** (`../decisions.md` #184): not "a device" and not "your network", since the address may be this Mac's own or a virtual machine's on it; and not that the address is safe or known. The range that carriers share between their customers is neither, and reads like any other address.
+- **For screens only.** The policy and the store's keys go on reading every address as before.
+- **Left for the places with words of their own.** The Network page's list takes these words with the list by program (M2-13, #183). Later: the Destination cell at 4×, the inspector's Host field and a hold's prompt. The policy's signal "It contacted {n} devices on your network" (policy-engine §4) says what #184 rules out, and needs other words before a screen shows it.
+Release: 1.0 for the sentences and the Network page's list. The other places come later.
+Refs: `../decisions.md` #176, #183 and #184, `../engineering/destinations.md` §4, copy guide §5, M2-10, M2-13, M6-12, hard rule 12.
+State (24 Dec 2026): the sentences are in a pull request, and not on `main` yet. No screen has been looked at with them.
+Done when: a sentence about a link-local or a private address reads as above, with tests for the edges of each range and for an address that is neither; tests hold that neither phrase says "your" or "device", and that the policy and the store read these addresses as before; and the Network page's list says the same.
+
 ---
 
 ## M3 — Control
@@ -1115,7 +1124,7 @@ Refs: ACC-1 to ACC-7, PER-1 to PER-8, actors-and-agents §7, architecture §14.
 
 ## M6 — Release (outline)
 
-**What 1.0 needs of this area is written as tickets, M6-01 to M6-19, in "1.0, release", after M2** (`../decisions.md` #169). Each later version does again what its new parts call for: the pipeline signs and notarizes them, the audits measure them, and the help pages say what they add and what they miss. What is left here, by version:
+**What 1.0 needs of this area is written as tickets, M6-01 to M6-20, in "1.0, release", after M2** (`../decisions.md` #169). Each later version does again what its new parts call for: the pipeline signs and notarizes them, the audits measure them, and the help pages say what they add and what they miss. What is left here, by version:
 - **1.1, with the filter:** the compatibility matrix with other filters and VPNs; the uninstall of the network extension (from spike S1's report, below); the full security review, since the filter is the first code that runs as root (1.0's own surface has its review in M6-13); the update channel for the registry and the knowledge base, with its signing. In 1.0 both files are the ones the app was built with, and a newer one comes with a newer version of the app (M6-02). And, with M1-22, strings externalized and the long-text check.
 - **1.3, with the root helper:** the uninstall of the helper; extended fuzzing of the decoders.
 - **1.4, with the Endpoint Security extension:** its uninstall.
