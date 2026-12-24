@@ -108,10 +108,19 @@ struct SinkModel {
         if let failure = nextFailure() {
             return .failed(failure)
         }
-        for (id, row) in rows where !BrowserRule.decision(for: BrowserEvidence(row.attribution), in: list).isKept {
+        for (id, row) in rows where !mayKeepFarEnd(row, by: list) {
             clear(id)
         }
         return .done
+    }
+
+    /// Whether a list leaves a stored connection its far end. One of a session goes by what is stored of that session's
+    /// program, as it did when it was written, and not by what its own answer knew.
+    private func mayKeepFarEnd(_ row: Row, by list: BrowserList) -> Bool {
+        guard let session = row.attribution.session else {
+            return BrowserRule.decision(for: BrowserEvidence(row.attribution), in: list).isKept
+        }
+        return programs[session].map { list.standing(of: $0).keepsFarEnds } ?? false
     }
 
     /// Clears one connection, as the store may do by itself, without the pipeline's asking.
