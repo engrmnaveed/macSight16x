@@ -69,8 +69,8 @@ In `docs/`:
 | `engineering/spikes/` | Reports from the M0 spikes, added as each one is done |
 | [engineering/vitals/](engineering/vitals/README.md) | The vitals sources: the rules each follows, what is left out and why, and one notes file per source with its interfaces, comparisons and costs |
 | **planning/** | |
-| [roadmap.md](planning/roadmap.md) | Milestones M0 to M6, spikes, human gates, risks |
-| [backlog.md](planning/backlog.md) | Tickets for M0 to M4, outlines for M5 and M6 |
+| [roadmap.md](planning/roadmap.md) | Versions 1.0 to 1.4, milestones M0 to M6, spikes, human gates, risks |
+| [backlog.md](planning/backlog.md) | Tickets for M0 to M4 and for the release of 1.0, outlines for M5 and the rest of M6. Each open ticket names its version, or says that it is not settled |
 
 ## How the work is done
 
@@ -79,14 +79,17 @@ The maintainer sets the direction and makes the product decisions. AI coding age
 Where things stand:
 
 - **Design:** closed on 3 December 2026. The handoff in [design/handoff/](design/handoff/) is the final design ([decisions](decisions.md) #5).
+- **Versions:** none is released. The product is planned as a train of versions, 1.0 to 1.4 ([decisions](decisions.md) #169; [roadmap](planning/roadmap.md) §2.1). 1.0 only watches, and needs no system extension, no helper and nothing that Apple must grant.
 - **Build:** no milestone is complete. M1 (vitals) and M2 (see) are well under way, and M3 and M4 have started with work that needs nothing from Apple. Of the M0 spikes that need the test Mac, S1 (the network filter) has [its report](engineering/spikes/S1-network-filter.md) for macOS 27.2.1, with macOS 26 still to run; where the others stand is in [HANDOFF.md](../HANDOFF.md) §3.
 - **Repository:** public from the start, as a pre-alpha ([decisions](decisions.md) #1). The rest of the going-public checklist in [open-source.md](product/open-source.md) §14 is due by the end of M1.
 
 ## Things to know before you rely on this
 
-- **The network filter is the big risk.** macOS drops connections if a content filter crashes and stalls them if it hangs. The plan keeps that component tiny, runs it watch-only for a whole milestone, and requires a separate test Mac or virtual machine. Do not test it on your working machine.
-- **Some capabilities depend on Apple.** The network filter needs a paid Apple developer account, which the project now has; nothing in the repository depends on it ([decisions](decisions.md) #68). Seeing permission changes and file reads needs the Endpoint Security entitlement, which Apple grants case by case and granted to the project on 15 December 2026 ([decisions](decisions.md) #78). What needs nothing from Apple is built first, and the rest sits behind a provider seam ([decisions](decisions.md) #4). 1.0 can ship without Endpoint Security, but the vision is incomplete until the permission watch is built on it.
+- **The network filter is the big risk.** macOS drops connections if a content filter crashes and stalls them if it hangs. The plan leaves it out of 1.0, keeps it tiny, runs it watch-only for a whole version (1.1) before it may stop anything, and requires a separate test Mac or virtual machine. Do not test it on your working machine.
+- **Some capabilities depend on Apple.** The network filter needs a paid Apple developer account, which the project now has; nothing in the repository depends on it ([decisions](decisions.md) #68). Seeing permission changes and file reads needs the Endpoint Security entitlement, which Apple grants case by case and granted to the project on 15 December 2026 ([decisions](decisions.md) #78). What needs nothing from Apple is built first, and the rest sits behind a provider seam ([decisions](decisions.md) #4). 1.0 ships without either. The vision is incomplete until the permission watch is built on Endpoint Security, which is planned for 1.4.
 - **"Impossible" is not on offer.** The product is meant to make abuse of a permission hard to do unnoticed and easy to stop. The docs say plainly what it cannot see, and the public materials must too.
 - **The space is active.** Outbound, Flowlight, ACTVT, Little Snitch and a growing list of agent monitors each cover part of this ([landscape](product/landscape.md) §3). The bet is on putting it together, in the open, so that a non-specialist can read it.
-- **Estimates are planning figures**: about five to six months to 1.0 for one engineer directing Claude Code with design support, counted from the end of the design phase. They will be re-baselined after the spikes.
+- **No version has a date.** The estimates in the roadmap are planning figures from before the versions, one for each area of work.
+- **1.0 shows a sample.** It is planned to look at connections every few seconds, so it can miss short ones. It gives addresses, not the names that programs asked for, and no sizes. It does not cover system services or other accounts. Who operates an address is shown only if that is built for 1.0, which is open ([roadmap](planning/roadmap.md) §2.1).
+- **macOS 26 is the minimum, and the app has not been run on it yet.** Every test so far ran on macOS 27. A smoke test on macOS 26, in a virtual machine, is planned before 1.0 ([decisions](decisions.md) #46, #169).
 - **The design is reference, not code.** The handoff is web markup. The product is rebuilt natively in SwiftUI and AppKit, and nothing from the handoff is copied into the app. The color tokens were contrast-checked when they were made (4.5:1 for all text on all surfaces, both themes; see the [brand book](design/design-system/README.md)).

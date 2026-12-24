@@ -2,7 +2,7 @@
 
 How the project is run in the open. It is written for the owner (decisions in §2), for the maintainers and the agents working on the project (what to prepare and when), and as the source for the public documents on GitHub. The reasons for being open are in `VISION.md` §5.
 
-The repository is public from the start, as a pre-alpha (`../decisions.md` #1). No app exists yet. Where this plan describes the product, it describes what is planned.
+The repository is public from the start, as a pre-alpha (`../decisions.md` #1). No version has been released yet. Where this plan describes the product, it describes what is planned.
 
 This is not legal advice. The license and trademark points still need a qualified review. The trademark check is open (§2).
 
@@ -91,10 +91,12 @@ In this order. Keep it under about 250 lines and link out for depth.
 
 Until there is a build to show, the README follows this blueprint only as far as the truth allows: no screenshots, no install or build steps, and every capability labeled planned. Design mock-ups are never shown as if they were the product.
 
+The product comes out version by version (`../decisions.md` #169; `../planning/roadmap.md` §2.1), and the README describes the version that can be downloaded: what it shows, what it does not see, and what it asks for. What a later version adds is one short list, labeled planned, with no date.
+
 1. **Name, one-line promise, one screenshot.** "Everything your Mac does, in plain sight." The Glance popover.
 2. **What it is.** Three sentences. Say "open source" and "everything stays on your Mac" here.
-3. **What it shows you.** The three rings from `VISION.md` §4, one screenshot each.
-4. **What it cannot see.** A short list from `../engineering/security-privacy.md` §3. This comes before installation on purpose.
+3. **What it shows you.** The three rings from `VISION.md` §4, as far as the version goes, one screenshot each. For 1.0 that is vitals, and who is connected to where, by app and agent.
+4. **What it cannot see.** A short list from `../engineering/security-privacy.md` §3. This comes before installation on purpose. For 1.0 it begins with what a sample leaves out: short connections, the names that programs asked for, sizes, system services and other accounts. It also says that 1.0 cannot stop anything.
 5. **Status.** What works today, what is planned, which macOS versions were tested. Never describe a planned feature in the present tense.
 6. **Install.** Download the signed build, and how to verify it (§10).
 7. **Build from source.** What works with no Apple developer account, and what needs one (§9).
