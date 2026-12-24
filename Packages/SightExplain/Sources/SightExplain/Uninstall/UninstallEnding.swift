@@ -13,8 +13,9 @@ public enum UninstallEnding: Sendable, Hashable {
     /// The data was to be kept, and Sight could not open it, so it can't tell whether something the person deleted
     /// earlier is still in it.
     case recordNotOpen
-    /// The same, where the data lies behind a link: the disk that it leads to may be away. It has its own words, since
-    /// those for `recordNotOpen` say to delete the data instead, which Sight does not do through a link.
+    /// The same, where the data lies behind a link: what it leads to may be on a disk that is away, or gone for good.
+    /// It has its own words, since those for `recordNotOpen` say to delete the data instead, and Sight does not do that
+    /// while the link is there.
     case linkedRecordNotOpen(UninstallRecordLink)
     /// The data was to be deleted, and it lies behind a link, through which Sight deletes nothing.
     case recordIsLinked(UninstallRecordLink)

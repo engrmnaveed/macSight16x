@@ -47,6 +47,21 @@ extension UninstallerTests {
         #expect(uninstaller.state == .idle)
     }
 
+    /// What the notice says to do where the link leads to nothing any more. The store is still not open then: Sight has
+    /// not been opened again.
+    @Test(arguments: UninstallRecordLink.allCases)
+    func `once the person has deleted the link, the uninstall goes on`(link: UninstallRecordLink) async {
+        let parts = ScriptedUninstall(Mac(owesDeletion: .unknown(.notReported)))
+        parts.link = link
+        #expect(await Self.ending(Self.run(parts, .keepData)) == .linkedRecordNotOpen(link))
+
+        parts.link = nil
+        // Now the words are those for a record that did not open, and both of the ways that they name are open.
+        #expect(await Self.ending(Self.run(parts, .keepData)) == .recordNotOpen)
+        #expect(await Self.ending(Self.run(parts, .deleteData))
+            == .finished(app: .inTrash, record: .deleted, leftovers: []))
+    }
+
     @Test func `a link that is made during a wait is seen before Sight begins to go`() async {
         let parts = ScriptedUninstall(Mac(update: .canBeCancelled))
         parts.during = {
