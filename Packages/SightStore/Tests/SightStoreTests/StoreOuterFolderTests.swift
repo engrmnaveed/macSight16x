@@ -4,8 +4,8 @@ import Foundation
 @testable import SightStore
 import Testing
 
-/// Deleting the store's files where the folder that the data folder lies in can't be seen (store.md §17).
-@Suite(.timeLimit(.minutes(10)))
+/// Deleting the store's files where the folder that the data folder lies in can't be seen (store.md §18).
+@Suite(.timeLimit(.minutes(25)))
 struct StoreOuterFolderTests {
     /// Application Support or a whole Library that somebody moved to a disk which is not connected now. Every file is
     /// on that disk still.

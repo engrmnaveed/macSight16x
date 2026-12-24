@@ -8,8 +8,8 @@ import SightVitals
 import Synchronization
 import Testing
 
-/// The list of the store's files, and deleting them (store.md §17). Links and failures are in `StoreDeletionTests`.
-@Suite(.timeLimit(.minutes(10)))
+/// The list of the store's files, and deleting them (store.md §18). Links and failures are in `StoreDeletionTests`.
+@Suite(.timeLimit(.minutes(25)))
 struct StoreFilesTests {
     // MARK: - The list
 

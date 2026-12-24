@@ -4,7 +4,7 @@ import Darwin
 import Foundation
 import SightCore
 
-/// Every file that the store makes for a database, by name, and deleting them (store.md §17).
+/// Every file that the store makes for a database, by name, and deleting them (store.md §18).
 ///
 /// **The list is closed.** A later version may add a name and never takes one off, since somebody can still have the
 /// file. Each is the database's own name with a fixed ending, or fixed altogether: nothing observed is in one.
