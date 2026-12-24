@@ -61,9 +61,25 @@ struct SettingsWindowSourceTests {
             "init(isDemo: Bool) {",
             "settings = AppSettings(storage: isDemo ? nil : UserDefaults.standard)",
             "loginItem = LoginItemModel(service: isDemo ? nil : LoginItem())",
+            "loginItem.onAnnounce = { Announcement.post($0) }",
             "windows = .ofTheApp()",
             "}",
         ], in: "WindowsShare.swift"))
+    }
+
+    // MARK: The row for opening at login, and the appearance
+
+    /// The hold prompt's words are said the same way: a hold has half a minute.
+    @Test func `an announcement is said before whatever else waits to be said`() throws {
+        #expect(try Self.holds([
+            "static func post(_ words: String) {",
+            "NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested, userInfo: [",
+            ".announcement: words,",
+            ".priority: NSAccessibilityPriorityLevel.high.rawValue,",
+            "])",
+            "}",
+        ], in: "Announcement.swift"))
+        #expect(try Self.files(with: "NSAccessibility.post(") == ["Announcement.swift"])
     }
 
     // MARK: The ways in
