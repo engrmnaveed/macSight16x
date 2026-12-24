@@ -271,6 +271,25 @@ struct AgentSessionPageMakerTests {
         #expect(folded.count == 6 && folded.isSubset(of: Set(after.rows.map(\.id))))
     }
 
+    /// Every row moves up when the first place leaves the day, as at midnight. Each is still the row it was, and nothing
+    /// takes the number of the one that went, or the focus would stay on a row and find another place in it.
+    @Test func `a row that moves is the same row, and none takes the number of one that went`() throws {
+        let reading = try Day.reading()
+        let first = try Day.maker(reading)
+        let gone = try #require(SessionFold(reading.day(at: Day.now), context: ActivityDemoTests.context).all.first)
+        let left = reading.with(inputs: reading.inputs.filter { input in
+            guard case let .connection(record) = input else { return true }
+            return LedgerPlace(record.destination, account: record.subject.account) != gone.place
+        })
+        let second = try Day.maker(left, identities: first.identities)
+        let before = try #require(first.page().ledger).rows
+        #expect(try #require(second.page().ledger).rows.map(\.id) == before.dropFirst().map(\.id))
+        // Back again it is a new row.
+        let third = try #require(Day.maker(reading, identities: second.identities).page().ledger).rows
+        #expect(third.dropFirst().map(\.id) == before.dropFirst().map(\.id))
+        #expect(third.map(\.name) == before.map(\.name) && !before.map(\.id).contains(third[0].id))
+    }
+
     @Test func `a page made twice from one reading is one page`() throws {
         let reading = try Day.reading()
         #expect(try Day.page(reading) == Day.page(reading))
