@@ -46,6 +46,11 @@ enum LedgerKey: WordsKey {
     /// "New today, 09:26" (B9).
     case newToday
 
+    // The Last seen column, of a day shown by program.
+
+    /// "Now": a connection is open. The copy guide's word for the moment shown (§8), which no frame has in a cell.
+    case now
+
     // The lines of an open row.
 
     /// "Port 443" (B9).
@@ -116,6 +121,8 @@ enum LedgerKey: WordsKey {
                 "New today, \(first)",
                 comment: "First seen: a first contact today. The argument is a time, such as 09:26."
             )
+        case .now:
+            LocalizedStringResource("Now", comment: "When an app was last seen connected: it is connected now.")
         case .port:
             LocalizedStringResource(
                 "Port \(first)",

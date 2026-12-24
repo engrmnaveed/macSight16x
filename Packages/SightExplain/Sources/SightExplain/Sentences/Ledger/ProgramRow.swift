@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+
+/// One program of a day shown by program, in words: its name, how many addresses it connected to and the newest of
+/// them, and when it was last seen connected (the lead's ruling R1 on M2-13; no frame draws it).
+///
+/// - **One address** stands alone, up to `places` of them under their count, and of more the first two, the count and
+///   how many more there are. The row then opens in place, to `placesOpened` at most.
+/// - **A place Sight does not keep** has no address, so a browser's row reads "Not kept" with why
+///   (`../decisions.md` #98), and any other program's is said beside the addresses it has.
+/// - **A count** says "at least" where the day does not name every program of a place or list every place. That short
+///   connections can be missed is said once on the page, for every count on it.
+/// - **"Now"** is said only while the day is read up to now: where the connections were read less far, which the page
+///   says, the row gives the time.
+///
+/// It decides no color and no layout, and every word is made here once.
+public struct ProgramRow: Sendable, Equatable {
+    /// The most places a row shows whole before it is opened.
+    public static let places = 3
+
+    /// The most places a row shows once it is opened: a list has a limit until it can be searched (X5).
+    public static let placesOpened = 100
+
+    /// Which program it is. It is never drawn, spoken or logged.
+    public let program: LedgerProgram.Key
+
+    /// What it is, which picks its mark.
+    public let kind: Subject.Kind
+
+    /// Its name, as it stands alone.
+    public let name: Sentence
+
+    /// "38 addresses", or "Not kept" for a program whose places are none of them kept, and `nil` for one address.
+    public let title: Sentence?
+
+    /// The places it names, up to `placesOpened`, in the order of the list.
+    public let lines: [DestinationRow.Line]
+
+    /// How many of `lines` show while the row is closed. All of them where it has nothing to open.
+    public let linesWhenClosed: Int
+
+    /// "36 more addresses": what the row does not show while it is closed, or `nil` where it has nothing to open.
+    public let moreWhenClosed: Sentence?
+
+    /// "2,900 more addresses": what it does not show even when it is opened, or `nil` where it shows every place.
+    public let moreWhenOpened: Sentence?
+
+    /// What is said of its places that are not kept, a line each.
+    public let notes: [Sentence]
+
+    /// "Now", while a connection is open, else when one was last seen: "9:31 AM".
+    public let lastSeen: String
+
+    /// The row of a program of a day.
+    public init(_ program: LedgerProgram, of day: LedgerDay, context: SentenceContext) {
+        let places = program.places
+        let isShort = places.count <= Self.places
+        let formatter = context.formatter
+        self.program = program.key
+        kind = program.user.subject.kind
+        name = Sentence(body: program.user.subject.actorPhrase(atStart: true, tool: nil, context: context))
+        title = Self.title(program, formatter).map { Sentence(body: $0) }
+        lines = places.prefix(Self.placesOpened).map { DestinationRow.title(of: $0.destination, context) }
+        linesWhenClosed = isShort ? places.count : Self.places - 1
+        moreWhenClosed = isShort ? nil : Self.more(places.dropFirst(Self.places - 1), formatter)
+        moreWhenOpened = Self.more(places.dropFirst(Self.placesOpened), formatter)
+        notes = Self.notes(program, formatter).map { Sentence(body: $0) }
+        lastSeen = program.user.lastSeenText(of: day, formatter)
+    }
+
+    /// How many places there are, or that none is kept.
+    private static func title(_ program: LedgerProgram, _ formatter: SightFormatter) -> String? {
+        let places = program.places
+        guard !places.isEmpty else { return RowKey.notKept.text() }
+        guard places.count > 1 || program.mayHaveMorePlaces else { return nil }
+        let key: AgentRowKey = places.allSatisfy(\.isAddressAlone)
+            ? Plural.key(for: places.count, one: .address, other: .addresses)
+            : Plural.key(for: places.count, one: .service, other: .services)
+        let count = key.text(formatter.count(places.count))
+        return program.mayHaveMorePlaces ? RowKey.atLeast.text(count) : count
+    }
+
+    /// How many places a row leaves out, or `nil` when it leaves out none.
+    private static func more(_ places: ArraySlice<LedgerProgram.Place>, _ formatter: SightFormatter) -> Sentence? {
+        guard !places.isEmpty else { return nil }
+        let key: LedgerFoldKey = places.allSatisfy(\.isAddressAlone)
+            ? Plural.key(for: places.count, one: .moreAddress, other: .moreAddresses)
+            : Plural.key(for: places.count, one: .moreService, other: .moreServices)
+        return Sentence(body: key.text(formatter.count(places.count)))
+    }
+
+    /// Why some of its places are not here. How many connections went to them is said beside other places, where "this"
+    /// would say nothing.
+    private static func notes(_ program: LedgerProgram, _ formatter: SightFormatter) -> [String] {
+        let browsers = program.ofBrowser > 0 ? [AgentsListKey.browsersNotKept.text()] : []
+        guard program.notKept > 0 else { return browsers }
+        guard !program.places.isEmpty || !browsers.isEmpty else { return [LedgerKey.placeNotKept.text()] }
+        let key = Plural.key(for: program.notKept, one: SessionKey.placeNotKept, other: .placesNotKept)
+        return browsers + [key.text(formatter.count(program.notKept))]
+    }
+}
+
+/// The row of what never left this Mac, on a day shown by program: "This Mac only", and every program that connected
+/// to a port of this Mac. The ports are not told at 1×.
+public struct ThisMacRow: Sendable, Equatable {
+    /// "This Mac only".
+    public let title: Sentence
+
+    /// Who connected.
+    public let users: DestinationUsers
+
+    /// "Now", while a connection is open, else when one was last seen.
+    public let lastSeen: String
+
+    /// The row of a day, or `nil` when no program connected to this Mac.
+    public init?(_ programs: LedgerByProgram, of day: LedgerDay, context: SentenceContext) {
+        guard let users = programs.thisMacOnly, let all = LedgerUser(ofPlaces: users.named) else { return nil }
+        title = Sentence(body: ExposureKey.thisMacOnlyRow.text())
+        self.users = DestinationUsers(users, context: context)
+        lastSeen = all.lastSeenText(of: day, context.formatter)
+    }
+}
+
+private extension LedgerUser {
+    /// "Now" for a user with a connection open now, on a day read up to now, else the time it was last seen.
+    func lastSeenText(of day: LedgerDay, _ formatter: SightFormatter) -> String {
+        isOpenNow && !day.coverage.isBehind ? LedgerKey.now.text() : formatter.clockTime(lastSeen)
+    }
+}
+
+private extension LedgerProgram.Place {
+    /// Whether it is an address with no name tied to it, which no sentence calls a service.
+    var isAddressAlone: Bool {
+        if case .address = destination.naming {
+            true
+        } else {
+            false
+        }
+    }
+}
+
+extension ProgramRow: PlaceholderPrinting {
+    /// A fixed placeholder. The names, the hosts and the addresses are never printed.
+    public static let placeholder = "<program row>"
+}
+
+extension ThisMacRow: PlaceholderPrinting {
+    /// A fixed placeholder. The names are never printed.
+    public static let placeholder = "<this Mac row>"
+}

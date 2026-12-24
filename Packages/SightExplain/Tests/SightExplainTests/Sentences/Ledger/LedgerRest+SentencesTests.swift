@@ -41,6 +41,40 @@ struct LedgerRestSentencesTests {
             == ["And at least 3 more places, not listed here."])
     }
 
+    /// On a day of addresses alone this Mac's ports are in no count of places, listed or not.
+    @Test(arguments: [(0, 3), (2, 0), (2, 3)])
+    func `on a day of addresses this Mac's ports are not among the places counted`(
+        _ addresses: Int,
+        _ ports: Int
+    ) throws {
+        let agent = try LedgerWords.claudeCode()
+        let records = try LedgerSummarySampledTests.addresses(addresses, by: agent)
+            + LedgerSummarySampledTests.ports(ports, by: agent)
+        let limits = Ledgers.limits(places: 0, thisMacPorts: 0)
+        let lines = try Ledgers.day(of: records, limits: limits).placesNotListed(context: LedgerWords.context)
+        #expect(lines.map(\.text) == (addresses == 0 ? [] : ["And at least 2 more places, not listed here."]))
+        let named = try records + [Record(agent, Places.service("svc-a"))]
+        let all = try Ledgers.day(of: named, limits: limits).placesNotListed(context: LedgerWords.context)
+        #expect(all.first?.text == "And at least \(addresses + ports + 1) more places, not listed here.")
+    }
+
+    /// A list by program names no program of another account, so it says how many places it has no row for, listed by
+    /// the day or not.
+    @Test func `under a list by program every place of another account is counted`() throws {
+        let another = try Actors.otherAccount()
+        let records = try LedgerSummarySampledTests.addresses(3, by: another)
+            + LedgerSummarySampledTests.addresses(1, by: LedgerWords.claudeCode())
+        for most in [0, 2, 3] {
+            let day = try Ledgers.day(of: records, limits: Ledgers.limits(anotherAccountsPlaces: most))
+            #expect(day.placesNotListed(byProgram: true, context: LedgerWords.context).map(\.text)
+                == ["And at least 3 more places of another account, not listed here."])
+            #expect(day.placesNotListed(context: LedgerWords.context).isEmpty == (most == 3))
+        }
+        let told = try Ledgers.day(of: [Record(another, Places.address(.ipv4(192, 0, 2, 17)))])
+        #expect(told.placesNotListed(byProgram: true, context: LedgerWords.context).map(\.text)
+            == ["And 1 more place of another account, not listed here."])
+    }
+
     /// Nothing worth a look is behind the limit without a word.
     @Test func `what was stopped, held or new among the rest is said`() throws {
         let one = try [

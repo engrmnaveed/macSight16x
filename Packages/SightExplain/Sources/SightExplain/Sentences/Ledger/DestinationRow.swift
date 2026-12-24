@@ -80,6 +80,11 @@ public struct DestinationRow: Sendable, Equatable {
         status = VerdictWord(entry)
     }
 
+    /// Where a place of the person's own is, in one line: what the card titles its row with.
+    static func title(of destination: Destination, _ context: SentenceContext) -> Line {
+        lines(of: destination, context).0
+    }
+
     private static func lines(of destination: Destination, _ context: SentenceContext) -> (Line, Line?) {
         switch destination.naming {
         case let .service(_, name, _):

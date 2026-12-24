@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+@testable import SightExplain
+import SightNet
+import Testing
+
+/// The rows of a day shown by program, in words.
+struct ProgramRowTests {
+    typealias Sampled = LedgerSummarySampledTests
+
+    static let browsers = "Sight doesn't keep where browsers connect."
+    static let notTold = "Sight couldn't keep where this went."
+    static let morning = "3:04\u{202F}AM"
+
+    /// The rows of a day, in the order of the list, and the row of this Mac.
+    static func rows(
+        _ records: [Record],
+        and others: [BurstGrouper.Input] = [],
+        limits: DestinationLedger.Limits = .standard,
+        at moment: Double? = nil
+    ) throws -> (rows: [ProgramRow], thisMac: ThisMacRow?) {
+        let day = try Ledgers.day(of: records, and: others, limits: limits, at: moment)
+        let turned = LedgerByProgram(day)
+        return (
+            turned.programs.map { ProgramRow($0, of: day, context: LedgerWords.context) },
+            ThisMacRow(turned, of: day, context: LedgerWords.context)
+        )
+    }
+
+    static func only(
+        _ records: [Record],
+        and others: [BurstGrouper.Input] = [],
+        limits: DestinationLedger.Limits = .standard,
+        at moment: Double? = nil
+    ) throws -> ProgramRow {
+        let rows = try rows(records, and: others, limits: limits, at: moment).rows
+        return try #require(rows.count == 1 ? rows.first : nil, "\(rows.count) rows")
+    }
+
+    // MARK: The addresses
+
+    struct Count: Sendable, CustomTestStringConvertible {
+        let addresses: Int
+        let title: String?
+        let lines: Int
+        let closed: Int
+        var more: String?
+        var moreWhenOpened: String?
+
+        var testDescription: String {
+            "\(addresses) addresses"
+        }
+    }
+
+    static let counts = [
+        Count(addresses: 1, title: nil, lines: 1, closed: 1),
+        Count(addresses: 2, title: "2 addresses", lines: 2, closed: 2),
+        Count(addresses: 3, title: "3 addresses", lines: 3, closed: 3),
+        // One line for one address would save nothing, so a row that opens leaves out two at least.
+        Count(addresses: 4, title: "4 addresses", lines: 4, closed: 2, more: "2 more addresses"),
+        Count(addresses: 38, title: "38 addresses", lines: 38, closed: 2, more: "36 more addresses"),
+        Count(addresses: 100, title: "100 addresses", lines: 100, closed: 2, more: "98 more addresses"),
+        Count(
+            addresses: 101, title: "101 addresses", lines: 100, closed: 2, more: "99 more addresses",
+            moreWhenOpened: "1 more address"
+        ),
+        Count(
+            addresses: 214, title: "214 addresses", lines: 100, closed: 2, more: "212 more addresses",
+            moreWhenOpened: "114 more addresses"
+        ),
+    ]
+
+    @Test(arguments: counts)
+    func `a row names up to three addresses, or the first two and how many more`(_ count: Count) throws {
+        let row = try Self.only(Sampled.addresses(count.addresses, by: LedgerWords.claudeCode()))
+        #expect(row.name.text == "Claude Code" && row.kind == .agent)
+        #expect(row.title?.text == count.title)
+        #expect(row.lines.count == count.lines && row.linesWhenClosed == count.closed)
+        #expect(row.moreWhenClosed?.text == count.more && row.moreWhenOpened?.text == count.moreWhenOpened)
+        #expect(row.lines.allSatisfy { $0.content == .address })
+        #expect(row.lines.first?.sentence.text == "203.0.113.1")
+        #expect(row.notes.isEmpty && row.lastSeen == Self.morning)
+    }
+
+    /// One address that may not be the only one says so, where one that is stands alone.
+    @Test(arguments: [(1, "At least 1 address"), (3, "At least 3 addresses")])
+    func `a count is at least where the day leaves a program or a place out`(_ count: Int, _ title: String) throws {
+        let records = try Sampled.addresses(count, by: Actors.app("app-a"))
+            + Sampled.addresses(count, by: Actors.app("app-b"))
+        let rows = try Self.rows(records, limits: Ledgers.limits(users: 1)).rows
+        #expect(rows.count == 1 && rows.first?.title?.text == title)
+    }
+
+    // MARK: Places that are not kept
+
+    struct NotKept: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        var addresses = 0
+        var ofBrowser = 0
+        var notKept = 0
+        let title: String?
+        let notes: [String]
+    }
+
+    static let notKept = [
+        NotKept(testDescription: "a browser", ofBrowser: 3, title: "Not kept", notes: [browsers]),
+        NotKept(testDescription: "not told in time", notKept: 2, title: "Not kept", notes: [notTold]),
+        NotKept(
+            testDescription: "a browser, not told in time at first", ofBrowser: 3, notKept: 1,
+            title: "Not kept", notes: [browsers, "Sight couldn't keep where 1 connection went."]
+        ),
+        NotKept(
+            testDescription: "beside one address", addresses: 1, notKept: 2,
+            title: nil, notes: ["Sight couldn't keep where 2 connections went."]
+        ),
+        NotKept(
+            testDescription: "found to be a browser after its first addresses", addresses: 2, ofBrowser: 1,
+            title: "2 addresses", notes: [browsers]
+        ),
+    ]
+
+    @Test(arguments: notKept)
+    func `a place that is not kept is said, and never counted as an address`(_ row: NotKept) throws {
+        let program = try Actors.app("app-a")
+        let records = try Sampled.addresses(row.addresses, by: program)
+            + (0 ..< row.ofBrowser).map { _ in Sampled.record(program, .ofBrowser) }
+            + (0 ..< row.notKept).map { _ in Sampled.record(program, .notKept) }
+        let words = try Self.only(records)
+        #expect(words.title?.text == row.title)
+        #expect(words.notes.map(\.text) == row.notes)
+        #expect(words.lines.count == row.addresses && words.linesWhenClosed == row.addresses)
+        #expect(words.moreWhenClosed == nil && words.moreWhenOpened == nil)
+    }
+
+    // MARK: Last seen
+
+    /// The page says how far the connections were read, and "Now" beside that would say more than Sight knows.
+    @Test(arguments: [(0.0, "Now"), (120, "Now"), (121, "3:05\u{202F}AM")])
+    func `a program with a connection open is there now, while the day is read up to now`(
+        _ since: Double,
+        _ text: String
+    ) throws {
+        let program = try LedgerWords.claudeCode()
+        let record = try Sampled.record(program, LedgerWords.address(1), at: 11000).open(at: 11100)
+        let port = Sampled.record(program, Places.thisMac(5000), at: 11000).open(at: 11100)
+        let rows = try Self.rows([record, port], and: [Marks.watermark(11100)], at: 11100 + since)
+        #expect(rows.rows.map(\.lastSeen) == [text])
+        #expect(rows.thisMac?.lastSeen == text)
+    }
+
+    // MARK: This Mac only
+
+    @Test func `this Mac's ports are one row, with every program that used one`() throws {
+        let programs = try [Actors.app("Mail"), LedgerWords.claudeCode(), Actors.app("Slack")]
+        let records = programs.flatMap { Sampled.ports(2, by: $0) }
+        let rows = try Self.rows(records)
+        #expect(rows.rows.isEmpty)
+        let thisMac = try #require(rows.thisMac)
+        #expect(thisMac.title.text == "This Mac only" && thisMac.lastSeen == Self.morning)
+        #expect(thisMac.users.named.first?.name.text == "Claude Code" && thisMac.users.named.count == 3)
+        #expect(try Self.rows(Sampled.addresses(1, by: programs[0])).thisMac == nil)
+    }
+
+    // MARK: Names
+
+    @Test func `a program left over from a session is a row of its own, and is not called the agent`() throws {
+        let running = try LedgerWords.claudeCode()
+        let leftOver = try Actors.agent(LedgerWords.agent, session: SessionID(), running: .known(false))
+        let rows = try Self.rows(Sampled.addresses(2, by: running) + Sampled.addresses(1, by: leftOver)).rows
+        #expect(rows.map(\.name.text) == ["Claude Code", "A program left over from Claude Code's session"])
+    }
+
+    @Test(arguments: ConnectionRowNameTests.names)
+    func `a hostile name stays in its own line, in both readings`(
+        _ hostile: HostileNameSentenceTests.Hostile
+    ) throws {
+        let program = try Actors.app(hostile.text)
+        let rows = try Self.rows(Sampled.addresses(1, by: program) + Sampled.ports(1, by: program))
+        let row = try #require(rows.rows.first)
+        let thisMac = try #require(rows.thisMac)
+        for sentence in [row.name, thisMac.users.text] {
+            for kind in SentenceReading.Kind.allCases {
+                let text = sentence.reading(kind).text
+                #expect(Scalars.directionIsPaired(text) && !Scalars.hasControlOrBreak(text))
+                #expect(!text.unicodeScalars.contains(where: NameMarker.isMarker))
+            }
+        }
+        if hostile.text.count >= 6 {
+            #expect(!String(describing: rows).contains(hostile.text))
+        }
+    }
+}

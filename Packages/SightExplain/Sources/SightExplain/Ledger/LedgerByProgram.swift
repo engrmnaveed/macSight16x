@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+
+/// A day's places turned round: each of the person's programs once, with everywhere it connected (NET-4; the lead's
+/// ruling R1 on M2-13). It is the same connections as the day's entries, and adds nothing to them.
+///
+/// It is how a day of addresses alone is shown (`LedgerCoverage.hasNoNames`). There an address says little of a place,
+/// and which program connected is the one thing Sight is sure of.
+///
+/// - **This Mac's own ports** are in no program's places: every program that used one is in `thisMacOnly`, and one that
+///   connected nowhere else is there alone.
+/// - **Another account's connections** are not here, since no program of another account is named (`../decisions.md`
+///   #62 a). The lines under the list count their places (`LedgerDay.placesNotListed(byProgram:context:)`).
+/// - **What the day does not list** cannot be told by program. `mayMissPrograms` says that some may be missing.
+public struct LedgerByProgram: Sendable, Equatable {
+    /// Every program that connected off this Mac, in the order of the list: the agents and the bots, those that may be
+    /// agents, then the rest, within each the one that reached the most places first (`LedgerProgram`).
+    public let programs: [LedgerProgram]
+
+    /// Every program that connected to a port of this Mac, as the users of one place, or `nil` when none did. They are
+    /// in the order of the list, so that an agent is named first in a row that names two of many. None is said to be
+    /// left out: a program not named at one port may be named at another, so `mayMissPrograms` speaks of these too.
+    public let thisMacOnly: LedgerUsers?
+
+    /// Whether programs may have connected that are not here: the day names no more than so many a place, and lists no
+    /// more than so many places.
+    public let mayMissPrograms: Bool
+
+    /// Turns a day round.
+    public init(_ day: LedgerDay) {
+        var reached: [LedgerProgram.Key: [Reached]] = [:]
+        var local: [LedgerProgram.Key: [Reached]] = [:]
+        let entries = day.entries.filter { $0.account == .person }
+        for entry in entries {
+            for user in entry.users.named {
+                let key = LedgerProgram.Key(user.subject)
+                if entry.place.isThisMac {
+                    local[key, default: []].append(Reached(entry: entry, user: user))
+                } else {
+                    reached[key, default: []].append(Reached(entry: entry, user: user))
+                }
+            }
+        }
+        let rest = day.rest.filter { $0.account == .person }
+        let notAllNamed = entries.filter { $0.users.leftOut > 0 }.map(\.place)
+        mayMissPrograms = !rest.isEmpty || !notAllNamed.isEmpty
+        programs = Self.programs(
+            reached,
+            mayHaveMorePlaces: rest.contains { $0.places.number > $0.thisMacPorts }
+                || notAllNamed.contains { !$0.isThisMac && !$0.isNotKept }
+        )
+        let users = Self.programs(local, mayHaveMorePlaces: false).map(\.user)
+        thisMacOnly = users.isEmpty ? nil : LedgerUsers(named: users, leftOut: 0)
+    }
+
+    /// Each program with the places given for it, in the order of the list.
+    private static func programs(
+        _ reached: [LedgerProgram.Key: [Reached]],
+        mayHaveMorePlaces: Bool
+    ) -> [LedgerProgram] {
+        reached
+            .compactMap { LedgerProgram($0.key, reached: $0.value, mayHaveMorePlaces: mayHaveMorePlaces) }
+            .sorted { $0.comesBefore($1) }
+    }
+}
+
+/// A place and one of its users.
+private struct Reached {
+    let entry: LedgerEntry
+    let user: LedgerUser
+}
+
+private extension [Reached] {
+    /// In the order the user was first seen at the places, and by place where that is one moment.
+    var inOrder: [Reached] {
+        map { (reached: $0, order: LedgerOrder($0.entry.place)) }
+            .sorted { ($0.reached.user.firstSeen, $0.order) < ($1.reached.user.firstSeen, $1.order) }
+            .map(\.reached)
+    }
+}
+
+private extension LedgerProgram {
+    init?(_ key: Key, reached: [Reached], mayHaveMorePlaces: Bool) {
+        let inOrder = reached.inOrder
+        guard let user = LedgerUser(ofPlaces: inOrder.map(\.user)) else { return nil }
+        self.key = key
+        self.user = user
+        places = inOrder.filter { !$0.entry.place.isNotKept }
+            .map { Place($0.entry, reachedBy: $0.user) }
+            .sorted { $0.comesBefore($1) }
+        self.mayHaveMorePlaces = mayHaveMorePlaces
+        func connections(_ site: LedgerPlace.Site) -> Int {
+            inOrder.reduce(0) { $0 + ($1.entry.place.site == site ? $1.user.connections : 0) }
+        }
+        ofBrowser = connections(.browsers)
+        notKept = connections(.notKept)
+    }
+}
+
+extension LedgerByProgram: PlaceholderPrinting {
+    /// A fixed placeholder. The names, the hosts and the addresses are never printed.
+    public static let placeholder = "<ledger by program>"
+}
