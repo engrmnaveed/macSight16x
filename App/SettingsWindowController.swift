@@ -35,6 +35,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     // MARK: NSWindowDelegate
 
+    func windowDidBecomeKey(_: Notification) {
+        shared.windows.cameForward(.settings)
+    }
+
     /// Lets the window and its content go, and Sight back to the menu bar when no other window is open.
     func windowWillClose(_: Notification) {
         let closing = window
