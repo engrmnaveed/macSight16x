@@ -9,7 +9,7 @@ import Testing
 /// and text from the hostile alphabet. "The same" is `==` on `Filter`: the same subject and the same tree, `and` and
 /// `or` flattened and in written order, text values the same kind (exact, folded or a pattern) and the same scalars in
 /// the same order, numbers by value, hosts by their bytes, addresses by their bytes and length.
-@Suite(.timeLimit(.minutes(3))) // limit: it only computes, so past this an input ran away
+@Suite(.hangCeiling)
 struct FilterRoundTripTests {
     static let seeds: Range<UInt64> = 0 ..< 5000
 

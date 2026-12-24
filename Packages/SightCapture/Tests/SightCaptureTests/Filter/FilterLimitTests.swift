@@ -6,8 +6,8 @@ import SightNet
 import Testing
 
 /// Each limit at its bound, one under and one over, and inputs far past them, which are refused before work that
-/// grows with them.
-@Suite(.timeLimit(.minutes(2))) // limit: it only computes, so past this a long input was not refused early
+/// grows with them: at the time limit, a long input was not refused early.
+@Suite(.hangCeiling)
 struct FilterLimitTests {
     @Test func `the limits are the ones the documents state`() {
         #expect(FilterLimits.textBytes == 65536)

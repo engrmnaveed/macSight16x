@@ -6,7 +6,7 @@ import SightNet
 import Testing
 
 /// A scope never takes in more than its filter picks, and leaves out no more than it says it does.
-@Suite(.timeLimit(.minutes(2))) // limit: it only computes, so past this an input ran away
+@Suite(.hangCeiling)
 struct CaptureScopeSoundnessTests {
     static let seeds: Range<UInt64> = 0 ..< 20000
 

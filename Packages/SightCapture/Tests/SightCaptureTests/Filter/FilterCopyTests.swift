@@ -8,7 +8,7 @@ import Testing
 /// "Copy as filter": from any observed name, filter text that parses to one term whose value is that name, scalar by
 /// scalar, so that it matches exactly that name. The text is always quoted and shows every hidden character as an
 /// escape, so a name can never add syntax or display in an order other than its own.
-@Suite(.timeLimit(.minutes(3))) // limit: it only computes, so past this an input ran away
+@Suite(.hangCeiling)
 struct FilterCopyTests {
     static let seeds: Range<UInt64> = 0 ..< 5000
 

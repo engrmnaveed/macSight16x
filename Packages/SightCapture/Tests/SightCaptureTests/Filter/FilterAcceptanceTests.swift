@@ -6,7 +6,7 @@ import Testing
 /// Which text is a filter and which is refused, held to a record of the parser before M4-12. A change to the errors,
 /// their positions or their hints must leave it alone; only a change to the language itself may change it, and then the
 /// record is taken again. It says only whether a text is accepted: the table tests hold what an accepted text means.
-@Suite(.timeLimit(.minutes(2))) // limit: it only computes, so past this an input ran away
+@Suite(.hangCeiling)
 struct FilterAcceptanceTests {
     /// One answer after another, accepted or refused: how many were accepted, and a digest of which.
     struct Tally {
