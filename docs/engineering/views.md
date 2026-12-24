@@ -3639,11 +3639,11 @@ A test never touches a preferences file, since even a suite of its own would lea
 | What macOS says | The switch | The line under it |
 |---|---|---|
 | Sight opens at login | On | "It starts in the menu bar. No window opens." |
-| It does not | Off | The same |
+| Turned off, and it still does | Back to on | “macOS didn't take Sight off the login items. Turn it off in System Settings.” · Open Login Items |
+| It does not | Off | "It starts in the menu bar. No window opens." |
 | It is off in System Settings | Off | “Off in System Settings, so Sight doesn't open at login.” · Open Login Items |
 | Turned on, and it still does not | Back to off | “macOS didn't add Sight to the login items.” · Open Login Items |
-| Turned off, and it still does | Back to on | “macOS didn't take Sight off the login items. Turn it off in System Settings.” · Open Login Items |
-| It does not, and Sight runs from a disk image | Off, and cannot be used | “Move Sight to Applications first.” |
+| Any of the last three, and Sight runs from a disk image | Off, and cannot be used | “Move Sight to Applications first.” |
 | Demo mode | Off, and cannot be used | “Demo mode doesn't change this Mac's login items.” |
 
 - **A change is judged by what macOS says after it,** not by whether the call failed: turning on what is on already comes back as an error too. A line that says a change did not take goes as soon as macOS says something else, or when the window opens again.
