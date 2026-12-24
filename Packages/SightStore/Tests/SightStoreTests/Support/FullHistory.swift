@@ -74,13 +74,17 @@ struct FullHistory {
       'Example ' || i, 0, 34560000 FROM n
     """
 
-    /// 200 a day, fifty minutes each.
+    /// 200 a day, fifty minutes each, of 50 programs: ten to an agent.
     private static let sessions = """
     WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 80000 * :times)
     INSERT INTO session (id, uuid, actor, root_pid, root_start, agent_key, rule, kind, chain_complete, project_none,
-      host_none, first_seen, first_seen_is_start, end_last_seen, end_found_gone, end_exact)
-    SELECT i, randomblob(16), 1 + i % 5, i % 90000, i, 'example-agent', 0, 0, 1, 1, 1, i * 432.0 / :times, 1,
-      i * 432.0 / :times + 3000, i * 432.0 / :times + 3000, 0 FROM n
+      host_none, first_seen, first_seen_is_start, end_last_seen, end_found_gone, end_exact, root_path,
+      root_path_unknown, root_signing_id, root_team_id, root_platform, root_ad_hoc, root_validity, root_signing_unknown)
+    SELECT i, randomblob(16), 1 + i % 5, i % 90000, i, 'example-agent-' || (i % 5), 0, 0, 1, 1, 1,
+      i * 432.0 / :times, 1, i * 432.0 / :times + 3000, i * 432.0 / :times + 3000, 0,
+      '/opt/example/agents/' || (i % 50) || '/bin/agent', NULL, 'com.example.agent-' || (i % 50), 'EXAMPLE123', 0, 0, 3,
+      NULL
+    FROM n
     """
 
     /// 20,000 a day of 300 programs, seven in ten of them inside a session.
