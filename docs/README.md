@@ -70,7 +70,7 @@ In `docs/`:
 | [engineering/vitals/](engineering/vitals/README.md) | The vitals sources: the rules each follows, what is left out and why, and one notes file per source with its interfaces, comparisons and costs |
 | **planning/** | |
 | [roadmap.md](planning/roadmap.md) | Versions 1.0 to 1.4, milestones M0 to M6, spikes, human gates, risks |
-| [backlog.md](planning/backlog.md) | Tickets for M0 to M4 and for the release of 1.0, outlines for M5 and the rest of M6. Each open ticket names its version, or says that it is not settled |
+| [backlog.md](planning/backlog.md) | Tickets for M0 to M4 and for the release of 1.0, outlines for M5 and the rest of M6. Each open ticket names its version, or says that no version waits for it or that it is open for the owner |
 
 ## How the work is done
 
