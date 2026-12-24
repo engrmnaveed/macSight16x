@@ -74,7 +74,12 @@ public struct NetworkPageView: View {
             if list.sentence != nil || !list.notes.isEmpty {
                 NetworkSummaryView(list: list)
             }
-            NetworkLedgerView(list.ledger, fold: list.fold, notListed: list.notListed, showAll: showAll)
+            switch list.card {
+            case let .byPlace(ledger):
+                NetworkLedgerView(ledger, fold: list.fold, notListed: list.notListed, showAll: showAll)
+            case let .byProgram(programs):
+                NetworkProgramsView(programs, fold: list.fold, notListed: list.notListed, showAll: showAll)
+            }
             if let covers = list.covers {
                 NetworkCovers(scope: covers)
             }

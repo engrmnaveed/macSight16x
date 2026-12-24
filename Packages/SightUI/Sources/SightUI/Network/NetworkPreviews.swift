@@ -34,6 +34,22 @@ import SwiftUI
                 .frame(width: width)
                 .background(SightColor.surface0)
         }
+
+        /// The card of a day by program at a width, with these of its rows open.
+        static func programs(
+            _ programs: NetworkPrograms,
+            width: CGFloat,
+            open: [NetworkProgramRow] = [],
+            fold: NetworkFold? = nil,
+            notListed: [String] = []
+        ) -> some View {
+            NetworkProgramsView(
+                programs, fold: fold, notListed: notListed, initiallyOpen: Set(open.map(\.id)), showAll: {}
+            )
+            .environment(\.networkPageScrolls, false)
+            .frame(width: width)
+            .background(SightColor.surface0)
+        }
     }
 
     #Preview("B9, light") {
@@ -47,6 +63,22 @@ import SwiftUI
     #Preview("B9, smallest window") {
         WindowPreviewFrame(scheme: .light) {
             NetworkPreviewContent.content(NetworkSamples.day, size: NetworkPreviewContent.minimum)
+        }
+    }
+
+    #Preview("By program, light") {
+        WindowPreviewFrame(scheme: .light) { NetworkPreviewContent.content(NetworkSamples.sampledDay) }
+    }
+
+    #Preview("By program, dark") {
+        WindowPreviewFrame(scheme: .dark) { NetworkPreviewContent.content(NetworkSamples.sampledDay) }
+    }
+
+    #Preview("By program, smallest window, open") {
+        WindowPreviewFrame(scheme: .light) {
+            NetworkPreviewContent.programs(
+                NetworkSamples.programs, width: 704, open: [NetworkSamples.programs.rows[0]]
+            )
         }
     }
 

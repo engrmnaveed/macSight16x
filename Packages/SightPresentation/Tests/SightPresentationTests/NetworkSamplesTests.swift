@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightDemo
 import SightExplain
 @testable import SightPresentation
 @testable import SightUI
@@ -12,9 +13,8 @@ import Testing
 @MainActor
 struct NetworkSamplesTests {
     /// The page of the sample day at 10:02 in the samples' own clock and numbers.
-    private static func page() async throws -> NetworkPage {
+    private static func page(of network: DemoNetwork) async throws -> NetworkPage {
         let base = ActivityDemoTests.context
-        let network = try NetworkDay.network()
         let keeper = LedgerKeeper(
             source: LedgerSource { network.inputs(after: $0, at: $1) },
             context: SentenceContext(
@@ -37,7 +37,8 @@ struct NetworkSamplesTests {
     }
 
     @Test func `the samples of B9 are the page the app makes of the sample day`() async throws {
-        let (made, sample) = try await (NetworkDay.list(Self.page()), NetworkDay.list(NetworkSamples.day))
+        let made = try await NetworkDay.list(Self.page(of: NetworkDay.network()))
+        let sample = try NetworkDay.list(NetworkSamples.day)
         #expect(sample.headline == made.headline && sample.stopped == made.stopped)
         #expect(sample.notes == made.notes && sample.notListed == made.notListed)
         #expect(sample.fold == made.fold && sample.closing == made.closing)
@@ -46,6 +47,31 @@ struct NetworkSamplesTests {
         // The whole values: whatever the words do not show.
         for (sample, row) in zip(samples, rows) {
             #expect(sample == row, "\(NetworkDay.cells(row))")
+        }
+    }
+
+    /// The same for a program's row.
+    private static func numbered(_ rows: [NetworkProgramRow]) -> [NetworkProgramRow] {
+        rows.enumerated().map { place, row in
+            NetworkProgramRow(
+                id: NetworkRow.Identity("\(place)"), actor: row.actor, name: row.name, title: row.title,
+                lines: row.lines, linesWhenClosed: row.linesWhenClosed, moreWhenClosed: row.moreWhenClosed,
+                moreWhenOpened: row.moreWhenOpened, notes: row.notes, lastSeen: row.lastSeen
+            )
+        }
+    }
+
+    @Test func `the samples of a day by program are the page the app makes of the sampled day`() async throws {
+        let made = try await NetworkDay.list(Self.page(of: NetworkProgramsTests.sampled()))
+        let sample = try NetworkDay.list(NetworkSamples.sampledDay)
+        #expect(sample.headline == made.headline && sample.stopped == made.stopped && sample.notes == made.notes)
+        #expect(sample.fold == made.fold && sample.notListed == made.notListed && sample.closing == made.closing)
+        // Whose processes it covers is the source's to say, which `NetworkSampledDayTests` holds.
+        #expect(sample.covers == made.covers)
+        let (page, samples) = try (NetworkDay.programs(.list(made)), NetworkDay.programs(.list(sample)))
+        #expect(samples.thisMac == page.thisMac && samples.rows.count == page.rows.count)
+        for (sample, row) in zip(Self.numbered(samples.rows), Self.numbered(page.rows)) {
+            #expect(sample == row, "\(NetworkProgramsTests.cells(row))")
         }
     }
 }

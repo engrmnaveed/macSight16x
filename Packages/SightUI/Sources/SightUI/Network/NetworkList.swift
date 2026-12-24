@@ -9,6 +9,22 @@ import Foundation
 /// Every word is made upstream (`SightExplain`) and says no more than was seen. None is observed text, so the
 /// sentences are plain strings; the rows' cells carry their names apart.
 public struct NetworkList: Sendable, Hashable {
+    /// What the card lists: a day has one or the other.
+    public enum Card: Sendable, Hashable {
+        /// Each place with who used it (B9).
+        case byPlace(NetworkLedger)
+        /// Each program with where it connected, on a day of addresses alone (views.md §15.9).
+        case byProgram(NetworkPrograms)
+
+        /// Whether it has no row.
+        public var isEmpty: Bool {
+            switch self {
+            case let .byPlace(ledger): ledger.rows.isEmpty
+            case let .byProgram(programs): programs.rows.isEmpty && programs.thisMac == nil
+            }
+        }
+    }
+
     /// "Sight saw this Mac talk to 26 services today.", or `nil` for a day whose places are none of them counted (a
     /// browser's alone, or another account's): its rows and its notes then stand without a sentence.
     public let headline: String?
@@ -20,9 +36,9 @@ public struct NetworkList: Sendable, Hashable {
     public let notes: [String]
 
     /// The rows that show.
-    public let ledger: NetworkLedger
+    public let card: Card
 
-    /// How many places are listed and do not show, or `nil` when every one shows.
+    /// How many rows there are that do not show, or `nil` when every one shows.
     public let fold: NetworkFold?
 
     /// What is said of the places past the most a day lists, a line each: "And 1,204 more places, not listed here."
@@ -42,7 +58,7 @@ public struct NetworkList: Sendable, Hashable {
         headline: String? = nil,
         stopped: String? = nil,
         notes: [String] = [],
-        ledger: NetworkLedger,
+        card: Card,
         fold: NetworkFold? = nil,
         notListed: [String] = [],
         closing: String? = nil,
@@ -52,7 +68,7 @@ public struct NetworkList: Sendable, Hashable {
         self.headline = headline
         self.stopped = stopped
         self.notes = notes
-        self.ledger = ledger
+        self.card = card
         self.fold = fold
         self.notListed = notListed
         self.closing = closing

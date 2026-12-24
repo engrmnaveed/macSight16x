@@ -120,8 +120,8 @@ struct NetworkReferenceTests {
             .filter { !["content", "detail", "detail.line"].contains($0.key) }
         let end = rects.values.map(\.maxY).max() ?? .infinity
         #expect(end + 20 <= size.height, "\(name) ends at \(end) of \(size.height)")
-        if case let .list(list) = page {
-            #expect(rects["row.\(list.ledger.rows.count - 1)"] != nil, "\(name): the last row")
+        if case let .list(list) = page, case let .byPlace(ledger) = list.card {
+            #expect(rects["row.\(ledger.rows.count - 1)"] != nil, "\(name): the last row")
         }
     }
 

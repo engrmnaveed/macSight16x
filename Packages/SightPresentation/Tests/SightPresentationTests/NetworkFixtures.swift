@@ -78,6 +78,12 @@ enum NetworkDay {
         return empty
     }
 
+    static func programs(_ page: NetworkPage?) throws -> NetworkPrograms {
+        guard case let .byProgram(programs) = try list(page).card else { throw NetworkFixtureFailure.otherPage }
+        #expect(programs.omitted == 0)
+        return programs
+    }
+
     static func rows(_ page: NetworkPage?) throws -> [NetworkRow] {
         let ledger = try list(page).ledger
         #expect(ledger.omitted == 0)
@@ -158,6 +164,14 @@ enum NetworkDay {
     /// What a page says of a service's amount, or `nil` when it lists none of that name.
     static func amount(_ name: String, in page: NetworkPage?) throws -> String? {
         try rows(page).first { NetworkRowMappingTests.drawn($0.title) == name }?.data.text
+    }
+}
+
+extension NetworkList {
+    /// The rows of a day shown by place, and none for one shown by program.
+    var ledger: NetworkLedger {
+        guard case let .byPlace(ledger) = card else { return NetworkLedger(rows: []) }
+        return ledger
     }
 }
 

@@ -20,7 +20,7 @@ struct NetworkCoversTests {
     private static func little(covers: ProcessList.Scope?) -> NetworkPage {
         .list(NetworkList(
             headline: "Sight saw this Mac connect to 1 address today.",
-            ledger: NetworkLedger(rows: [NetworkSamples.wholeRow]),
+            card: .byPlace(NetworkLedger(rows: [NetworkSamples.wholeRow])),
             closing: "More appear as apps and agents go online.",
             covers: covers
         ))

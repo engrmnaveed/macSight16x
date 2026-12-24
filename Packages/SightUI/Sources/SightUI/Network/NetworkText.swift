@@ -64,6 +64,29 @@ enum NetworkText {
         comment: "Title of the column of the destinations list that shows what was decided."
     )
 
+    // MARK: The list by program (views.md §15.9)
+
+    /// The card's name for VoiceOver. Proposed.
+    static let programs = String(
+        localized: "Connections by app and agent",
+        bundle: .module,
+        comment: "VoiceOver name of the card that lists the day's apps and agents with the addresses each connected to."
+    )
+
+    /// The Address column's title. Proposed.
+    static let columnAddress = String(
+        localized: "Address",
+        bundle: .module,
+        comment: "Title of the column that lists the addresses an app or an agent connected to."
+    )
+
+    /// The Last seen column's title (F4, Offline).
+    static let columnLastSeen = String(
+        localized: "Last seen",
+        bundle: .module,
+        comment: "Title of the column that shows when an app or an agent was last seen connected."
+    )
+
     // MARK: Cells
 
     /// The count of users that did not get a mark of their own, beside the marks: "+2". The number arrives formatted.

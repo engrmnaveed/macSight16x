@@ -294,7 +294,7 @@ struct NetworkFeedTests {
 
     @Test func `a number is kept while the day lists its place and never given to another`() throws {
         let records = try [NetworkDay.Site.gitHub, .npm].map { try #require($0.records().first) }
-        let places = records.map { LedgerPlace($0.destination, account: .person) }
+        let places = records.map { NetworkIdentities.Key.place(LedgerPlace($0.destination, account: .person)) }
         var identities = NetworkIdentities()
         let first = identities.identity(of: places[0])
         #expect(identities.identity(of: places[0]) == first)
