@@ -41,9 +41,9 @@ extension SightDatabase {
     ///
     /// One for which the disk has too little room is not begun.
     ///
-    /// When its task is cancelled the rebuild stops within moments and stays owed. The writer's connection then keeps
-    /// the rebuild's settings, so only a quit does that. Once the emptying of the WAL was called for, it is not
-    /// stopped.
+    /// When its task is cancelled while the copy is made that the file is rebuilt from, the rebuild stops within
+    /// moments and stays owed. The writer's connection then keeps the rebuild's settings, so only a quit does that. A
+    /// file that is already rebuilt is kept: its WAL is emptied although the task is cancelled.
     func compact(by rebuild: @escaping Rebuild, room: DiskRoom? = nil) async -> FlowCompaction {
         guard !isClosed else { return .failed(.notOpen) }
         let room = room ?? DiskRoom(at: url)
@@ -59,14 +59,9 @@ extension SightDatabase {
                 return true
             }
             guard isOwed else { return .notOwed }
-            return try await pool.alone { [self] connection in
-                guard try Self.truncateWAL(connection) else { return .failed(.busy) }
-                debt.withLock { $0.logWasEmptied() }
-                guard debt.withLock(\.isRebuilt) else { return .owed }
-                try connection.execute(sql: StoreSQL.compactionDone)
-                debt.withLock { $0.paid() }
-                return .done
-            }
+            // The file is whole, and what is left takes a moment. In a cancelled task it would be refused, and the
+            // next start would do all of it again.
+            return try await Task { try await pool.alone(finishCompaction) }.value
         } catch {
             guard !Task.isCancelled else { return .owed }
             // The log may hold what was cleared, and as much of the rebuild as was written before it failed.
@@ -74,6 +69,17 @@ extension SightDatabase {
             Self.log.error("Could not compact (code \(Self.resultCode(error), privacy: .public))")
             return .failed(Self.compactionFailure(error))
         }
+    }
+
+    /// Empties the WAL into a file that was rebuilt, and takes the mark back unless something has asked since. It runs
+    /// on the writer's connection with no read of this database in progress.
+    private func finishCompaction(_ connection: Database) throws -> FlowCompaction {
+        guard try Self.truncateWAL(connection) else { return .failed(.busy) }
+        debt.withLock { $0.logWasEmptied() }
+        guard debt.withLock(\.isRebuilt) else { return .owed }
+        try connection.execute(sql: StoreSQL.compactionDone)
+        debt.withLock { $0.paid() }
+        return .done
     }
 
     /// Empties the WAL into the file, so that no copy of what was cleared stays in it. Where it cannot be emptied, the

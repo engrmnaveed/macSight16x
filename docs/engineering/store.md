@@ -129,7 +129,7 @@ The **single writer** is the `MetricsStore` actor; its writes go through GRDB's 
 - *What the app could have met:* an opening, a scrub or an erase that waits, and pages that stand still meanwhile, in a moment in which as many tasks are at work as the Mac has cores. It was not seen in the app.
 - *What holds now:* `alone(_:)` calls GRDB's synchronous barrier from a serial queue made for that call. Such a queue got a thread each time while the pool was full. In the same three runs the longest wait was 1.6 to 2.5 seconds, nearly all of it until there was a thread, when hundreds asked for one in the same moment. The app has one database, with three stores that can ask. `DatabasePoolAloneTests` fills the pool and asks for each of them, and for a read behind one.
 - *What still waits for the pool:* a read's own steps, like any task's, and giving its connection back. So behind a read under way the file is free only once the pool has had a turn for it.
-- *A cancelled task* is refused, and stops a rebuild within moments. Once the emptying of the WAL was called for, a cancel does not stop it (§15.8).
+- *A cancelled task* is refused. So the WAL of a file that is already rebuilt is emptied in a task of its own: a quit that comes then does not throw the whole rebuild away (§15.8). Once the emptying was called for, a cancel does not stop it.
 
 Connection settings: `journal_mode=WAL`, `synchronous=FULL`, `fullfsync=OFF`, `checkpoint_fullfsync=ON` (§8), `foreign_keys=ON`, `journal_size_limit` 8 MiB, `temp_store=MEMORY` (a file for the length of a compaction, §15.8), `secure_delete=ON` (what is deleted is overwritten, §15.8), 4 KiB pages, no `auto_vacuum` (pages freed by retention are reused by the next day's rows).
 
