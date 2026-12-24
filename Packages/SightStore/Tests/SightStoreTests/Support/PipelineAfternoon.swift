@@ -25,17 +25,22 @@ struct PipelineAfternoon {
     private(set) var failed = 0
     /// The far ends stored that no signature settled, those of a crash included.
     private(set) var unsettled = 0
+    /// The far ends the store left out because its session's row has another program.
+    private(set) var leftOut = 0
+    /// Where the program of each connection's session was when a look first saw the connection.
+    private(set) var copies: [ConnectionID: Observed<ObservedString>] = [:]
     private var now = 0.0
     private var browsers = PipelineProgram.browsers
 
     init(seed: UInt64) {
         random = SeededGenerator(state: seed)
-        for number in 0 ..< 12 {
-            let program = Self.program(Int32(100 + number), number, &random)
+        for number in 0 ..< 20 {
+            let pid = Int32(100 + number)
+            let program = number < 12 ? Self.program(pid, number, &random) : Self.agents(pid, number, &random)
             programs[program.key] = program
         }
         let all = programs.values.sorted { $0.pid < $1.pid }
-        planned = (1 ... 150).map { number in
+        planned = (1 ... 240).map { number in
             let start = Double.random(in: 0 ... Self.length, using: &random)
             let end = start + Double.random(in: 1 ... 200, using: &random)
             let program = all[Int.random(in: 0 ..< all.count, using: &random)]
@@ -66,6 +71,26 @@ struct PipelineAfternoon {
         if Int.random(in: 0 ..< 6, using: &random) == 0, program.takenFor == nil {
             program.signedAt = nil
         }
+        return program
+    }
+
+    /// A tool of an agent, whose session is a browser's or not by the program that session was recognized by. None of
+    /// those programs is in the app that the longer list adds: the store clears no session yet whose program joins the
+    /// list after the session was stored.
+    private static func agents(
+        _ pid: Int32,
+        _ number: Int,
+        _ random: inout SeededGenerator
+    ) -> PipelineProgram {
+        let signedAt = Double.random(in: 0 ... 400, using: &random)
+        let isRead = Int.random(in: 0 ..< 6, using: &random) != 0
+        var program: PipelineProgram = switch number % 4 {
+        case 0: .lateAgents(pid, signedAt: isRead ? signedAt : nil)
+        case 1: .listedAgents(pid, signedAt: isRead ? signedAt : nil)
+        case 2: .toldBrowsers(pid)
+        default: .copiedAgents(pid)
+        }
+        program.knownAt = Double.random(in: 0 ... 300, using: &random)
         return program
     }
 
@@ -110,7 +135,7 @@ struct PipelineAfternoon {
             guard next.end > now else { continue }
             var flow = next.flow
             flow.firstSeen = now
-            flows.append(flow)
+            note(flow)
             open.append((flow, next.end))
             bench.send(.appeared(flow.record()), of: flow)
         }
@@ -141,13 +166,22 @@ struct PipelineAfternoon {
             flow.firstSeen = now
             return (flow, end)
         }
-        flows += open.map(\.flow)
+        for key in programs.keys {
+            programs[key]?.changeCopy()
+        }
+        open.forEach { note($0.flow) }
         var next = bench(over: FlowStore(database: database.database, clock: HandClock()))
         await next.subscribe(open.map(\.flow))
         return next
     }
 
+    private mutating func note(_ flow: PipelineFlow) {
+        flows.append(flow)
+        copies[flow.id] = programs[flow.process].flatMap { $0.session == nil ? nil : $0.rootProgram.path }
+    }
+
     private mutating func count(_ stopped: StoreBench) {
+        leftOut += stopped.store.farEndsLeftOut
         var core = stopped.core
         // After a quit nothing is left of them. After a crash nothing would count them, but here.
         core.countUnsettled()

@@ -5,8 +5,8 @@ import GRDB
 @testable import SightStore
 import Testing
 
-/// Every code a CHECK of `flows-1` allows, pinned against literal lists: the codes `SightFlows` gives each enumeration
-/// (`FlowCoded`, `UnknownCode`, `ActorKind`, `ActorKey.Kind`, `JoinFlags`, `NameSourceMask`, `FlowStream`,
+/// Every code a CHECK of `flows-1` or `flows-2` allows, pinned against literal lists: the codes `SightFlows` gives each
+/// enumeration (`FlowCoded`, `UnknownCode`, `ActorKind`, `ActorKey.Kind`, `JoinFlags`, `NameSourceMask`, `FlowStream`,
 /// `CoverageState`, `FlowTool`, `FlowAccount`, `DestinationKey.Kind`), written out here because a released migration
 /// never changes and `SightFlows` may. `FlowCodeAgreementTests` compares these lists with `SightFlows`' own values.
 struct FlowsSchemaCodeTests {
@@ -26,6 +26,10 @@ struct FlowsSchemaCodeTests {
         "session.project_path_truncated": flag, "session.project_none": flag, "session.project_unknown": reason,
         "session.host_none": flag, "session.host_unknown": reason, "session.first_seen_is_start": flag,
         "session.end_exact": flag,
+        "session.root_path_truncated": flag, "session.root_path_unknown": reason,
+        "session.root_signing_id_truncated": flag, "session.root_team_id_truncated": flag,
+        "session.root_platform": flag, "session.root_ad_hoc": flag, "session.root_validity": [0, 1, 2, 3],
+        "session.root_signing_unknown": reason,
         "process.path_truncated": flag, "process.path_unknown": reason, "process.name_truncated": flag,
         "process.name_unknown": reason, "process.signing_id_truncated": flag, "process.team_id_truncated": flag,
         "process.platform": flag, "process.ad_hoc": flag, "process.validity": [0, 1, 2, 3],

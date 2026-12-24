@@ -32,6 +32,9 @@ struct FlowWriter {
     /// What the hours' roll-ups are made by.
     let classifier: DestinationClassifier
 
+    /// The program of each session this batch met, as the session's row has it now.
+    var roots: [Int64: StoredRoot] = [:]
+
     private var runs: [FlowRunID: SafeReading<FlowRun>] = [:]
 
     /// Starts a batch where the last one ended.

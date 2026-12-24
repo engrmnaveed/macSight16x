@@ -66,6 +66,34 @@ enum Made {
         SessionRoot(process: processKey(pid), agent: AgentKey(rawValue: agent), rule: .codeSignature)
     }
 
+    static let rootPath = "/opt/example/bin/example-agent"
+
+    /// Who signed the program of the made-up agents: nobody any list of the tests names.
+    static let rootSigning = signing("com.example.agent")
+
+    static func signing(
+        _ identifier: String,
+        team: String = "EXAMPLETEAM",
+        validity: SignatureValidity = .anchoredToApple
+    ) -> SigningIdentity {
+        SigningIdentity(
+            signingIdentifier: ObservedString(identifier),
+            teamIdentifier: ObservedString(team),
+            isPlatformBinary: false,
+            isAdHoc: false,
+            validity: validity
+        )
+    }
+
+    /// The program a session was recognized by, every fact of it known unless a test says otherwise.
+    static func program(
+        of session: SessionRoot = root(),
+        path: FlowFact<ObservedString> = .known(ObservedString(rootPath)),
+        signing: FlowFact<SigningIdentity> = .known(rootSigning)
+    ) -> FlowRootProgram {
+        FlowRootProgram(session: session, path: path, signing: signing)
+    }
+
     /// The attribution of an app, observed.
     static func app(
         _ path: String = "/Applications/Example.app",
@@ -110,6 +138,7 @@ enum Made {
     /// The attribution of an agent's session, observed, made by a tool the session ran.
     static func agent(
         _ root: SessionRoot = root(),
+        program: FlowRootProgram? = nil,
         process: FlowProcess?,
         kind: SessionKind = .agent,
         registryName: ObservedString? = nil,
@@ -118,7 +147,7 @@ enum Made {
         try FlowAttribution(
             process: process,
             actor: FlowActor(of: .session(root), sessionKind: kind, registryName: registryName),
-            rootProgram: .notKnown(root),
+            rootProgram: program ?? self.program(of: root),
             strength: .observed,
             chainComplete: true,
             rootRunning: .known(true),
@@ -131,6 +160,8 @@ enum Made {
 /// A session to write, with right values that a test changes one at a time.
 struct MadeSession {
     var root = Made.root()
+    /// The program it was recognized by; one of which everything is known unless a test says otherwise.
+    var program: FlowRootProgram?
     var kind = SessionKind.agent
     var registryName: ObservedString?
     var outer: SessionRoot?
@@ -143,7 +174,7 @@ struct MadeSession {
 
     func session() throws -> FlowSession {
         try FlowSession(
-            rootProgram: .notKnown(root),
+            rootProgram: program ?? Made.program(of: root),
             actor: FlowActor(of: .session(root), sessionKind: kind, registryName: registryName),
             outer: outer,
             isChainComplete: isChainComplete,

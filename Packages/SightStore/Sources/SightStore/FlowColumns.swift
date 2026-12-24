@@ -58,6 +58,24 @@ extension SessionRoot {
     }
 }
 
+extension FlowRootProgram {
+    /// The program on its session's row, each fact with its reason when it is not known. An insert must give them all:
+    /// a reason that is left out is 2, beside a fact that is known too.
+    var columns: FlowColumns {
+        let signing = signing.value
+        return [
+            "root_path": path.value?.untrusted, "root_path_truncated": path.value?.isTruncated ?? false,
+            "root_path_unknown": path.unknownCode?.code,
+            "root_signing_id": signing?.signingIdentifier.untrusted,
+            "root_signing_id_truncated": signing?.signingIdentifier.isTruncated ?? false,
+            "root_team_id": signing?.teamIdentifier?.untrusted,
+            "root_team_id_truncated": signing?.teamIdentifier?.isTruncated ?? false,
+            "root_platform": signing?.isPlatformBinary, "root_ad_hoc": signing?.isAdHoc,
+            "root_validity": signing?.validity.code, "root_signing_unknown": self.signing.unknownCode?.code,
+        ]
+    }
+}
+
 extension ActorKey {
     /// The columns an actor's row is found by.
     var columns: FlowColumns {

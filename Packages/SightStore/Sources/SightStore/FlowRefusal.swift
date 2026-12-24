@@ -31,6 +31,9 @@ enum FlowRefusal: Error, PubliclyLoggable, Hashable, CaseIterable {
     /// A far end of an app or a program the store was told is a browser: a first record that has one, or a revision
     /// that would keep one.
     case browserFarEnd
+    /// A far end in an agent's or a bot's session that is a listed browser's, or that is not known to be none, by the
+    /// program the session's row has. Told apart from an app's, since another rule of the pipeline let it through.
+    case sessionFarEnd
     /// A run or a batch before the store was told which browsers there are. Unlike the others it is taken later.
     case browsersNotNamed
 }

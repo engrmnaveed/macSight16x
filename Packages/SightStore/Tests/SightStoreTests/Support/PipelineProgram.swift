@@ -23,6 +23,16 @@ struct PipelineProgram {
     /// The actor the seam names before its signature is known, when that is another one.
     var takenFor: AttributedActor?
 
+    // What follows is of the session it is in, when it is in one.
+
+    /// The program that session was recognized by, and when its signature is known; `nil` when that never is.
+    var rootProgram = PipelineProgram.agentProgram
+    var rootSignedAt: Double? = 0
+    /// Where another copy of that program is, which the session's process runs when Sight starts again.
+    var otherCopy: Observed<ObservedString>?
+    /// Whether that program is a listed browser: a plain fact, which no rule of the packages is asked for.
+    var isBrowsersSession = false
+
     /// The program of the example agent, which is on no list of browsers.
     static let agentProgram = SessionRootProgram(
         path: .known(ObservedString("/opt/example/bin/example-agent")),
@@ -68,13 +78,72 @@ struct PipelineProgram {
         PipelineProgram(pid: pid, path: "/opt/example/bin/example-tool", session: Made.root())
     }
 
+    /// A tool of a session of its own.
+    private static func tool(_ pid: Int32, of agent: AgentKey, at path: String, _ identifier: String)
+        -> PipelineProgram
+    {
+        var made = tool(pid)
+        made.session = SessionRoot(process: Made.processKey(pid + 1000), agent: agent, rule: .codeSignature)
+        made.rootProgram = SessionRootProgram(
+            path: .known(ObservedString(path)), signing: .known(Made.signing(identifier))
+        )
+        return made
+    }
+
+    /// A tool of an agent of the registry whose program's signature is read late, or never.
+    static func lateAgents(_ pid: Int32, signedAt: Double?) -> PipelineProgram {
+        var made = tool(pid, of: Made.root().agent, at: Made.rootPath, "com.example.agent")
+        made.rootSignedAt = signedAt
+        return made
+    }
+
+    /// The same of an agent with a listed browser's signature.
+    static func listedAgents(_ pid: Int32, signedAt: Double?) -> PipelineProgram {
+        var made = tool(pid, of: Made.root().agent, at: "/opt/example/bin/web-agent", "com.example.web-helper")
+        made.rootSignedAt = signedAt
+        made.isBrowsersSession = true
+        return made
+    }
+
+    /// A tool of an agent the person added, whose process runs one copy of its program or another.
+    static func copiedAgents(_ pid: Int32) -> PipelineProgram {
+        var made = tool(pid, of: ToldLife.session.agent, at: "/opt/example/bin/helper", "com.example.told")
+        made.otherCopy = .known(ObservedString("/Applications/Example.app/Contents/MacOS/helper"))
+        return made
+    }
+
+    /// A tool of an agent the person added, which is the browser of the tests.
+    static func toldBrowsers(_ pid: Int32) -> PipelineProgram {
+        var made = tool(
+            pid, of: ToldLife.session.agent, at: browserBundle + "/Contents/MacOS/Browser", "com.example.told"
+        )
+        made.isBrowsersSession = true
+        return made
+    }
+
     var key: ProcessKey {
         Made.processKey(pid)
     }
 
-    /// Whether its connections are a listed browser's outside a session.
+    /// Whether its connections are a listed browser's: in a session by the program that session was recognized by.
     var isBrowser: Bool {
-        session == nil && (bundle == Self.browserBundle || identifier == "com.example.web-helper")
+        guard session == nil else { return isBrowsersSession }
+        return bundle == Self.browserBundle || identifier == "com.example.web-helper"
+    }
+
+    /// Sight was off, and the session's process runs the other copy since.
+    mutating func changeCopy() {
+        guard let copy = otherCopy else { return }
+        otherCopy = rootProgram.path
+        rootProgram = SessionRootProgram(path: copy, signing: rootProgram.signing)
+    }
+
+    /// What the seam knows of that session's program at a moment.
+    private func rootProgram(at now: Double) -> SessionRootProgram {
+        let isSigned = rootSignedAt.map { $0 <= now } ?? false
+        return SessionRootProgram(
+            path: rootProgram.path, signing: isSigned ? rootProgram.signing : .unknown(.notReported)
+        )
     }
 
     /// Whether nothing but its signature shows that.
@@ -103,7 +172,7 @@ struct PipelineProgram {
                 responsibility: .itself
             ),
             mayHaveLostSession: false,
-            rootProgram: session == nil ? nil : Self.agentProgram
+            rootProgram: session == nil ? nil : rootProgram(at: now)
         ))
         return FlowAnswer(answered, [record(at: now, isSigned: isSigned)], answered, of: key)
     }
@@ -144,8 +213,12 @@ struct PipelineFlow {
     var hostName: String?
 
     init(_ number: Int, _ program: PipelineProgram, at firstSeen: Double = 0, host: String? = nil) {
+        self.init(number, of: program.key, at: firstSeen, host: host)
+    }
+
+    init(_ number: Int, of process: ProcessKey, at firstSeen: Double = 0, host: String? = nil) {
         self.number = number
-        process = program.key
+        self.process = process
         self.firstSeen = firstSeen
         hostName = host
         if host != nil {

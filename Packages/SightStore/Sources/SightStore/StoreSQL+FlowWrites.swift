@@ -80,12 +80,16 @@ extension StoreSQL {
     static let sessionInsert = """
     INSERT INTO session (uuid, actor, root_pid, root_start, agent_key, rule, kind, outer, chain_complete,
       project_uuid, project_path, project_path_truncated, project_none, project_unknown,
-      host_name, host_none, host_unknown, first_seen, first_seen_is_start, end_last_seen, end_found_gone, end_exact)
+      host_name, host_none, host_unknown, first_seen, first_seen_is_start, end_last_seen, end_found_gone, end_exact,
+      root_path, root_path_truncated, root_path_unknown, root_signing_id, root_signing_id_truncated, root_team_id,
+      root_team_id_truncated, root_platform, root_ad_hoc, root_validity, root_signing_unknown)
     VALUES (:uuid, :actor, :root_pid, :root_start, :agent_key, :rule,
       (SELECT actor.kind = 2 FROM actor WHERE actor.id = :actor), :outer, :chain_complete,
       :project_uuid, :project_path, :project_path_truncated, :project_none, :project_unknown,
       :host_name, :host_none, :host_unknown, :first_seen, :first_seen_is_start,
-      max(:end_last_seen, :first_seen), max(:end_found_gone, :first_seen), :end_exact)
+      max(:end_last_seen, :first_seen), max(:end_found_gone, :first_seen), :end_exact,
+      :root_path, :root_path_truncated, :root_path_unknown, :root_signing_id, :root_signing_id_truncated,
+      :root_team_id, :root_team_id_truncated, :root_platform, :root_ad_hoc, :root_validity, :root_signing_unknown)
     """
 
     /// What a session's latest facts change. Its first sighting only moves earlier, the outer session it was first

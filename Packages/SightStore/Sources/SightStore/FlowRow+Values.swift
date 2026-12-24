@@ -84,7 +84,7 @@ extension FlowRow {
         return try FlowAttribution(
             process: process("pid", "start").map(flowProcess),
             actor: flowActor(),
-            rootProgram: root.map(FlowRootProgram.notKnown),
+            rootProgram: root.map(rootProgram),
             strength: coded("strength"),
             chainComplete: optional("chain_complete"),
             rootRunning: root == nil ? nil : fact(running, reason: "root_running_unknown"),
@@ -106,13 +106,20 @@ extension FlowRow {
 
     /// A process's signature, or `nil` where it is not known.
     func signingIdentity() throws -> SigningIdentity? {
-        guard let identifier = try text("signing_id", truncated: "signing_id_truncated") else { return nil }
+        try signature(named: "")
+    }
+
+    /// A signature, from the columns whose names begin so: a process's begin with nothing.
+    private func signature(named prefix: String) throws -> SigningIdentity? {
+        guard let identifier = try text(prefix + "signing_id", truncated: prefix + "signing_id_truncated") else {
+            return nil
+        }
         return try SigningIdentity(
             signingIdentifier: identifier,
-            teamIdentifier: text("team_id", truncated: "team_id_truncated"),
-            isPlatformBinary: value("platform"),
-            isAdHoc: value("ad_hoc"),
-            validity: coded("validity")
+            teamIdentifier: text(prefix + "team_id", truncated: prefix + "team_id_truncated"),
+            isPlatformBinary: value(prefix + "platform"),
+            isAdHoc: value(prefix + "ad_hoc"),
+            validity: coded(prefix + "validity")
         )
     }
 
@@ -146,5 +153,14 @@ extension FlowRow {
     func sessionRoot(_ pid: String, _ start: String, _ agent: String, _ rule: String) throws -> SessionRoot? {
         guard let process = try process(pid, start) else { return nil }
         return try SessionRoot(process: process, agent: AgentKey(rawValue: value(agent)), rule: coded(rule))
+    }
+
+    /// The program a session was recognized by, from the columns named `root_…`.
+    func rootProgram(of session: SessionRoot) throws -> FlowRootProgram {
+        try FlowRootProgram(
+            session: session,
+            path: fact(text("root_path", truncated: "root_path_truncated"), reason: "root_path_unknown"),
+            signing: fact(signature(named: "root_"), reason: "root_signing_unknown")
+        )
     }
 }
