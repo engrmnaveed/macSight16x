@@ -250,7 +250,7 @@ Words proposed for the copy guide (`StatusItemKey`; "1 bot" and "3 bots" are Gla
 
 **Verify** with a person at a Mac (for M1-17): that the drawing handler runs again at each display's scale and when Increase Contrast changes; that a right-click and a Control-click open the menu under the item, highlighted, and a plain click opens Glance (§6.4); that VoiceOver reads the label and offers both actions; that the item is left alone while the displays sleep and shows the latest picture when they wake; the bar's thickness of 22 pt; whether the status item's window reports being hidden; and that quitting closes the store within two seconds.
 
-**After the item's menu, a quit is answered at once**, with the mouse left alone (architecture.md §7). Seen to hold on 25 December 2026, in demo mode, with clicks and keys sent by a tool:
+**After the item's menu, a quit is answered**, with the mouse left alone (architecture.md §7). Seen to hold on 25 December 2026, in demo mode, with clicks and keys sent by a tool:
 
 - the menu opened by a right-click and closed with Escape, then an ordinary quit asked from outside: gone within 3 seconds;
 - the same with a Control-click: gone within 6 seconds. Before the menu waited for the end of the press, Sight was still running 20 seconds after either, until a click in its window;
@@ -258,7 +258,7 @@ Words proposed for the copy guide (`StatusItemKey`; "1 bot" and "3 bots" are Gla
 - "Open 16x Sight" chosen by a click, then a plain click on the item, which opened Glance under it, then the quit with Glance open: gone within 3 seconds;
 - "Quit 16x Sight" chosen with the arrow keys and Return: the item left the menu bar within 4 seconds.
 
-**Verify** still, with a person's hand: a right button held down for a second, where the menu should come on letting go; whether a menu that opens on letting go feels right; VoiceOver's "Show menu", then a quit; and Command-Q and a logout after the menu, which those runs did not try.
+**Verify** still, with a person's hand: a right button held down for a second, where the menu should come on letting go; whether a menu that opens on letting go feels right; with VoiceOver on, its "Show menu" and then a quit, and its own "Quit 16x Sight", which must end Sight within a few seconds; and Command-Q and a logout after the menu, which those runs did not try.
 
 ### 6.4 Glance in the app (M1-10, third part)
 

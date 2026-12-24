@@ -47,17 +47,26 @@ public final class StatusItemPresses {
         }
     }
 
-    /// Opens the menu as soon as no press, menu or drag is under way. Asked for again before it has closed, it does not
-    /// open a second time.
+    /// Opens the menu as soon as no press, menu, drag or dialog that stops the app is under way. Asked for again before
+    /// it has closed, it does not open a second time.
     public func askForMenu() {
         guard !isMenuAsked else { return }
         isMenuAsked = true
+        Self.afterPress {
+            self.openMenu()
+            self.isMenuAsked = false
+        }
+    }
+
+    /// Does something from the run loop's default mode, so after whatever asked for it has returned.
+    ///
+    /// What waits in a loop of AppKit's own is begun here and never from a task, as the menu and a quit are. A loop
+    /// begun from a task lets no other task run until it ends, and the app answers a quit from one
+    /// (`applicationShouldTerminate`): the answer would never come.
+    public static func afterPress(_ work: @escaping @MainActor () -> Void) {
         RunLoop.main.perform(inModes: [.default]) {
             // The main run loop calls it on the main thread.
-            MainActor.assumeIsolated {
-                self.openMenu()
-                self.isMenuAsked = false
-            }
+            MainActor.assumeIsolated { work() }
         }
     }
 }

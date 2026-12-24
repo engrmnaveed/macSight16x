@@ -6,7 +6,10 @@ import Testing
 
 /// What a press of the menu bar item does, and when its menu opens (docs/engineering/architecture.md §7). The run loop
 /// is the main thread's own, run here for a moment in the mode that is named. No item and no menu is made.
+///
+/// One at a time: a test that runs the loop would do what another has asked of it, from inside its own task.
 @MainActor
+@Suite(.serialized)
 struct StatusItemPressesTests {
     /// Counts what is asked of the app, and the run loop's turns.
     @MainActor
@@ -105,5 +108,35 @@ struct StatusItemPressesTests {
         presses.take(Self.secondary)
         #expect(Self.run(.default))
         #expect(counts.menu == 2)
+    }
+
+    /// The mode AppKit waits in for the app's answer to a quit: `NSModalPanelRunLoopMode`.
+    private static let waiting = RunLoop.Mode("NSModalPanelRunLoopMode")
+
+    /// Waits as AppKit does for that answer, which the app gives from a task: in a loop of its own, until the task has
+    /// run or the time is up. Says whether it ran.
+    private static func isAnswered(within limit: TimeInterval) -> Bool {
+        CFRunLoopAddCommonMode(CFRunLoopGetMain(), CFRunLoopMode(waiting.rawValue as CFString))
+        // Something for the mode to wait for, or the loop returns at once.
+        let port = Port()
+        RunLoop.main.add(port, forMode: waiting)
+        defer { RunLoop.main.remove(port, forMode: waiting) }
+        let counts = Counts()
+        Task { counts.turns += 1 }
+        let end = Date(timeIntervalSinceNow: limit)
+        while counts.turns == 0, end > .now {
+            RunLoop.main.run(mode: waiting, before: end)
+        }
+        return counts.turns == 1
+    }
+
+    /// The limit is reached only when the quit is asked for from a task again.
+    @Test func `a quit asked for after the press is answered, and one from a task is not`() async {
+        // A test runs in a task, as the action for VoiceOver once asked for the quit.
+        #expect(!Self.isAnswered(within: 0.1))
+        let isAnswered = await withCheckedContinuation { continuation in
+            StatusItemPresses.afterPress { continuation.resume(returning: Self.isAnswered(within: 10)) }
+        }
+        #expect(isAnswered)
     }
 }

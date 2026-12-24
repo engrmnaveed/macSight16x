@@ -155,7 +155,8 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
     }
 
     @objc private func quitForAccessibility() -> Bool {
-        Task { @MainActor in NSApplication.shared.terminate(nil) }
+        // Not from a task: the app answers a quit from one, which would never run (`StatusItemPresses.afterPress`).
+        StatusItemPresses.afterPress { NSApplication.shared.terminate(nil) }
         return true
     }
 
