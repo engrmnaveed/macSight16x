@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Deliberate mistakes for the rule that one file reaches macOS's login items, that no package takes the person's own
-// defaults or holds others, and that SwiftUI saves nothing by itself (`LoginItemsCheck` in
-// Scripts/check-imports.swift). Each marked line says after `expect:` what the rule must find there. The check reads
-// this file as each file that may hold some of it, as a source of a package, as a test of one, as a second file of the
-// app's, as the filter and as the helper, and fails unless it refuses exactly the lines that may not stand in the file
-// it is read as.
+// defaults or holds others, that SwiftUI saves nothing by itself, and that the tests of the app's own code do none of
+// it either, nor go through what in the app does (`LoginItemsCheck` in Scripts/check-imports.swift). Each marked line
+// says after `expect:` what the rule must find there. The check reads this file as each file that may hold some of it,
+// as a source of a package, as a test of one, as a second file of the app's, as a test of the app's own code, as the
+// filter and as the helper, and fails unless it refuses exactly the lines that may not stand in the file it is read as.
 // This file is never built: no target or package includes Scripts/. Unmarked lines must pass everywhere.
 
 import AppKit
@@ -85,4 +85,26 @@ struct SavedView: View {
         Text(verbatim: appearance + tab)
             .defaultAppStorage(kept) // expect: saved by SwiftUI
     }
+}
+
+/// What a test of the app's own code could go through, since it compiles the app's files: `LoginItem` and the rest.
+@MainActor
+func goThrough(_ played: any LoginItemService, isDemo: Bool) async {
+    await LoginItem().turnOn() // expect: through the app
+    let item: any LoginItemService = LoginItem() // expect: through the app
+    let made = [LoginItem.self] // expect: through the app
+    _ = WindowsShare(isDemo: false) // expect: through the app
+    _ = WindowsShare(isDemo: isDemo) // expect: through the app
+    _ = WindowsShare(isDemo: true || isDemo) // expect: through the app
+    _ = WindowsShare( // expect: through the app
+        isDemo: false
+    )
+    let share = WindowsShare.init // expect: through the app
+    _ = MainWindowController(isDemo: true, handle: handle, windows: windows, feeds: feeds) // expect: through the app
+    _ = WindowsShare(isDemo: true)
+    _ = WindowsShare(
+        isDemo: true
+    )
+    _ = LoginItemModel(service: played)
+    _ = SettingsWindowController(names)
 }
