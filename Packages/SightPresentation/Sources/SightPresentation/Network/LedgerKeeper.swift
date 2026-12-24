@@ -47,6 +47,7 @@ actor LedgerKeeper {
         /// The moment of the read that told it last: a page made again later still speaks of that moment.
         let moment: Date
         let coverage: Coverage?
+        let isOwnProcessesOnly: Bool
         /// Whether the source had told all it had, or has more of the day to give.
         let isWhole: Bool
     }
@@ -145,7 +146,7 @@ actor LedgerKeeper {
         ledger.apply(given.inputs)
         let now = Held(
             ledger: ledger, position: given.position, moment: moment, coverage: given.coverage,
-            isWhole: !given.hasMore
+            isOwnProcessesOnly: given.isOwnProcessesOnly, isWhole: !given.hasMore
         )
         held = now
         return now
@@ -169,7 +170,8 @@ actor LedgerKeeper {
                 rows: made.rows,
                 fold: NetworkFold(fold),
                 notListed: day.placesNotListed(context: context).map(\.text),
-                isOffline: isOffline
+                isOffline: isOffline,
+                covers: held.isOwnProcessesOnly ? .yourProcesses : nil
             ),
             isOpen: isOpen,
             number: pages,

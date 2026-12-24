@@ -32,10 +32,12 @@ struct NetworkEmptyView: View {
                 NetworkOfflineBanner()
                     .padding(NetworkLayout.pageInsets)
             }
-            NetworkCentered(title: words.title, detail: words.detail, notes: words.notes, probe: "empty")
-                .accessibilityElement(children: .ignore)
-                .spoken(NetworkSpoken.empty(words))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            NetworkCentered(
+                title: words.title, detail: words.detail, notes: words.notes, covers: words.covers, probe: "empty"
+            )
+            .accessibilityElement(children: .ignore)
+            .spoken(NetworkSpoken.empty(words))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -46,6 +48,7 @@ private struct NetworkCentered: View {
     let title: String
     let detail: String?
     let notes: [String]
+    var covers: ProcessList.Scope?
     let probe: String
 
     var body: some View {
@@ -65,6 +68,9 @@ private struct NetworkCentered: View {
             }
             NetworkNotes(notes: notes, isCentered: true)
                 .frame(maxWidth: NetworkLayout.stateTextWidth)
+            if let covers {
+                NetworkCovers(scope: covers)
+            }
         }
         .padding(SightSpacing.space8)
         .frameProbe(probe)

@@ -121,12 +121,8 @@ struct SystemTableModel {
             moreApps = table.moreApps > 0
                 ? SystemText.moreApps(formatter.count(table.moreApps), isOne: table.moreApps == 1)
                 : nil
-            let scope = switch table.scope {
-            case .yourProcesses: DropdownText.yourProcesses
-            case .allProcesses: DropdownText.allProcesses
-            }
             coverage = Coverage(
-                scope: SpokenElement(label: DropdownText.covers, value: scope),
+                scope: DropdownSpoken.covers(table.scope),
                 notReadable: SpokenElement(
                     label: DropdownText.couldNotBeRead,
                     value: formatter.count(table.notReadable)

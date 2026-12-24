@@ -75,6 +75,9 @@ public struct NetworkPageView: View {
                 NetworkSummaryView(list: list)
             }
             NetworkLedgerView(list.ledger, fold: list.fold, notListed: list.notListed, showAll: showAll)
+            if let covers = list.covers {
+                NetworkCovers(scope: covers)
+            }
             if let closing = list.closing {
                 Text(verbatim: closing)
                     .sightType(.caption)
@@ -129,6 +132,29 @@ struct NetworkNotes: View {
                 }
             }
         }
+    }
+}
+
+/// Whose processes the day's connections were read of, "Covers" and "Your processes" on one line, in the words and the
+/// type the System section's list has for it (decision #33). One element for VoiceOver.
+struct NetworkCovers: View {
+    let scope: ProcessList.Scope
+
+    var body: some View {
+        let line = DropdownSpoken.covers(scope)
+        HStack(spacing: SightSpacing.space2) {
+            Text(verbatim: line.label)
+                .sightType(.caption)
+                .foregroundStyle(SightColor.ink2)
+            Text(verbatim: line.value)
+                .sightType(.caption)
+                .foregroundStyle(SightColor.ink)
+                .frameProbe("covers.value")
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .spoken(line)
+        .frameProbe("covers")
     }
 }
 
