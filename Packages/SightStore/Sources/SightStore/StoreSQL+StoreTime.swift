@@ -18,8 +18,8 @@ extension StoreSQL {
     /// it was first seen in does: it then counts its actor. Another connection of that actor's may have been what was
     /// counted there, which costs no more than a correction that is not followed.
     ///
-    /// A run is kept for a year, so it stands for everything that was seen under it, the minutes and the hours too. A
-    /// run's end is never before what was read of it.
+    /// A run is kept for a year, so it stands for everything that was seen under it, the minutes and the hours too. Its
+    /// end is the last moment that is stored under it, whatever a crash left there (`runAdvance`).
     static let fixedAmongThem = """
     SELECT EXISTS (SELECT 1 FROM flow_run WHERE id <= :before
       AND started <= :through AND ifnull(ended, read_through) > :from
@@ -47,9 +47,9 @@ extension StoreSQL {
       AND started < :from AND started < :until AND ifnull(ended, read_through) >= :from + :seconds
     """
 
-    /// The last moment that was stored under the last run, if that is a store time or a little later. After a crash it
-    /// can be past how far the run was read, which is never past a connection that was still held. The pipeline holds
-    /// fewer changes than are looked through here.
+    /// The last moment that is stored from a store time on, or some time after it, before a start has written anything:
+    /// of the last run, as a crash left it. It can be past how far that run was read, which is never past a connection
+    /// that was still held. The pipeline holds fewer changes than are looked through here.
     static let storedJustAfter = """
     SELECT max(last_time) FROM (SELECT read_through AS last_time FROM flow_run
       UNION ALL SELECT * FROM (SELECT ifnull(end_time, last_seen) FROM flow ORDER BY rev DESC LIMIT 20000)

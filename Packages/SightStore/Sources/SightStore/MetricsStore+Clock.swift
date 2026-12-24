@@ -90,7 +90,14 @@ extension MetricsStore {
                 return false
             }
             guard let life else {
-                return try StoreTimeCorrection.isClear(from: candidate, until: candidate, connection)
+                // Nothing of this start is stored yet, and the last run is not ended: what a crash left of it can be
+                // later than it was read, so everything that is stored is asked for.
+                let stored = try Double.fetchOne(
+                    connection.cachedStatement(sql: StoreSQL.storedJustAfter),
+                    arguments: ["time": candidate, "within": StoreTimeCorrection.clearFor]
+                )
+                return try stored == nil
+                    && StoreTimeCorrection.isClear(from: candidate, until: candidate, connection)
             }
             let seconds = life.seconds(to: candidate, at: now.monotonic)
             guard seconds != 0 else { return true }
