@@ -4,11 +4,11 @@ How decisions about 16x Sight are made.
 
 ## Who decides
 
-16x Sight is a 16xBrains project. 16xBrains maintains it and has the final say. Today the project has one maintainer:
+16x Sight is made and maintained by Muhammad Naveed, who has the final say. It is affiliated with 16xBrains, which shows it in its portfolio. Today the project has one maintainer:
 
 - Muhammad Naveed ([@engrmnaveed](https://github.com/engrmnaveed))
 
-When the plan does not settle a question, [the vision](docs/product/VISION.md) is the tie-breaker. Its section 8 lists the preferences that decide close calls. Only 16xBrains changes the vision, and each change is recorded in the document with its date.
+When the plan does not settle a question, [the vision](docs/product/VISION.md) is the tie-breaker. Its section 8 lists the preferences that decide close calls. Only Muhammad Naveed changes the vision, and each change is recorded in the document with its date.
 
 ## Where decisions are made
 

@@ -12,7 +12,7 @@ Decided by the owner on 3 December 2026:
 
 - 16x Sight is free and open source, under the **Apache License 2.0**.
 - Income, if any, is voluntary support from people who value it. Otherwise the return is reputation.
-- 16xBrains is the first user, running it while building its other products.
+- The maintainer is the first user, running it while building other products.
 - It is a helper. It gives the person better oversight of their own Mac and does its best to assist. It never claims that abuse is impossible, never runs hidden, and never watches people.
 - No paid tier, no telemetry, no paid labels.
 
@@ -29,17 +29,17 @@ Numbers in the last column refer to the project's record in `../decisions.md`.
 | 3 | Where it lives | **Decided for now:** under the owner's GitHub account. Moving it to an organization later is a transfer, not a rewrite (#8) |
 | 4 | Funding channel | Open. Recommended: GitHub Sponsors. Until one is chosen, the README links none |
 | 5 | Contacts | Security reports: **decided**, GitHub's private vulnerability reporting. A security e-mail address is published only once a monitored one exists (#14). Conduct reports: open. The contact must be monitored |
-| 6 | Trademark | **Decided:** the name is used publicly before a trademark check, as an accepted risk (#3). The check is still to do. Whether to register the name is open |
-| 7 | Copyright holder | **Decided:** "Copyright 2026 Muhammad Naveed". `NOTICE` and the README credit 16x Sight as a 16xBrains project (#2) |
+| 6 | Trademark | **Decided:** the name is used publicly before a trademark check, as an accepted risk (#3). The check is still to do. The name and the 16-cell mark are Muhammad Naveed's own (#178). Whether to register the name is open; if it is done, it is in that name |
+| 7 | Copyright holder | **Decided:** "Copyright 2026 Muhammad Naveed". `NOTICE` and the README name Muhammad Naveed as its maker (#2, #177) |
 
 ## 3. License: Apache-2.0
 
-Chosen over GPL-3.0 for the widest adoption and reuse, including by 16xBrains in later products.
+Chosen over GPL-3.0 for the widest adoption and reuse, including in the maintainer's own later products.
 
 What it means in practice:
 
 - Anyone may use, change and redistribute the code, including inside closed products, as long as they keep the license and notices.
-- Contributors and 16xBrains grant users a patent license for what they contribute.
+- Everyone who contributes, the maintainer included, grants users a patent license for what they contribute.
 - Contributions come in under the same license unless the contributor says otherwise.
 - The license does not grant any right to the name or marks (§4).
 
@@ -149,7 +149,7 @@ Be direct about Apple's requirements. They are the main surprise for contributor
 
 There is no release yet. For 1.0 this is decided (`../decisions.md` #171, #172), and not built:
 
-- An official build is made from a tagged commit, by a script on the owner's Mac, signed and notarized by 16xBrains, and published with its checksums, so a download can be traced to the source that produced it. The owner's credentials stay in that Mac's keychain.
+- An official build is made from a tagged commit, by a script on the owner's Mac, signed and notarized by Muhammad Naveed, and published with its checksums, so a download can be traced to the source that produced it. The owner's credentials stay in that Mac's keychain.
 - CI builds the same tag unsigned, and the checksums of the two builds are compared where they can be: a signature changes the files it signs. What was compared, and what was not, is published with the build.
 - The list of updates is signed with a key that the owner keeps outside the repository. The data files of 1.0 are built into the app. When they are published between releases as well, from 1.1 on, they are signed with a key kept the same way.
 - Pull requests from forks never run with access to secrets.
@@ -167,7 +167,7 @@ There is no release yet. For 1.0 this is decided (`../decisions.md` #171, #172),
 
 ## 12. Governance
 
-- 16xBrains maintains the project and has the final say. `VISION.md` is the tie-breaker.
+- Muhammad Naveed maintains the project and has the final say. `VISION.md` is the tie-breaker.
 - Decisions are made where people can read them: issues and discussions, not private chat.
 - A change to privileged code, to the data schemas, or to the vision starts as a written proposal in an issue.
 - Supporters and sponsors have no say over what the product reports.

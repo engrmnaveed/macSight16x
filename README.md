@@ -6,7 +6,7 @@
 
 ## What it is
 
-16x Sight is a planned open-source menu bar app for macOS, by 16xBrains. It is meant to show what software does on your Mac after it has been given access: how the machine is doing, who is talking to whom (with AI agents and bots as first-class actors), what each one has been granted and how it uses it, and limits you set per agent. Everything it records will stay on your Mac.
+16x Sight is a planned open-source menu bar app for macOS, made and maintained by Muhammad Naveed. It is affiliated with 16xBrains, which shows it in its portfolio. It is meant to show what software does on your Mac after it has been given access: how the machine is doing, who is talking to whom (with AI agents and bots as first-class actors), what each one has been granted and how it uses it, and limits you set per agent. Everything it records will stay on your Mac.
 
 ## The gap it fills
 
@@ -48,7 +48,7 @@ It is planned to come out version by version ([decision 169](docs/decisions.md))
 
 No version has a date, and a part of one may move to a later one. The areas of work behind the versions are in the [roadmap](docs/planning/roadmap.md).
 
-What needs nothing from Apple comes first. The network filter needs a paid Apple developer account, which the project now has. So far only a test filter that can do nothing but watch has run, on a dedicated test Mac; the product's filter is not built yet. The permission watch needs the Endpoint Security entitlement, which Apple grants case by case and granted to this project on 15 December 2026; nothing that uses it has run yet. Both are planned behind a seam, so they can be added without reshaping the app, and the app should be useful without them. Nothing in the repository depends on the account: it builds, tests and runs with no team, and signing with a team is local and optional ([CONTRIBUTING.md](CONTRIBUTING.md#signing)).
+What needs nothing from Apple comes first. The network filter needs a paid Apple developer account, which the maintainer now has. So far only a test filter that can do nothing but watch has run, on a dedicated test Mac; the product's filter is not built yet. The permission watch needs the Endpoint Security entitlement, which Apple grants case by case and granted to this project on 15 December 2026; nothing that uses it has run yet. Both are planned behind a seam, so they can be added without reshaping the app, and the app should be useful without them. Nothing in the repository depends on the account: it builds, tests and runs with no team, and signing with a team is local and optional ([CONTRIBUTING.md](CONTRIBUTING.md#signing)).
 
 The target is macOS 26 or later on Apple silicon. The app has not been run on macOS 26 yet: every test so far ran on macOS 27, and a smoke test on macOS 26, in a virtual machine, is planned before 1.0. Releases are planned as a signed, notarized direct download, beside building from source; there will be no Mac App Store edition ([decision 46](docs/decisions.md)). Details are in the [requirements](docs/product/PRD.md) and the [roadmap](docs/planning/roadmap.md).
 
@@ -112,6 +112,6 @@ Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The license doe
 
 ## Credits
 
-16x Sight is a [16xBrains](https://16xbrains.com/) project. Copyright 2026 Muhammad Naveed.
+16x Sight is made and maintained by Muhammad Naveed. It is affiliated with [16xBrains](https://16xbrains.com/), which shows it in its portfolio. Copyright 2026 Muhammad Naveed.
 
 The plans learn from public documentation and from other people's work in this space, including Apple's developer documentation and forums, Objective-See's research and tools, Wireshark, iStat Menus, Stats and LuLu. The project does not copy or adapt code from GPL-licensed projects.

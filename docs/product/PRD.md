@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Product | **16x Sight** — a free, open-source 16xBrains product |
+| Product | **16x Sight** — a free, open-source product, made and maintained by Muhammad Naveed. It is affiliated with 16xBrains, which shows it in its portfolio |
 | Model | Open source, no paid tier, voluntary support. License: Apache-2.0 (`open-source.md` §3) |
 | Platform | macOS 26 Tahoe and later, Apple silicon, direct distribution (Developer ID) |
 | Status | Draft 2, 3 December 2026: renamed, vision and open-source model added. These are requirements for a product that is not built yet |
@@ -255,7 +255,7 @@ The requirement group that answers the vision most directly. Most of it depends 
 | OSS-2 | **Demo mode**: the whole interface runs from built-in sample data with no extension, helper or permission, so anyone can build, explore and contribute | P0 | M1 |
 | OSS-3 | All logic packages build and pass tests with SwiftPM alone, with no Apple developer account | P0 | M0 |
 | OSS-4 | The agent registry and destination knowledge base take community contributions through documented schemas validated in CI | P0 | M2 |
-| OSS-5 | Releases are built in CI from a tagged commit, signed and notarized by 16xBrains, with published checksums and build provenance | P0 | M6 |
+| OSS-5 | Releases are built in CI from a tagged commit, signed and notarized by Muhammad Naveed, with published checksums and build provenance | P0 | M6 |
 | OSS-6 | Public documentation ships with the code: README, contributing guide, security policy, code of conduct, build guide, and a plain statement of limits (`open-source.md` §5 to §7) | P0 | Going public |
 
 ## 8. Non-functional requirements
@@ -299,7 +299,7 @@ Budgets are targets to validate in the M0 spikes, measured on a base-model Apple
 | Resource and stability budgets NFR-1 to NFR-4 | Met |
 | Outside contributions merged to the registry or knowledge base in the first three months after going public | 10 or more |
 | First response to a privately reported vulnerability | Within 3 working days |
-| 16xBrains runs it daily on its own machines and projects | From Beta 1 |
+| The maintainer runs it daily, on working machines and projects | From Beta 1 |
 
 ## 11. Main risks
 
