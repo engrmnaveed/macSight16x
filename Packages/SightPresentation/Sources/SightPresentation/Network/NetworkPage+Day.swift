@@ -11,7 +11,16 @@ extension NetworkPage {
     /// 2. A day with none is empty, in the words of its first sentence, which says "Nothing yet." only where every
     ///    connection would have been told of (`LedgerSummary`).
     /// 3. A day with none and no sentence is one that nothing was watching: "Connections aren't visible yet."
-    init(day: LedgerSummary?, rows: [NetworkRow], fold: NetworkFold?, notListed: [String], isOffline: Bool) {
+    ///
+    /// `covers` is whose processes the day's connections were read of, where a list or an empty day has to say it.
+    init(
+        day: LedgerSummary?,
+        rows: [NetworkRow],
+        fold: NetworkFold?,
+        notListed: [String],
+        isOffline: Bool,
+        covers: ProcessList.Scope? = nil
+    ) {
         let notes = day?.notes.map(\.text) ?? []
         if !rows.isEmpty || !notListed.isEmpty {
             self = .list(NetworkList(
@@ -22,11 +31,12 @@ extension NetworkPage {
                 fold: fold,
                 notListed: notListed,
                 closing: day?.closing?.text,
+                covers: covers,
                 isOffline: isOffline
             ))
         } else if let headline = day?.headline {
             self = .empty(NetworkEmpty(
-                title: headline.text, detail: day?.closing?.text, notes: notes, isOffline: isOffline
+                title: headline.text, detail: day?.closing?.text, notes: notes, covers: covers, isOffline: isOffline
             ))
         } else {
             self = .unavailable(NetworkUnavailable(.notVisibleYet))

@@ -31,6 +31,9 @@ public struct NetworkList: Sendable, Hashable {
     /// The line under the card of a day with one place: "More appear as apps and agents go online.", or `nil`.
     public let closing: String?
 
+    /// Whose processes the day's connections were read of, for a line under the card, or `nil` to say nothing of it.
+    public let covers: ProcessList.Scope?
+
     /// Whether this Mac is offline: the banner over the rest.
     public let isOffline: Bool
 
@@ -43,6 +46,7 @@ public struct NetworkList: Sendable, Hashable {
         fold: NetworkFold? = nil,
         notListed: [String] = [],
         closing: String? = nil,
+        covers: ProcessList.Scope? = nil,
         isOffline: Bool = false
     ) {
         self.headline = headline
@@ -52,6 +56,7 @@ public struct NetworkList: Sendable, Hashable {
         self.fold = fold
         self.notListed = notListed
         self.closing = closing
+        self.covers = covers
         self.isOffline = isOffline
     }
 

@@ -96,9 +96,9 @@ struct ActivityDemoTests {
         }
     }
 
-    static func activity() throws -> DemoActivity {
+    static func activity(seenBy observer: DemoObserver = .everything) throws -> DemoActivity {
         let registry: AgentRegistry = try #require(Self.registry, "the bundled agent registry was refused")
-        return try DemoActivity(scenario: scenario, suffixes: suffixes, registry: registry)
+        return try DemoActivity(scenario: scenario, suffixes: suffixes, registry: registry, observer: observer)
     }
 
     /// The feed's lines at a moment, newest first, as a person reads them, from every source the app's demo mode gives:

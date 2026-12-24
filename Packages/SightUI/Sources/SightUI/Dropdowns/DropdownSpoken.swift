@@ -118,15 +118,20 @@ enum DropdownSpoken {
         SpokenElement(label: isOpen ? DropdownText.hideProcesses(name) : DropdownText.showProcesses(name))
     }
 
-    /// What a list covers, a row and an element each, read as drawn: "Covers", "Your processes"; "Could not be
-    /// read", "214"; and, when some have no figure yet, "Not measured yet" with their count (decision #33).
-    static func coverage(_ list: ProcessList, formatter: SightFormatter) -> [SpokenElement] {
-        let scope = switch list.scope {
+    /// Whose processes a list covers, as every list says it: "Covers", "Your processes".
+    static func covers(_ scope: ProcessList.Scope) -> SpokenElement {
+        let words = switch scope {
         case .yourProcesses: DropdownText.yourProcesses
         case .allProcesses: DropdownText.allProcesses
         }
+        return SpokenElement(label: DropdownText.covers, value: words)
+    }
+
+    /// What a list covers, a row and an element each, read as drawn: "Covers", "Your processes"; "Could not be
+    /// read", "214"; and, when some have no figure yet, "Not measured yet" with their count (decision #33).
+    static func coverage(_ list: ProcessList, formatter: SightFormatter) -> [SpokenElement] {
         var lines = [
-            SpokenElement(label: DropdownText.covers, value: scope),
+            covers(list.scope),
             SpokenElement(label: DropdownText.couldNotBeRead, value: formatter.count(list.notReadable)),
         ]
         if list.unranked > 0 {

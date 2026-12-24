@@ -52,14 +52,24 @@ public struct NetworkEmpty: Sendable, Hashable {
     /// What may have been missed, or what was erased, a line each.
     public let notes: [String]
 
+    /// Whose processes the day's connections were read of, for a line under the notes, or `nil` to say nothing of it.
+    public let covers: ProcessList.Scope?
+
     /// Whether this Mac is offline: the banner over the words.
     public let isOffline: Bool
 
     /// Makes the words of an empty day.
-    public init(title: String, detail: String? = nil, notes: [String] = [], isOffline: Bool = false) {
+    public init(
+        title: String,
+        detail: String? = nil,
+        notes: [String] = [],
+        covers: ProcessList.Scope? = nil,
+        isOffline: Bool = false
+    ) {
         self.title = title
         self.detail = detail
         self.notes = notes
+        self.covers = covers
         self.isOffline = isOffline
     }
 }

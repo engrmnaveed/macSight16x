@@ -29,10 +29,15 @@ enum NetworkSpoken {
         SpokenElement(label: [words.title, words.detail].compactMap(\.self).joined(separator: " "))
     }
 
-    /// A day with nothing to list, as one element: its title, its detail, then each thing that may have been missed, so
-    /// that "nothing" is never heard without them.
+    /// A day with nothing to list, as one element: its title, its detail, then each thing that may have been missed and
+    /// whose processes it covers, so that "nothing" is never heard without them.
     static func empty(_ words: NetworkEmpty) -> SpokenElement {
-        SpokenElement(label: ([words.title, words.detail].compactMap(\.self) + words.notes).joined(separator: " "))
+        let covers = words.covers.map { scope in
+            let line = DropdownSpoken.covers(scope)
+            return NetworkText.labelled(line.label, line.value)
+        }
+        let sentences = [words.title, words.detail].compactMap(\.self) + words.notes + [covers].compactMap(\.self)
+        return SpokenElement(label: sentences.joined(separator: " "))
     }
 
     /// The help tags of a row's cells that can be cut: each one's whole plain reading, never the drawn text, the same
