@@ -14,25 +14,35 @@ extension EnvironmentValues {
 
 /// The Network section's content at 1× (B9, F4; views.md §15.5): the day's sentences over the destinations card, in the
 /// content's insets and scrolling with the window, or the state F4 draws in their place. Before the feed's first page
-/// it is the skeleton.
+/// it is the skeleton, in the columns of the card that the day will have.
 ///
 /// It words nothing and reads no clock. What choosing "Show all" does is the caller's; with nothing to do the button is
 /// not drawn. While it is given `onRefresh`, which the app passes only while Network can be seen, it asks for a newer
 /// page once a minute, as Activity and Agents do. Nothing animates.
 public struct NetworkPageView: View {
     private let page: NetworkPage?
+    private let loading: NetworkCardKind?
     private let showAll: (() -> Void)?
     private let onRefresh: (@MainActor () -> Void)?
 
     @Environment(\.networkPageScrolls) private var scrolls
     @Environment(\.networkRefreshInterval) private var refreshInterval
 
-    /// Makes the content from the feed's page, or `nil` before its first, what choosing "Show all" does, and what to
-    /// call once a minute while it is shown.
+    /// Makes the content.
+    ///
+    /// - Parameters:
+    ///   - page: The feed's page, or `nil` before its first.
+    ///   - loading: Which card the day will have, or `nil` where that is not known: the skeleton then has no columns.
+    ///   - showAll: What choosing "Show all" does.
+    ///   - onRefresh: What to call once a minute while the page is shown.
     public init(
-        page: NetworkPage?, showAll: (() -> Void)? = nil, onRefresh: (@MainActor () -> Void)? = nil
+        page: NetworkPage?,
+        loading: NetworkCardKind? = nil,
+        showAll: (() -> Void)? = nil,
+        onRefresh: (@MainActor () -> Void)? = nil
     ) {
         self.page = page
+        self.loading = loading
         self.showAll = showAll
         self.onRefresh = onRefresh
     }
@@ -49,7 +59,7 @@ public struct NetworkPageView: View {
     @ViewBuilder private var state: some View {
         switch page {
         case .none:
-            NetworkSkeletonView()
+            NetworkSkeletonView(card: loading)
         case let .unavailable(words):
             NetworkUnavailableView(words: words)
         case let .empty(words):

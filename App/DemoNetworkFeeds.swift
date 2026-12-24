@@ -27,7 +27,7 @@ final class DemoNetworkFeeds {
         return NetworkFeed(
             source: day.reading.activity.map { activity in
                 let network = DemoNetwork(scenario: scenario, activity: activity)
-                return LedgerSource { network.inputs(after: $0, at: $1) }
+                return LedgerSource(names: network.names) { network.inputs(after: $0, at: $1) }
             },
             context: day.reading.sentences,
             connectivity: connectivity,

@@ -46,6 +46,10 @@ public final class NetworkFeed {
     /// did not answer, and else the day (`NetworkPage`).
     public private(set) var page: NetworkPage?
 
+    /// Which card the day will have, for what stands in its place while there is no page, or `nil` where the source has
+    /// not said what it can cover.
+    public let loading: NetworkCardKind?
+
     /// Whether Network can be seen, as the window last said.
     public private(set) var isShown = false
 
@@ -126,6 +130,7 @@ public final class NetworkFeed {
     ) {
         self.init(
             keeper: source.map { LedgerKeeper(source: $0, context: context) },
+            loading: source?.card,
             calendar: context.formatter.calendar,
             connectivity: connectivity,
             now: now,
@@ -136,17 +141,21 @@ public final class NetworkFeed {
     /// A feed with no source of connections: "Connections aren't visible yet." alone. It takes no sentence context, so
     /// nothing is read, hashed or parsed to make it.
     public static func unavailable() -> NetworkFeed {
-        NetworkFeed(keeper: nil, calendar: nil, connectivity: nil, now: { .now }, waitForLimit: waitForReadLimit)
+        NetworkFeed(
+            keeper: nil, loading: nil, calendar: nil, connectivity: nil, now: { .now }, waitForLimit: waitForReadLimit
+        )
     }
 
     private init(
         keeper: LedgerKeeper?,
+        loading: NetworkCardKind?,
         calendar: Calendar?,
         connectivity: ActivityConnectivity?,
         now: @escaping @Sendable () -> Date,
         waitForLimit: @escaping @Sendable () async -> Void
     ) {
         self.keeper = keeper
+        self.loading = loading
         self.calendar = calendar
         self.connectivity = connectivity
         self.now = now

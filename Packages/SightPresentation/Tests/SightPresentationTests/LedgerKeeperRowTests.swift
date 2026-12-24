@@ -52,7 +52,9 @@ struct LedgerKeeperRowTests {
     private static func expectWordsOfTheTimeZone() async throws {
         let base = ActivityDemoTests.context
         let keeper = try LedgerKeeper(
-            source: LedgerSource(inputs: { [network = NetworkDay.network()] in network.inputs(after: $0, at: $1) }),
+            source: LedgerSource(names: .exact) { [network = NetworkDay.network()] in
+                network.inputs(after: $0, at: $1)
+            },
             context: SentenceContext(reserved: base.reserved, suffixes: base.suffixes, formatter: SightFormatter(
                 locale: base.formatter.locale, calendar: base.formatter.calendar, timeZone: .autoupdatingCurrent
             ))
