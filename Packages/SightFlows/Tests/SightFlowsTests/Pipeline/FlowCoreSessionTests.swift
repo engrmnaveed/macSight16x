@@ -190,6 +190,32 @@ struct FlowCoreSessionTests {
         #expect(bench.sink.refusals.isEmpty)
     }
 
+    /// The same beside a connection that waits for its answer, while the first one's record waits to be written or a
+    /// write of it is under way that fails. The one that waited goes, and the other stays whose it is.
+    @Test(arguments: [false, true])
+    func `what had its final answer stays though one that had none goes`(isBeingWritten: Bool) {
+        var (bench, flows) = CoreBench.handedOver(MadeProcess(pid: 10))
+        if isBeingWritten {
+            bench.storeAnswers = false
+            bench.commit()
+        }
+        // The process has gone on into another program, whose signature is still to come.
+        bench.add(MadeProcess(pid: 10, path: "/opt/example/bin/other-tool", signedAt: 110))
+        flows.append(MadeFlow(2, MadeProcess(pid: 10), at: 107))
+        bench.look(.appeared(flows[1].record()))
+        bench.pass(1)
+        #expect(bench.core.open.provisional(of: MadeProcess(pid: 10).key) == [flows[1].id])
+        bench.add(RootKind.agent.process(10, root: .notKnown, signedAt: 110))
+        bench.pass(CoreBench.settled - bench.now)
+        bench.sink.failures = [isBeingWritten ? .writeFailed : nil]
+        bench.answerStore()
+        bench.pass(20)
+        bench.commit()
+        #expect(flows.map { bench.isFarEndKept($0) } == [true, false])
+        #expect(bench.core.counts.farEndsTakenBack == .of(before: 1))
+        #expect(bench.sink.refusals.isEmpty)
+    }
+
     /// The program's own answer, first an agent's and then a browser's session's, as when the root of a session within
     /// a session is found late: the browser counts though that answer is not the final one.
     @Test(arguments: FlowCoreTakeBackTests.Place.allCases)
