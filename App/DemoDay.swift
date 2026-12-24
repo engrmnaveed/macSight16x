@@ -29,23 +29,28 @@ final class DemoDay {
     /// The demo session the day belongs to.
     let session: DemoSession
 
-    /// The day, read from the bundled files and the sample tables the first time a section asks for it.
-    private(set) lazy var reading = Self.read(session)
+    /// What watched the day's connections, and so what the sections can say of them.
+    private let observer: DemoObserver
 
-    /// Makes the day of a demo session. It reads nothing until a section asks for it.
-    init(session: DemoSession) {
+    /// The day, read from the bundled files and the sample tables the first time a section asks for it.
+    private(set) lazy var reading = Self.read(session, seenBy: observer)
+
+    /// Makes the day of a demo session, as one observer saw it. It reads nothing until a section asks for it.
+    init(session: DemoSession, observer: DemoObserver) {
         self.session = session
+        self.observer = observer
     }
 
     /// Reads the day. A sample table that is refused leaves every section that reads the day with no source, and one
     /// log line says so.
-    private static func read(_ session: DemoSession) -> Reading {
+    private static func read(_ session: DemoSession, seenBy observer: DemoObserver) -> Reading {
         let context = ActivityContext.bundled()
         do {
             let activity = try DemoActivity(
                 scenario: session.scenario,
                 suffixes: context.sentences.suffixes,
-                registry: context.registry
+                registry: context.registry,
+                observer: observer
             )
             return Reading(activity: activity, sentences: context.sentences, registry: context.registry)
         } catch {

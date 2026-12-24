@@ -13,6 +13,11 @@ public enum DemoMode {
     /// then (`DemoHold`): `open -a "16x Sight" --args --demo --demo-hold`. Without `--demo` it changes nothing.
     public static let holdArgument = "--demo-hold"
 
+    /// The launch argument that, beside `--demo`, shows the sample day as the sampling provider alone would see it
+    /// (`DemoObserver.sampler`): `open -a "16x Sight" --args --demo --demo-sampled`. Without `--demo` it changes
+    /// nothing. Nothing is held on such a day, so beside it `--demo-hold` changes nothing either.
+    public static let sampledArgument = "--demo-sampled"
+
     /// Whether a process's arguments ask for demo mode. The first argument is the program itself and is not
     /// read as a request.
     public static func isRequested(in arguments: [String]) -> Bool {
@@ -25,8 +30,16 @@ public enum DemoMode {
         return arguments.dropFirst().contains(noBatteryArgument) ? .withoutBattery : .laptop
     }
 
-    /// Whether a process's arguments ask for demo mode with the hold prompt, in any order.
+    /// What watches the sample day a process's arguments ask for, in any order. Everything, unless they say otherwise
+    /// and ask for demo mode.
+    public static func observer(in arguments: [String]) -> DemoObserver {
+        isRequested(in: arguments) && arguments.dropFirst().contains(sampledArgument) ? .sampler : .everything
+    }
+
+    /// Whether a process's arguments ask for demo mode with the hold prompt, in any order. Never on a day only the
+    /// sampling provider saw, which has nothing that could hold a connection.
     public static func showsHold(in arguments: [String]) -> Bool {
         isRequested(in: arguments) && arguments.dropFirst().contains(holdArgument)
+            && observer(in: arguments).capabilities.canEnforce
     }
 }

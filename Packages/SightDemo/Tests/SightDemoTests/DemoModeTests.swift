@@ -33,9 +33,27 @@ struct DemoModeTests {
         #expect(DemoMode.mac(in: arguments) == expected)
     }
 
+    /// The third chooses what watched the day beside `--demo`, in any order, and alone it asks for nothing. A day only
+    /// the sampling provider saw has nothing held, so the hold prompt is never asked for with it.
+    @Test(arguments: [
+        (["16x Sight", "--demo"], DemoObserver.everything),
+        (["16x Sight", "--demo", "--demo-sampled"], .sampler),
+        (["16x Sight", "--demo-sampled", "--demo-no-battery", "--demo"], .sampler),
+        (["16x Sight", "--demo", "--demo-sampled", "--demo-hold"], .sampler),
+        (["16x Sight", "--demo", "--sampled"], .everything),
+        (["--demo-sampled", "--demo"], .everything),
+        (["16x Sight", "--demo-sampled"], .everything),
+        ([], .everything),
+    ])
+    func `what watched the day is chosen beside the demo argument`(arguments: [String], expected: DemoObserver) {
+        #expect(DemoMode.observer(in: arguments) == expected)
+        #expect(expected == .everything || !DemoMode.showsHold(in: arguments))
+    }
+
     @Test func `each launch argument has one name`() {
         #expect(DemoMode.launchArgument == "--demo")
         #expect(DemoMode.noBatteryArgument == "--demo-no-battery")
+        #expect(DemoMode.sampledArgument == "--demo-sampled")
     }
 
     @Test func `a session waits at the start of the sample day until it is started`() async {

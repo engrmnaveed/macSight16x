@@ -49,19 +49,25 @@ public struct LedgerInputs: Sendable {
     /// mark on.
     public let hasMore: Bool
 
+    /// Whether the source sees the connections of the person's own processes and of no others, which none of them can
+    /// say. The page that lists them says so.
+    public let isOwnProcessesOnly: Bool
+
     /// A book from its start, told up to `mark`.
     public init(
         book: LedgerBook,
         mark: UInt64,
         inputs: [BurstGrouper.Input],
         coverage: Coverage?,
-        hasMore: Bool = false
+        hasMore: Bool = false,
+        isOwnProcessesOnly: Bool = false
     ) {
         follows = nil
         position = LedgerPosition(book: book, mark: mark)
         self.inputs = inputs
         self.coverage = coverage
         self.hasMore = hasMore
+        self.isOwnProcessesOnly = isOwnProcessesOnly
     }
 
     /// What a book has gained since a position in it, told up to `mark`.
@@ -70,13 +76,15 @@ public struct LedgerInputs: Sendable {
         mark: UInt64,
         inputs: [BurstGrouper.Input],
         coverage: Coverage?,
-        hasMore: Bool = false
+        hasMore: Bool = false,
+        isOwnProcessesOnly: Bool = false
     ) {
         follows = position
         self.position = LedgerPosition(book: position.book, mark: mark)
         self.inputs = inputs
         self.coverage = coverage
         self.hasMore = hasMore
+        self.isOwnProcessesOnly = isOwnProcessesOnly
     }
 }
 

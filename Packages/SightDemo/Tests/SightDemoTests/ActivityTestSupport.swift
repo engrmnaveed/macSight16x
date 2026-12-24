@@ -41,9 +41,12 @@ enum Activity {
         suffixes: PublicSuffixList = Bundled.suffixes,
         registry: AgentRegistry? = Bundled.registry,
         scenario: DemoScenario = Day.scenario,
-        answers: [ActorID: PersonsAnswer] = [:]
+        answers: [ActorID: PersonsAnswer] = [:],
+        observer: DemoObserver = .everything
     ) throws -> DemoActivity {
-        try DemoActivity(scenario: scenario, suffixes: suffixes, registry: registry, answers: answers)
+        try DemoActivity(
+            scenario: scenario, suffixes: suffixes, registry: registry, answers: answers, observer: observer
+        )
     }
 
     /// The words of the sample day, as the copy guide's examples write them: 24-hour, on the sample day's clock.

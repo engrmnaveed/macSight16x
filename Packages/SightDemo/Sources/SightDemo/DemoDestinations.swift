@@ -28,10 +28,10 @@ struct DemoDestinations {
     func farEnd(
         of record: ObservedConnection,
         isKept: Bool,
-        isFirstContact: Bool
+        isFirstContact: Observed<Bool>
     ) throws(DemoActivityRefusal) -> FarEnd {
         let destination = isKept ? try destination(of: record) : .ofBrowser
-        let answer: Observed<Bool> = isKept ? .known(isFirstContact) : .unknown(.notReported)
+        let answer = isKept ? isFirstContact : .unknown(.notReported)
         do throws(InputRefusal) {
             return try FarEnd(
                 destination: destination,
@@ -43,14 +43,18 @@ struct DemoDestinations {
         }
     }
 
-    /// The destination of a record, or a refusal when it has no far end.
+    /// The destination of a record, or a refusal when it has no far end. One with no name says why as the record does.
     func destination(of record: ObservedConnection) throws(DemoActivityRefusal) -> Destination {
         guard case let .known(remote) = record.remote else { throw .incompleteRecord }
         do throws(InputRefusal) {
             let names = try Names(record.hostName)
             let (bound, claim) = (names.bound, names.claim)
+            var nameUnknown = UnknownReason.notReported
+            if case let .unknown(reason) = record.hostName {
+                nameUnknown = reason
+            }
             let address = Destination(
-                naming: .address(remote.address, nameUnknown: .notReported),
+                naming: .address(remote.address, nameUnknown: nameUnknown),
                 claim: claim,
                 category: nil,
                 ownerKnown: false

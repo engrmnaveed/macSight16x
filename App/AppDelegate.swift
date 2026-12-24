@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let arguments = ProcessInfo.processInfo.arguments
         demo = Self.demoSession(arguments)
         // What the sections and the hold prompt read of the sample day, one for all of them.
-        let day = demo.map { DemoDay(session: $0) }
+        let day = demo.map { DemoDay(session: $0, observer: DemoMode.observer(in: arguments)) }
         // Demo mode's vitals, thirty days of history and per-process figures share the session's clock and its table
         // of sample vitals (architecture §15.1), so the System section shows the sample day whole.
         let wiring = VitalsWiring(
