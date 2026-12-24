@@ -61,6 +61,8 @@ State these in the product's help and never imply otherwise.
 | Packet captures | Files under the app's data folder | 7 days | Created only on request, scoped to a process set, capped in time and size |
 | Filter journal | Filter's data directory | Until drained | Bounded |
 
+The times that Sight already deletes by are written in one place in the code, `KeptRecord` in `SightCore`. A change to one of them is a change to this table. The words that Settings will show are made from the same times ([views.md](views.md) §20.2).
+
 Everything can be deleted from Settings, and from 1.1 on exported from there (`../decisions.md` #186). Neither is on `main` yet. Deleting really deletes: the database is vacuumed and capture files are removed. Two facts about the connection record stay. One is when it was last erased: without it Sight would say of the hours before that it was not running, which would be false. The other is a count that only goes up, of how many changes were ever recorded, and says nothing of what they were or when ([store.md](store.md) §15.11).
 
 **What the times in the table mean for connections** ([store.md](store.md) §15.11):

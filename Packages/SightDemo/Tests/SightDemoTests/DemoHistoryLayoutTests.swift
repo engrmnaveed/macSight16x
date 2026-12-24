@@ -45,13 +45,13 @@ struct DemoHistoryLayoutTests {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
-    /// The number written before the multiplication in `label: .seconds(N * unit)`.
+    /// The time the store's source names in `label: KeptRecord.<kind>.time`, in seconds.
     static func retention(_ label: String, in text: String) throws -> TimeInterval {
-        let pattern = try NSRegularExpression(pattern: label + #": \.seconds\((\d+) \* (\d+)\)"#)
+        let pattern = try NSRegularExpression(pattern: label + #": KeptRecord\.(\w+)\.time"#)
         let match = try #require(pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)))
-        let count = try #require(Range(match.range(at: 1), in: text).flatMap { Double(text[$0]) })
-        let unit = try #require(Range(match.range(at: 2), in: text).flatMap { Double(text[$0]) })
-        return count * unit
+        let name = try #require(Range(match.range(at: 1), in: text).map { String(text[$0]) })
+        let kind = try #require(KeptRecord.allCases.first { name == "\($0)" })
+        return TimeInterval(kind.time.components.seconds)
     }
 
     @Test func `its tiers are kept as long as the store keeps them`() throws {

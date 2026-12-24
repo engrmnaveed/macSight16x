@@ -26,6 +26,18 @@ public extension SightFormatter {
         return days == 1 ? "1 day" : "\(integer(days)) days"
     }
 
+    /// How long something is kept: "30 days", "10 min", and "1 year" for 365 days.
+    ///
+    /// As `duration(_:)`, except that a whole number of years of 365 days is said in years. Only a time that was
+    /// chosen is said so. One that was measured is never a year to the day, and stays in days.
+    func retention(_ time: Duration) -> String {
+        let (seconds, rest) = time.components
+        let year: Int64 = 365 * 86400
+        guard seconds >= year, seconds % year == 0, rest == 0 else { return duration(time) }
+        let years = seconds / year
+        return years == 1 ? "1 year" : "\(integer(years)) years"
+    }
+
     /// Time left on a countdown, as a clock: "0:24", "10:00", "1:01:01".
     ///
     /// A part second counts as a whole one, so the countdown reads "0:00" only when time is up.

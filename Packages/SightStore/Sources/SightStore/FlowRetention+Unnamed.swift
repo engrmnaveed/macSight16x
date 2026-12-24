@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GRDB
+import SightCore
 
 /// Deletes the rows that nothing names any more.
 ///
@@ -24,7 +25,7 @@ extension FlowRetention {
     static let unnamedAtOnce = 2000
 
     /// How long a contact is kept after its last sighting, in seconds: as long as a connection after its end.
-    static let contactsKept = Expiring.connections.kept
+    static let contactsKept = Double(KeptRecord.contacts.time.components.seconds)
 
     /// The next rows of a kind that nothing names, in the order of their keys, after one of them.
     func find(_ kind: Unnamed, after key: Key) throws -> [Key] {
