@@ -175,9 +175,9 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
     /// asks the provider nothing, and waits for no reader.
     ///
     /// They say nothing of who is behind the process. A caller that wants both asks for the answer, the records and the
-    /// answer again (`attribution(of:)`), and takes them together only if the two answers are the same. That tells of
-    /// news of the process itself, and not of a process above it: one that started before the program above it was
-    /// read keeps the answer it had then, though these records show the reading. Working it out again is M2-29's.
+    /// answer again (`attribution(of:)`), and takes them together only if the two answers are the same: while the table
+    /// holds news that can change an answer, there is none. Whether one can still change is the answer's to say and not
+    /// the records' (`ProcessAnswer.awaitsSignature`).
     public func records(along process: ProcessKey) -> [ObservedProcess] {
         seam.records(along: process)
     }

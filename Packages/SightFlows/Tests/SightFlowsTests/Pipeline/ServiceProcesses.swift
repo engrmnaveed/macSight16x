@@ -72,15 +72,23 @@ struct ServiceLines {
     /// The tools that no agent runs.
     private(set) var outside: [ProcessKey] = []
 
+    /// The program that the agent runs.
+    let program: SeamProgram
     /// The agent's record once its signature has been read.
     let signedAgent: ObservedProcess
 
     /// With `isAgentSigned` false, the agent's signature has not been read at the opening, so nothing says yet that it
     /// is one.
-    init(inside insideCount: Int, outside outsideCount: Int, isAgentSigned: Bool = true) {
+    init(
+        inside insideCount: Int,
+        outside outsideCount: Int,
+        of program: SeamProgram = .signedAgent,
+        isAgentSigned: Bool = true
+    ) {
+        self.program = program
         shell = Self.key(500)
         agent = Self.key(600)
-        signedAgent = Self.record(agent, .signedAgent, under: shell)
+        signedAgent = Self.record(agent, program, under: shell)
         add(shell, .shell, under: SeamProcess.launchd)
         records.append(signedAgent)
         if !isAgentSigned {
@@ -101,7 +109,15 @@ struct ServiceLines {
     }
 
     var session: SessionRoot? {
-        SeamProgram.signedAgent.agentKey.map { SessionRoot(process: agent, agent: $0, rule: .codeSignature) }
+        program.agentKey.map { SessionRoot(process: agent, agent: $0, rule: .codeSignature) }
+    }
+
+    /// One more tool, which the agent starts at a moment after the opening.
+    func laterTool(at seconds: Double) -> ObservedProcess {
+        var tool = Self.record(Self.key(20000), .tool, under: agent)
+        tool.firstSeen = CoreBench.streamTime(seconds)
+        tool.lastSeen = tool.firstSeen
+        return tool
     }
 
     /// The provider's opening: every process, a parent before its children, and the marker.
