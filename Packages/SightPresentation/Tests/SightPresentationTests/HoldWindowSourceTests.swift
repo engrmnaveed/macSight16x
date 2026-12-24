@@ -3,19 +3,24 @@
 import Foundation
 import Testing
 
-/// What the hold prompt's window is and must never do, read from the app's two sources of it (views.md §12.14). No
-/// package has the app's windows, and a test puts none on a screen. So these tests hold the lines that make the window
-/// one that takes no keyboard. They do not show that macOS does as it is told: a person does (views.md §12.14, "What no
-/// test holds").
+/// What the hold prompt's window is and must never do, and how it is joined to its feed, read from the app's sources of
+/// it (views.md §12.14). No package has the app's windows, and a test puts none on a screen. So these tests hold the
+/// lines that make the window one that takes no keyboard, and those that tell the feed what the person's second is
+/// counted by. They do not show that macOS does as it is told: a person does (views.md §12.14, "What no test holds").
 struct HoldWindowSourceTests {
     private static let window = "HoldPromptWindow.swift"
     private static let controller = "HoldPromptController.swift"
+    private static let turns = "HoldPromptTurns.swift"
 
-    /// The lines of a source of the app's that are not comments, without their indentation.
+    /// Lines of code without their indentation, comments and empty lines left out.
+    private static func lines(_ text: String) -> [String] {
+        text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("//") }
+    }
+
+    /// The lines of code of a source of the app's.
     private static func code(_ file: String) throws -> [String] {
-        let text = try String(contentsOf: ActivityDemoTests.root.appending(path: "App/\(file)"), encoding: .utf8)
-        return text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.hasPrefix("//") }
+        try lines(String(contentsOf: ActivityDemoTests.root.appending(path: "App/\(file)"), encoding: .utf8))
     }
 
     /// What would take the keyboard or the front from the app the person works in, read a key, draw like the system,
@@ -26,8 +31,8 @@ struct HoldWindowSourceTests {
         "CGEvent", ".titled", ".closable", "SightLog", "print(", "debugPrint(", "NSLog", "UserDefaults", "Pasteboard",
     ]
 
-    @Test(arguments: [window, controller])
-    func `neither source takes the keyboard, the front or a key, nor writes a word down`(_ file: String) throws {
+    @Test(arguments: [window, controller, turns])
+    func `no source takes the keyboard, the front or a key, nor writes a word down`(_ file: String) throws {
         for line in try Self.code(file) {
             for spelling in Self.refused {
                 #expect(!line.contains(spelling), "\(file): \(line)")
@@ -70,18 +75,235 @@ struct HoldWindowSourceTests {
         ])
     }
 
-    /// The one way it comes, which makes no window the key one, and each report it passes on.
-    @Test func `it comes to the front without the keyboard, and what macOS says of it is reported`() throws {
-        let code = try Self.code(Self.controller)
-        #expect(code.filter { $0.contains("order") && $0.contains("(") } == [
+    /// The one way it comes, which makes no window the key one.
+    @Test func `it comes to the front without the keyboard`() throws {
+        #expect(try Self.code(Self.controller).filter { $0.contains("order") && $0.contains("(") } == [
             "window.orderFrontRegardless()", "made?.window.orderOut(nil)",
         ])
-        for notification in [
-            "NSWindow.didMoveNotification", "NSWindow.didChangeOcclusionStateNotification",
-            "NSApplication.didChangeScreenParametersNotification",
-        ] {
-            #expect(code.count { $0.contains(notification) } == 1, "\(notification)")
-        }
-        #expect(code.contains("feed.windowIsSeen(window.occlusionState.contains(.visible))"))
     }
+
+    /// A line taken out, emptied, changed, added between them or moved to another function fails here, and code that is
+    /// rewritten is changed here too, knowingly.
+    @Test(arguments: wirings)
+    func `the window is joined to its feed`(wiring: Wiring) throws {
+        let code = try Self.code(wiring.file)
+        for block in wiring.code.components(separatedBy: "\n\n") {
+            let block = Self.lines(block)
+            let count = code.indices.count { code[$0...].starts(with: block) }
+            #expect(count == 1, "App/\(wiring.file) no longer has, once and whole:\n\(block.joined(separator: "\n"))")
+        }
+    }
+
+    /// Each is listened to in one place, which is held above.
+    @Test func `each of macOS's reports is asked for once`() throws {
+        #expect(try Self.code(Self.controller).count { $0.contains("Notification, of: ") } == 3)
+    }
+}
+
+// MARK: - The app's wiring
+
+extension HoldWindowSourceTests {
+    /// The code that joins one thing, in one source: blocks of lines, an empty one between two, each whole and in its
+    /// order.
+    struct Wiring: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        let file: String
+        let code: String
+
+        init(_ what: String, _ file: String, _ code: String) {
+            testDescription = what
+            self.file = file
+            self.code = code
+        }
+    }
+
+    static let wirings = [
+        reports, coming, visibility, delegate, second, drawing, events, clicks, turnEnds, changes, activation, glance,
+    ]
+
+    // MARK: What macOS says of the window
+
+    private static let reports = Wiring("each of macOS's reports goes to the function that is for it", controller, """
+        observe(NSApplication.didChangeScreenParametersNotification, of: nil) { $0.displaysChanged() }
+
+        observe(NSWindow.didMoveNotification, of: window) { $0.reportPlace() }
+        observe(NSWindow.didChangeOcclusionStateNotification, of: window) { $0.reportSight() }
+
+        observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self.map(report)
+            }
+        })
+
+    private func displaysChanged() {
+        guard let window = made?.window, window.isVisible else { return }
+        window.setFrame(place(window.frame.size), display: true)
+        onStanding?(window.frame)
+        feed.displaysChanged(windowAt: window.frame)
+    }
+
+    private func reportPlace() {
+        guard let window = made?.window, window.isVisible else { return }
+        feed.windowStands(at: window.frame)
+        onStanding?(window.frame)
+    }
+
+    private func reportSight() {
+        guard let window = made?.window, window.isVisible else { return }
+        feed.windowIsSeen(window.occlusionState.contains(.visible))
+    }
+    """)
+
+    private static let coming = Wiring("it says where it came, and asks once whether it can be seen", controller, """
+    private static let firstLook: Duration = .milliseconds(250)
+
+    private func show() {
+        turns.start()
+        let (window, hosting) = made ?? make()
+        made = (window, hosting)
+        window.setFrame(place(CGSize(width: HoldWindow.width, height: Self.contentHeight(in: hosting))), display: true)
+        window.orderFrontRegardless()
+        window.invalidateShadow()
+        onStanding?(window.frame)
+        feed.windowCame(at: window.frame)
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.firstLook)
+            self?.reportSight()
+        }
+    }
+    """)
+
+    private static let visibility = Wiring("the displays' sleep and another session reach the feed", controller, """
+    func visibilityChanged(_ visibility: MeterVisibility) {
+        feed.visibilityChanged(visibility)
+    }
+    """)
+
+    private static let delegate = Wiring("the app tells it so, and Glance where it stands", "AppDelegate.swift", """
+        holdPrompt?.visibilityChanged($0)
+
+        holdPrompt?.onStanding = { [weak glance] in glance?.holdPromptStands(at: $0) }
+
+        self.holdPrompt = holdPrompt
+    """)
+
+    // MARK: What the person's second starts at, and what a click is judged by
+
+    private static let second = Wiring("the feed can ask how old a press is, and each turn's end draws", controller, """
+        feed.pressAge = { [turns] in turns.pressAge }
+        turns.onEnd = { [weak self] in self?.draw() }
+
+        window.onEvent = { [turns] in turns.saw($0) }
+    """)
+
+    private static let drawing = Wiring("the feed is told once what changed is drawn, and not before", controller, """
+    private func draw() {
+        guard feed.awaitsDrawing, let window = made?.window, window.isVisible else { return }
+        fit()
+        window.displayIfNeeded()
+        CATransaction.flush()
+        feed.windowDrew()
+    }
+    """)
+
+    private static let events = Wiring("each event of the window's is seen before it is handled", window, """
+    override func sendEvent(_ event: NSEvent) {
+        onEvent?(event)
+        super.sendEvent(event)
+    }
+    """)
+
+    private static let clicks = Wiring("a click is dated by its event, and the turns by the same clock", turns, """
+    var pressAge: Int64 {
+        time.age(at: Self.now)
+    }
+
+    private static var now: TimeInterval {
+        ProcessInfo.processInfo.systemUptime
+    }
+
+    func saw(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown: time.buttonWentDown(at: event.timestamp)
+        case .leftMouseUp: time.buttonWentUp()
+        default: break
+        }
+    }
+    """)
+
+    private static let turnEnds = Wiring("the end of each turn is seen, and when the main thread waits", turns, """
+    func start() {
+        time = HoldPressTime(at: Self.now)
+        guard observer == nil else { return }
+        let activities: CFRunLoopActivity = [.beforeWaiting, .afterWaiting, .exit]
+        let made = CFRunLoopObserverCreateWithHandler(nil, activities.rawValue, true, .max) { [weak self] _, activity in
+            MainActor.assumeIsolated {
+                self?.reached(activity)
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), made, .commonModes)
+        observer = made
+    }
+
+    private func reached(_ activity: CFRunLoopActivity) {
+        if activity == .afterWaiting {
+            time.threadWoke(at: Self.now)
+            return
+        }
+        onEnd?()
+        if activity == .beforeWaiting {
+            time.threadWaits(at: Self.now)
+        }
+    }
+    """)
+
+    // MARK: Where clicks land
+
+    private static let changes = Wiring("it does as the feed says, and keeps its height where told", controller, """
+        feed.onChange = { [weak self] in self?.follow($0) }
+
+        case .show: show()
+        case .redraw: fit()
+        case .close: close()
+
+    private func fit() {
+        guard let (window, hosting) = made, window.isVisible else { return }
+        let content = Self.contentHeight(in: hosting)
+        let height = feed.keepsHeight ? max(content, window.frame.height) : content
+        let frame = GlancePlacement.resized(window.frame, toHeight: height)
+        if frame != window.frame {
+            window.setFrame(frame, display: true)
+            onStanding?(frame)
+        }
+        window.invalidateShadow()
+    }
+
+    private func close() {
+        turns.stop()
+        made?.window.orderOut(nil)
+        onStanding?(nil)
+    }
+    """)
+
+    private static let activation = Wiring("a click in it presses, though it is never the key window", controller, """
+        })
+        .allowsWindowActivationEvents(true)
+    }
+    """)
+
+    private static let glance = Wiring("Glance stands beside it and under it", "GlanceController.swift", """
+    func holdPromptStands(at frame: CGRect?) {
+        holdPrompt = frame
+        guard toggle.isOpen, let panel = shown?.panel, panel.isVisible else { return }
+        panel.stands(underPrompt: frame != nil)
+        let beside = GlancePlacement.beside(frame, panel.frame, screens: NSScreen.screens.map(GlanceScreen.init))
+        if beside != panel.frame {
+            panel.setFrame(beside, display: true)
+        }
+    }
+
+        let own = GlancePlacement.frame(size: size, item: item, click: click, screens: screens)
+        panel.stands(underPrompt: holdPrompt != nil)
+        panel.setFrame(GlancePlacement.beside(holdPrompt, own, screens: screens), display: true)
+    """)
 }

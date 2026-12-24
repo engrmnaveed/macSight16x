@@ -18,6 +18,9 @@ final class HoldPromptWindow: NSPanel {
     /// Over what the person works in, and under every menu and the screen saver.
     static let promptLevel = NSWindow.Level.statusBar
 
+    /// Given each event of the window's before it is handled. An event says when it was made, which can be long before.
+    var onEvent: ((NSEvent) -> Void)?
+
     /// Makes the window around a view, ordered out.
     init(content: NSView) {
         super.init(
@@ -58,5 +61,10 @@ final class HoldPromptWindow: NSPanel {
 
     override var canBecomeMain: Bool {
         false
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        onEvent?(event)
+        super.sendEvent(event)
     }
 }
