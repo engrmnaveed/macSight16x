@@ -47,9 +47,15 @@ extension StoreSQL {
       AND started < :from AND started < :until AND ifnull(ended, read_through) >= :from + :seconds
     """
 
-    /// How far the last run was read, if that is a store time or a little later.
-    static let readJustAfter = """
-    SELECT max(read_through) FROM flow_run WHERE read_through BETWEEN :time AND :time + :within
+    /// The last moment that was stored under the last run, if that is a store time or a little later. After a crash it
+    /// can be past how far the run was read, which is never past a connection that was still held. The pipeline holds
+    /// fewer changes than are looked through here.
+    static let storedJustAfter = """
+    SELECT max(last_time) FROM (SELECT read_through AS last_time FROM flow_run
+      UNION ALL SELECT * FROM (SELECT ifnull(end_time, last_seen) FROM flow ORDER BY rev DESC LIMIT 20000)
+      UNION ALL SELECT ifnull(end_found_gone, first_seen) FROM session
+      UNION ALL SELECT exit_time FROM process UNION ALL SELECT finish FROM flow_gap)
+    WHERE last_time BETWEEN :time AND :time + :within
     """
 
     // MARK: - Moving
