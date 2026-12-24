@@ -11,5 +11,14 @@
 #
 #     v10.0.0 2026-12-24 Pushed by mistake for v1.0.0.
 #
+# Any tag that git allows can stand here, in one way only. Plain characters, those of a keyboard without accents, stand as
+# they are. Every other byte of the tag, in UTF-8, is written as \x and two digits: 0 to 9, or a to f in small letters. A
+# tag v1.0.0 with a hard space at its end, which nobody sees, is written like this:
+#
+#     v1.0.0\xc2\xa0 2026-12-24 Pasted from a page.
+#
+# When a tag is in the way, the script prints it written so, to be copied from there. A line written in any other way is
+# refused, with all that comes after it: no tag is built until it is mended.
+#
 # A line stays for as long as its tag is on GitHub. The scripts of versions that are out already go on reading this file,
 # so it keeps its place and its name, and a line is always written this way.
