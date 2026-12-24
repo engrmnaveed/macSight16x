@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightExplain
+@testable import SightPresentation
+import Testing
+
+/// Goes through every state the model can come to, by every order of events, and holds the rules in each.
+struct UpdateModelOrderTests {
+    private typealias Fixture = UpdateFixtures
+
+    /// Every way a run of the app can begin for one copy: told or not, automatic or not, with and without an answer
+    /// that was kept.
+    private static func beginnings(_ setup: UpdateSetup) -> [UpdateModel] {
+        let kept = [nil, UpdateAnswer(date: Fixture.yesterday, newest: Fixture.next)]
+        return [true, false].flatMap { isTold in
+            [true, false].flatMap { isAutomatic in
+                kept.map { Fixture.model(setup, isTold: isTold, isAutomatic: isAutomatic, answer: $0) }
+            }
+        }
+    }
+
+    /// Every copy that may never ask: demo mode, a test, a copy built from source, one that was not moved.
+    private static let silent = UpdateSetup.Launch.allCases.flatMap { launch in
+        [true, false].flatMap { hasAddress in
+            [true, false].map { Fixture.setup(launch, hasAddress: hasAddress, isInApplications: $0) }
+        }
+    }.filter { $0 != Fixture.setup() }
+
+    // MARK: - With an updater that keeps its side
+
+    @Test func `with any order of presses and answers every rule holds`() {
+        var seen = Set(Self.beginnings(Fixture.setup()).map(UpdateWorld.init))
+        var open = Array(seen)
+        var steps: Set<UpdateModel.Step> = []
+        var updaters: Set<UpdateWorld.Updater> = []
+        var faults: [String] = []
+        while let world = open.popLast(), faults.count < 5 {
+            updaters.insert(world.updater)
+            for move in world.moves {
+                var next = world
+                let made = next.make(move)
+                steps.formUnion(made.steps)
+                faults += made.faults
+                if seen.insert(next).inserted {
+                    open.append(next)
+                }
+            }
+        }
+        #expect(faults.isEmpty, "\(faults.joined(separator: "\n"))")
+        // The search went everywhere: each step there is, and each thing the updater can be at but one. A ready update
+        // is answered in the same moment, so the updater is never left waiting there.
+        #expect(updaters == Set(UpdateWorld.Updater.allCases).subtracting([.waitsToInstall]))
+        #expect(steps == [
+            .start, .setAutomatic(true), .setAutomatic(false), .check, .putOff, .download, .cancel, .installAndReopen,
+            .abandon, .showWindow, .closeWindow, .openDownloadPage,
+            .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.next)),
+            .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.running)),
+        ])
+    }
+
+    /// Before the first run was left, only Settings can start the updater: the menus and Glance have no line then.
+    @Test func `before the person was told nothing outside Settings offers a check`() {
+        for start in Self.beginnings(Fixture.setup()) where !start.isTold {
+            let launched = Fixture.run([.launched], in: start)
+            #expect(launched.steps.isEmpty)
+            #expect(launched.model.menuLine == nil)
+            #expect(launched.model.glanceLine == nil)
+        }
+    }
+
+    // MARK: - With any events at all
+
+    private static let everyEvent: [UpdateModel.Event] = [
+        .launched, .told(isAutomatic: true), .told(isAutomatic: false), .turned(isAutomatic: true),
+        .turned(isAutomatic: false), .pressedCheckNow, .pressedUpdate, .agreed(mayReplace: true),
+        .agreed(mayReplace: false), .closedWindow, .pressedDownloadPage, .began, .nothingNewer(date: Fixture.now),
+        .found(Fixture.offer, date: Fixture.now), .progressed(.downloading(received: 1, expected: 2)),
+        .progressed(.unpacking), .progressed(.installing), .ready, .ended,
+    ] + UpdateFault.allCases.map { .failed($0) }
+
+    @Test func `a copy that may not ask does nothing, whatever happens`() {
+        #expect(Self.silent.count == 11)
+        for setup in Self.silent {
+            for start in Self.beginnings(setup) {
+                for event in Self.everyEvent {
+                    let run = Fixture.run([event], in: start)
+                    // The model did not change either, so no second event can do what the first did not.
+                    #expect(run.steps.isEmpty, "\(event) in \(setup)")
+                    #expect(run.model == start, "\(event) in \(setup)")
+                }
+            }
+        }
+    }
+
+    /// An updater that says things out of turn still gets nothing the person did not agree to.
+    @Test func `with events in any order nothing starts, downloads or installs without its reason`() {
+        struct State: Hashable {
+            var model: UpdateModel
+            var hasAgreed = false
+        }
+        var seen = Set(Self.beginnings(Fixture.setup()).map { State(model: $0) })
+        var open = Array(seen)
+        var faults: [String] = []
+        while let state = open.popLast(), faults.count < 5 {
+            for event in Self.everyEvent {
+                var next = state
+                let steps = next.model.handle(event)
+                next.hasAgreed = steps.contains(.download)
+                    || (state.hasAgreed && !steps.contains(.cancel) && event != .ended)
+                let isStartWrong = steps.contains(.start) && (state.model.isStarted || !Self.mayStart(
+                    state.model,
+                    event
+                ))
+                let isEarly = !next.model.isStarted && steps.contains { !Self.comesBeforeStart($0) }
+                let isTaken = steps.contains(.download) && event != .agreed(mayReplace: true)
+                let isForced = steps.contains(.installAndReopen) && !next.hasAgreed
+                let opensItself = steps.contains(.showWindow) && event != .pressedUpdate
+                if isStartWrong || isEarly || isTaken || isForced || opensItself {
+                    faults.append("\(event) in \(state) gives \(steps)")
+                }
+                if seen.insert(next).inserted {
+                    open.append(next)
+                }
+            }
+        }
+        #expect(faults.isEmpty, "\(faults.joined(separator: "\n"))")
+        #expect(seen.count > 100)
+    }
+
+    private static func mayStart(_ model: UpdateModel, _ event: UpdateModel.Event) -> Bool {
+        switch event {
+        case .launched: model.isTold && model.isAutomatic
+        case .told(isAutomatic: true), .turned(isAutomatic: true), .pressedCheckNow, .pressedUpdate: true
+        default: false
+        }
+    }
+
+    /// What needs no updater, or can be told to one that was not started. Leaving a find or a ready update alone is the
+    /// answer to an updater that speaks before it was started.
+    private static func comesBeforeStart(_ step: UpdateModel.Step) -> Bool {
+        switch step {
+        case .setAutomatic, .showWindow, .closeWindow, .openDownloadPage, .putOff, .abandon: true
+        case .start, .check, .download, .cancel, .installAndReopen, .keep: false
+        }
+    }
+}

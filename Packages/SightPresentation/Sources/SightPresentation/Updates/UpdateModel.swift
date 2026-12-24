@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightExplain
+
+/// What Sight knows about its own updates, and what it does next (M6-02, `docs/engineering/views.md` §17).
+///
+/// It has no updater, no window and no clock. The app reports what happened (`Event`) and carries out the steps it gets
+/// back, in their order (`Step`). So every rule here is tested without a network or a screen:
+/// - **The updater starts only after the person was told** what a check sends: at a launch after the first run was
+///   left, when it is left, or by a press in Settings, where the sentence stands beside the button. Never by a clock.
+///   In demo mode, in a test, in a copy built from source and in one that was not moved to Applications it never
+///   starts.
+/// - **No window opens by itself.** A daily check that finds a newer version remembers it and puts it off, and the
+///   lines in Settings, the menus and Glance say so (`UpdateModel+Lines.swift`). The window opens by a press, and asks
+///   afresh.
+/// - **Nothing is fetched before the person agrees,** and nothing at all where the account may not replace the app.
+/// - **An update that nobody agreed to is never installed,** also when the updater has it ready.
+public struct UpdateModel: Sendable, Hashable {
+    /// What the updater is at.
+    public enum Session: Sendable, Hashable {
+        /// Nothing. It can be asked.
+        case none
+        /// It waits for the list of versions.
+        case checking
+        /// It has a newer release and waits for the person, who has it in the window.
+        case offered(UpdateOffer)
+        /// It fetches or installs the release the person agreed to.
+        case working(UpdateRelease, UpdateStage)
+        /// It has its answer, and has not said yet that it is done.
+        case ending
+    }
+
+    /// What the update window shows.
+    public enum Window: Sendable, Hashable {
+        /// What the updater is at.
+        case live
+        /// The last answer: that nothing newer is out, or that something is. A window left open follows the daily
+        /// check.
+        case answered
+        /// What went wrong, and with which release where one was being fetched.
+        case fault(UpdateFault, UpdateRelease?)
+    }
+
+    /// What this copy is and where it runs.
+    public let setup: UpdateSetup
+
+    /// Whether the first run was left, or counts as left.
+    public private(set) var isTold: Bool
+
+    /// Whether Sight checks by itself, once a day.
+    public private(set) var isAutomatic: Bool
+
+    /// Whether the updater was started in this run of the app.
+    public private(set) var isStarted = false
+
+    /// The last answer the list of versions gave, in this run or an earlier one.
+    public private(set) var answer: UpdateAnswer?
+
+    /// What went wrong with the last check or update, until the next answer comes.
+    public private(set) var fault: UpdateFault?
+
+    /// What the updater is at.
+    public private(set) var session = Session.none
+
+    /// What the update window shows, or `nil` while it is closed.
+    public private(set) var window: Window?
+
+    /// Whether the person asked for a check that waits until the updater is done with the last one.
+    private(set) var isWaiting = false
+
+    /// Makes the model of a run of the app. `isTold` is whether the first run was left in an earlier run, or counts as
+    /// left; `answer` is what an earlier run kept.
+    public init(setup: UpdateSetup, isTold: Bool, isAutomatic: Bool, answer: UpdateAnswer?) {
+        self.setup = setup
+        self.isTold = isTold
+        self.isAutomatic = isAutomatic
+        self.answer = answer
+    }
+
+    /// The newer release that is known to be out, or `nil`.
+    public var newer: UpdateRelease? {
+        guard let newest = answer?.newest, newest.isNewer(than: setup.running) else { return nil }
+        return newest
+    }
+
+    /// Takes one event, and returns the steps to carry out, in this order.
+    public mutating func handle(_ event: Event) -> [Step] {
+        guard setup.mayAsk else { return [] }
+        switch event {
+        case .launched:
+            return isTold && isAutomatic ? start() : []
+        case let .told(automatic):
+            isTold = true
+            return set(automatic)
+        case let .turned(automatic):
+            return set(automatic)
+        case .pressedCheckNow:
+            return start() + ask()
+        case .pressedUpdate:
+            window = .live
+            return start() + [.showWindow] + ask()
+        case let .agreed(mayReplace):
+            return agreed(mayReplace: mayReplace)
+        case .closedWindow:
+            return closedWindow()
+        case .pressedDownloadPage:
+            return [.openDownloadPage]
+        case let .updater(report):
+            return handle(report)
+        }
+    }
+
+    private mutating func handle(_ report: Report) -> [Step] {
+        switch report {
+        case .began:
+            session = session == .none && isStarted ? .checking : session
+            return []
+        case let .nothingNewer(date):
+            return nothingNewer(date: date)
+        case let .found(offer, date):
+            return found(offer, date: date)
+        case let .failed(fault):
+            failed(fault)
+            return []
+        case let .progressed(stage):
+            if case let .working(release, _) = session {
+                session = .working(release, stage)
+            }
+            return []
+        case .ready:
+            return ready()
+        case .ended:
+            return ended()
+        }
+    }
+
+    // MARK: - Starting and asking
+
+    private mutating func start() -> [Step] {
+        guard !isStarted else { return [] }
+        isStarted = true
+        return [.start]
+    }
+
+    private mutating func set(_ automatic: Bool) -> [Step] {
+        let isChanged = automatic != isAutomatic
+        isAutomatic = automatic
+        return (isChanged ? [.setAutomatic(automatic)] : []) + (automatic ? start() : [])
+    }
+
+    /// Asks the list of versions, unless a check is under way whose answer will do. While the updater ends the last
+    /// check it takes no new one, so the question waits.
+    private mutating func ask() -> [Step] {
+        switch session {
+        case .none:
+            session = .checking
+            return [.check]
+        case .ending:
+            isWaiting = true
+            return []
+        case .checking, .offered, .working:
+            return []
+        }
+    }
+
+    // MARK: - The updater's answers
+
+    private mutating func nothingNewer(date: Date) -> [Step] {
+        guard session == .checking else { return [] }
+        return end(with: UpdateAnswer(date: date, newest: setup.running))
+    }
+
+    private mutating func found(_ offer: UpdateOffer, date: Date) -> [Step] {
+        guard session == .checking else { return [.putOff] }
+        guard offer.release.isNewer(than: setup.running) else {
+            return end(with: UpdateAnswer(date: date, newest: setup.running)) + [.putOff]
+        }
+        let found = UpdateAnswer(date: date, newest: offer.release)
+        guard window == .live else { return end(with: found) + [.putOff] }
+        session = .offered(offer)
+        answer = found
+        fault = nil
+        return [.keep(found)]
+    }
+
+    /// The check has its answer, and the updater is to end it. A window that is open shows the answer.
+    private mutating func end(with answer: UpdateAnswer) -> [Step] {
+        session = .ending
+        self.answer = answer
+        fault = nil
+        window = window == nil ? nil : .answered
+        return [.keep(answer)]
+    }
+
+    private mutating func failed(_ fault: UpdateFault) {
+        let release: UpdateRelease?
+        switch session {
+        case .none, .ending: return
+        case .checking: release = nil
+        case let .offered(offer): release = offer.release
+        case let .working(working, _): release = working
+        }
+        session = .ending
+        self.fault = fault
+        window = window == .live ? .fault(fault, release) : window
+    }
+
+    // MARK: - The update itself
+
+    private mutating func agreed(mayReplace: Bool) -> [Step] {
+        guard case let .offered(offer) = session, window == .live else { return [] }
+        guard mayReplace else {
+            failed(.accountMayNotReplace)
+            return [.putOff]
+        }
+        session = .working(offer.release, .downloading(received: 0, expected: nil))
+        return [.download]
+    }
+
+    private mutating func ready() -> [Step] {
+        guard case let .working(release, _) = session else { return [.abandon] }
+        session = .working(release, .installing)
+        return [.installAndReopen]
+    }
+
+    private mutating func closedWindow() -> [Step] {
+        guard let shown = window else { return [] }
+        window = nil
+        isWaiting = false
+        guard shown == .live else { return [.closeWindow] }
+        switch session {
+        case .offered:
+            session = .ending
+            return [.closeWindow, .putOff]
+        case .working(_, .downloading):
+            session = .ending
+            return [.closeWindow, .cancel]
+        case .none, .checking, .working, .ending:
+            return [.closeWindow]
+        }
+    }
+
+    private mutating func ended() -> [Step] {
+        switch session {
+        case .checking, .offered: failed(.noAnswer)
+        case .working: failed(.installFailed)
+        case .none, .ending: break
+        }
+        session = .none
+        guard isWaiting else { return [] }
+        isWaiting = false
+        return ask()
+    }
+}
