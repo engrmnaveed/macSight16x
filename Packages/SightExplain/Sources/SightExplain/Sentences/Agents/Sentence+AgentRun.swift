@@ -26,12 +26,30 @@ public extension Sentence {
     /// formatter cannot show) the state stands alone: "Working", "Idle", "Running", "Always on" (proposals). Lengths
     /// come only from the formatter, never as "0 seconds".
     static func agentState(_ run: AgentRun, now: Date, context: SentenceContext) -> Sentence {
+        agentState(run, now: now, saysActiveToday: true, context: context)
+    }
+
+    /// Where a run works, and how long it has run, on one line beside its name (B1): "acme-api · 50 min", "acme-api ·
+    /// at least 50 min" for a run Sight saw only after it began (a proposal), and the project alone with no length to
+    /// say, by the rules of `agentProject(_:context:)` and `agentState(_:now:context:)`.
+    internal static func agentProjectAndLength(_ run: AgentRun, now: Date, context: SentenceContext) -> Sentence {
+        let project = projectAlone(run, context)
+        guard let (length, isWhole) = ran(run, to: now, context.formatter) else { return Sentence(body: project) }
+        return Sentence(body: RowKey.whoInProject.text(project, part(length, isWhole: isWhole, leading: false)))
+    }
+
+    /// A run's state line, with an idle agent's time active today or, where there is no room for it, without
+    /// ("Idle 22 min", A3).
+    internal static func agentState(
+        _ run: AgentRun,
+        now: Date,
+        saysActiveToday: Bool,
+        context: SentenceContext
+    ) -> Sentence {
         let formatter = context.formatter
-        let (start, atLeast) = switch run.start {
-        case let .began(date): (date, false)
-        case let .seenSince(date): (date, true)
-        }
-        let ran = Self.length(from: start, to: now, formatter)
+        let known = Self.ran(run, to: now, formatter)
+        let ran = known?.length
+        let atLeast = known?.isWhole == false
         guard run.subject.kind != .bot else {
             guard let ran else { return Sentence(body: AgentRowKey.alwaysOn.text()) }
             return Sentence(body: (atLeast ? AgentRowKey.alwaysOnForAtLeast : .alwaysOnFor).text(ran))
@@ -44,7 +62,8 @@ public extension Sentence {
             guard let ran else { return Sentence(body: AgentStatusKey.running.text()) }
             return Sentence(body: (atLeast ? AgentRowKey.runningForAtLeast : .runningFor).text(ran))
         case let .idle(since, activeToday):
-            return idleState(run, since: since, activeToday: activeToday, now: now, formatter)
+            let active = saysActiveToday ? activeToday : nil
+            return idleState(run, since: since, activeToday: active, now: now, formatter)
         }
     }
 
@@ -55,26 +74,7 @@ public extension Sentence {
     /// plain reading, which VoiceOver hears, always quotes it and its parent ("“acme-api”", the lead's ruling F5 on the
     /// review); the styled reading quotes a name that shows punctuation, as every reading does.
     static func agentProject(_ run: AgentRun, context: SentenceContext) -> Sentence {
-        switch run.project {
-        case .none:
-            return Sentence(body: AgentRowKey.noProject.text())
-        case .notKnown:
-            return Sentence(body: AgentRowKey.projectNotKnown.text())
-        case let .named(text, parent):
-            guard let name = SentenceName(observed: text, reserved: context.reserved).placedAlone(.project)
-            else { return Sentence(body: AgentRowKey.noReadableName.text()) }
-            switch parent {
-            case nil:
-                return Sentence(body: name)
-            case .homeFolder:
-                return Sentence(body: AgentRowKey.projectInHomeFolder.text(name))
-            case let .named(folder):
-                // A parent with nothing readable left tells nothing apart, so it is left out, as `ProjectLabel` does.
-                guard let placed = SentenceName(observed: folder, reserved: context.reserved).placedAlone(.project)
-                else { return Sentence(body: name) }
-                return Sentence(body: AgentRowKey.projectIn.text(name, placed))
-            }
-        }
+        Sentence(body: projectAlone(run, context))
     }
 
     /// How far what a run listens on can be reached from, where that is worth a look (B6): "Reachable from your
@@ -120,6 +120,43 @@ private extension Sentence {
     /// The most a length may be to be said: a thousand years. Longer, a start can only be a clock that is wrong.
     static let longestLength: TimeInterval = 1000 * 365 * 24 * 60 * 60
 
+    /// The words of `agentProject(_:context:)`, with their names marked.
+    static func projectAlone(_ run: AgentRun, _ context: SentenceContext) -> String {
+        switch run.project {
+        case .none:
+            return AgentRowKey.noProject.text()
+        case .notKnown:
+            return AgentRowKey.projectNotKnown.text()
+        case let .named(text, parent):
+            guard let name = SentenceName(observed: text, reserved: context.reserved).placedAlone(.project)
+            else { return AgentRowKey.noReadableName.text() }
+            switch parent {
+            case nil:
+                return name
+            case .homeFolder:
+                return AgentRowKey.projectInHomeFolder.text(name)
+            case let .named(folder):
+                // A parent with nothing readable left tells nothing apart, so it is left out, as `ProjectLabel` does.
+                guard let placed = SentenceName(observed: folder, reserved: context.reserved).placedAlone(.project)
+                else { return name }
+                return AgentRowKey.projectIn.text(name, placed)
+            }
+        }
+    }
+
+    /// How long a run has run at `now`, as the formatter says it, and whether that is all of it, which it is not for
+    /// one Sight saw only after it began; `nil` with no length to say.
+    static func ran(
+        _ run: AgentRun,
+        to now: Date,
+        _ formatter: SightFormatter
+    ) -> (length: String, isWhole: Bool)? {
+        switch run.start {
+        case let .began(date): length(from: date, to: now, formatter).map { ($0, true) }
+        case let .seenSince(date): length(from: date, to: now, formatter).map { ($0, false) }
+        }
+    }
+
     /// How long from `start` to `now`, as the formatter says it, or `nil` when there is no length to say: under a
     /// second, a start ahead of `now`, not a number, or longer than `longestLength`.
     static func length(from start: Date, to now: Date, _ formatter: SightFormatter) -> String? {
@@ -130,11 +167,12 @@ private extension Sentence {
 
     /// An idle agent's state line: "Idle 22 min · active 1 h 35 min today", "Idle 22 min", and "at least" when the
     /// quiet is not counted from its last activity (`IdleRule`), which is the only case in which it is how long the
-    /// agent has been idle. The time active today follows `activeToday(_:since:now:start:_:)`.
+    /// agent has been idle. The time active today follows `activeToday(_:since:now:start:_:)`, and is `nil` where the
+    /// line has no room for it.
     static func idleState(
         _ run: AgentRun,
         since: Date,
-        activeToday: Figure<Duration>,
+        activeToday: Figure<Duration>?,
         now: Date,
         _ formatter: SightFormatter
     ) -> Sentence {
@@ -142,7 +180,9 @@ private extension Sentence {
             return Sentence(body: AgentStatusKey.idle.text())
         }
         let exact = run.lastActive == .known(since)
-        let said = Self.activeToday(activeToday, since: since, now: now, start: run.start, formatter)
+        let said = activeToday.flatMap {
+            Self.activeToday($0, since: since, now: now, start: run.start, formatter)
+        }
         guard let (active, activeExact) = said else {
             return Sentence(body: (exact ? AgentRowKey.idleFor : .idleForAtLeast).text(idle))
         }

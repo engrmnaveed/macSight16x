@@ -72,7 +72,8 @@ enum RowKey: WordsKey {
 
     // The detail strip.
 
-    /// "Claude Code · acme-api": who, and the project it works in (B4's Who; copy guide §8, "The hold, in full").
+    /// "Claude Code · acme-api": who, and the project it works in (B4's Who; copy guide §8, "The hold, in full"). Also
+    /// a project and how long its agent has run: "acme-api · 50 min" (B1).
     case whoInProject
     /// "New · first seen 09:26": a first contact, and when (copy guide §2, First seen at 4×; B4).
     case newFirstSeen
@@ -158,7 +159,7 @@ enum RowKey: WordsKey {
         case .whoInProject:
             LocalizedStringResource(
                 "\(first) · \(second)",
-                comment: "Who (4× detail): the actor, then the project it works in."
+                comment: "Two parts of a line: an actor, then its project; or a project, then a length ('50 min')."
             )
         case .newFirstSeen:
             LocalizedStringResource(

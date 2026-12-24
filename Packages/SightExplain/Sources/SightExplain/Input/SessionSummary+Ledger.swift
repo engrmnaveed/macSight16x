@@ -21,7 +21,7 @@ public extension SessionSummary {
         guard let life = day.scope.life,
               day.scope == .session(session, actor: subject.id, account: subject.account, life: life)
         else { throw .ledgerOfAnotherSubject }
-        let places = Places(day)
+        let places = SessionPlaces(day)
         let bytes = day.bytes(of: subject.account)
         try self.init(
             subject: subject,
@@ -37,8 +37,9 @@ public extension SessionSummary {
     }
 }
 
-/// What a session's ledger counts of the places that are kept, or of the connections where none is.
-private struct Places {
+/// What a session's ledger counts of the places that are kept, or of the connections where none is. The line for the
+/// places that do not show in Glance and in the Now view reads it too (`TopPlaces`), so that the counts agree.
+struct SessionPlaces {
     let services: Figure<Int>
     let newServices: Figure<Int>
     let addresses: Figure<Int>
