@@ -35,6 +35,9 @@ enum LedgerRestKey: WordsKey {
     case someFirstContacts
     /// "Among them, 1 connection was noted as a first contact." Proposal.
     case oneFirstContact
+    /// "Some apps that connected may not be listed here.": on a day shown by program, where a place had more users than
+    /// the day names, or there are more places than it lists. Proposal.
+    case someAppsNotListed
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     func resource(_ first: String, _: String, _: String, _: String) -> LocalizedStringResource {
@@ -108,6 +111,11 @@ enum LedgerRestKey: WordsKey {
             LocalizedStringResource(
                 "Among them, \(first) connection was noted as a first contact.",
                 comment: "After 'And 1,204 more places, not listed here.' The argument is 1."
+            )
+        case .someAppsNotListed:
+            LocalizedStringResource(
+                "Some apps that connected may not be listed here.",
+                comment: "Under the list of apps that connected today, of a day too big to list whole."
             )
         }
     }

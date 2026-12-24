@@ -9,15 +9,14 @@ public extension LedgerDay {
     /// been worth a look. A first contact nothing noted is not one, and the count of those noted as first contacts
     /// says no more than that.
     ///
+    /// On a day of addresses alone this Mac's ports are not among the places counted, as they are not in the day's
+    /// sentence (`LedgerSummary`; the lead's ruling R2 on M2-13).
+    ///
     /// Another account's are counted in a line of their own and nothing more is said of them (`../decisions.md` #62 a).
-    func placesNotListed(context: SentenceContext) -> [Sentence] {
+    /// A list `byProgram` (`LedgerByProgram`) has no row for any of them, so that line counts them all.
+    func placesNotListed(byProgram: Bool = false, context: SentenceContext) -> [Sentence] {
         let formatter = context.formatter
-        return rest.flatMap { rest -> [String] in
-            guard rest.account == .person else {
-                return [
-                    Self.line(rest.places, one: .anotherAccountsPlace, other: .anotherAccountsPlaces, formatter),
-                ].compactMap(\.self)
-            }
+        let own = rest.first { $0.account == .person }.map { rest -> [String?] in
             // The counts of what was found are of the same connections, so they are the least there may have been
             // wherever the count of connections is.
             let found = { LedgerCounted($0, isExact: rest.connections.isExact) }
@@ -25,15 +24,31 @@ public extension LedgerDay {
             let unanswered = found(decisions.heldAnswerNotKnown)
             // Where each one noted was noted as a first contact, one line says both.
             let noted = found(decisions.noted > rest.noted ? decisions.noted : 0)
+            let ports = coverage.hasNoNames ? rest.thisMacPorts : 0
+            let places = LedgerCounted(rest.places.number - ports, isExact: rest.places.isExact)
             return [
-                Self.line(rest.places, one: .morePlace, other: .morePlaces, formatter),
+                Self.line(places, one: .morePlace, other: .morePlaces, formatter),
                 Self.line(found(decisions.stopped), one: .oneStopped, other: .someStopped, formatter),
                 Self.line(found(decisions.held), one: .oneHeld, other: .someHeld, formatter),
                 Self.line(unanswered, one: .oneHeldAnswerNotKnown, other: .someHeldAnswerNotKnown, formatter),
                 Self.line(noted, one: .oneNoted, other: .someNoted, formatter),
                 Self.line(found(rest.noted), one: .oneFirstContact, other: .someFirstContacts, formatter),
-            ].compactMap(\.self)
-        }.map { Sentence(body: $0) }
+            ]
+        }
+        let another = Self.line(
+            anotherAccountsNotListed(byProgram: byProgram),
+            one: .anotherAccountsPlace, other: .anotherAccountsPlaces, formatter
+        )
+        return ((own ?? []) + [another]).compactMap(\.self).map { Sentence(body: $0) }
+    }
+
+    /// How many places of another account a list has no row for.
+    private func anotherAccountsNotListed(byProgram: Bool) -> LedgerCounted {
+        let listed = byProgram ? entries.count { $0.account == .another } : 0
+        guard let rest = rest.first(where: { $0.account == .another }) else {
+            return LedgerCounted(listed, isExact: !coverage.mayHaveMissed)
+        }
+        return LedgerCounted(rest.places.number + listed, isExact: rest.places.isExact)
     }
 
     /// The line of a count, or `nil` for none.

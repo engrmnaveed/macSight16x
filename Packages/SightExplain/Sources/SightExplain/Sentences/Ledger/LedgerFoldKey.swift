@@ -21,6 +21,10 @@ enum LedgerFoldKey: WordsKey {
     case hiddenPlaces
     /// "1 more place": another account's. Proposal.
     case hiddenPlace
+    /// "16 more apps": on a day shown by program. Every agent and bot shows, so none is among them. Proposal.
+    case moreApps
+    /// "1 more app". Proposal.
+    case moreApp
 
     // The line. With nothing to add, "16 more services." is `AgentStatusKey.oneClause`, one key for one text.
 
@@ -63,6 +67,10 @@ enum LedgerFoldKey: WordsKey {
             )
         case .hiddenPlace:
             LocalizedStringResource("\(first) more place", comment: "One more, another account's. The argument is 1.")
+        case .moreApps:
+            LocalizedStringResource("\(first) more apps", comment: "How many more apps connected today (2 or more).")
+        case .moreApp:
+            LocalizedStringResource("\(first) more app", comment: "One more app connected today. The argument is 1.")
         case .moreCalm:
             LocalizedStringResource(
                 "\(first), all in scope or allowed.",
