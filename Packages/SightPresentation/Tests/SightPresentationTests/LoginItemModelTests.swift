@@ -182,19 +182,20 @@ struct LoginItemModelTests {
 
     // MARK: Answers that come late
 
-    @Test func `while macOS works the switch stands where it was put and cannot be used`() async {
+    /// The switch is not disabled meanwhile: it would lose the keyboard's focus for good.
+    @Test func `while macOS works the switch stands where it was put, and a press does nothing`() async {
         let service = ScriptedLoginItem(.off)
         let model = await Self.opened(service)
         service.hold(.turnOn)
         let change = Task { await model.set(true) }
         await service.began(.turnOn)
-        #expect(model.row == Row(isOn: true, canChange: false, line: .caption))
+        #expect(model.row == Row(isOn: true, canChange: true, line: .caption))
         // Neither a second press nor a look does anything meanwhile.
         await model.set(false)
         await model.refresh()
         await model.windowOpened()
         #expect(service.calls == [.read, .turnOn])
-        #expect(model.row == Row(isOn: true, canChange: false, line: .caption))
+        #expect(model.row == Row(isOn: true, canChange: true, line: .caption))
         service.letGo(.turnOn)
         await change.value
         #expect(model.row == Row(isOn: true, canChange: true, line: .caption))

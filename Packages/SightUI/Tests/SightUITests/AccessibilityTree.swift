@@ -139,6 +139,40 @@ final class AccessibilityTree {
         return event.map { hosting.performKeyEquivalent(with: $0) } ?? false
     }
 
+    // MARK: The system's switch
+
+    /// AppKit's switch that SwiftUI put in the view, where it has one and no more.
+    private var systemSwitch: NSSwitch? {
+        var views: [NSView] = [hosting]
+        var found: [NSSwitch] = []
+        while let view = views.popLast() {
+            found += [view as? NSSwitch].compactMap(\.self)
+            views += view.subviews
+        }
+        return found.count == 1 ? found[0] : nil
+    }
+
+    /// Whether the switch stands at on, as it is drawn.
+    var switchIsOn: Bool? {
+        systemSwitch.map { $0.state == .on }
+    }
+
+    /// Whether the switch has the keyboard's focus.
+    var switchHasFocus: Bool {
+        systemSwitch.map { $0 === window.firstResponder } ?? false
+    }
+
+    /// Gives the switch the keyboard's focus, as the Tab key does.
+    func focusSwitch() {
+        window.makeFirstResponder(systemSwitch)
+    }
+
+    /// Uses the switch as a click or the space bar does.
+    func useSwitch() {
+        systemSwitch?.performClick(nil)
+        settle()
+    }
+
     // MARK: The process
 
     private static let hostsNothing = NSHostingView(rootView: EmptyView())
