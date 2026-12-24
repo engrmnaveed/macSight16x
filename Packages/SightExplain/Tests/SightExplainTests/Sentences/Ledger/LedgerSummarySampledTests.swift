@@ -107,6 +107,75 @@ struct LedgerSummarySampledTests {
         #expect(summary.stopped == nil && summary.closing == nil)
     }
 
+    /// A day by the times Sight ran and looked in it, the last of which may go on.
+    struct Runs: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        let runs: [LedgerSummaryLooksTests.Stretch]
+        /// Whether the system told of one of the day's connections as it happened.
+        var hasExact = false
+        /// The lines before the one on names.
+        let notes: [String]
+    }
+
+    static func looked(_ often: String, _ from: String, _ to: String) -> String {
+        "Sight looked \(often) from \(from)\u{202F}AM to \(to)\u{202F}AM, so short connections may have been missed."
+    }
+
+    static let runs = [
+        Runs(
+            testDescription: "each as often as now",
+            runs: [.init(0, 3600), .init(3600, 7200, every: .seconds(2)), .init(7200, nil)],
+            notes: [looks]
+        ),
+        Runs(
+            testDescription: "one less often than now",
+            runs: [.init(0, 3600, every: .seconds(10)), .init(3600, 7200), .init(7200, nil)],
+            notes: [looked("every 10 seconds", "12:00", "1:00"), looks]
+        ),
+        Runs(
+            testDescription: "one at intervals not known",
+            runs: [.init(0, 3600, every: nil), .init(3600, nil)],
+            notes: [looked("at intervals", "12:00", "1:00"), looks]
+        ),
+        Runs(
+            testDescription: "the one now at intervals not known",
+            runs: [.init(0, 3600, every: .seconds(10)), .init(3600, nil, every: nil)],
+            notes: ["Sight looks at intervals, so short connections can be missed."]
+        ),
+        Runs(
+            testDescription: "none that goes on",
+            runs: [.init(0, 3600), .init(3600, 12000)],
+            notes: [looked("every 5 seconds", "12:00", "1:00"), looked("every 5 seconds", "1:00", "3:20")]
+        ),
+        Runs(
+            testDescription: "beside a connection told of as it happened",
+            runs: [.init(0, 3600), .init(3600, nil)], hasExact: true,
+            notes: [looked("every 5 seconds", "12:00", "1:00"), looks]
+        ),
+    ]
+
+    /// Sight starts again and again in a day, and each start would add a line that says what one says already.
+    @Test(arguments: runs)
+    func `each time Sight ran has a line of its own only where it says more than the one of now`(_ row: Runs) throws {
+        let agent = try LedgerWords.claudeCode()
+        let stretches = try row.runs.map { run in
+            try BurstGrouper.Input.lookedOnly(Marks.looks(run.from, run.to, every: run.interval))
+        }
+        let exact = try Self.record(agent, LedgerWords.address(9, .notCovered)).with {
+            $0.coverage = Record.coverage(names: .unavailable, bytes: .unavailable)
+            $0.interval = nil
+        }
+        let summary = try LedgerWords.summary(
+            Self.addresses(2, by: agent) + (row.hasExact ? [exact] : []), and: stretches
+        )
+        #expect(summary.notes.map(\.text) == row.notes + [Self.noNames, Self.noAmounts])
+        // With nothing in it the day is its source's to say, and reads the same while Sight looks.
+        if !row.hasExact, row.runs.contains(where: { $0.to == nil }) {
+            let empty = try LedgerWords.summary([], and: stretches, source: .sampled)
+            #expect(empty.notes.map(\.text) == row.notes)
+        }
+    }
+
     /// Erasing the activity changes since when the sentence speaks, and nothing of what it counts.
     @Test func `a sampled day that began at an erase counts the same`() throws {
         let agent = try LedgerWords.claudeCode()
