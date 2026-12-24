@@ -6,17 +6,20 @@ import SightCore
 /// programs.
 public extension ActorsToday {
     /// The person's apps and programs that connected today, for the Apps row: neither agents nor bots, nor possible
-    /// agents, which have rows of their own, nor macOS, nor another account's. One Sight knows nothing about is among
-    /// them. The one that sent the most comes first, by the least it may be where that is all Sight knows; one whose
-    /// amount is not known at all comes after, and those that tie keep the order they first appeared in.
+    /// agents, which have rows of their own, nor what Sight read as macOS's, nor another account's. One Sight knows
+    /// nothing about is among them, and so is, as one entry, all that only looks like part of macOS
+    /// (`looksLikeMacOS`). The one that sent the most comes first, by the least it may be where that is all Sight
+    /// knows; one whose amount is not known at all comes after, and those that tie keep the order they first appeared
+    /// in, with the entry for what looks like macOS last.
     var apps: [ActorToday] {
-        Self.mostSentFirst(actors.filter { actor in
+        let own = actors.filter { actor in
             guard actor.subject.account == .person else { return false }
             return switch actor.subject.kind {
             case .app, .program, .notKnown: true
             case .agent, .bot, .possibleAgent, .system: false
             }
-        })
+        }
+        return Self.mostSentFirst(own + [looksLikeMacOS].compactMap(\.self))
     }
 
     /// The programs of other accounts on this Mac that connected today, in the order of `apps`. They are told as
@@ -45,13 +48,11 @@ public extension ActorsToday {
         )
     }
 
-    /// What macOS's own connections add up to over the day, or `nil` when it made none. Where one of its places is not
-    /// kept, a browser's own helper's for one, it is told by its connections, as an app is
-    /// (`ServiceTotals.connections`).
+    /// What the connections Sight read as macOS's own add up to over the day, or `nil` when there were none: the rest
+    /// only looks like macOS's, and is one of `apps`. Where one of its places is not kept, a browser's own helper's for
+    /// one, it is told by its connections, as an app is (`ServiceTotals.connections`).
     var macOS: ServiceTotals? {
-        let system = actors.filter { $0.subject.kind == .system && $0.subject.account == .person }
-        guard !system.isEmpty else { return nil }
-        return ServiceTotals(ConnectionSum(system).missingSome(mayHaveMissed))
+        readAsMacOS?.totals
     }
 
     private static func mostSentFirst(_ actors: [ActorToday]) -> [ActorToday] {
@@ -66,12 +67,27 @@ public extension ActorsToday {
     }
 }
 
+extension ActorToday {
+    /// Whether it is said as several programs that look like part of macOS: more than one connection of theirs. Nothing
+    /// says how many programs made them, since a source can give all of macOS one identifier. One connection is one
+    /// program's.
+    var isSeveralLikeMacOS: Bool {
+        subject.kind == .system && subject.basis.strength != .observed && sum.connections > 1
+    }
+
+    /// Whether it may stand for several programs, so that a count with it in is the least there are.
+    var mayBeSeveral: Bool {
+        subject.kind == .notKnown || isSeveralLikeMacOS
+    }
+}
+
 private extension AppsSummary {
     /// The figures of the programs that connected, which agree as they are made: those online now are among them. An
-    /// actor Sight knows nothing about may stand for several apps, so with one the count of apps is a lower bound; so
-    /// is it where an app may have connected unseen (`missed`), and so are the totals. How many are online now is of
-    /// this moment and not over the day, by the timeline's own reading, which does not call a connection open that was
-    /// last heard of before a gap (a limit, views.md §14.5). With the connection stream not read it is not known.
+    /// actor that may stand for several apps (`ActorToday.mayBeSeveral`) makes the count of apps a lower bound; so does
+    /// a time in which an app may have connected unseen (`missed`), which makes the totals ones too. How many are
+    /// online now is of this moment and not over the day, by the timeline's own reading, which does not call a
+    /// connection open that was last heard of before a gap (a limit, views.md §14.5). With the connection stream not
+    /// read it is not known.
     ///
     /// That a browser's places are not among the places counted is a line of its own on the page
     /// (`Sentence.browsersNotKept`), for the person's own browsers. Nothing on it says so of any other program's that
@@ -79,7 +95,7 @@ private extension AppsSummary {
     init(_ actors: [ActorToday], missed: Bool, isReadThrough: Bool) {
         let sum = ConnectionSum(actors)
         let seen = sum.missingSome(missed)
-        let missing: UnknownReason? = actors.contains { $0.subject.kind == .notKnown } ? .notReported : nil
+        let missing: UnknownReason? = actors.contains(where: \.mayBeSeveral) ? .notReported : nil
         apps = Figure(counting: actors.count, missing: missing, weakest: seen.existence)
         onlineNow = isReadThrough
             ? Figure(counting: actors.count(where: \.isOnlineNow), missing: missing, weakest: sum.existence)

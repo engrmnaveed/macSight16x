@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsCore
 import SightCore
 import SightDemo
 import SightExplain
@@ -187,14 +188,27 @@ enum AgentsDay {
 extension ConnectionActivity {
     /// The same connection, made by a program another account runs.
     func madeByAnotherAccount() throws -> ConnectionActivity {
-        try ConnectionActivity(
-            id: id,
-            subject: Subject(
-                id: subject.id, session: nil, kind: subject.kind, name: subject.name, basis: subject.basis,
-                account: .another
+        try made(by: Subject(
+            id: subject.id, session: nil, kind: subject.kind, name: subject.name, basis: subject.basis,
+            account: .another
+        ))
+    }
+
+    /// The same connection, with whose it is known no better than a source that looks can know it.
+    func attributedByLooks() throws -> ConnectionActivity {
+        try made(by: Subject(
+            id: subject.id, session: subject.session, kind: subject.kind, name: subject.name,
+            basis: Subject.Basis(
+                strength: .incomplete, rule: subject.basis.rule, sessionRootRunning: subject.basis.sessionRootRunning
             ),
-            tool: tool, destination: destination, remote: remote, direction: direction, bytes: bytes,
-            firstSeen: firstSeen, firstSeenIsStart: firstSeenIsStart, lastSeen: lastSeen, end: end,
+            account: subject.account
+        ))
+    }
+
+    private func made(by subject: Subject) throws -> ConnectionActivity {
+        try ConnectionActivity(
+            id: id, subject: subject, tool: tool, destination: destination, remote: remote, direction: direction,
+            bytes: bytes, firstSeen: firstSeen, firstSeenIsStart: firstSeenIsStart, lastSeen: lastSeen, end: end,
             firstContact: firstContact, verdict: verdict, reason: reason, hold: hold, coverage: coverage,
             interval: interval
         )

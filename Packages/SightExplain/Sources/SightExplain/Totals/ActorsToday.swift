@@ -29,6 +29,18 @@ public struct ActorsToday: Sendable {
     /// Every actor that connected, in the order of each one's first record.
     public let actors: [ActorToday]
 
+    /// The person's connections that Sight read as macOS's from the process table as it stands, all added up as one
+    /// actor's, or `nil` when there were none.
+    ///
+    /// These and `looksLikeMacOS` go by each connection, not by its actor: a source can give every program of macOS one
+    /// identifier, whatever each connection was read on.
+    let readAsMacOS: ActorToday?
+
+    /// The rest of macOS's: the person's connections of what only looks like part of macOS (`Subject.actorPhrase`), all
+    /// added up as one actor's, or `nil` when there were none. So are all of macOS's on a day that was only looked at,
+    /// since a source that looks never says that a process answers for itself.
+    let looksLikeMacOS: ActorToday?
+
     /// The end of the latest gap in either stream, or `nil` when there was none: quiet is never counted from before it
     /// (`IdleRule`).
     public let latestGapEnd: Date?
@@ -106,11 +118,17 @@ public struct ActorsToday: Sendable {
         let (followed, latestGap) = Self.follow(inputs, dayStart: dayStart)
         let today = followed.filter { $0.isInDay(from: dayStart) }
         let none = ConnectionSum(hasNames: connections.canName)
-        actors = Self.actors(of: today, from: none, missed: mayHaveMissed) { connection in
-            watermark.map {
-                connection.isOpenNow(at: $0, latestGap: latestGap, allowance: configuration.talkingAllowance)
-            } ?? false
+        func added(_ connections: [FollowedConnection], by key: (Subject) -> some Hashable) -> [ActorToday] {
+            Self.actors(of: connections, by: key, from: none, missed: mayHaveMissed) { connection in
+                watermark.map {
+                    connection.isOpenNow(at: $0, latestGap: latestGap, allowance: configuration.talkingAllowance)
+                } ?? false
+            }
         }
+        actors = added(today) { BurstKey.Subject($0) }
+        let system = today.filter { $0.record.subject.kind == .system && $0.record.subject.account == .person }
+        readAsMacOS = added(system.filter { $0.record.subject.basis.strength == .observed }) { _ in true }.first
+        looksLikeMacOS = added(system.filter { $0.record.subject.basis.strength != .observed }) { _ in true }.first
         places = Dictionary(
             actors.enumerated().map { (BurstKey.Subject($0.element.subject), $0.offset) },
             uniquingKeysWith: { first, _ in first }
@@ -219,20 +237,21 @@ public struct ActorsToday: Sendable {
         }
     }
 
-    /// Each actor's connections, added to `none`, the sum of no connection.
-    private static func actors(
+    /// Each actor's connections, added to `none`, the sum of no connection. Those of one key are one actor's.
+    private static func actors<Key: Hashable>(
         of followed: [FollowedConnection],
+        by key: (Subject) -> Key,
         from none: ConnectionSum,
         missed: Bool,
         isOpenNow: (FollowedConnection) -> Bool
     ) -> [ActorToday] {
         var shares: [Share] = []
-        var places: [BurstKey.Subject: Int] = [:]
+        var places: [Key: Int] = [:]
         for connection in followed {
             let subject = connection.record.subject
-            let place = places[BurstKey.Subject(subject)] ?? shares.count
+            let place = places[key(subject)] ?? shares.count
             if place == shares.count {
-                places[BurstKey.Subject(subject)] = place
+                places[key(subject)] = place
                 shares.append(Share(
                     subject: subject,
                     order: connection.order,
