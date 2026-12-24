@@ -30,6 +30,9 @@ on one Mac, and the third on a Mac with another build of macOS. They are left ou
 
 A file in which such a part is not where it is expected is compared whole, so that two that differ are different.
 
+The catalog of the app's icon differs at each build in more than the order, and those parts have no name here yet. So it
+is called different each time.
+
 Apple does not document how an asset catalog is laid out, so Apple's own tool is the judge of one: two that differ are
 the same but for the order only when all that `assetutil --info` says of them is equal. What this script reads in the
 file itself is a second condition, which can only refuse: the bytes that differ must lie where that order is written.
