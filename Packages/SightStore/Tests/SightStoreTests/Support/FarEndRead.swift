@@ -8,7 +8,7 @@ import SightFlows
 
 /// The reads that can say where something connected.
 enum FarEndRead: CaseIterable {
-    case changes, connections, openConnections, minutes, hours
+    case changes, connections, openConnections, day, minutes, hours
 
     /// How many of the connections or roll-ups it gives over the made-up day say where they went.
     func places(in store: FlowStore) async throws(FlowReadError) -> Int {
@@ -17,6 +17,7 @@ enum FarEndRead: CaseIterable {
         case .changes: try await Self.places(store.changes(after: 0, limit: 1000))
         case .connections: try await Self.places(store.connections(.all, firstSeenIn: day, limit: 1000))
         case .openConnections: try await Self.places(store.openConnections())
+        case .day: try await Self.places(store.day(from: day.lowerBound, after: nil, limit: 1000).page)
         case .minutes: try await store.minutes(in: day).entries.count { $0.destination != .known(.notKept) }
         case .hours: try await store.hours(in: day).entries.count { $0.destinations != .known(.notKept) }
         }

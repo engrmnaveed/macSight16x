@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// What is stored of a day but its connections: when Sight was looking and how, the sessions, and the last erase. None
+/// of it says where anything connected, so a reader has it even while past connections must not be read.
+public struct FlowDayFrame: Sendable, Hashable {
+    /// The runs that were going on in the day, oldest first.
+    public let runs: [FlowRunRecord]
+
+    /// The longest time between two looks that was in force in the day, by run. One with exact times has none, and nor
+    /// has one of which no minute of the day is stored.
+    public let longestIntervals: [FlowRunID: Duration]
+
+    /// The gaps that reach into the day. Nothing was observed inside one, on its stream.
+    public let gaps: [FlowGapRecord]
+
+    /// How many runs and gaps could not be read. While it is not zero, the day is not known whole.
+    public let unreadable: Int
+
+    /// When the earliest run that is still stored began, on any day, or `nil` when there is none. Nothing is known of
+    /// the time before.
+    public let earliestRun: Date?
+
+    /// The sessions that were going on in the day, the latest first.
+    public let sessions: FlowSessionPage
+
+    /// When the connection history was last erased, on any day, or `nil` when it never was.
+    public let lastErased: Date?
+
+    /// Makes the frame of a day.
+    public init(
+        runs: [FlowRunRecord],
+        longestIntervals: [FlowRunID: Duration],
+        gaps: [FlowGapRecord],
+        unreadable: Int,
+        earliestRun: Date?,
+        sessions: FlowSessionPage,
+        lastErased: Date?
+    ) {
+        self.runs = runs
+        self.longestIntervals = longestIntervals
+        self.gaps = gaps
+        self.unreadable = unreadable
+        self.earliestRun = earliestRun
+        self.sessions = sessions
+        self.lastErased = lastErased
+    }
+}
