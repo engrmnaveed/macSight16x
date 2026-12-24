@@ -51,7 +51,7 @@ public struct StreamGap: Sendable, Hashable {
 
     /// What gaps with the same two times are put in order by, so that the order they came in says nothing: the reasons
     /// that are known before those that are not. No two reasons have the same.
-    var reasonOrder: String {
+    public var reasonOrder: String {
         switch reason {
         case let .known(reason): "known \(reason.rawValue)"
         case let .unknown(why): "unknown \(why.rawValue)"

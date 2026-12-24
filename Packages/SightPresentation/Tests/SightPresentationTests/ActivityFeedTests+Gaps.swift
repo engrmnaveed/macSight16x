@@ -9,8 +9,15 @@ import Testing
 
 /// A gap whose reason is not known, on its way from the feed's inputs to the timeline's line (views.md §13.8).
 extension ActivityFeedTests {
-    /// The lines of the feed over these gaps, of the sample day's 3:25 to 7:41, each with its reason.
-    static func lines(_ reasons: [Observed<GapReason>]) async throws -> [ActivityGapLine] {
+    /// Every reason a gap can have, known or not, as the lines of gaps with the same two times stand: by their words,
+    /// and by the reason where those are alike. Three are "Sight wasn't looking", and three "Sight may have missed".
+    static let reasonsInOrder: [Observed<GapReason>] = [
+        .known(.notRunning), .unknown(.notReported), .unknown(.notCovered), .known(.notLooking),
+        .known(.subscriberFellBehind), .known(.sourceFailed), .known(.fellBehind), .known(.switchedOff),
+    ]
+
+    /// A feed over gaps of the sample day's 3:25 to 7:41, one for each reason.
+    static func feed(_ reasons: [Observed<GapReason>]) throws -> ActivityFeed {
         let day = formatter.calendar.startOfDay(for: scenario.now)
         let gaps = try reasons.map { reason in
             try #require(StreamGap(
@@ -20,25 +27,34 @@ extension ActivityFeedTests {
         }
         let feed = ActivityFeed(source: source(gaps), context: context, now: { scenario.now })
         feed.setShown(true)
-        await feed.settle()
-        return Self.gaps(feed)
+        return feed
     }
 
     @Test func `a gap whose reason is not known has its line, which claims no reason`() async throws {
-        let line = try #require(try await Self.lines([.unknown(.notReported)]).first)
+        let feed = try Self.feed([.unknown(.notReported)])
+        await feed.settle()
+        let line = try #require(Self.gaps(feed).first)
         #expect(line.reason == .unknown(.notReported))
         #expect(line.text == "Sight wasn't looking from 3:25\u{202F}AM to 7:41\u{202F}AM.")
     }
 
-    /// The lines of gaps with the same two times stand in one order at every read, whatever order the gaps came in.
-    @Test func `gaps at the same times for other reasons keep one order`() async throws {
-        let reasons: [Observed<GapReason>] = [.known(.notRunning), .known(.switchedOff), .unknown(.notReported)]
-        let texts = [
-            "Sight wasn't running from 3:25\u{202F}AM to 7:41\u{202F}AM.",
-            "Sight wasn't looking from 3:25\u{202F}AM to 7:41\u{202F}AM.",
-            "Network visibility was off from 3:25\u{202F}AM to 7:41\u{202F}AM.",
-        ]
-        #expect(try await Self.lines(reasons).map(\.text) == texts)
-        #expect(try await Self.lines(reasons.reversed()).map(\.text) == texts)
+    /// Whichever of two came first, and also where the words of both are the same: what tells such lines apart is
+    /// their reason alone, so nobody would see why they changed places.
+    @Test func `gaps at the same times stand in one order at every read, whatever their reasons`() async throws {
+        let all = Self.reasonsInOrder
+        #expect(all.count == GapReason.allCases.count + UnknownReason.allCases.count)
+        let pairs = all.indices.flatMap { first in all[(first + 1)...].map { [all[first], $0] } }
+        for reasons in pairs + [all] {
+            for given in [reasons, reasons.reversed()] {
+                let feed = try Self.feed(given)
+                var orders: Set<[Observed<GapReason>]> = []
+                for _ in 1 ... 20 {
+                    feed.refresh()
+                    await feed.settle()
+                    orders.insert(Self.gaps(feed).map(\.reason))
+                }
+                #expect(orders == [reasons])
+            }
+        }
     }
 }

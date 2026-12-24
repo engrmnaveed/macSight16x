@@ -240,8 +240,11 @@ actor ActivityWording {
         }
         gapLines = made
         gapWords = words
-        // Two gaps can have the same times and differ in their reason, and then in their words.
-        return made.values.sorted { ($0.time, $0.from, $0.text) > ($1.time, $1.from, $1.text) }
+        // Two gaps can have the same times and differ in their reason alone, which may give both the same words.
+        return made.sorted { one, two in
+            (one.value.time, one.value.from, one.value.text, one.key.reasonOrder)
+                > (two.value.time, two.value.from, two.value.text, two.key.reasonOrder)
+        }.map(\.value)
     }
 
     /// Applies the changes not applied yet, then the watermarks, and gives every burst in the order they opened, and
