@@ -98,6 +98,26 @@ struct UpdateTextTests {
         #expect(UpdateText.limit(.notInApplications) == "Move Sight to Applications first.")
     }
 
+    // MARK: - A newer version that this Mac can't take
+
+    private static let obstacles: [UpdateObstacle] = [
+        .needsNewerMacOS(from: UpdateMacOS("27.0")), .needsNewerMacOS(from: nil),
+        .needsOlderMacOS(upTo: UpdateMacOS("26.4")), .needsOlderMacOS(upTo: nil), .needsAppleSilicon, .notSaid,
+    ]
+
+    @Test func `a newer version that this Mac can't take says what it needs`() {
+        #expect(Self.obstacles.map { UpdateText.outOfReach(Self.next, $0, over: Self.running) } == [
+            "Version 1.0.1 needs macOS 27 or later.",
+            "Version 1.0.1 needs a newer version of macOS.",
+            "Version 1.0.1 needs macOS 26.4 or earlier.",
+            "Version 1.0.1 needs an older version of macOS.",
+            "Version 1.0.1 needs a Mac with Apple silicon.",
+            "Version 1.0.1 can't be installed on this Mac.",
+        ])
+        #expect(UpdateText.outOfReach(Self.next, .notSaid, over: Self.release("1.0.1", 3))
+            == "Version 1.0.1 (4) can't be installed on this Mac.")
+    }
+
     // MARK: - What went wrong
 
     @Test func `each fault has one plain line`() {
@@ -157,6 +177,7 @@ struct UpdateTextTests {
             UpdateText.installing(next, over: running), UpdateText.checkForUpdates,
             UpdateText.updateTo(next, from: running), UpdateText.whatElseTheServerSees,
         ]
+            + obstacles.map { UpdateText.outOfReach(next, $0, over: running) }
             + UpdateLimit.allCases.map(UpdateText.limit)
             + UpdateFault.allCases.map { UpdateText.fault($0, release: next, running: running) }
             + UpdateAction.allCases.map(\.title)
@@ -183,10 +204,11 @@ struct UpdateTextTests {
         }
     }
 
-    /// The help page alone names macOS, as something a server can tell.
-    @Test func `only the help page's line names macOS`() {
+    /// The help page names macOS as something a server can tell, and a newer version as what it needs.
+    @Test func `only the help page's line and what a newer version needs name macOS`() {
         let lines = Self.everyLine.filter { $0.range(of: "macOS", options: .caseInsensitive) != nil }
-        #expect(lines == [UpdateText.whatElseTheServerSees])
+        let needs = Self.obstacles.prefix(4).map { UpdateText.outOfReach(Self.next, $0, over: Self.running) }
+        #expect(lines == [UpdateText.whatElseTheServerSees] + needs)
     }
 
     @Test func `no line is empty, and each sentence starts with a capital`() {

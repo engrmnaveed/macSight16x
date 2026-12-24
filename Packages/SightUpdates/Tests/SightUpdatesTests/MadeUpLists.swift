@@ -34,15 +34,20 @@ struct MadeUpLists: Sendable {
             + Data("<!-- sparkle-signatures:\nedSignature: \(signature)\nlength: \(text.count)\n-->\n".utf8)
     }
 
+    /// A list with a newer release that says what it needs, as elements of the list.
+    func newer(needing needs: String) -> Data {
+        signed(Self.list(version: "1.0.1", build: "4", needs: needs))
+    }
+
     /// A list that names one release and is not signed. The file it names is on the server the list comes from, and is
     /// never there whole.
-    static func list(version: String, build: String) -> Data {
+    static func list(version: String, build: String, needs: String = "") -> Data {
         Data("""
         <?xml version="1.0" encoding="utf-8"?>
         <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
         <channel><title>Made up</title><item><title>\(version)</title>
         <sparkle:version>\(build)</sparkle:version>
-        <sparkle:shortVersionString>\(version)</sparkle:shortVersionString>
+        <sparkle:shortVersionString>\(version)</sparkle:shortVersionString>\(needs)
         <description sparkle:format="plain-text"><![CDATA[Names two more agents.
         <b>No markup</b> is read.]]></description>
         <enclosure url="new.dmg" length="1000" type="application/octet-stream"

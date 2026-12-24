@@ -100,7 +100,9 @@ public extension UpdateModel {
         guard Self.stillHolds(answer, now: now) else {
             return UpdateWindowContent(headline: last, detail: version, actions: [.close])
         }
-        return UpdateWindowContent(headline: UpdateText.noNewerFound, detail: "\(version) \(last)", actions: [.close])
+        return UpdateWindowContent(
+            headline: outOfReach(in: answer) ?? UpdateText.noNewerFound, detail: "\(version) \(last)", actions: [.close]
+        )
     }
 
     private func faultContent(

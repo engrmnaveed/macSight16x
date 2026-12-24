@@ -15,10 +15,14 @@ public struct UpdateAnswer: Sendable, Hashable, Codable {
     /// The newest release that was out then: the one that ran, unless a newer one was found.
     public let newest: UpdateRelease
 
+    /// Why that newest release could not be installed on this Mac then, or `nil` where it could, or already ran.
+    public let obstacle: UpdateObstacle?
+
     /// Makes the record of one answer.
-    public init(date: Date, newest: UpdateRelease) {
+    public init(date: Date, newest: UpdateRelease, obstacle: UpdateObstacle? = nil) {
         self.date = date
         self.newest = newest
+        self.obstacle = obstacle
     }
 }
 

@@ -203,8 +203,9 @@ extension UpdateConversation: SPUUpdaterDelegate {
     /// Why a check was not made.
     private struct Refusal: Error {}
 
-    func updaterDidNotFindUpdate(_: SPUUpdater, error _: any Error) {
-        report(.nothingNewer(date: .now))
+    /// The library has nothing to offer. That is not always because nothing newer is out.
+    func updaterDidNotFindUpdate(_: SPUUpdater, error: any Error) {
+        report(UpdateModel.Report(nothingOffered: error, date: .now))
     }
 
     func updater(_: SPUUpdater, didAbortWithError error: any Error) {

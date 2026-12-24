@@ -12,7 +12,10 @@ struct UpdateModelOrderTests {
     /// Every way a run of the app can begin for one copy: told or not, automatic or not, with and without an answer
     /// that was kept.
     private static func beginnings(_ setup: UpdateSetup) -> [UpdateModel] {
-        let kept = [nil, UpdateAnswer(date: Fixture.yesterday, newest: Fixture.next)]
+        let kept = [
+            nil, UpdateAnswer(date: Fixture.yesterday, newest: Fixture.next),
+            UpdateAnswer(date: Fixture.yesterday, newest: Fixture.next, obstacle: Fixture.obstacle),
+        ]
         return [true, false].flatMap { isTold in
             [true, false].flatMap { isAutomatic in
                 kept.map { Fixture.model(setup, isTold: isTold, isAutomatic: isAutomatic, answer: $0) }
@@ -57,6 +60,7 @@ struct UpdateModelOrderTests {
             .installAndReopen, .abandon, .showWindow, .closeWindow, .openDownloadPage,
             .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.next)),
             .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.running)),
+            .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.next, obstacle: Fixture.obstacle)),
         ])
     }
 
@@ -76,9 +80,10 @@ struct UpdateModelOrderTests {
         .launched, .told(isAutomatic: true), .told(isAutomatic: false), .turned(isAutomatic: true),
         .turned(isAutomatic: false), .pressedCheckNow, .pressedUpdate, .agreed(mayReplace: true),
         .agreed(mayReplace: false), .closedWindow, .pressedDownloadPage, .stopped, .resumed, .began,
-        .nothingNewer(date: Fixture.now), .found(Fixture.offer, date: Fixture.now),
-        .found(Fixture.readyOffer, date: Fixture.now), .progressed(.downloading(received: 1, expected: 2)),
-        .progressed(.unpacking), .progressed(.installing), .ready, .ended,
+        .nothingNewer(date: Fixture.now), .outOfReach(Fixture.next, Fixture.obstacle, date: Fixture.now),
+        .found(Fixture.offer, date: Fixture.now), .found(Fixture.readyOffer, date: Fixture.now),
+        .progressed(.downloading(received: 1, expected: 2)), .progressed(.unpacking), .progressed(.installing), .ready,
+        .ended,
     ] + UpdateFault.allCases.map { .failed($0) }
 
     @Test func `a copy that may not ask does nothing, whatever happens`() {
