@@ -106,6 +106,9 @@ struct FlowCoreSessionListTests {
         // Only the batch that was under way by the list before may have said it, when the store took it.
         if kind.isBrowsers {
             #expect(Self.farEnds(bench, after: written) == (failure == nil ? 1 : 0))
+            // An answer that comes once the store has cleared them by the list finds nothing left to put right. After
+            // a write that failed it comes before.
+            #expect(bench.core.counts.farEndsTakenBack.afterStored == (failure == nil ? 0 : 1))
         }
         // Their later records are held in memory from the first one on.
         for place in [Place.waiting, .stored, .storedWithNews] {
