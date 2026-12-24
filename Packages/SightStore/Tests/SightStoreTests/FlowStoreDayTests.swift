@@ -197,13 +197,49 @@ struct FlowStoreDayTests {
     @Test func `a run or a gap that cannot be read is counted, and one with a later reason is given`() async throws {
         let fixture = try await FlowStoreFixture.make()
         let gap = try #require(ObservationGap(from: Made.time(110), to: Made.time(120), reason: .fellBehind))
-        try await fixture.store.write(FlowBatch(gaps: [FlowGap(source: .sampling, stream: .connections, gap: gap)]))
+        let streams = [FlowStream.connections, .processes]
+        try await fixture.store.write(FlowBatch(gaps: streams.map {
+            try FlowGap(source: .sampling, stream: $0, gap: gap)
+        }))
+        try await fixture.damage("UPDATE flow_gap SET reason = 12 WHERE stream = 0")
+        try await fixture.damage("UPDATE flow_gap SET start = finish + 5 WHERE stream = 1")
+        let first = try await fixture.store.frame(ofDayFrom: Self.start)
+        #expect(first.unreadable == 1, "the gap that ends before it starts")
+        #expect(first.gaps.map(\.reason) == [.unknown(.notReported)])
         try await fixture.damage("UPDATE flow_run SET scope = 2 WHERE id = \(fixture.exact.rawValue)")
-        try await fixture.damage("UPDATE flow_gap SET reason = 12")
-        let frame = try await fixture.store.frame(ofDayFrom: Self.start)
-        #expect(frame.unreadable == 1)
-        #expect(frame.runs.map(\.id) == [fixture.looks])
-        #expect(frame.gaps.map(\.reason) == [.unknown(.notReported)])
+        let second = try await fixture.store.frame(ofDayFrom: Self.start)
+        #expect(second.unreadable == 2, "the run too")
+        #expect(second.runs.map(\.id) == [fixture.looks] && second.gaps == first.gaps)
+    }
+
+    /// A day begins with a minute, wherever the person is. The one before it is not of the day.
+    @Test func `the minute that ends as the day begins says nothing of the day`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let none = try CountReading(latest: .known(0), maximum: 0)
+        for (minute, seconds) in [(0, 60), (1, 5)] {
+            try await fixture.store.write(FlowBatch(coverage: [CoverageReading(
+                run: fixture.looks, minute: Made.minute + Int64(minute * 60), interval: .seconds(seconds),
+                state: .looking, unreadable: none, overLimit: none, processesOverLimit: .known(0)
+            )]))
+        }
+        let longest = { (start: Double) in
+            try await fixture.store.frame(ofDayFrom: Made.time(start)).longestIntervals[fixture.looks]
+        }
+        #expect(try await longest(59) == .seconds(60))
+        #expect(try await longest(60) == .seconds(5))
+    }
+
+    @Test func `a day of more than two thousand sessions has the latest, and says that it is cut`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let numbers = Array(Int32(1) ... 2001)
+        let sessions = try numbers.map { try MadeSession(root: Made.root($0), firstSeen: 100 + Double($0)).session() }
+        try await fixture.store.write(FlowBatch(sessions: Array(sessions.dropLast())))
+        let whole = try await fixture.store.frame(ofDayFrom: Self.start).sessions
+        #expect(whole.sessions.count == 2000 && !whole.isCut)
+        try await fixture.store.write(FlowBatch(sessions: sessions.suffix(1)))
+        let cut = try await fixture.store.frame(ofDayFrom: Self.start).sessions
+        #expect(cut.sessions.map(\.session.root.process.pid) == numbers.dropFirst().reversed())
+        #expect(cut.isCut && cut.unreadable == 0)
     }
 
     /// What says nowhere where anything connected is there for a page that must not show past connections.

@@ -2,6 +2,7 @@
 
 import Foundation
 @testable import SightFlows
+import SightNet
 @testable import SightStore
 import Testing
 
@@ -109,5 +110,32 @@ extension StoreTimeMeetingTests {
         time.setWall(aheadBy: 0)
         try await time.pass(&bench, minutes: 2)
         #expect(time.storeTime == time.elapsed - (isFollowed ? 0 : 5 * Self.day))
+    }
+
+    /// The last start read two providers, and was cut off. A later run says nothing of an earlier one of the other
+    /// provider's, whose end nobody has said.
+    @Test(arguments: [(ConnectionProviderID.sampling, true), (.contentFilter, false)])
+    func `only a later run of the same provider says that a run was left`(
+        later: ConnectionProviderID,
+        isFollowed: Bool
+    ) async throws {
+        let first = try await cutOff()
+        let last = try FlowRun(
+            capabilities: later == .sampling ? .sampling : .contentFilter(watchOnly: true),
+            started: Made.time(first.elapsed),
+            streamOffset: 0,
+            offsetSettled: true
+        )
+        let id = try await first.store.openRun(last)
+        let ended = Made.time(first.elapsed + 1)
+        try await first.store.write(FlowBatch(runs: [
+            FlowRunProgress(run: id, of: last, readThrough: ended, latestLook: nil, ended: ended),
+        ]))
+        first.setWall(aheadBy: -5 * Self.day)
+        let second = try await first.relaunched(after: 60)
+        try await second.pass(minutes: 2)
+        second.setWall(aheadBy: 0)
+        try await second.pass(minutes: 2)
+        #expect(second.storeTime == second.elapsed - (isFollowed ? 0 : 5 * Self.day))
     }
 }
