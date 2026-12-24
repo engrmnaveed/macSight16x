@@ -29,7 +29,7 @@ These apply to every change, in every lane.
   Forgot it? `git commit --amend -s --no-edit` fixes the last commit, and `git rebase --signoff main` fixes every commit on your branch.
 
 - **No code from GPL projects.** Do not copy, adapt or translate source code from projects under the GPL or LGPL, including LuLu, Flowlight and Wireshark. Learn from their documentation and from observed behavior, never from their source while writing code for this project.
-- **Dependencies.** Ask in an issue before adding one. A dependency must have a permissive license: MIT, BSD, ISC, Apache-2.0 or similar. Nothing third-party goes into the network filter or the helper.
+- **Dependencies.** Ask in an issue before adding one. A dependency must have a permissive license: MIT, BSD, ISC, Apache-2.0 or similar. Nothing third-party goes into the network filter or the helper. When a dependency or other third-party material that requires an attribution notice is added to this repository, its notice goes in the "Third-party attributions" section of [`NOTICE`](NOTICE).
 - **License header.** Every source file starts with this line:
 
   ```swift
