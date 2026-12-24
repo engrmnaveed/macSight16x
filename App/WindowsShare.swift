@@ -20,6 +20,7 @@ struct WindowsShare {
     init(isDemo: Bool) {
         settings = AppSettings(storage: isDemo ? nil : UserDefaults.standard)
         loginItem = LoginItemModel(service: isDemo ? nil : LoginItem())
+        loginItem.onAnnounce = { Announcement.post($0) }
         windows = .ofTheApp()
     }
 }

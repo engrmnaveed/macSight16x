@@ -33,7 +33,8 @@ final class HoldPromptController {
         self.feed = feed
         self.statusItem = statusItem
         feed.onChange = { [weak self] in self?.follow($0) }
-        feed.onAnnounce = { Self.announce($0) }
+        // Before whatever else waits to be said: a hold has half a minute.
+        feed.onAnnounce = { Announcement.post($0) }
         feed.pressAge = { [turns] in turns.pressAge }
         turns.onEnd = { [weak self] in self?.draw() }
         observe(NSApplication.didChangeScreenParametersNotification, of: nil) { $0.displaysChanged() }
@@ -158,14 +159,6 @@ final class HoldPromptController {
     private func reportSight() {
         guard let window = made?.window, window.isVisible else { return }
         feed.windowIsSeen(window.occlusionState.contains(.visible))
-    }
-
-    /// Has VoiceOver say it, before whatever else waits to be said: a hold has half a minute.
-    private static func announce(_ words: String) {
-        NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested, userInfo: [
-            .announcement: words,
-            .priority: NSAccessibilityPriorityLevel.high.rawValue,
-        ])
     }
 
     private func observe(
