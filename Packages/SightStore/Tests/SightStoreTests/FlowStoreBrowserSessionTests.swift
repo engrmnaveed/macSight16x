@@ -101,6 +101,19 @@ struct FlowStoreBrowserSessionTests {
         #expect(try await fixture.rows(RolledRows.destinations) == [["1"]])
     }
 
+    /// The minutes are kept for a day longer than the connections and the contacts.
+    @Test func `a minute that is all there is left of it names no place any more`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.open([MadeFlow.seen(1, at: 5, to: 1, MadeRoot.added.tool(5001)).ended(at: 9)])
+        try await fixture.runDay(at: 30.5 * 86400)
+        #expect(try await fixture.number("SELECT (SELECT count(*) FROM flow) + (SELECT count(*) FROM contact)") == 0)
+        #expect(try await fixture.number("SELECT count(*) FROM flow_minute WHERE destination <> 1") == 1)
+        #expect(try await fixture.store.scrubFarEnds(of: MadeRoot.browsers)
+            == FlowScrubResult(connections: 0, compaction: .done))
+        #expect(try await fixture.rows(RolledRows.minutes) == [["0", "NULL", "1", "1", "1"]])
+        #expect(try await fixture.rows(RolledRows.destinations) == [["1"]])
+    }
+
     /// The hours say no place, but which service was used.
     @Test func `an hour that is all there is left of it says no service any more`() async throws {
         let fixture = try await FlowStoreFixture.make()
