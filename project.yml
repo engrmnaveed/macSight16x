@@ -116,6 +116,13 @@ targets:
       # hosts by (M2-11). SightNet refuses it unless its digest is the one compiled into SightNet.
       - path: Resources/Registry/public_suffix_list.dat
         buildPhase: resources
+      # Our license, and the notices and licenses of everything third-party in the app, copied byte for byte
+      # into its resources: their terms ask that the texts go with every copy (M6-01).
+      # Scripts/check-release-app holds that a release has both.
+      - path: LICENSE
+        buildPhase: resources
+      - path: NOTICE
+        buildPhase: resources
     dependencies:
       - package: SightCore
       - package: SightActors
@@ -141,6 +148,8 @@ targets:
         GENERATE_INFOPLIST_FILE: true
         INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: $(SIGHT_PRODUCT_NAME)
+        # The line NOTICE has, for the About panel.
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright 2026 Muhammad Naveed"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         # A menu bar app: no Dock icon and no main menu.
         INFOPLIST_KEY_LSUIElement: true
