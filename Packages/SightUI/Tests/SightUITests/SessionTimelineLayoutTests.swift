@@ -37,7 +37,7 @@ struct SessionTimelineLayoutTests {
     }
 
     static func network(_ bars: [Timeline.Bar], width: CGFloat = width) throws -> SessionNetworkBars {
-        try layout(Samples.timeline(network: .seen(bars, marks: [], total: "")), width: width).network
+        try layout(Samples.timeline(network: .seen(bars, of: .data, marks: [], total: "")), width: width).network
     }
 
     @Test func `a lane is what the insets, the padding and the two columns leave`() {
@@ -137,6 +137,22 @@ struct SessionTimelineLayoutTests {
         #expect(lane.hasUnknown)
         let unknown = try Self.network([Samples.bar(20, .notKnown)])
         #expect(unknown.bars.isEmpty && unknown.tallest == nil && unknown.hasUnknown)
+    }
+
+    /// The span's minutes from 9:12, at 680 for 50: 13.6 each.
+    @Test func `the line the bars stand on is broken where a slice is not known, and nowhere else`() throws {
+        let ground = { (bars: [Timeline.Bar]) in
+            try Self.network(bars).ground.map { [$0.start, $0.end] }
+        }
+        #expect(try ground([]) == [[0, 680]], "a quiet lane has its whole line")
+        #expect(try ground([Samples.bar(20, .exact(0)), Samples.bar(30, .atLeast(9))]) == [[0, 680]])
+        #expect(try ground([Samples.bar(32, .notKnown)]) == [[0, 272], [285.5, 680]])
+        // Two that follow each other are one break, in whatever order they come.
+        #expect(try ground([Samples.bar(33, .notKnown), Samples.bar(32, .notKnown)]) == [[0, 272], [299, 680]])
+        // The end of a lane read less far than now: the line stops there.
+        #expect(try ground((59 ... 61).map { Samples.bar($0, .notKnown) }) == [[0, 639]])
+        #expect(try ground([Samples.bar(12, .notKnown)]) == [[13.5, 680]])
+        #expect(try ground((12 ... 61).map { Samples.bar($0, .notKnown) }).isEmpty)
     }
 
     @Test func `a lower bound is drawn to what is known, and one that is not the tallest is said`() throws {

@@ -4,7 +4,7 @@ import Foundation
 
 /// The group a destination's row belongs to: what the category column says on the group's first row, with its symbol
 /// (B9: `.cat`). The groups are the knowledge base's categories, "Other services", "This Mac", "Browsers", "Not kept"
-/// and "Unrecognized" (the lead's ruling on M2-13, views.md §15).
+/// and "Unrecognized" (the lead's ruling on M2-13, views.md §15), and on a session's page "Not named yet" (§14.9).
 ///
 /// `SightUI` holds the kind and draws the symbol; the words are given: the category's name comes from the copy guide's
 /// list (§5, "Destination categories") through `SightExplain`, and this type decides none of them. Two rows are in the
@@ -29,6 +29,9 @@ public struct NetworkGroup: Sendable, Hashable {
         /// The connections of programs that could not be told from a browser in time, whose places are not kept either.
         /// Nothing here says that one is a browser.
         case notKept
+        /// Addresses whose names nothing can tell yet: Sight has not looked and failed, so it does not call them
+        /// unrecognized. A session's page has it; the destinations card still has them under Unrecognized.
+        case notNamed
         /// A destination the knowledge base does not name, shown by its host or address.
         case unrecognized
 
@@ -49,6 +52,7 @@ public struct NetworkGroup: Sendable, Hashable {
             case .thisMac: "laptopcomputer"
             case .browsers: "globe"
             case .notKept: "eye.slash"
+            case .notNamed: "number"
             case .unrecognized: "questionmark.circle.dashed"
             }
         }

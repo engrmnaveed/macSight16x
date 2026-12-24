@@ -159,6 +159,21 @@ enum SessionText {
             )
     }
 
+    /// What the bars count where nothing says how much data moved, and what the tallest stands for. Proposed.
+    static func tallestCount(_ count: String, isAtLeast: Bool) -> String {
+        isAtLeast
+            ? String(
+                localized: "Each bar is how many connections Sight saw. The tallest is at least \(count).",
+                bundle: .module,
+                comment: "Scale of a timeline's Network lane where data isn't counted and some time was not seen."
+            )
+            : String(
+                localized: "Each bar is how many connections Sight saw. The tallest is \(count).",
+                bundle: .module,
+                comment: "Scale of a timeline's Network lane where data isn't counted. The argument is a count."
+            )
+    }
+
     /// Said when a bar other than the tallest stands for a lower bound. Proposed.
     static let lowerBounds = String(
         localized: "Some amounts are at least what is drawn.",
@@ -188,6 +203,37 @@ enum SessionText {
                 bundle: .module,
                 comment: "VoiceOver, a timeline's Network lane, the most data at once: an amount, then a clock time."
             )
+    }
+
+    /// The most connections in one slice, and when, where nothing says how much data moved. Proposed, four strings: one
+    /// connection or several, each as it is or as the least there were.
+    static func busiest(_ count: String, isOne: Bool, at time: String, isAtLeast: Bool) -> String {
+        switch (isOne, isAtLeast) {
+        case (true, false):
+            String(
+                localized: "Busiest: \(count) connection, at \(time)",
+                bundle: .module,
+                comment: "VoiceOver, a timeline's Network lane where data isn't counted: the number 1, then a time."
+            )
+        case (false, false):
+            String(
+                localized: "Busiest: \(count) connections, at \(time)",
+                bundle: .module,
+                comment: "VoiceOver, a timeline's Network lane where data isn't counted: a count, then a clock time."
+            )
+        case (true, true):
+            String(
+                localized: "Busiest: at least \(count) connection, at \(time)",
+                bundle: .module,
+                comment: "VoiceOver, a timeline's Network lane, not all seen: the number 1, then a clock time."
+            )
+        case (false, true):
+            String(
+                localized: "Busiest: at least \(count) connections, at \(time)",
+                bundle: .module,
+                comment: "VoiceOver, a timeline's Network lane, not all seen: a count, then a clock time."
+            )
+        }
     }
 
     /// A time on another day than the timeline's end, as "9:40 AM, yesterday" or "9:40 AM, Dec 9". Proposed.

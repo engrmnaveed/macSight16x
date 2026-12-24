@@ -5,6 +5,7 @@ import SwiftUI
 /// The page of one agent's session, or one bot's day, at 1× (B7, and X3 with Increase Contrast; views.md §14.8): who it
 /// is, one sentence, the timeline and the ledger of who it talked to. Where the page's figures are the least there may
 /// have been, one line under the sentence says why, the line the Agents list has under its rows (`AgentsNoticeLine`).
+/// Where the page stands as it was last read, a line of the same kind right under the header says so.
 ///
 /// It takes a page made elsewhere and words nothing about the session. Everything on it is to read: the one control is
 /// "Show all" under the ledger. Pause, the scope, the reach and the resources that B7 draws are later tickets', and
@@ -44,6 +45,9 @@ public struct AgentSessionView: View {
     private func content(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: SessionLayout.pageGap) {
             SessionHeaderView(header: page.header)
+            if let notReadAgain = page.notReadAgain {
+                AgentsNoticeLine(text: notReadAgain, inset: 0, probe: "notReadAgain")
+            }
             if let summary = page.summary {
                 Text(summary.text)
                     .sightType(.heading)

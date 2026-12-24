@@ -4,7 +4,7 @@
 import Testing
 
 /// What a session's ledger draws before and after "Show all" (views.md §14.8): the maker's order, a fold whose words
-/// stay true, and a new, held or stopped row always in sight.
+/// stay true, and a new, held, stopped or not kept row always in sight.
 struct SessionLedgerTests {
     typealias Samples = SessionSamples
 
@@ -15,7 +15,7 @@ struct SessionLedgerTests {
     private func ledger(_ rows: [AgentSessionRow], folding: [String]? = nil) -> AgentSessionLedger {
         AgentSessionLedger(caption: "", rows: rows, fold: folding.map {
             AgentSessionLedger.Fold(rows: Set($0.map(NetworkRow.Identity.init)), words: "the fold's words")
-        })
+        }, notes: [])
     }
 
     private func rows(_ count: Int, status: NetworkStatus = .inScope) -> [AgentSessionRow] {
@@ -74,6 +74,21 @@ struct SessionLedgerTests {
         let calm = AgentsPage.rowsShown - (status.isNotable ? 1 : 0)
         let first = folding == nil ? 0 : 1
         #expect(Array(ids(shown).prefix(calm)) == (first ..< first + calm).map { "row.\($0)" })
+    }
+
+    /// It is the one row that says something is missing, so it is treated as one that stands out, though its status is
+    /// calm.
+    @Test(arguments: [nil, ["row.0", "odd"]])
+    func `a row whose place is not kept is never out of sight`(folding: [String]?) {
+        let row = Samples.row(
+            "odd", NetworkGroup(kind: .notKept, title: "Not kept"), "At least 3 connections, places not kept", nil,
+            status: .seenOnly, word: "Seen only"
+        )
+        for all in [rows(3) + [row], rows(60) + [row]] {
+            let shown = ledger(all, folding: folding).shown(all: false)
+            #expect(ids(shown).last == "odd")
+            #expect(shown.entries.count <= AgentsPage.rowsShown)
+        }
     }
 
     @Test func `more notable rows than the bound are all drawn, and then no calm one is`() {

@@ -7,10 +7,11 @@ import SwiftUI
 #if DEBUG
 
     /// Claude Code's session as B7 draws it at 10:02 on the copy guide's sample day (§8), for previews and the frame
-    /// checks: hand-built values, since nothing feeds the page yet. Names have their places from how each text is put
-    /// together, never from searching it. The services, their amounts, the marks and the read are the guide's and the
-    /// frame's; the slices of data, the density of commands and the six folded services are made up to add up to the
-    /// day's totals (61 MB received and 3.4 MB sent, 212 commands, 14 services). Illustrative values for design only.
+    /// checks: hand-built values, whose words a test holds to those the app makes (`SessionSamplesTests`). Names have
+    /// their places from how each text is put together, never from searching it. The services, their amounts, the marks
+    /// and the read are the guide's and the frame's; the slices of data, the density of commands and the six folded
+    /// services are made up to add up to the day's totals (61 MB received and 3.4 MB sent, 212 commands, 14 services).
+    /// Illustrative values for design only.
     enum SessionSamples {
         /// A moment of the sample day, in UTC, the fixed formatter's zone.
         static func time(_ hour: Int, _ minute: Int, _ second: Int = 0) -> Date {
@@ -103,7 +104,7 @@ import SwiftUI
         /// The session's timeline with lanes given, or B7's.
         static func timeline(
             commands: AgentSessionTimeline.Commands = .seen(bands, total: "212 commands"),
-            network: AgentSessionTimeline.Network = .seen(bars, marks: marks, total: "14 services, 2 new"),
+            network: AgentSessionTimeline.Network = .seen(bars, of: .data, marks: marks, total: "14 services, 2 new"),
             files: AgentSessionTimeline.Files = .notWatched(filesOff)
         ) -> AgentSessionTimeline {
             AgentSessionTimeline(
@@ -124,7 +125,7 @@ import SwiftUI
             _ id: String,
             _ group: NetworkGroup,
             _ name: String,
-            _ amount: String,
+            _ amount: String?,
             content: NetworkRow.Content = .words,
             detail: String? = nil,
             status: NetworkStatus = .inScope,
@@ -181,7 +182,8 @@ import SwiftUI
                     ["crates", "rubygems", "mdn", "read-the-docs", "jsdelivr", "unpkg"].map(NetworkRow.Identity.init)
                 ),
                 words: "6 more, all in scope."
-            )
+            ),
+            notes: []
         )
 
         /// B7 at 10:02 as the live app has it: files are not watched.
@@ -192,8 +194,8 @@ import SwiftUI
 
         static func page(timeline: AgentSessionTimeline?, ledger: AgentSessionLedger? = ledger) -> AgentSessionPage {
             AgentSessionPage(
-                id: AgentRow.Identity(1), header: header, summary: sentence, notice: nil, timeline: timeline,
-                ledger: ledger
+                id: AgentRow.Identity(1), header: header, notReadAgain: nil, summary: sentence, notice: nil,
+                timeline: timeline, ledger: ledger
             )
         }
 
@@ -206,14 +208,16 @@ import SwiftUI
             header: AgentSessionHeader(
                 kind: .bot, name: AgentWords(name: "OpenClaw"), state: AgentWords(plain: "Always on · 19 days")
             ),
+            notReadAgain: nil,
             summary: summary([
-                ("Today ", false), ("OpenClaw", true), (" talked to 3 services and received at least 4.8 MB.", false),
+                ("Today in this session ", false), ("OpenClaw", true),
+                (" talked to at least 2 services and at least 1 address and received at least 4.8 MB.", false),
             ]),
             notice: nil,
             timeline: AgentSessionTimeline(
                 span: time(0, 0) ... now,
                 endsNow: true,
-                caption: "Today, 12:00\u{202F}AM to now",
+                caption: "12:00\u{202F}AM to now",
                 commands: .notWatched("Commands aren't being watched."),
                 network: .seen(
                     [
@@ -222,6 +226,7 @@ import SwiftUI
                         AgentSessionTimeline.Bar(start: time(6, 0), end: time(6, 10), amount: .atLeast(2_600_000)),
                         AgentSessionTimeline.Bar(start: time(8, 30), end: time(8, 40), amount: .atLeast(1_300_000)),
                     ],
+                    of: .data,
                     marks: [
                         AgentSessionTimeline.Mark(
                             notice: .held,
@@ -230,20 +235,21 @@ import SwiftUI
                                 + "(198.51.100.77). Waiting for you."
                         ),
                     ],
-                    total: "3 services"
+                    total: "At least 2 services and at least 1 address"
                 ),
                 files: .notWatched(filesOff)
             ),
             ledger: AgentSessionLedger(
-                caption: "3 services, grouped by what they are",
+                caption: "At least 2 services and at least 1 address, grouped by what they are",
                 rows: [
                     row("gmail", NetworkSamples.messaging, "Gmail", "received at least 3.9 MB"),
                     row("telegram", NetworkSamples.messaging, "Telegram", "received at least 900 KB"),
                     row(
-                        "address", NetworkSamples.unrecognized, "198.51.100.77", "nothing was sent", content: .address,
+                        "address", NetworkSamples.unrecognized, "198.51.100.77", "not known", content: .address,
                         status: .held, word: "Held"
                     ),
-                ]
+                ],
+                notes: []
             )
         )
     }
@@ -254,10 +260,12 @@ import SwiftUI
             + "not be counted."
 
         /// A session at 10:02 whose connections were read only through 9:59: every figure of them is the least there
-        /// may have been, and the line under the sentence says why. Its slices add up to the 23.4 MB it says.
+        /// may have been, and the line under the sentence says why. Its slices add up to the 23.4 MB it says, and the
+        /// three not read yet are not known.
         static let behind = AgentSessionPage(
             id: AgentRow.Identity(6),
             header: header,
+            notReadAgain: nil,
             summary: summary([
                 ("In this session ", false),
                 ("Claude Code", true),
@@ -270,7 +278,9 @@ import SwiftUI
             notice: readLessFar,
             timeline: timeline(network: .seen(
                 [(12, 1400), (13, 2600), (18, 1100), (21, 5000), (31, 8200), (38, 4000), (45, 1100)]
-                    .map { minute, kilobytes in bar(minute, .atLeast(Int64(kilobytes) * 1000)) },
+                    .map { minute, kilobytes in bar(minute, .exact(Int64(kilobytes) * 1000)) }
+                    + (59 ... 61).map { bar($0, .notKnown) },
+                of: .data,
                 marks: [],
                 total: "At least 3 services"
             )),
@@ -280,7 +290,8 @@ import SwiftUI
                     row("anthropic", NetworkSamples.modelProviders, "Anthropic", "received at least 6.2 MB"),
                     row("github", NetworkSamples.codeHosting, "GitHub", "received at least 14 MB"),
                     row("pypi", NetworkSamples.packageRegistries, "PyPI", "received at least 2.1 MB"),
-                ]
+                ],
+                notes: []
             )
         )
     }

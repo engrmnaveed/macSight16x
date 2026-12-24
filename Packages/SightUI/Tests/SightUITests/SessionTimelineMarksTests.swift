@@ -14,7 +14,7 @@ struct SessionTimelineMarksTests {
 
     static func marks(_ marks: [(ActivityLine.Notice, Date)], width: CGFloat = 680) throws -> SessionTimelineLayout {
         try Lanes.layout(Samples.timeline(network: .seen(
-            [], marks: marks.map { Timeline.Mark(notice: $0, time: $1, spoken: "") }, total: ""
+            [], of: .data, marks: marks.map { Timeline.Mark(notice: $0, time: $1, spoken: "") }, total: ""
         )), width: width)
     }
 
@@ -195,7 +195,7 @@ struct SessionTimelineMarksTests {
     @Test func `a span with no length has no time on its axis and writes its start once`() throws {
         let timeline = Timeline(
             span: Samples.now ... Samples.now, endsNow: true, caption: "", commands: .seen([], total: ""),
-            network: .seen(Samples.bars, marks: Samples.marks, total: ""), files: .notWatched("")
+            network: .seen(Samples.bars, of: .data, marks: Samples.marks, total: ""), files: .notWatched("")
         )
         let layout = try Lanes.layout(timeline)
         #expect(layout.ticks.isEmpty && !layout.showsStart)

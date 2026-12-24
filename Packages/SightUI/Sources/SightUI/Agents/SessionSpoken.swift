@@ -33,33 +33,42 @@ enum SessionSpoken {
     /// The Commands lane.
     static func commands(_ commands: AgentSessionTimeline.Commands) -> SpokenElement {
         switch commands {
-        case let .seen(_, total): SpokenElement(label: SessionText.commands, value: total)
+        case let .seen(_, total): SpokenElement(label: SessionText.commands, value: total ?? "")
         case let .notWatched(words): SpokenElement(label: SessionText.commands, value: words)
         }
     }
 
-    /// The Network lane: its total, the most data at once, then each mark with its time.
+    /// The Network lane: its total, when the most went on, then each mark with its time.
     static func network(
         _ timeline: AgentSessionTimeline,
         tallest: AgentSessionTimeline.Bar?,
         formatter: SightFormatter
     ) -> SpokenElement {
         switch timeline.network {
-        case let .seen(_, marks, total):
-            let most = tallest.flatMap { bar in
-                bar.amount.known.map { bytes in
-                    SessionText.mostData(
-                        formatter.byteSize(bytes),
-                        at: time(bar.start, in: timeline, formatter: formatter),
-                        isAtLeast: bar.amount.isLowerBound
-                    )
-                }
-            }
+        case let .seen(_, measure, marks, total):
+            let most = tallest.flatMap { most($0, of: measure, in: timeline, formatter: formatter) }
             let events = events(marks, in: timeline, formatter: formatter) { ($0.time, $0.spoken) }
-            let figures = VitalsText.sentences([total] + [most].compactMap(\.self))
-            return SpokenElement(label: SessionText.network, value: ([figures] + events).joined(separator: " "))
+            return lane(SessionText.network, figures: [total, most], events: events)
         case let .notWatched(words):
             return SpokenElement(label: SessionText.network, value: words)
+        }
+    }
+
+    /// The tallest bar in words, with its time: the most data at once, or the most connections.
+    private static func most(
+        _ bar: AgentSessionTimeline.Bar,
+        of measure: AgentSessionTimeline.Measure,
+        in timeline: AgentSessionTimeline,
+        formatter: SightFormatter
+    ) -> String? {
+        guard let most = bar.amount.known else { return nil }
+        let time = time(bar.start, in: timeline, formatter: formatter)
+        let isAtLeast = bar.amount.isLowerBound
+        return switch measure {
+        case .data:
+            SessionText.mostData(formatter.byteSize(most), at: time, isAtLeast: isAtLeast)
+        case .connections:
+            SessionText.busiest(formatter.count(Int(most)), isOne: most == 1, at: time, isAtLeast: isAtLeast)
         }
     }
 
@@ -70,11 +79,18 @@ enum SessionSpoken {
             let events = events(reads, in: timeline, formatter: formatter) { read in
                 (read.time, VitalsText.sentences([read.words.spoken]))
             }
-            let figures = VitalsText.sentences([total])
-            return SpokenElement(label: SessionText.files, value: ([figures] + events).joined(separator: " "))
+            return lane(SessionText.files, figures: [total], events: events)
         case let .notWatched(words):
             return SpokenElement(label: SessionText.files, value: words)
         }
+    }
+
+    /// A lane as one element: its name, then the figures there are and what stood out on it. One with neither is heard
+    /// as its name alone.
+    private static func lane(_ name: String, figures: [String?], events: [String]) -> SpokenElement {
+        let known = figures.compactMap(\.self)
+        let sentences = known.isEmpty ? events : [VitalsText.sentences(known)] + events
+        return SpokenElement(label: name, value: sentences.joined(separator: " "))
     }
 
     /// Events by time, each as its time and its sentence, and how many more there are.
@@ -126,15 +142,24 @@ enum SessionSpoken {
 
     /// The line under the axis that says what the two scales are and what is missing, or `nil` where nothing is drawn
     /// and nothing is missing.
-    static func scales(_ layout: SessionTimelineLayout, formatter: SightFormatter) -> String? {
+    static func scales(
+        _ layout: SessionTimelineLayout,
+        of timeline: AgentSessionTimeline,
+        formatter: SightFormatter
+    ) -> String? {
         var sentences: [String] = []
         if let perLine = layout.commands.perLine {
             sentences.append(SessionText.perLine(formatter.count(perLine), isOne: perLine == 1))
         }
-        if let tallest = layout.network.tallest, let bytes = tallest.amount.known {
-            sentences.append(
-                SessionText.tallestBar(formatter.byteSize(bytes), isAtLeast: tallest.amount.isLowerBound)
-            )
+        if let tallest = layout.network.tallest, let most = tallest.amount.known,
+           case let .seen(_, measure, _, _) = timeline.network
+        {
+            let isAtLeast = tallest.amount.isLowerBound
+            let words = switch measure {
+            case .data: SessionText.tallestBar(formatter.byteSize(most), isAtLeast: isAtLeast)
+            case .connections: SessionText.tallestCount(formatter.count(Int(most)), isAtLeast: isAtLeast)
+            }
+            sentences.append(words)
         }
         if layout.network.hasLowerBounds {
             sentences.append(SessionText.lowerBounds)
@@ -150,7 +175,7 @@ enum SessionSpoken {
     /// A row, as one element: its category on every row, whether or not it is drawn there, since a row read alone has
     /// no group above it; then its name with what goes with it, its status and its amount, in the order drawn.
     static func row(_ row: AgentSessionRow) -> SpokenElement {
-        let destination = [row.group.title, row.name.spoken] + (row.detail.map { [$0.spoken] } ?? [])
-        return SpokenElement(label: VitalsText.listing(destination + [row.statusText, row.amount]))
+        let parts = [row.group.title, row.name.spoken, row.detail?.spoken, row.statusText, row.amount]
+        return SpokenElement(label: VitalsText.listing(parts.compactMap(\.self)))
     }
 }

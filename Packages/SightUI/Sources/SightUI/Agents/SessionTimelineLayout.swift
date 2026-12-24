@@ -8,7 +8,8 @@ import Foundation
 /// The scales are honest, and what each one is can be said in a sentence:
 /// - every line of the Commands lane stands for the same number of commands, so a busier stretch has more of them;
 /// - a bar is as high as its amount against the tallest bar's, from zero, in proportion;
-/// - a figure that is not known draws nothing, and `hasUnknown` says there is one.
+/// - a figure that is not known draws nothing and breaks the line the bars stand on, and `hasUnknown` says there is
+///   one.
 struct SessionTimelineLayout: Equatable {
     /// One or more marks of a kind, drawn as one glyph and one word.
     struct Mark: Equatable {
@@ -107,7 +108,7 @@ struct SessionTimelineLayout: Equatable {
     /// The marks: those of one kind that are too close together become one with how many, and those of different kinds
     /// that would run into each other take a row each.
     private static func marks(_ network: AgentSessionTimeline.Network, scale: SessionTimeScale) -> [Mark] {
-        guard case let .seen(_, all, _) = network else { return [] }
+        guard case let .seen(_, _, all, _) = network else { return [] }
         let groups = ActivityLine.Notice.allCases.flatMap { notice in
             SessionCluster.clusters(
                 all.filter { $0.notice == notice }.map { scale.place(of: $0.time) },
@@ -251,30 +252,43 @@ struct SessionNetworkBars: Equatable {
         let bytes: Int64
     }
 
+    /// A stretch of the line the bars stand on, from the lane's leading edge.
+    struct Ground: Equatable {
+        let start: CGFloat
+        let end: CGFloat
+    }
+
     /// The bars, in the order given.
     let bars: [Bar]
+    /// The line the bars stand on: the whole lane but for the slices that are not known at all, where it is broken, so
+    /// that one of those is not taken for a quiet one.
+    let ground: [Ground]
     /// The slice the tallest bar stands for, or `nil` where no bar is drawn.
     let tallest: AgentSessionTimeline.Bar?
     /// Whether a slice other than the tallest is known only in part. The tallest's amount says so itself.
     let hasLowerBounds: Bool
-    /// Whether how much moved in a slice is not known at all.
+    /// Whether how much went on in a slice is not known at all.
     let hasUnknown: Bool
 
     /// Lays the lane out. One that was not watched has no bar.
     init(_ network: AgentSessionTimeline.Network, scale: SessionTimeScale) {
         var slices: [Slice] = []
-        var hasUnknown = false
-        if case let .seen(all, _, _) = network {
+        var unknown: [Ground] = []
+        if case let .seen(all, _, _, _) = network {
             for bar in all {
                 guard let part = scale.part(from: bar.start, to: bar.end) else { continue }
                 if let bytes = bar.amount.known {
                     slices.append(Slice(bar: bar, start: part.start, width: part.width, bytes: bytes))
                 } else {
-                    hasUnknown = true
+                    unknown.append(Ground(
+                        start: SessionTimeScale.pixel(part.start),
+                        end: SessionTimeScale.pixel(part.start + part.width)
+                    ))
                 }
             }
         }
-        self.hasUnknown = hasUnknown
+        hasUnknown = !unknown.isEmpty
+        ground = Self.ground(without: unknown, width: scale.width)
         let most = slices.indices.filter { slices[$0].bytes > 0 }.max { slices[$0].bytes < slices[$1].bytes }
         hasLowerBounds = slices.indices.contains { $0 != most && slices[$0].bar.amount.isLowerBound }
         guard let most else {
@@ -292,5 +306,18 @@ struct SessionNetworkBars: Equatable {
                 height: max(SessionLayout.barLeast, SessionLayout.barHeight * CGFloat(Double(slice.bytes) / whole))
             )
         }
+    }
+
+    /// What is left of a lane without some parts of it.
+    private static func ground(without parts: [Ground], width: CGFloat) -> [Ground] {
+        var left: [Ground] = []
+        var start: CGFloat = 0
+        for part in parts.sorted(by: { $0.start < $1.start }) {
+            if part.start > start {
+                left.append(Ground(start: start, end: part.start))
+            }
+            start = max(start, part.end)
+        }
+        return start < width ? left + [Ground(start: start, end: width)] : left
     }
 }
