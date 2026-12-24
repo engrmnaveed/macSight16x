@@ -31,6 +31,18 @@ struct SightDatabaseCloseTests {
         await #expect(throws: DatabaseError.self) { try await database.pool.read { _ in } }
     }
 
+    /// The erase and the weekly deletion write on a connection of their own, which would make the file again. They look
+    /// first, and the database may close between their look and this.
+    @Test func `once it has closed, a write that opens a connection of its own makes no file`() async throws {
+        let folder = try TemporaryFolder()
+        let database = try await SightDatabase.open(at: folder.file("Data/Sight.sqlite"))
+        #expect(database.close())
+        try Data().write(to: folder.file("Data/notes.txt"))
+        #expect(await StoreFiles(of: database.url).delete() == .deletedButNotFolder)
+        await #expect(throws: StoreError.closed) { try await database.writeUnchecked { _ in } }
+        #expect(try LeftRecord.contents(of: folder.file("Data")) == ["notes.txt": Data()])
+    }
+
     @Test func `the vitals' store says what its database says`() async throws {
         let fixture = try await StoreFixture()
         #expect(await fixture.store.close())
