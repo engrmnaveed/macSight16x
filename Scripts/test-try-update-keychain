@@ -8,9 +8,10 @@ Usage:
 The script is loaded as a module, and the one function that starts a program is replaced by a model of a Mac's keychains
 and of Sparkle's two tools; the module that starts programs is taken away from it as well. So no keychain, no tool and
 no `security` is touched, and this runs on any Mac. It covers what the script itself does: that it starts nothing unless
-GitHub says that the machine is its own, that it prints questions with a yes or a no and nothing else, that no key,
-password or signature is among them, that a no is a failed run, and that the default keychain and the search list are put
-back whatever happens. Whether macOS and Sparkle do as the model does is what the script itself finds out.
+GitHub says that the machine is its own, whatever $HOME says, that it prints questions with a yes or a no and nothing
+else, that no key, password or signature is among them, that a no is a failed run, and that the default keychain and the
+search list are put back whatever happens, or that it says so. Whether macOS and Sparkle do as the model does is what
+the script itself finds out.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
@@ -25,6 +26,7 @@ import importlib.util
 import io
 import json
 import os
+import pwd
 import re
 import sys
 import tempfile
@@ -94,6 +96,8 @@ class MadeUpMac:
                 given = rest[rest.index("-s") + 1:]
                 if is_list:
                     self.searched = given
+                elif "no way back" in self.faults and given[0] == self.login:
+                    return 1
                 else:
                     self.default = given[0]
                 return 0
@@ -105,6 +109,8 @@ class MadeUpMac:
             self.write(path, {"password": rest[1], "locked": False, "items": {}})
             return 0
         if command == "delete-keychain":
+            if "stays" in self.faults:
+                return 1
             os.unlink(path)
             return 0
         keychain = self.read(path)
@@ -169,9 +175,25 @@ class MadeUpMac:
         return 1 if "wrong signature" in self.faults else 0
 
 
+@contextlib.contextmanager
+def home_variable(value):
+    before = os.environ.get("HOME")
+    os.environ["HOME"] = value
+    try:
+        yield
+    finally:
+        if before is None:
+            del os.environ["HOME"]
+        else:
+            os.environ["HOME"] = before
+
+
 def attempt(faults=(), environment=GITHUB, home=HOME, tools=True):
-    """(status, printed lines, the Mac) after a run of the script on a made-up Mac."""
+    """(status, printed lines, the Mac) after a run of the script on a made-up Mac. With no `home`, the script asks for
+    the real account's."""
     module = load()
+    if home is not None:
+        module.account_home = lambda: home
     with tempfile.TemporaryDirectory() as folder:
         mac = MadeUpMac(folder, faults)
         module.run = mac.run
@@ -180,7 +202,7 @@ def attempt(faults=(), environment=GITHUB, home=HOME, tools=True):
                 pass
         output, errors = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
-            status = module.main([folder], environment, home)
+            status = module.main([folder], environment)
         mac.left = sorted(os.listdir(folder))
         mac.errors = errors.getvalue()
         return status, output.getvalue().splitlines(), mac
@@ -217,6 +239,14 @@ def cases():
         yield what + ": it starts nothing and says why", (
             status == 2 and mac.calls == 0 and not lines and "runs nowhere else" in mac.errors)
 
+    # The real account, with $HOME saying first that it is GitHub's, then that it is not. Which it is, the system says.
+    real_home = pwd.getpwuid(os.getuid()).pw_dir
+    for said in (HOME, "/Users/somebody"):
+        with home_variable(said):
+            status, _, mac = attempt(home=None)
+        yield "$HOME says {}: it starts just where the account's own home is GitHub's".format(said), (
+            (mac.calls > 0, status) == ((True, 0) if real_home == HOME else (False, 2)))
+
     for fault, question in (
         ("another keychain", "the key is in the file"),
         ("copy", "a copy of the file opens"),
@@ -232,6 +262,10 @@ def cases():
     status, lines, mac = attempt(faults=("export",))
     yield "a tool that fails and prints the key: the run stops, and the key is not shown", (
         status == 2 and says_nothing_else(lines, mac) and is_put_back(mac))
+    for fault, what in (("stays", "a made-up keychain file"), ("no way back", "the default keychain")):
+        status, lines, mac = attempt(faults=(fault,))
+        yield "{} cannot be put back or taken away: a failed run that says so".format(what), (
+            status == 2 and "could not put everything back" in mac.errors and says_nothing_else(lines, mac))
     status, lines, mac = attempt(tools=False)
     yield "no tools: it stops before it touches a keychain", status == 2 and mac.calls == 0 and not lines
 
