@@ -2712,16 +2712,16 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 | Where | From | Says |
 |---|---|---|
 | The agent's row in the list (§14.5), under its count of connections | `Sentence.treatedAsBrowser(_:context:)` | "Sight treats Example Browser as a browser and doesn't keep where it connects." |
-| The page, in place of the rows of "Talked to" | `Sentence.placesNotKept(_:of:context:)`, `.treatedAsBrowser` | "Sight treats Example Browser as a browser, so it doesn't keep where this session connected. Its times and amounts are kept." |
-| The page, for more detail | `Sentence.whyTreatedAsBrowser(_:)` | "macOS lists it as an app that opens web links." or "Its signature is on Sight's list of browsers." |
-| The page, while a connection of it is open or ended less than ten minutes ago | `Sentence.recentConnectionsInNetwork` | "Recent connections are shown in Network until ten minutes after they end." |
-| The page of a session whose first program was not known in time | the same function, `.notToldInTime` | "Sight couldn't tell in time which program started this session, so it didn't keep where it connected." |
+| The page, in place of the rows of "Talked to" | `Sentence.placesNotKept(_:of:context:)`, `.treatedAsBrowser` | "Sight treats Example Browser as a browser, so it doesn't keep where this session connected. Its times are kept, and its amounts where Sight could see them." |
+| The page, for more detail | `Sentence.whyTreatedAsBrowser(_:)` | "It's part of an app that macOS lists as able to open web links." or "Its signature is on Sight's list of browsers." |
+| The page, while Sight still has in memory where a connection of it goes (`recentFarEnd(of:)`, store.md §15.9) | `Sentence.recentConnectionsInNetwork` | "Recent connections are shown in Network for up to ten minutes after they end." |
+| The page of a session whose first program, or its signature, was not known in time | `Sentence.placesNotKept(_:of:context:)`, `.notToldInTime` | "Sight couldn't check in time which program started this session, so it didn't keep where it connected." |
 | The page, when the program was on the list and is not now | the same function, `.noReasonNow` | "Sight didn't keep where this session connected." |
 | The session's sentence | `Sentence.sessionSummary` | "In this session Example Browser had 8 connections, sent 3.4 MB, received 61 MB, and ran 212 commands." |
 
 - **"Treats … as a browser", never "is a browser".** An app is on the list of its own accord once it tells macOS that it opens web links, so all that Sight knows is what Sight does.
-- **They stand in place of the row above**, which says that Sight *couldn't* keep the places. Here it could, and does not.
-- **The caller says which it is**, from the program stored for the session and the list of browsers in use (`BrowserList.standing(of:)`). `SightExplain` holds no list.
+- **They stand in place of the row above**, which says that Sight *couldn't* keep the places. Here it could, and does not. One case is not covered yet: a session some of whose places were stored before its program joined the list still has that row for the others, and its "couldn't" is not so. It ends when the store clears such a session (store.md §15.9).
+- **The caller says which it is**, from the program stored for the session and the list of browsers in use (`BrowserList.standing(of:)`). `SightExplain` holds no list. `listedBySignature` and `opensWebLinks` are `.treatedAsBrowser` with that reason, `mayBeABrowser` and `rootNotKnown` are `.notToldInTime`, and `notABrowser` is `.noReasonNow`.
 - **The session's sentence has its connections where its services would stand** whenever no place of it is kept, whatever the reason, as the row in the list has them. It left them out before.
 
 **One amount a row**, where the destinations card has a column for both ways together:
@@ -2737,7 +2737,7 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 **Words proposed,** each on its key in `SessionKey`, `SummaryKey` or `UnkeptPlacesKey`, for the owner's batch:
 
 - The sentence: “Today in this session Claude Code talked to 14 services.” (of a session that began before today), “talked to 2 addresses”, “had 8 connections” (no place is kept), and "at least" before any of its figures.
-- A session with no place kept: “Sight treats Example Browser as a browser and doesn't keep where it connects.”, “Sight treats Example Browser as a browser, so it doesn't keep where this session connected. Its times and amounts are kept.”, “macOS lists it as an app that opens web links.”, “Its signature is on Sight's list of browsers.”, “Recent connections are shown in Network until ten minutes after they end.”, “Sight couldn't tell in time which program started this session, so it didn't keep where it connected.”, “Sight didn't keep where this session connected.”.
+- A session with no place kept: “Sight treats Example Browser as a browser and doesn't keep where it connects.”, “Sight treats Example Browser as a browser, so it doesn't keep where this session connected. Its times are kept, and its amounts where Sight could see them.”, “It's part of an app that macOS lists as able to open web links.”, “Its signature is on Sight's list of browsers.”, “Recent connections are shown in Network for up to ten minutes after they end.”, “Sight couldn't check in time which program started this session, so it didn't keep where it connected.”, “Sight didn't keep where this session connected.”.
 - A row: “Sight couldn't keep where 3 connections went.”, “Sight couldn't keep where 1 connection went.”, “nothing was sent yet” (a connection is open), “nothing was sent or received”, “not known”.
 - The rows out of sight: “1 more, in scope.”, “6 more.”.
 - The lanes: “1 command”, “3 sensitive reads”, “Commands aren't being watched.”, “Connections aren't being watched.”.
