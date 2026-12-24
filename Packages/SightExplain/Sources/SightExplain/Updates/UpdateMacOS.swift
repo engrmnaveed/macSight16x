@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// A version of macOS as the list of versions names it: one to three numbers, "27", "26.4" or "26.4.1".
+import Foundation
+
+/// A version of macOS as the list of versions names it, or as this Mac has it: one to three numbers, "27", "26.4" or
+/// "26.4.1".
 ///
-/// It came over the network, so it is untrusted: only text of exactly this shape becomes one. Nothing here compares it
-/// with this Mac's. The update library has done that.
+/// What the list names came over the network, so it is untrusted: only text of exactly this shape becomes one.
 public struct UpdateMacOS: Sendable, Hashable {
     /// The numbers with points between them, as they were given.
     public let text: String
@@ -17,6 +19,22 @@ public struct UpdateMacOS: Sendable, Hashable {
         let numbers = text.unicodeScalars.split(separator: ".", omittingEmptySubsequences: false)
         guard (1 ... 3).contains(numbers.count), numbers.allSatisfy(Self.isNumber) else { return nil }
         self.text = text
+    }
+
+    /// The version that a Mac runs, as the system says it.
+    public init(_ version: OperatingSystemVersion) {
+        text = "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+    }
+
+    /// Whether this version came out before the other one. A number that is left out is a zero.
+    public func isOlder(than other: Self) -> Bool {
+        numbers.lexicographicallyPrecedes(other.numbers)
+    }
+
+    /// The three numbers. The text holds nothing but digits and points, so each part is one.
+    private var numbers: [Int] {
+        let given = text.split(separator: ".").compactMap { Int($0) }
+        return given + Array(repeating: 0, count: max(0, 3 - given.count))
     }
 
     /// The version as the first of several, as people write it: "27" for "27.0".

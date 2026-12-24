@@ -112,10 +112,10 @@ struct UpdateTextTests {
             "Version 1.0.1 needs macOS 26.4 or earlier.",
             "Version 1.0.1 needs an older version of macOS.",
             "Version 1.0.1 needs a Mac with Apple silicon.",
-            "Version 1.0.1 can't be installed on this Mac.",
+            "Version 1.0.1 is available, but Sight can't install it by itself.",
         ])
         #expect(UpdateText.outOfReach(Self.next, .notSaid, over: Self.release("1.0.1", 3))
-            == "Version 1.0.1 (4) can't be installed on this Mac.")
+            == "Version 1.0.1 (4) is available, but Sight can't install it by itself.")
     }
 
     // MARK: - What went wrong

@@ -61,7 +61,8 @@ public final class AppUpdates {
         model = UpdateModel(
             setup: UpdateSetup(
                 launch: setup.launch, running: setup.running,
-                hasAddressAndKey: setup.hasAddressAndKey && !isWithout, isInApplications: setup.isInApplications
+                hasAddressAndKey: setup.hasAddressAndKey && !isWithout, isInApplications: setup.isInApplications,
+                macOS: setup.macOS
             ),
             isTold: isTold, isAutomatic: service?.isAutomatic ?? true, answer: service == nil ? nil : answers.read()
         )

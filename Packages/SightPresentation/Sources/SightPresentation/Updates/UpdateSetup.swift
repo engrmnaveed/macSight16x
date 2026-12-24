@@ -30,12 +30,18 @@ public struct UpdateSetup: Sendable, Hashable {
     /// macOS can run an app that was downloaded and not moved. The first run and the login switch ask the same.
     public let isInApplications: Bool
 
+    /// The macOS it runs on. A newer one comes with a restart of the Mac, so it holds for as long as the app runs.
+    public let macOS: UpdateMacOS
+
     /// Makes the setup from what the app read.
-    public init(launch: Launch, running: UpdateRelease, hasAddressAndKey: Bool, isInApplications: Bool) {
+    public init(
+        launch: Launch, running: UpdateRelease, hasAddressAndKey: Bool, isInApplications: Bool, macOS: UpdateMacOS
+    ) {
         self.launch = launch
         self.running = running
         self.hasAddressAndKey = hasAddressAndKey
         self.isInApplications = isInApplications
+        self.macOS = macOS
     }
 
     /// Why this copy cannot be updated from inside, or `nil` when it can.

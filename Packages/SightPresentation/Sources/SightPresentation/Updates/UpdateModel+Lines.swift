@@ -30,10 +30,12 @@ public extension UpdateModel {
     /// change the line. An older answer is only dated. The update window keeps to the same.
     static let answerLasts: TimeInterval = 2 * 24 * 3600
 
-    /// Whether an answer is recent enough to say what it said, and not only when it came. A minute ahead is a clock
-    /// that was set; further ahead the answer's age is not known.
-    internal static func stillHolds(_ answer: UpdateAnswer, now: Date) -> Bool {
-        (-60 ... answerLasts).contains(now.timeIntervalSince(answer.date))
+    /// Whether an answer may still say what it said, and not only when it came. It has to be recent: a minute ahead is
+    /// a clock that was set, and further ahead the answer's age is not known. And what stood in the way of a newer
+    /// release has to stand there still, on the macOS and in the release that run now.
+    internal func stillHolds(_ answer: UpdateAnswer, now: Date) -> Bool {
+        guard (-60 ... Self.answerLasts).contains(now.timeIntervalSince(answer.date)) else { return false }
+        return outOfReach(in: answer)?.stands(before: setup.running, on: setup.macOS) ?? true
     }
 
     /// Whether the switch for automatic checks and the sentence under it are shown (`UpdateText.whatACheckSends`). A
@@ -104,14 +106,18 @@ public extension UpdateModel {
             return [said, last].compactMap(\.self).joined(separator: " ")
         }
         guard let answer, let last else { return UpdateText.notChecked }
-        guard Self.stillHolds(answer, now: now) else { return last }
-        return "\(outOfReach(in: answer) ?? UpdateText.upToDate) \(last)"
+        guard stillHolds(answer, now: now) else { return last }
+        return "\(outOfReach(in: answer).map(words(for:)) ?? UpdateText.upToDate) \(last)"
     }
 
-    /// What an answer says of a newer release that this Mac can't take, or `nil` where it names none. It stands in the
-    /// place of the words for "nothing newer", which are not true then.
-    internal func outOfReach(in answer: UpdateAnswer) -> String? {
-        guard let obstacle = answer.obstacle, answer.newest.isNewer(than: setup.running) else { return nil }
-        return UpdateText.outOfReach(answer.newest, obstacle, over: setup.running)
+    /// The newer release that was out with an answer and could not be taken, or `nil` where there was none. Its words
+    /// stand in the place of the ones for "nothing newer", which are not true then.
+    internal func outOfReach(in answer: UpdateAnswer) -> UpdateOutOfReach? {
+        answer.beyond.flatMap { $0.release.isNewer(than: setup.running) ? $0 : nil }
+    }
+
+    /// What is said of a newer release that this copy can't take.
+    internal func words(for beyond: UpdateOutOfReach) -> String {
+        UpdateText.outOfReach(beyond.release, beyond.obstacle, over: setup.running)
     }
 }

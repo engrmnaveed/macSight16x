@@ -150,6 +150,12 @@ extension UpdateModel.Report {
         offer != nil
     }
 
+    /// The newer release that can't be taken, and why, whenever it was found.
+    var beyond: (release: UpdateRelease, obstacle: UpdateObstacle)? {
+        guard case let .outOfReach(release, obstacle, _) = self else { return nil }
+        return (release, obstacle)
+    }
+
     /// Whether the list has nothing newer, whenever it said so.
     var isNothingNewer: Bool {
         guard case .nothingNewer = self else { return false }

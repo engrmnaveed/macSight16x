@@ -51,6 +51,20 @@ enum UpdateFixtures {
     /// Why that release can't be installed on a Mac.
     static let obstacle = UpdateObstacle.needsNewerMacOS(from: UpdateMacOS("27.0"))
 
+    /// The macOS that the made-up copies run on.
+    static let macOS = system("26.4.0")
+
+    /// The answer that the next release is out and can't be installed.
+    static func outOfReach(_ obstacle: UpdateObstacle = UpdateFixtures.obstacle, date: Date = now) -> UpdateAnswer {
+        UpdateAnswer(
+            date: date, newest: running, beyond: UpdateOutOfReach(next, obstacle, running: running, on: macOS)
+        )
+    }
+
+    static func system(_ text: String) -> UpdateMacOS {
+        UpdateMacOS(text)! // A test's own fixed text.
+    }
+
     /// A clock of 24 hours in US English, as the copy guide writes times.
     static let formatter = SightFormatter(
         locale: Locale(identifier: "en_US@hours=h23"), calendar: Calendar(identifier: .gregorian), timeZone: .gmt
@@ -62,10 +76,12 @@ enum UpdateFixtures {
 
     /// A release that was downloaded and moved to Applications, unless told otherwise.
     static func setup(
-        _ launch: UpdateSetup.Launch = .live, hasAddress: Bool = true, isInApplications: Bool = true
+        _ launch: UpdateSetup.Launch = .live, running: UpdateRelease = UpdateFixtures.running, hasAddress: Bool = true,
+        isInApplications: Bool = true, macOS: UpdateMacOS = UpdateFixtures.macOS
     ) -> UpdateSetup {
         UpdateSetup(
-            launch: launch, running: running, hasAddressAndKey: hasAddress, isInApplications: isInApplications
+            launch: launch, running: running, hasAddressAndKey: hasAddress, isInApplications: isInApplications,
+            macOS: macOS
         )
     }
 

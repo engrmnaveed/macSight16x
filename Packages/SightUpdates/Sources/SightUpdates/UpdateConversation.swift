@@ -41,6 +41,8 @@ final class UpdateConversation: NSObject {
 
     private(set) var phase = UpdatePhase.checking
     private var isClosed = false
+    /// The newest release of the list that this check read, where that is newer than the running one.
+    private var listed: ListedRelease?
     private var found: Found?
     private var readyReply: ((SPUUserUpdateChoice) -> Void)?
     private var cancellation: (() -> Void)?
@@ -125,18 +127,21 @@ final class UpdateConversation: NSObject {
 
     // MARK: - What the library says
 
-    /// The library found a release. One whose version can't be read, or that can't be fetched, is no answer to a
-    /// question about updates, and is left alone.
+    /// The library found a release. One whose version can't be read is no answer to a question about updates. One that
+    /// can only be read about is out, and there is nothing to install. Both are left alone.
     func take(_ found: Found) {
         self.found = found
         let release = UpdateRelease(version: found.version, build: found.build)
         guard let release, !found.isOnlyNews, !isClosed else {
-            report(.failed(.noAnswer))
+            report(release.map { .outOfReach($0, .notSaid, date: .now) } ?? .failed(.noAnswer))
             answer(found.isReady ? .skip : .dismiss)
             return
         }
-        let notes = UpdateNotes(ObservedString(found.notes ?? ""))
-        report(.found(UpdateOffer(release: release, notes: notes, isReady: found.isReady), date: .now))
+        let offer = UpdateOffer(
+            release: release, notes: UpdateNotes(ObservedString(found.notes ?? "")), isReady: found.isReady,
+            beyond: listed?.release.flatMap { $0.isNewer(than: release) ? $0 : nil }
+        )
+        report(.found(offer, date: .now))
     }
 
     /// More of the new version is here. The library says so for every piece, and a report is made for each hundredth.
@@ -152,6 +157,7 @@ final class UpdateConversation: NSObject {
     /// The library is done with a check or an update, however it went.
     private func end() {
         UpdatePreferences.clean(defaults)
+        listed = nil
         found = nil
         readyReply = nil
         cancellation = nil
@@ -203,9 +209,16 @@ extension UpdateConversation: SPUUpdaterDelegate {
     /// Why a check was not made.
     private struct Refusal: Error {}
 
+    /// The library has read the list. It leaves some releases out before it looks for a newer one, and says nothing of
+    /// them (docs/engineering/updates.md §4.4), so Sight looks for itself what the list has.
+    func updater(_ updater: SPUUpdater, didFinishLoading appcast: SUAppcast) {
+        let running = updater.hostBundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        listed = running.flatMap { ListedRelease.newest(in: appcast, above: $0) }
+    }
+
     /// The library has nothing to offer. That is not always because nothing newer is out.
     func updaterDidNotFindUpdate(_: SPUUpdater, error: any Error) {
-        report(UpdateModel.Report(nothingOffered: error, date: .now))
+        report(UpdateModel.Report(nothingOffered: error, listed: listed, date: .now))
     }
 
     func updater(_: SPUUpdater, didAbortWithError error: any Error) {

@@ -108,6 +108,28 @@ struct UpdateWindowContentTests {
         #expect(content(events) == UpdateWindowContent(headline: headline, detail: detail, actions: [.close]))
     }
 
+    /// Nobody knows why, so nothing says that it can't run here: the page has it for whoever wants to try.
+    @Test func `with a newer version that was not offered it opens the download page`() {
+        let events: [UpdateModel.Event] = [
+            .launched, .pressedUpdate, .outOfReach(Fixture.next, .notSaid, date: Fixture.now), .ended,
+        ]
+        #expect(content(events) == UpdateWindowContent(
+            headline: "Version 1.0.1 is available, but Sight can't install it by itself.",
+            detail: "Version 1.0.0. Last checked today at 10:02.", actions: [.openDownloadPage, .close]
+        ))
+    }
+
+    /// The updater and this Mac do not agree on what stands in the way. The window then says neither, as the row does.
+    @Test func `what this Mac has already is not named as missing`() {
+        let events: [UpdateModel.Event] = [
+            .launched, .pressedUpdate, .outOfReach(Fixture.next, Fixture.obstacle, date: Fixture.now), .ended,
+        ]
+        let newer = Fixture.model(Fixture.setup(macOS: Fixture.system("27.0.0")))
+        #expect(content(events, in: newer) == UpdateWindowContent(
+            headline: "Last checked today at 10:02.", detail: "Version 1.0.0.", actions: [.close]
+        ))
+    }
+
     /// The same two days as the row in Settings. After them the window only says when the answer came.
     @Test(arguments: [
         (48.0, "No newer version was found.", "Version 1.0.0. Last checked Mar 10 at 10:02."),

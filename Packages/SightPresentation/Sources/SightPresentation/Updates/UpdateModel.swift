@@ -196,15 +196,20 @@ public struct UpdateModel: Sendable, Hashable {
     private mutating func outOfReach(_ release: UpdateRelease, _ obstacle: UpdateObstacle, date: Date) -> [Step] {
         guard release.isNewer(than: setup.running) else { return nothingNewer(date: date) }
         guard session == .checking else { return [] }
-        return end(with: UpdateAnswer(date: date, newest: release, obstacle: obstacle))
+        return end(with: UpdateAnswer(date: date, newest: setup.running, beyond: notice(of: release, obstacle)))
+    }
+
+    private func notice(of release: UpdateRelease, _ obstacle: UpdateObstacle) -> UpdateOutOfReach {
+        UpdateOutOfReach(release, obstacle, running: setup.running, on: setup.macOS)
     }
 
     private mutating func found(_ offer: UpdateOffer, date: Date) -> [Step] {
         guard session == .checking else { return [Self.leaving(offer)] }
+        let beyond = offer.beyond.map { notice(of: $0, .notSaid) }
         guard offer.release.isNewer(than: setup.running) else {
-            return end(with: UpdateAnswer(date: date, newest: setup.running)) + [Self.leaving(offer)]
+            return end(with: UpdateAnswer(date: date, newest: setup.running, beyond: beyond)) + [Self.leaving(offer)]
         }
-        let found = UpdateAnswer(date: date, newest: offer.release)
+        let found = UpdateAnswer(date: date, newest: offer.release, beyond: beyond)
         guard window == .live else { return end(with: found) + [Self.leaving(offer)] }
         session = .offered(offer)
         answer = found
@@ -341,7 +346,7 @@ public struct UpdateModel: Sendable, Hashable {
 public extension UpdateModel {
     /// The newer release that is known to be out and can be installed on this Mac, or `nil`.
     var newer: UpdateRelease? {
-        guard let answer, answer.obstacle == nil, answer.newest.isNewer(than: setup.running) else { return nil }
+        guard let answer, answer.newest.isNewer(than: setup.running) else { return nil }
         return answer.newest
     }
 

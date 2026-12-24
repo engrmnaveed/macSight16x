@@ -156,8 +156,7 @@ struct AppUpdatesTests {
             copy.mac.report(.nothingNewer(date: Fixture.now))
             #expect(copy.answers.read() == UpdateAnswer(date: Fixture.now, newest: Fixture.running))
             [.ended, .began, .outOfReach(Fixture.next, Fixture.obstacle, date: Fixture.now)].forEach(copy.mac.report)
-            #expect(copy.answers.read()
-                == UpdateAnswer(date: Fixture.now, newest: Fixture.next, obstacle: Fixture.obstacle))
+            #expect(copy.answers.read() == Fixture.outOfReach())
         }
         let wrong: [SettingValue] = [
             .number(1), .texts(["1.0.1", "4"]), .text(""), .text("{}"),

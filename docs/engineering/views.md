@@ -4182,7 +4182,7 @@ Never by a clock. The menus' line and Glance's have no such sentence beside them
 
 **A press waits its turn.** One made while a check is under way waits for that check's answer. One made between an answer and the updater's word that it is done waits for that word (`isWaiting`), since the library drops a check it is asked for too early. Closing the update window in that moment takes the question back, also one that was asked in Settings: the row then shows the last answer again.
 
-**"Last checked" is our own record** (`UpdateAnswer`): when the list of versions last answered, and the newest release it named. The library's own date is set when a check begins, so also for one that got no answer. The record names a release and not "newer" or "not newer", so it stays true when another version of Sight reads it. Where that release can't be installed on this Mac, the record also says why (`UpdateObstacle`). `UpdateAnswerStore` keeps it beside the settings of §17.1, under `Updates.answer`. Anything else that stands there reads as no answer.
+**"Last checked" is our own record** (`UpdateAnswer`): when the list of versions last answered, and the newest release that could be had. The library's own date is set when a check begins, so also for one that got no answer. The record names a release and not "newer" or "not newer", so it stays true when another version of Sight reads it. A newer release that this copy could not take stands beside it (`UpdateOutOfReach`), and never in its place, so nothing offers it: with what stood in the way (`UpdateObstacle`), and which release and which macOS asked. **That is compared with this Mac when it is shown**, since by the next run the person may have updated macOS or Sight. What still stands in the way is said; where it no longer does, only the date of the check is, until the next check. `UpdateAnswerStore` keeps the record beside the settings of §17.1, under `Updates.answer`. Anything else that stands there reads as no answer.
 
 **What an updater has to keep to.** `UpdaterService` is the seam, `AppUpdates` hands it the steps, and `SparkleUpdater` is the one that wraps the library:
 
@@ -4196,7 +4196,7 @@ Never by a clock. The menus' line and Glance's have no such sentence beside them
 | `download`, `cancel` | fetches the release that was found; stops that. A stop that comes too late is followed by `ready`, which the model answers |
 | `installAndReopen`, `abandon` | installs what is ready; gives it up so that it is not installed when Sight quits either. Both also come for a release that was found ready, in place of `download` and `putOff` |
 
-It says `began` for a check of its own, one answer (`nothingNewer`, `outOfReach`, `found`, `failed`) for each check, and `ended` when it can take the next. `outOfReach` is a newer release that this Mac can't take, with what it needs: there is nothing to answer and nothing to install. `found` says whether the release has been ready since an earlier run. An end with no answer is a fault to the person ("Couldn't check."), so no window waits for good.
+It says `began` for a check of its own, one answer (`nothingNewer`, `outOfReach`, `found`, `failed`) for each check, and `ended` when it can take the next. `outOfReach` is a newer release that this copy can't take, with what it needs where that is known: there is nothing to answer and nothing to install. `found` says whether the release has been ready since an earlier run, and names one that is newer still and can't be taken. An end with no answer is a fault to the person ("Couldn't check."), so no window waits for good.
 
 ### 19.2 The sentence about what a check sends
 
@@ -4258,7 +4258,7 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 | | Version 1.0.1 needs macOS 26.4 or earlier. | proposal |
 | | Version 1.0.1 needs an older version of macOS. (the list doesn't say which) | proposal |
 | | Version 1.0.1 needs a Mac with Apple silicon. | proposal |
-| | Version 1.0.1 can't be installed on this Mac. (the reason isn't known) | proposal |
+| | Version 1.0.1 is available, but Sight can't install it by itself. (nobody says why; in the window with Open the download page · Close) | proposal |
 | No answer, or none that could be read | Couldn't check. · Try again · Close | proposal |
 | A list that was not signed, or was changed | The list of versions didn't carry Sight's signature, so it wasn't used. · Try again · Close | proposal |
 | A download that failed | Couldn't download version 1.0.1. (Couldn't download the new version.) · Try again · Close | proposal |
@@ -4269,7 +4269,7 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 - **Two releases can say the same version**: a candidate and the release it was for. Beside each other they are named with their build numbers, "Version 1.0.1 (4) is available."
 - **"Up to date" is about now.** It is said for two days after an answer, so one missed check does not change the line; after that the row and the window only say when the answer came.
 - **A check finds what the list names, and no more.** Whoever runs the address can hold a new version back, and Sight then finds none. So the window says "No newer version was found." The row's "Up to date." is the guide's word for the same thing.
-- **Neither is said while a newer version is known that this Mac can't take.** The row and the window name that version and what it needs, for the same two days. Nothing offers to install it: the menus go on saying "Check for updates…", and Glance has no line. "27.0" is said as "27" before "or later", and "26" as "26.0" before "or earlier", since people take "26" for every 26 there is.
+- **Neither is said while a newer version is known that this copy can't take.** The row and the window name that version and what it needs, for the same two days. Where nobody says what it needs, the line claims no reason, and the window opens the download page. Nothing offers to install such a version: the menus go on saying "Check for updates…", and Glance has no line. "27.0" is said as "27" before "or later", and "26" as "26.0" before "or earlier", since people take "26" for every 26 there is.
 - **The window is never called "Software Update"**, the name of macOS's own pane, and no line says that an update or a check is safe.
 - **The meter shows nothing.** Its corner means that something needs the person, and an update does not.
 - **Demo mode shows samples of these lines**, and none can be pressed.

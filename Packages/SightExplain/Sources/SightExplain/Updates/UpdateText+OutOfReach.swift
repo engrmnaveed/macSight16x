@@ -3,8 +3,8 @@
 import Foundation
 
 public extension UpdateText {
-    /// That a newer version is out which this Mac can't take, and what it needs, in Settings and the window. It stands
-    /// in the place of "Up to date." and "No newer version was found.", which are not true then.
+    /// That a newer version is out which this copy can't take, and what it needs where that is known, in Settings and
+    /// the window. It stands in the place of "Up to date." and "No newer version was found.", which are not true then.
     static func outOfReach(
         _ release: UpdateRelease, _ obstacle: UpdateObstacle, over running: UpdateRelease
     ) -> String {
@@ -37,8 +37,8 @@ public extension UpdateText {
             )
         case .notSaid:
             return String(
-                localized: "Version \(name) can't be installed on this Mac.",
-                comment: "A newer version of the app is out, and it is not known why it can't be installed."
+                localized: "Version \(name) is available, but Sight can't install it by itself.",
+                comment: "A newer version of the app is out, and it is not known why it was not offered."
             )
         }
     }
