@@ -12,9 +12,11 @@ keeps the packages it resolved. It passes when
 
   - the packages Xcode resolved from an address are the pinned ones, all of them and no other, each from the pinned
     address and at the pinned commit;
-  - the sources Xcode compiled are those commits, submodules included, with no file changed, added or missing;
-  - every other package is a folder under Packages/ of this repository, and built code (a binary target) comes with one
-    of those alone, whose manifests Scripts/check-imports.swift reads;
+  - the sources Xcode compiled are those commits, submodules included, with no file changed, added or missing: this script
+    digests every file itself, and holds it to the digest that the commit has of it. git is not asked what changed, since
+    a filter or an index in the checkout can make it say that nothing did;
+  - built code (a binary target) comes with a package under Packages/ of this repository alone, whose manifests
+    Scripts/check-imports.swift reads, and a package that Xcode's record names as a folder is one of those;
   - the build left every Package.resolved as it was.
 
 It covers the packages that are fetched from a repository. Built code that one of our own packages names in its manifest
@@ -24,8 +26,9 @@ Two runs, and not one, because Xcode does not go by a package's Package.resolved
 writes that one over the committed file (docs/engineering/store.md §13). A look at the file after the build would find
 the two the same whatever was built.
 
-What it does not see: a change to the sources during the build that was undone before this check, and a file added inside
-a package's submodule that the submodule's own rules ignore.
+What it does not see: a change to the sources during the build that was undone before this check; a checkout whose own
+git objects were rewritten to fit changed files; and most packages of ours, which the project names by their folders:
+Xcode's record lists few of them or none. project.yml names them all.
 
 Exit status: 0 when all of that holds, 1 when it does not, 2 when the check could not run.
 
@@ -38,13 +41,18 @@ if not sys.flags.isolated:
     print("Scripts/check-app-packages: run it as python3 -I Scripts/check-app-packages", file=sys.stderr)
     sys.exit(2)
 
+import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
-import tempfile
 
+# By its full path, so that no folder on the caller's PATH can put another in its place.
+GIT = "/usr/bin/git"
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
+# What git calls a submodule among a commit's entries.
+SUBMODULE = "160000"
 # The name of a package's checkout, a folder directly in SourcePackages/checkouts.
 FOLDER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*\Z")
 GIT_SECONDS = 300
@@ -101,20 +109,71 @@ def by_identity(pins, problems):
     return found
 
 
-def git(folder, arguments, index=None):
+def git(folder, arguments):
     """git's output on a checkout, with none of the caller's settings, no hook and no helper program."""
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+    env = {"PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
            "GIT_NO_REPLACE_OBJECTS": "1", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
     if "DEVELOPER_DIR" in os.environ:
         env["DEVELOPER_DIR"] = os.environ["DEVELOPER_DIR"]
-    if index is not None:
-        env["GIT_INDEX_FILE"] = index
-    command = ["git", "-C", folder, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.devnull, *arguments]
+    command = [GIT, "-C", folder, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.devnull, *arguments]
     try:
         result = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=GIT_SECONDS)
     except (OSError, subprocess.TimeoutExpired):
         raise CouldNotRun("cannot run git on a package's checkout") from None
     return result.returncode, result.stdout.decode("utf-8", errors="replace")
+
+
+def committed_files(checkout, commit, place="", repositories=None):
+    """What a commit holds, by path from the top of the checkout: git's number for the kind of each file, and its digest
+    of the bytes. The files of a submodule are among them, by the commit it is named at. Beside that, the folders that are
+    repositories of their own: the top one, and each submodule's. (None, None) when one of them does not have its commit,
+    as a submodule has not that was never fetched."""
+    repositories = {place} if repositories is None else repositories | {place}
+    status, listed = git(os.path.join(checkout, place), ["ls-tree", "-r", "-z", "--full-tree", commit])
+    if status != 0:
+        return None, None
+    files = {}
+    for row in filter(None, listed.split("\0")):
+        head, path = row.split("\t", 1)
+        kind, _, digest = head.split(" ")
+        path = os.path.join(place, path)
+        if kind == SUBMODULE:
+            inside, repositories = committed_files(checkout, digest, path, repositories)
+            if inside is None:
+                return None, None
+            files.update(inside)
+        else:
+            files[path] = (kind, digest)
+    return files, repositories
+
+
+def files_there(checkout, repositories):
+    """What lies in the checkout, in the same form, from the bytes themselves: all but git's own folder or file, .git, at
+    the top of each repository. One anywhere else is a file like any other."""
+    def unlisted(error):
+        raise error
+
+    files = {}
+    for folder, folders, names in os.walk(checkout, onerror=unlisted):
+        place = os.path.relpath(folder, checkout)
+        links = [name for name in folders if os.path.islink(os.path.join(folder, name))]
+        if (place if place != "." else "") in repositories:
+            folders[:] = [name for name in folders if name != ".git"]
+            names = [name for name in names if name != ".git"]
+        for name in names + links:
+            path = os.path.join(folder, name)
+            mode = os.lstat(path).st_mode
+            if stat.S_ISLNK(mode):
+                kind, data = "120000", os.fsencode(os.readlink(path))
+            elif stat.S_ISREG(mode):
+                kind = "100755" if mode & 0o100 else "100644"
+                with open(path, "rb") as handle:
+                    data = handle.read()
+            else:
+                # A pipe or a device. It is not opened: reading one may never end.
+                kind, data = "neither a file nor a link", b""
+            files[os.path.relpath(path, checkout)] = (kind, hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest())
+    return files
 
 
 def checkout_problems(identity, checkout, commit):
@@ -127,17 +186,11 @@ def checkout_problems(identity, checkout, commit):
     status, head = git(checkout, ["rev-parse", "--verify", "HEAD^{commit}"])
     if status != 0 or head.strip() != commit:
         return ["the checkout of {} is at another commit than the pinned one".format(identity)]
-    # An index made here, from the commit: the checkout's own could say that a changed file need not be looked at.
-    with tempfile.TemporaryDirectory() as folder:
-        index = os.path.join(folder, "index")
-        status, _ = git(checkout, ["read-tree", commit], index)
-        if status != 0:
-            raise CouldNotRun("cannot read the pinned commit of " + identity)
-        status, changes = git(checkout, ["status", "--porcelain", "--untracked-files=all", "--ignored",
-                                         "--ignore-submodules=none"], index)
-    if status != 0:
-        raise CouldNotRun("cannot compare the checkout of " + identity + " with its commit")
-    count = len(changes.splitlines())
+    wanted, repositories = committed_files(checkout, commit)
+    if wanted is None:
+        return ["the checkout of {} is not whole: it, or a submodule of it, does not have its commit".format(identity)]
+    there = files_there(checkout, repositories)
+    count = sum(wanted.get(path) != there.get(path) for path in {*wanted, *there})
     if count:
         return ["the checkout of {} is not its commit: {} file(s) changed, added or missing".format(identity, count)]
     return []

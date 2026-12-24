@@ -64,6 +64,12 @@ class Tree:
         write(os.path.join(self.checkout, "Sources", "Outside.swift"), "let made = \"up\"\n")
         write(os.path.join(self.checkout, ".gitignore"), "*.ignored\n")
         git(self.checkout, "init", "--quiet")
+        # A repository of its own inside: git records it by its commit, as it does a submodule.
+        self.inner = os.path.join(self.checkout, "Inner")
+        write(os.path.join(self.inner, "Inner.swift"), "let made = \"up inside\"\n")
+        write(os.path.join(self.inner, ".gitignore"), "*.quiet\n")
+        git(self.inner, "init", "--quiet")
+        self.commit_all("One", self.inner)
         self.commit = self.commit_all("One")
         self.pins = os.path.join(self.root, ".build", "pins.json")
         self.pin = {"identity": "outside", "kind": "remoteSourceControl", "location": ADDRESS,
@@ -80,10 +86,11 @@ class Tree:
         self.state = {"object": {"artifacts": [], "dependencies": [self.outside, self.own], "prebuilts": []},
                       "version": 7}
 
-    def commit_all(self, message):
-        git(self.checkout, "add", "--all")
-        git(self.checkout, "commit", "--quiet", "--message", message)
-        return git(self.checkout, "rev-parse", "HEAD").strip()
+    def commit_all(self, message, repository=None):
+        repository = repository or self.checkout
+        git(repository, "add", "--all")
+        git(repository, "commit", "--quiet", "--message", message)
+        return git(repository, "rev-parse", "HEAD").strip()
 
     def record(self, package):
         return os.path.join(self.root, "Packages", package, "Package.resolved")
@@ -146,6 +153,29 @@ def hidden_change(tree):
     change(["Sources", "Outside.swift"])(tree)
 
 
+def filtered_change(tree):
+    """A changed file, and a filter in the checkout's own settings that shows git the file as it was."""
+    git(tree.checkout, "config", "filter.made.clean", "echo 'let made = \"up\"'")
+    write(os.path.join(tree.checkout, ".git", "info", "attributes"), "Sources/Outside.swift filter=made\n")
+    change(["Sources", "Outside.swift"])(tree)
+
+
+def hidden_change_inside(tree):
+    """The same as hidden_change, in the submodule, whose index is its own."""
+    git(tree.inner, "update-index", "--assume-unchanged", "Inner.swift")
+    change(["Inner", "Inner.swift"])(tree)
+
+
+def submodule_not_fetched(tree):
+    shutil.rmtree(tree.inner)
+    os.mkdir(tree.inner)
+
+
+def submodule_moved(tree):
+    change(["Inner", "Inner.swift"])(tree)
+    tree.commit_all("Two", tree.inner)
+
+
 def link_instead(tree):
     elsewhere = tree.checkout + "-elsewhere"
     os.rename(tree.checkout, elsewhere)
@@ -185,6 +215,19 @@ def main():
          after=checkout_moved)
     case("a source changed", 1, "1 file(s) changed", after=change(["Sources", "Outside.swift"]))
     case("a source changed, and the checkout's index says not to look", 1, "1 file(s) changed", after=hidden_change)
+    case("a source changed, and a filter that shows git the old one", 1, "1 file(s) changed", after=filtered_change)
+    case("a source changed in a submodule", 1, "1 file(s) changed", after=change(["Inner", "Inner.swift"]))
+    case("a source changed in a submodule, whose index says not to look", 1, "1 file(s) changed",
+         after=hidden_change_inside)
+    case("a file added in a submodule that its own rules ignore", 1, "1 file(s) changed",
+         after=change(["Inner", "More.quiet"]))
+    case("a submodule at another commit", 1, "1 file(s) changed", after=submodule_moved)
+    case("a submodule that was never fetched", 1, "is not whole", after=submodule_not_fetched)
+    case("a file in a second folder named .git", 1, "1 file(s) changed", after=change(["Sources", ".git", "More.swift"]))
+    case("a pipe among the sources", 1, "1 file(s) changed",
+         after=lambda t: os.mkfifo(os.path.join(t.checkout, "Sources", "More.swift")))
+    case("a source that became a program", 1, "1 file(s) changed",
+         after=lambda t: os.chmod(os.path.join(t.checkout, "Sources", "Outside.swift"), 0o755))
     case("a source added", 1, "1 file(s) changed, added", after=change(["Sources", "More.swift"]))
     case("a file added that the package's rules ignore", 1, "1 file(s) changed, added",
          after=change(["Sources", "More.ignored"]))
