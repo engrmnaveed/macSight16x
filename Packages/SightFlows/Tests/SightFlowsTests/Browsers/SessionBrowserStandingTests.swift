@@ -205,8 +205,10 @@ struct SessionBrowserStandingTests {
     @Test func `one is a browser's only where the list says so, and is kept only where it says not`() {
         let browsers = SessionBrowserStanding.allCases.filter(\.isBrowser)
         let kept = SessionBrowserStanding.allCases.filter(\.keepsFarEnds)
+        let cleared = SessionBrowserStanding.allCases.filter(\.clearsFarEnds)
         #expect(browsers == [.listedBySignature, .opensWebLinks])
         #expect(kept == [.notABrowser])
+        #expect(cleared == [.listedBySignature, .opensWebLinks, .mayBeABrowser, .rootNotKnown])
     }
 
     @Test func `a root that is not known keeps nothing and settles nothing`() {
