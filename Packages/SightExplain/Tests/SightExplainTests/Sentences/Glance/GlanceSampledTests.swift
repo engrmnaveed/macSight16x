@@ -52,11 +52,11 @@ struct GlanceSampledTests {
         #expect(try Self.row(five, in: .glance).opens?.show.text == "Show what Claude Code is talking to")
     }
 
-    /// No place has an amount, so none is said, and none is 0. The three that show stand by their addresses alone.
+    /// No place has an amount, so none is said, and none is 0. The three that show had the most connections.
     @Test func `each place has a row with no amount, and the line counts the others`() throws {
         let agent = try Sessions.claudeCode()
-        let top = try TopPlacesTests.top([13, 11, 14, 10, 12].map { try Self.looked(agent, $0) })
-        #expect(TopPlacesTests.titles(top) == ["198.51.100.10", "198.51.100.11", "198.51.100.12"])
+        let top = try TopPlacesTests.top([13, 11, 14, 14, 14, 10, 12, 12].map { try Self.looked(agent, $0) })
+        #expect(TopPlacesTests.titles(top) == ["198.51.100.14", "198.51.100.12", "198.51.100.10"])
         for row in top.rows {
             #expect(row.detail?.sentence.text == "Not named yet")
             #expect(row.received == nil && row.sent == nil)

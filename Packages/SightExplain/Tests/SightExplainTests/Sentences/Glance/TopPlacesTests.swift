@@ -51,6 +51,56 @@ struct TopPlacesTests {
         }
     }
 
+    /// Connections whose amount nothing counts, one for each moment it was last seen at.
+    static func uncounted(_ place: Destination, seen moments: [Double]) throws -> [Record] {
+        try moments.map { moment in
+            try Sessions.record(place).with {
+                $0.bytes = .unknown(.notCovered)
+                $0.coverage = Record.coverage(bytes: .unavailable)
+                $0.end = moment
+            }
+        }
+    }
+
+    /// As on a day of looks alone. The order is the same in whatever order the records come.
+    @Test func `with no amount known, the most connections come first, then the latest, then by address`() throws {
+        func address(_ last: UInt8) throws -> Destination {
+            try Places.address(.ipv4(198, 51, 100, last), .notCovered)
+        }
+        let records = try Self.uncounted(address(10), seen: [50]) + Self.uncounted(address(40), seen: [90])
+            + Self.uncounted(address(30), seen: [20, 21, 22]) + Self.uncounted(address(20), seen: [90])
+        var random = SplitMix(seed: 7)
+        for _ in 0 ..< 5 {
+            let top = try Self.top(records.shuffled(using: &random))
+            #expect(Self.titles(top) == ["198.51.100.30", "198.51.100.20", "198.51.100.40"])
+        }
+    }
+
+    /// One that has an amount stands before every one that has none, however many connections that one had. An amount
+    /// of which a part is not known is at least the part that is.
+    @Test func `where some have amounts, those come first, and the others follow by their connections`() throws {
+        let part = try Places.address(.ipv4(203, 0, 113, 5))
+        let records = try Self.uncounted(Sessions.service("Once").destination, seen: [90])
+            + Self.uncounted(Sessions.service("Twice").destination, seen: [20, 21])
+            + Self.uncounted(part, seen: [30, 31, 32]) + [Sessions.record(part, sent: 0, received: 500)]
+            + [Sessions.service("Known", received: 1)]
+        let top = try Self.top(records)
+        #expect(Self.titles(top) == ["203.0.113.5", "Known", "Twice"])
+        #expect(top.rows.map(\.received) == ["at least 500 bytes", "1 byte", nil])
+    }
+
+    /// Whoever they are, with no amount too: one Sight does not recognize is never put behind a service that had
+    /// fewer connections.
+    @Test func `with no amount known, a place Sight does not recognize stands where its connections put it`() throws {
+        let unnamed = try Places.address(.ipv4(203, 0, 113, 42))
+        let services = try (1 ... 4).flatMap {
+            try Self.uncounted(Sessions.service("S\($0)").destination, seen: [60, 70])
+        }
+        let top = try Self.top(services + Self.uncounted(unnamed, seen: [10, 11, 12]))
+        #expect(Self.titles(top) == ["203.0.113.42", "S1", "S2"])
+        #expect(top.more?.text == "2 more services in Agents")
+    }
+
     /// Nothing else there says that Sight could not keep where a connection went, as on the session's page
     /// (`SessionFold`).
     @Test func `what is not kept shows whatever it carried, besides the three`() throws {
