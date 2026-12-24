@@ -75,7 +75,8 @@ struct UninstallNoticeTests {
         Refusal(
             ending: .recordIsLinked(.file),
             line: "A file in Sight's data folder is a link to another place, and Sight doesn't delete through a link. "
-                + "Uninstall and keep the data, then delete it yourself, also where the link leads."
+                + "Uninstall and keep the data, then delete it yourself, also where the link leads, with the files "
+                + "beside it that begin with the same name."
         ),
         Refusal(
             ending: .loginItemStillOn,

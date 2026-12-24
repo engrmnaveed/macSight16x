@@ -241,7 +241,8 @@ private enum Words {
     static let fileIsLinked = String(
         localized: """
         A file in Sight's data folder is a link to another place, and Sight doesn't delete through a link. Uninstall \
-        and keep the data, then delete it yourself, also where the link leads.
+        and keep the data, then delete it yourself, also where the link leads, with the files beside it that begin \
+        with the same name.
         """,
         comment: "Why an uninstall that deletes the data stopped: a file of the app's database is a symbolic link."
     )
