@@ -3501,7 +3501,7 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 
 **The order and the count.** Glance lists the agents working, then those of whom Sight cannot tell, then the bots, then those idle, as A3 does. Now's card says "Working now", so it leaves the idle ones out, of its line too. Within a group the order is the list's. Four rows show at most. When two of them have one name, their buttons say the project too, as F1's do.
 
-**The places that show are the three with the most data, both directions together, whoever they are.** B1 shows two named services for the bot, and puts the rest behind "7 more". Built so, a place Sight does not recognize could take the most data and be out of sight. So the third row of the bot is a host. What is not kept shows besides the three, since nothing else there says that Sight could not keep where a connection went. The line counts the rest as the session's page counts them, services and addresses apart.
+**The places that show are the three with the most data, both directions together, whoever they are.** B1 shows two named services for the bot, and puts the rest behind "7 more". Built so, a place Sight does not recognize could take the most data and be out of sight. So the third row of the bot is a host. A place with no amount comes after those that have one; among such places the most connections come first, then the latest activity, then the address, so the order is the same on every read. What is not kept shows besides the three, since nothing else there says that Sight could not keep where a connection went. The line counts the rest as the session's page counts them, services and addresses apart.
 
 **What else is online** is the Agents list's Apps row with a connection open now, by the row's own rule for its count, and macOS where Sight read it as macOS. A possible agent has a row of its own in the list and none here, so here it is one of the apps, named by its program and never called an agent. The line opens to the programs it counts, 40 at most and then how many more. At 10:02 the sample day has no app and nothing of macOS online, so demo mode has no line, where A3 draws one (ruling R4): the day stays as it is, and the line is tested apart.
 
@@ -3509,7 +3509,7 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 
 - **A service under "Talking to"**, unless Sight recognizes it by its address. The words for an address are more than twice as long as "Talking to Anthropic", and a row of Glance is one line.
 - **The two amounts of a place** (A3) and its one amount (B1): none is drawn, and VoiceOver hears "not known".
-- **The three places with the most data.** With no amount every place ties, and the three that show are the first by their addresses, which says nothing of them.
+- **The three places with the most data.** With no amount they are the three with the most connections.
 - **"14 services, 2 new"**: the count is of addresses, and at least.
 - **All of macOS that is online**: the looks cover the person's own account, so what runs under the system's accounts is not among what the line stands for.
 

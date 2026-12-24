@@ -8,9 +8,14 @@ import SightCore
 /// It reads the session's own ledger (`LedgerScope.session`), as the session's page does, so the two agree. It is a
 /// shorter answer than the page's (`SessionFold`): the three places with the most data in both directions together,
 /// **whoever they are**. A place Sight does not recognize is therefore never put behind a service that carried less.
-/// One whose amount is not known comes last, and places that carried the same stand by their own bytes, so that no row
-/// moves by itself. What is not kept shows besides the three, since nothing else here says that Sight could not keep
-/// where a connection went.
+/// Places that carried the same stand by their own bytes, so that no row moves by itself.
+///
+/// One whose amount is not known comes after every one whose amount is, and among such places the one with the most
+/// connections comes first, then the one active last, then by their own bytes. Where connections are only sampled no
+/// place has an amount, and that is the whole order (the lead's ruling on piece 1 of M2-14).
+///
+/// What is not kept shows besides the three, since nothing else here says that Sight could not keep where a connection
+/// went.
 public struct TopPlaces: Sendable, Equatable {
     /// How many places show, but for what is not kept.
     public static let most = 3
@@ -87,9 +92,23 @@ private struct Ranked {
     }
 
     static func comesFirst(_ one: Ranked, _ other: Ranked) -> Bool {
-        guard one.amount == other.amount else {
-            guard let mine = one.amount else { return false }
-            return other.amount.map { mine > $0 } ?? true
+        switch (one.amount, other.amount) {
+        case let (mine?, theirs?) where mine != theirs:
+            return mine > theirs
+        case (_?, nil):
+            return true
+        case (nil, _?):
+            return false
+        case (nil, nil):
+            let (mine, theirs) = (one.entry, other.entry)
+            if mine.connections.number != theirs.connections.number {
+                return mine.connections.number > theirs.connections.number
+            }
+            if mine.lastActivity != theirs.lastActivity {
+                return mine.lastActivity > theirs.lastActivity
+            }
+        case (_?, _?):
+            break
         }
         return one.orderBytes.lexicographicallyPrecedes(other.orderBytes)
     }
