@@ -40,6 +40,7 @@ struct AgentsReadThroughTests {
             ))],
             dayStart: reading.dayStart,
             connectionsCountedSince: reading.connectionsCountedSince,
+            connections: reading.connections,
             sessions: reading.sessions,
             recognizesBots: reading.recognizesBots
         )

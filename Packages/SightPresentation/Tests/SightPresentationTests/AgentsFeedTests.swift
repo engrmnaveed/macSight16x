@@ -94,8 +94,9 @@ struct AgentsFeedTests {
         let feed = AgentsDay.feed(clock: clock) { _ in
             AgentsReading(
                 inputs: reading.inputs + [.watermark(read)], dayStart: reading.dayStart,
-                connectionsCountedSince: reading.connectionsCountedSince, sessions: reading.sessions,
-                possibleAgents: reading.possibleAgents, recognizesBots: reading.recognizesBots
+                connectionsCountedSince: reading.connectionsCountedSince, connections: reading.connections,
+                sessions: reading.sessions, possibleAgents: reading.possibleAgents,
+                recognizesBots: reading.recognizesBots
             )
         }
         feed.setShown(true)
