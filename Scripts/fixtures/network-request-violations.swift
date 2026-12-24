@@ -24,6 +24,7 @@ import Network // expect: module, but in NetworkPathWatcher.swift, NetworkPathSt
 import NetworkExtension // expect: module
 import SafariServices // expect: module
 import SightCore
+@_exported import SightNet // expect: handed on
 import Sparkle // expect: module, but in SightUpdates
 import class StoreKit.AppStore // expect: module
 import SwiftUI
@@ -44,6 +45,8 @@ final class Asker: NSObject, URLSessionDataDelegate { // expect: request
     var oldest: NSURLDownload? // expect: request
     let page: WKWebView // expect: request
     let film: AVPlayer // expect: request
+    let shared: NSPersistentCloudKitContainer // expect: request
+    let port = SocketPort(remoteWithTCPPort: 80, host: "list.example") // expect: request
     let kept = URLCache(memoryCapacity: 0, diskCapacity: 0)
     let cookies = HTTPCookieStorage.shared
 
@@ -117,14 +120,28 @@ struct Sockets {
         calls.socket(of: pid, descriptor: descriptor)
     }
 
+    // swiftformat:disable redundantBackticks
+    func `fork`(_ lookup: Lookup) {
+        if case let Lookup.socket(record) = lookup {
+            calls.`fork`(record)
+        }
+    }
+
     func open(_ address: UnsafePointer<sockaddr>, _ hints: UnsafePointer<addrinfo>) {
         let descriptor = socket(AF_INET, SOCK_STREAM, 0) // expect: socket
         _ = connect(descriptor, address, 16) // expect: socket
         _ = connectx(descriptor, nil, 0, 0, nil, 0, nil, nil) // expect: socket
         _ = Darwin.socket(AF_INET, SOCK_DGRAM, 0) // expect: socket
         _ = Darwin.connect // expect: socket
+        _ = `socket`(AF_INET, SOCK_STREAM, 0) // expect: socket
+        _ = Kernel.socket(AF_INET, SOCK_STREAM, 0) // expect: socket
+        _ = AppKit.connect(descriptor, address, 16) // expect: socket
+        _ = Foundation.connectx(descriptor, nil, 0, 0, nil, 0, nil, nil) // expect: socket
+        _ = Dispatch.sendto(descriptor, nil, 0, 0, address, 16) // expect: socket
+        _ = SwiftUI.`sendmsg`(descriptor, nil, 0) // expect: socket
         _ = sendto(descriptor, nil, 0, 0, address, 16) // expect: socket
         _ = sendmsg(descriptor, nil, 0) // expect: socket
+        _ = getipnodebyname(names[0], AF_INET, 0, nil) // expect: socket
         _ = getaddrinfo(names[0], names[1], hints, nil) // expect: socket
         _ = getnameinfo(address, 16, nil, 0, nil, 0, 0) // expect: socket
         _ = gethostbyname(names[0]) // expect: socket
@@ -163,6 +180,7 @@ struct Reads {
         let picture = CGImageSourceCreateWithURL(url as CFURL, nil) // expect: any address
         let provider = CGDataProvider(url: url as CFURL) // expect: any address
         let paper = PDFDocument(url: url) // expect: any address
+        let older = CGPDFDocument(url as CFURL) // expect: any address
         let kept = try String(contentsOfFile: names[0], encoding: .utf8)
     }
 
@@ -233,6 +251,7 @@ struct Links: View {
         }
         Link(names[0], destination: remote) // expect: another program
         SwiftUI.Link(names[0], destination: remote) // expect: another program
+        Link<Label<Text, Image>>(destination: remote) { Text(verbatim: names[0]) } // expect: another program
         names.map(Link.init) // expect: another program
         HelpLink(destination: remote) // expect: another program
         ShareLink(item: remote) // expect: another program
@@ -254,6 +273,9 @@ struct Links: View {
             .shared
             .open([page], withApplicationAt: page, configuration: NSWorkspace.OpenConfiguration())
         NSWorkspace.shared.launchApplication(names[0]) // expect: another program
+        NSWorkspace.open(.shared)(page) // expect: another program
+        let held = NSWorkspace.shared.self // expect: another program
+        NSPerformService(names[0], nil) // expect: another program
         LSOpenCFURLRef(page as CFURL, nil) // expect: another program
         NSSharingService(named: .composeEmail)?.perform(withItems: names) // expect: another program
     }
@@ -274,10 +296,24 @@ struct Programs {
     }
 
     let members: [Process]
+    let few: [Process] = [Process(id: 1, name: "one")]
+    let made: [Process] = [.init()] // expect: another program
+
+    typealias Tool = Process // expect: another program
+
+    final class Runner: Process { // expect: another program
+        let names: [String] = []
+    }
+
+    func tool() -> Process { // expect: another program
+        .init()
+    }
 
     func start() throws {
         let tool = Process() // expect: another program
         let named: Process = .init() // expect: another program
+        let kind = Process.self.init() // expect: another program
+        Process.launchedProcess(launchPath: names[0], arguments: names) // expect: another program
         try Process.run(remote, arguments: names) // expect: another program
         let other: Foundation.Process? // expect: another program
         let old: NSTask? // expect: another program
@@ -288,6 +324,7 @@ struct Programs {
         _ = Darwin.system // expect: another program
         _ = system(watching: names[0])
         _ = Color.system(names[0])
+        _ = NameMarker.system(names[0], slot: .actor)
     }
 
     func become() {
@@ -302,7 +339,21 @@ struct Programs {
         _ = execvP(names[0], names[1], nil) // expect: another program
     }
 
+    func becomeByAModule() {
+        _ = Darwin.fork() // expect: another program
+        _ = Darwin.vfork() // expect: another program
+        _ = AppKit.execl(names[0], names[1], nil) // expect: another program
+        _ = AppKit.execle(names[0], names[1], nil, nil) // expect: another program
+        _ = AppKit.execlp(names[0], names[1], nil) // expect: another program
+        _ = Foundation.execv(names[0], nil) // expect: another program
+        _ = Foundation.execve(names[0], nil, nil) // expect: another program
+        _ = Foundation.execvp(names[0], nil) // expect: another program
+        _ = Foundation.execvP(names[0], names[1], nil) // expect: another program
+        _ = AppKit.system(names[0]) // expect: another program
+    }
+
     func script() throws {
+        NSAppleEventDescriptor.currentProcess().sendEvent(options: [], timeout: 1) // expect: another program
         NSAppleScript(source: names[0])?.executeAndReturnError(nil) // expect: another program
         OSAScript(source: names[0]).executeAndReturnError(nil) // expect: another program
         try NSUserAppleScriptTask(url: remote).execute(withAppleEvent: nil) // expect: another program
@@ -311,3 +362,39 @@ struct Programs {
         try NSUserUnixTask(url: remote).execute(withArguments: names) // expect: another program
     }
 }
+
+/// What to call or to make, found by its name. Two files read this Mac so, as they have it here, each in its own
+/// library and once.
+let power: ReportFunctions? = {
+    guard let library = dlopen("/usr/lib/libIOReport.dylib", RTLD_NOW) // expect: by name, but in ReportLibrary.swift
+    else { return nil }
+    return ReportFunctions { dlsym(library, $0) } // expect: by name, but in ReportLibrary.swift
+}()
+
+let temperatures: HIDFunctions? = {
+    guard let library =
+        dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW) // expect: by name, but in Temperature
+    else { return nil }
+    return HIDFunctions { dlsym(library, $0) } // expect: by name, but in Temperature
+}()
+
+/// The same with another library, and a second time.
+let page: ReportFunctions? = {
+    guard let library = dlopen("/usr/lib/libcurl.4.dylib", RTLD_NOW) // expect: by name
+    else { return nil }
+    return ReportFunctions { dlsym(library, $0) } // expect: by name
+}()
+
+let again: ReportFunctions? = {
+    guard let library = dlopen("/usr/lib/libIOReport.dylib", RTLD_NOW) // expect: by name
+    else { return nil }
+    return ReportFunctions { dlsym(library, $0) } // expect: by name
+}()
+
+@_silgen_name("connect") // expect: by name
+func reach(_ descriptor: Int32, _ address: UnsafePointer<sockaddr>, _ length: UInt32) -> Int32
+
+@_extern(c, "socket") // expect: by name
+func made(_ domain: Int32, _ type: Int32, _ protocol: Int32) -> Int32
+
+let session = NSClassFromString("NSURLSession") // expect: by name
