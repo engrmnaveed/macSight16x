@@ -40,6 +40,7 @@ struct ActiveRunRowTests {
         let runs = ActiveRuns(
             [ListedRun(run: run, totals: totals, tellApart: nil)],
             today: today,
+            isOfLooks: false,
             isOffline: isOffline,
             now: SampleTime.now,
             in: location,

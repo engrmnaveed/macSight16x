@@ -40,6 +40,7 @@ struct ActiveRunsTests {
         ActiveRuns(
             listed,
             today: ActorsToday([Marks.watermark(0)]),
+            isOfLooks: false,
             isOffline: isOffline,
             now: SampleTime.now,
             in: place,
@@ -182,6 +183,7 @@ struct ActiveRunsTests {
         let behind = ActiveRuns(
             [listed[0]],
             today: ActorsToday([Marks.watermark(0)], dayStart: Clock.start, at: Clock.at(121)),
+            isOfLooks: false,
             isOffline: false,
             now: SampleTime.now,
             in: .glance,

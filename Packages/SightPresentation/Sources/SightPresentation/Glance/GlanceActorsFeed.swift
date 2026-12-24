@@ -87,12 +87,13 @@ public final class GlanceActorsFeed {
     ///
     /// - Parameters:
     ///   - isOfLooks: Whether the source only looks at connections now and then (`ListedDay.isOfLooks`), for the
-    ///     heading over what loads. Every read says so itself.
+    ///     heading over what loads. Every read says so itself. It has no default: with it left out, such a day would
+    ///     load under "Active now".
     ///   - now: The source's clock: the demo clock in demo mode.
     ///   - source: Where the day is read, or `nil` where it cannot be: Glance then says that connections aren't
     ///     visible.
     public convenience init(
-        isOfLooks: Bool = false,
+        isOfLooks: Bool,
         now: @escaping @Sendable () -> Date,
         source: @escaping @MainActor () -> Source?
     ) {
@@ -101,7 +102,7 @@ public final class GlanceActorsFeed {
 
     /// The same, with what the wait for a read's limit is: a test passes one it ends itself.
     init(
-        isOfLooks: Bool = false,
+        isOfLooks: Bool,
         now: @escaping @Sendable () -> Date,
         waitForLimit: @escaping @Sendable () async -> Void,
         source: (@MainActor () -> Source?)?
@@ -117,7 +118,8 @@ public final class GlanceActorsFeed {
     /// A feed of a build that reads no connections: "Connections aren't visible yet.", and a header of the vitals
     /// alone.
     public static func unavailable() -> GlanceActorsFeed {
-        GlanceActorsFeed(now: { .now }, waitForLimit: AgentsFeed.waitForReadLimit, source: nil)
+        // It never loads, so the kind of day does not matter.
+        GlanceActorsFeed(isOfLooks: false, now: { .now }, waitForLimit: AgentsFeed.waitForReadLimit, source: nil)
     }
 
     private static var notVisible: GlanceActors {

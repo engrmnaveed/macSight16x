@@ -39,7 +39,7 @@ public struct ActiveRuns: Sendable, Equatable {
     init(
         _ listed: [ListedRun],
         today: ActorsToday,
-        isOfLooks: Bool = false,
+        isOfLooks: Bool,
         isOffline: Bool,
         now: Date,
         in place: StatusSentence.Place,

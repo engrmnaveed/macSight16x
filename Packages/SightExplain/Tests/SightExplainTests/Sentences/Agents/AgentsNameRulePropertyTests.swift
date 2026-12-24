@@ -188,6 +188,7 @@ struct AgentsNameRulePropertyTests {
             ActiveRuns(
                 [listed, listed],
                 today: ActorsToday([Marks.watermark(0)]),
+                isOfLooks: false,
                 isOffline: false,
                 now: SampleTime.now,
                 in: place,
