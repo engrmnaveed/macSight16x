@@ -46,15 +46,17 @@ public struct BrowserRow: Sendable, Hashable, Identifiable {
     /// The name alone in its cell, or what an app is called whose name reads as another's or can't be read.
     private static func name(_ name: ListedBrowser.Name, _ context: SentenceContext) -> Sentence {
         switch name {
-        case .webPages:
-            return Sentence(body: Words.webPages)
-        case let .app(text):
-            let name = SentenceName(observed: text, reserved: context.reserved)
-            guard !name.readsAsAnother, let alone = name.placedAlone(.tool) else {
-                return Sentence(body: name.actorPhrase(atStart: true, slot: .tool))
-            }
-            return Sentence(body: alone)
+        case .webPages: Sentence(body: Words.webPages)
+        case let .known(entry): alone(SentenceName(agent: entry))
+        case let .app(text): alone(SentenceName(observed: text, reserved: context.reserved))
         }
+    }
+
+    private static func alone(_ name: SentenceName) -> Sentence {
+        guard !name.readsAsAnother, let alone = name.placedAlone(.tool) else {
+            return Sentence(body: name.actorPhrase(atStart: true, slot: .tool))
+        }
+        return Sentence(body: alone)
     }
 
     private static func place(_ text: ObservedString) -> Sentence? {

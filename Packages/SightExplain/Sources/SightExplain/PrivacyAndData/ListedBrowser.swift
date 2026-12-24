@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
 import SightCore
 
 /// An app Sight treats as a browser, as Settings needs it (M6-16): what it is connected to is not kept.
@@ -18,7 +19,10 @@ public struct ListedBrowser: Sendable, Hashable, Identifiable {
 
     /// What it is called.
     public enum Name: Sendable, Hashable {
-        /// An app, by the name it gives itself: observed text.
+        /// A browser of the registry, known by its signature, by the name the registry gives it.
+        case known(RegistryEntry)
+        /// Any other app, by the name it gives itself: observed text. One that calls itself as a browser of the
+        /// registry is called is not taken for it.
         case app(ObservedString)
         /// What shows web pages inside other apps with macOS's own web engine, which has no name a person knows.
         case webPages
@@ -67,9 +71,9 @@ public struct ListedBrowser: Sendable, Hashable, Identifiable {
     /// Whether the person can take it off. The default browser would be back at once, and what Sight comes with is not
     /// the person's to change.
     public var canRemove: Bool {
-        switch reason {
-        case .ownList, .isDefault: false
-        case .wasDefault, .added: true
+        switch (name, reason) {
+        case (.known, _), (.webPages, _), (_, .ownList), (_, .isDefault): false
+        case (.app, .wasDefault), (.app, .added): true
         }
     }
 
