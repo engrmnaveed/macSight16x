@@ -47,7 +47,7 @@ def make_catalog(folder):
     result = subprocess.run(["xcrun", "actool", ICON, "--compile", folder, "--platform", "macosx",
                              "--minimum-deployment-target", "26.0", "--app-icon", ICON_NAME,
                              "--output-partial-info-plist", os.path.join(folder, "partial.plist")],
-                            capture_output=True)
+                            capture_output=True, timeout=300)
     catalog = os.path.join(folder, "Assets.car")
     if result.returncode != 0 or not os.path.isfile(catalog):
         raise RuntimeError("actool could not compile the icon: "
@@ -95,7 +95,7 @@ def run(app):
     return result.returncode, result.stdout.decode(errors="replace") + result.stderr.decode(errors="replace")
 
 
-def case(name, wanted_status, includes=(), **options):
+def case(name, wanted_status, includes=(), excludes=(), **options):
     with tempfile.TemporaryDirectory() as folder:
         app = os.path.join(folder, "Made Up.app")
         nested = options.pop("nested", None)
@@ -107,6 +107,7 @@ def case(name, wanted_status, includes=(), **options):
     if status != wanted_status:
         problems.append("exit {} instead of {}".format(status, wanted_status))
     problems += ["missing: " + text for text in includes if text not in output]
+    problems += ["says: " + text for text in excludes if text in output]
     expect(name, not problems, "; ".join(problems) + " | " + output.strip().replace("\n", " | ")[:300])
 
 
@@ -145,12 +146,18 @@ def cases(damaged):
          ["Contents/Library/Nested.app: no provisioning profile embedded: no"], nested={"profile": True})
     case("a clean bundle inside the app passes, with no icon of its own", 0, ["2 bundle(s)"], nested={})
 
-    lacks_icon = ["the app: names an icon and carries it: no", "1 answer(s) are no"]
-    case("an app that names no icon fails, though it carries one", 1, lacks_icon, icon=None)
-    case("an app that names an icon and has no asset catalog fails", 1, lacks_icon, catalog=None)
-    case("an app that names an icon its catalog does not hold fails", 1, lacks_icon, icon="AnotherIcon")
-    case("an app whose icon's name is a layer's in the catalog fails", 1, lacks_icon, icon=ICON_NAME + "_Assets/lit")
-    case("an app whose asset catalog cannot be read fails", 1, lacks_icon, catalog=damaged)
+    lacks_icon = ["the app: names an icon and carries it: no", "The app lacks its icon"]
+    of_signing = ["is not the unsigned build"]
+    case("an app that names no icon fails, though it carries one", 1, lacks_icon, of_signing, icon=None)
+    case("an app that names an icon and has no asset catalog fails", 1, lacks_icon, of_signing, catalog=None)
+    case("an app that names an icon its catalog does not hold fails", 1, lacks_icon, of_signing, icon="AnotherIcon")
+    case("an app whose icon's name is a layer's in the catalog fails", 1, lacks_icon, of_signing,
+         icon=ICON_NAME + "_Assets/lit")
+    case("an app whose asset catalog cannot be read fails", 1, lacks_icon, of_signing, catalog=damaged)
+    case("an app with a profile and its icon fails for the profile alone", 1, of_signing + ["1 answer(s) are no"],
+         ["lacks its icon"], profile=True)
+    case("an app with a profile and no icon fails for both", 1, lacks_icon + of_signing + ["1 answer(s) are no"],
+         profile=True, icon=None)
 
     code, output = run(os.path.join(tempfile.gettempdir(), "there-is-no-app-here.app"))
     expect("a missing app exits 2", code == 2, output[:200])
