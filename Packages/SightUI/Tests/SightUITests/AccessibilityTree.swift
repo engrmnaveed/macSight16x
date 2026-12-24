@@ -58,15 +58,17 @@ final class AccessibilityTree {
     }
 
     private let hosting: NSHostingView<AnyView>
-    private let window: NSWindow
+    private let window: UnshownWindow
     private let size: CGSize
 
-    /// Hosts a view in a room of `size`, from its top.
-    init(_ view: some View, size: CGSize = CGSize(width: 480, height: 1200)) {
+    /// Hosts a view in a room of `size`, from its top. The window says that it is on the screen where `getsSheets` is
+    /// set, since SwiftUI gives a sheet to no other.
+    init(_ view: some View, size: CGSize = CGSize(width: 480, height: 1200), getsSheets: Bool = false) {
         self.size = size
         hosting = NSHostingView(rootView: Self.root(view, size: size))
         hosting.frame = CGRect(origin: .zero, size: size)
-        window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window = UnshownWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.saysItIsShown = getsSheets
         window.isReleasedWhenClosed = false
         window.contentView = hosting
         settle()
@@ -191,6 +193,13 @@ final class AccessibilityTree {
         settle()
     }
 
+    // MARK: Its sheets
+
+    /// The sheets that SwiftUI had the window put up: for each, whether it keeps the app from quitting while it is up.
+    var sheetsKeepingTheApp: [Bool] {
+        window.sheetsKeepingTheApp
+    }
+
     // MARK: The process
 
     private static let hostsNothing = NSHostingView(rootView: EmptyView())
@@ -198,5 +207,21 @@ final class AccessibilityTree {
     /// Has SwiftUI host a view, the first time it is called, for what that changes in the process (`HostedProcess`).
     static func hostOnce() {
         _ = hostsNothing
+    }
+}
+
+/// A window that is never shown, whatever it says. It notes the sheets it is given, and puts none up.
+private final class UnshownWindow: NSWindow {
+    var saysItIsShown = false
+    private(set) var sheetsKeepingTheApp: [Bool] = []
+
+    override var isVisible: Bool {
+        saysItIsShown || super.isVisible
+    }
+
+    override func beginSheet(
+        _ sheetWindow: NSWindow, completionHandler _: ((NSApplication.ModalResponse) -> Void)? = nil
+    ) {
+        sheetsKeepingTheApp.append(sheetWindow.preventsApplicationTerminationWhenModal)
     }
 }

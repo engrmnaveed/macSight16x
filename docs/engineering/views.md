@@ -3987,7 +3987,11 @@ The first run (M1-16) shows the login row too, and any window counts among Sight
 `SettingsWindowController` (`App/`) owns one titled window with AppKit's toolbar tabs (`NSTabViewController`, `NSWindow.ToolbarStyle.preference`). Each tab is a SwiftUI view in a hosting controller. SwiftUI's `Settings` scene is not used: only an action that SwiftUI gives to its own views opens it, and one of the two ways in is the menu bar item's menu, which is AppKit's.
 
 - **Two ways in:** "Settings…" in the item's menu, above Quit, with Command-comma beside it; and the same in the app menu, which is there while a window of Sight's is open. Each makes Sight the active app and brings the window to the front, making it if it is closed. There is never a second one.
-- **A sheet over the window doesn't keep Sight from quitting** (`SightWindow`). AppKit's own does, so a logout would stop at the notices, and an update that is being installed would wait for a quit that never comes. None of Sight's sheets holds anything that could be lost.
+- **A sheet over the window doesn't keep Sight from quitting** (`SightWindow`). AppKit's own does, so a logout would stop at the notices, and an update that is being installed would wait for a quit that never comes. SwiftUI's `.sheet` comes to the window as one that does, which a test in `GeneralSettingsAccessibilityTests` holds for the macOS release it runs on. None of Sight's sheets holds anything that could be lost: `SheetSourceTests` has the list of them, today the notices alone.
+- **A sheet that asks before something is done** keeps to three things:
+  - A quit while the question stands is "Cancel". Nothing has begun before the press.
+  - What the press begins belongs to an object outside the sheet. Either the quit waits for it, with a limit of its own, or it works in whole steps, so that whatever cuts it short leaves a Sight that works or none. A force quit waits for nothing.
+  - It never counts on keeping Sight open: `SightWindow` takes that from every sheet, whatever its author set.
 - **The app opened again while it runs,** as with its Dock icon, brings forward the window of Sight's that was in front last (`WindowPresence.front`). It opens the main window only when none is open, so with Settings alone open it is Settings that comes.
 - **Tabs.** General, Menu bar, Privacy and data, and Advanced are 1.0's. A tab exists only once it has a row, so none opens empty (`SettingsTab`). The window takes the open tab's size and its name, and has no minimize button and no resizing.
 - **It saves nothing:** not its place, not the open tab, not a state of macOS's. It opens in the middle of the screen on its first tab, so nothing of it can come back after an uninstall has cleared the settings.
@@ -4075,7 +4079,7 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 - With VoiceOver on, a change that macOS refuses is said, and Tab to the switch says its line.
 - The Dock icon with only Settings open brings Settings forward and opens nothing; with both windows open, the one that was in front stays there.
 - With Increase Contrast on, Light and then Dark are chosen and the windows follow.
-- With the notices' sheet open, Quit and a logout go through, once a build carries the files. AppKit keeps an app from quitting while a sheet is up unless the sheet says otherwise; whether SwiftUI's sheet goes through the place where Sight says it, no test of a hidden window can show.
+- With the notices' sheet open, Quit and a logout go through, once a build carries the files. Tests hold that SwiftUI's sheet comes through the place where Sight lets a quit through, and that the app says so there (§17.4); what macOS then does, they can't.
 - The switches are `accent` in the light appearance too. A test's window is never the active one, where the system draws them gray.
 - Each appearance changes Glance and the hold prompt at once too, and leaves the meter to the menu bar.
 - VoiceOver says the window's name and the tab's, and reads the rows in their order.

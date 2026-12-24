@@ -202,6 +202,20 @@ struct GeneralSettingsAccessibilityTests {
 
     // MARK: The notices
 
+    /// SwiftUI has the window itself put its sheet up, and as one that keeps the app from quitting. So the app's
+    /// windows say otherwise in that one place (`SightWindow`, §17.4). It answers for the macOS release it runs on.
+    @Test(.timeLimit(.minutes(60)))
+    func `the notices come to the window as a sheet, which by itself keeps the app from quitting`() async {
+        let tree = AccessibilityTree(tab(), size: CGSize(width: SettingsLayout.width, height: 600), getsSheets: true)
+        #expect(tree.sheetsKeepingTheApp.isEmpty)
+        #expect(tree.button("View licenses")?.press() == true)
+        while tree.sheetsKeepingTheApp.isEmpty, !Task.isCancelled {
+            tree.settle()
+            await Task.yield()
+        }
+        #expect(tree.sheetsKeepingTheApp == [true])
+    }
+
     @Test func `the notices close with Done and with Escape, and not with Return`() throws {
         let notices = try #require(SettingsPreviewContent.notices)
         let sheet = AccessibilityTree(NoticesView(notices) { [asked] in asked.log.append("done") })
