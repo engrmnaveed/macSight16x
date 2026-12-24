@@ -3891,7 +3891,11 @@ Whoever makes a feed that is told has to call it at each opening, or each openin
 - Back from a dropdown a row a minute old loads (below), so it does not come to this there. In demo mode the feed's own minute reads long before.
 - What was read can itself have been behind by the two minutes that are allowed before a line says so (§15.1). So the oldest thing that a row can say in the present is five minutes old.
 
-So whoever makes the calls makes them each minute, also when there was nothing new or the data could not be brought. The read then finds how far the connections were read, and says so once that is two minutes back.
+**When the app has to call** `dayHasNewData()`, once it gives the feed a source in live mode:
+
+- *Each minute,* also when there was nothing new or the data could not be brought. The read then finds how far the connections were read, and says so once that is two minutes back.
+- *At each opening,* once what waited is written, or each opening is a second late (above).
+- *At once when the list of browsers changes,* or an open Glance goes on naming the places of a program that is now treated as one, for about a minute, until the next call. While the store clears that program's places it gives nobody's (`store.md` §15.8). So a second call belongs to the end of the clearing, or the other agents wait for theirs until the next minute's.
 
 **What is kept.** While a dropdown shows nothing is read. If what was shown is less than a minute old when the strip is back, it is there again. Otherwise rows and header load as at an opening, and the row that was open opens again with the new read: what was so ten minutes ago is not shown under "Running now". Closed, the feed lets go of all of it, so Glance never opens on what was so an hour ago: the skeletons stand there until the first read is in. The strip does not wait for it.
 
