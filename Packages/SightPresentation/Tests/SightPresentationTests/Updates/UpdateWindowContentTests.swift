@@ -90,7 +90,38 @@ struct UpdateWindowContentTests {
 
     @Test func `with nothing newer`() {
         #expect(content([.launched, .pressedUpdate, .nothingNewer(date: Fixture.now)]) == UpdateWindowContent(
-            headline: "Sight is up to date.", detail: "Version 1.0.0. Last checked today at 10:02.", actions: [.close]
+            headline: "No newer version was found.", detail: "Version 1.0.0. Last checked today at 10:02.",
+            actions: [.close]
+        ))
+    }
+
+    /// The same two days as the row in Settings. After them the window only says when the answer came.
+    @Test(arguments: [
+        (48.0, "No newer version was found.", "Version 1.0.0. Last checked Mar 10 at 10:02."),
+        (48.1, "Last checked Mar 10 at 09:56.", "Version 1.0.0."),
+        (720.0, "Last checked Feb 10 at 10:02.", "Version 1.0.0."),
+        (-3.0, "Last checked today at 13:02.", "Version 1.0.0."),
+    ])
+    func `a window left open says for two days that nothing newer was found`(
+        hoursAgo: Double, headline: String, detail: String
+    ) {
+        let date = Fixture.now.addingTimeInterval(-hoursAgo * 3600)
+        #expect(content([.launched, .pressedUpdate, .nothingNewer(date: date), .ended]) == UpdateWindowContent(
+            headline: headline, detail: detail, actions: [.close]
+        ))
+    }
+
+    /// The next daily check can fail too. Settings says so, and so does the window.
+    @Test(arguments: [
+        (UpdateFault.noAnswer, "Couldn't check."),
+        (.listNotSigned, "The list of versions didn't carry Sight's signature, so it wasn't used."),
+    ])
+    func `a window left open tells of a daily check that failed`(fault: UpdateFault, headline: String) {
+        let left = content([
+            .launched, .pressedUpdate, .nothingNewer(date: Fixture.yesterday), .ended, .began, .failed(fault), .ended,
+        ])
+        #expect(left == UpdateWindowContent(
+            headline: headline, detail: "Last checked yesterday at 09:02.", actions: [.tryAgain, .close]
         ))
     }
 

@@ -202,6 +202,8 @@ struct UpdateModelTests {
             .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: true), .ended,
         ])
         #expect(fetched.model.window == .fault(.installFailed, Fixture.next))
+        let offered = Fixture.run([.launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .ended])
+        #expect(offered.model.window == .fault(.noAnswer, Fixture.next))
     }
 
     // MARK: - A press while the updater is busy
