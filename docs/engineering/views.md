@@ -4160,12 +4160,12 @@ E5 as release 1.0 has it, from the lead's rulings on M6-16's plan (24 December 2
 
 ### 20.1 Rules of its words
 
-The words are in `SightExplain/PrivacyAndData`, and all but the footer, "Delete everything" and "What leaves this Mac" are proposals for the copy guide. `PrivacyAndDataRuleTests` reads every one of them at once.
+The words are in `SightExplain/PrivacyAndData`, and all but the footer, "Delete everything" and "What leaves this Mac" are proposals for the copy guide. `PrivacyAndDataRuleTests` reads all of them out of the files, so a new text is held to these rules without being added to a list. It goes by words, so it catches a claim in the words it knows and no other.
 
 - **No sentence says that a program connected to a place, made a connection or reached a place.** Sight looks at which connections there are, and does not see who opened one. A program *was connected* to a place. An agent's session *ran in* a folder: whether the agent worked there is not seen either.
 - **No sentence says that the connections Sight kept are all there were.** 1.0 looks at intervals, and a connection that is over before the next look is never seen. So the rows speak of the connections *Sight saw*.
 - **"Deleted" is said once the rows are gone,** and as long as copies may be left in the files the line says that too. No sentence says that everything is gone: a backup, or the disk itself, may hold a copy that no program can reach.
-- **Nothing is said of what 1.0 does not have:** no control, recordings, export or answers about programs. They are not promised for later either.
+- **Nothing is said of what 1.0 does not have:** no control, recordings, export or answers about programs, no amounts sent or received, no names of services, and nothing of other accounts' programs. They are not promised for later either.
 - **An app's name is observed text,** so whatever holds one is a `Sentence` (§12.2). A program that calls itself "macOS" is "a program named macOS" here too.
 
 ### 20.2 How long Sight keeps things
