@@ -108,13 +108,9 @@ extension ActivityWording {
     private func row(of input: EventInput, id: ActivityLine.Identity) -> ActivityTableRow {
         switch input {
         case let .start(start):
-            ActivityTableRow(
-                EventRow(start, context: context), id: id, kind: start.subject.kind, time: start.start
-            )
+            ActivityTableRow(EventRow(start, context: context), id: id, time: start.start)
         case let .read(read):
-            ActivityTableRow(
-                EventRow(read, context: context), id: id, kind: read.subject.kind, time: read.time
-            )
+            ActivityTableRow(EventRow(read, context: context), id: id, time: read.time)
         }
     }
 }

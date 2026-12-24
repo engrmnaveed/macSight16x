@@ -25,6 +25,10 @@ public struct EventRow: Sendable, Hashable {
     /// The Actor column.
     public let actor: Sentence
 
+    /// What the Actor column calls the actor, which picks its mark: the agent of a session start, and the actor of a
+    /// read as `Subject.shownKind` has it.
+    public let kind: Subject.Kind
+
     /// The What happened column: the pattern's phrase at 4×.
     public let what: Sentence
 
@@ -47,6 +51,7 @@ public struct EventRow: Sendable, Hashable {
     public init(_ start: SessionStart, context: SentenceContext) {
         let agent = start.subject.agentPhrase(atStart: true, context: context)
         actor = Sentence(body: agent)
+        kind = start.subject.ownKind
         what = Sentence.sessionStart(start, depth: .detail, context: context)
         sentence = Sentence.sessionStart(start, depth: .glance, context: context)
         who = Sentence(body: Self.whoText(agent, project: start.project, context: context))
@@ -59,6 +64,7 @@ public struct EventRow: Sendable, Hashable {
     public init(_ read: SensitiveRead, context: SentenceContext) {
         let actor = read.subject.actorPhrase(atStart: true, tool: nil, context: context)
         self.actor = Sentence(body: actor)
+        kind = read.subject.shownKind
         what = Sentence.sensitiveRead(read, depth: .detail, context: context)
         sentence = Sentence.sensitiveRead(read, depth: .glance, context: context)
         who = Sentence(body: actor)

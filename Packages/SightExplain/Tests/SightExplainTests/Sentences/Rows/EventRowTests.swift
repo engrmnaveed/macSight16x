@@ -92,6 +92,10 @@ struct EventRowTests {
         let row = EventRow(Self.read(left), context: Words.context)
         #expect(row.actor.reading(.plain).text == "A program left over from Claude Code's session")
         #expect(row.sentence.text == "A program left over from Claude Code's session read your AWS credentials file.")
+        #expect(row.kind == .program)
+        // The start of the session is its agent's, whatever runs of it now.
+        let start = try EventRow(Self.start(left), context: Words.context)
+        #expect(start.actor.text == "Claude Code" && start.kind == .agent)
     }
 
     /// A session names its agent itself, whether or not its root still runs; the project stands as a place.

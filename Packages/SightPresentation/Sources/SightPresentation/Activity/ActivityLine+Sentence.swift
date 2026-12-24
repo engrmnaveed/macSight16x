@@ -44,8 +44,9 @@ extension ActivityLine.Notice {
 }
 
 extension ActivityLine.Actor {
-    /// The mark of a subject's kind: an agent's and a bot's are their own, macOS's a gear, and every other kind,
-    /// a possible agent included, the neutral glyph with no accent, since it is not an agent until the person says so.
+    /// The mark of what a subject's name calls it (`Subject.shownKind`, never the subject's kind alone): an agent's and
+    /// a bot's are their own, macOS's a gear, and every other kind, a possible agent included, the neutral glyph with
+    /// no accent, since it is not an agent until the person says so.
     init(_ kind: Subject.Kind) {
         switch kind {
         case .agent: self = .agent

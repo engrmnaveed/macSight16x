@@ -92,7 +92,7 @@ struct ActivityTableFeedTests {
             #expect(String(describing: row.verdict) == String(describing: cells.verdict))
             #expect(row.time == line.time)
             #expect(row.notice == line.notice.map(ActivityLine.Notice.init))
-            #expect(row.actor == ActivityLine.Actor(burst.subject.kind))
+            #expect(row.actor == ActivityLine.Actor(burst.subject.shownKind))
         }
     }
 
