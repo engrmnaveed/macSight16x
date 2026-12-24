@@ -64,5 +64,13 @@ struct DayKnowledgeTests {
         }
         #expect(try Self.knowledge([Self.address(), Self.address(), stopped], Self.sampling)
             == DayKnowledge(names: false, amounts: false, decisions: true))
+        // One that was held, whose answer is still to come.
+        let held = try Self.address().with {
+            $0.verdict = nil
+            $0.reason = nil
+            $0.hold = HoldFacts(id: HoldID(), attempted: .known(1_200_000), outcome: .waiting)
+        }
+        #expect(try Self.knowledge([Self.address(), held], Self.sampling)
+            == DayKnowledge(names: false, amounts: false, decisions: true))
     }
 }
