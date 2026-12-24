@@ -86,7 +86,7 @@ import SwiftUI
         }
     }
 
-    #Preview("It moved or was hidden") {
+    #Preview("It may have moved or been hidden") {
         WindowPreviewFrame(scheme: .light) { HoldPreviewContent.prompt(state: HoldSamples.moved) }
     }
 

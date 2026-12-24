@@ -2,6 +2,7 @@
 
 import CoreGraphics
 import SightCore
+import SightExplain
 import SightPolicy
 @testable import SightPresentation
 import SightUI
@@ -52,6 +53,27 @@ struct HoldPromptFeedSecondTests {
         bench.stall(microseconds: 2 * Self.second)
         #expect(try await Self.allowsNow(bench) == false)
         #expect(Self.pausesNow(bench) == (happening.holdsBack == .whatAllows))
+    }
+
+    /// What an earlier answer came to is read before the next one, as it comes and as it goes.
+    @Test func `the line about the last answer is drawn before the second starts, and so is its going`() async throws {
+        let bench = try Self.standing()
+        bench.mustSendAgain = true
+        try bench.press(.allowForSession)
+        await bench.answered()
+        #expect(bench.state?.lines.map(\.spoken) == [HoldNotice.sessionNotUndone.sentence.text])
+        bench.stall(microseconds: 2 * Self.second)
+        #expect(try await Self.allowsNow(bench) == false)
+        #expect(Self.pausesNow(bench))
+        bench.pass(seconds: 2)
+
+        bench.feed.changeUndone()
+        #expect(bench.state?.lines.map(\.spoken) == [HoldNotice.changeRefused.sentence.text])
+        bench.stall(microseconds: 2 * Self.second)
+        #expect(try await Self.allowsNow(bench) == false)
+        #expect(Self.pausesNow(bench))
+        bench.endTurn()
+        try await Self.countsFromASecondOn(bench, .whatAllows)
     }
 
     // MARK: Handled late

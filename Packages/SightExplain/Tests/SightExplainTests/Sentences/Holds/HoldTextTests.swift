@@ -257,8 +257,8 @@ struct HoldTextTests {
             "What this adds has changed, so nothing was added. Read it again.",
             "This keeps changing. You can keep it stopped, or allow it once it's still.",
             "This keeps changing. You can add it once it's still, or go back.",
-            "This moved or was hidden. You can keep it stopped, or allow it in a second.",
-            "This moved or was hidden. You can add it in a second, or go back.",
+            "This may have moved or been hidden. Keep it stopped, or wait a second.",
+            "This may have moved or been hidden. Add it in a second, or go back.",
         ])
         #expect(HoldText.detailsLabel(open: true).text == "Hide details")
     }

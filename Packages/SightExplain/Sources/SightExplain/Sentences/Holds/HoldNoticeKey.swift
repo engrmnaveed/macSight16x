@@ -31,9 +31,9 @@ enum HoldNoticeKey: WordsKey {
     case keepsChanging
     /// "This keeps changing. You can add it once it's still, or go back."
     case keepsChangingInStep
-    /// "This moved or was hidden. You can keep it stopped, or allow it in a second."
+    /// "This may have moved or been hidden. Keep it stopped, or wait a second."
     case moved
-    /// "This moved or was hidden. You can add it in a second, or go back."
+    /// "This may have moved or been hidden. Add it in a second, or go back."
     case movedInStep
 
     func resource(_: String, _: String, _: String, _: String) -> LocalizedStringResource {
@@ -122,12 +122,15 @@ enum HoldNoticeKey: WordsKey {
             )
         case .moved:
             LocalizedStringResource(
-                "This moved or was hidden. You can keep it stopped, or allow it in a second.",
-                comment: "On the hold prompt, after it moved or could not be seen. One line, at most 408 points."
+                "This may have moved or been hidden. Keep it stopped, or wait a second.",
+                comment: """
+                On the hold prompt, after it moved, could not be seen, or the displays changed. The answers that allow \
+                count again in a second. One line, at most 408 points.
+                """
             )
         case .movedInStep:
             LocalizedStringResource(
-                "This moved or was hidden. You can add it in a second, or go back.",
+                "This may have moved or been hidden. Add it in a second, or go back.",
                 comment: "The same, above the buttons 'Add to scope' and 'Back'. One line, at most 408 points."
             )
         default:

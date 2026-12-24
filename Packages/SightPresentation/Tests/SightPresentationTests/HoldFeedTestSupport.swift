@@ -37,6 +37,8 @@ final class FeedBench: HoldPromptSource {
     var pauseEndsHolds = true
     /// What comes of an answer, worked out as it is carried out.
     var outcome: (FeedBench, PromptAnswer) throws -> HoldAnswering.Outcome = { _, _ in .refused }
+    /// Whether the change of an answer could not be taken back whole.
+    var mustSendAgain = false
 
     private var made = 0
     private let wait: @Sendable (Duration) async throws -> Void
@@ -230,7 +232,7 @@ final class FeedBench: HoldPromptSource {
         guard let policy = Held.admitted, let outcome = try? outcome(self, answer) else {
             preconditionFailure("the sample policy or an outcome was refused")
         }
-        return HoldAnswering.Result(outcome: outcome, policy: policy, mustSendAgain: false)
+        return HoldAnswering.Result(outcome: outcome, policy: policy, mustSendAgain: mustSendAgain)
     }
 
     func pause(_ actor: ActorRef, at _: HoldMoment) {
