@@ -46,15 +46,9 @@ public struct ActiveRuns: Sendable, Equatable {
         let names = Dictionary(grouping: shown) { Sentence.agentName($0.run, context: context) }
         rows = shown.map { listed in
             let isAlone = names[Sentence.agentName(listed.run, context: context)]?.count == 1
-            let subject = listed.run.subject
             return ActiveRunRow(
                 listed,
-                ActiveRunRow.Moment(
-                    talkingTo: today.talkingTo(subject),
-                    isOffline: isOffline,
-                    isBehind: today.isBehind,
-                    now: now
-                ),
+                ActiveRunRow.Moment(of: listed.run.subject, in: today, isOffline: isOffline, now: now),
                 in: place,
                 saysProject: !isAlone,
                 context: context

@@ -153,6 +153,12 @@ public struct ActorsToday: Sendable {
         isBehind ? nil : actor(subject)?.talkingTo
     }
 
+    /// Where an actor's open connection inside this Mac goes, by the same rules: who it is talking to while the Mac has
+    /// no network path.
+    func talkingToThisMac(_ subject: Subject) -> Destination? {
+        isBehind ? nil : actor(subject)?.talkingToThisMac
+    }
+
     /// What a session's connections add up to over the part of the day it has run for, or `nil` when it made none. They
     /// are lower bounds where Sight may have missed something in that time (`CoveredTime`): a session that began after
     /// the day's gaps, or was found gone before them, was seen whole. Of a session that began before the day they are
@@ -183,9 +189,24 @@ public struct ActorsToday: Sendable {
         var isOnlineNow = false
         /// Of the connections open now that the policy lets through, the one that was active last.
         var talking: FollowedConnection?
+        /// The same of those that stay on this Mac.
+        var talkingHere: FollowedConnection?
         var latestActivity: Date
         var latestSeen: Date?
         var movesUncounted = false
+
+        /// Takes in a connection that is open now.
+        mutating func noteOpen(_ connection: FollowedConnection) {
+            isOnlineNow = true
+            guard connection.isLetThrough else { return }
+            func last(_ one: FollowedConnection?) -> FollowedConnection {
+                one.flatMap { connection.wasActive(after: $0) ? nil : $0 } ?? connection
+            }
+            talking = last(talking)
+            if connection.record.destination.isThisMac {
+                talkingHere = last(talkingHere)
+            }
+        }
     }
 
     private static func actors(
@@ -213,12 +234,8 @@ public struct ActorsToday: Sendable {
                 shares[place].order = connection.order
                 shares[place].subject = subject
             }
-            let isOpen = isOpenNow(connection)
-            shares[place].isOnlineNow = shares[place].isOnlineNow || isOpen
-            if isOpen, connection.isLetThrough,
-               shares[place].talking.map(connection.wasActive(after:)) ?? true
-            {
-                shares[place].talking = connection
+            if isOpenNow(connection) {
+                shares[place].noteOpen(connection)
             }
             shares[place].movesUncounted = shares[place].movesUncounted || connection.movesUncounted
         }
@@ -229,6 +246,7 @@ public struct ActorsToday: Sendable {
                 missed: missed,
                 isOnlineNow: $0.isOnlineNow,
                 talkingTo: $0.talking?.record.destination,
+                talkingToThisMac: $0.talkingHere?.record.destination,
                 latestActivity: $0.latestActivity,
                 latestSeen: $0.latestSeen,
                 movesUncounted: $0.movesUncounted

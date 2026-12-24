@@ -14,7 +14,8 @@ import SightCore
 /// **An agent the list calls idle is idle here** (`AgentGroup`), whatever connection it keeps open: one that carries
 /// nothing is no talk.
 ///
-/// **Offline**, every row reads "Waiting for a connection" but an idle agent's, which waits for none (F1).
+/// **Offline**, a row reads "Waiting for a connection" (F1). An idle agent waits for none, and one with a connection
+/// open inside this Mac, such as to a model that runs on it, is still talking to it: only such a connection is said.
 ///
 /// **While the connections are read less far than now** nobody is said to be talking to anyone
 /// (`ActorsToday.talkingTo(_:)`), and a row says its state.
@@ -52,13 +53,22 @@ public struct ActiveRunRow: Sendable, Equatable {
 
     /// What is known of the moment a row speaks of.
     struct Moment {
-        /// Where its open connection goes, while that can be said.
+        /// Where its open connection goes, while that can be said. Offline it is one that stays on this Mac.
         let talkingTo: Destination?
-        /// Whether this Mac has no network path.
-        let isOffline: Bool
-        /// Whether the connections were read less far than now.
-        let isBehind: Bool
+        /// Whether it waits for the network: the Mac has no network path, and nothing says that a connection of it
+        /// inside the Mac is open, or was when they were last read.
+        let isWaiting: Bool
+        /// Whether nothing can be said of whom it talks to now, only of whom it was talking to.
+        let isPast: Bool
         let now: Date
+
+        /// What a day knows of an actor at `now`. `isOffline` is whether this Mac has no network path.
+        init(of subject: Subject, in today: ActorsToday, isOffline: Bool, now: Date) {
+            talkingTo = isOffline ? today.talkingToThisMac(subject) : today.talkingTo(subject)
+            isWaiting = isOffline && today.actor(subject)?.talkingToThisMac == nil
+            isPast = today.isBehind || isWaiting
+            self.now = now
+        }
     }
 
     /// The row of a run. `saysProject` is whether its button names its project too, to tell it from another row's.
@@ -78,7 +88,7 @@ public struct ActiveRunRow: Sendable, Equatable {
         opens = place == .glance && listed.totals != nil
             ? Button(
                 run,
-                isPast: moment.isOffline || moment.isBehind,
+                isPast: moment.isPast,
                 project: saysProject ? Self.projectPhrase(run, context) : nil,
                 context: context
             )
@@ -109,7 +119,7 @@ public struct ActiveRunRow: Sendable, Equatable {
         let state = { Sentence.agentState(run, now: moment.now, saysActiveToday: false, context: context).body }
         let words: String? = if AgentGroup(run) == .idle {
             state()
-        } else if moment.isOffline {
+        } else if moment.isWaiting {
             ActiveRunKey.waiting.text()
         } else if isBot, place == .glance {
             state()
