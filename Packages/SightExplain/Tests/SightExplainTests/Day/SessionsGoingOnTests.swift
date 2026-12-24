@@ -73,8 +73,8 @@ struct SessionsGoingOnTests {
         notObservedSince: Date? = nil
     ) -> SessionSnapshot {
         SessionSnapshot(
-            sessions: sessions, changeCount: 1, latest: latest, notObservedSince: notObservedSince,
-            counts: SessionCounts()
+            sessions: sessions, changeCount: 1, latest: latest, observedThrough: latest,
+            notObservedSince: notObservedSince, counts: SessionCounts()
         )
     }
 

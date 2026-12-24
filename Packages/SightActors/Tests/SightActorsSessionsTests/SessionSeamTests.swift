@@ -55,6 +55,27 @@ struct SessionSeamTests {
         #expect(driver.violations(1).isEmpty)
     }
 
+    /// On a Mac where no agent runs the seam reports nothing, for as long as Sight runs. That it looked all the same is
+    /// what lets a page say that there is none.
+    @Test func `how far the sessions were looked for goes on while none changes, and with none at all`() {
+        var world = EngineWorld()
+        let shell = world.start(800, .shell)
+        var seam = SessionSeam(engine: Engine.fixture(opened: false))
+        world.events.forEach { seam.apply($0) }
+        seam.settle()
+        #expect(seam.snapshot().observedThrough == nil, "the opening is not read yet")
+        seam.apply(.resynchronized)
+        seam.settle()
+        #expect(seam.snapshot().observedThrough == world.time)
+        world.tick(600)
+        world.exit(shell)
+        seam.apply(world.events[1])
+        seam.settle()
+        #expect(seam.snapshot().observedThrough == world.time)
+        #expect(seam.snapshot().sessions.isEmpty && seam.snapshot().latest == nil)
+        #expect(seam.snapshot().changeCount == 0)
+    }
+
     @Test func `an ended session gets nothing more while what it left runs on, and the snapshot shows it as it is`() {
         var driver = SeamDriver()
         driver.subscribe(1)

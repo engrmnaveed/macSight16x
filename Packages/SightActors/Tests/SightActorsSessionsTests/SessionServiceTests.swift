@@ -294,3 +294,18 @@ struct SessionServiceTests {
         #expect(!Service.startsAreExact(looking))
     }
 }
+
+/// A Mac on which no agent runs.
+extension SessionServiceTests {
+    @Test func `a service that finds no agent says how far it looked`() async {
+        var harness = await Harness()
+        #expect(await harness.service.snapshot().observedThrough == nil)
+        harness.world.start(800, .shell)
+        await harness.send([.resynchronized])
+        await harness.goQuiet()
+        let snapshot = await harness.service.snapshot()
+        #expect(snapshot.observedThrough == harness.world.time)
+        #expect(snapshot.sessions.isEmpty && snapshot.latest == nil && snapshot.notObservedSince == nil)
+        await harness.service.stop()
+    }
+}

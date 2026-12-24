@@ -280,6 +280,7 @@ extension SessionSeam {
             sessions: publisher.sessions,
             changeCount: publisher.changeCount,
             latest: publisher.latest,
+            observedThrough: publisher.observedThrough,
             notObservedSince: publisher.notObservedSince,
             counts: counts
         )
