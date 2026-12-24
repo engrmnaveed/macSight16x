@@ -54,6 +54,7 @@ public struct DemoPolicy: Sendable {
         decisions = try DemoDecisions(
             records: records,
             origins: scenario.connectionOrigins,
+            kinds: activity.attribution.kinds,
             reads: activity.sensitiveReads(through: scenario.now),
             scopes: scopes
         )

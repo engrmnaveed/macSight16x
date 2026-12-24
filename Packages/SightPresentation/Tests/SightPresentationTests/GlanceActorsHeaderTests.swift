@@ -2,7 +2,7 @@
 
 import Foundation
 import SightCore
-import SightExplain
+@testable import SightExplain
 @testable import SightPresentation
 import SightUI
 import SightVitals

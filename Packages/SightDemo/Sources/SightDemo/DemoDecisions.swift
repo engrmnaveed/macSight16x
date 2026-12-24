@@ -15,11 +15,12 @@ struct DemoDecisions: Sendable {
     /// Each connection's decision as it stood from each moment it changed, in time order.
     private let stages: [ConnectionID: [(from: Date, decision: DecisionFacts)]]
 
-    /// Reads the day's records in their order, each with what the sample tables state of it, the day's reads of a thing
-    /// a person keeps secret, and the scopes.
+    /// Reads the day's records in their order, each with what the sample tables state of it, what each of the
+    /// scenario's actors is, the day's reads of a thing a person keeps secret, and the scopes.
     init(
         records: [ConnectionActivity],
         origins: [ConnectionID: ConnectionOrigin],
+        kinds: [ActorID: Subject.Kind],
         reads: [SensitiveRead],
         scopes: [ActorID: Scope]
     ) throws(DemoPolicyRefusal) {
@@ -30,9 +31,9 @@ struct DemoDecisions: Sendable {
             do throws(DecisionRefusal) {
                 decision = try Self.decision(
                     record,
-                    // Another account's connection is in no table of the scenario's.
-                    policy: origin?.policy ?? .shownOnly,
-                    isSampled: origin?.isSampled ?? false,
+                    origin: origin,
+                    // Another account's program is no actor of the scenario's.
+                    actor: kinds[record.subject.id] ?? .program,
                     onNew: scopes[record.subject.id]?.onNew,
                     reads: reads
                 )
@@ -53,13 +54,15 @@ struct DemoDecisions: Sendable {
 
     private static func decision(
         _ record: ConnectionActivity,
-        policy: SamplePolicy,
-        isSampled: Bool,
+        origin: ConnectionOrigin?,
+        actor: Subject.Kind,
         onNew: OnNew?,
         reads: [SensitiveRead]
     ) throws(DecisionRefusal) -> DecisionFacts {
+        // Another account's connection is in no table of the scenario's.
+        let policy = origin?.policy ?? .shownOnly
         let decided = policy.decision(hasScope: onNew != nil)
-        let capabilities = isSampled ? ProviderCapabilities.sampling : ProviderCapabilities.demo
+        let capabilities = origin?.isSampled == true ? ProviderCapabilities.sampling : ProviderCapabilities.demo
         let read = reads.last { $0.subject.id == record.subject.id && $0.time <= record.firstSeen }
         return try DecisionFacts(
             verdict: decided.verdict,
@@ -67,7 +70,7 @@ struct DemoDecisions: Sendable {
             // No rule and no list decides anything of the sample day's.
             isConfirmed: true,
             outer: nil,
-            actor: record.subject.kind,
+            actor: actor,
             onNew: decided.reason == .scored ? onNew : nil,
             history: .whole,
             signals: policy.signals(lastRead: read.map { read in

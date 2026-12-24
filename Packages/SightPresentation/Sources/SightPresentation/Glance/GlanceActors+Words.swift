@@ -8,7 +8,7 @@ extension GlanceActorRow {
     init(_ row: ActiveRunRow, id: AgentRow.Identity) {
         self.init(
             id: id,
-            kind: row.listed.run.subject.kind == .bot ? .bot : .agent,
+            kind: row.listed.run.subject.isBot ? .bot : .agent,
             name: AgentWords(row.name),
             project: row.about.map(AgentWords.init),
             line: row.line.map(AgentWords.init),

@@ -11,7 +11,7 @@ extension AgentRow {
     /// It gives no scope and no trend: a scope waits on the piece that makes scopes (the lead's rulings Q12 and Q14 on
     /// M2-12).
     init(_ listed: ListedRun, id: Identity, now: Date, context: SentenceContext) {
-        let isBot = listed.run.subject.kind == .bot
+        let isBot = listed.run.subject.isBot
         self.init(
             id: id,
             kind: isBot ? .bot : .agent,
