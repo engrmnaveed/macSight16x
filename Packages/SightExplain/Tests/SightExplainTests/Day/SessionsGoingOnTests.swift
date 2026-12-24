@@ -9,7 +9,7 @@ import SightCore
 import SightNet
 import Testing
 
-private extension SessionsGoingOn {
+extension SessionsGoingOn {
     /// The sessions, or `nil` where they are not known.
     var named: [OngoingSession]? {
         guard case let .known(sessions) = sessions else { return nil }
@@ -17,7 +17,8 @@ private extension SessionsGoingOn {
     }
 }
 
-/// The sessions going on: the engine's, under the identifiers of the store.
+/// The sessions going on: the engine's, under the identifiers of the store. The engine's word is made up here, and is
+/// its own in `SessionsGoingOnByTheEngineTests`.
 @Suite(.timeLimit(.minutes(20)))
 struct SessionsGoingOnTests {
     /// How far the engine's clock is behind the store's in these tests.
@@ -67,14 +68,19 @@ struct SessionsGoingOnTests {
         )
     }
 
+    /// What the engine says after a look. No session has changed for a while, and with none nothing was ever told.
     private static func snapshot(
         _ sessions: [AgentSession],
-        latest: Date? = Clock.at(100 - offset),
+        observedThrough: Date? = Clock.at(100 - offset),
         notObservedSince: Date? = nil
     ) -> SessionSnapshot {
         SessionSnapshot(
-            sessions: sessions, changeCount: 1, latest: latest, observedThrough: latest,
-            notObservedSince: notObservedSince, counts: SessionCounts()
+            sessions: sessions,
+            changeCount: sessions.count,
+            latest: sessions.isEmpty ? nil : Clock.at(0 - offset),
+            observedThrough: observedThrough,
+            notObservedSince: notObservedSince,
+            counts: SessionCounts()
         )
     }
 
@@ -89,34 +95,19 @@ struct SessionsGoingOnTests {
         signing: FlowFact<SigningIdentity> = .unknown(.notReported),
         ended: Double? = nil
     ) throws -> FlowSessionRecord {
-        let path = FlowFact.known(ObservedString("/opt/example/bin/example-agent"))
-        return try FlowSessionRecord(
-            id: id(pid),
-            actorID: ActorID(rawValue: MadeDay.uuid(of: [1])),
-            outerID: nil,
-            session: FlowSession(
-                rootProgram: FlowRootProgram(session: root(pid), path: path, signing: signing),
-                actor: FlowActor(
-                    of: .session(root(pid)), sessionKind: .agent, registryName: ObservedString("Stored Agent")
-                ),
-                outer: nil,
-                isChainComplete: true,
-                project: .absent,
-                hostName: .absent,
-                firstSeen: Clock.at(firstSeen),
-                firstSeenIsStart: isStart,
-                end: ended.map { try FlowSessionEnd(lastSeen: Clock.at($0), foundGone: Clock.at($0), isExact: true) }
-            )
+        try MadeDay.row(
+            of: root(pid), id: id(pid), firstSeen: firstSeen, isStart: isStart, signing: signing, ended: ended
         )
     }
 
-    /// A day whose store has some sessions, as it is told on a Mac whose clock may be ahead of the store's. An earlier
-    /// run is over, and its stream had another clock.
+    /// A day whose store has some sessions, as it is told on a Mac whose clock may be ahead of the store's. The run of
+    /// an earlier start of Sight is over, and its stream had another clock.
     private static func telling(_ rows: [FlowSessionRecord], clockAhead: Double = 0) async throws -> DayTelling {
         var day = MadeDay()
         day.clockAhead = clockAhead
         let earlier = try day.open(at: -900, streamOffset: 7)
         try day.end(earlier, at: -800)
+        day.startAgain()
         let run = try day.open(at: 0, streamOffset: offset)
         try day.read(run, through: 100)
         day.sessions = rows
@@ -139,14 +130,14 @@ struct SessionsGoingOnTests {
     }
 
     @Test func `before the first look the sessions are not known`() async throws {
-        let going = try await Self.telling([]).sessionsGoingOn(in: Self.snapshot([], latest: nil))
-        #expect(going.sessions == .unknown(.notReported))
+        let going = try await Self.telling([]).sessionsGoingOn(in: Self.snapshot([], observedThrough: nil))
+        #expect(going.sessions == .unknown(.notReported) && !going.isNone)
         #expect(try await Self.telling([]).sessionsGoingOn(in: .empty).sessions == .unknown(.notReported))
     }
 
     @Test func `none is none once it was looked for`() async throws {
         let going = try await Self.telling([]).sessionsGoingOn(in: Self.snapshot([]))
-        #expect(going.sessions == .known([]) && going.notStored == 0)
+        #expect(going.sessions == .known([]) && going.notStored == 0 && going.isNone)
     }
 
     /// Where the store could not be read, nothing says who a session is. That one goes on is known all the same.
@@ -155,7 +146,7 @@ struct SessionsGoingOnTests {
         await store.fail(.readFailed)
         var page = DayPage(over: store)
         let going = try await page.read(at: 100).sessionsGoingOn(in: Self.snapshot([Self.session(5), Self.session(6)]))
-        #expect(going.sessions == .known([]) && going.notStored == 2)
+        #expect(going.sessions == .known([]) && going.notStored == 2 && !going.isNone)
     }
 
     /// Who a session is does not change, so one read of the store that fails takes nothing away. Nor does a day whose
@@ -183,7 +174,7 @@ struct SessionsGoingOnTests {
     @Test func `one that is not stored yet is counted, and comes later`() async throws {
         let snapshot = try Self.snapshot([Self.session(5), Self.session(6)])
         let first = try await Self.telling([Self.row(5)]).sessionsGoingOn(in: snapshot)
-        #expect(first.named?.count == 1 && first.notStored == 1)
+        #expect(first.named?.count == 1 && first.notStored == 1 && !first.isNone)
         let later = try await Self.telling([Self.row(5), Self.row(6)]).sessionsGoingOn(in: snapshot)
         #expect(later.named?.count == 2 && later.notStored == 0)
     }
@@ -220,33 +211,40 @@ struct SessionsGoingOnTests {
         #expect(told.latestGapEnd == Clock.at(20 + clockAhead))
     }
 
-    /// What the day has of the run before this start of Sight, whose stream had another clock.
-    enum RunBefore: CaseIterable {
+    /// What this start of Sight has of runs.
+    enum RunNow: CaseIterable {
+        /// None: the pipeline has not opened one.
+        case notYet
+        case goingOn
+        /// Its connections come from no source any more. The engine reads on, by the clock it had.
         case over
-        /// Sight crashed, and the store has not ended it yet.
-        case notEndedYet
-        /// This start of Sight has no run yet.
-        case onlyOne
     }
 
-    @Test(arguments: RunBefore.allCases)
-    func `the engine's clock is that of this start's run, or the Mac's`(before: RunBefore) async throws {
+    /// The run of the last start had another clock. It has no end until this start opens its own, or for a while
+    /// longer: neither a crash nor a quit writes one.
+    @Test(arguments: RunNow.allCases, [false, true])
+    func `the engine's clock is that of this start's run, or the Mac's`(now: RunNow, isLastEnded: Bool) async throws {
         var day = MadeDay()
         day.clockAhead = 3600
-        let earlier = try day.open(at: 0, streamOffset: 7)
-        try day.read(earlier, through: 10)
-        if before != .notEndedYet {
-            try day.end(earlier, at: 10)
+        let last = try day.open(at: 0, streamOffset: 7)
+        try day.read(last, through: 10)
+        if isLastEnded {
+            try day.end(last, at: 10)
         }
-        if before != .onlyOne {
-            try day.read(day.open(at: 20, streamOffset: Self.offset), through: 100)
+        day.startAgain()
+        if now != .notYet {
+            let run = try day.open(at: 20, streamOffset: Self.offset)
+            try day.read(run, through: 90)
+            if now == .over {
+                try day.end(run, at: 90)
+            }
         }
         day.sessions = try [Self.row(5)]
         var session = try Self.session(5)
         session.activity.note(ActivityEvidence(kind: .process, moment: Clock.at(30)))
         var page = DayPage(over: DayStore(day))
         let going = try await page.read(at: 3700).sessionsGoingOn(in: Self.snapshot([session]))
-        let shift = before == .onlyOne ? 0 : Self.offset + 3600
+        let shift = now == .notYet ? 0 : Self.offset + 3600
         #expect(going.named?.first?.activity.latest(.process) == .known(Clock.at(30 + shift)))
     }
 

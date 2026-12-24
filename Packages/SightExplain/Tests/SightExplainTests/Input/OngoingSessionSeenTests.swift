@@ -114,7 +114,8 @@ struct OngoingSessionSeenTests {
     }
 
     /// The session engine notes a process, an exit or a whole session that the look ending a gap finds as activity at
-    /// the gap's end (the lead's ruling N1 on the wiring's review). When it happened is not known.
+    /// the gap's end (the lead's ruling N1 on the wiring's review). When it happened is not known. The two moments may
+    /// come by two clocks, and then differ by a little.
     @Test func `a process found by the look that ends a gap was not seen to start or exit`() throws {
         let agent = try Subjects.registered("Codex")
         let gap = try Marks.gap(300, 1000, stream: .processes)
@@ -125,7 +126,10 @@ struct OngoingSessionSeenTests {
         ]
         for start in [AgentRun.Start.began(Clock.at(0)), .seenSince(Clock.at(1000))] {
             for (own, inputs) in cases {
-                for (noted, activity) in [(1000.0, AgentRun.Activity.notCovered), (1001, .working)] {
+                for (noted, activity) in [
+                    (1000.0, AgentRun.Activity.notCovered), (1000.000_004, .notCovered), (999.7, .notCovered),
+                    (1000.3, .notCovered), (1001, .working),
+                ] {
                     var processes = SessionActivity(covering: [.process])
                     processes.note(ActivityEvidence(kind: .process, moment: Clock.at(noted)))
                     let session = OngoingSession(

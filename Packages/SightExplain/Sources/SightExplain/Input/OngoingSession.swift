@@ -134,14 +134,23 @@ public struct OngoingSession: Sendable, Equatable {
     /// whole session, at the gap's end. When that happened is not known, so a moment noted there is not one seen.
     private func isSeen(in today: ActorsToday, within limit: TimeInterval, of now: Date) -> Bool {
         var moments = [today.actor(subject)?.latestSeen].compactMap(\.self)
-        if case let .known(noted) = activity.lastActive, noted != latestGapEnd, !today.processGapEnds.contains(noted) {
-            moments.append(noted)
+        if case let .known(noted) = activity.lastActive {
+            let gapEnds = today.processGapEnds.union([latestGapEnd].compactMap(\.self))
+            if !gapEnds.contains(where: { abs(noted.timeIntervalSince($0)) <= Self.sameMoment }) {
+                moments.append(noted)
+            }
         }
         if case let .began(date) = start {
             moments.append(date)
         }
         return moments.contains { now.timeIntervalSince($0) <= limit }
     }
+
+    /// How many seconds apart one moment can read that came by two ways: from the session engine, and as a gap the
+    /// store kept. Each way has its own difference between two clocks, which are read one after the other, and on a
+    /// busy Mac some time goes by between the two. This is far more than that, and less than two looks are apart. What
+    /// was seen so soon after a gap goes untold with it, which takes a "Working" away and never gives one.
+    static let sameMoment: TimeInterval = 0.5
 }
 
 extension OngoingSession: PlaceholderPrinting {

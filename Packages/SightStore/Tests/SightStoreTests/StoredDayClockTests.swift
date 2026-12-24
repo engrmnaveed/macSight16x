@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsCore
+@testable import SightActorsSessions
 import SightCore
 import SightExplain
-import SightFlows
+@testable import SightFlows
 import SightNet
 @testable import SightStore
 import Testing
@@ -82,6 +84,90 @@ struct StoredDayClockTests {
         #expect(page.books == 2)
         #expect(page.inputs.compactMap(\.connection).last?.firstSeen == Made.time(opened))
         #expect(page.inputs.compactMap(\.connection).last?.lastSeen == Made.time(second.elapsed))
+    }
+
+    // MARK: - Before a start has a run
+
+    /// A quit writes no end. So the last start's run is there with none until the next start opens its own, which can
+    /// take a while, as on a full disk. And an erase takes every run away, and the numbers begin again.
+    @Test func `the day says which runs were opened since Sight started`() async throws {
+        let first = try await TimedStore.make(after: 40000)
+        #expect(try await first.store.frame(ofDayFrom: Made.time(0)).runsOfThisStart.isEmpty)
+        var bench = await first.bench(1)
+        try await first.pass(&bench, minutes: 2)
+        #expect(try await Self.runs(of: first) == [[1, 0, 1]])
+        _ = await bench.quit()
+
+        let second = try await first.relaunched(after: 1800)
+        try await second.pull()
+        #expect(try await Self.runs(of: second) == [[1, 0, 0]])
+        bench = await second.bench(2)
+        await bench.commit()
+        #expect(try await Self.runs(of: second) == [[1, 1, 0], [2, 0, 1]])
+        // Every part of the day has the same.
+        let part = try await second.store.day(from: Made.time(0), after: nil, limit: 1)
+        #expect(part.frame.runsOfThisStart.map(\.rawValue) == [2])
+
+        _ = try await second.store.eraseActivity(at: #require(second.flows.database.storeTime?.time))
+        bench.core.erase(at: bench.moment)
+        #expect(try await Self.runs(of: second).isEmpty)
+        await bench.subscribe()
+        await bench.commit()
+        #expect(try await Self.runs(of: second) == [[1, 0, 1]])
+    }
+
+    /// The last start's clock was an hour behind and was put right. This start's was right from the beginning, so what
+    /// its engine says needs nothing, although the only run there is moves by an hour.
+    @Test func `a session told before this start has a run has the times of the Mac's clock`() async throws {
+        let first = try await TimedStore.make(after: 40000, aheadBy: -3600)
+        var bench = await first.bench(1)
+        let path = "/opt/example/bin/told"
+        try Self.feed(ToldLife(rootAt: path, now: bench.now).seam.snapshot(), to: &bench)
+        try await first.pass(&bench, minutes: 3)
+        first.setWall(aheadBy: 0)
+        try await first.pass(&bench, minutes: 20)
+        _ = await bench.quit()
+
+        let second = try await first.relaunched(after: 1800)
+        try await second.pull()
+        // The benches' stream is behind the Mac's clock by this much. This start's engine reads one that is not.
+        let behind = Made.time(0).timeIntervalSince(StoreBench.streamTime(0))
+        let now = second.elapsed
+        var seam = try ToldLife(rootAt: path, now: now + behind).seam
+        let looked = StoreBench.streamTime(now + behind + 60)
+        try seam.apply(.gap(#require(ObservationGap(
+            from: StoreBench.streamTime(now + behind), to: looked, reason: .notRunning
+        ))))
+        seam.settle()
+        var page = Self.page(of: second, since: 0)
+        try await page.read(at: looked)
+        let frame = try await second.store.frame(ofDayFrom: Made.time(0))
+        #expect(frame.runs.map(\.progress.ended) == [nil] && frame.runsOfThisStart.isEmpty)
+        let going = try #require(page.telling).sessionsGoingOn(in: seam.snapshot())
+        guard case let .known(sessions) = going.sessions else {
+            Issue.record("the engine has looked")
+            return
+        }
+        #expect(sessions.map(\.latestGapEnd) == [looked] && looked == Made.time(now + 60))
+    }
+
+    /// The feed's word on every session.
+    private static func feed(_ snapshot: SessionSnapshot, to bench: inout StoreBench) throws {
+        let latest = try #require(snapshot.latest)
+        for session in snapshot.sessions {
+            bench.core.take(.opened(session, at: latest), at: bench.moment)
+        }
+    }
+
+    /// The day's runs: the number of each, and whether it is over and is of this start.
+    private static func runs(of time: TimedStore) async throws -> [[Int64]] {
+        let frame = try await time.store.frame(ofDayFrom: Made.time(0))
+        return frame.runs.map { record in
+            [
+                record.id.rawValue, record.progress.ended == nil ? 0 : 1,
+                frame.runsOfThisStart.contains(record.id) ? 1 : 0,
+            ]
+        }
     }
 
     private static func page(of time: TimedStore, since midnight: Double) -> ToldPage {

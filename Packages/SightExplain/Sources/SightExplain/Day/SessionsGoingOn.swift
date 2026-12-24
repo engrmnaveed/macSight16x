@@ -14,11 +14,20 @@ public struct SessionsGoingOn: Sendable {
     /// - `notCovered` where nothing looks for sessions, as when the service that does could not start;
     /// - `notReported` before it has looked for the first time, and while it has stopped observing: one that went on
     ///   then may be over.
+    ///
+    /// That there are none here is not yet that none runs: `isNone` says that.
     public let sessions: Observed<[OngoingSession]>
 
-    /// How many more go on that the store has no row of that can be read. A new one has none for some fifteen seconds
-    /// after it was first seen, and comes with a later read. While it is not zero, a page may not say that none runs.
+    /// How many more go on that the store gave no row of. A new one has none for some fifteen seconds after it was
+    /// first seen, and comes with a later read. Of a day with more sessions than are read of one, those first seen the
+    /// longest ago are left out at every read.
     public let notStored: Int
+
+    /// Whether Sight has looked and found no session that goes on. Only then may a page say so.
+    public var isNone: Bool {
+        guard case let .known(sessions) = sessions else { return false }
+        return sessions.isEmpty && notStored == 0
+    }
 }
 
 extension SessionsGoingOn: PlaceholderPrinting {
@@ -34,14 +43,14 @@ public extension DayTelling {
     /// the day's are.
     func sessionsGoingOn(in snapshot: SessionSnapshot?) -> SessionsGoingOn {
         guard let snapshot else { return SessionsGoingOn(sessions: .unknown(.notCovered), notStored: 0) }
-        guard let latest = snapshot.latest, snapshot.notObservedSince == nil else {
+        guard let observed = snapshot.observedThrough, snapshot.notObservedSince == nil else {
             return SessionsGoingOn(sessions: .unknown(.notReported), notStored: 0)
         }
         let running = snapshot.sessions.filter { !$0.life.isEnded }
         let labels = ProjectNaming.labels(for: running.compactMap(\.project.finding.folder))
         let given = running.compactMap { session in
             stored?.ongoing(
-                session, label: session.project.finding.folder.flatMap { labels[$0] }, at: latest
+                session, label: session.project.finding.folder.flatMap { labels[$0] }, at: observed
             )
         }
         return SessionsGoingOn(sessions: .known(given), notStored: running.count - given.count)
@@ -67,22 +76,23 @@ struct StoredSessions: Sendable {
     /// which the store moves by the offset of its run.
     private let engineOffset: Double
 
-    /// Those of a day by its runs: the session engine reads the stream of the run that goes on, and of two the later
-    /// one, since a crash leaves its run without an end for a while. Before this start of Sight has a run, the engine's
-    /// clock is the Mac's.
+    /// Those of a day by its runs: the session engine reads its stream since Sight started, so its clock is that of
+    /// this start's latest run. Before there is one, it is the Mac's. The last start's run may still be there then,
+    /// with no end, and its clock is not the engine's.
     init(_ frame: FlowDayFrame, by clock: DayClock, names: DayNames) {
         let sessions = frame.sessions.sessions
         rows = Dictionary(sessions.map { ($0.session.root, $0) }, uniquingKeysWith: { first, _ in first })
         browsers = Set(sessions.filter { names.browsers.standing(of: $0.session.rootProgram).isBrowser }.map(\.id))
         self.names = names
         self.clock = clock
-        let goingOn = frame.runs.filter { $0.progress.ended == nil }.max { $0.run.started < $1.run.started }
-        engineOffset = goingOn.map { $0.run.streamOffset + clock.ahead } ?? 0
+        let latest = frame.runs.filter { frame.runsOfThisStart.contains($0.id) }
+            .max { $0.run.started < $1.run.started }
+        engineOffset = latest.map { $0.run.streamOffset + clock.ahead } ?? 0
     }
 
     /// A session of the engine's under the store's identifiers, or `nil` where the store has no row of it, or one that
     /// no page can say.
-    func ongoing(_ session: AgentSession, label: ProjectLabel?, at latest: Date) -> OngoingSession? {
+    func ongoing(_ session: AgentSession, label: ProjectLabel?, at observed: Date) -> OngoingSession? {
         guard let row = rows[session.root], let subject = try? Subject.stored(
             StoredActor(id: row.actorID, actor: row.session.actor, session: row.id, rule: session.root.rule),
             strength: session.strength,
@@ -96,7 +106,7 @@ struct StoredSessions: Sendable {
             start: row.session.firstSeenIsStart ? .began(firstSeen) : .seenSince(firstSeen),
             activity: session.activity.moved(by: engineOffset),
             latestGapEnd: session.gaps.latest.map { $0.to + engineOffset },
-            unattended: session.unattended(at: latest),
+            unattended: session.unattended(at: observed),
             tellApart: SessionTellApart(root: session.root, project: label, host: session.host)
         )
     }

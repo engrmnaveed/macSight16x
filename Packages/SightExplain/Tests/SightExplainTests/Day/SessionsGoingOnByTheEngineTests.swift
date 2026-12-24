@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+@testable import SightActorsSessions
+import SightCore
+@testable import SightExplain
+@testable import SightFlows
+import SightNet
+import Testing
+
+/// The sessions going on by what the session engine itself says of a Mac. `SessionsGoingOnTests` makes its word up.
+@Suite(.timeLimit(.minutes(20)))
+struct SessionsGoingOnByTheEngineTests {
+    /// A page of a day that was read through a moment, with these sessions in its store.
+    private static func page(
+        _ rows: [FlowSessionRecord] = [],
+        through: Double = 100,
+        streamOffset: Double = 0,
+        names: DayNames = .made
+    ) throws -> DayPage {
+        var day = MadeDay()
+        try day.read(day.open(at: 0, streamOffset: streamOffset), through: through)
+        day.sessions = rows
+        return DayPage(over: DayStore(day), names: names)
+    }
+
+    private static func telling(_ rows: [FlowSessionRecord] = [], through: Double = 100) async throws -> DayTelling {
+        var page = try page(rows, through: through)
+        return try await page.read(at: through)
+    }
+
+    private static func id(_ number: UInt8) -> SessionID {
+        SessionID(rawValue: MadeDay.uuid(of: [9, number]))
+    }
+
+    // MARK: - None is said, and only then
+
+    /// On most Macs no agent runs for hours at a time. Nothing is told of the sessions then, but that Sight looked.
+    @Test func `none runs where none was found, and not before the first look`() async throws {
+        let telling = try await Self.telling(through: 40000)
+        var mac = try MadeMac()
+        mac.start(mac.key(100), at: 0)
+        let before = telling.sessionsGoingOn(in: mac.snapshot)
+        #expect(before.sessions == .unknown(.notReported) && !before.isNone)
+        mac.open()
+        #expect(telling.sessionsGoingOn(in: mac.snapshot).isNone)
+        mac.pass(hours: 1 ... 9)
+        #expect(telling.sessionsGoingOn(in: mac.snapshot).isNone)
+
+        let agent = mac.start(mac.key(300), MadeMac.agentPath, at: 36000)
+        let running = telling.sessionsGoingOn(in: mac.snapshot)
+        #expect(running.sessions == .known([]) && running.notStored == 1 && !running.isNone)
+        mac.exit(agent, at: 36060)
+        #expect(telling.sessionsGoingOn(in: mac.snapshot).isNone)
+        #expect(!telling.sessionsGoingOn(in: nil).isNone)
+    }
+
+    /// Whether it runs unattended is asked of now, not of the last time that anything changed.
+    @Test(arguments: [(hours: 20, isLong: false), (30, true), (200, true)])
+    func `an agent that is quiet for more than a day was seen alive for that long`(
+        hours: Int, isLong: Bool
+    ) async throws {
+        var mac = try MadeMac()
+        let agent = mac.start(mac.key(300), MadeMac.agentPath, at: 0)
+        mac.open()
+        mac.pass(hours: 1 ... hours)
+        let row = try MadeDay.row(of: mac.root(agent), id: Self.id(1))
+        let going = try await Self.telling([row], through: Double(hours * 3600 + 5)).sessionsGoingOn(in: mac.snapshot)
+        #expect(try #require(going.named?.first).unattended?.aliveForMoreThanADay == isLong)
+    }
+
+    // MARK: - Whose it is
+
+    /// It stays a known issue until the session engine says whose account the first process of a session runs as
+    /// (`AgentSession`), and `sessionsGoingOn(in:)` leaves out those that are not the person's. No page may read the
+    /// sessions going on before both are there.
+    @Test func `an agent of another account is not told as the person's`() async throws {
+        var mac = try MadeMac()
+        let agent = mac.start(mac.key(300), MadeMac.agentPath, owner: MadeMac.another, at: 0)
+        mac.open()
+        let row = try MadeDay.row(of: mac.root(agent), id: Self.id(1))
+        let sessions = try #require(await Self.telling([row]).sessionsGoingOn(in: mac.snapshot).named)
+        withKnownIssue("The session engine does not say yet whose account an agent runs as.") {
+            #expect(!sessions.contains { $0.subject.account == .person })
+        }
+    }
+
+    // MARK: - The join
+
+    /// A process number comes again once its process has exited. The session is another one then, and has the row of
+    /// its own, or none yet.
+    @Test func `a number used again does not bring the row of the one before`() async throws {
+        var mac = try MadeMac()
+        let first = mac.start(mac.key(300, started: 10), MadeMac.agentPath, at: 0)
+        mac.open()
+        mac.exit(first, at: 20)
+        let second = mac.start(mac.key(300, started: 30), MadeMac.agentPath, at: 40)
+        let old = try MadeDay.row(of: mac.root(first), id: Self.id(1), ended: 20)
+        let new = try MadeDay.row(of: mac.root(second), id: Self.id(2), firstSeen: 40)
+        let both = try await Self.telling([old, new]).sessionsGoingOn(in: mac.snapshot)
+        #expect(both.named?.map(\.subject.session) == [Self.id(2)] && both.notStored == 0)
+        let early = try await Self.telling([old]).sessionsGoingOn(in: mac.snapshot)
+        #expect(early.sessions == .known([]) && early.notStored == 1)
+    }
+
+    /// A start of Sight ends in the store what it did not find at once. When the engine finds it after all, it goes on,
+    /// and the row that has an end is still its own.
+    @Test func `one that goes on is told, though its row has an end`() async throws {
+        var mac = try MadeMac()
+        let agent = mac.start(mac.key(300), MadeMac.agentPath, at: 60)
+        mac.open()
+        let row = try MadeDay.row(of: mac.root(agent), id: Self.id(1), firstSeen: -500, ended: 50)
+        let going = try await Self.telling([row]).sessionsGoingOn(in: mac.snapshot)
+        #expect(going.named?.map(\.subject.session) == [Self.id(1)] && going.notStored == 0)
+        #expect(going.named?.first?.start == .seenSince(Clock.at(-500)))
+    }
+
+    /// Two of one agent in one folder are told apart by where they were started, and each is told by its own rule.
+    @Test func `two of one agent have what tells them apart`() async throws {
+        var mac = try MadeMac()
+        let terminal = mac.start(mac.key(200), MadeMac.terminalPath + "/Contents/MacOS/terminal", at: 0)
+        let one = mac.start(mac.key(300, started: 1), MadeMac.agentPath, at: 0)
+        let other = mac.start(mac.key(310, started: 1), MadeMac.agentPath, of: terminal, at: 0)
+        mac.open()
+        let rows = try [
+            MadeDay.row(of: mac.root(one), id: Self.id(1)), MadeDay.row(of: mac.root(other), id: Self.id(2)),
+        ]
+        var page = try Self.page(rows, names: .made(agents: [mac.entry]))
+        let sessions = try #require(await page.read(at: 100).sessionsGoingOn(in: mac.snapshot).named)
+            .sorted { $0.tellApart?.root.process.pid ?? 0 < $1.tellApart?.root.process.pid ?? 0 }
+        #expect(sessions.map(\.tellApart?.root) == [mac.root(one), mac.root(other)])
+        #expect(sessions.map(\.tellApart?.project?.name) == ["acme-api", "acme-api"])
+        #expect(sessions.map(\.tellApart?.host.appName?.untrusted) == [nil, "Example Terminal"])
+        #expect(sessions.first?.tellApart?.host == .launchd)
+        #expect(sessions.map(\.subject.name) == [.registered(mac.entry), .registered(mac.entry)])
+        #expect(sessions.map(\.subject.basis.rule) == [.codeSignature, .codeSignature])
+    }
+
+    // MARK: - Working
+
+    /// The first of two late looks found a program of the agent, which may have started at any time of the gap, and the
+    /// second found nothing. The engine's moment and the store's gap come by two offsets, read one after the other, so
+    /// they are seldom the same number.
+    @Test(arguments: [(0.0, 0.0), (0.25, 0), (0.000_31, 0.000_004), (3600.7, -0.02), (-40.1, 0.2)])
+    func `what the look at a gap's end found is not work, by whatever clocks`(
+        offset: Double, slip: Double
+    ) async throws {
+        var mac = try MadeMac(offset: offset)
+        let agent = mac.start(mac.key(300), MadeMac.agentPath, at: 0)
+        mac.open()
+        let end = 130.123_456_7
+        try mac.gap(10, end)
+        mac.start(mac.key(301), of: agent, at: end)
+        try mac.gap(200, 230)
+        var day = MadeDay()
+        try day.read(day.open(at: 0, streamOffset: offset), through: 240)
+        try day.gap(10, end + slip, in: [.processes])
+        try day.gap(200, 230 + slip, in: [.processes])
+        day.sessions = try [MadeDay.row(of: mac.root(agent), id: Self.id(1))]
+        var page = DayPage(over: DayStore(day))
+        let going = try await page.read(at: 241).sessionsGoingOn(in: mac.snapshot)
+        let session = try #require(going.named?.first)
+        #expect(session.activity.latest(.process).isKnown)
+        let today = page.actors(at: 241)
+        let run = try session.run(today: today, at: #require(today.watermark), countedSince: .unknown(.notCovered))
+        #expect(run.activity == .notCovered)
+    }
+}
